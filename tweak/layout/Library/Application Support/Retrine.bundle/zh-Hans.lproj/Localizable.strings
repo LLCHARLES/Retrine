@@ -2790,7 +2790,7 @@
 "settings.pixie.progress.partial" = "已部分下载";
 "settings.pixie.progress.partial_count" = "已部分下载，%lu / %lu 首歌曲";
 "settings.pixie.progress.partial_suffix" = " · 已部分下载";
-"settings.pixie.progress.stopped" = "已停止。上次下载进度：%.0f%";
+"settings.pixie.progress.stopped" = "已停止。上次下载进度：%.0f%%";
 "settings.pixie.progress.track_count" = "%@ / %lu 首歌曲";
 "settings.pixie.quality.offer" = "下载质量设为“普通”，可在 Spotify 设置中切换为“高”。";
 "settings.pixie.recovery.add_unconfirmed" = "Spotify 未确认恢复添加操作。将不会重试；请刷新或停止此任务。";
