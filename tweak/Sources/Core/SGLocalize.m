@@ -38,6 +38,10 @@ static NSString *matchLanguage(NSString *wanted, NSArray<NSString *> *available)
         NSString *withScript = [NSString stringWithFormat:@"%@-%@", code, script];
         if ([available containsObject:withScript]) return withScript;
     }
+    if ([code isEqualToString:@"zh"] && !script.length && [available containsObject:@"zh-Hans"]) {
+        NSString *region = parts[NSLocaleCountryCode];
+        if (!region.length || [@[@"CN", @"SG", @"MY"] containsObject:region]) return @"zh-Hans";
+    }
     if (code.length && [available containsObject:code]) return code;
     return @"en";
 }
@@ -100,7 +104,7 @@ static void load(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         NSInteger choice = [NSUserDefaults.standardUserDefaults integerForKey:SGKeyLanguage];
-        NSArray<NSString *> *languages = @[@"en", @"ko", @"es", @"vi", @"ru"];
+        NSArray<NSString *> *languages = @[@"en", @"ko", @"es", @"vi", @"ru", @"zh-Hans"];
         NSString *wanted = choice > 0 && (NSUInteger)choice <= languages.count ? languages[choice - 1] : appLanguage();
         if ([wanted isEqualToString:@"en"]) return;
         NSBundle *bundle = SGResourceBundle();

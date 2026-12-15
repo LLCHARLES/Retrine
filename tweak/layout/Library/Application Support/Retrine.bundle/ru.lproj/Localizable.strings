@@ -2041,6 +2041,8 @@
 "settings.mod.keychain.failed.message" = "Связке ключей не удалось удалить все ключи, часть из них всё ещё хранится на этом iPhone. Попробуйте снова.";
 "settings.mod.keychain.failed.title" = "Связка ключей не очищена";
 "settings.mod.keychain.title" = "Очистить Связку ключей";
+"settings.mod.language.chinese" = "简体中文";
+
 "settings.mod.language.english" = "English";
 "settings.mod.language.footer" = "Применяется после перезапуска Spotify.";
 "settings.mod.language.korean" = "한국어";

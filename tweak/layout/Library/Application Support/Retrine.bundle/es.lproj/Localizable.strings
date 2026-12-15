@@ -2040,6 +2040,8 @@
 "settings.mod.keychain.failed.message" = "El Llavero no pudo eliminar todas las claves, así que algunas siguen guardadas en este iPhone. Inténtalo de nuevo.";
 "settings.mod.keychain.failed.title" = "No se vació el Llavero";
 "settings.mod.keychain.title" = "Vaciar Llavero";
+"settings.mod.language.chinese" = "简体中文";
+
 "settings.mod.language.english" = "English";
 "settings.mod.language.footer" = "Se aplica después de reiniciar Spotify.";
 "settings.mod.language.korean" = "한국어";

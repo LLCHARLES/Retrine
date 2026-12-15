@@ -2035,6 +2035,8 @@
 "settings.mod.include_betas.title" = "베타 포함";
 "settings.mod.language.title" = "Retrine 언어";
 "settings.mod.language.system" = "시스템";
+"settings.mod.language.chinese" = "简体中文";
+
 "settings.mod.language.english" = "English";
 "settings.mod.language.korean" = "한국어";
 "settings.mod.language.spanish" = "Español";

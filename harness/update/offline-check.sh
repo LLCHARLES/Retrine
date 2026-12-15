@@ -18,7 +18,7 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -isysroot "$SDK"
     -framework UIKit -framework Foundation -o "$CHECK_APP/Contents/MacOS/check"
 "$CHECK_APP/Contents/MacOS/check" en -spotifyglass.language 1
 "$CHECK_APP/Contents/MacOS/check" ko -spotifyglass.language 2
-for choice in 3 4 5; do
+for choice in 3 4 5 6; do
     "$CHECK_APP/Contents/MacOS/check" en -spotifyglass.language "$choice"
 done
 APP="$OUT/Language.app"
@@ -36,6 +36,9 @@ done
 "$APP/Contents/MacOS/Language" 3 es ko
 "$APP/Contents/MacOS/Language" 4 vi ko
 "$APP/Contents/MacOS/Language" 5 ru ko
+"$APP/Contents/MacOS/Language" 6 zh-Hans ko
+"$APP/Contents/MacOS/Language" absent zh-Hans zh-Hans-CN
+"$APP/Contents/MacOS/Language" 0 zh-Hans zh-CN
 "$APP/Contents/MacOS/Language" absent es es-MX
 "$APP/Contents/MacOS/Language" 0 vi vi-VN
 "$APP/Contents/MacOS/Language" absent ru ru-RU

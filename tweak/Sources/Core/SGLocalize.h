@@ -12,7 +12,7 @@
 // (docs/tweaks.md, Localization).
 #import <Foundation/Foundation.h>
 
-// 0 or absent: System; 1: English; 2: Korean; 3: Spanish; 4: Vietnamese; 5: Russian. Read once per launch.
+// 0 or absent: System; 1: English; 2: Korean; 3: Spanish; 4: Vietnamese; 5: Russian; 6: Simplified Chinese. Read once per launch.
 #define SGKeyLanguage @"spotifyglass.language"
 
 NSBundle *SGResourceBundle(void);

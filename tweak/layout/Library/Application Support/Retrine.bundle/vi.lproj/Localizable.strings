@@ -1962,6 +1962,8 @@
 "settings.mod.keychain.failed.message" = "Chuỗi khóa không thể gỡ bỏ mọi khóa, nên một số khóa vẫn còn lưu trên iPhone này. Vui lòng thử lại.";
 "settings.mod.keychain.failed.title" = "Chưa xóa được Chuỗi khóa";
 "settings.mod.keychain.title" = "Xóa Chuỗi khóa";
+"settings.mod.language.chinese" = "简体中文";
+
 "settings.mod.language.english" = "English";
 "settings.mod.language.footer" = "Áp dụng sau khi bạn khởi động lại Spotify.";
 "settings.mod.language.korean" = "한국어";
