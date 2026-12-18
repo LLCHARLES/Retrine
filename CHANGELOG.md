@@ -52,53 +52,53 @@
 * PlayerState 위치 리포트 핫패스 할당 및 옵저버 탐색 제거 ([e595fd4](https://github.com/oneulddu/Retrine/commit/e595fd48ed3047926ba7390e183156a64d4650cf))
 
 <!-- en -->
-**English**
+**简体中文**
 
-### Features
+### 新功能
 
-* Inline search autocomplete and quick add for result rows ([e146f6d](https://github.com/oneulddu/Retrine/commit/e146f6dfe5e6cec2ecb211d88f06c6db9ec96355))
-* Added duet lyric color coding, English rhyme highlighting, and AI suitability and search preview ([#169](https://github.com/oneulddu/Retrine/issues/169)) ([20ec03c](https://github.com/oneulddu/Retrine/commit/20ec03c33845620e0c403149b44117bc3ccb591a))
+* 搜索内联自动补全与结果行快速添加 ([e146f6d](https://github.com/oneulddu/Retrine/commit/e146f6dfe5e6cec2ecb211d88f06c6db9ec96355))
+* 新增对唱歌词分色、英文押韵高亮，以及 AI 适配度与搜索预览 ([#169](https://github.com/oneulddu/Retrine/issues/169)) ([20ec03c](https://github.com/oneulddu/Retrine/commit/20ec03c33845620e0c403149b44117bc3ccb591a))
 
-### Fixes
+### 修复
 
-* Cancels the Head Gestures Try test and prevents pending completions when entering the background ([2c1f568](https://github.com/oneulddu/Retrine/commit/2c1f5681b53aaa1c1d4dd8cab391bb19843d33ac))
-* Fixed tracks overlapping with the playlist header when scrolling or rotating on iPad. ([#238](https://github.com/oneulddu/Retrine/issues/238)) ([2563e69](https://github.com/oneulddu/Retrine/commit/2563e69b04df354b51d8946cd0db297fa3fa52ab))
-* Added a quick shortcut menu to section headings in the redesigned Home. ([2d7dad7](https://github.com/oneulddu/Retrine/commit/2d7dad7138af6418a9e656cd02612fb28a18c0d0))
-* Expanded detailed layout and control options for the landscape mode player ([b2f66a4](https://github.com/oneulddu/Retrine/commit/b2f66a48120cab0867a62f44c049eed325ae55df))
-* Added a learning display mode for word-by-word lyric meaning and pronunciation ([a083fed](https://github.com/oneulddu/Retrine/commit/a083fed49345f281ccdb90bda41455b7e70837a5))
-* Fixed color input flickering and improved fading in top search results ([#233](https://github.com/oneulddu/Retrine/issues/233)) ([69c9239](https://github.com/oneulddu/Retrine/commit/69c9239dbeb992b19966440ff368d01353912614))
-* Added support for setting local artist profile photos and videos per account. ([#237](https://github.com/oneulddu/Retrine/issues/237)) ([449aab2](https://github.com/oneulddu/Retrine/commit/449aab2212f3bae4ebeb398239e537c78ddc10d6))
-* Added customization for queue addition notifications ([#230](https://github.com/oneulddu/Retrine/issues/230)) ([c096484](https://github.com/oneulddu/Retrine/commit/c096484b733bf343f9689ff0f4483be02fb49856))
-* Added light theme and artwork tint custom theme system ([75a4527](https://github.com/oneulddu/Retrine/commit/75a45273467ff80f8bfda602aa7d5c64f7cf20a4))
-* Added countdown display for unreleased albums ([cab356e](https://github.com/oneulddu/Retrine/commit/cab356e30eb6e149f8ef87a6247a484d09b3b605))
-* Clear unused ShaderPort preparation cache when entering the background ([4a32558](https://github.com/oneulddu/Retrine/commit/4a325588ca604d560b1397db1abdbbe53a0670f8))
-* Added the ability to set local custom cover photos for library folders. ([797d442](https://github.com/oneulddu/Retrine/commit/797d4423cff058a368c13820f34968eee39fa172))
-* Added shader HDR (EDR) brightness expansion and shader options around the tab bar ([295944f](https://github.com/oneulddu/Retrine/commit/295944f6dfaed4f6541b9e89afc998bbba3af229))
-* Distinguish composite disabled trait of hidden UIControls in SGRSourceEnabled ([de34883](https://github.com/oneulddu/Retrine/commit/de34883933c6a1f1b523a157594dba55560f2739))
-* Added an option to suggest reporting a bug after taking a screenshot or screen recording ([#169](https://github.com/oneulddu/Retrine/issues/169)) ([88624b5](https://github.com/oneulddu/Retrine/commit/88624b5879ba224683fa02a9a8fbec8ecdad8488))
-* Support for linking and playing custom music videos with streaming and local audio. ([#229](https://github.com/oneulddu/Retrine/issues/229)) ([dd3b6fe](https://github.com/oneulddu/Retrine/commit/dd3b6fe28d1ec6788d044a3efd393b90f2e0897b))
-* Protected against empty sleep timer URIs and improved the queue sleep menu. ([3e3a7f0](https://github.com/oneulddu/Retrine/commit/3e3a7f0a60976143a46dc5c1d81990bf887a8a6f))
-* Separated artist discography large cover shelves and separated artwork source priorities. ([28bd551](https://github.com/oneulddu/Retrine/commit/28bd551f873eda12e73e91cfb8d1ad2343e7284e))
-* Enhanced sorting, search, and multi-selection for artist's liked songs ([7a84692](https://github.com/oneulddu/Retrine/commit/7a846927d56a81d3eb7efa343486fb919bd1a800))
-* Hid the top play button in liked songs by artist. ([#240](https://github.com/oneulddu/Retrine/issues/240)) ([c802cd5](https://github.com/oneulddu/Retrine/commit/c802cd5e98094ebaf5a9fa779c9637dce9eb5be8))
-* Added search options for album/EP track titles and contributing artists. ([#232](https://github.com/oneulddu/Retrine/issues/232)) ([f6d4665](https://github.com/oneulddu/Retrine/commit/f6d4665525f206606a226f1cb54dc1f9edea6f97))
-* Added search support to the app icon selection screen ([4da9c51](https://github.com/oneulddu/Retrine/commit/4da9c513897d7c067601a7be359fa543142a6cdd))
-* Add diagnostic ring buffer for anonymous playback state transitions ([7c84533](https://github.com/oneulddu/Retrine/commit/7c84533a1ccf9686c7742d0e5c37ff3c0332a311))
-* Added common motion and haptic feedback policies for the redesigned UI ([542d672](https://github.com/oneulddu/Retrine/commit/542d672743574af1fbb488c14fae89cc75fef036))
-* Fixed artwork flickering when swiping the redesigned mini player ([#234](https://github.com/oneulddu/Retrine/issues/234)) ([29b0c6e](https://github.com/oneulddu/Retrine/commit/29b0c6ee7125db1530c3f3c61bb299fd734a2648))
-* Redesigned podcast page; added episode sheet and controls ([49f11c1](https://github.com/oneulddu/Retrine/commit/49f11c144d873c6be88886cd4855035937b05a2d))
-* Added support for animated hero artwork on redesigned playlists ([6e276ef](https://github.com/oneulddu/Retrine/commit/6e276ef727c7955c8b2a1191198fe2254b2d2e6d))
-* Added instant pull-to-search feature for liked songs ([73994c3](https://github.com/oneulddu/Retrine/commit/73994c32d5b7a3923c91a57414eb1696a5b016b1))
-* Added an integrated management screen for custom album covers and logos, and a local design effect editor. ([c12b492](https://github.com/oneulddu/Retrine/commit/c12b492adbaafd3f16285126140cdf6c572a9142))
-* Fixed an issue where the page background z-order shifted when inserting a compact title. ([71159c5](https://github.com/oneulddu/Retrine/commit/71159c522aaa032b1dee5938c732cf53189f6350))
-* Fixed the overlap between the static cover and title in the playlist card layout. ([#239](https://github.com/oneulddu/Retrine/issues/239)) ([f4e8767](https://github.com/oneulddu/Retrine/commit/f4e87675fbafa577b9d506ad1247f2d9650125c4))
-* Pull-to-search in playlists and refined album and playlist details. ([c590915](https://github.com/oneulddu/Retrine/commit/c590915744d6bd3d73ac894f3832bb0b42360d8b))
-* Player panel transition cancellation, context control, and track motion improvements ([#169](https://github.com/oneulddu/Retrine/issues/169)) ([d2a5c67](https://github.com/oneulddu/Retrine/commit/d2a5c6724a051f0c7b588cb79b7ded6d0263ae2b))
-* Added flowing background for Home and Library, and Blue Glass style for Liked Songs ([20311a1](https://github.com/oneulddu/Retrine/commit/20311a1970d7cdd6cdc8216f8386a0534962cd67))
+* 进入后台时取消 Head Gestures 试用测试并阻止残余完成回调 ([2c1f568](https://github.com/oneulddu/Retrine/commit/2c1f5681b53aaa1c1d4dd8cab391bb19843d33ac))
+* 修复 iPad 上滚动或旋转时歌曲与歌单页头重叠 ([#238](https://github.com/oneulddu/Retrine/issues/238)) ([2563e69](https://github.com/oneulddu/Retrine/commit/2563e69b04df354b51d8946cd0db297fa3fa52ab))
+* 重新设计的主页栏目标题新增快捷菜单 ([2d7dad7](https://github.com/oneulddu/Retrine/commit/2d7dad7138af6418a9e656cd02612fb28a18c0d0))
+* 扩展横屏播放器的细节布局与控制选项 ([b2f66a4](https://github.com/oneulddu/Retrine/commit/b2f66a48120cab0867a62f44c049eed325ae55df))
+* 新增歌词逐词释义与发音学习显示模式 ([a083fed](https://github.com/oneulddu/Retrine/commit/a083fed49345f281ccdb90bda41455b7e70837a5))
+* 修复搜索首要结果颜色输入闪烁并改善淡入淡出 ([#233](https://github.com/oneulddu/Retrine/issues/233)) ([69c9239](https://github.com/oneulddu/Retrine/commit/69c9239dbeb992b19966440ff368d01353912614))
+* 新增按账号设置本地艺人照片与视频 ([#237](https://github.com/oneulddu/Retrine/issues/237)) ([449aab2](https://github.com/oneulddu/Retrine/commit/449aab2212f3bae4ebeb398239e537c78ddc10d6))
+* 新增加入播放队列通知的自定义选项 ([#230](https://github.com/oneulddu/Retrine/issues/230)) ([c096484](https://github.com/oneulddu/Retrine/commit/c096484b733bf343f9689ff0f4483be02fb49856))
+* 新增浅色主题与封面色调自定义主题系统 ([75a4527](https://github.com/oneulddu/Retrine/commit/75a45273467ff80f8bfda602aa7d5c64f7cf20a4))
+* 新增未发行专辑倒计时显示 ([cab356e](https://github.com/oneulddu/Retrine/commit/cab356e30eb6e149f8ef87a6247a484d09b3b605))
+* 进入后台时清理未使用的 ShaderPort 预备缓存 ([4a32558](https://github.com/oneulddu/Retrine/commit/4a325588ca604d560b1397db1abdbbe53a0670f8))
+* 新增为音乐库文件夹设置本地自定义封面照片 ([797d442](https://github.com/oneulddu/Retrine/commit/797d4423cff058a368c13820f34968eee39fa172))
+* 新增着色器 HDR（EDR）亮度扩展与标签栏周围着色器选项 ([295944f](https://github.com/oneulddu/Retrine/commit/295944f6dfaed4f6541b9e89afc998bbba3af229))
+* 在 SGRSourceEnabled 中区分隐藏 UIControl 的合成禁用特性 ([de34883](https://github.com/oneulddu/Retrine/commit/de34883933c6a1f1b523a157594dba55560f2739))
+* 新增截图或录屏后建议报告问题的选项 ([#169](https://github.com/oneulddu/Retrine/issues/169)) ([88624b5](https://github.com/oneulddu/Retrine/commit/88624b5879ba224683fa02a9a8fbec8ecdad8488))
+* 支持为流媒体与本地音频关联并播放自定义 MV ([#229](https://github.com/oneulddu/Retrine/issues/229)) ([dd3b6fe](https://github.com/oneulddu/Retrine/commit/dd3b6fe28d1ec6788d044a3efd393b90f2e0897b))
+* 防止睡眠定时器 URI 为空并改善播放队列睡眠菜单 ([3e3a7f0](https://github.com/oneulddu/Retrine/commit/3e3a7f0a60976143a46dc5c1d81990bf887a8a6f))
+* 分离艺人唱片目录大封面货架与封面来源优先级 ([28bd551](https://github.com/oneulddu/Retrine/commit/28bd551f873eda12e73e91cfb8d1ad2343e7284e))
+* 增强艺人喜欢歌曲的排序、搜索与多选 ([7a84692](https://github.com/oneulddu/Retrine/commit/7a846927d56a81d3eb7efa343486fb919bd1a800))
+* 隐藏按艺人查看喜欢歌曲时的顶部播放按钮 ([#240](https://github.com/oneulddu/Retrine/issues/240)) ([c802cd5](https://github.com/oneulddu/Retrine/commit/c802cd5e98094ebaf5a9fa779c9637dce9eb5be8))
+* 新增专辑/EP 曲名与参与艺人搜索选项 ([#232](https://github.com/oneulddu/Retrine/issues/232)) ([f6d4665](https://github.com/oneulddu/Retrine/commit/f6d4665525f206606a226f1cb54dc1f9edea6f97))
+* 应用图标选择界面新增搜索支持 ([4da9c51](https://github.com/oneulddu/Retrine/commit/4da9c513897d7c067601a7be359fa543142a6cdd))
+* 新增匿名播放状态转换诊断环形缓冲区 ([7c84533](https://github.com/oneulddu/Retrine/commit/7c84533a1ccf9686c7742d0e5c37ff3c0332a311))
+* 新增重新设计 UI 的通用动效与触感反馈策略 ([542d672](https://github.com/oneulddu/Retrine/commit/542d672743574af1fbb488c14fae89cc75fef036))
+* 修复滑动重新设计的播放栏时封面闪烁 ([#234](https://github.com/oneulddu/Retrine/issues/234)) ([29b0c6e](https://github.com/oneulddu/Retrine/commit/29b0c6ee7125db1530c3f3c61bb299fd734a2648))
+* 重新设计播客页面，新增单集面板与控件 ([49f11c1](https://github.com/oneulddu/Retrine/commit/49f11c144d873c6be88886cd4855035937b05a2d))
+* 重新设计的歌单新增动态页头封面支持 ([6e276ef](https://github.com/oneulddu/Retrine/commit/6e276ef727c7955c8b2a1191198fe2254b2d2e6d))
+* 喜欢的歌曲新增下拉即时搜索 ([73994c3](https://github.com/oneulddu/Retrine/commit/73994c32d5b7a3923c91a57414eb1696a5b016b1))
+* 新增自定义专辑封面与标志的统一管理界面及本地设计效果编辑器 ([c12b492](https://github.com/oneulddu/Retrine/commit/c12b492adbaafd3f16285126140cdf6c572a9142))
+* 修复插入紧凑标题时页面背景层级偏移 ([71159c5](https://github.com/oneulddu/Retrine/commit/71159c522aaa032b1dee5938c732cf53189f6350))
+* 修复歌单卡片布局中静态封面与标题重叠 ([#239](https://github.com/oneulddu/Retrine/issues/239)) ([f4e8767](https://github.com/oneulddu/Retrine/commit/f4e87675fbafa577b9d506ad1247f2d9650125c4))
+* 歌单支持下拉搜索，并整理专辑与歌单详情 ([c590915](https://github.com/oneulddu/Retrine/commit/c590915744d6bd3d73ac894f3832bb0b42360d8b))
+* 改善播放器面板切换取消、上下文控制与歌曲动效 ([#169](https://github.com/oneulddu/Retrine/issues/169)) ([d2a5c67](https://github.com/oneulddu/Retrine/commit/d2a5c6724a051f0c7b588cb79b7ded6d0263ae2b))
+* 主页与音乐库新增流体背景，喜欢的歌曲新增蓝色玻璃样式 ([20311a1](https://github.com/oneulddu/Retrine/commit/20311a1970d7cdd6cdc8216f8386a0534962cd67))
 
-### Performance
+### 性能
 
-* Removed hot path allocations and observer lookups for PlayerState location reporting ([e595fd4](https://github.com/oneulddu/Retrine/commit/e595fd48ed3047926ba7390e183156a64d4650cf))
+* 移除 PlayerState 位置报告热路径的分配与观察者查找 ([e595fd4](https://github.com/oneulddu/Retrine/commit/e595fd48ed3047926ba7390e183156a64d4650cf))
 
 ## [1.0.3-beta.1](https://github.com/oneulddu/Retrine/compare/v1.0.2...v1.0.3-beta.1) (2026-12-17)
 
