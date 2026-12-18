@@ -160,6 +160,8 @@ jobs:
         run: |
           brew install make dpkg ldid
           echo "$(brew --prefix make)/libexec/gnubin" >> "$GITHUB_PATH"
+          rustup target add aarch64-apple-ios
+          rustup component add rust-src
 
       - name: Pin the iOS SDK to the selected Xcode
         # SystemTabs.x uses UITab.selectedImage (iOS 26.1+). Theos resolves its own
