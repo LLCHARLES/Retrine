@@ -188,6 +188,11 @@ void SGRSearchCloseGap(UICollectionView *list) {}
 BOOL SGRHomeShelfHidden(NSString *identity) { return NO; }
 NSString *SGRHomeTopPicksFrom(void) { return nil; }
 void SGRHomeMeasureAgain(UIView *view) {}
+BOOL SGRHomeTopPicksActive(void) { return NO; }
+UICollectionView *SGRHomeShelfList(UIView *shelf) { return nil; }
+NSArray *SGRHomeHiddenShelves(void) { return @[]; }
+void SGRHomeSelectShelf(NSString *identity) {}
+void SGRHomeSetShelfShown(NSString *identity, BOOL shown) {}
 BOOL SGRedesignedUI(void) { return YES; }
 BOOL SGRedesignAvailable(void) { return YES; }
 NSNotificationName const SGRNowPlayingArtworkDidChangeNotification = @"theme.artwork";

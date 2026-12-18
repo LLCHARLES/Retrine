@@ -2,6 +2,10 @@
 #import "Core/SGCore.h"
 #import "Home.h"
 #import "harness-fail.h"
+#import "Settings/SGModPage.h"
+#include "rows.inc"
+
+static NSArray *feed;
 
 void CheckPlayingColour(void (^expect)(UIColor *), void (^scroll)(void));
 void CheckRetainedHomeColour(void (^show)(BOOL second), void (^expect)(UIColor *));
@@ -16,8 +20,9 @@ void SGRedesignForceFlags(NSString *owner, NSDictionary *flags) {}
 @end
 @implementation SGRHomeFeed
 + (NSArray *)sectionsOf:(id)page items:(NSArray *)items generation:(id)generation {
-    return @[@[@"musicPreview"]];
+    return feed ?: @[@[@"musicPreview"]];
 }
++ (NSArray *)sectionsOf:(id)page { return feed; }
 @end
 
 @interface _TtC16Home_EvoPageImpl33EvoLoadableResourceViewController : UIViewController <UICollectionViewDelegate>
@@ -88,6 +93,8 @@ static UICollectionView *addFeed(_TtC19Home_FunkisPageImpl20FunkisViewController
     home->contentViewController = page;
     return list;
 }
+
+#include "shortcuts.inc"
 
 static void check(UIWindow *window) {
     BOOL look = ![NSUserDefaults.standardUserDefaults boolForKey:@"harness.lookOff"];
@@ -198,6 +205,7 @@ static void check(UIWindow *window) {
             [home->contentViewController viewDidLayoutSubviews];
         }, expectTint);
     }
+    checkShortcuts(home, music, following);
     puts("PASS Following feed");
     exit(0);
 }

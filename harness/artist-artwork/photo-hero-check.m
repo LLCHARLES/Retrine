@@ -397,6 +397,7 @@ static void pinHeaderInElement(UIView *header, UIView *element) {
     ]];
 }
 
+extern __weak UIView *HarnessArtistGestureHost;
 static void checkLayout(void) {
     // Realistic 9.2.2 artist hierarchy: TemplateView -> overlayScrollView + containerScrollView -> vertical UIStackView
     // holding HeaderContainer (W390/H432, JAY-Z baseline) with bottom-pinned ElementView + ImageHeaderView,
@@ -407,11 +408,11 @@ static void checkLayout(void) {
     page.accessibilityIdentifier = @"creator-page";
     UIScrollView *overlay = [[UIScrollView alloc] initWithFrame:page.bounds];
     overlay.accessibilityIdentifier = @"PCFFTabLayoutViewController.overlayScrollView";
-    [page addSubview:overlay];
     UIScrollView *containerScroll = [[UIScrollView alloc] initWithFrame:page.bounds];
     containerScroll.accessibilityIdentifier = @"PCFFTabLayoutViewController.containerScrollView";
     UIView *tab = [[UIView alloc] initWithFrame:page.bounds];
     [page addSubview:tab];
+    [tab addSubview:overlay];
     [tab addSubview:containerScroll];
 
     UIView *container = [MockTemplateKitHeaderContainer new];
@@ -583,6 +584,11 @@ static void checkLayout(void) {
         HARNESS_CHECK([tab hitTest:titlePoint withEvent:nil] == titleMark);
         UIView *blank = [tab hitTest:CGPointMake(195, 220) withEvent:nil];
         HARNESS_CHECK(blank == stack || blank == containerScroll);
+        HARNESS_CHECK(SGRStretchHeroScrollAbove(container) == overlay);
+        for (NSValue *value in @[[NSValue valueWithCGPoint:CGPointMake(113, 174)], [NSValue valueWithCGPoint:CGPointMake(195, 135)]]) {
+            UIView *photoHit = [tab hitTest:value.CGPointValue withEvent:nil];
+            HARNESS_CHECK(photoHit == stack && [photoHit isDescendantOfView:HarnessArtistGestureHost]);
+        }
     }
     [shuffle removeFromSuperview];
     [follow removeFromSuperview];

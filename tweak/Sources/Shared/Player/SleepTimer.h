@@ -32,6 +32,8 @@ NSInteger SGSleepTimerFadeChoice(void);
 NSTimeInterval SGSleepTimerFade(void);
 
 SGSleepTimerMode SGSleepTimerCurrentMode(void);
+// Changes on every set, extension, cancellation or expiry.
+NSUInteger SGSleepTimerRevision(void);
 // The end of an SGSleepTimerAtTime timer, nil for the others.
 NSDate *SGSleepTimerEnd(void);
 

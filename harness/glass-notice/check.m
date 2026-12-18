@@ -20,6 +20,7 @@ BOOL HarnessReduceTransparency(void) { return solid; }
 BOOL SGRedesignAvailable(void) { return NSClassFromString(@"UIGlassEffect") != Nil; }
 BOOL SGRedesignedUI(void) { return YES; }
 BOOL SGHidden(NSString *key) { return NO; }
+void SGArtistProfileMarkSource(UIView *view) {}
 void SGRequireClasses(NSArray *classes) { HARNESS_FAIL(@"unexpected Spotify hook installation"); }
 id SGPlayer(void) { return nil; }
 void SGSpclientHeaders(void (^use)(NSDictionary *)) { HARNESS_FAIL(@"unexpected headers request"); }

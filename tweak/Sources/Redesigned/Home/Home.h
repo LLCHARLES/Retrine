@@ -33,6 +33,8 @@ void SGRInstallHomeThemeAppearance(void);
 // HomeHeader publishes the enclosing Home as object and its active Following list (if any) in userInfo.
 #define SGRHomeFilterResolved @"SGRHomeFilterResolved"
 #define SGRHomeFollowingListKey @"followingList"
+#define SGRHomeShelvesChanged @"SGRHomeShelvesChanged"
+#define SGRHomeHeadingVisibilityChanged @"SGRHomeHeadingVisibilityChanged"
 // The shortcut tiles as tinted glass pills (HomeTiles.m): the rim, the stronger tint, the rounder pill and cover and the
 // bold names; off, Spotify's tiles. Its own switch, apart from the Home look; unset, it is what the Home look is, so
 // whoever had the look off keeps the plain shortcuts. SGRHomeShortcutGlass is read at launch; ...Stored as it is now,
@@ -76,11 +78,19 @@ UIViewController *SGRHomeSettingsPage(void);   // for Mod Settings (App/ModSetti
 // the small line over the title when there is one ("More like …", for any artist), else the title ("Recents",
 // an artist's name). nil while the shelf has no heading to read. Language-bound, as the headings are.
 NSString *SGRHomeShelfIdentity(UIView *shelf);
+extern char SGRHomeHeadingAsideKey;                // transparent by Top picks, still names the shelf
 // The identity a heading of these two lines gives: "More like …" for "More like" over "Chief Keef", else the title.
 NSString *SGRHomeShelfIdentityFrom(NSString *small, NSString *title);
 NSString *SGRHomeShelfTitle(UIView *shelf);        // the heading's title alone ("Chief Keef" under "More like")
 void SGRHomeNoteShelf(NSString *identity);         // seen on Home now
-NSArray<NSString *> *SGRHomeShelvesSeen(void);     // seen within 30 days, in the order first seen
+NSArray<NSString *> *SGRHomeShelvesSeen(void);     // recent shelves plus hidden and selected ones
+NSArray<NSString *> *SGRHomeHiddenShelves(void);
+void SGRHomeSelectShelf(NSString *identity);
+void SGRHomeSetShelfShown(NSString *identity, BOOL shown); // nil restores all
+UICollectionView *SGRHomeShelfList(UIView *shelf);
+id SGRHomeFeedReceipt(UICollectionView *list);
+NSArray *SGRHomeFeedModel(UICollectionView *list);
+BOOL SGRHomeTopPicksActive(void);
 NSString *SGRHomeShelfHideKey(NSString *identity);
 BOOL SGRHomeShelfHidden(NSString *identity);
 NSString *SGRHomeTopPicksFrom(void);               // the identity stored under SGRKeyHomeTopPicksFrom, nil for the first shelf

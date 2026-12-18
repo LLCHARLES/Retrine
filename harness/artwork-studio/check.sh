@@ -14,7 +14,7 @@ cc -Wl,-dead_strip -DSG_VERSION=\"fixture\" "$HERE/check.m" "$OUT/artist.o" \
     "$SRC/Redesigned/Theme/SGRThemeStore.m" \
     "$SRC/Shared/ArtworkManager/SGArtworkStudio.m" "$SRC/Shared/ArtworkManager/SGArtworkRender.m" \
     "$SRC/Redesigned/ArtworkStudio/SGRArtworkManager.m" \
-    "$SRC/Shared/ArtworkManager/SGArtworkItems.m" \
+    "$SRC/Shared/ArtworkManager/SGArtworkItems.m" "$SRC/Shared/ArtworkManager/SGFolderCovers.m" \
     "$SRC/Shared/AnimatedArtwork/SGArtistLogoMedia.m" "$SRC/Shared/AnimatedArtwork/SGAlbumCovers.m" \
     "$SRC/Shared/AnimatedArtwork/SGCoverMedia.m" "$SRC/Shared/AnimatedArtwork/SGMotionTicket.m" \
     "$SRC/Shared/AnimatedArtwork/SGMotionClip.m" "$SRC/Shared/AdBlock/Protobuf.m" \
@@ -38,3 +38,7 @@ status=0
 if [ "$status" != 78 ]; then echo "expected post-rename interruption, got $status" >&2; exit 1; fi
 "$OUT/artwork-studio" "$OUT/recovery" recover-deletion
 "$OUT/artwork-studio" "$OUT/off-centre" album-thumbnail
+"$OUT/artwork-studio" "$OUT/folders" folder-save
+"$OUT/artwork-studio" "$OUT/folders" folder-reopen
+"$OUT/artwork-studio" "$OUT/folders" folder-after-removal
+"$OUT/artwork-studio" "$OUT/folders" folder-corrupt

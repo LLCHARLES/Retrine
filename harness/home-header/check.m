@@ -768,6 +768,7 @@ static void checkShelfHeading(BOOL rtl, UIContentSizeCategory category, BOOL bes
     }
     HARNESS_CHECK(rtl ? CGRectGetMaxX(arrow.frame) <= CGRectGetMinX(drawn.frame) : CGRectGetMinX(arrow.frame) >= CGRectGetMaxX(drawn.frame));
     HARNESS_CHECK([button.accessibilityLabel isEqual:title.text] && [button.accessibilityCustomActions.firstObject.name isEqual:@"Show all"]);
+    HARNESS_CHECK(button.accessibilityCustomActions.count == 1);
     CGPoint infoTap = CGPointMake(CGRectGetMidX(info.frame), CGRectGetMidY(info.frame));
     HARNESS_CHECK([heading hitTest:infoTap withEvent:nil] == info);
     UITapGestureRecognizer *tap = (id)heading.gestureRecognizers.firstObject;

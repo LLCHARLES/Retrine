@@ -203,9 +203,22 @@ void SGAutoMixApply(BOOL on) {
     if (on && stubTransitionKnown) stubTransitionSettings = (SGTransitionSettings){YES, YES, 5000};
     else if (!on && stubTransitionKnown) stubTransitionSettings = (SGTransitionSettings){NO, NO, 0};
 }
-SGSleepTimerMode SGSleepTimerCurrentMode(void) { return SGSleepTimerOff; }
-NSDate *SGSleepTimerEnd(void) { return nil; }
-void SGSetSleepTimer(SGSleepTimerMode mode, NSTimeInterval seconds) {}
+static SGSleepTimerMode sleepMode;
+static NSDate *sleepEnd;
+static NSUInteger sleepRevision;
+SGSleepTimerMode SGSleepTimerCurrentMode(void) { return sleepMode; }
+NSDate *SGSleepTimerEnd(void) { return sleepEnd; }
+NSUInteger SGSleepTimerRevision(void) { return sleepRevision; }
+void SGSetSleepTimer(SGSleepTimerMode mode, NSTimeInterval seconds) {
+    sleepRevision++;
+    sleepMode = mode;
+    sleepEnd = mode == SGSleepTimerAtTime ? [NSDate dateWithTimeIntervalSinceNow:seconds] : nil;
+}
+void SGSleepTimerAdd(NSTimeInterval seconds) {
+    NSDate *start = sleepEnd.timeIntervalSinceNow > 0 ? sleepEnd : NSDate.date;
+    SGSetSleepTimer(SGSleepTimerAtTime, seconds);
+    sleepEnd = [start dateByAddingTimeInterval:seconds];
+}
 BOOL SGRMixShowsQueue(void) { return NO; }
 BOOL SGRMixTrackIs(SPTPlayerTrack *track, NSString *uri, NSString *uid) { return NO; }
 BOOL SGTransitionSettingsRead(SGTransitionSettings *settings) {
@@ -890,6 +903,63 @@ static void checkFilteredReplay(SGRPlayerQueueController *list) {
     state = savedState;
     player = savedPlayer;
     reduceMotion = savedMotion;
+}
+
+static UIAction *sleepChoice(UIMenu *menu, NSString *title) {
+    for (UIMenuElement *item in menu.children) {
+        if ([item isKindOfClass:UIMenu.class]) {
+            UIAction *found = sleepChoice((UIMenu *)item, title);
+            if (found) return found;
+        } else if ([item.title isEqual:title]) return (UIAction *)item;
+    }
+    return nil;
+}
+
+static void checkSleepMenu(UIControl *toggle) {
+    UIMenu *(^menu)(void) = [toggle valueForKey:@"menu"];
+    check(!sleepChoice(menu(), @"+15 min"), @"Off has no extension");
+    [toggle sendAction:sleepChoice(menu(), @"30 min")];
+    UIMenu *timed = menu();
+    UIAction *extend = sleepChoice(timed, @"+15 min");
+    NSDate *original = sleepEnd;
+    NSDateFormatter *clock = [NSDateFormatter new];
+    clock.timeStyle = NSDateFormatterShortStyle;
+    check(extend && [timed.title hasSuffix:@" left"] &&
+          [extend.subtitle isEqual:[@"Stops at " stringByAppendingString:[clock stringFromDate:original]]],
+          @"Timed menu shows remaining time and the local stop time");
+    [toggle sendAction:extend];
+    check([sleepEnd timeIntervalSinceDate:original] == 900 && [toggle.accessibilityValue isEqual:@"On"],
+          @"Extend adds 15 minutes to the existing deadline");
+    UIMenu *extended = menu();
+    [toggle sendAction:sleepChoice(extended, @"Off")];
+    check(sleepMode == SGSleepTimerOff && [toggle.accessibilityValue isEqual:@"Off"], @"Off cancels and refreshes the toggle");
+    [toggle sendAction:sleepChoice(extended, @"+15 min")];
+    check(sleepMode == SGSleepTimerOff, @"Canceled timer cannot be restarted by extension");
+
+    SGSetSleepTimer(SGSleepTimerAtTime, 600);
+    timed = menu();
+    sleepEnd = NSDate.distantPast;
+    NSUInteger revision = sleepRevision;
+    [toggle sendAction:sleepChoice(timed, @"+15 min")];
+    [toggle sendAction:sleepChoice(timed, @"30 min")];
+    check(sleepRevision == revision, @"Past deadline refuses both extension and preset before expiry callback");
+
+    SGSetSleepTimer(SGSleepTimerAtTime, 600);
+    timed = menu();
+    SGSetSleepTimer(SGSleepTimerEndOfTrack, 0);
+    toggle.accessibilityValue = @"Off";
+    [toggle sendAction:sleepChoice(timed, @"+15 min")];
+    check(sleepMode == SGSleepTimerEndOfTrack && !sleepChoice(menu(), @"+15 min") && [toggle.accessibilityValue isEqual:@"On"],
+          @"Stale extension refreshes the toggle without converting End of Song");
+    SGSetSleepTimer(SGSleepTimerAtTime, 600);
+    timed = menu();
+    SGSetSleepTimer(SGSleepTimerAtTime, 600);
+    revision = sleepRevision;
+    [toggle sendAction:sleepChoice(timed, @"+15 min")];
+    [toggle sendAction:sleepChoice(timed, @"End of Album or Playlist")];
+    [toggle sendAction:sleepChoice(timed, @"Off")];
+    check(sleepRevision == revision, @"Old menu cannot extend, replace or cancel a replacement timed run");
+    [toggle sendAction:sleepChoice(menu(), @"Off")];
 }
 
 static void checkSearch(UIView *host) {
@@ -1855,6 +1925,7 @@ static void run(void) {
     [firstCell layoutIfNeeded];
     UIView *reorderGrip = findReorderControl(firstCell);
     UIControl *mixToggle = [musicPage valueForKey:@"mix"];
+    checkSleepMenu([musicPage valueForKey:@"sleep"]);
     UIButton *clearButton = [UIButton new];
     BOOL canMove = [musicList tableView:musicTable canMoveRowAtIndexPath:row(upcomingSection, 0)];
     check(canMove && reorderGrip != nil &&

@@ -344,10 +344,13 @@ static BOOL mixToggleActive(void) {
 // The sleep timer's choices, the one set checked: the Live Activity's (Shared/LiveActivity), Off while one is set.
 - (UIMenu *)sleepMenu {
     SGSleepTimerMode mode = SGSleepTimerCurrentMode();
+    NSUInteger revision = SGSleepTimerRevision();
+    NSDate *end = SGSleepTimerEnd();
     __weak typeof(self) weakSelf = self;
-    UIAction *(^choice)(NSString *, SGSleepTimerMode, NSTimeInterval, BOOL) = ^UIAction *(NSString *title, SGSleepTimerMode set, NSTimeInterval seconds, BOOL on) {
+    UIAction *(^choice)(NSString *, BOOL, dispatch_block_t) = ^UIAction *(NSString *title, BOOL on, dispatch_block_t apply) {
         UIAction *action = [UIAction actionWithTitle:title image:nil identifier:nil handler:^(UIAction *a) {
-            SGSetSleepTimer(set, seconds);
+            if (revision == SGSleepTimerRevision() && (mode != SGSleepTimerAtTime || SGSleepTimerEnd().timeIntervalSinceNow > 0))
+                apply();
             [weakSelf showOptions:YES];
         }];
         action.state = on ? UIMenuElementStateOn : UIMenuElementStateOff;
@@ -356,22 +359,31 @@ static BOOL mixToggleActive(void) {
     NSMutableArray<UIMenuElement *> *times = [NSMutableArray array];
     for (NSNumber *minutes in @[@15, @30, @45, @60]) {
         NSString *title = [NSString stringWithFormat:SGL(@"settings.player.queue.sleep.minutes", @"%ld min"), (long)minutes.integerValue];
-        [times addObject:choice(title, SGSleepTimerAtTime, minutes.integerValue * 60, NO)];
+        [times addObject:choice(title, NO, ^{ SGSetSleepTimer(SGSleepTimerAtTime, minutes.integerValue * 60); })];
     }
     NSArray<UIMenuElement *> *ends = @[
-        choice(SGL(@"settings.player.queue.sleep.track", @"End of Song"), SGSleepTimerEndOfTrack, 0, mode == SGSleepTimerEndOfTrack),
-        choice(SGL(@"settings.player.queue.sleep.album", @"End of Album or Playlist"), SGSleepTimerEndOfAlbum, 0, mode == SGSleepTimerEndOfAlbum),
+        choice(SGL(@"settings.player.queue.sleep.track", @"End of Song"), mode == SGSleepTimerEndOfTrack, ^{ SGSetSleepTimer(SGSleepTimerEndOfTrack, 0); }),
+        choice(SGL(@"settings.player.queue.sleep.album", @"End of Album or Playlist"), mode == SGSleepTimerEndOfAlbum, ^{ SGSetSleepTimer(SGSleepTimerEndOfAlbum, 0); }),
     ];
     NSMutableArray<UIMenuElement *> *children = [NSMutableArray array];
     if (mode != SGSleepTimerOff) {
-        UIAction *off = choice(SGL(@"common.off", @"Off"), SGSleepTimerOff, 0, NO);
+        UIAction *off = choice(SGL(@"common.off", @"Off"), NO, ^{ SGSetSleepTimer(SGSleepTimerOff, 0); });
         off.attributes = UIMenuElementAttributesDestructive;
-        [children addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[off]]];
+        NSMutableArray *active = [NSMutableArray array];
+        if (end.timeIntervalSinceNow > 0) {
+            NSInteger minutes = 15;
+            NSString *label = [NSString stringWithFormat:SGL(@"settings.player.queue.sleep.extend", @"+%ld min"), (long)minutes];
+            UIAction *extend = choice(label, NO, ^{ SGSleepTimerAdd(minutes * 60); });
+            NSString *time = [NSDateFormatter localizedStringFromDate:end dateStyle:NSDateFormatterNoStyle timeStyle:NSDateFormatterShortStyle];
+            extend.subtitle = [NSString stringWithFormat:SGL(@"settings.player.queue.sleep.deadline", @"Stops at %@"), time];
+            [active addObject:extend];
+        }
+        [active addObject:off];
+        [children addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:active]];
     }
     [children addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:ends]];
     [children addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:times]];
     NSString *title = SGL(@"settings.player.queue.sleep", @"Sleep Timer");
-    NSDate *end = SGSleepTimerEnd();
     if (mode == SGSleepTimerAtTime && end) {
         NSDateComponentsFormatter *left = [NSDateComponentsFormatter new];
         left.allowedUnits = NSCalendarUnitHour | NSCalendarUnitMinute;

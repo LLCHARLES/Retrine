@@ -35,6 +35,86 @@ SGFlagCatalog SGGetFlagCatalog(void) {
 static ExportPresenter *owner;
 UIViewController *SGTopController(void) { return owner; }
 #import "capture-check.m"
+#import "injection-stub.inc"
+static uint64_t playerTimeNS;
+#define clock_gettime_nsec_np(clock) playerTimeNS
+#import "player-state.inc"
+#undef clock_gettime_nsec_np
+
+NSArray<NSString *> *SGAdBlockLabels(void) {
+    HARNESS_CHECK(NSThread.isMainThread);
+    return @[@"X-Phone-Token"];
+}
+NSUInteger SGAdBlockCount(NSString *label) { return 0; }
+NSUInteger SGAdBlockChecked(NSString *label) { return NSNotFound; }
+
+@interface DiagnosticState : NSObject
+@property (nonatomic) id track;
+@property (nonatomic) NSString *URI, *contextURI, *trackTitle, *artistName;
+@property (nonatomic) NSDictionary *metadata;
+@property (nonatomic) BOOL isPaused, isPlaying, isLoading;
+@property (nonatomic) double playbackSpeed, position;
+@end
+@implementation DiagnosticState
+@end
+
+static void checkDiagnostics(NSString *expected) {
+    for (int synchronous = 0; synchronous <= 1; synchronous++) {
+        __block NSURL *result;
+        if (synchronous) {
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+                NSURL *file = SGWriteDiagnosticsFile();
+                dispatch_async(dispatch_get_main_queue(), ^{ result = file; });
+            });
+        } else {
+            NSURL *file = [NSURL fileURLWithPath:[exportDirectory stringByAppendingPathComponent:@"async.txt"]];
+            SGExportDiagnosticsToURL(file, ^(NSError *error) {
+                HARNESS_CHECK(NSThread.isMainThread && !error);
+                result = file;
+            });
+            HARNESS_CHECK(!result);
+        }
+        NSTimeInterval deadline = NSProcessInfo.processInfo.systemUptime + 10;
+        while (!result && NSProcessInfo.processInfo.systemUptime < deadline)
+            CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.01, false);
+        HARNESS_CHECK(result);
+        NSString *text = [NSString stringWithContentsOfURL:result encoding:NSUTF8StringEncoding error:nil];
+        HARNESS_CHECK(![text containsString:@"X-Phone-Token"]);
+        NSString *section = [@"\n[redacted]\n\n== playback transitions\n" stringByAppendingString:expected];
+        HARNESS_CHECK([text containsString:[section stringByAppendingString:@"\n== log, this launch\n"]]);
+    }
+}
+
+static void checkPlaybackExports(void) {
+    DiagnosticState *sample = [DiagnosticState new], *track = [DiagnosticState new];
+    sample.track = track;
+    track.URI = @"spotify:track:private";
+    track.artistName = @"Private artist";
+    track.trackTitle = @"Private title";
+    track.metadata = @{@"hash": @"deadbeef"};
+    sample.position = 12345;
+    sample.contextURI = @"spotify:album:private";
+    sample.playbackSpeed = 1;
+    publish((id)sample);
+    checkDiagnostics(@"(none)\n");
+    sample.isPlaying = YES;
+    playerTimeNS = 700 * NSEC_PER_MSEC;
+    publish((id)sample);
+    sample.isLoading = YES;
+    playerTimeNS += 37 * NSEC_PER_MSEC;
+    publish((id)sample);
+    checkDiagnostics(@"+0ms paused=0 playing=1 loading=0 shuffling=0 speed=1\n"
+                      "+37ms paused=0 playing=1 loading=1 shuffling=0 speed=1\n");
+    for (int rate = 2; rate <= 66; rate++) {
+        playerTimeNS += 2 * NSEC_PER_MSEC;
+        sample.playbackSpeed = rate;
+        publish((id)sample);
+    }
+    NSMutableString *wrapped = [NSMutableString string];
+    for (int i = 0; i < 64; i++)
+        [wrapped appendFormat:@"+%dms paused=0 playing=1 loading=1 shuffling=0 speed=%d\n", i * 2, i + 3];
+    checkDiagnostics(wrapped);
+}
 
 // Model UIKit forwarding presentation from a pushed page to its navigation controller.
 @interface ImportNavigation : UINavigationController
@@ -737,6 +817,7 @@ static void runChecks(UIWindowScene *scene) {
         owner = [ExportPresenter new];
         exportDirectory = [NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
         HARNESS_CHECK([NSFileManager.defaultManager createDirectoryAtPath:exportDirectory withIntermediateDirectories:NO attributes:nil error:nil]);
+        checkPlaybackExports();
         NSString *path = [exportDirectory stringByAppendingPathComponent:@"spotifyglass-settings.json"];
         HARNESS_CHECK([@"stale" writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil]);
         HARNESS_CHECK(chmod(exportDirectory.fileSystemRepresentation, 0500) == 0);

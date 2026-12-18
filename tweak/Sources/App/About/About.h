@@ -74,9 +74,9 @@ SGModRow *SGSigningExpiryRow(void);   // "Signed until …", nil without a profi
 // what is set and restarting.
 void SGExportSettings(void);
 void SGImportSettings(UIViewController *presenter);
-// A text file for a bug report through the share sheet: the versions and switches, the ad counts, this launch's
-// log lines and the config Spotify's server last sent (Shared/AdBlock/Premium.m). No account details or settings
-// values beyond the switches named; the log can name songs played.
+// Share sheet bug report: versions, switches, ad counts, recent anonymous playback state transitions
+// (relative times, flags and speed only), this launch's process log and the last server config.
+// No account details or settings values beyond the switches named; the log can name songs played.
 // The initiating page, not whatever page happens to be on top when the export finishes.
 void SGShareDiagnostics(UIViewController *presenter);
 // Main thread: the page is visible and neither it nor its containers are presenting or transitioning.

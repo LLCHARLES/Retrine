@@ -34,6 +34,9 @@ void (*SGRThemeStyle)(UIView *, UIColor *, UIColor *);
 // The album footer is exercised by harness/album-queue and the Spotify simulator test. These
 // player-menu fixtures do not provide an album page or the shared album footer.
 void SGAlbumQueueInstall(UIViewController *menu) {}
+void SGArtistProfileInstall(UIViewController *menu) {}
+void SGFolderMenuInstall(UIViewController *menu) {}
+UIView *SGFolderMenuSource(UIViewController *menu) { return nil; }
 
 #import "Shared/ContextMenu/MenuLayout.h"
 #import "Shared/Fonts/Fonts.h"

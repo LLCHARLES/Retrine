@@ -1,5 +1,6 @@
 #import "../shared/redesigned-page-stubs.m"
 #import "../shared/no-music-spectrum.h"
+#import "../shared/no-artist-profile.h"
 
 #import "../album/motion-player-double.h"
 #import "Shared/Haptics/Haptics.h"
@@ -17,6 +18,11 @@ BOOL SGRHomeShelfHidden(NSString *identity) { return NO; }
 BOOL SGRHomeInTopPicks(UIView *view) { return NO; }
 NSString *SGRHomeTopPicksFrom(void) { return nil; }
 void SGRHomeMeasureAgain(UIView *view) {}
+BOOL SGRHomeTopPicksActive(void) { return NO; }
+UICollectionView *SGRHomeShelfList(UIView *shelf) { return nil; }
+NSArray *SGRHomeHiddenShelves(void) { return @[]; }
+void SGRHomeSelectShelf(NSString *identity) {}
+void SGRHomeSetShelfShown(NSString *identity, BOOL shown) {}
 
 BOOL fixtureReduceTransparency, fixtureContrast;
 #define UIAccessibilityIsReduceTransparencyEnabled() (fixtureReduceTransparency || UIAccessibilityIsReduceTransparencyEnabled())

@@ -18,22 +18,15 @@
 #import "SGRLikedArtwork.h"
 #import "Redesigned/Theme/SGRTheme.h"
 #import "Redesigned/Kit/SGRAnimatedCovers.h"
+#import "Shared/ArtworkManager/SGLibraryArtwork.h"
 
 // What a row leaves between its artwork and its text (03.txt:36 and :39: the artwork ends at 64, the text
 // starts at 76), and where the hairline starts with it.
 static const CGFloat kTextGap = 12;
 
-static char kThumbKey, kCoverKey, kLineKey;
+static char kLineKey;
 static char kActionThumbKey, kActionGlassKey, kActionFillsKey;
 static const CGFloat kActionSide = 64;
-
-static UIView *itemAround(UIView *cell, UIView *art) {
-    for (UIView *v = art.superview; v && v != cell.superview; v = v.superview) {
-        NSString *name = v.accessibilityIdentifier;
-        if ([name hasSuffix:@".Row.Library"] || [name isEqual:@"Components.UI.CardLibrary"]) return v;
-    }
-    return nil;
-}
 
 static BOOL actionRow(NSString *row) {
     return [row isEqual:@"AddArtist.Row.Library"] || [row isEqual:@"AddPodcast.Row.Library"] ||
@@ -247,8 +240,6 @@ static UIView *styleDetails(UIView *cell, UIView *item) {
     return pinIcon;
 }
 
-static UIView *artworkIn(UIView *root);
-
 static void paintRowLayers(UIView *cell, CALayer *group, CALayer *line) {
     SGRThemePalette *palette = SGRThemeEnabled() && cell.window ? SGRThemeForPage(@"library") : nil;
     if (group) {
@@ -346,15 +337,6 @@ static void hairline(UIView *cell, UIView *thumb) {
 }
 
 static BOOL likedArtwork(UIView *cell, UIView *art, BOOL grid);
-
-static UIView *artworkIn(UIView *root) {
-    return SGRFindByIdentifier(root, @"Artwork.Row.Library", &kThumbKey)
-        ?: SGRFindByIdentifier(root, @"Components.UI.CardLibrary.Artwork", &kCoverKey);
-}
-
-static BOOL gridArtwork(UIView *art) {
-    return [art.accessibilityIdentifier isEqual:@"Components.UI.CardLibrary.Artwork"];
-}
 
 @interface SGRLibraryRowWatch : NSObject
 @property(nonatomic, weak) UIView *cell, *item, *pin;
@@ -464,10 +446,6 @@ static void watchRow(UIView *cell, UIView *item, UIView *art) {
     }
     [watch refreshWithArtwork:art];
 }
-
-@interface SGRLibraryItem : NSObject
-+ (NSURL *)stockPlaylistIn:(UIView *)cell artwork:(UIView *)art grid:(BOOL)grid;
-@end
 
 @interface SPTLikedSongsPlaylistValidator : NSObject
 + (BOOL)isNewLikedSongsPlaylistWithUrl:(NSURL *)url;

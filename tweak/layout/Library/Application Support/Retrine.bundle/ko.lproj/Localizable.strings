@@ -72,6 +72,8 @@
 "settings.player.queue.playing_next" = "다음 재생";
 "settings.player.queue.sleep" = "수면 타이머";
 "settings.player.queue.sleep.album" = "앨범 또는 플레이리스트가 끝나면";
+"settings.player.queue.sleep.deadline" = "%@에 재생 중지";
+"settings.player.queue.sleep.extend" = "+%ld분";
 "settings.player.queue.sleep.left" = "수면 타이머, %@ 남음";
 "settings.player.queue.sleep.minutes" = "%ld분";
 "settings.player.queue.sleep.track" = "곡이 끝나면";
@@ -275,6 +277,9 @@
 "studio.keywords" = "사용자 지정 커스텀 앨범 커버 표지 아티스트 로고 이미지 사진 디자인 효과 초점 크기";
 "studio.all" = "전체";
 "studio.album_logos" = "사용자 지정 앨범 로고";
+"studio.folder_covers" = "직접 고른 폴더 커버";
+"folder.cover.edit" = "폴더 커버 변경";
+"folder.cover.error" = "폴더 커버를 변경하지 못했어요. 사진과 남은 저장 공간을 확인해 주세요.";
 "studio.album_logo" = "앨범 로고";
 "studio.edit_cover" = "커버 편집";
 "studio.x" = "가로 초점";
@@ -682,6 +687,10 @@
 "settings.artist.native.hide.music_videos.title" = "뮤직비디오";
 "settings.artist.native.hide_on_page.header" = "페이지에서 숨기기";
 "settings.artist.photo.header" = "사진";
+"settings.artist.profile.busy" = "아티스트 프로필을 준비하는 중…";
+"settings.artist.profile.edit" = "아티스트 사진 또는 동영상 변경";
+"settings.artist.profile.error" = "프로필을 변경하지 못했어요. 파일과 저장 공간을 확인해 주세요.";
+"settings.artist.profile.hint" = "이 기기에서 현재 계정에만 적용돼요. 동영상은 최대 30초까지 소리 없이 반복 재생돼요.";
 "settings.artist.photo_fade.title" = "흐림 효과로 페이드";
 "settings.artist.play.header" = "재생";
 "settings.artist.preview.a11y" = "아티스트 미리보기";
@@ -1271,6 +1280,10 @@
 "settings.home.previews.title" = "비디오 및 플레이리스트 미리보기";
 "settings.home.pull_to_refresh.title" = "당겨서 새로고침";
 "settings.home.shelf.first" = "첫 번째 선반";
+"settings.home.shelf.hide" = "선반 숨기기";
+"settings.home.shelf.reset" = "첫 번째 선반으로 재설정";
+"settings.home.shelf.restore" = "숨긴 선반 모두 복원";
+"settings.home.shelf.use" = "추천 항목으로 사용";
 "settings.home.shelves.header" = "선반";
 "settings.home.shelves.none" = "아직 표시된 항목 없음";
 "settings.home.shelves.note" = "지난 30일 동안 홈 화면에 표시된 선반입니다. 선반은 제목으로 구분되므로 다른 언어로 설정된 Spotify에서 이름이 다른 선반은 별도로 나열됩니다.";
@@ -2169,6 +2182,11 @@
 "settings.mod.storage.covers.remove" = "모두 지우기";
 "settings.mod.storage.limit" = "캐시 크기 제한 표시";
 "settings.mod.storage.open" = "Spotify 저장 공간 설정 열기";
+"settings.mod.storage.profiles" = "사용자 지정 아티스트 사진 및 동영상";
+"settings.mod.storage.profiles.complete" = "사용자 지정 아티스트 사진과 동영상을 삭제했어요.";
+"settings.mod.storage.profiles.confirm" = "이 기기에서 현재 계정에 지정한 아티스트 사진과 동영상을 모두 삭제할까요?";
+"settings.mod.storage.profiles.incomplete" = "일부 파일이 남아 있어요. 모두 삭제를 다시 눌러 정리해 주세요.";
+"settings.mod.storage.profiles.unavailable" = "현재 계정의 아티스트 프로필 저장 공간을 사용할 수 없어요.";
 "settings.mod.storage.footer" = "Spotify가 설정한 크기에 맞춰 캐시를 정리하고 다운로드한 곡은 그대로 둡니다. 캐시가 작으면 Pixie가 스트리밍으로 들은 곡을 내보내기 전에 다시 다운로드해야 할 수 있습니다.";
 "settings.mod.keychain.action.clear" = "키체인 비우기";
 "settings.mod.keychain.alert.message" = "가사 및 번역 키, Deezer ARL, WireGuard 프로필과 프록시 자격 증명을 삭제합니다. WireGuard와 프록시 설정도 지워지며, 둘 중 하나가 사용 중이면 Spotify를 재시작합니다.";

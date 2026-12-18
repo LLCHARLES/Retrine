@@ -29,6 +29,7 @@
 #import "Shared/AlbumSearch/AlbumSearch.h"
 #import "Shared/ContextMenu/MenuLayout.h"
 #import "Shared/Player/DJQueue.h"
+#import "Shared/Player/SGPlaybackTransitions.h"
 #import "Shared/Player/SpeedPitchSongs.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 
@@ -135,6 +136,8 @@ static NSMutableString *diagnosticMetadata(void) {
         [text appendFormat:@"%@: %lu%@\n", label, (unsigned long)SGAdBlockCount(label),
             checked == NSNotFound ? @"" : [NSString stringWithFormat:@" of %lu", (unsigned long)checked]];
     }
+    [text appendString:@"\n== playback transitions\n"];
+    [text appendString:SGPlaybackTransitionDiagnostics()];
     return text;
 }
 

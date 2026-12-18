@@ -135,6 +135,8 @@ HARNESSES = [
      "run": "sh harness/meaning-translate/build.sh"},
     {"name": "Artist artwork", "dir": "artist-artwork",
      "run": "bash harness/artist-artwork/build.sh"},
+    {"name": "Artist profiles", "dir": "artist-profile", "theos": True,
+     "run": "bash harness/artist-profile/check.sh"},
     {"name": "Artist photo", "dir": "artist-artwork", "theos": True,
      "run": "sh harness/artist-artwork/photo-check.sh"},
     {"name": "Artist cut-out Play", "dir": "artist",

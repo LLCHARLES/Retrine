@@ -215,6 +215,9 @@
 
 "dj.unavailable" = "Next DJ Set unavailable";
 
+"folder.cover.edit" = "Edit folder cover";
+"folder.cover.error" = "Couldn’t update the folder cover. Check the photo and available storage.";
+
 "liked.all" = "Select All";
 
 "liked.color" = "Multi-select color";
@@ -673,6 +676,10 @@
 "settings.artist.play.header" = "Play";
 "settings.artist.preview.a11y" = "Preview of an artist";
 "settings.artist.preview.logos" = "Artist logos";
+"settings.artist.profile.busy" = "Preparing artist artwork…";
+"settings.artist.profile.edit" = "Edit artist photo or video";
+"settings.artist.profile.error" = "Couldn’t update artist artwork. Check the file and available storage.";
+"settings.artist.profile.hint" = "Only for this account on this device. Videos loop silently for up to 30 seconds.";
 "settings.artist.releases.header" = "Releases";
 "settings.artist.share_in_header.title" = "Share button in the header";
 "settings.artist.spotify_own.header" = "Spotify's own";
@@ -1271,6 +1278,10 @@
 "settings.home.previews.title" = "Video and playlist previews";
 "settings.home.pull_to_refresh.title" = "Pull to refresh";
 "settings.home.shelf.first" = "First shelf";
+"settings.home.shelf.hide" = "Hide shelf";
+"settings.home.shelf.reset" = "Reset to First shelf";
+"settings.home.shelf.restore" = "Restore hidden shelves";
+"settings.home.shelf.use" = "Use for Top Picks";
 "settings.home.shelves.header" = "Shelves";
 "settings.home.shelves.none" = "None seen yet";
 "settings.home.shelves.note" = "The shelves Home has shown in the last 30 days. A shelf is known by its heading, so one Spotify names differently in another language is listed again.";
@@ -2236,6 +2247,11 @@
 "settings.mod.storage.logos.incomplete" = "Your logo choices were removed, but some files remain. Use Remove all again to finish cleanup.";
 "settings.mod.storage.logos.usage" = "Artists: %lu · %@";
 "settings.mod.storage.open" = "Open Spotify storage settings";
+"settings.mod.storage.profiles" = "Custom artist photos and videos";
+"settings.mod.storage.profiles.complete" = "Custom artist photos and videos removed.";
+"settings.mod.storage.profiles.confirm" = "Remove all custom artist photos and videos for this account on this device?";
+"settings.mod.storage.profiles.incomplete" = "Some files remain. Use Remove all again to finish cleanup.";
+"settings.mod.storage.profiles.unavailable" = "Artist artwork is unavailable for this account.";
 "settings.mod.storage.title" = "Storage";
 "settings.mod.support" = "Support & diagnostics";
 "settings.mod.title" = "Mod";
@@ -3343,6 +3359,8 @@
 "settings.player.queue.search" = "Search queue";
 "settings.player.queue.sleep" = "Sleep Timer";
 "settings.player.queue.sleep.album" = "End of Album or Playlist";
+"settings.player.queue.sleep.deadline" = "Stops at %@";
+"settings.player.queue.sleep.extend" = "+%ld min";
 "settings.player.queue.sleep.left" = "Sleep Timer, %@ left";
 "settings.player.queue.sleep.minutes" = "%ld min";
 "settings.player.queue.sleep.track" = "End of Song";
@@ -4343,6 +4361,7 @@
 "studio.edit_cover" = "Edit Cover";
 "studio.effect" = "Design effect";
 "studio.empty" = "Hold an album cover or artist name to add artwork.";
+"studio.folder_covers" = "Custom folder covers";
 "studio.glass" = "Glass Tint";
 "studio.glow" = "Soft Glow";
 "studio.keywords" = "custom album covers artist logos artwork photos design effects focus scale";

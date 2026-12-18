@@ -64,11 +64,13 @@ void SGShaderPortPrepare(SGShaderPortSpot spot, SGPortShader *shader) {
     }
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        for (NSString *name in @[UIApplicationDidReceiveMemoryWarningNotification, SGShaderPortDidChangeNotification]) {
+        for (NSString *name in @[UIApplicationDidEnterBackgroundNotification, UIApplicationDidReceiveMemoryWarningNotification,
+                                 SGShaderPortDidChangeNotification]) {
             [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue
                 usingBlock:^(NSNotification *note) {
-                    for (NSInteger i = 0; i <= SGShaderPortSpotLyrics; i++) {
-                        if (prepared[i] && ([note.name isEqual:UIApplicationDidReceiveMemoryWarningNotification] ||
+                    for (NSNumber *slot in @[@(SGShaderPortSpotPlayer), @(SGShaderPortSpotLyrics)]) {
+                        SGShaderPortSpot i = slot.integerValue;
+                        if (prepared[i] && (![note.name isEqual:SGShaderPortDidChangeNotification] ||
                             !SGShaderPortOn() || prepared[i].shader != SGShaderPortPick(i))) prepared[i] = nil;
                     }
                 }];

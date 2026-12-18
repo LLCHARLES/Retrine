@@ -1,6 +1,8 @@
 #import "../harness-wait.h"
 #import "App/About/Backup.m"
 #import "Shared/ArtworkManager/SGArtworkItems.h"
+#import "Shared/ArtworkManager/SGFolderCovers.h"
+#import <sys/stat.h>
 #import "Redesigned/ArtworkStudio/SGRArtworkStudio.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
 #import "Shared/AnimatedArtwork/SGArtistLogoMedia.h"
@@ -378,9 +380,98 @@ static void albumThumbnail(void) {
     HARNESS_AWAIT(preview && thumbnail);
     puts("Artwork studio: right-quarter album logo with focus X=0 retained ink in the manager thumbnail and editor/header renderer.");
 }
+static NSString *const folder = @"spotify:user:one.9-x_:folder:0123456789abcdef";
+static NSString *const other = @"spotify:user:two:folder:0123456789abcdef";
+static NSString *const choicesPath = @"FolderCovers/choices.plist";
+static NSString *const orphan = @"FolderCovers/AAAAAAAA-1111-2222-3333-000000000000.jpg";
+
+static void folderSave(void) {
+    directory(@"FolderCovers");
+    NSURL *input = file(@"photo.png");
+    HARNESS_CHECK([UIImagePNGRepresentation(offCentreLogo()) writeToURL:input atomically:YES]);
+    for (NSString *bad in @[@"", album, @"Music", @"0123456789abcdef", @"https://example.org/image.jpg",
+        @"spotify:folder:0123456789abcdef", @"spotify:user::folder:0123456789abcdef",
+        @"spotify:user:a:b:folder:0123456789abcdef", @"spotify:user:a/b:folder:0123456789abcdef",
+        @"spotify:user:a b:folder:0123456789abcdef", @"spotify:user:a\tb:folder:0123456789abcdef",
+        @"spotify:user:a%20b:folder:0123456789abcdef", @"spotify:user:a:folder:0123456789ABCDEF",
+        @"spotify:user:a:folder:0123456789abcde", @"spotify:user:a:folder:0123456789abcdef0",
+        @"spotify:user:a:folder:0123456789abcdef\n", @"spotify:user:a:folder:0123456789abcdef?x"]) {
+        HARNESS_CHECK(!SGValidFolderURI(bad) && ![SGFolderEdit begin:bad]);
+        HARNESS_CHECK(![SGFolderCovers revisionForURI:bad] && ![SGFolderCovers remove:[NSSet setWithObject:bad] error:nil]);
+    }
+    HARNESS_CHECK([[SGFolderEdit begin:folder] save:input title:@"First"] == SGFolderEditCommitted);
+    NSString *initial = [SGFolderCovers revisionForURI:folder];
+    HARNESS_CHECK(initial && ![SGFolderCovers revisionForURI:other]);
+    NSData *before = [NSData dataWithContentsOfURL:file(choicesPath)];
+    HARNESS_CHECK(before.length > 8 && !memcmp(before.bytes, "bplist00", 8));
+    directory(@"FolderCovers/choices.plist.partial");
+    HARNESS_CHECK([[SGFolderEdit begin:folder] save:input title:@"Failed"] == SGFolderEditFailed);
+    HARNESS_CHECK([before isEqual:[NSData dataWithContentsOfURL:file(choicesPath)]] && files(@"FolderCovers").count == 3);
+    HARNESS_CHECK([NSFileManager.defaultManager removeItemAtURL:file(@"FolderCovers/choices.plist.partial") error:nil]);
+    HARNESS_CHECK([[SGFolderEdit begin:folder] save:file(choicesPath) title:@"Invalid"] == SGFolderEditFailed);
+    HARNESS_CHECK([[SGFolderCovers revisionForURI:folder] isEqual:initial]);
+    SGFolderEdit *pending = [SGFolderEdit begin:folder];
+    HARNESS_CHECK([[SGFolderEdit begin:folder] save:input title:@"Updated"] == SGFolderEditCommitted);
+    NSString *replacement = [SGFolderCovers revisionForURI:folder];
+    HARNESS_CHECK(replacement && ![replacement isEqual:initial] && files(@"FolderCovers").count == 2);
+    NSData *published = [NSData dataWithContentsOfURL:file(choicesPath)];
+    HARNESS_CHECK([pending save:input title:@"Late"] == SGFolderEditSuperseded);
+    HARNESS_CHECK([replacement isEqual:[SGFolderCovers revisionForURI:folder]]);
+    HARNESS_CHECK([published isEqual:[NSData dataWithContentsOfURL:file(choicesPath)]]);
+    struct stat st;
+    HARNESS_CHECK(!lstat(file(@"FolderCovers").fileSystemRepresentation, &st) && (st.st_mode & ALLPERMS) == 0700);
+    for (NSString *entry in files(@"FolderCovers")) {
+        NSURL *url = [file(@"FolderCovers") URLByAppendingPathComponent:entry];
+        HARNESS_CHECK(!lstat(url.fileSystemRepresentation, &st) && (st.st_mode & ALLPERMS) == 0600);
+    }
+    HARNESS_CHECK([NSFileManager.defaultManager copyItemAtURL:file(choicesPath) toURL:file(orphan) error:nil]);
+    puts("PASS canonical folder keys, isolated users, modes, atomic failure preservation and replacement");
+}
+static void folderReopen(void) {
+    HARNESS_CHECK([[SGFolderCovers titles][folder] isEqual:@"Updated"] && files(@"FolderCovers").count == 2);
+    HARNESS_CHECK([[SGFolderEdit begin:other] save:file(@"photo.png") title:@"Second"] == SGFolderEditCommitted);
+    NSArray<SGArtworkItem *> *items = SGArtworkItems(nil);
+    HARNESS_CHECK(items.count == 2 && [items.firstObject.uri isEqual:other]);
+    HARNESS_CHECK([items.lastObject matches:@"updated" filter:SGArtworkFolder]);
+    HARNESS_CHECK(![items.lastObject matches:@"updated" filter:SGArtworkCover]);
+    UITableViewController *manager = (id)SGRFolderCoverManager();
+    [manager loadViewIfNeeded];
+    HARNESS_CHECK([manager tableView:manager.tableView numberOfRowsInSection:0] == 2);
+    __block UIImage *preview;
+    [items.lastObject thumbnailWithAccent:nil done:^(UIImage *image) { preview = image; }];
+    HARNESS_AWAIT(preview);
+    puts("PASS newer folder replacement and its photo survived a delayed import and restart");
+    HARNESS_CHECK([SGArtworkDesigns(nil) isEqual:@{}]);
+    HARNESS_CHECK([NSFileManager.defaultManager copyItemAtURL:file(choicesPath) toURL:file(orphan) error:nil]);
+    SGFolderEdit *pending = [SGFolderEdit begin:other];
+    HARNESS_CHECK(SGArtworkDelete(@[items.firstObject], nil));
+    NSData *removed = [NSData dataWithContentsOfURL:file(choicesPath)];
+    HARNESS_CHECK([pending save:file(@"photo.png") title:@"Late"] == SGFolderEditSuperseded);
+    HARNESS_CHECK([removed isEqual:[NSData dataWithContentsOfURL:file(choicesPath)]]);
+    HARNESS_CHECK(![SGFolderCovers revisionForURI:other] && [SGFolderCovers revisionForURI:folder]);
+    HARNESS_CHECK(files(@"FolderCovers").count == 2);
+    HARNESS_AWAIT([manager tableView:manager.tableView numberOfRowsInSection:0] == 1);
+}
+static void folderAfterRemoval(void) {
+    HARNESS_CHECK(([[SGFolderCovers titles] isEqual:@{folder:@"Updated"}]));
+    HARNESS_CHECK([SGFolderCovers revisionForURI:folder] && ![SGFolderCovers revisionForURI:other]);
+    puts("PASS folder removal survived a delayed import and restart");
+    HARNESS_CHECK([@"broken" writeToURL:file(choicesPath) atomically:NO encoding:NSUTF8StringEncoding error:nil]);
+    HARNESS_CHECK(![SGFolderCovers revisionForURI:folder]);
+    puts("PASS orphan cleanup, portable isolation, manager filter, thumbnail, live removal and corrupt manifest");
+}
+static void folderCorrupt(void) {
+    HARNESS_CHECK(![SGFolderCovers titles] && [[SGFolderEdit begin:folder] save:file(@"photo.png") title:nil] == SGFolderEditFailed);
+    HARNESS_CHECK(![SGFolderCovers remove:[NSSet setWithObject:folder] error:nil] && files(@"FolderCovers").count == 2);
+    puts("PASS corrupt manifest on restart preserved media and rejected writes");
+}
 int main(int argc, char **argv) {
     @autoreleasepool {
         home = [NSURL fileURLWithPath:@(argv[1]) isDirectory:YES];
+        if (!strcmp(argv[2], "folder-save")) { folderSave(); return 0; }
+        if (!strcmp(argv[2], "folder-reopen")) { folderReopen(); return 0; }
+        if (!strcmp(argv[2], "folder-after-removal")) { folderAfterRemoval(); return 0; }
+        if (!strcmp(argv[2], "folder-corrupt")) { folderCorrupt(); return 0; }
         if (!strcmp(argv[2], "seed-artists")) { seedArtists(); return 0; }
         if (!strcmp(argv[2], "interrupt-adjustment")) { beforeAdjustmentRename(); return 0; }
         if (!strcmp(argv[2], "remove-unrelated")) { removeUnrelated(); return 0; }

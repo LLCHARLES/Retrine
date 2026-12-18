@@ -2,6 +2,7 @@
 // Follow, Info, Share, the logo), which the harness never runs, and the hooks the field leans on elsewhere.
 #import <UIKit/UIKit.h>
 #import "motion-view-stubs.h"
+#import "../shared/no-artist-profile.h"
 #import "../shared/no-music-spectrum.h"
 #import "Redesigned/Kit/SGRHeaderInfo.h"
 #if __has_include("ArtistLogoBinding.h")

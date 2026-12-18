@@ -4,6 +4,7 @@
 #import "Shared/GlassNotice/SGGlassNotice.h"
 
 #import "AlbumPage.h"
+#import "Shared/ArtistProfile/SGArtistProfileMenu.h"
 
 static char kURIKey, kRowKey, kNativeKey, kSeenKey;
 static NSString *sg_pending;
@@ -34,6 +35,8 @@ static NSString *SGAlbumQueueURIForView(UIView *view) {
 }
 
 void SGAlbumQueueMarkSource(UIView *view) {
+    SGArtistProfileMarkSource(view);
+    if (!SGHidden(SGKeyFakePremium)) return;
     sg_pending = SGAlbumQueueURIForView(view);
     sg_markedAt = CACurrentMediaTime();
 }

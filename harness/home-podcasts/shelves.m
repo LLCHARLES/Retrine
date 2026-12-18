@@ -555,6 +555,24 @@ static void waitUntil(BOOL (^condition)(void), NSString *event) {
     }
     NSLog(@"[harness] PASS %@", self.phase == 0 ? @"all hidden shelves preserve the snapshot and settle without visible cells"
                                                : @"committed hidden previews are not constructed");
+    if (!self.phase) {
+        CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{ [self checkDuplicateShelves]; });
+        return;
+    }
+    self.phase++;
+    [self applyPhase];
+}
+- (void)checkDuplicateShelves {
+    SGRHomeSetShelfShown(nil, YES);
+    waitUntil(^BOOL{
+        [self.list layoutIfNeeded];
+        return self.list.visibleCells.count && self.list.contentSize.height == 2688;
+    }, @"restore every duplicate from a fully collapsed feed");
+    SGRHomeSetShelfShown(@"Hidden shelf", NO);
+    waitUntil(^BOOL{
+        [self.list layoutIfNeeded];
+        return !self.list.visibleCells.count && self.list.contentSize.height == 0;
+    }, @"hide every duplicate without a new snapshot");
     self.phase++;
     [self applyPhase];
 }

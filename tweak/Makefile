@@ -43,7 +43,7 @@ TWEAK_NAME := spotifyglass
 # Existing worktrees may still contain a generated source table.
 spotifyglass_FILES := $(shell find Sources -name '*.m' -o -name '*.x' -o -name '*.swift' | sort)
 spotifyglass_FILES := $(filter-out Sources/Shared/Flags/SGFlagList.m,$(spotifyglass_FILES))
-spotifyglass_SWIFT_BRIDGING_HEADER := Sources/Shared/Player/SongMenuURI.h
+spotifyglass_SWIFT_BRIDGING_HEADER := Sources/Shared/SGSwiftBridge.h
 WIREGUARD ?= 0
 ifneq ($(WIREGUARD),1)
 spotifyglass_FILES := $(filter-out Sources/Shared/WireGuard/%,$(spotifyglass_FILES))
@@ -56,7 +56,7 @@ spotifyglass_CFLAGS += -DSG_DRIVER=$(SG_DRIVER)
 spotifyglass_FRAMEWORKS := UIKit CoreBluetooth QuartzCore UniformTypeIdentifiers PhotosUI MediaPlayer CoreImage AudioToolbox AVFoundation AVKit CoreMedia CoreVideo CoreHaptics Accelerate CoreMotion CoreML CoreText OSLog Metal ReplayKit
 # zlib unpacks KuGou's KRC lyrics (Shared/LyricsSources/KuGou.m).
 spotifyglass_LIBRARIES := z sqlite3
-spotifyglass_FRAMEWORKS += Vision
+spotifyglass_FRAMEWORKS += Vision ImageIO
 # Runtime swizzling instead of Substrate so the dylib has no extra dependency inside the IPA.
 spotifyglass_LOGOS_DEFAULT_GENERATOR := internal
 
@@ -73,7 +73,7 @@ CLOVER ?= 1
 ifeq ($(CLOVER),1)
 SG_CLOVER := ../vendor/clover-wgsl
 spotifyglass_CFLAGS += -DSG_CLOVER=1
-spotifyglass_FRAMEWORKS += ImageIO WebKit
+spotifyglass_FRAMEWORKS += WebKit
 spotifyglass_OBJ_FILES += $(SG_CLOVER)/build/ios/libclover_wgsl.a
 Sources/Shared/ShaderPort/Draft.m_CFLAGS := -I$(SG_CLOVER)/include
 spotifyglass.all.tweak.variables: sg-clover

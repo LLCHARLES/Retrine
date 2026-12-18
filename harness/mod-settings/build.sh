@@ -37,7 +37,11 @@ cat > "$OUT/ModSettingsHarness.app/Info.plist" <<'PLIST'
 <key>CFBundleVersion</key><string>1</string>
 <key>CFBundleShortVersionString</key><string>1.0</string>
 <key>UIUserInterfaceStyle</key><string>Dark</string>
-<key>CFBundleIcons</key><dict><key>CFBundleAlternateIcons</key><dict><key>Fixture</key><dict><key>CFBundleIconFiles</key><array><string>Fixture</string></array></dict></dict></dict>
+<key>CFBundleIcons</key><dict><key>CFBundleAlternateIcons</key><dict>
+  <key>Night_Café</key><dict><key>CFBundleIconFiles</key><array><string>Night_Café</string></array></dict>
+  <key>Fixture</key><dict><key>CFBundleIconFiles</key><array><string>Fixture</string></array></dict>
+  <key>Moon_Café</key><dict><key>CFBundleIconFiles</key><array><string>Moon_Café</string></array></dict>
+</dict></dict>
 <key>UILaunchScreen</key><dict/>
 <key>UIApplicationSceneManifest</key><dict>
   <key>UIApplicationSupportsMultipleScenes</key><false/>

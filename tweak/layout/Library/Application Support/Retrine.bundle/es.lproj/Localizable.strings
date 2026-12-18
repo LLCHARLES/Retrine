@@ -120,6 +120,9 @@
 "studio.keywords" = "personalizar portadas álbumes artistas logos imágenes fotos diseño efectos enfoque escala";
 "studio.all" = "Todo";
 "studio.album_logos" = "Logos de álbumes personalizados";
+"studio.folder_covers" = "Portadas de carpetas personalizadas";
+"folder.cover.edit" = "Editar portada de la carpeta";
+"folder.cover.error" = "No se pudo actualizar la portada de la carpeta. Comprueba la foto y el espacio disponible.";
 "studio.album_logo" = "Logo del álbum";
 "studio.edit_cover" = "Editar portada";
 "studio.x" = "Enfoque horizontal";
@@ -566,6 +569,10 @@
 "settings.artist.play.header" = "Reproducir";
 "settings.artist.preview.a11y" = "Vista previa de un artista";
 "settings.artist.preview.logos" = "Logotipos de artistas";
+"settings.artist.profile.busy" = "Preparando la imagen del artista…";
+"settings.artist.profile.edit" = "Editar foto o vídeo del artista";
+"settings.artist.profile.error" = "No se pudo actualizar la imagen del artista. Comprueba el archivo y el espacio disponible.";
+"settings.artist.profile.hint" = "Solo para esta cuenta en este dispositivo. Se repiten hasta 30 segundos de vídeo sin sonido.";
 "settings.artist.releases.header" = "Lanzamientos";
 "settings.artist.share_in_header.title" = "Botón Compartir en el encabezado";
 "settings.artist.spotify_own.header" = "Propio de Spotify";
@@ -1147,6 +1154,10 @@
 "settings.home.previews.title" = "Vistas previas de vídeo y playlist";
 "settings.home.pull_to_refresh.title" = "Deslizar para actualizar";
 "settings.home.shelf.first" = "Primera sección";
+"settings.home.shelf.hide" = "Ocultar sección";
+"settings.home.shelf.reset" = "Volver a la primera sección";
+"settings.home.shelf.restore" = "Restaurar secciones ocultas";
+"settings.home.shelf.use" = "Usar para Selección principal";
 "settings.home.shelves.header" = "Secciones";
 "settings.home.shelves.none" = "Ninguna vista aún";
 "settings.home.shelves.note" = "Las secciones que Inicio ha mostrado en los últimos 30 días. Una sección se identifica por su encabezado, así que una a la que Spotify dé otro nombre en otro idioma vuelve a listarse.";
@@ -2085,6 +2096,11 @@
 "settings.mod.storage.logos.incomplete" = "Se eliminaron tus selecciones de logotipo, pero quedan algunos archivos. Usa Eliminar todas de nuevo para terminar la limpieza.";
 "settings.mod.storage.logos.usage" = "Artistas: %lu · %@";
 "settings.mod.storage.open" = "Abrir ajustes de almacenamiento de Spotify";
+"settings.mod.storage.profiles" = "Fotos y vídeos personalizados de artistas";
+"settings.mod.storage.profiles.complete" = "Se han eliminado las fotos y los vídeos personalizados de artistas.";
+"settings.mod.storage.profiles.confirm" = "¿Eliminar todas las fotos y vídeos personalizados de artistas de esta cuenta en este dispositivo?";
+"settings.mod.storage.profiles.incomplete" = "Quedan algunos archivos. Pulsa Eliminar todo otra vez para terminar.";
+"settings.mod.storage.profiles.unavailable" = "Las imágenes de artistas no están disponibles para esta cuenta.";
 "settings.mod.storage.title" = "Almacenamiento";
 "settings.mod.support" = "Soporte y diagnósticos";
 "settings.mod.capture.title" = "Sugerir informar de errores tras una captura";
@@ -3196,6 +3212,8 @@
 "settings.player.queue.playing_next" = "A continuación";
 "settings.player.queue.sleep" = "Temporizador";
 "settings.player.queue.sleep.album" = "Fin del álbum o playlist";
+"settings.player.queue.sleep.deadline" = "Se detiene a las %@";
+"settings.player.queue.sleep.extend" = "+%ld min";
 "settings.player.queue.sleep.left" = "Temporizador, queda %@";
 "settings.player.queue.sleep.minutes" = "%ld min";
 "settings.player.queue.sleep.track" = "Fin de la canción";

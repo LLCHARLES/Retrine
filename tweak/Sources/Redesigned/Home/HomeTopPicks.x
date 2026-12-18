@@ -9,9 +9,8 @@
 // the card grows: the card to its new width plus kFooter, the row that holds the cards by the same amount.
 // The page's cell is made taller by the same amount.
 //
-// The shelf drawn large is the one nearest the top of the page: the lowest index any shelf has been measured at. One
-// Cards from names is taken from the feed's model (HomeFeed.swift) as soon as any section is measured, since its own
-// cell is built only once it nears the screen; the heading on screen still decides when the model can't be read.
+// The shelf drawn large is the first eligible shelf in feed order, or the one Cards from names. A measured
+// section takes precedence over its model entry for the lifetime of that snapshot.
 // Cells are reused across shelves, so each measuring sets or clears the mark on the layout it holds.
 //
 // A large card (SGRHomeStyleLargeCard, from HomeCards.x on every layout of the card) keeps Spotify's button, cover
@@ -33,6 +32,9 @@ static const CGFloat kBandAbove = -2;
 static const CGFloat kFooterInset = 12;
 static char kLargeKey, kNaturalKey, kWrappedKey, kGrowKey, kAskedKey, kListKey, kOffsetKey, kHeldKey, kShowAllKey, kHeadingKey, kServedKey;
 static __weak UICollectionView *sg_largeShelf;
+static __weak UICollectionView *sg_topList;
+static id sg_receipt;
+static BOOL sg_active;
 static _Thread_local BOOL sg_enlarging;
 // The list section the shortcuts grid is in, from its measuring; NSNotFound until one is.
 static NSInteger sg_gridSection = NSNotFound;
@@ -133,7 +135,7 @@ static CGFloat sg_blocksBefore;
 static NSInteger sg_blocksGridSection, sg_blocksShelfSection;
 
 static BOOL blocks(UICollectionViewLayout *layout, CGRect *grid, CGRect *shelf, CGFloat *before) {
-    if (!objc_getAssociatedObject(layout, &kListKey)) return NO;
+    if (!objc_getAssociatedObject(layout, &kListKey) || layout.collectionView != sg_topList) return NO;
     if (sg_blocksKnown && sg_blocksLayout == layout) {
         *grid = sg_blocksGrid;
         *shelf = sg_blocksShelf;
@@ -273,21 +275,10 @@ static UICollectionViewLayoutAttributes *placed(UICollectionViewLayoutAttributes
 
 #pragma mark - the shelf Cards from names, from the feed
 
-// HomeFeed.swift.
-@interface SGRHomeFeed : NSObject
-+ (NSArray *)headingsOf:(id)page;
-@end
-
-// The model's identities as last read (NSNull for a section with no heading) and the list's section count then.
-// Spotify's feed comes again with a new count nearly always (30 to 31 at launch, 18, 20, 21 through a refresh on
-// 9.1.90); one that keeps the count is caught by the first heading read off a cell that disagrees with it.
+// NSNull marks a non-shelf. Measured identities survive preference changes, not list or snapshot changes.
 static NSArray *sg_feed;
 static NSInteger sg_feedSections = -1;
-// The model the top was taken from, while no heading has borne it out; and the model a heading read off the top's
-// own cell contradicted, with the Cards from it was for: that answer is not taken again, or the top would be lost
-// and found on every pass.
-static NSArray *sg_topFeed, *sg_overruled;
-static NSString *sg_overruledFrom;
+static NSMutableDictionary<NSNumber *, id> *sg_measured;
 
 // One identity per section of the list from the model, nil when the model can't be read or does not match the
 // list's sections (a snapshot the list has not taken yet).
@@ -295,13 +286,14 @@ static NSArray *feed(UICollectionView *list) {
     NSInteger sections = list.numberOfSections;
     if (sg_feed && sg_feedSections == sections) return sg_feed;
     CFTimeInterval began = SGRHomeProbeBegin();
-    NSArray *headings = [SGRHomeFeed headingsOf:list.delegate];
-    NSMutableArray *identities = [NSMutableArray arrayWithCapacity:headings.count];
-    for (id heading in headings) {
-        [identities addObject:[heading isKindOfClass:NSArray.class] ? SGRHomeShelfIdentityFrom(heading[0], heading[1]) : NSNull.null];
+    NSArray *model = SGRHomeFeedModel(list);
+    NSMutableArray *identities = [NSMutableArray arrayWithCapacity:model.count];
+    for (id entry in model) {
+        NSArray *heading = [entry isKindOfClass:NSArray.class] && ([entry[0] isEqual:@"shelf"] || [entry[0] isEqual:@"recents"]) ? entry[1] : nil;
+        [identities addObject:heading.count == 2 ? SGRHomeShelfIdentityFrom(heading[0], heading[1]) : NSNull.null];
     }
     SGRHomeProbeEnd(SGRHomeProbeFeed, began);
-    sg_feed = headings && (NSInteger)headings.count == sections ? identities : nil;
+    sg_feed = model && (NSInteger)model.count == sections ? identities : nil;
     sg_feedSections = sections;
     return sg_feed;
 }
@@ -313,27 +305,19 @@ static NSString *feedIdentity(UICollectionView *list, NSInteger section) {
     return [identity isKindOfClass:NSString.class] ? identity : nil;
 }
 
-// A heading read off a shelf's cell that is not what the model last said of its section: the model moved on under
-// the same section count, and is read again.
-static void feedRead(UICollectionView *list, NSInteger section, NSString *onScreen) {
-    if (!sg_feed || sg_feedSections != list.numberOfSections || section >= (NSInteger)sg_feed.count) return;
-    id entry = sg_feed[section];
-    if ([entry isKindOfClass:NSString.class] && [entry isEqualToString:onScreen]) return;
-    SGLog(@"redesign home: the feed's model moved on under section %ld (\"%@\" on screen, %@ in the model)", (long)section, onScreen, entry);
-    sg_feed = nil;
-}
-
-// With no top yet and Cards from naming a shelf, the top is that shelf's section in the model, measured or not: the
-// swap brings its cell on screen, and its measuring draws it large.
+// A preference refit reaches only visible cells. Resolve the offscreen top before any of them can claim it.
 static void topFromFeed(UICollectionView *list) {
+    if (sg_topIndex != NSIntegerMax) return;
     NSString *from = SGRHomeTopPicksFrom();
-    if (sg_topIndex != NSIntegerMax || !from || SGRHomeShelfHidden(from)) return;
+    if (SGRHomeShelfHidden(from)) return;
     NSArray *identities = feed(list);
-    if (!identities) return;
-    NSUInteger section = [identities indexOfObject:from];
-    if (section == NSNotFound || ([identities isEqualToArray:sg_overruled] && [from isEqualToString:sg_overruledFrom])) return;
-    sg_topIndex = (NSInteger)section * 10000;
-    sg_topFeed = identities;
+    for (NSInteger section = 0; section < sg_feedSections; section++) {
+        id name = sg_measured[@(section)] ?: identities[section];
+        if (![name isKindOfClass:NSString.class] || (from && ![name isEqual:from]) || SGRHomeShelfHidden(name)) continue;
+        sg_topIndex = section * 10000;
+        break;
+    }
+    if (sg_topIndex == NSIntegerMax) return;
     sg_blocksKnown = NO;
     // Mid-measure here: the list lays out again once this pass is over, so the swap shows now and not on a scroll.
     __weak UICollectionView *weakList = list;
@@ -344,7 +328,6 @@ static void topFromFeed(UICollectionView *list) {
 // and every shelf on screen is measured again, so the next one takes the place now rather than on the next scroll.
 static void topLost(UICollectionView *list) {
     sg_topIndex = NSIntegerMax;
-    sg_topFeed = nil;
     sg_blocksKnown = NO;
     sg_largeShelf = nil;
     SGRHomeTintForList(list).color = nil;
@@ -367,7 +350,27 @@ static void dropLarge(UICollectionView *shelf, UICollectionView *list) {
     }
     [shelf.collectionViewLayout invalidateLayout];
     __weak UICollectionView *weakShelf = shelf;
-    dispatch_async(dispatch_get_main_queue(), ^{ [weakShelf reloadData]; });
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UICollectionView *current = weakShelf;
+        if (current && !objc_getAssociatedObject(current.collectionViewLayout, &kLargeKey)) [current reloadData];
+    });
+}
+
+static void resetSelection(void) {
+    UICollectionView *shelf = sg_largeShelf;
+    if (shelf) {
+        dropLarge(shelf, sg_topList);
+        objc_setAssociatedObject(shelf.collectionViewLayout, &kServedKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    sg_topIndex = NSIntegerMax;
+    sg_feedSections = -1;
+    sg_feed = nil;
+    sg_blocksKnown = NO;
+    SGRHomeTintForList(sg_topList).color = nil;
+}
+
+BOOL SGRHomeTopPicksActive(void) {
+    return sg_active && SGEnabled(SGRKeyHomeTopPicks) && SGEnabled(SGRKeyHomeLook);
 }
 
 %hook _TtC12Element_List18CollectionViewCell
@@ -381,6 +384,15 @@ static void dropLarge(UICollectionView *shelf, UICollectionView *list) {
     NSInteger index = attributes.indexPath.section * 10000 + attributes.indexPath.item;
     UIView *list = ((UIView *)self).superview;
     while (list && ![list isKindOfClass:UICollectionView.class]) list = list.superview;
+    if (!list) return %orig;
+    id receipt = SGRHomeFeedReceipt((UICollectionView *)list);
+    if (sg_topList != list || receipt != sg_receipt || (sg_feedSections >= 0 && sg_feedSections != ((UICollectionView *)list).numberOfSections)) {
+        resetSelection();
+        sg_topList = (UICollectionView *)list;
+        sg_receipt = receipt;
+        sg_measured = [NSMutableDictionary dictionary];
+        sg_gridSection = NSNotFound;
+    }
     UICollectionViewLayout *listLayout = ((UICollectionView *)list).collectionViewLayout;
     if (listLayout && !objc_getAssociatedObject(listLayout, &kListKey)) objc_setAssociatedObject(listLayout, &kListKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     // The heading on screen, read before the measuring sizes the cell; nil while the shelf has none to read, when
@@ -395,7 +407,6 @@ static void dropLarge(UICollectionView *shelf, UICollectionView *list) {
         BOOL marked = objc_getAssociatedObject(layout, &kLargeKey) != nil;
         if (marked && index != sg_topIndex) dropLarge((UICollectionView *)root, (UICollectionView *)list);
         onScreen = SGRHomeShelfIdentity(root);
-        if (list && onScreen) feedRead((UICollectionView *)list, attributes.indexPath.section, onScreen);
         // The same name before and after the heading comes in, so the sizes and the mark stay with the shelf.
         NSString *served = onScreen ?: (list ? feedIdentity((UICollectionView *)list, attributes.indexPath.section) : nil) ?: [@(index) stringValue];
         if (![served isEqualToString:objc_getAssociatedObject(layout, &kServedKey)]) {
@@ -406,10 +417,18 @@ static void dropLarge(UICollectionView *shelf, UICollectionView *list) {
         }
     }
     UICollectionViewLayoutAttributes *result = %orig;
-    if (list) topFromFeed((UICollectionView *)list);
+    NSNumber *section = @(attributes.indexPath.section);
+    if (attributes.indexPath.item == 0) {
+        if (onScreen) sg_measured[section] = onScreen;
+        else if (root && ![root isKindOfClass:shelf]) sg_measured[section] = NSNull.null;
+    }
+    topFromFeed((UICollectionView *)list);
     if (!shelf || ![root isKindOfClass:shelf] || result.size.height <= kHeading) {
         // The top's place holds something else now (the feed came again): the next shelf measured takes it.
-        if (index == sg_topIndex) topLost((UICollectionView *)list);
+        if (index == sg_topIndex) {
+            sg_measured[section] = NSNull.null;
+            topLost((UICollectionView *)list);
+        }
         // The shortcuts grid is the one bare list Home has (HomeSections.x); a section of anything else in its place
         // (no shortcuts) leaves the order alone.
         BOOL grid = [root isKindOfClass:UICollectionView.class] && !(shelf && [root isKindOfClass:shelf]) && !root.accessibilityIdentifier.length
@@ -423,16 +442,15 @@ static void dropLarge(UICollectionView *shelf, UICollectionView *list) {
     // The shelf drawn large: the one Cards from names, else the one nearest the top; never one switched off.
     NSString *identity = onScreen ?: feedIdentity((UICollectionView *)list, attributes.indexPath.section), *from = SGRHomeTopPicksFrom();
     BOOL candidate = !SGRHomeShelfHidden(identity) && (!from || [identity isEqualToString:from]);
-    // The heading bears the model's top out, or reads otherwise: then that model's answer is not taken again.
-    if (onScreen && index == sg_topIndex && sg_topFeed) {
-        if (!candidate) {
-            sg_overruled = sg_topFeed;
-            sg_overruledFrom = from;
-            SGLog(@"redesign home: top picks from the model read \"%@\" on screen, not \"%@\": going by headings until the feed changes", onScreen, from);
+    if (candidate && index < sg_topIndex) {
+        UICollectionView *previous = sg_largeShelf;
+        if (previous && previous != root) {
+            dropLarge(previous, (UICollectionView *)list);
+            SGRHomeMeasureAgain(previous);
         }
-        sg_topFeed = nil;
+        sg_topIndex = index;
+        sg_blocksKnown = NO;
     }
-    if (candidate && index < sg_topIndex) sg_topIndex = index;
     else if (!candidate && index == sg_topIndex) topLost((UICollectionView *)list);
     BOOL large = index == sg_topIndex, was = objc_getAssociatedObject(layout, &kLargeKey) != nil;
     if (large) sg_largeShelf = (UICollectionView *)root;
@@ -520,10 +538,13 @@ static void dropLarge(UICollectionView *shelf, UICollectionView *list) {
     // Every shelf and the page's list are this class: only the large one, or one that was, has work here.
     if (large || held) {
         UIView *heading = SGRFindByIdentifier(shelf, @"Components.UI.SectionHeadingHome", &kHeadingKey);
-        if (heading && heading.alpha != (large ? 0 : 1)) {
+        BOOL aside = objc_getAssociatedObject(heading, &SGRHomeHeadingAsideKey) != nil;
+        if (heading && (aside != large || (large && heading.alpha != 0))) {
+            objc_setAssociatedObject(heading, &SGRHomeHeadingAsideKey, large ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             heading.alpha = large ? 0 : 1;
             heading.userInteractionEnabled = !large;
             heading.accessibilityElementsHidden = large;
+            [NSNotificationCenter.defaultCenter postNotificationName:SGRHomeHeadingVisibilityChanged object:heading];
         }
         if (held != large) objc_setAssociatedObject(shelf, &kHeldKey, large ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
@@ -859,6 +880,10 @@ SGModRow *SGRHomeTopPicksRow(void) {
 %ctor {
     if (!SGRedesignedUI() || !SGRHomeLook() || !SGEnabled(SGRKeyHomeTopPicks)) return;
     sg_showHeading = SGHidden(SGRKeyHomeTopPicksHeading);
+    sg_active = YES;
+    [NSNotificationCenter.defaultCenter addObserverForName:SGRHomeShelvesChanged object:nil queue:nil usingBlock:^(NSNotification *note) {
+        resetSelection();
+    }];
     %init;
     if (!sg_showHeading) %init(SGRTopPicksHeadingAside);
 }

@@ -1,5 +1,8 @@
 #import "SGArtworkStudio.h"
 
+// Local inventory only; folder photos never enter the portable design namespace.
+static const SGArtworkKind SGArtworkFolder = SGArtworkArtistLogo + 1;
+
 @interface SGArtworkItem : NSObject
 @property (nonatomic, readonly) SGArtworkKind kind;
 @property (nonatomic, readonly, copy) NSString *uri, *title, *artist;

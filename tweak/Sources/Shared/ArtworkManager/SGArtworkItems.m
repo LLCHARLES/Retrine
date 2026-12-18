@@ -1,13 +1,18 @@
 #import "SGArtworkItems.h"
+#import "SGFolderCovers.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
 #import "Shared/AnimatedArtwork/SGArtistLogos.h"
 #import "Shared/AnimatedArtwork/SGArtistLogoMedia.h"
 
 @implementation SGArtworkItem
-- (instancetype)initWithKind:(SGArtworkKind)kind uri:(NSString *)uri {
+- (instancetype)initWithKind:(SGArtworkKind)kind uri:(NSString *)uri folderTitle:(NSString *)title {
     if (!(self = [super init])) return nil;
     _kind = kind;
     _uri = uri.copy;
+    if (kind == SGArtworkFolder) {
+        _title = title.length ? title.copy : _uri;
+        return self;
+    }
     NSDictionary *row = SGArtworkRecord(kind, uri);
     _title = [row[@"title"] length] ? row[@"title"] : uri;
     _artist = row[@"artist"];
@@ -17,9 +22,13 @@
 - (BOOL)matches:(NSString *)query filter:(SGArtworkKind)kind {
     return (!kind || kind == _kind) && (!query.length || [_title localizedStandardContainsString:query] ||
         [_artist localizedStandardContainsString:query] || [_uri localizedStandardContainsString:query] ||
-        [SGArtworkEffectName(_design.effect) localizedStandardContainsString:query]);
+        (_kind != SGArtworkFolder && [SGArtworkEffectName(_design.effect) localizedStandardContainsString:query]));
 }
 - (void)thumbnailWithAccent:(UIColor *)accent done:(void (^)(UIImage *))done {
+    if (_kind == SGArtworkFolder) {
+        [SGFolderCovers load:_uri done:done];
+        return;
+    }
     static const CGFloat thumbnailPixels = 144;
     void (^deliver)(UIImage *) = ^(UIImage *thumb) {
         dispatch_async(dispatch_get_main_queue(), ^{ done(thumb); });
@@ -66,8 +75,9 @@ NSArray *SGArtworkItems(NSError **error) {
     if (!artists) return nil;
     NSMutableArray *items = [NSMutableArray array];
     SGArtworkKind kind = SGArtworkCover;
-    for (NSArray *uris in @[covers, logos, artists]) {
-        for (NSString *uri in uris) [items addObject:[[SGArtworkItem alloc] initWithKind:kind uri:uri]];
+    NSDictionary *folders = [SGFolderCovers titles];
+    for (NSArray *uris in @[covers, logos, artists, folders.allKeys ?: @[]]) {
+        for (NSString *uri in uris) [items addObject:[[SGArtworkItem alloc] initWithKind:kind uri:uri folderTitle:folders[uri]]];
         kind++;
     }
     [items sortUsingComparator:^NSComparisonResult(SGArtworkItem *a, SGArtworkItem *b) {
@@ -88,6 +98,9 @@ BOOL SGArtworkDelete(NSArray<SGArtworkItem *> *items, NSError **error) {
     NSMutableIndexSet *remaining = [NSMutableIndexSet indexSet];
     for (SGArtworkItem *item in saved)
         if (![selected[@(item.kind)] containsObject:item.uri]) [remaining addIndex:item.kind];
+    NSSet *folders = selected[@(SGArtworkFolder)];
+    if (folders.count && ![SGFolderCovers remove:folders error:error]) return NO;
+    if (folders.count && selected.count == 1) return YES;
     for (SGArtworkKind kind = SGArtworkCover; kind <= SGArtworkArtistLogo; kind++) {
         NSSet *uris = selected[@(kind)];
         if (!uris.count && remaining.count) continue;
@@ -114,6 +127,9 @@ NSString *SGArtworkCount(void) {
 }
 __attribute__((constructor)) static void followChoices(void) {
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    [center addObserverForName:SGFolderCoverChanged object:nil queue:nil usingBlock:^(NSNotification *note) {
+        countText = nil;
+    }];
     [center addObserverForName:SGArtworkStudioChanged object:nil queue:nil usingBlock:^(NSNotification *note) {
         countText = nil;
     }];

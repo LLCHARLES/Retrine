@@ -209,13 +209,13 @@ class BuildInputSelection(unittest.TestCase):
         ])
 
     def test_tier_manifest_matches_selected_matrix(self):
-        for tier, count in (("full", 130), ("weekly", 138)):
+        for tier, count in (("full", 131), ("weekly", 139)):
             with self.subTest(tier=tier), TemporaryDirectory() as tmp, \
                     patch.object(planner, "build_index", return_value=self.index), redirect_stdout(io.StringIO()) as out:
                 path = Path(tmp) / "output"
                 self.assertEqual(planner.main(["plan", "--all", "--tier", tier, "--github-output", str(path)]), 0)
                 lines = path.read_text().splitlines()
-                manifest = {"tier": tier, "scope": "all", "selected": count, "eligible": count, "registered": 138}
+                manifest = {"tier": tier, "scope": "all", "selected": count, "eligible": count, "registered": 139}
                 self.assertEqual(json.loads(next(s[10:] for s in out.getvalue().splitlines() if s.startswith("manifest: "))), manifest)
                 self.assertEqual(json.loads(next(s[9:] for s in lines if s.startswith("manifest="))), manifest)
                 shards = json.loads(lines[lines.index("matrix<<HARNESS_MATRIX") + 1])["include"]

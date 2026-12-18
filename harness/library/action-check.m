@@ -84,9 +84,22 @@ static __weak UIView *extraArt, *extraCell;
 @end
 @interface _TtC21YourLibrary_CommonKit47YourLibrarySwipeableCollectionViewCellContainer : UICollectionViewCell
 @end
+static dispatch_block_t checkBeforeReuse;
 @implementation _TtC21YourLibrary_CommonKit47YourLibrarySwipeableCollectionViewCellContainer
+- (void)prepareForReuse {
+    if (checkBeforeReuse) checkBeforeReuse();
+    [super prepareForReuse];
+}
 @end
-BOOL SGRedesignedUI(void) { return YES; }
+@interface _TtC21YourLibrary_CommonKit35YourLibraryAnchorCollectionViewCell : UICollectionViewCell
+@end
+@implementation _TtC21YourLibrary_CommonKit35YourLibraryAnchorCollectionViewCell
+- (void)prepareForReuse {
+    if (checkBeforeReuse) checkBeforeReuse();
+    [super prepareForReuse];
+}
+@end
+BOOL SGRedesignedUI(void) { return !strcmp(getenv("LIBRARY_NATIVE"), "0"); }
 BOOL SGRedesignAvailable(void) { return YES; }
 BOOL SGFlag(NSString *key, BOOL fallback) { return fallback; }
 BOOL SGEnabled(NSString *key) { return YES; }
@@ -108,10 +121,15 @@ BOOL UIAccessibilityIsReduceTransparencyEnabled(void) { return solid; }
 
 @interface LibraryFixture : UICollectionView
 @property (nonatomic) NSInteger itemIndex;
+@property (nonatomic) NSInteger sectionIndex;
 @end
 @implementation LibraryFixture
-- (NSIndexPath *)indexPathForCell:(UICollectionViewCell *)cell { return [NSIndexPath indexPathForItem:self.itemIndex inSection:0]; }
+- (NSIndexPath *)indexPathForCell:(UICollectionViewCell *)cell {
+    return self.itemIndex < 0 ? nil : [NSIndexPath indexPathForItem:self.itemIndex inSection:self.sectionIndex];
+}
 @end
+
+#import "folder-check.h"
 
 @interface LibraryTile : UIView
 - (void)showStock:(BOOL)stock grid:(BOOL)grid;
@@ -452,13 +470,22 @@ static void checkDetails(UICollectionViewCell *cell) {
 }
 
 @interface LibraryActionDelegate : UIResponder <UIWindowSceneDelegate>
+@property (nonatomic, strong) UIWindow *window;
 @end
 @implementation LibraryActionDelegate
 - (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
-    @autoreleasepool {
+    self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
+    self.window.traitOverrides.displayScale = 2;
+    self.window.rootViewController = [UIViewController new];
+    [self.window makeKeyAndVisible];
+    dispatch_async(dispatch_get_main_queue(), ^{
         Class covers = objc_allocateClassPair(FixtureCovers.class, "SGRAnimatedCovers", 0);
         HARNESS_CHECK(covers);
         objc_registerClassPair(covers);
+        if (!SGRedesignedUI()) {
+            checkFolders((UIWindowScene *)scene);
+            return;
+        }
         UICollectionViewCell *cell = [[_TtC21YourLibrary_CommonKit47YourLibrarySwipeableCollectionViewCellContainer alloc]
             initWithFrame:CGRectMake(0,0,402,80)];
         cell.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
@@ -513,8 +540,8 @@ static void checkDetails(UICollectionViewCell *cell) {
         checkDetails(cell);
         checkFilterReuse(cell, (UIWindowScene *)scene);
         checkLikedArtwork(cell);
-    }
-    exit(0);
+        checkFolders((UIWindowScene *)scene);
+    });
 }
 @end
 

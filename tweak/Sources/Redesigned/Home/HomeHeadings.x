@@ -104,6 +104,119 @@ static UIView *headingAround(UIView *button) {
     return nil;
 }
 
+static char kShortcutsKey;
+
+static NSString *shortcutIdentity(UIView *button, BOOL presenting) {
+    UIView *heading = headingAround(button);
+    if (!heading.window || !button.userInteractionEnabled) return nil;
+    UIView *shelf = heading.superview;
+    while (shelf && ![shelf isKindOfClass:UICollectionView.class]) shelf = shelf.superview;
+    UICollectionView *list = SGRHomeShelfList(shelf);
+    if (!list) return nil;
+    for (UIView *v = button; v; v = v.superview) {
+        if (v.hidden || v.alpha <= 0 || v.accessibilityElementsHidden) return nil;
+    }
+    if (presenting && !CGRectIntersectsRect(list.bounds, [button convertRect:button.bounds toView:list])) return nil;
+    NSString *identity = SGRHomeShelfIdentity(shelf);
+    return identity.length && !SGRHomeShelfHidden(identity) ? identity : nil;
+}
+
+@interface SGRShelfShortcuts : NSObject <UIContextMenuInteractionDelegate>
+@property (nonatomic, weak) UIView *button;
+@property (nonatomic, strong) UIContextMenuInteraction *interaction;
+@property (nonatomic, copy) NSString *identity, *showAllName;
+@property (nonatomic, weak) UIView *heading;
+@property (nonatomic, copy) NSArray<UIAccessibilityCustomAction *> *actions;
+@end
+
+@implementation SGRShelfShortcuts
+- (void)refresh:(NSNotification *)note {
+    if (note.object && ![_button isDescendantOfView:note.object]) return;
+    _actions = nil;
+    [_button setNeedsLayout];
+}
+- (NSArray<UIAccessibilityCustomAction *> *)choices:(NSString *)identity {
+    NSMutableArray *choices = [NSMutableArray array];
+    __weak UIView *weakButton = _button;
+    void (^add)(NSString *, dispatch_block_t) = ^(NSString *name, dispatch_block_t run) {
+        [choices addObject:[[UIAccessibilityCustomAction alloc] initWithName:name actionHandler:^BOOL(UIAccessibilityCustomAction *action) {
+            if (![identity isEqual:shortcutIdentity(weakButton, YES)]) return NO;
+            run();
+            return YES;
+        }]];
+    };
+    if (SGRHomeTopPicksActive()) {
+        NSString *from = SGRHomeTopPicksFrom();
+        if (![identity isEqual:from]) add(SGL(@"settings.home.shelf.use", @"Use for Top Picks"), ^{
+            if (SGRHomeTopPicksActive()) SGRHomeSelectShelf(identity);
+        });
+        if (from) add(SGL(@"settings.home.shelf.reset", @"Reset to First shelf"), ^{
+            if (SGRHomeTopPicksActive() && [from isEqual:SGRHomeTopPicksFrom()]) SGRHomeSelectShelf(nil);
+        });
+    }
+    add(SGL(@"settings.home.shelf.hide", @"Hide shelf"), ^{ SGRHomeSetShelfShown(identity, NO); });
+    if (SGRHomeHiddenShelves().count)
+        add(SGL(@"settings.home.shelf.restore", @"Restore hidden shelves"), ^{ SGRHomeSetShelfShown(nil, YES); });
+    return choices;
+}
+- (UIContextMenuConfiguration *)contextMenuInteraction:(UIContextMenuInteraction *)interaction configurationForMenuAtLocation:(CGPoint)point {
+    UIView *button = interaction.view;
+    UIView *info = SGRFindByIdentifier(headingAround(button), @"Encore.Button.Tertiary", &kInfoKey);
+    if (info && !info.hidden && CGRectContainsPoint([info convertRect:info.bounds toView:button], point)) return nil;
+    NSString *identity = shortcutIdentity(button, YES);
+    if (!identity) return nil;
+    __weak typeof(self) weak = self;
+    return [UIContextMenuConfiguration configurationWithIdentifier:nil previewProvider:nil actionProvider:^UIMenu *(NSArray *suggested) {
+        if (![identity isEqual:shortcutIdentity(weak.button, YES)]) return nil;
+        NSMutableArray *items = [NSMutableArray array];
+        for (UIAccessibilityCustomAction *choice in [weak choices:identity]) {
+            [items addObject:[UIAction actionWithTitle:choice.name image:nil identifier:nil handler:^(UIAction *action) {
+                choice.actionHandler(choice);
+            }]];
+        }
+        return [UIMenu menuWithChildren:items];
+    }];
+}
+@end
+
+static void updateShortcuts(UIView *button, UIView *heading, NSString *showAllName) {
+    SGRShelfShortcuts *owner = objc_getAssociatedObject(button, &kShortcutsKey);
+    NSString *identity = heading ? shortcutIdentity(button, NO) : nil;
+    if (!owner && !heading) return;
+    if (!owner) {
+        owner = [SGRShelfShortcuts new];
+        owner.button = button;
+        objc_setAssociatedObject(button, &kShortcutsKey, owner, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        for (NSString *name in @[SGRHomeShelvesChanged, SGRHomeHeadingVisibilityChanged])
+            [NSNotificationCenter.defaultCenter addObserver:owner selector:@selector(refresh:) name:name object:nil];
+    }
+    if (owner.actions && owner.heading == heading && [owner.identity ?: @"" isEqual:identity ?: @""] &&
+        [owner.showAllName ?: @"" isEqual:showAllName ?: @""] && [owner.actions isEqual:button.accessibilityCustomActions]) return;
+    owner.heading = heading;
+    owner.identity = identity;
+    owner.showAllName = showAllName;
+    NSMutableArray *actions = [NSMutableArray array];
+    if (showAllName.length) {
+        __weak UIView *weakHeading = heading;
+        [actions addObject:[[UIAccessibilityCustomAction alloc] initWithName:showAllName actionHandler:^BOOL(UIAccessibilityCustomAction *action) {
+            UIView *source = SGRFindByIdentifier(weakHeading, @"Components.UI.NavigationButtonHome", &kShowAllKey);
+            return source && SGShownUnder(source, weakHeading) && SGRActivate(source);
+        }]];
+    }
+    if (identity) {
+        if (!owner.interaction) {
+            owner.interaction = [[UIContextMenuInteraction alloc] initWithDelegate:owner];
+            [button addInteraction:owner.interaction];
+        }
+        [actions addObjectsFromArray:[owner choices:identity]];
+    } else if (owner.interaction) {
+        [button removeInteraction:owner.interaction];
+        owner.interaction = nil;
+    }
+    owner.actions = actions;
+    button.accessibilityCustomActions = actions.count ? actions : nil;
+}
+
 // The label that is the title: the largest text showing under the button, its own label aside. A label the stack
 // has not sized yet counts, since the constraints take its place from the layout rather than from its bounds.
 static UILabel *titleLabelIn(UIView *button, UILabel *mine, UILabel *secondary, UILabel **subtitle) {
@@ -236,6 +349,7 @@ static void awaitGeometry(UIView *button, UILabel *title, UILabel *subtitle) {
 static void restyle(UIView *button) {
     UIView *heading = headingAround(button);
     if (!heading) {
+        updateShortcuts(button, nil, nil);
         objc_setAssociatedObject(button, &kPendingGeometryKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         return;
     }
@@ -246,11 +360,11 @@ static void restyle(UIView *button) {
     // large shelf's heading goes with the band above its cards, unless Show Top picks heading is on (HomeTopPicks.x).
     UIView *shelf = heading.superview;
     while (shelf && ![shelf isKindOfClass:UICollectionView.class]) shelf = shelf.superview;
-    NSString *identity = SGRHomeShelfIdentity(shelf);
+    NSString *identity = SGRHomeShelfList(shelf) ? SGRHomeShelfIdentity(shelf) : nil;
     if (identity && ![objc_getAssociatedObject(shelf, &kAskedKey) isEqualToString:identity]) {
         objc_setAssociatedObject(shelf, &kAskedKey, identity, OBJC_ASSOCIATION_COPY_NONATOMIC);
         SGRHomeNoteShelf(identity);
-        BOOL wanted = !SGRHomeInTopPicks(heading) && SGEnabled(SGRKeyHomeTopPicks) && [identity isEqualToString:SGRHomeTopPicksFrom()];
+        BOOL wanted = !SGRHomeInTopPicks(heading) && SGRHomeTopPicksActive() && [identity isEqualToString:SGRHomeTopPicksFrom()];
         if (SGRHomeShelfHidden(identity) || wanted) SGRHomeMeasureAgain(heading);
     }
     UILabel *mine = objc_getAssociatedObject(button, &kTitleKey);
@@ -282,7 +396,7 @@ static void restyle(UIView *button) {
         ((UIGestureRecognizer *)objc_getAssociatedObject(heading, &kTapKey)).enabled = NO;
         if (held.constraints) [NSLayoutConstraint deactivateConstraints:held.constraints];
         objc_setAssociatedObject(button, &kHeldKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        button.accessibilityCustomActions = nil;
+        updateShortcuts(button, nil, nil);
         return;
     }
     BOOL added = mine.superview != button || (subtitle && secondary.superview != button);
@@ -310,14 +424,7 @@ static void restyle(UIView *button) {
     headingTap(heading).enabled = offered;
     // VoiceOver keeps "Show all" as an action of the heading, under Spotify's own name for it.
     NSString *showAllName = offered ? showAll.accessibilityLabel : nil;
-    if (![button.accessibilityCustomActions.firstObject.name ?: @"" isEqualToString:showAllName ?: @""]) {
-        __weak UIView *weakHeading = heading;
-        button.accessibilityCustomActions = showAllName.length ? @[[[UIAccessibilityCustomAction alloc] initWithName:showAllName
-            actionHandler:^BOOL(UIAccessibilityCustomAction *action) {
-                UIView *source = SGRFindByIdentifier(weakHeading, @"Components.UI.NavigationButtonHome", &kShowAllKey);
-                return source && SGShownUnder(source, weakHeading) && SGRActivate(source);
-            }]] : nil;
-    }
+    updateShortcuts(button, heading, showAllName);
 
     UIView *limit = offered ? chevron : mine;
     // With several intrinsic widths sharing the row, UIKit rounds origin and width separately.

@@ -137,6 +137,8 @@ SGTransitionFacts *SGAutoMixCurrentTransition(void) { return nil; }
 BOOL SGAutoMixAccountAllows(void) { return YES; }
 void SGAutoMixApply(BOOL on) {}
 SGSleepTimerMode SGSleepTimerCurrentMode(void) { return SGSleepTimerOff; }
+NSUInteger SGSleepTimerRevision(void) { return 0; }
+void SGSleepTimerAdd(NSTimeInterval seconds) {}
 NSDate *SGSleepTimerEnd(void) { return nil; }
 void SGSetSleepTimer(SGSleepTimerMode mode, NSTimeInterval seconds) {}
 BOOL SGRMixShowsQueue(void) { return NO; }

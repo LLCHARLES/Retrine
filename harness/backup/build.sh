@@ -10,9 +10,11 @@ APP="$BUILD/Backup.app"
 mkdir -p "$APP"
 # Exercise the actual pre-hook flag conversions without installing hooks.
 sed '/^%hook/,$d' "$SRC/Shared/Flags/Flags.x" > "$BUILD/flag-conversions.inc"
+sed '/^static void report/,$d' "$SRC/Shared/Player/PlayerState.x" > "$BUILD/player-state.inc"
+sed -n '/^BOOL SG.*Injected(void);$/s/;$/ { return NO; }/p' "$SRC/Shared/Lyrics/Lyrics.h" > "$BUILD/injection-stub.inc"
 sed -n '/^static NSString \*describeValue/,/^NSString \*SGScreenTree/{ /^NSString \*SGScreenTree/!p; }' "$SRC/Diagnostics/Diagnostics.x" > "$BUILD/mod-state.inc"
 xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fobjc-arc -Os -Wl,-dead_strip -isysroot "$SDK" \
-    -I"$SRC" -I"$BUILD" -I"$SRC/Shared/Flags" -DSG_VERSION=\"test\" \
+    -I"$SRC" -I"$BUILD" -I"$SRC/Shared/Flags" -I"$SRC/Shared/Player" -DSG_VERSION=\"test\" \
     "$HERE/check.m" "$SRC/Core/SGPrefs.m" "$SRC/Core/SGLocalize.m" "$SRC/Core/SGGlass.m" \
     "$SRC/Core/SGDataRoot.m" "$SRC/Shared/ArtworkManager/SGArtworkStudio.m" \
     "$SRC/Shared/AnimatedArtwork/SGArtistLogos.m" "$SRC/Shared/AnimatedArtwork/SGArtistLogoMedia.m" \

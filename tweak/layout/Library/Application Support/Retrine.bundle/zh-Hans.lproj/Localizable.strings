@@ -154,6 +154,9 @@
 "studio.keywords" = "自定义 专辑 封面 艺人 歌手 标志 图标 logo 图片 照片 设计 效果 焦点 缩放";
 "studio.all" = "全部";
 "studio.album_logos" = "自定义专辑标志";
+"studio.folder_covers" = "自定义文件夹封面";
+"folder.cover.edit" = "更改文件夹封面";
+"folder.cover.error" = "无法更新文件夹封面。请检查照片和可用存储空间。";
 "studio.album_logo" = "专辑标志";
 "studio.edit_cover" = "编辑封面";
 "studio.x" = "水平焦点";
@@ -658,6 +661,10 @@
 "settings.artist.play.header" = "播放";
 "settings.artist.preview.a11y" = "艺人预览";
 "settings.artist.preview.logos" = "艺人标志";
+"settings.artist.profile.busy" = "正在准备艺人资料图片…";
+"settings.artist.profile.edit" = "更改艺人照片或视频";
+"settings.artist.profile.error" = "无法更新艺人资料图片。请检查文件和可用存储空间。";
+"settings.artist.profile.hint" = "仅对此设备上的当前账号生效。视频将静音循环播放，最长 30 秒。";
 "settings.artist.releases.header" = "发行作品";
 "settings.artist.share_in_header.title" = "页头中的分享按钮";
 "settings.artist.spotify_own.header" = "Spotify 自带";
@@ -1256,6 +1263,10 @@
 "settings.home.previews.title" = "视频和歌单预览";
 "settings.home.pull_to_refresh.title" = "下拉刷新";
 "settings.home.shelf.first" = "第一个栏目";
+"settings.home.shelf.hide" = "隐藏栏目";
+"settings.home.shelf.reset" = "重置为第一个栏目";
+"settings.home.shelf.restore" = "恢复已隐藏的栏目";
+"settings.home.shelf.use" = "用于“为你精选”";
 "settings.home.shelves.header" = "栏目";
 "settings.home.shelves.none" = "尚未发现";
 "settings.home.shelves.note" = "首页过去 30 天显示过的栏目。栏目以其标题识别，因此 Spotify 在其他语言中命名不同的栏目会被再次列出。";
@@ -2213,6 +2224,11 @@
 "settings.mod.storage.logos.incomplete" = "Logo 选择已移除，但仍有部分文件残留。请再次点“全部清除”完成清理。";
 "settings.mod.storage.logos.usage" = "艺人：%lu · %@";
 "settings.mod.storage.open" = "打开 Spotify 存储设置";
+"settings.mod.storage.profiles" = "自定义艺人照片和视频";
+"settings.mod.storage.profiles.complete" = "已移除自定义艺人照片和视频。";
+"settings.mod.storage.profiles.confirm" = "要移除此设备上当前账号的所有自定义艺人照片和视频吗？";
+"settings.mod.storage.profiles.incomplete" = "仍有文件未移除。请再次点按“全部移除”以完成清理。";
+"settings.mod.storage.profiles.unavailable" = "当前账号无法使用艺人资料图片存储空间。";
 "settings.mod.storage.title" = "存储";
 "settings.mod.support" = "支持与诊断";
 "settings.mod.capture.title" = "截屏或录屏后提示报告问题";
@@ -3332,6 +3348,8 @@
 "settings.player.queue.playing_next" = "接下来播放";
 "settings.player.queue.sleep" = "睡眠定时器";
 "settings.player.queue.sleep.album" = "专辑或歌单结束时";
+"settings.player.queue.sleep.deadline" = "%@ 停止播放";
+"settings.player.queue.sleep.extend" = "+%ld 分钟";
 "settings.player.queue.sleep.left" = "睡眠定时器，剩余 %@";
 "settings.player.queue.sleep.minutes" = "%ld 分钟";
 "settings.player.queue.sleep.track" = "歌曲结束时";

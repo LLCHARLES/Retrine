@@ -60,10 +60,17 @@ UIColor *SGRAccentColor(void) { return UIColor.whiteColor; }
 BOOL SGRHomeShortcutGlass(void) { return NO; }
 const CGFloat SGRHomeTileRadius = 14;
 NSString *SGRHomeShelfIdentity(UIView *shelf) { return nil; }
+char SGRHomeHeadingAsideKey;
 void SGRHomeNoteShelf(NSString *identity) {}
 BOOL SGRHomeShelfHidden(NSString *identity) { return NO; }
 NSString *SGRHomeTopPicksFrom(void) { return nil; }
 void SGRHomeMeasureAgain(UIView *view) {}
+id SGRHomeFeedReceipt(UICollectionView *list) { return nil; }
+NSArray *SGRHomeFeedModel(UICollectionView *list) { return nil; }
+UICollectionView *SGRHomeShelfList(UIView *shelf) { return nil; }
+NSArray *SGRHomeHiddenShelves(void) { return @[]; }
+void SGRHomeSelectShelf(NSString *identity) {}
+void SGRHomeSetShelfShown(NSString *identity, BOOL shown) {}
 
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
@@ -71,9 +78,6 @@ BOOL harnessTopPicksColour = YES;
 #define SGEnabled(key) ([key isEqual:SGRKeyHomeTopPicksColour] && harnessTopPicksColour)
 #include "HomeTopPicks.gen.m"
 #undef SGEnabled
-@implementation SGRHomeFeed
-+ (NSArray *)headingsOf:(id)page { return nil; }
-@end
 NSString *SGRHomeShelfIdentityFrom(NSString *small, NSString *title) { return title; }
 NSString *SGRHomeShelfTitle(UIView *shelf) { return nil; }
 SGModRow *SGSwitchRow(NSString *title, NSString *subtitle, NSString *key) { return nil; }

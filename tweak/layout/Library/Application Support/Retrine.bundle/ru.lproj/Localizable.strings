@@ -120,6 +120,9 @@
 "studio.keywords" = "свои обложки альбомы исполнители логотипы изображения фото дизайн эффекты фокус масштаб";
 "studio.all" = "Все";
 "studio.album_logos" = "Свои логотипы альбомов";
+"studio.folder_covers" = "Свои обложки папок";
+"folder.cover.edit" = "Изменить обложку папки";
+"folder.cover.error" = "Не удалось обновить обложку папки. Проверьте фото и свободное место.";
 "studio.album_logo" = "Логотип альбома";
 "studio.edit_cover" = "Изменить обложку";
 "studio.x" = "Фокус по горизонтали";
@@ -566,6 +569,10 @@
 "settings.artist.play.header" = "Воспроизведение";
 "settings.artist.preview.a11y" = "Предпросмотр страницы исполнителя";
 "settings.artist.preview.logos" = "Логотипы исполнителей";
+"settings.artist.profile.busy" = "Подготовка оформления профиля…";
+"settings.artist.profile.edit" = "Изменить фото или видео исполнителя";
+"settings.artist.profile.error" = "Не удалось обновить оформление. Проверьте файл и свободное место.";
+"settings.artist.profile.hint" = "Только для этого аккаунта на этом устройстве. Видео длиной до 30 секунд повторяется без звука.";
 "settings.artist.releases.header" = "Релизы";
 "settings.artist.share_in_header.title" = "Кнопка «Поделиться» в шапке";
 "settings.artist.spotify_own.header" = "Из Spotify";
@@ -1147,6 +1154,10 @@
 "settings.home.previews.title" = "Видео- и плейлист-превью";
 "settings.home.pull_to_refresh.title" = "Потянуть для обновления";
 "settings.home.shelf.first" = "Первая подборка";
+"settings.home.shelf.hide" = "Скрыть подборку";
+"settings.home.shelf.reset" = "Вернуть первую подборку";
+"settings.home.shelf.restore" = "Восстановить скрытые подборки";
+"settings.home.shelf.use" = "Использовать для «Лучшее для вас»";
 "settings.home.shelves.header" = "Подборки";
 "settings.home.shelves.none" = "Пока не встречались";
 "settings.home.shelves.note" = "Подборки, показанные на Главной за последние 30 дней. Подборка определяется по заголовку, поэтому на другом языке Spotify она появится как отдельная.";
@@ -2085,6 +2096,11 @@
 "settings.mod.storage.logos.incomplete" = "Выбранные логотипы удалены, но некоторые файлы остались. Нажмите «Удалить все» ещё раз для завершения очистки.";
 "settings.mod.storage.logos.usage" = "Исполнителей: %lu · %@";
 "settings.mod.storage.open" = "Открыть настройки хранилища Spotify";
+"settings.mod.storage.profiles" = "Свои фото и видео исполнителей";
+"settings.mod.storage.profiles.complete" = "Пользовательские фото и видео исполнителей удалены.";
+"settings.mod.storage.profiles.confirm" = "Удалить все пользовательские фото и видео исполнителей для этого аккаунта на этом устройстве?";
+"settings.mod.storage.profiles.incomplete" = "Остались файлы. Нажмите «Удалить всё» ещё раз.";
+"settings.mod.storage.profiles.unavailable" = "Оформление профилей исполнителей недоступно для этого аккаунта.";
 "settings.mod.storage.title" = "Хранилище";
 "settings.mod.support" = "Поддержка и диагностика";
 "settings.mod.capture.title" = "Предлагать сообщить об ошибке";
@@ -3197,6 +3213,8 @@
 "settings.player.queue.playing_next" = "Далее";
 "settings.player.queue.sleep" = "Таймер сна";
 "settings.player.queue.sleep.album" = "В конце альбома или плейлиста";
+"settings.player.queue.sleep.deadline" = "Остановка в %@";
+"settings.player.queue.sleep.extend" = "+%ld мин";
 "settings.player.queue.sleep.left" = "Таймер сна, осталось %@";
 "settings.player.queue.sleep.minutes" = "%ld мин";
 "settings.player.queue.sleep.track" = "В конце песни";

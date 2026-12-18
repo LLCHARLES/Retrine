@@ -1,5 +1,6 @@
 #import "SGRArtworkStudio.h"
 #import "Shared/ArtworkManager/SGArtworkItems.h"
+#import "Shared/ArtworkManager/SGFolderCovers.h"
 #import "Shared/AnimatedArtwork/SGArtistLogos.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
 #import "Core/SGCore.h"
@@ -9,9 +10,11 @@
 
 static NSArray *filters(void) {
     return @[SGL(@"studio.all", @"All"), SGL(@"settings.mod.storage.covers", @"Custom album covers"),
-        SGL(@"studio.album_logos", @"Custom album logos"), SGL(@"settings.mod.storage.logos", @"Custom artist logos")];
+        SGL(@"studio.album_logos", @"Custom album logos"), SGL(@"settings.mod.storage.logos", @"Custom artist logos"),
+        SGL(@"studio.folder_covers", @"Custom folder covers")];
 }
 @interface SGRArtworkList : SGPage <UISearchBarDelegate>
+@property (nonatomic) SGArtworkKind filter;
 @end
 @implementation SGRArtworkList {
     NSArray<SGArtworkItem *> *_items, *_visible;
@@ -31,7 +34,7 @@ static NSArray *filters(void) {
     self.tableView.tableHeaderView = _search;
     self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     self.tableView.allowsMultipleSelectionDuringEditing = YES;
-    for (NSString *name in @[SGAlbumCoverChanged, SGArtistLogosDidChangeNotification, SGArtworkStudioChanged])
+    for (NSString *name in @[SGAlbumCoverChanged, SGArtistLogosDidChangeNotification, SGArtworkStudioChanged, SGFolderCoverChanged])
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(changed:) name:name object:nil];
     [self reload];
 }
@@ -121,14 +124,16 @@ static NSArray *filters(void) {
     content.text = item.title;
     content.textProperties.numberOfLines = 1;
     NSString *artist = item.artist.length && ![item.artist isEqual:item.title] ? [item.artist stringByAppendingString:@"\n"] : @"";
-    content.secondaryText = [NSString stringWithFormat:@"%@%@ · %@", artist, filters()[item.kind], SGArtworkEffectName(item.design.effect)];
+    BOOL folder = item.kind == SGArtworkFolder;
+    content.secondaryText = folder ? filters()[item.kind] :
+        [NSString stringWithFormat:@"%@%@ · %@", artist, filters()[item.kind], SGArtworkEffectName(item.design.effect)];
     content.secondaryTextProperties.color = UIColor.secondaryLabelColor;
-    content.image = [UIImage systemImageNamed:item.kind == SGArtworkCover ? @"opticaldisc" : @"signature"];
+    content.image = [UIImage systemImageNamed:folder ? @"folder" : item.kind == SGArtworkCover ? @"opticaldisc" : @"signature"];
     content.imageProperties.reservedLayoutSize = CGSizeMake(56,56);
     content.imageProperties.maximumSize = CGSizeMake(56,56);
     content.imageProperties.cornerRadius = 8;
     cell.contentConfiguration = content;
-    cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+    cell.accessoryType = folder ? UITableViewCellAccessoryNone : UITableViewCellAccessoryDisclosureIndicator;
     __weak typeof(self) weak = self;
     __weak UITableViewCell *target = cell;
     [item thumbnailWithAccent:SGRAccent() done:^(UIImage *image) {
@@ -145,6 +150,7 @@ static NSArray *filters(void) {
     [table deselectRowAtIndexPath:path animated:YES];
     SGArtworkItem *item = _visible[path.row];
     [_search resignFirstResponder];
+    if (item.kind == SGArtworkFolder) return;
     if (item.kind == SGArtworkArtistLogo) SGREditSavedArtistLogo(self, item.uri, item.title);
     else SGROpenAlbumStudio(self, item.uri, item.title, item.artist, item.kind);
 }
@@ -174,4 +180,9 @@ static NSArray *filters(void) {
 @end
 UIViewController *SGRArtworkManager(void) {
     return [[SGRArtworkList alloc] initWithStyle:UITableViewStyleInsetGrouped];
+}
+UIViewController *SGRFolderCoverManager(void) {
+    SGRArtworkList *list = (id)SGRArtworkManager();
+    list.filter = SGArtworkFolder;
+    return list;
 }

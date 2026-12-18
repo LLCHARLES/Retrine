@@ -28,6 +28,8 @@ BOOL SGMusicSpectrumReading(uint64_t index, float levels[3]) { return NO; }
 // commands it offers aren't exercised by the UI mock.
 id SGPlayerAdvanceRepeat(id<SPTPlayer> player, SPTPlayerOptions *options) { return nil; }
 SGSleepTimerMode SGSleepTimerCurrentMode(void) { return SGSleepTimerOff; }
+NSUInteger SGSleepTimerRevision(void) { return 0; }
+void SGSleepTimerAdd(NSTimeInterval seconds) {}
 NSDate *SGSleepTimerEnd(void) { return nil; }
 void SGSetSleepTimer(SGSleepTimerMode mode, NSTimeInterval seconds) {}
 

@@ -453,6 +453,10 @@ void SGHeadGesturesRecord(double seconds, void (^done)(NSData *motion)) {
 
 static void endTry(NSUInteger ticket, SGHeadGesture gesture, BOOL heard) {
     if (!sg_trying || ticket != sg_ticket) return;
+    if (UIApplication.sharedApplication.applicationState == UIApplicationStateBackground) {
+        SGHeadGesturesStopListening();
+        return;
+    }
     void (^done)(SGHeadGesture, BOOL) = sg_tryDone;
     sg_trying = NO;
     sg_tryDone = nil;
@@ -462,6 +466,7 @@ static void endTry(NSUInteger ticket, SGHeadGesture gesture, BOOL heard) {
 }
 
 void SGHeadGesturesTry(double seconds, void (^done)(SGHeadGesture gesture, BOOL heard)) {
+    if (UIApplication.sharedApplication.applicationState == UIApplicationStateBackground) return;
     SGHeadGesturesStopListening();
     sg_trying = YES;
     sg_tryDone = [done copy];

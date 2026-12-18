@@ -52,10 +52,21 @@ static SGPortLineRecord renderedLine;
     deliverFailure = ^{ self.reply((id)self); };
 }
 @end
+static void (^beforeDelivery)(SGPortRenderer *);
+static __weak SGPortRenderer *drawnRenderer;
 @interface OffscreenRenderer : SGPortRenderer
 @end
 @implementation OffscreenRenderer
+- (instancetype)initWithShader:(SGPortShader *)shader {
+    if (!(self = [super initWithShader:shader])) return nil;
+    // Enqueue ahead of the engine's delivery on the same main queue.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (beforeDelivery) beforeDelivery(self);
+    });
+    return self;
+}
 - (id<MTLCommandBuffer>)draw:(SGPortFrame)frame into:(id<MTLTexture>)texture opaque:(BOOL)opaque {
+    drawnRenderer = self;
     if (failEncoding) {
         [self cancelFrame];
         return nil;
@@ -394,6 +405,75 @@ static void checkAmbience(void) {
     HARNESS_CHECK(!links && !readers && !host.subviews.count);
 }
 
+static void checkPreparation(SGShaderPortSpot spot) {
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    SGShaderPortSetPick(spot, @"builtin:prism");
+    SGPortShader *shader = SGShaderPortPick(spot);
+    HARNESS_CHECK(shader && SGShaderPortOn());
+    SGShaderPortPrepare(spot, shader);
+    HARNESS_AWAIT(prepared[spot].renderer != nil);
+    __weak SGPortRenderer *ready = prepared[spot].renderer;
+    HARNESS_CHECK(!ready.problem);
+    for (NSString *name in @[UIApplicationWillResignActiveNotification, UISceneWillDeactivateNotification,
+                             UISceneDidEnterBackgroundNotification]) {
+        [center postNotificationName:name object:nil];
+        HARNESS_CHECK(ready && prepared[spot].renderer == ready);
+    }
+    [center postNotificationName:UIApplicationDidEnterBackgroundNotification object:nil];
+    HARNESS_CHECK(!prepared[spot]);
+    HARNESS_AWAIT(!ready);
+    [center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
+
+    __block __weak SGPortRenderer *stale;
+    beforeDelivery = ^(SGPortRenderer *renderer) {
+        HARNESS_CHECK(!renderer.problem && prepared[spot] && !prepared[spot].renderer);
+        stale = renderer;
+        [center postNotificationName:UIApplicationDidEnterBackgroundNotification object:nil];
+        HARNESS_CHECK(!prepared[spot]);
+        beforeDelivery = nil;
+    };
+    SGShaderPortPrepare(spot, shader);
+    __weak SGPortPreparation *pending = prepared[spot];
+    HARNESS_AWAIT(!beforeDelivery && !stale);
+    HARNESS_CHECK(!pending && !prepared[spot] && !links && !readers);
+    [center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
+
+    SGShaderPortPrepare(spot, shader);
+    __weak SGPortPreparation *claimed = prepared[spot];
+    UIView *host = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 100, 100)];
+    TestSurface *view = [[TestSurface alloc] initWithShader:shader];
+    view.frame = host.bounds;
+    [host addSubview:view];
+    view.display = [Screen new];
+    view.display.activationState = UISceneActivationStateForegroundActive;
+    TestLayer *layer = (id)view.layer;
+    layer.render = YES;
+    [center postNotificationName:UIApplicationDidEnterBackgroundNotification object:nil];
+    HARNESS_CHECK(!prepared[spot] && claimed);
+    [center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
+    HARNESS_AWAIT(layer.texture || shader.problem);
+    HARNESS_CHECK(!shader.problem && !claimed && drawnRenderer);
+    __weak SGPortRenderer *active = drawnRenderer;
+    layer.texture = nil;
+    [center postNotificationName:UIApplicationDidEnterBackgroundNotification object:nil];
+    HARNESS_CHECK(active && !links && !readers);
+    [center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
+    HARNESS_AWAIT(layer.texture != nil);
+    HARNESS_CHECK(active && drawnRenderer == active);
+    [view removeFromSuperview];
+    drainMain();
+    HARNESS_CHECK(!links && !readers);
+
+    SGShaderPortPrepare(spot, shader);
+    HARNESS_AWAIT(prepared[spot].renderer != nil);
+    [center postNotificationName:UIApplicationDidReceiveMemoryWarningNotification object:nil];
+    HARNESS_CHECK(!prepared[spot]);
+    SGShaderPortPrepare(spot, shader);
+    HARNESS_AWAIT(prepared[spot].renderer != nil);
+    SGShaderPortSetPick(spot, nil);
+    HARNESS_CHECK(!prepared[spot] && !links && !readers);
+}
+
 void checkSurfaces(void) {
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     SGShaderPortSetPick(SGShaderPortSpotPlayer, @"builtin:prism");
@@ -438,6 +518,8 @@ void checkSurfaces(void) {
     HARNESS_CHECK(!links && !readers && drawableRequests == before + 2);
     [view removeFromSuperview];
     SGShaderPortSetPick(SGShaderPortSpotPlayer, nil);
+    checkPreparation(SGShaderPortSpotPlayer);
+    checkPreparation(SGShaderPortSpotLyrics);
     checkHDR();
     checkAmbience();
 

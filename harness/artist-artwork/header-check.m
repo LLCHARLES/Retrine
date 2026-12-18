@@ -6,14 +6,20 @@
 #import "Redesigned/Artist/ArtistArtwork.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/AnimatedArtwork/SGMotionCatalog.h"
+#import "Shared/ArtistProfile/SGArtistProfileClip.h"
+#ifndef SG_PROFILE_HARNESS
+#import "../shared/no-artist-profile.h"
+#endif
 
 static BOOL motionOn = YES;
 static BOOL requestedPhoto, requestedMotion;
+#ifndef SG_PROFILE_HARNESS
 static NSUInteger scanVisits;
+#endif
 static NSMutableArray *pending, *requestedTitles;
 static char kMoreKey;
 BOOL SGEnabled(NSString *key) { return motionOn; }
-BOOL SGFlag(NSString *key, BOOL fallback) { return fallback; }
+BOOL SGFlag(NSString *key, BOOL fallback) { return [key isEqual:@"spotifyglass.artistPhotoFade"] || fallback; }
 CGFloat SGMotionPixels(void) { return 720; }
 BOOL SGRReduceMotion(void) { return NO; }
 void SGRArtistSetArtwork(UIView *view, UIImage *image) {}
@@ -23,12 +29,14 @@ UIView *SGRArtistPageOf(UIView *view) {
     while (view.superview) view = view.superview;
     return view;
 }
+#ifndef SG_PROFILE_HARNESS
 void SGForEachView(UIView *view, void (^visit)(UIView *)) {
     if (!view) return;
     scanVisits++;
     visit(view);
     for (UIView *child in view.subviews) SGForEachView(child, visit);
 }
+#endif
 UIView *SGRFindByIdentifier(UIView *view, NSString *identifier, const void *key) {
     BOOL match = [identifier hasSuffix:@"*"] ?
         [view.accessibilityIdentifier hasPrefix:[identifier substringToIndex:identifier.length - 1]] :
@@ -67,6 +75,7 @@ void SGMotionArtistArtwork(NSString *pageID, NSString *name, NSArray *titles, BO
 @implementation HeaderMotionBoundary
 - (void)showFile:(NSURL *)file { self.file = file; }
 @end
+static const CGFloat kBar = 100;
 @interface SGRArtistHero : UIView {
 @public
     UIImageView *_picture, *_artwork;
@@ -76,6 +85,9 @@ void SGMotionArtistArtwork(NSString *pageID, NSString *name, NSArray *titles, BO
     NSString *_artistIdentity;
     SGRArtistArtworkRequest *_request;
     HeaderMotionBoundary *_motion;
+    SGArtistProfile *_profile;
+    SGArtistProfileClip *_localClip;
+    __weak UIView *_profileHeader;
 }
 - (void)updateAppleArtwork:(UIView *)header name:(NSString *)name;
 - (void)takeArtwork:(UIImageView *)source late:(BOOL)late;
@@ -114,6 +126,7 @@ static UIImage *picture(UIColor *color) {
     return [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(1, 1)]
         imageWithActions:^(UIGraphicsImageRendererContext *context) { [color setFill]; UIRectFill(CGRectMake(0, 0, 1, 1)); }];
 }
+#ifndef SG_PROFILE_HARNESS
 int main(void) {
     @autoreleasepool {
         pending = [NSMutableArray array];
@@ -232,3 +245,4 @@ int main(void) {
     }
     return 0;
 }
+#endif
