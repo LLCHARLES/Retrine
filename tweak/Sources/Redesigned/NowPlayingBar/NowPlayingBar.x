@@ -48,6 +48,7 @@
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/Lyrics/Lyrics.h"
+#import "Shared/ChineseText/ChineseText.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 
 static const CGFloat kCardRadius = 24;
@@ -1334,7 +1335,8 @@ static NSMutableDictionary *sg_knownTitles;
 
 static BOOL sg_showTitles;
 static BOOL showTitlesEnabled(void) {
-    return SGFlag(SGKeyLyricsSimplifyTitles, NO) || SGFlag(SGKeyLyricsTranslateTitles, NO);
+    return SGFlag(SGKeyLyricsSimplifyTitles, NO) || SGSimplifyChineseTitlesOn()
+        || SGFlag(SGKeyLyricsTranslateTitles, NO);
 }
 static NSString *knownTitleOf(NSString *line, NSString *visibleArtist, SPTPlayerTrack **match) {
     SPTPlayerState *state = SGPlayerState();
@@ -1399,6 +1401,8 @@ static NSString *barTrackTitle(SPTPlayerTrack *track, NSString *title, SGRBarArt
         *artists = translated.length ? translated : artist;
     else if (translated.length && ![translated isEqualToString:artist] && [*artists isEqualToString:artist])
         *artists = translated;
+    else if (sg_showTitles && SGSimplifyChineseTitlesOn())
+        *artists = SGSimplifiedChineseText(*artists);
     return title;
 }
 
@@ -1855,8 +1859,8 @@ static SGRBarOptionsWatcher *sg_optionsWatcher;
     SGAddPlayerStateObserver(sg_optionsWatcher);
     ensureBarActivityObserver();
     sg_showTitles = showTitlesEnabled();
-    for (NSString *name in @[SGSimplifyTitlesDidChangeNotification, SGTranslatedTitleDidChangeNotification,
-                             SGTitleTranslationSettingsDidChangeNotification]) {
+    for (NSString *name in @[SGSimplifyTitlesDidChangeNotification, SGSimplifyChineseTitlesDidChangeNotification,
+                             SGTranslatedTitleDidChangeNotification, SGTitleTranslationSettingsDidChangeNotification]) {
         [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
             // The next layout places every page after the player has applied its own settings notification.
             dispatch_async(dispatch_get_main_queue(), ^{

@@ -1027,6 +1027,7 @@
 "settings.environment.eevee.title" = "EeveeSpotify도 함께 주입됨";
 "settings.environment.fallback.message" = "iOS %@에서 Spotify가 재설계 상태로 시작되지 않아 네이티브로 돌아갔으며 재설계 UI가 꺼졌습니다. 모드 설정에서 다시 켤 수 있습니다.";
 "settings.environment.fallback.title" = "재설계가 시작되지 않음";
+"settings.environment.missing.join" = "그리고";
 "settings.environment.missing.live_activity" = "실시간 현황이 누락됨";
 "settings.environment.missing.music_haptics" = "iOS의 음악 햅틱 목록에 Spotify가 표시되지 않아 백그라운드에서 진동이 중단됨";
 "settings.environment.missing.tabbar" = "탭 막대에 글래스 효과가 적용되지 않고 Spotify 기본 모양으로 유지됨";
@@ -1925,6 +1926,7 @@
 
 "settings.lyricssources.alsong.subtitle" = "줄 단위 싱크, 발음·한국어 번역 포함 가능";
 "settings.lyricssources.binilyrics.subtitle" = "Apple Music 단어 단위 싱크";
+"settings.lyricssources.amll.subtitle" = "Spotify ID 또는 제목으로 단어 단위 싱크";
 "settings.lyricssources.bugs.subtitle" = "줄 단위 싱크, 국내 음원";
 "settings.lyricssources.deezer.action.cancel" = "취소";
 "settings.lyricssources.deezer.action.remove" = "제거";
@@ -1962,6 +1964,7 @@
 "settings.lyricssources.pick.menu" = "가사 소스";
 "settings.lyricssources.pick.order" = "소스 순서대로";
 "settings.lyricssources.qqmusic.subtitle" = "줄 단위 싱크, 중국 카탈로그";
+"settings.lyricssources.luoyue.subtitle" = "단어 단위 싱크, 중국어 번역 (落月)";
 "settings.lyricssources.spicy.action.open_dashboard" = "대시보드 열기";
 "settings.lyricssources.spicy.alert.instructions" = "Spicy Lyrics for Developers에 가입하고 애플리케이션을 생성한 뒤, 'No origin header allowed'로 클라이언트 액세스를 활성화하고 공개 가능 키(sl_pk_)를 붙여넣으세요. 키는 이 iPhone에만 저장됩니다.";
 "settings.lyricssources.spicy.alert.invalid_key" = "공개 가능 키(Publishable Key)가 아닙니다.";
@@ -1969,6 +1972,8 @@
 "settings.lyricssources.spicy.alert.title" = "Spicy Lyrics 키";
 "settings.lyricssources.spicy.row.subtitle" = "개인 키를 사용하는 커뮤니티 단어 단위 싱크";
 "settings.lyricssources.spicy.row.title" = "Spicy Lyrics 키";
+"settings.lyricssources.spicy.simplify.subtitle" = "Spicy Lyrics와 BiniLyrics가 제공하는 번체 중국어 가사는 이 iPhone에서 간체로 변환됩니다";
+"settings.lyricssources.spicy.simplify.title" = "번체 중국어를 간체로 변환";
 "settings.lyricssources.spicy.status.needs_key" = "키 필요";
 "settings.lyricssources.spicy.status.rejected" = "거부됨";
 "settings.lyricssources.spicy.status.set" = "설정됨";
@@ -2150,13 +2155,12 @@
 "settings.mod.include_betas.title" = "베타 포함";
 "settings.mod.language.title" = "Retrine 언어";
 "settings.mod.language.system" = "시스템";
-"settings.mod.language.chinese" = "简体中文";
-
 "settings.mod.language.english" = "English";
 "settings.mod.language.korean" = "한국어";
 "settings.mod.language.spanish" = "Español";
 "settings.mod.language.vietnamese" = "Tiếng Việt";
 "settings.mod.language.russian" = "Русский";
+"settings.mod.language.chinese" = "简体中文";
 "settings.mod.language.footer" = "Spotify를 다시 시작하면 적용됩니다.";
 "settings.mod.storage.title" = "저장 공간";
 "settings.mod.storage.covers" = "직접 고른 앨범 커버";
@@ -3230,6 +3234,8 @@
 "settings.player.rolling_digits.subtitle" = "진행 막대 아래에서 바뀌는 숫자가 롤링 효과로 제자리에 표시됩니다.";
 "settings.player.rolling_digits.title" = "롤링 시간 숫자";
 "settings.player.sheet_style.title" = "시트 스타일 플레이어";
+"settings.player.simplify_chinese.subtitle" = "리디자인 플레이어, 미니 플레이어, 잠금 화면의 곡명과 아티스트명을 간체 중국어로 변환합니다";
+"settings.player.simplify_chinese.title" = "번체 곡명과 아티스트명을 간체로";
 "settings.player.sleep_fade.subtitle" = "실험실의 페이드 아웃을 강제로 켜 두면 Spotify 자체 타이머는 Spotify 방식으로 페이드됩니다.";
 "settings.player.song_card.menu" = "곡 카드 공유";
 "settings.player.sound_menu" = "속도, 음정 및 리버브";

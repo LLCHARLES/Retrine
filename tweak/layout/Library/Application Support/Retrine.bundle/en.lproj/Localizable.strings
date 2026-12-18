@@ -1026,6 +1026,7 @@
 "settings.environment.leftovers.alert.title" = "A previous tweak left %@ on this iPhone";
 "settings.environment.leftovers.subtitle" = "%@ Retrine never uses. Tap to delete";
 "settings.environment.leftovers.title" = "A previous tweak left files behind";
+"settings.environment.missing.join" = "and";
 "settings.environment.missing.live_activity" = "the Live Activity is missing";
 "settings.environment.missing.music_haptics" = "iOS does not list Spotify for Music Haptics, which stops vibrations in the background";
 "settings.environment.missing.tabbar" = "the tab bar stays Spotify's own, without its glass";
@@ -1944,6 +1945,7 @@
 "settings.lyricslook.wave.title" = "Wave";
 
 "settings.lyricssources.alsong.subtitle" = "Line timing, may include pronunciation and Korean translation";
+"settings.lyricssources.amll.subtitle" = "Word timing, by Spotify id or name";
 "settings.lyricssources.binilyrics.subtitle" = "Apple Music word timing";
 "settings.lyricssources.bugs.subtitle" = "Line timing, Korean catalog";
 "settings.lyricssources.deezer.action.cancel" = "Cancel";
@@ -1969,6 +1971,7 @@
 "settings.lyricssources.intro" = "Drag to set source priority. Choose how sources are asked in Request mode & lyric types. In All at once mode, the first word-timed answer wins regardless of order. Deezer uses your own login cookie when you add it.";
 "settings.lyricssources.kugou.subtitle" = "Word timing, Chinese catalog";
 "settings.lyricssources.lrclib.subtitle" = "Line timing, open fallback";
+"settings.lyricssources.luoyue.subtitle" = "Word timing, Chinese translation (落月)";
 "settings.lyricssources.lyricsplus.subtitle" = "Word and line timing, multiple catalogs";
 "settings.lyricssources.musixmatch.subtitle" = "Spotify's licensed catalog";
 "settings.lyricssources.netease.subtitle" = "Word timing, censored";
@@ -1990,6 +1993,8 @@
 "settings.lyricssources.spicy.alert.title" = "Spicy Lyrics Key";
 "settings.lyricssources.spicy.row.subtitle" = "Community word syncs, with your own key";
 "settings.lyricssources.spicy.row.title" = "Spicy Lyrics key";
+"settings.lyricssources.spicy.simplify.subtitle" = "Traditional Chinese lyrics from Spicy Lyrics and BiniLyrics are converted on this iPhone";
+"settings.lyricssources.spicy.simplify.title" = "Convert Traditional Chinese to Simplified";
 "settings.lyricssources.spicy.status.needs_key" = "Needs a key";
 "settings.lyricssources.spicy.status.rejected" = "Rejected";
 "settings.lyricssources.spicy.status.set" = "Set";
@@ -3367,6 +3372,8 @@
 "settings.player.rolling_digits.subtitle" = "The digits that change under the progress bar roll into place.";
 "settings.player.rolling_digits.title" = "Rolling time digits";
 "settings.player.sheet_style.title" = "Sheet style player";
+"settings.player.simplify_chinese.subtitle" = "Song and artist names in the redesign player, mini player and lock screen";
+"settings.player.simplify_chinese.title" = "Traditional Chinese titles in Simplified";
 "settings.player.sleep_fade.subtitle" = "While Labs' Fade out is forced on, Spotify's own timer fades its own way.";
 "settings.player.song_card.menu" = "Share Song Card";
 "settings.player.sound_menu" = "Speed, Pitch & Reverb";

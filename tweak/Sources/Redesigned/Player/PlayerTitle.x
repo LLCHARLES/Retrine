@@ -38,6 +38,7 @@
 #import "Settings/SGPageStyle.h"
 #import "Shared/Fonts/Fonts.h"
 #import "Shared/Lyrics/Lyrics.h"
+#import "Shared/ChineseText/ChineseText.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 #import "Shared/Player/PlayerState.h"
 #import "Headers/SPTPlayer.h"
@@ -52,7 +53,7 @@ static NSString *const kAddButtonID = @"Components.UI.AddToButton";
 // of the call: key-value observing can put a subclass of its own above this one, and the class above would then be
 // this one, and the call would come back here forever.
 static NSMutableDictionary<NSString *, NSValue *> *sg_setters;
-static BOOL sg_simplify, sg_on, sg_placeQueued;
+static BOOL sg_simplify, sg_chinese, sg_on, sg_placeQueued;
 static __weak UILabel *sg_titleLabel, *sg_artistLabel;
 // The views of Spotify's that carry the two ids: the marquees, or the labels themselves.
 static __weak UIView *sg_titleView, *sg_artistView;
@@ -282,7 +283,12 @@ NSString *SGRShownTitle(NSString *trackID, NSString *title, NSString *artist, NS
     NSString *translated = trackID ? SGLyricsTranslatedTitle(trackID, title, artist, &translatedArtist) : nil;
     NSString *shown = translated.length ? translated : title;
     if (sg_simplify && shown.length) shown = SGLyricsSimplifiedTitle(shown);
-    if (shownArtist) *shownArtist = translatedArtist.length ? translatedArtist : artist;
+    // A translated title is already in the language asked for; only Spotify's own names convert.
+    if (sg_chinese && !translated.length) shown = SGSimplifiedChineseText(shown);
+    if (shownArtist) {
+        NSString *name = translatedArtist.length ? translatedArtist : artist;
+        *shownArtist = sg_chinese && !translatedArtist.length ? SGSimplifiedChineseText(name) : name;
+    }
     return shown;
 }
 
@@ -297,10 +303,13 @@ static NSString *idOf(SPTPlayerTrack *track) {
 static NSString *shownFor(BOOL title, NSString *text) {
     SPTPlayerTrack *track = SGPlayerState().track;
     if (!text.length || !track) return nil;
-    if (![text isEqualToString:title ? track.trackTitle : track.artistName]) return nil;
+    NSString *expected = title ? track.trackTitle : track.artistName;
+    BOOL exact = [text isEqualToString:expected];
+    // The artist label can name every artist where the track names the first: the whole line converts.
+    if (!exact && (title || !sg_chinese || !expected.length || ![text hasPrefix:expected])) return nil;
     NSString *artist = nil;
     NSString *shown = SGRShownTitle(idOf(track), track.trackTitle, track.artistName, &artist);
-    NSString *out = title ? shown : artist;
+    NSString *out = title ? shown : exact ? artist : SGSimplifiedChineseText(text);
     return out.length && ![out isEqualToString:text] ? out : nil;
 }
 
@@ -1075,7 +1084,8 @@ void SGRShownTitleWatch(UIView *unit) {
 
 static void readTitleSettings(void) {
     sg_simplify = SGFlag(SGKeyLyricsSimplifyTitles, NO);
-    sg_on = sg_simplify || SGFlag(SGKeyLyricsTranslateTitles, NO);
+    sg_chinese = SGSimplifyChineseTitlesOn();
+    sg_on = sg_simplify || sg_chinese || SGFlag(SGKeyLyricsTranslateTitles, NO);
 }
 
 %ctor {
@@ -1087,8 +1097,8 @@ static void readTitleSettings(void) {
     [NSNotificationCenter.defaultCenter addObserverForName:SGRPlayerTitleMenuDidUpdateNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         placeRow();
     }];
-    for (NSString *name in @[SGSimplifyTitlesDidChangeNotification, SGTranslatedTitleDidChangeNotification,
-                             SGTitleTranslationSettingsDidChangeNotification]) {
+    for (NSString *name in @[SGSimplifyTitlesDidChangeNotification, SGSimplifyChineseTitlesDidChangeNotification,
+                             SGTranslatedTitleDidChangeNotification, SGTitleTranslationSettingsDidChangeNotification]) {
         [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 BOOL wasOn = sg_on;

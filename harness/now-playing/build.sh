@@ -9,7 +9,7 @@ OUT=${OUT:-$(dirname "$0")/build}
 rm -rf "$OUT"; mkdir -p "$OUT/gen"
 
 # In the tweak's order (its Makefile sorts the files), so the setter's hooks nest the same way.
-for f in Shared/AnimatedArtwork/LockScreenMotion.x Shared/ArtistBlock/ArtistSkip.x Shared/LockScreenLyrics/LockScreenLyrics.x Shared/LockScreenLyrics/LyricsArtwork.x Shared/Player/NowPlayingExtras.x Shared/LiveActivity/LiveActivity.x; do
+for f in Shared/AnimatedArtwork/LockScreenMotion.x Shared/ArtistBlock/ArtistSkip.x Shared/ChineseText/NowPlayingChinese.x Shared/LockScreenLyrics/LockScreenLyrics.x Shared/LockScreenLyrics/LyricsArtwork.x Shared/Player/NowPlayingExtras.x Shared/LiveActivity/LiveActivity.x; do
     source="$SRC/$f"
     if [ "$f" = Shared/ArtistBlock/ArtistSkip.x ]; then source=${ARTIST_SKIP_SOURCE:-$source}; fi
     "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$source" > "$OUT/gen/$(basename "$f" .x).m"
@@ -34,7 +34,7 @@ xcrun clang -target $(uname -m)-apple-ios26.0-macabi -isysroot "$SDK" -iframewor
     "$SRC/Shared/AnimatedArtwork/SGMotionFollower.m" "$SRC/Shared/AnimatedArtwork/SGMotionTicket.m" "$SRC/Core/SGLog.m" \
     "$SRC/Shared/Player/SGLastTrack.m" "$SRC/Core/SGFileHash.m" "$SRC/Shared/ArtistBlock/ArtistBlock.m" \
     "$SRC/Shared/LyricsBackground/LyricsBackground.m" \
-    "$SRC/Shared/Lyrics/KaraokeTiming.m" "$SRC/Shared/Lyrics/Romanise.m" "$SRC/Shared/AdBlock/Protobuf.m" \
+    "$SRC/Shared/ChineseText/ChineseText.m" "$SRC/Shared/Lyrics/KaraokeTiming.m" "$SRC/Shared/Lyrics/Romanise.m" "$SRC/Shared/AdBlock/Protobuf.m" \
     -framework UIKit -framework MediaPlayer -framework CoreGraphics -framework Accelerate -framework Network "$SRC/Core/SGDataRoot.m" "$@" -o "$OUT/now-playing"
 
 skipHome=$(mktemp -d)

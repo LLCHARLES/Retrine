@@ -10,6 +10,8 @@
 #import "Shared/LocalFiles/LocalLyrics.h"
 #import "Shared/LockScreenLyrics/LockScreenLyrics.h"
 #import "Shared/LyricsSources/LyricsSources.h"
+#import "Shared/ChineseText/ChineseText.h"
+#import "Shared/Player/NowPlayingExtras.h"
 
 @interface SGPixieStatusRow : SGModRow
 @end
@@ -89,7 +91,7 @@ NSArray<SGModSection *> *SGLyricsSourcesSections(BOOL namingSource) {
                                                 @"settings to use these.");
     }
     return @[SGNotedSection(SGL(@"settings.lyrics.sources.header", @"Sources"), rows, note),
-             SGSection(SGL(@"settings.lyrics.accounts.header", @"Source accounts"), @[SGSpicyLyricsKeyRow(), SGDeezerARLRow()]),
+             SGSection(SGL(@"settings.lyrics.accounts.header", @"Source accounts"), @[SGSpicyLyricsKeyRow(), SGSpicyLyricsSimplifyRow(), SGDeezerARLRow()]),
              SGSection(SGL(@"settings.lyrics.files.header", @"Offline & imported lyrics"), files)];
 }
 
@@ -179,6 +181,18 @@ SGModRow *SGSimplifyTitlesRow(void) {
                                SGL(@"settings.lyrics.simplify_titles.subtitle", @"Without (feat. …), Remastered and the like"), SGKeyLyricsSimplifyTitles);
     row.changed = ^(BOOL on) {
         [NSNotificationCenter.defaultCenter postNotificationName:SGSimplifyTitlesDidChangeNotification object:nil];
+    };
+    return row;
+}
+
+SGModRow *SGSimplifyChineseTitlesRow(void) {
+    SGModRow *row = SGSwitchRow(SGL(@"settings.player.simplify_chinese.title", @"Traditional Chinese titles in Simplified"),
+                               SGL(@"settings.player.simplify_chinese.subtitle",
+                                   @"Song and artist names in the redesign player, mini player and lock screen"),
+                               SGKeyTitlesSimplifyChinese);
+    row.changed = ^(BOOL on) {
+        [NSNotificationCenter.defaultCenter postNotificationName:SGSimplifyChineseTitlesDidChangeNotification object:nil];
+        SGNowPlayingRefresh();
     };
     return row;
 }

@@ -3,17 +3,22 @@
 
 static NSString *const kBundleName = @"Retrine.bundle";
 
-NSBundle *SGResourceBundle(void) {
+static NSArray<NSBundle *> *resourceBundles(void) {
     NSMutableArray<NSString *> *paths = [NSMutableArray array];
     NSString *inApp = [NSBundle.mainBundle pathForResource:kBundleName ofType:nil];
     if (inApp) [paths addObject:inApp];
     [paths addObject:[@"/var/jb/Library/Application Support" stringByAppendingPathComponent:kBundleName]];
     [paths addObject:[@"/Library/Application Support" stringByAppendingPathComponent:kBundleName]];
+    NSMutableArray<NSBundle *> *bundles = [NSMutableArray array];
     for (NSString *path in paths) {
         NSBundle *bundle = [NSBundle bundleWithPath:path];
-        if (bundle) return bundle;
+        if (bundle) [bundles addObject:bundle];
     }
-    return nil;
+    return bundles;
+}
+
+NSBundle *SGResourceBundle(void) {
+    return resourceBundles().firstObject;
 }
 
 // Spotify's own language, which iOS picks from the languages Spotify has and the one set for it in Settings. An app
@@ -103,20 +108,33 @@ static NSMutableDictionary<NSString *, NSMutableDictionary<NSString *, NSNumber 
 static void load(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        NSInteger choice = [NSUserDefaults.standardUserDefaults integerForKey:SGKeyLanguage];
+        NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+        // Builds before upstream added es/vi/ru used 3 for Simplified Chinese; upstream's 3 is Spanish and
+        // Chinese is 6 now (as in PR #212). Migrate a persisted 3 once, guarded by a flag so a later
+        // deliberate Spanish choice sticks. Argument-domain values (harnesses) are not migrated.
+        static NSString *const kChineseMigrated = @"spotifyglass.language.chineseMigrated";
+        if (![defaults boolForKey:kChineseMigrated]) {
+            NSDictionary *persisted = [defaults persistentDomainForName:NSBundle.mainBundle.bundleIdentifier ?: @""];
+            if ([persisted[SGKeyLanguage] integerValue] == 3) [defaults setInteger:6 forKey:SGKeyLanguage];
+            [defaults setBool:YES forKey:kChineseMigrated];
+        }
+        NSInteger choice = [defaults integerForKey:SGKeyLanguage];
         NSArray<NSString *> *languages = @[@"en", @"ko", @"es", @"vi", @"ru", @"zh-Hans"];
         NSString *wanted = choice > 0 && (NSUInteger)choice <= languages.count ? languages[choice - 1] : appLanguage();
-        if ([wanted isEqualToString:@"en"]) return;
-        NSBundle *bundle = SGResourceBundle();
-        if (!bundle) return;
-        NSString *language = matchLanguage(wanted, bundle.localizations);
-        if ([language isEqualToString:@"en"]) return;
-        NSString *path = [bundle pathForResource:@"Localizable" ofType:@"strings" inDirectory:nil forLocalization:language];
-        NSDictionary *table = path ? [NSDictionary dictionaryWithContentsOfFile:path] : nil;
-        if (![table isKindOfClass:NSDictionary.class] || !table.count) return;
-        sg_validated = [NSMutableDictionary dictionary];
-        sg_table = table;
-        sg_language = language;
+        // An explicit choice must not silently fall back to English just because one bundle lacks the
+        // language (an old copy left inside the app shadows the deb's). Try every location and keep the
+        // first one that actually resolves the wanted localization and yields a non-empty table.
+        for (NSBundle *bundle in resourceBundles()) {
+            NSString *language = matchLanguage(wanted, bundle.localizations);
+            if ([language isEqualToString:@"en"]) continue;
+            NSString *path = [bundle pathForResource:@"Localizable" ofType:@"strings" inDirectory:nil forLocalization:language];
+            NSDictionary *table = path ? [NSDictionary dictionaryWithContentsOfFile:path] : nil;
+            if (![table isKindOfClass:NSDictionary.class] || !table.count) continue;
+            sg_validated = [NSMutableDictionary dictionary];
+            sg_table = table;
+            sg_language = language;
+            return;
+        }
     });
 }
 

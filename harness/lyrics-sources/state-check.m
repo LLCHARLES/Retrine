@@ -18,6 +18,11 @@
 #undef SG_DRIVER
 static NSMutableArray<NSString *> *selectionLogs;
 void SGLogRemember(NSString *line) { [selectionLogs addObject:line]; }
+
+// AMLL and 落月 are registered in the real walk but their network code is not part of this harness;
+// the walk tests drive prepared replies instead.
+SGLyricsAsk SGAMLLAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) { done(nil); };
+SGLyricsAsk SGLuoyueAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) { done(nil); };
 #define CHECK(cond) do { if (!(cond)) { fprintf(stderr, "FAILED line %d: %s\n", __LINE__, #cond); exit(1); } } while (0)
 
 static void (^sg_pinnedReply)(SGLyricsResult *);
@@ -3114,13 +3119,13 @@ static void checkSpicyReset(void) {
 
 static void checkAskModeMigration(void) {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
-    NSArray *expected = @[SGImportedLRCKey, @"binilyrics", @"open-lyrics", @"lyricsplus", @"musixmatch", @"lrclib"];
+    NSArray *expected = @[SGImportedLRCKey, @"binilyrics", @"amll", @"open-lyrics", @"lyricsplus", @"musixmatch", @"lrclib"];
     Method languages = class_getClassMethod(NSLocale.class, @selector(preferredLanguages));
     __block NSString *primary;
     IMP preferred = imp_implementationWithBlock(^NSArray *(id receiver) { return @[primary, @"ko"]; });
     IMP original = method_setImplementation(languages, preferred);
-    for (NSArray *pair in @[@[@"ko-KR", @[@"genie"]], @[@"ja", @[@"petitlyrics"]],
-                            @[@"zh-Hans", @[@"kugou"]], @[@"zh-Hant-TW", @[@"kugou"]], @[@"en-US", @[]]]) {
+    for (NSArray *pair in @[@[@"ko-KR", @[@"genie", @"luoyue"]], @[@"ja", @[@"petitlyrics", @"luoyue"]],
+                            @[@"zh-Hans", @[@"luoyue", @"kugou"]], @[@"zh-Hant-TW", @[@"luoyue", @"kugou"]], @[@"en-US", @[@"luoyue"]]]) {
         primary = pair[0];
         CHECK([SGLyricsOrder() isEqual:[expected arrayByAddingObjectsFromArray:pair[1]]]);
     }
@@ -3178,7 +3183,7 @@ static void checkAskModeMigration(void) {
     CHECK(SGLyricsHostHealth(@"LRC.RED") == SGLyricsHostDisabled);
     primary = @"ko-KR";
     pageActions.lastObject.action();
-    CHECK(!bini.status().length && [SGLyricsOrder() isEqual:[expected arrayByAddingObject:@"genie"]]);
+    CHECK(!bini.status().length && [SGLyricsOrder() isEqual:[expected arrayByAddingObjectsFromArray:@[@"genie", @"luoyue"]]]);
     primary = @"en-US";
     checkSpicyReset();
     pageActions = nil;

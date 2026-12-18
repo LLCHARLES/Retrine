@@ -54,6 +54,7 @@
 #import "Shared/Player/SGLastTrack.h"
 #import "Player.h"
 #import "PlayerCoverCD.h"
+#import "Shared/ChineseText/ChineseText.h"
 #import "PlayerBackgroundSheet.h"
 #import "PlayerLyricLine.h"
 
@@ -1407,7 +1408,7 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
                                       SGWithNew(SGOptionRow(SGL(@"settings.player.lyric_line.title", @"Lyrics Line"),
                                                   SGL(@"settings.player.lyric_line.subtitle", @"The line being sung, under the cover. Tap it to open the lyrics."),
                                                   SGRKeyPlayerLyricLine), @"playerLyricLine"),
-                                      size, coverCD, SGSimplifyTitlesRow(),
+                                      size, coverCD, SGSimplifyTitlesRow(), SGSimplifyChineseTitlesRow(),
                                       SGWithNew(SGSwitchRow(SGL(@"settings.player.rolling_digits.title", @"Rolling time digits"),
                                                   SGL(@"settings.player.rolling_digits.subtitle", @"The digits that change under the progress bar roll into place."),
                                                   SGRKeyPlayerRollingDigits), @"playerRollingDigits"),

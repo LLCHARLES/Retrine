@@ -17,6 +17,7 @@
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
 #import "LyricsSources.h"
+#import "Shared/ChineseText/ChineseText.h"
 #import "LyricsCache.h"
 
 static NSString *const kAPI = @"https://api.spicylyrics.org/v1/lyrics/";
@@ -271,6 +272,24 @@ static NSString *creditFor(NSDictionary *body, NSArray<SGLyricsLink *> **links) 
     return @"Spicy Lyrics";
 }
 
+#pragma mark - Traditional into Simplified (own layer)
+
+// Not upstream's: lyrics this source serves in Traditional Chinese are shown in Simplified Chinese,
+// converted on the phone by the system's own transform. The conversion goes character by character,
+// so the syllable timings stand; pronunciations and translations are left as served. On unless
+// switched off in Lyrics settings, beside the source's key.
+static NSString *const kSimplifyChineseKey = @"spotifyglass.lyrics.spicy.simplifyChinese";
+
+static BOOL simplifyChineseOn(void) {
+    id value = [NSUserDefaults.standardUserDefaults objectForKey:kSimplifyChineseKey];
+    return value ? [value boolValue] : YES;
+}
+
+static void simplifyLine(SGKaraokeLine *line) {
+    for (SGKaraokeWord *word in line.words) word.text = SGSimplifiedChineseText(word.text);
+    if (line.backing) simplifyLine(line.backing);
+}
+
 SGLyricsResult *SGSpicyLyricsResult(id root) {
     NSDictionary *body = [root isKindOfClass:NSDictionary.class] ? root[@"Body"] : nil;
     if (![body isKindOfClass:NSDictionary.class]) return nil;
@@ -281,6 +300,14 @@ SGLyricsResult *SGSpicyLyricsResult(id root) {
         : [type isEqualToString:@"Static"] ? staticLines(arrayIn(body, @"Lines"), &pageTexts)
         : nil;
     if (!lines.count) return nil;
+    if (simplifyChineseOn()) {
+        for (SGKaraokeLine *line in lines) simplifyLine(line);
+        if (pageTexts) {
+            NSMutableArray<NSString *> *shown = [NSMutableArray arrayWithCapacity:pageTexts.count];
+            for (NSString *text in pageTexts) [shown addObject:SGSimplifiedChineseText(text)];
+            pageTexts = shown;
+        }
+    }
     SGLyricsResult *result = [SGLyricsResult new];
     NSArray<SGLyricsLink *> *links;
     result.provider = creditFor(body, &links);
@@ -537,6 +564,12 @@ static void askForKey(NSString *problem) {
     alert.preferredAction = save;
     SGPresentDark(alert);
     [SGTopController() presentViewController:alert animated:YES completion:nil];
+}
+
+SGModRow *SGSpicyLyricsSimplifyRow(void) {
+    return SGSwitchRow(SGL(@"settings.lyricssources.spicy.simplify.title", @"Convert Traditional Chinese to Simplified"),
+                       SGL(@"settings.lyricssources.spicy.simplify.subtitle", @"Traditional Chinese lyrics from Spicy Lyrics and BiniLyrics are converted on this iPhone"),
+                       kSimplifyChineseKey);
 }
 
 SGModRow *SGSpicyLyricsKeyRow(void) {

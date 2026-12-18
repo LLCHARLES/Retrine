@@ -111,6 +111,10 @@ void SGNowPlayingResend(NSArray *stale, NSDictionary *overrides) {
     sg_resendingExtras = resending;
 }
 
+void SGNowPlayingRefresh(void) {
+    SGNowPlayingResend(@[], nil);
+}
+
 void SGNowPlayingSetExtras(NSString *owner, NSDictionary *extras, NSString *title) {
     ensureInit();
     NSDictionary *old, *cleared;

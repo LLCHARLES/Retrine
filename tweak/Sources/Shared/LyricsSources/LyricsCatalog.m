@@ -26,7 +26,7 @@ NSArray<SGLyricsProvider *> *SGLyricsAllProviders(void) {
             provider.detail = detail;
             // A source that matches by Spotify's own track id has everything it needs from the
             // start; the rest wait for the player to name the track before they can search.
-            provider.needsName = ![key isEqualToString:@"musixmatch"] && ![key isEqualToString:SGSpicyLyricsKey];
+            provider.needsName = ![key isEqualToString:@"musixmatch"] && ![key isEqualToString:SGSpicyLyricsKey] && ![key isEqualToString:@"amll"];
             provider.untimed = [key isEqualToString:@"genius"];
             provider.lineTimingOnly = [key isEqual:@"bugs"] || [key isEqual:@"genie"] || [key isEqual:@"alsong"];
             provider.parallelWords = !provider.untimed && !provider.lineTimingOnly && ![key isEqual:SGImportedLRCKey]
@@ -37,6 +37,7 @@ NSArray<SGLyricsProvider *> *SGLyricsAllProviders(void) {
         all = @[
             make(SGImportedLRCKey, SGL(@"settings.lyricssources.importedlrc.title", @"Imported lyrics"), SGL(@"settings.lyricssources.importedlrc.subtitle", @"Your own LRC, TTML or text files"), SGImportedLRCAsk),
             make(@"binilyrics", @"BiniLyrics", SGL(@"settings.lyricssources.binilyrics.subtitle", @"Apple Music word timing"), SGBiniLyricsAsk),
+            make(@"amll", @"AMLL", SGL(@"settings.lyricssources.amll.subtitle", @"Word timing, by Spotify id or name"), SGAMLLAsk),
             make(@"open-lyrics", @"Open Lyrics", SGL(@"settings.lyricssources.openlyrics.subtitle", @"Word and line timing, including Apple Music"), SGOpenLyricsAsk),
             make(@"lyricsplus", @"LyricsPlus", SGL(@"settings.lyricssources.lyricsplus.subtitle", @"Word and line timing, multiple catalogs"), SGLyricsPlusAsk),
             make(@"musixmatch", @"Musixmatch", SGL(@"settings.lyricssources.musixmatch.subtitle", @"Spotify's licensed catalog"), SGMusixmatchAsk),
@@ -49,6 +50,7 @@ NSArray<SGLyricsProvider *> *SGLyricsAllProviders(void) {
             make(@"petitlyrics", @"PetitLyrics", SGL(@"settings.lyricssources.petitlyrics.subtitle", @"Word and line timing, Japanese catalog"), SGPetitLyricsAsk),
             make(SGSpicyLyricsKey, @"Spicy Lyrics", SGL(@"settings.lyricssources.spicylyrics.subtitle", @"Community word syncs, your own key"), SGSpicyLyricsAsk),
             make(@"qqmusic", @"QQ Music", SGL(@"settings.lyricssources.qqmusic.subtitle", @"Line timing, Chinese catalog"), SGQQMusicAsk),
+            make(@"luoyue", @"落月", SGL(@"settings.lyricssources.luoyue.subtitle", @"Word timing, Chinese translation (落月)"), SGLuoyueAsk),
             make(@"kugou", @"KuGou", SGL(@"settings.lyricssources.kugou.subtitle", @"Word timing, Chinese catalog"), SGKuGouAsk),
             make(@"deezer", @"Deezer", SGL(@"settings.lyricssources.deezer.subtitle", @"Word and line timing, your own ARL"), SGDeezerAsk),
             make(@"genius", @"Genius", SGL(@"settings.lyricssources.genius.subtitle", @"Untimed, when no other has lyrics"), SGGeniusAsk),
@@ -74,14 +76,17 @@ static NSArray<NSString *> *fromLegacyKeys(void) {
 }
 
 static NSArray<NSString *> *defaultOrder(void) {
-    NSMutableArray *order = [@[SGImportedLRCKey, @"binilyrics", @"open-lyrics", @"lyricsplus", @"musixmatch"] mutableCopy];
+    // Own layers: AMLL right after BiniLyrics, Luoyue with the Chinese sources below.
+    NSMutableArray *order = [@[SGImportedLRCKey, @"binilyrics", @"amll", @"open-lyrics", @"lyricsplus", @"musixmatch"] mutableCopy];
     if (SGSpicyLyricsKeySet()) [order addObject:SGSpicyLyricsKey];
     if (SGDeezerARLSet()) [order addObject:@"deezer"];
     [order addObject:@"lrclib"];
     NSString *language = [NSLocale componentsFromLocaleIdentifier:NSLocale.preferredLanguages.firstObject ?: @""][NSLocaleLanguageCode];
-    if ([language isEqual:@"ko"]) return [order arrayByAddingObject:@"genie"];
-    if ([language isEqual:@"ja"]) return [order arrayByAddingObject:@"petitlyrics"];
-    if ([language isEqual:@"zh"]) return [order arrayByAddingObject:@"kugou"];
+    if ([language isEqual:@"ko"]) [order addObject:@"genie"];
+    else if ([language isEqual:@"ja"]) [order addObject:@"petitlyrics"];
+    else if ([language isEqual:@"zh"]) [order addObject:@"luoyue"];
+    if ([language isEqual:@"zh"]) [order addObject:@"kugou"];
+    else [order addObject:@"luoyue"];
     return order;
 }
 

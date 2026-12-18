@@ -1011,6 +1011,7 @@
 "settings.environment.leftovers.alert.title" = "之前的插件在这台 iPhone 上留下了 %@";
 "settings.environment.leftovers.subtitle" = "%@，Retrine 从不使用。轻点删除";
 "settings.environment.leftovers.title" = "之前的插件留下了文件";
+"settings.environment.missing.join" = "且";
 "settings.environment.missing.live_activity" = "缺少实时活动";
 "settings.environment.missing.music_haptics" = "iOS 未在“音乐触感”中列出 Spotify，这会停止后台振动";
 "settings.environment.missing.tabbar" = "标签栏保持 Spotify 原样，不带玻璃质感";
@@ -1929,6 +1930,7 @@
 "settings.lyricslook.wave.title" = "波浪";
 
 "settings.lyricssources.alsong.subtitle" = "逐行同步，可能包含发音和韩语翻译";
+"settings.lyricssources.amll.subtitle" = "逐字同步，按 Spotify ID 或歌名查找";
 "settings.lyricssources.binilyrics.subtitle" = "Apple Music 逐字同步";
 "settings.lyricssources.bugs.subtitle" = "逐行同步，韩国曲库";
 "settings.lyricssources.deezer.action.cancel" = "取消";
@@ -1954,6 +1956,7 @@
 "settings.lyricssources.intro" = "拖动可设置来源优先级。在“请求模式与歌词类型”中选择询问来源的方式。在“同时进行”模式下，无论顺序如何，首个返回逐字时间的来源胜出。添加后，Deezer 会使用你自己的登录 Cookie。";
 "settings.lyricssources.kugou.subtitle" = "逐字同步，中文曲库";
 "settings.lyricssources.lrclib.subtitle" = "逐行同步，开放的备选来源";
+"settings.lyricssources.luoyue.subtitle" = "逐字同步，中文翻译（落月）";
 "settings.lyricssources.lyricsplus.subtitle" = "逐字和逐行同步，多个曲库";
 "settings.lyricssources.reset" = "恢复默认设置";
 "settings.lyricssources.reset.subtitle" = "恢复推荐的来源及其顺序，并解除服务器冷却。";
@@ -1975,6 +1978,8 @@
 "settings.lyricssources.spicy.alert.title" = "Spicy Lyrics 密钥";
 "settings.lyricssources.spicy.row.subtitle" = "社区逐字同步，使用你自己的密钥";
 "settings.lyricssources.spicy.row.title" = "Spicy Lyrics 密钥";
+"settings.lyricssources.spicy.simplify.subtitle" = "Spicy Lyrics 和 BiniLyrics 提供的繁体中文歌词会在这台 iPhone 上转换为简体中文";
+"settings.lyricssources.spicy.simplify.title" = "繁体歌词转简体";
 "settings.lyricssources.spicy.status.needs_key" = "需要密钥";
 "settings.lyricssources.spicy.status.rejected" = "已拒绝";
 "settings.lyricssources.spicy.status.set" = "已设置";
@@ -3353,6 +3358,8 @@
 "settings.player.rolling_digits.subtitle" = "进度条下方变化的数字会滚动切换。";
 "settings.player.rolling_digits.title" = "滚动时间数字";
 "settings.player.sheet_style.title" = "面板样式播放器";
+"settings.player.simplify_chinese.subtitle" = "重新设计播放器、播放栏和锁屏中的歌名与艺人名";
+"settings.player.simplify_chinese.title" = "歌名、艺人名繁转简";
 "settings.player.sleep_fade.subtitle" = "Labs 的“淡出”强制开启时，Spotify 自带的睡眠定时器会按自己的方式淡出。";
 "settings.player.song_card.menu" = "分享歌曲卡片";
 "settings.player.sound_menu" = "速度、音高与混响";

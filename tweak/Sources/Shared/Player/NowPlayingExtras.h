@@ -10,6 +10,10 @@
 // `extras` nil or empty clears the owner's. Main thread.
 void SGNowPlayingSetExtras(NSString *owner, NSDictionary *extras, NSString *title);
 
+// Sends the current info again, its clock moved on, so a switch that changes what the system is
+// given (Shared/ChineseText) applies to the song already playing. Main thread.
+void SGNowPlayingRefresh(void);
+
 // Recompose the current info with its clock advanced. Main thread.
 void SGNowPlayingResend(NSArray *stale, NSDictionary *overrides);
 

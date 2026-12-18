@@ -10,6 +10,7 @@
 #import "Shared/Haptics/SGHapticTrack.h"
 #import "LyricsSources.h"
 #import "LyricsHosts.h"
+#import "Shared/ChineseText/ChineseText.h"
 
 static NSString *const kAPI = @"https://lrc.red/api/v1";
 static NSURL *recordingURL(NSString *isrc, NSString *suffix) {
@@ -18,6 +19,31 @@ static NSURL *recordingURL(NSString *isrc, NSString *suffix) {
 // A recording is only taken when its length is this close to the track's, so the words fall on the
 // same beat. The search is by name, and a live or sped up cut of the same song is a different take.
 static const NSInteger kLengthSlack = 4;
+
+// Traditional into Simplified (own layer, same switch as Spicy Lyrics): lyrics this source serves in
+// Traditional Chinese are shown in Simplified Chinese, converted on the phone by the system's own
+// transform. Character by character, so the word timings stand; pronunciations and translations are
+// left as served. On unless switched off in Lyrics settings.
+static NSString *const kSimplifyChineseKey = @"spotifyglass.lyrics.spicy.simplifyChinese";
+
+static void simplifyLine(SGKaraokeLine *line) {
+    for (SGKaraokeWord *word in line.words) word.text = SGSimplifiedChineseText(word.text);
+    if (line.backing) simplifyLine(line.backing);
+}
+
+static SGLyricsResult *biniResult(NSString *ttml, BOOL wordTimed) {
+    SGLyricsResult *result = SGTTMLResult(ttml, wordTimed);
+    id value = [NSUserDefaults.standardUserDefaults objectForKey:kSimplifyChineseKey];
+    if (result && (!value || [value boolValue])) {
+        for (SGKaraokeLine *line in result.karaokeLines) simplifyLine(line);
+        if (result.texts) {
+            NSMutableArray<NSString *> *shown = [NSMutableArray arrayWithCapacity:result.texts.count];
+            for (NSString *text in result.texts) [shown addObject:SGSimplifiedChineseText(text)];
+            result.texts = shown;
+        }
+    }
+    return result;
+}
 
 // The best of what the search found: word timing wins over line timing, then the closest length.
 static NSDictionary *bestOf(id results, SGLyricsQuery *query) {
@@ -79,7 +105,7 @@ static void searchByName(SGLyricsQuery *query, void (^done)(SGLyricsResult *resu
             return;
         }
         SGLyricsGetTextTransformIn(query.requestContext, fileURL, ^id(NSString *ttml) {
-            SGLyricsResult *result = SGTTMLResult(ttml, wordTimed);
+            SGLyricsResult *result = biniResult(ttml, wordTimed);
             if (ttml && !result) [query.requestContext noteFailure:YES];
             return result;
         }, ^(SGLyricsResult *result) {
