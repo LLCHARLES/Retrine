@@ -31,8 +31,35 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -isysroot "$SDK"
 "$OUT/lyrics-layout-check"
 sed -n '/^static const CGFloat kScreenRadiusFallback/,/^#pragma mark - Compact overlay transition/p' \
     "$SRC/Redesigned/Player/PlayerMorph.x" > "$OUT/morph.inc"
+sed -n '/^@interface SGStoredField /,/^@end/p; /^%group SGRCompactDismiss$/,/^%group SGRCompactMorph$/{ /^%group SGRCompactMorph$/!p; }' \
+    "$SRC/Redesigned/Player/PlayerMorph.x" > "$OUT/dismiss.x"
+"${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$OUT/dismiss.x" > "$OUT/dismiss.inc"
+cat > "$OUT/CompactGestureCoordinator.swift" <<'SWIFT'
+import UIKit
+
+@MainActor
+final class CompactGestureCoordinator: NSObject {
+    private var isDismissing = false
+    @objc var atTop = false
+    @objc var received = UIGestureRecognizer.State.possible
+
+    @objc func handleDismissPan(_ pan: UIPanGestureRecognizer) {
+        received = pan.state
+    }
+
+    @objc func scrollPanAction(_ pan: UIPanGestureRecognizer) {
+        received = pan.state
+        isDismissing = pan.state == .changed && atTop && pan.velocity(in: pan.view).y > 0
+    }
+}
+SWIFT
+xcrun swiftc -target $(uname -m)-apple-ios17.0-macabi -sdk "$SDK" -parse-as-library -emit-object -wmo \
+    -module-name MainUI_TabBarUIImpl -Fsystem "$SDK/System/iOSSupport/System/Library/Frameworks" \
+    -I "$SDK/System/iOSSupport/usr/lib/swift" "$SRC/Shared/AlbumQueue/AlbumPage.swift" \
+    "$OUT/CompactGestureCoordinator.swift" -o "$OUT/gestures.o"
 xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -isysroot "$SDK" \
     -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" -I"$OUT" -I"$SRC" \
+    "$OUT/gestures.o" -L"$(dirname "$(xcrun --find swiftc)")/../lib/swift/maccatalyst" -L"$SDK/usr/lib/swift" \
     "$HERE/morph-cancel-check.m" "$SRC/Redesigned/Player/PlayerCoverCD.m" \
     -framework UIKit -framework Foundation -framework QuartzCore -framework CoreGraphics -o "$OUT/morph"
 "$OUT/morph"

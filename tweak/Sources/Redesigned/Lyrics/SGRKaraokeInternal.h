@@ -16,9 +16,8 @@ static const CGFloat kGlowReach = kGlowRadius * 4;
 static const double kBreakCollapse = 0.5;
 
 // Which of a line's texts are shown and how big, from the Lyrics page's order of the three and the
-// lyrics menu's switches: the first shown is set at the lyrics' own size, and the next two keep the
-// sizes of their places whatever is hidden above them, so a translation stays the smallest with the
-// pronunciation off. A song is laid out and measured by one of these, so a change of it is a new one.
+// lyrics menu's switches: the first shown is set at the lyrics' own size. A translation alone
+// under the lyrics gets more room than one under a pronunciation.
 @interface SGRKaraokeStyle : NSObject
 @property (nonatomic) SGRLyricsDrawingStyle drawingStyle;
 @property (nonatomic, readonly) NSArray<NSNumber *> *order;   // SGRLyricsText, largest first, shown ones only

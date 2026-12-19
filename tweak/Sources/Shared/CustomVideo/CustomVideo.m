@@ -86,16 +86,19 @@ static void showError(UIViewController *host, NSString *message) {
 + (Class)layerClass { return AVPlayerLayer.class; }
 @end
 
-@interface SGCustomVideoPlayerController : UIViewController <SGPlayerStateObserver>
+@interface SGCustomVideoPlayerController : UIViewController <SGPlayerStateObserver, UIGestureRecognizerDelegate,
+                                                            UIViewControllerTransitioningDelegate, UIViewControllerAnimatedTransitioning>
 @property (nonatomic, copy) NSString *key;
 @property (nonatomic, strong) UIView *stage;
 @property (nonatomic) BOOL visible, fill;
 - (void)close;
 - (void)failed:(BOOL)failed;
+- (void)progress:(double)position duration:(double)duration playing:(BOOL)playing;
 @end
 
 @interface SGCustomVideo ()
 @property (nonatomic, weak) SGCustomVideoPlayerController *viewer;
+- (BOOL)attached:(NSString *)key;
 @end
 
 @implementation SGCustomVideo {
@@ -116,12 +119,15 @@ static void showError(UIViewController *host, NSString *message) {
 - (instancetype)init {
     if (!(self = [super init])) return nil;
     _store = [SGCustomVideoStore new];
-    _hidden = [NSMutableSet set];
+    _hidden = [NSMutableSet setWithArray:[NSUserDefaults.standardUserDefaults stringArrayForKey:SGKeyHiddenVideos] ?: @[]];
     _playback = [[SGCustomVideoPlayback alloc] initWithStore:_store];
     __weak typeof(self) weak = self;
     _playback.visible = ^BOOL(NSString *key) { return [weak target:key] != nil; };
     _playback.display = ^(AVPlayer *player, BOOL failed) {
         [weak display:player failed:failed];
+    };
+    _playback.progress = ^(double position, double duration, BOOL playing) {
+        [weak.viewer progress:position duration:duration playing:playing];
     };
     return self;
 }
@@ -133,6 +139,18 @@ static void showError(UIViewController *host, NSString *message) {
 
 - (BOOL)fullscreen { return _viewer != nil; }
 
+- (BOOL)attached:(NSString *)key { return key && [_store fileForTrack:key] != nil; }
+
+- (void)setHidden:(BOOL)hidden forTrack:(NSString *)key {
+    if (hidden) [_hidden addObject:key];
+    else [_hidden removeObject:key];
+    [NSUserDefaults.standardUserDefaults setObject:_hidden.allObjects forKey:SGKeyHiddenVideos];
+    SGCustomVideoPlayerController *viewer = hidden && [_viewer.key isEqual:key] ? _viewer : nil;
+    viewer.visible = NO;
+    [self refresh];
+    [viewer close];
+}
+
 - (void)useCover:(UIView *(^)(void))cover motionChanged:(void (^)(UIView *))changed {
     _cover = [cover copy];
     _motionChanged = [changed copy];
@@ -140,16 +158,21 @@ static void showError(UIViewController *host, NSString *message) {
 }
 
 - (void)place {
-    if (!_surface) return;
-    UIView *target = [self target:currentKey()];
-    if (!target) return;
-    if (_surface.superview != target) [target addSubview:_surface];
-    _surface.frame = target.bounds;
-    ((AVPlayerLayer *)_surface.layer).videoGravity = _viewer.fill ? AVLayerVideoGravityResizeAspectFill : AVLayerVideoGravityResizeAspect;
+    UIView *target = _surface ? [self target:currentKey()] : nil;
+    if (target) {
+        if (_surface.superview != target) [target addSubview:_surface];
+        _surface.frame = target.bounds;
+        ((AVPlayerLayer *)_surface.layer).videoGravity = _viewer.fill ? AVLayerVideoGravityResizeAspectFill : AVLayerVideoGravityResizeAspect;
+    }
 }
 
 - (void)display:(AVPlayer *)player failed:(BOOL)failed {
     [_viewer failed:failed];
+    if (_surface) {
+        ((AVPlayerLayer *)_surface.layer).player = nil;
+        [_surface removeFromSuperview];
+        _surface = nil;
+    } else if (!player) return;
     if (player) {
         _surface = [SGCustomVideoSurface new];
         _surface.userInteractionEnabled = NO;
@@ -157,12 +180,8 @@ static void showError(UIViewController *host, NSString *message) {
         _surface.clipsToBounds = YES;
         _surface.backgroundColor = UIColor.blackColor;
         ((AVPlayerLayer *)_surface.layer).player = player;
-        [self place];
-    } else if (_surface) {
-        ((AVPlayerLayer *)_surface.layer).player = nil;
-        [_surface removeFromSuperview];
-        _surface = nil;
-    } else return;
+    }
+    [self place];
     if (_motionChanged) _motionChanged(_surface);
 }
 
@@ -198,8 +217,7 @@ static void showError(UIViewController *host, NSString *message) {
             showError(host, SGL(@"player.video.remove_error", @"Couldn’t remove the music video."));
             return;
         }
-        [self->_hidden removeObject:key];
-        [self refresh];
+        [self setHidden:NO forTrack:key];
         if ([self.viewer.key isEqual:key]) [self.viewer close];
     }]];
     [host presentViewController:alert animated:YES completion:nil];
@@ -208,7 +226,7 @@ static void showError(UIViewController *host, NSString *message) {
 - (UIMenu *)menuFrom:(__weak UIView *)anchor sheet:(__weak UIViewController *)sheet {
     NSString *key = currentKey();
     if (!key) return nil;
-    BOOL attached = [_store fileForTrack:key] != nil;
+    BOOL attached = [self attached:key];
     BOOL watching = _viewer != nil;
     void (^present)(void (^)(UIViewController *)) = ^(void (^operation)(UIViewController *)) {
         if (!anchor.window || ![key isEqual:currentKey()]) return;
@@ -227,19 +245,21 @@ static void showError(UIViewController *host, NSString *message) {
                     SGCustomVideoPlayerController *viewer = [SGCustomVideoPlayerController new];
                     viewer.key = key;
                     viewer.modalPresentationStyle = UIModalPresentationFullScreen;
+                    viewer.transitioningDelegate = viewer;
                     SGPresentDark(viewer);
                     [host presentViewController:viewer animated:YES completion:nil];
                 });
             }]];
-        if (_cover) {
-            UIAction *toggle = [UIAction actionWithTitle:SGL(@"player.video.inline", @"Show on Cover") image:[UIImage systemImageNamed:@"square"]
+    }
+    if (attached) {
+        for (NSNumber *mode in @[@NO, @YES]) {
+            BOOL hidden = mode.boolValue;
+            NSString *label = hidden ? SGL(@"player.video.hide", @"Hide Music Video") : SGL(@"player.video.inline", @"Album Cover");
+            UIAction *toggle = [UIAction actionWithTitle:label image:[UIImage systemImageNamed:hidden ? @"eye.slash" : @"square"]
                 identifier:nil handler:^(UIAction *action) {
-                    if (![key isEqual:currentKey()]) return;
-                    if ([self->_hidden containsObject:key]) [self->_hidden removeObject:key];
-                    else [self->_hidden addObject:key];
-                    [self refresh];
+                    if ([key isEqual:currentKey()] && [self attached:key]) [self setHidden:hidden forTrack:key];
                 }];
-            toggle.state = [_hidden containsObject:key] ? UIMenuElementStateOff : UIMenuElementStateOn;
+            toggle.state = [_hidden containsObject:key] == hidden ? UIMenuElementStateOn : UIMenuElementStateOff;
             [items addObject:toggle];
         }
     }
@@ -260,11 +280,38 @@ static void showError(UIViewController *host, NSString *message) {
 }
 @end
 
+@interface SGVideoMenuButton : UIButton
+@property (nonatomic, copy) void (^menuChanged)(BOOL open);
+@end
+
+@implementation SGVideoMenuButton
+- (void)contextMenuInteraction:(UIContextMenuInteraction *)interaction willDisplayMenuForConfiguration:(UIContextMenuConfiguration *)configuration
+                      animator:(id<UIContextMenuInteractionAnimating>)animator {
+    [super contextMenuInteraction:interaction willDisplayMenuForConfiguration:configuration animator:animator];
+    self.menuChanged(YES);
+}
+- (void)contextMenuInteraction:(UIContextMenuInteraction *)interaction willEndForConfiguration:(UIContextMenuConfiguration *)configuration
+                      animator:(id<UIContextMenuInteractionAnimating>)animator {
+    [super contextMenuInteraction:interaction willEndForConfiguration:configuration animator:animator];
+    self.menuChanged(NO);
+}
+@end
+
+static NSString *videoTime(double seconds) {
+    NSInteger time = seconds;
+    return [NSString stringWithFormat:@"%ld:%02ld", (long)(time / 60), (long)(time % 60)];
+}
+
 @implementation SGCustomVideoPlayerController {
-    UIStackView *_chrome;
-    UIButton *_play, *_resize;
-    UILabel *_error;
-    BOOL _watchRotation;
+    UIView *_canvas, *_chrome;
+    UIButton *_play, *_resize, *_close;
+    SGVideoMenuButton *_more;
+    UILabel *_error, *_track, *_artist, *_elapsed, *_duration;
+    UISlider *_progress;
+    NSTimer *_hide;
+    UIDeviceOrientation _direction;
+    BOOL _watchRotation, _scrubbing, _playing, _menuOpen;
+    UIPercentDrivenInteractiveTransition *_swipe;
 }
 
 - (BOOL)prefersStatusBarHidden { return YES; }
@@ -272,76 +319,131 @@ static void showError(UIViewController *host, NSString *message) {
 - (UIInterfaceOrientationMask)supportedInterfaceOrientations { return UIInterfaceOrientationMaskAllButUpsideDown; }
 
 - (UIButton *)button:(NSString *)symbol label:(NSString *)label action:(SEL)action {
-    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+    UIButton *button = action ? [UIButton buttonWithType:UIButtonTypeSystem] : [SGVideoMenuButton new];
     [button setImage:[UIImage systemImageNamed:symbol] forState:UIControlStateNormal];
     button.accessibilityLabel = label;
     button.tintColor = UIColor.whiteColor;
+    button.backgroundColor = [UIColor colorWithWhite:0 alpha:0.45];
+    [_chrome addSubview:button];
     if (action) [button addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
     return button;
+}
+
+- (UILabel *)label:(UIFont *)font {
+    UILabel *label = [UILabel new];
+    label.font = font;
+    label.textColor = UIColor.whiteColor;
+    [_chrome addSubview:label];
+    return label;
 }
 
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.view.backgroundColor = UIColor.blackColor;
+    _canvas = [UIView new];
+    _canvas.backgroundColor = UIColor.blackColor;
+    [self.view addSubview:_canvas];
     _stage = [UIView new];
-    [self.view addSubview:_stage];
-    [_stage addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(toggleChrome)]];
+    [_canvas addSubview:_stage];
+    for (UIGestureRecognizer *gesture in @[[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(toggleChrome)],
+                                           [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(pan:)]]) {
+        gesture.delegate = self;
+        [_canvas addGestureRecognizer:gesture];
+    }
     _error = [UILabel new];
     _error.text = videoError();
     _error.numberOfLines = 0;
     _error.textAlignment = NSTextAlignmentCenter;
     _error.textColor = UIColor.whiteColor;
     _error.hidden = YES;
-    [self.view addSubview:_error];
-    UIButton *close = [self button:@"xmark" label:SGL(@"settings.cover_viewer.close", @"Close") action:@selector(close)];
+    [_canvas addSubview:_error];
+    _chrome = [UIView new];
+    _chrome.backgroundColor = [UIColor colorWithWhite:0 alpha:0.32];
+    [_canvas addSubview:_chrome];
+    _close = [self button:@"xmark" label:SGL(@"settings.cover_viewer.close", @"Close") action:@selector(close)];
     _play = [self button:@"play.fill" label:nil action:@selector(togglePlay)];
     _resize = [self button:@"arrow.up.left.and.arrow.down.right" label:SGL(@"player.video.fill", @"Fill Screen") action:@selector(resize)];
-    UIButton *more = [self button:@"ellipsis" label:SGL(@"menu.more", @"More") action:NULL];
-    more.showsMenuAsPrimaryAction = YES;
-    _chrome = [[UIStackView alloc] initWithArrangedSubviews:@[close, _play, _resize, more]];
-    _chrome.distribution = UIStackViewDistributionFillEqually;
-    _chrome.backgroundColor = [UIColor colorWithWhite:0.1 alpha:0.78];
-    [self.view addSubview:_chrome];
+    _more = (id)[self button:@"ellipsis" label:SGL(@"menu.more", @"More") action:NULL];
+    _more.showsMenuAsPrimaryAction = YES;
+    __weak typeof(self) weak = self;
+    _more.menuChanged = ^(BOOL open) {
+        typeof(self) owner = weak;
+        if (!owner) return;
+        owner->_menuOpen = open;
+        [owner scheduleHide];
+    };
+    _track = [self label:[UIFont systemFontOfSize:16 weight:UIFontWeightSemibold]];
+    _artist = [self label:[UIFont systemFontOfSize:13]];
+    _artist.alpha = 0.8;
+    UIFont *time = [UIFont monospacedDigitSystemFontOfSize:12 weight:UIFontWeightMedium];
+    _elapsed = [self label:time];
+    _duration = [self label:time];
+    _duration.textAlignment = NSTextAlignmentRight;
+    _progress = [UISlider new];
+    _progress.tintColor = UIColor.whiteColor;
+    _progress.accessibilityLabel = SGL(@"settings.player.landscape.progress", @"Playback progress");
+    [_progress addTarget:self action:@selector(beginSeek) forControlEvents:UIControlEventTouchDown];
+    [_progress addTarget:self action:@selector(previewSeek) forControlEvents:UIControlEventValueChanged];
+    [_progress addTarget:self action:@selector(commitSeek) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside];
+    [_progress addTarget:self action:@selector(cancelSeek) forControlEvents:UIControlEventTouchCancel];
+    [_chrome addSubview:_progress];
     SGAddPlayerStateObserver(self);
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(accessibilityChanged:) name:UIAccessibilityVoiceOverStatusDidChangeNotification object:nil];
     _watchRotation = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone;
     if (_watchRotation) {
         [UIDevice.currentDevice beginGeneratingDeviceOrientationNotifications];
+        _direction = UIDevice.currentDevice.orientation;
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(rotate:) name:UIDeviceOrientationDidChangeNotification object:nil];
     }
 }
 
 - (void)dealloc {
+    [_hide invalidate];
+    [NSNotificationCenter.defaultCenter removeObserver:self];
     if (_watchRotation) [UIDevice.currentDevice endGeneratingDeviceOrientationNotifications];
 }
 
 - (void)rotate:(NSNotification *)note {
-    [self.view setNeedsLayout];
+    [self orient:UIDevice.currentDevice.orientation];
+}
+
+- (void)orient:(UIDeviceOrientation)direction {
+    if (direction != UIDeviceOrientationPortrait && !UIDeviceOrientationIsLandscape(direction)) return;
+    _direction = direction;
+    [UIView animateWithDuration:0.25 animations:^{
+        [self.view setNeedsLayout];
+        [self.view layoutIfNeeded];
+    }];
 }
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     // Spotify's iPhone window can be locked to portrait. Rotate just this surface and its controls.
-    UIDeviceOrientation direction = UIDevice.currentDevice.orientation;
+    if (_swipe) return;
     CGRect bounds = self.view.bounds;
-    BOOL sideways = _watchRotation && bounds.size.height > bounds.size.width && UIDeviceOrientationIsLandscape(direction);
-    CGAffineTransform transform = sideways ? CGAffineTransformMakeRotation(direction == UIDeviceOrientationLandscapeLeft ? M_PI_2 : -M_PI_2)
+    BOOL sideways = bounds.size.height > bounds.size.width && UIDeviceOrientationIsLandscape(_direction);
+    CGAffineTransform transform = sideways ? CGAffineTransformMakeRotation(_direction == UIDeviceOrientationLandscapeLeft ? M_PI_2 : -M_PI_2)
                                           : CGAffineTransformIdentity;
-    CGRect canvas = CGRectApplyAffineTransform(bounds, transform);
-    CGRect safe = CGRectApplyAffineTransform(self.view.safeAreaLayoutGuide.layoutFrame, CGAffineTransformInvert(transform));
-    CGPoint center = CGPointMake(CGRectGetMidX(bounds), CGRectGetMidY(bounds));
-    _stage.bounds = (CGRect){CGPointZero, canvas.size};
-    _stage.center = center;
-    _stage.transform = transform;
-    const CGFloat height = 48, gap = 16;
-    _chrome.bounds = CGRectMake(0, 0, MIN(256, safe.size.width), height);
-    _chrome.layer.cornerRadius = height / 2;
-    CGPoint offset = CGPointApplyAffineTransform(CGPointMake(0, safe.size.height / 2 - height / 2 - gap), transform);
-    CGRect layout = self.view.safeAreaLayoutGuide.layoutFrame;
-    _chrome.center = CGPointMake(CGRectGetMidX(layout) + offset.x, CGRectGetMidY(layout) + offset.y);
-    _chrome.transform = transform;
-    _error.bounds = CGRectMake(0, 0, MAX(0, safe.size.width - 2 * gap), safe.size.height);
-    _error.center = center;
-    _error.transform = transform;
+    _canvas.bounds = (CGRect){CGPointZero, CGRectApplyAffineTransform(bounds, transform).size};
+    _canvas.center = CGPointMake(CGRectGetMidX(bounds), CGRectGetMidY(bounds));
+    _canvas.transform = transform;
+    _stage.frame = _chrome.frame = _canvas.bounds;
+    CGRect safe = CGRectInset([_canvas convertRect:self.view.safeAreaLayoutGuide.layoutFrame fromView:self.view], 12, 8);
+    const CGFloat side = 44, play = 64, gap = 10, stamp = 52;
+    CGFloat x = CGRectGetMinX(safe), y = CGRectGetMinY(safe), right = CGRectGetMaxX(safe), bottom = CGRectGetMaxY(safe) - side;
+    _error.frame = CGRectInset(safe, 0, side);
+    _close.frame = CGRectMake(x, y, side, side);
+    _more.frame = CGRectMake(right - side, y, side, side);
+    _resize.frame = CGRectMake(right - side, bottom, side, side);
+    _play.frame = CGRectMake(CGRectGetMidX(safe) - play / 2, CGRectGetMidY(safe) - play / 2, play, play);
+    _play.hidden = !_error.hidden;
+    for (UIButton *button in @[_close, _more, _resize, _play]) button.layer.cornerRadius = button.bounds.size.height / 2;
+    CGFloat textWidth = safe.size.width - 2 * (side + gap);
+    _track.frame = CGRectMake(x + side + gap, y, textWidth, 24);
+    _artist.frame = CGRectMake(x + side + gap, y + 24, textWidth, 18);
+    _elapsed.frame = CGRectMake(x, bottom, stamp, side);
+    _duration.frame = CGRectMake(right - side - gap - stamp, bottom, stamp, side);
+    _progress.frame = CGRectMake(x + stamp, bottom, safe.size.width - 2 * stamp - side - gap, side);
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -349,37 +451,100 @@ static void showError(UIViewController *host, NSString *message) {
     SGCustomVideo *videos = SGCustomVideos();
     videos.viewer = self;
     _visible = YES;
-    UIButton *more = _chrome.arrangedSubviews.lastObject;
-    more.menu = [videos menuFrom:more sheet:nil];
     [self playerStateDidChange:SGPlayerState()];
-    [videos refresh];
 }
 
 - (void)viewWillDisappear:(BOOL)animated {
     [super viewWillDisappear:animated];
-    _visible = NO;
-    [SGCustomVideos() refresh];
+    [_hide invalidate];
+    if (!self.isBeingDismissed) {
+        _visible = NO;
+        [SGCustomVideos() refresh];
+    }
 }
 
 - (void)viewDidDisappear:(BOOL)animated {
     [super viewDidDisappear:animated];
     SGCustomVideo *videos = SGCustomVideos();
-    if (videos.viewer == self && !self.presentedViewController) {
+    if (videos.viewer == self && (!self.presentedViewController || self.isBeingDismissed)) {
+        _visible = NO;
         videos.viewer = nil;
         [videos refresh];
+        [NSNotificationCenter.defaultCenter postNotificationName:SGCustomVideoClosedNotification object:nil];
     }
 }
 
 - (void)playerStateDidChange:(SPTPlayerState *)state {
-    if (![_key isEqual:currentKey()]) {
+    if (!_visible || self.isBeingDismissed) return;
+    SGCustomVideo *videos = SGCustomVideos();
+    NSString *key = currentKey();
+    if (![videos attached:key]) {
         [self close];
         return;
     }
+    if (![_key isEqual:key]) {
+        if (_menuOpen) [_more.contextMenuInteraction dismissMenu];
+        [_progress cancelTrackingWithEvent:nil];
+        _scrubbing = NO;
+        _key = key;
+    }
+    _track.text = state.track.trackTitle;
+    _artist.text = state.track.artistName;
+    __weak UIButton *anchor = _more;
+    if (!_more.menu) {
+        _more.menu = [UIMenu menuWithChildren:@[[UIDeferredMenuElement elementWithUncachedProvider:^(void (^completion)(NSArray<UIMenuElement *> *)) {
+            completion([videos menuFrom:anchor sheet:nil].children ?: @[]);
+        }]]];
+    }
     [_play setImage:[UIImage systemImageNamed:state.isPaused ? @"play.fill" : @"pause.fill"] forState:UIControlStateNormal];
     _play.accessibilityLabel = state.isPaused ? SGL(@"settings.player.landscape.play", @"Play") : SGL(@"settings.player.landscape.pause", @"Pause");
+    [videos refresh];
+    [self setChromeHidden:NO];
 }
 
-- (void)failed:(BOOL)failed { _error.hidden = !failed; }
+- (void)failed:(BOOL)failed {
+    _error.hidden = !failed;
+    _play.hidden = failed;
+    if (failed) [self setChromeHidden:NO];
+}
+
+- (void)progress:(double)position duration:(double)duration playing:(BOOL)playing {
+    if (_playing != playing) {
+        _playing = playing;
+        [self scheduleHide];
+    }
+    if (_scrubbing) return;
+    _progress.enabled = isfinite(duration) && duration > 0;
+    _progress.maximumValue = _progress.enabled ? duration : 0;
+    _progress.value = isfinite(position) ? position : 0;
+    _elapsed.text = videoTime(_progress.value);
+    _progress.accessibilityValue = _elapsed.text;
+    _duration.text = videoTime(_progress.maximumValue);
+}
+
+- (void)beginSeek {
+    _scrubbing = YES;
+    [self scheduleHide];
+}
+
+- (void)previewSeek {
+    _elapsed.text = videoTime(_progress.value);
+    _progress.accessibilityValue = _elapsed.text;
+    if (!_scrubbing) [(id<SPTPlayer>)SGPlayerInstance() seekTo:_progress.value];
+}
+
+- (void)commitSeek {
+    if (!_scrubbing) return;
+    _scrubbing = NO;
+    [self previewSeek];
+    [self scheduleHide];
+}
+
+- (void)cancelSeek {
+    _scrubbing = NO;
+    [SGCustomVideos() refresh];
+    [self scheduleHide];
+}
 
 - (void)togglePlay {
     id<SPTPlayer> player = SGPlayerInstance();
@@ -388,8 +553,81 @@ static void showError(UIViewController *host, NSString *message) {
 }
 
 - (void)toggleChrome {
-    _chrome.hidden = !_chrome.hidden;
+    [self setChromeHidden:!_chrome.hidden];
+}
+
+- (void)accessibilityChanged:(NSNotification *)note {
+    [self setChromeHidden:NO];
+}
+
+- (void)setChromeHidden:(BOOL)hidden {
+    _chrome.hidden = hidden && !UIAccessibilityIsVoiceOverRunning();
     [self setNeedsUpdateOfHomeIndicatorAutoHidden];
+    [self scheduleHide];
+}
+
+- (void)scheduleHide {
+    [_hide invalidate];
+    _hide = nil;
+    if (!_visible || !_playing || _scrubbing || _menuOpen || _swipe || _chrome.hidden || !_error.hidden || UIAccessibilityIsVoiceOverRunning()) return;
+    __weak typeof(self) weak = self;
+    _hide = [NSTimer scheduledTimerWithTimeInterval:3 repeats:NO block:^(NSTimer *timer) { [weak setChromeHidden:YES]; }];
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gesture shouldReceiveTouch:(UITouch *)touch {
+    for (UIView *view = touch.view; view; view = view.superview) if ([view isKindOfClass:UIControl.class]) return NO;
+    return YES;
+}
+
+- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gesture {
+    if (![gesture isKindOfClass:UIPanGestureRecognizer.class]) return YES;
+    CGPoint speed = [(UIPanGestureRecognizer *)gesture velocityInView:_canvas];
+    return speed.y > fabs(speed.x);
+}
+
+- (id<UIViewControllerAnimatedTransitioning>)animationControllerForDismissedController:(UIViewController *)dismissed {
+    return _swipe ? self : nil;
+}
+
+- (id<UIViewControllerInteractiveTransitioning>)interactionControllerForDismissal:(id<UIViewControllerAnimatedTransitioning>)animator {
+    return _swipe;
+}
+
+- (NSTimeInterval)transitionDuration:(id<UIViewControllerContextTransitioning>)context { return 0.22; }
+
+- (void)animateTransition:(id<UIViewControllerContextTransitioning>)context {
+    UIView *player = [context viewForKey:UITransitionContextToViewKey];
+    player.frame = [context finalFrameForViewController:[context viewControllerForKey:UITransitionContextToViewControllerKey]];
+    [context.containerView insertSubview:player belowSubview:self.view];
+    CGPoint delta = CGPointApplyAffineTransform(CGPointMake(0, _canvas.bounds.size.height), _canvas.transform);
+    [UIView animateWithDuration:[self transitionDuration:context] animations:^{
+        self.view.transform = CGAffineTransformMakeTranslation(delta.x, delta.y);
+    } completion:^(BOOL completed) {
+        BOOL cancelled = context.transitionWasCancelled;
+        self->_swipe = nil;
+        if (cancelled) {
+            self.view.transform = CGAffineTransformIdentity;
+            [player removeFromSuperview];
+        }
+        [context completeTransition:!cancelled];
+        if (cancelled) {
+            [self.view setNeedsLayout];
+            [self scheduleHide];
+        }
+    }];
+}
+
+- (void)pan:(UIPanGestureRecognizer *)gesture {
+    CGFloat fraction = [gesture translationInView:_canvas].y / _canvas.bounds.size.height;
+    if (gesture.state == UIGestureRecognizerStateBegan) {
+        _swipe = [UIPercentDrivenInteractiveTransition new];
+        [self close];
+    } else if (gesture.state == UIGestureRecognizerStateChanged) {
+        [_swipe updateInteractiveTransition:MIN(1, MAX(0, fraction))];
+    } else if (gesture.state == UIGestureRecognizerStateEnded &&
+               (fraction > 0.25 || [gesture velocityInView:_canvas].y > 900)) {
+        [_swipe finishInteractiveTransition];
+    } else [_swipe cancelInteractiveTransition];
 }
 
 - (void)resize {

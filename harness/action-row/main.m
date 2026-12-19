@@ -332,6 +332,7 @@ static void checkArtistFollow(UIWindow *window) {
         UITouch *touch = SGHarnessTouchDown(window, point);
         SGHarnessTouchUp(touch, point);
         HARNESS_CHECK(following == expected.boolValue);
+        checkSymbol(follow, following ? SGRAccent() : SGRSecondary());
         source.accessibilityLabel = following ? @"Following" : @"Follow";
         HARNESS_CHECK([follow.accessibilityLabel isEqual:source.accessibilityLabel]);
         HARNESS_CHECK(!!(follow.accessibilityTraits & UIAccessibilityTraitSelected) == following);

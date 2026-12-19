@@ -2,6 +2,25 @@
 #import "Redesigned/ContextMenu/PageURI.h"
 #import "Shared/ArtworkManager/SGFolderCovers.h"
 #import <PhotosUI/PhotosUI.h>
+#import "folder-probe.h"
+#undef NSCache
+#undef fstatat
+
+static NSUInteger mainStats;
+int folderStat(int directory, const char *path, struct stat *info, int flags) {
+    if (NSThread.isMainThread) mainStats++;
+    return fstatat(directory, path, info, flags);
+}
+
+static FolderImageCache *cache;
+@implementation FolderImageCache
+- (void)setObject:(UIImage *)image forKey:(id)key cost:(NSUInteger)cost {
+    HARNESS_CHECK(self.totalCostLimit == 16 * 1024 * 1024 && self.countLimit == 64);
+    HARNESS_CHECK(cost > 0 && cost == CGImageGetBytesPerRow(image.CGImage) * CGImageGetHeight(image.CGImage));
+    cache = self;
+    [super setObject:image forKey:key cost:cost];
+}
+@end
 
 @interface FolderFixture : UIViewController
 - (void)setRows:(NSInteger)mode;
@@ -138,7 +157,21 @@ static void checkFolderMenus(void) {
     });
 }
 
+static BOOL folderPixel(UIView *art, NSUInteger channel);
+
+static void replaceFolderJPEG(NSURL *source) {
+    NSURL *root = [SGDataRoot(NSApplicationSupportDirectory) URLByAppendingPathComponent:@"FolderCovers"];
+    NSDictionary *manifest = [NSDictionary dictionaryWithContentsOfURL:[root URLByAppendingPathComponent:@"choices.plist"] error:nil];
+    NSString *file = manifest[@"choices"][firstFolder][@"file"];
+    HARNESS_CHECK(file.length);
+    NSURL *target = [root URLByAppendingPathComponent:file];
+    NSData *jpeg = UIImageJPEGRepresentation([UIImage imageWithContentsOfFile:source.path], 1);
+    HARNESS_CHECK([jpeg writeToURL:target atomically:YES]);
+    HARNESS_CHECK(!chmod(target.fileSystemRepresentation, 0600));
+}
+
 static void checkFolderCell(UIWindow *window, NSInteger mode) {
+    NSUInteger before = mainStats;
     Class cls = mode == 2 ? _TtC21YourLibrary_CommonKit35YourLibraryAnchorCollectionViewCell.class :
         _TtC21YourLibrary_CommonKit47YourLibrarySwipeableCollectionViewCellContainer.class;
     UICollectionViewCell *cell = [[cls alloc] initWithFrame:CGRectMake(0,0,320,80)];
@@ -170,16 +203,37 @@ static void checkFolderCell(UIWindow *window, NSInteger mode) {
         list.itemIndex = 3;
         [SGFolderCovers load:firstFolder done:^(UIImage *second) {
             stock();
+            HARNESS_CHECK([secondFolder isEqual:[SGRLibraryItem folderURIIn:cell]]);
+            for (int i = 0; i < 10; i++) [cell layoutSubviews];
+            stock();
             list.itemIndex = 2;
             [cell layoutSubviews];
             HarnessWhen(@"custom folder thumbnail", ^BOOL { return art.subviews.count == 2; }, ^{
+                for (int i = 0; i < 10; i++) [cell layoutSubviews];
+                HARNESS_CHECK(mainStats == before);
                 HARNESS_CHECK(binder == list.dataSource && native.alpha == 0 && [(UIImageView *)art.subviews.lastObject image]);
-                checkBeforeReuse = stock;
-                [cell prepareForReuse];
-                checkBeforeReuse = nil;
+                if (!mode) {
+                    NSString *key = [SGFolderCovers revisionForURI:firstFolder];
+                    HARNESS_CHECK(mainStats > before && [cache objectForKey:key]);
+                    [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationDidReceiveMemoryWarningNotification object:nil];
+                    HARNESS_CHECK(![cache objectForKey:key]);
+                    puts("PASS decoded bitmap costs, cache bounds and memory warning eviction");
+                }
+                if (mode == 1) {
+                    HARNESS_CHECK(folderPixel(art, 1));
+                    replaceFolderJPEG(replacementURL);
+                    [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationWillEnterForegroundNotification object:nil];
+                } else {
+                    checkBeforeReuse = stock;
+                    [cell prepareForReuse];
+                    checkBeforeReuse = nil;
+                }
                 stock();
                 [cell layoutSubviews];
-                HarnessWhen(@"rebound cover", ^BOOL { return art.subviews.count == 2; }, ^{
+                HarnessWhen(@"rebound cover", ^BOOL {
+                    [cell layoutIfNeeded];
+                    return art.subviews.count == 2 && (mode != 1 || folderPixel(art, 0));
+                }, ^{
                     if (!mode) row.accessibilityIdentifier = @"Playlist.Row.Library";
                     else if (mode == 1) cell.hidden = YES;
                     else [cell removeFromSuperview];
@@ -187,8 +241,17 @@ static void checkFolderCell(UIWindow *window, NSInteger mode) {
                     stock();
                     HARNESS_CHECK(list.dataSource == binder);
                     [list removeFromSuperview];
-                    if (mode < 2) checkFolderCell(window, mode + 1);
+                    if (mode == 1) {
+                        replaceFolderJPEG(photoURL);
+                        [SGFolderCovers load:firstFolder done:^(UIImage *restored) {
+                            HARNESS_CHECK(restored && folderPixel([[UIImageView alloc] initWithImage:restored], 1));
+                            HARNESS_CHECK(mainStats == before);
+                            puts("PASS foreground JPEG replacement and direct external restoration without main-thread folder stats");
+                            checkFolderCell(window, mode + 1);
+                        }];
+                    } else if (!mode) checkFolderCell(window, mode + 1);
                     else {
+                        puts("PASS covered and uncovered repeated layouts and loads without main-thread folder stats");
                         puts("PASS list, grid, pinned anchor, synchronous reuse, row guard, hidden, detach and stale decode");
                         checkFolderMenus();
                     }

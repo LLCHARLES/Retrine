@@ -92,8 +92,9 @@ static inline UIImage *SGRCutOutMask(UIView *view, CGRect shape, UIImageView *gl
 @interface SGRMirrorButton : UIControl
 - (void)setFlat:(BOOL)flat;
 @property (nonatomic) BOOL followsHeaderMaterial;
-// A full-size charcoal circle with secondary ink, beside the artist's white Play.
+// A full-size charcoal circle with secondary ink unless Follow is on.
 @property (nonatomic) BOOL muted;
+- (void)refreshSymbolTint;
 // A button of the page's own rather than a stand-in for one of Spotify's (the artist's Info): `symbol` drawn in the
 // control's ink, `label` what VoiceOver reads, `action` run on a tap. It then has no source; nil gives the button back
 // to -feedFrom:. Cheap to call again on every pass.
@@ -115,7 +116,7 @@ static inline UIImage *SGRCutOutMask(UIView *view, CGRect shape, UIImageView *gl
 @property (nonatomic, copy) UIColor *onGlyphColor;
 // For a button that shows its state only as a word in the app's language (the artist's Follow): YES with
 // whether it is on once the state is known, from wherever the page reads it. The button then draws
-// stateOffSymbol, or stateOnSymbol in the accent color, and nothing while it answers NO. Set before the
+// stateOffSymbol, or stateOnSymbol in onGlyphColor (default accent), and nothing while it answers NO. Set before the
 // first -feedFrom:; call -feedFrom: again when the state changes.
 @property (nonatomic, copy) BOOL (^readState)(BOOL *on);
 @property (nonatomic, copy) NSString *stateOffSymbol;

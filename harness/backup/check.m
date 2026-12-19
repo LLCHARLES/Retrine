@@ -548,18 +548,23 @@ static void checkAppearanceBackups(NSUserDefaults *store, NSString *suite) {
     importSettings(@{SGRKeyMiniTintMode:@3}, store, tints);
     HARNESS_CHECK(([[store persistentDomainForName:suite] isEqual:@{SGRKeyMiniTintMode:@2}]));
     [store removePersistentDomainForName:suite];
+    NSDictionary *unpinned = @{@"spotifyglass.likedSongs.artistSearchPinned":@0};
+    importSettings(exportSettings(unpinned), store, @{});
+    HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:unpinned]);
     NSDictionary *saved = @{@"spotifyglass.redesign.lyricsTextLook.translation.scale":@110,
         SGRKeyMotionMode:@2, SGRKeyHapticPolicy:@1,
         @"spotifyglass.redesign.pageAmbient":@YES, @"spotifyglass.redesign.pageAmbient.beat":@NO,
         @"spotifyglass.redesign.podcast":@NO,
         @"spotifyglass.redesign.pageAmbient.speed":@2, @"spotifyglass.redesign.library.likedStyle":@3,
         @"spotifyglass.likedSongs.pullSearch":@NO,
+        @"spotifyglass.likedSongs.artistOrder":@3,
+        @"spotifyglass.likedSongs.artistSearchPinned":@1,
         @"spotifyglass.album.pullSearch":@NO,
         @"spotifyglass.redesign.lyricsTextLook.pronunciation.brightness":@140,
         @"spotifyglass.redesign.lyricsTextLook.lyrics.weight":@2,
         @"spotifyglass.lyrics.pip.background.mode":@4, @"spotifyglass.lyrics.pip.background.color":@0xFFFFFF,
         @"spotifyglass.lockscreen.background.blur":@100, @"spotifyglass.lockscreen.background.darkness":@85};
-    importSettings(exportSettings(saved), store, @{});
+    importSettings(exportSettings(saved), store, unpinned);
     HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:saved]);
     NSDictionary *invalid = @{@"spotifyglass.redesign.lyricsTextLook.translation.scale":@111,
         SGRKeyMotionMode:@3, SGRKeyHapticPolicy:@YES,
@@ -567,6 +572,8 @@ static void checkAppearanceBackups(NSUserDefaults *store, NSString *suite) {
         @"spotifyglass.redesign.podcast":@2,
         @"spotifyglass.redesign.pageAmbient.speed":@3, @"spotifyglass.redesign.library.likedStyle":@1.5,
         @"spotifyglass.likedSongs.pullSearch":@2,
+        @"spotifyglass.likedSongs.artistOrder":@4,
+        @"spotifyglass.likedSongs.artistSearchPinned":@2,
         @"spotifyglass.album.pullSearch":@2,
         @"spotifyglass.redesign.lyricsTextLook.pronunciation.brightness":@45,
         @"spotifyglass.redesign.lyricsTextLook.lyrics.weight":@YES,

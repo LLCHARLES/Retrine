@@ -134,6 +134,30 @@ static UILabel *labelTitled(UIView *root, NSString *text) {
 static void verifyHeldRelease(UINavigationController *navigation, UICollectionView *list, SGRListSource *source);
 static void verifyDroppedRelease(UINavigationController *navigation, UICollectionView *list, SGRListSource *source);
 
+static void verifyFullDiscography(UICollectionView *list, NSArray *albums, NSMutableArray *heights) {
+    scrollExpect(list, 0, heights, YES);
+    CGFloat end = 19 * 72 - list.bounds.size.height;
+    for (CGFloat y = 144; y < end; y += 144) {
+        list.contentOffset = CGPointMake(0, y);
+        scrollExpect(list, y, heights, YES);
+    }
+    for (CGFloat y = end; y > 0; y -= 144) {
+        list.contentOffset = CGPointMake(0, y);
+        scrollExpect(list, y, heights, YES);
+    }
+    list.contentOffset = CGPointZero;
+    scrollExpect(list, 0, heights, YES);
+    for (NSInteger i = 16; i <= 20; i++) {
+        SGRArtistSetReleaseHidden(kHiddenArtist, albums[i], nil, nil, NO);
+        heights[i] = @72;
+    }
+    dispatch_async(dispatch_get_main_queue(), ^{
+        scrollExpect(list, 0, heights, YES);
+        NSLog(@"[harness] PASS artist hidden releases: Music and Show all, reuse, offscreen hide/show and stable scroll");
+        exit(0);
+    });
+}
+
 static void verifyDiscographyScroll(UINavigationController *navigation) {
     UIViewController *releases = [SGRReleasesPageFixture controller];
     UICollectionView *list = scrollList(releases.view, 120);
@@ -144,37 +168,36 @@ static void verifyDiscographyScroll(UINavigationController *navigation) {
     for (NSInteger i = 0; i < 24; i++) {
         NSString *uri = i == 20 ? kAlbumWonder : [NSString stringWithFormat:@"spotify:album:%022ld", (long)i];
         [albums addObject:uri];
-        [rows addObject:@[@"Fixture.ShowAll", @72, @"Release", uri]];
-        [heights addObject:i == 20 ? @0 : @72];
+        [rows addObject:i == 13 ? @[@"Fixture.ShowAllV4", @56, @"", uri] : @[@"Fixture.ShowAll", @72, @"Release", uri]];
+        [heights addObject:i >= 16 && i <= 20 ? @0 : @72];
     }
-    [SGRReleasesPageFixture setAlbums:albums on:releases];
-    source.items = rows;
+    NSRange filtered = NSMakeRange(0, 18);
+    [SGRReleasesPageFixture setAlbums:[albums subarrayWithRange:filtered] on:releases];
+    source.items = [rows subarrayWithRange:filtered];
     static char sourceKey;
     objc_setAssociatedObject(list, &sourceKey, source, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     list.dataSource = source;
     [navigation pushViewController:releases animated:NO];
     HarnessWhen(@"first discography rows", ^BOOL { return list.visibleCells.count > 0; }, ^{
-        SGRArtistSetReleaseHidden(kHiddenArtist, kAlbumWonder, @"Wonder", @"Shawn Mendes", YES);
+        for (NSInteger i = 16; i <= 20; i++)
+            SGRArtistSetReleaseHidden(kHiddenArtist, albums[i], @"Release", @"Shawn Mendes", YES);
         dispatch_async(dispatch_get_main_queue(), ^{
-            scrollExpect(list, 0, heights, YES);
-            CGFloat end = 23 * 72 - list.bounds.size.height;
-            for (CGFloat y = 144; y < end; y += 144) {
-                list.contentOffset = CGPointMake(0, y);
-                scrollExpect(list, y, heights, YES);
-            }
-            for (CGFloat y = end; y > 0; y -= 144) {
-                list.contentOffset = CGPointMake(0, y);
-                scrollExpect(list, y, heights, YES);
-            }
-            list.contentOffset = CGPointZero;
-            scrollExpect(list, 0, heights, YES);
-            SGRArtistSetReleaseHidden(kHiddenArtist, kAlbumWonder, nil, nil, NO);
-            dispatch_async(dispatch_get_main_queue(), ^{
-                heights[20] = @72;
-                scrollExpect(list, 0, heights, YES);
-                NSLog(@"[harness] PASS artist hidden releases: Music and Show all, reuse, offscreen hide/show and stable scroll");
-                exit(0);
-            });
+            scrollExpect(list, 0, [heights subarrayWithRange:filtered], YES);
+            NSMutableArray *inserted = [NSMutableArray array];
+            for (NSInteger i = NSMaxRange(filtered); i < (NSInteger)rows.count; i++)
+                [inserted addObject:[NSIndexPath indexPathForItem:i inSection:0]];
+            [UIView performWithoutAnimation:^{
+                [list performBatchUpdates:^{
+                    [SGRReleasesPageFixture setAlbums:albums on:releases];
+                    source.items = rows;
+                    [list insertItemsAtIndexPaths:inserted];
+                } completion:^(BOOL finished) {
+                    HARNESS_CHECK(finished);
+                    dispatch_async(dispatch_get_main_queue(), ^{
+                        verifyFullDiscography(list, albums, heights);
+                    });
+                }];
+            }];
         });
     });
 }

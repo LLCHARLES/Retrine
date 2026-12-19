@@ -12,6 +12,12 @@
 @property (nonatomic) SGREpisode *episode;
 @end
 
+typedef NS_ENUM(NSUInteger, SGREpisodeSheetPhase) {
+    SGREpisodeSheetPreparing,
+    SGREpisodeSheetVisible,
+    SGREpisodeSheetDisappeared,
+};
+
 @implementation SGREpisodeSheet {
     NSURLSessionDataTask *_request;
     SGREpisodeTimeline *_timeline;
@@ -25,6 +31,9 @@
     UILabel *_empty;
     UIActivityIndicatorView *_spinner;
     NSTimer *_clock;
+    SGREpisodeSheetPhase _phase;
+    BOOL _appPaused;
+    __weak UIScene *_pausedScene;
 }
 
 - (UIButton *)skipButton:(BOOL)forward {
@@ -120,6 +129,11 @@
         [_transport.bottomAnchor constraintEqualToAnchor:self.view.keyboardLayoutGuide.topAnchor constant:-8],
     ]];
     SGAddPlayerStateObserver(self);
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    for (NSString *name in @[UIApplicationWillResignActiveNotification, UIApplicationDidEnterBackgroundNotification,
+                             UIApplicationDidBecomeActiveNotification, UISceneWillDeactivateNotification,
+                             UISceneDidEnterBackgroundNotification, UISceneDidActivateNotification])
+        [center addObserver:self selector:@selector(activityChanged:) name:name object:nil];
     __weak SGREpisodeSheet *weak = self;
     _request = [_episode loadTimeline:^(SGREpisodeTimeline *timeline) {
         SGREpisodeSheet *sheet = weak;
@@ -199,16 +213,32 @@
     [_episode seek:_results[path.row]];
 }
 
-- (void)sync {
+- (void)stopClock {
+    [_clock invalidate];
+    _clock = nil;
+}
+
+- (BOOL)sync {
+    UIWindow *window = self.viewIfLoaded.window;
+    UIScene *scene = window.windowScene;
+    if (_phase == SGREpisodeSheetDisappeared || (!window && _phase != SGREpisodeSheetPreparing) ||
+        window.hidden || self.view.hidden || self.isBeingDismissed ||
+        self.navigationController.isBeingDismissed || _appPaused ||
+        UIApplication.sharedApplication.applicationState != UIApplicationStateActive ||
+        (scene && (_pausedScene == scene || scene.activationState != UISceneActivationStateForegroundActive))) {
+        [self stopClock];
+        return NO;
+    }
     SPTPlayerState *state = _episode.live;
     if (!state) {
+        [self stopClock];
         self.view.hidden = YES;
         [self.navigationController dismissViewControllerAnimated:NO completion:nil];
-        return;
+        return NO;
     }
     [self updateSpeed:SGPlayerNativePlaybackSpeed(state)];
     SGREpisodeCue *cue = [SGREpisodeTimeline activeIn:self.cues position:state.position];
-    if (_active == cue) return;
+    if (_active == cue) return YES;
     _active = cue;
     for (NSIndexPath *path in _list.indexPathsForVisibleRows)
         [self style:[_list cellForRowAtIndexPath:path] cue:_results[path.row]];
@@ -216,28 +246,51 @@
         NSUInteger row = [_results indexOfObjectIdenticalTo:cue];
         [_list scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:row inSection:0] atScrollPosition:UITableViewScrollPositionMiddle animated:NO];
     }
+    return YES;
 }
 
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     if (self.viewIfLoaded.window) [self sync];
 }
 
-- (void)viewDidAppear:(BOOL)animated {
-    [super viewDidAppear:animated];
-    _active = nil;
-    [self sync];
+- (void)startClock {
+    [self stopClock];
+    if (![self sync]) return;
     // Position advances between player reports. Keep the highlight within a quarter second of playback.
     __weak SGREpisodeSheet *weak = self;
     _clock = [NSTimer scheduledTimerWithTimeInterval:0.25 repeats:YES block:^(NSTimer *timer) { [weak sync]; }];
 }
 
+- (void)activityChanged:(NSNotification *)notification {
+    NSString *name = notification.name;
+    BOOL active = [name isEqual:UIApplicationDidBecomeActiveNotification] || [name isEqual:UISceneDidActivateNotification];
+    if ([notification.object isKindOfClass:UIScene.class]) {
+        if (active && notification.object == _pausedScene) _pausedScene = nil;
+        if (notification.object != self.viewIfLoaded.window.windowScene) return;
+        if (!active) _pausedScene = notification.object;
+    } else {
+        _appPaused = !active;
+    }
+    if (active && _phase == SGREpisodeSheetVisible) [self startClock];
+    else [self stopClock];
+}
+
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    _phase = SGREpisodeSheetVisible;
+    _active = nil;
+    [self startClock];
+}
+
 - (void)viewDidDisappear:(BOOL)animated {
     [super viewDidDisappear:animated];
-    [_clock invalidate];
+    _phase = SGREpisodeSheetDisappeared;
+    [self stopClock];
 }
 
 - (void)dealloc {
-    [_clock invalidate];
+    [NSNotificationCenter.defaultCenter removeObserver:self];
+    [self stopClock];
     [_request cancel];
 }
 @end

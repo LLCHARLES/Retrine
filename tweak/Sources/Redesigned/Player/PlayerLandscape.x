@@ -842,6 +842,8 @@ static void reconcileOrientation(BOOL active, BOOL lyrics, BOOL player) {
         }];
         [center addObserverForName:UIDeviceOrientationDidChangeNotification object:nil queue:main
                                                     usingBlock:^(NSNotification *note) { orientationChanged(active); }];
+        [center addObserverForName:SGCustomVideoClosedNotification object:nil queue:main
+                                                    usingBlock:^(NSNotification *note) { orientationChanged(active); }];
         // A player opened on a phone already on its side turns once it is up.
         [NSNotificationCenter.defaultCenter addObserverForName:SGPlayerTransitionEndedNotification object:nil queue:nil
                                                     usingBlock:^(NSNotification *note) {

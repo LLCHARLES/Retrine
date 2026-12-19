@@ -658,35 +658,55 @@ static UILabel *suggestionLabel(UIView *query) {
     });
 }
 
-#import "SearchActions.inc"
+@interface SGRSuggestionInk : NSObject
+@property(nonatomic, copy) NSAttributedString *drawn;
+@property(nonatomic, copy) NSString *typed;
+@property(nonatomic, strong) UIColor *primary;
+@property(nonatomic, strong) UIColor *secondary;
+@end
+
+@implementation SGRSuggestionInk
+@end
 
 // The part of the suggestion that matches what is typed in SGRPrimary, the rest of it in SGRSecondary; all of it in
 // SGRPrimary when nothing matches. Spotify's font and every other attribute of its text stay.
 static void inkSuggestion(UILabel *label, NSString *typed) {
+    static char inkKey;
     NSAttributedString *drawn = label.attributedText;
     if (!drawn.length) return;
+    typed = [typed stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] ?: @"";
+    UIColor *primary = SGRPrimary(), *secondary = SGRSecondary();
+    SGRSuggestionInk *ink = objc_getAssociatedObject(label, &inkKey);
+    if ([ink.typed isEqual:typed] && [ink.primary isEqual:primary] && [ink.secondary isEqual:secondary] &&
+        (ink.drawn == drawn || [ink.drawn isEqualToAttributedString:drawn])) return;
+    if (!ink) {
+        ink = [SGRSuggestionInk new];
+        objc_setAssociatedObject(label, &inkKey, ink, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
     NSMutableAttributedString *inked = drawn.mutableCopy;
     NSRange match = typed.length ? [inked.string rangeOfString:typed options:NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch]
                                  : NSMakeRange(NSNotFound, 0);
     BOOL matched = match.location != NSNotFound;
-    [inked addAttribute:NSForegroundColorAttributeName value:matched ? SGRSecondary() : SGRPrimary() range:NSMakeRange(0, inked.length)];
-    if (matched) [inked addAttribute:NSForegroundColorAttributeName value:SGRPrimary() range:match];
+    [inked addAttribute:NSForegroundColorAttributeName value:matched ? secondary : primary range:NSMakeRange(0, inked.length)];
+    if (matched) [inked addAttribute:NSForegroundColorAttributeName value:primary range:match];
     if (![inked isEqualToAttributedString:drawn]) label.attributedText = inked;
+    ink.drawn = label.attributedText;
+    ink.typed = typed;
+    ink.primary = primary;
+    ink.secondary = secondary;
 }
+
+#import "SearchActions.inc"
 
 // A suggestion's text inked by what is typed, and a hairline under it from its text's leading edge to the row's
 // trailing edge, a layer with its actions off so a reused row does not slide it into place. Any other row hides it.
-static void styleSuggestion(UICollectionViewCell *cell, UIView *query) {
+static void styleSuggestion(UICollectionViewCell *cell, UILabel *text, NSString *typed) {
     CALayer *line = objc_getAssociatedObject(cell, &kLine);
-    UILabel *text = suggestionLabel(query);
-    if (text) {
-        NSString *typed = searchField((UICollectionView *)cell.superview).text;
-        inkSuggestion(text, [typed stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]);
-    }
     if (!text) {
         if (line && !line.hidden) line.hidden = YES;
         return;
     }
+    inkSuggestion(text, typed);
     if (!line) {
         line = [CALayer layer];
         objc_setAssociatedObject(cell, &kLine, line, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -710,14 +730,22 @@ static void styleSuggestion(UICollectionViewCell *cell, UIView *query) {
 static void styleRow(UICollectionViewCell *cell) {
     UIView *query = queryRow(cell);
     updateSave(cell);
-    if (query || objc_getAssociatedObject(cell, &kHintRow)) updateCompletion((UICollectionView *)cell.superview);
+    UICollectionView *list = (id)cell.superview;
+    UILabel *text = suggestionLabel(query);
+    BOOL reconfigured = objc_getAssociatedObject(cell, &kReconfiguredWinner) != nil;
+    if (reconfigured) objc_setAssociatedObject(cell, &kReconfiguredWinner, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    UITextView *field = nil;
+    if (text || reconfigured || objc_getAssociatedObject(cell, &kHintRow)) {
+        field = searchField(list);
+        updateRowCompletion(list, cell, text, field);
+    }
     if (SGRThemeStyle && (query || resultRow(cell))) {
         SGRSearchWash *wash = objc_getAssociatedObject(cell, &kRow);
         if (!(wash.row == cell && wash.card.superview == cell))
-            themeResultRow(cell, query, nil, linesIn(cell));
+            themeResultRow(cell, query, nil, sg_color && [query.accessibilityIdentifier isEqual:kSuggestionRow] ? nil : linesIn(cell));
     }
     if (!sg_color) return;
-    styleSuggestion(cell, query);
+    styleSuggestion(cell, text, field.text);
     if (resultRow(cell)) roundCovers(cell);
     SGRSearchWash *wash = objc_getAssociatedObject(cell, &kRow);
     if (wash.row == cell) styleCard(wash);
@@ -884,7 +912,12 @@ static void inspect(SGRSearchWash *wash, UICollectionViewCell *row, UIImageView 
 - (void)reconfigureItemsAtIndexPaths:(NSArray *)paths {
     UICollectionView *list = (UICollectionView *)self;
     if (resultList(list)) {
-        for (NSIndexPath *path in paths) resetActions([list cellForItemAtIndexPath:path]);
+        for (NSIndexPath *path in paths) {
+            UICollectionViewCell *cell = [list cellForItemAtIndexPath:path];
+            BOOL winner = objc_getAssociatedObject(cell, &kHintRow) || objc_getAssociatedObject(cell, &kReconfiguredWinner);
+            resetActions(cell);
+            if (winner) objc_setAssociatedObject(cell, &kReconfiguredWinner, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
     }
     if (affectsTop(list, paths, NO)) refresh(list);
     %orig;

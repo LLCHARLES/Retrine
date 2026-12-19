@@ -17,8 +17,15 @@ static void notice(BOOL busy) {
         detail:nil symbol:busy ? @"hourglass" : @"exclamationmark.circle"];
 }
 
+static UIViewController *artistPickerPresenter(void) {
+    UIViewController *top = SGTopController();
+    if (!top || top.presentedViewController || top.isBeingDismissed || top.isBeingPresented ||
+        [top isKindOfClass:PHPickerViewController.class] || [top isKindOfClass:UIDocumentPickerViewController.class] ||
+        [top isKindOfClass:UIAlertController.class]) return nil;
+    return top;
+}
+
 @interface SGArtistPicker : NSObject <UIDocumentPickerDelegate, PHPickerViewControllerDelegate>
-@property (nonatomic, strong) SGArtistProfileEdit *edit;
 @property (nonatomic, strong) SGAccountScope *account;
 @property (nonatomic, copy) NSString *uri;
 @property (nonatomic, weak) UIView *header;
@@ -28,27 +35,29 @@ static void notice(BOOL busy) {
 - (BOOL)current {
     return _account && _account == SGAccountScope.current && [_uri isEqual:SGArtistIdentity(_header)];
 }
-- (BOOL)begin {
-    if (![self current]) return NO;
-    _edit = [SGArtistProfileEdit begin:_uri account:_account];
-    if (!_edit) notice(NO);
-    return _edit != nil;
+- (SGArtistProfileEdit *)begin {
+    if (![self current]) return nil;
+    SGArtistProfileEdit *edit = [SGArtistProfileEdit begin:_uri account:_account];
+    if (!edit && [self current]) notice(NO);
+    return edit;
 }
 - (void)finish:(BOOL)success {
     if (!success) dispatch_async(dispatch_get_main_queue(), ^{ if ([self current]) notice(NO); });
 }
 - (void)documentPicker:(UIDocumentPickerViewController *)controller didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
     NSURL *url = urls.firstObject;
-    if (!url || ![self begin]) return;
+    SGArtistProfileEdit *edit = url ? [self begin] : nil;
+    if (!edit) return;
     notice(YES);
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         BOOL scoped = [url startAccessingSecurityScopedResource];
         __block BOOL ok = NO;
         NSFileCoordinator *coordinator = [[NSFileCoordinator alloc] initWithFilePresenter:nil];
         [coordinator coordinateReadingItemAtURL:url options:NSFileCoordinatorReadingWithoutChanges error:nil byAccessor:^(NSURL *source) {
-            UTType *type;
+            UTType *type = nil;
             [source getResourceValue:&type forKey:NSURLContentTypeKey error:nil];
-            ok = [self.edit importFile:source type:type];
+            if (!type) type = [UTType typeWithFilenameExtension:source.pathExtension.length ? source.pathExtension : url.pathExtension];
+            ok = self.account == SGAccountScope.current && [edit importFile:source type:type];
         }];
         if (scoped) [url stopAccessingSecurityScopedResource];
         [self finish:ok];
@@ -57,19 +66,50 @@ static void notice(BOOL busy) {
 - (void)picker:(PHPickerViewController *)picker didFinishPicking:(NSArray<PHPickerResult *> *)results {
     NSItemProvider *provider = results.firstObject.itemProvider;
     [picker dismissViewControllerAnimated:YES completion:^{
-        if (!provider || ![self begin]) return;
-        UTType *type = [provider hasItemConformingToTypeIdentifier:UTTypeMovie.identifier] ? UTTypeMovie : UTTypeImage;
+        if (!provider || ![self current]) return;
+        UTType *type = nil;
+        for (NSString *identifier in provider.registeredTypeIdentifiers) {
+            UTType *candidate = [UTType typeWithIdentifier:identifier];
+            if ([candidate conformsToType:UTTypeMovie] || [candidate conformsToType:UTTypeImage]) {
+                type = candidate;
+                break;
+            }
+        }
+        if (!type) {
+            notice(NO);
+            return;
+        }
+        SGArtistProfileEdit *edit = [self begin];
+        if (!edit) return;
         notice(YES);
         [provider loadFileRepresentationForTypeIdentifier:type.identifier completionHandler:^(NSURL *url, NSError *error) {
-            [self finish:url && [self.edit importFile:url type:type]];
+            if (self.account != SGAccountScope.current) return;
+            NSFileManager *files = NSFileManager.defaultManager;
+            NSURL *directory = [files.temporaryDirectory URLByAppendingPathComponent:NSUUID.UUID.UUIDString isDirectory:YES];
+            if (error || !url.isFileURL || ![files createDirectoryAtURL:directory withIntermediateDirectories:NO
+                    attributes:@{NSFilePosixPermissions:@0700} error:nil]) {
+                [self finish:NO];
+                return;
+            }
+            NSURL *file = [directory URLByAppendingPathComponent:@"media"];
+            if (type.preferredFilenameExtension.length) file = [file URLByAppendingPathExtension:type.preferredFilenameExtension];
+            BOOL copied = [files copyItemAtURL:url toURL:file error:nil];
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                BOOL ok = copied && self.account == SGAccountScope.current && [edit importFile:file type:type];
+                [files removeItemAtURL:directory error:nil];
+                [self finish:ok];
+            });
         }];
     }];
 }
 - (void)pick:(BOOL)photos {
     if (![self current]) return;
+    UIViewController *top = artistPickerPresenter();
+    if (!top) return;
     UIViewController *sheet;
     if (photos) {
         PHPickerConfiguration *config = [PHPickerConfiguration new];
+        config.preferredAssetRepresentationMode = PHPickerConfigurationAssetRepresentationModeCurrent;
         config.filter = [PHPickerFilter anyFilterMatchingSubfilters:@[PHPickerFilter.imagesFilter, PHPickerFilter.videosFilter]];
         PHPickerViewController *picker = [[PHPickerViewController alloc] initWithConfiguration:config];
         picker.delegate = self;
@@ -81,11 +121,13 @@ static void notice(BOOL busy) {
     }
     objc_setAssociatedObject(sheet, &pickerKey, self, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     SGPresentDark(sheet);
-    [SGTopController() presentViewController:sheet animated:YES completion:nil];
+    [top presentViewController:sheet animated:YES completion:nil];
 }
 - (void)show {
     UIView *header = _header;
     if (!header.window || ![self current]) return;
+    UIViewController *top = artistPickerPresenter();
+    if (!top) return;
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:editTitle()
         message:SGL(@"settings.artist.profile.hint", @"Only for this account on this device. Videos loop silently for up to 30 seconds.")
         preferredStyle:UIAlertControllerStyleActionSheet];
@@ -96,15 +138,16 @@ static void notice(BOOL busy) {
     if ([SGArtistProfile forArtist:_uri]) {
         [sheet addAction:[UIAlertAction actionWithTitle:SGL(@"common.remove", @"Remove") style:UIAlertActionStyleDestructive
             handler:^(UIAlertAction *action) {
-                if (![self begin]) return;
-                dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ [self finish:[self.edit remove]]; });
+                SGArtistProfileEdit *edit = [self begin];
+                if (!edit) return;
+                dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ [self finish:[edit remove]]; });
             }]];
     }
     [sheet addAction:[UIAlertAction actionWithTitle:SGL(@"common.cancel", @"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     sheet.popoverPresentationController.sourceView = header;
     sheet.popoverPresentationController.sourceRect = header.bounds;
     SGPresentDark(sheet);
-    [SGTopController() presentViewController:sheet animated:YES completion:nil];
+    [top presentViewController:sheet animated:YES completion:nil];
 }
 @end
 

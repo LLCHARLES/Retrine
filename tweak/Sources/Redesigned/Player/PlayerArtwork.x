@@ -616,21 +616,15 @@ void SGRPlayerRefreshCoverSpin(void) {
 void SGRPlayerCoverStyleChanged(void) {
     if (!coverActive()) { sg_styleDeferred = YES; return; }
     sg_styleDeferred = NO;
-    static id visibility, motion;
+    static id visibility;
     BOOL enabled = SGFlag(SGRKeyPlayerCoverCD, NO);
     if (sg_lease && enabled != sg_cdEnabled) SGRPlayerMixStageLostCover();
     sg_cdEnabled = enabled;
     if (sg_cdEnabled && !visibility) {
         visibility = [NSNotificationCenter.defaultCenter addObserverForName:SGRPlayerVisibilityDidChangeNotification object:nil queue:nil
             usingBlock:^(NSNotification *note) { SGRPlayerRefreshCoverSpin(); }];
-        motion = [NSNotificationCenter.defaultCenter addObserverForName:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil queue:nil
-            usingBlock:^(NSNotification *note) {
-                dispatch_async(dispatch_get_main_queue(), ^{ if (sg_cdEnabled) scaleEveryCover(YES); });
-            }];
     } else if (!sg_cdEnabled && visibility) {
         [NSNotificationCenter.defaultCenter removeObserver:visibility];
-        [NSNotificationCenter.defaultCenter removeObserver:motion];
-        motion = nil;
         visibility = nil;
         for (UIImageView *host in sg_prints) SGAlbumCoverObserveOverlay(host, nil);
         sg_prints = nil;
@@ -1512,8 +1506,7 @@ static void retirePlaceholderTilt(UIView *tilt) {
         return;
     }
     // The same value an animation in flight is heading to, so a layout pass never cuts one short.
-    if (sg_cdEnabled) applyCoverAppearance(tilt, SGRPlayerCoverScale());
-    else scaleCover(tilt, SGRPlayerCoverScale());
+    applyCoverAppearance(tilt, SGRPlayerCoverScale());
     SGRPageGeometry *geometry = objc_getAssociatedObject(cell, &kPageGeometry);
     if (!geometry) {
         geometry = [SGRPageGeometry new];
@@ -1734,17 +1727,26 @@ static void checkSlotSelection(UIView *parent) {
 %end
 
 @implementation SGRPlayerArtworkWatcher {
-    NSInteger _paused;
     NSString *_track;
 }
 
-- (instancetype)init {
-    if (!(self = [super init])) return nil;
-    _paused = -1;
-    return self;
+- (void)playerStateDidReport:(SPTPlayerState *)state {
+    if (!coverActive()) return;
+    bindPlayerHost();
+    SGRPlayerRefreshCoverSpin();
+    // A report can precede the first cell or follow a native transform reset without
+    // changing playback identity. Compare the model target, not the last reported flag.
+    CGFloat scale = SGRPlayerCoverScale(), alpha = restingAlpha();
+    for (UIView *tilt in sg_tilts) {
+        UIView *cover = coverIn(tilt);
+        NSNumber *held = [sg_morphAlphas objectForKey:cover];
+        if (cover && (cover.transform.a != scale || (held ? held.doubleValue : cover.alpha) != alpha)) {
+            scaleEveryCover(YES);
+            break;
+        }
+    }
 }
 
-- (void)playerStateDidReport:(SPTPlayerState *)state { bindPlayerHost(); SGRPlayerRefreshCoverSpin(); }
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     NSString *uri = SGURIString(state.track.URI);
     if (![uri isEqual:_track]) {
@@ -1753,15 +1755,7 @@ static void checkSlotSelection(UIView *parent) {
             SGRPlayerTrackMetadata().window && !SGRPlayerPagerMoving(coverPagerOf(settledHost))) pendingTrackMotion = uri;
         _track = [uri copy];
     }
-    if (!coverActive()) return;
-    bindPlayerHost();
-    SGRPlayerRefreshCoverSpin();
-    NSInteger paused = state.isPaused ? 1 : 0;
-    if (paused == _paused) return;
-    _paused = paused;
-    scaleEveryCover(YES);
-    static NSUInteger logged;
-    if (logged++ < 3) SGLog(@"redesign player: state paused=%d loading=%d, %lu covers scaled", state.isPaused, state.isLoading, (unsigned long)sg_tilts.count);
+    [self playerStateDidReport:state];
 }
 
 @end
@@ -1777,6 +1771,10 @@ static SGRPlayerArtworkWatcher *sg_artworkWatcher;
     sg_placeholderTilts = [NSHashTable weakObjectsHashTable];
     sg_covers = [NSMapTable weakToWeakObjectsMapTable];
     sg_artworkWatcher = [SGRPlayerArtworkWatcher new];
+    [NSNotificationCenter.defaultCenter addObserverForName:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil queue:nil
+        usingBlock:^(NSNotification *note) {
+            dispatch_async(dispatch_get_main_queue(), ^{ scaleEveryCover(YES); });
+        }];
     for (NSString *name in @[UIApplicationWillResignActiveNotification, UIApplicationDidEnterBackgroundNotification, SGRNowPlayingArtworkWillResumeNotification, UIApplicationDidBecomeActiveNotification])
         [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
             BOOL foregrounding = [note.name isEqual:SGRNowPlayingArtworkWillResumeNotification];

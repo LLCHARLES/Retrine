@@ -71,11 +71,21 @@ static BOOL focusNative(UIViewController *page) {
 
 - (void)showOn:(UIView *)root playAlbumTrack:(SGAlbumTrackPlayback)play {
     self.playAlbumTrack = play;
-    self.backgroundColor = UIColor.systemBackgroundColor;
-    self.layer.cornerRadius = 16;
+    self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    self.tintColor = UIColor.labelColor;
+    self.layer.cornerCurve = kCACornerCurveContinuous;
     self.clipsToBounds = YES;
+    UIVisualEffectView *glass = [[UIVisualEffectView alloc] initWithEffect:
+        [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterialDark]];
+    glass.frame = self.bounds;
+    glass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    glass.userInteractionEnabled = NO;
+    [self addSubview:glass];
     self.accessibilityViewIsModal = YES;
     self.field = [UISearchTextField new];
+    self.field.backgroundColor = UIColor.clearColor;
+    self.field.textColor = UIColor.labelColor;
+    self.field.keyboardAppearance = UIKeyboardAppearanceDark;
     self.field.placeholder = play ? SGL(@"album.search", @"Track title or artist")
                                        : SGL(@"liked.search", @"Title, artist or album");
     self.field.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
@@ -89,6 +99,7 @@ static BOOL focusNative(UIViewController *page) {
     close.accessibilityLabel = SGL(@"common.cancel", @"Cancel");
     [close addTarget:self action:@selector(dismiss) forControlEvents:UIControlEventTouchUpInside];
     self.results = [UITableView new];
+    self.results.backgroundColor = UIColor.clearColor;
     self.results.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     self.results.dataSource = self;
     self.results.delegate = self;
@@ -107,7 +118,7 @@ static BOOL focusNative(UIViewController *page) {
         [self.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:8],
         [self.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-8],
         [self.topAnchor constraintEqualToAnchor:safe.topAnchor constant:top],
-        [self.field.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:8],
+        [self.field.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:12],
         [self.field.trailingAnchor constraintEqualToAnchor:close.leadingAnchor],
         [self.field.topAnchor constraintEqualToAnchor:self.topAnchor constant:8],
         [self.field.heightAnchor constraintGreaterThanOrEqualToConstant:36],
@@ -126,6 +137,11 @@ static BOOL focusNative(UIViewController *page) {
     self.alpha = 0;
     [self.field becomeFirstResponder];
     [UIView animateWithDuration:0.2 animations:^{ self.alpha = 1; }];
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    self.layer.cornerRadius = self.results.hidden ? self.bounds.size.height / 2 : 16;
 }
 
 - (void)setTracks:(NSArray<NSString *> *)uris metadata:(NSDictionary<NSString *, NSArray<NSString *> *> *)metadata {
@@ -223,6 +239,7 @@ static BOOL focusNative(UIViewController *page) {
     UITableViewCell *cell = [table dequeueReusableCellWithIdentifier:@"song"] ?:
         [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"song"];
     NSArray *parts = self.metadata[self.matches[path.row]];
+    cell.backgroundColor = UIColor.clearColor;
     cell.textLabel.adjustsFontForContentSizeCategory = cell.detailTextLabel.adjustsFontForContentSizeCategory = YES;
     cell.textLabel.numberOfLines = cell.detailTextLabel.numberOfLines = 0;
     cell.textLabel.text = parts[0];

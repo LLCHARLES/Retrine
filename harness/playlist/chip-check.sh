@@ -33,7 +33,7 @@ PLIST
 for legacy in 0 1; do
     xcrun clang -DLEGACY_LIST=$legacy -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -isysroot "$SDK" \
         -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" -I"$SRC" -I"$SRC/Redesigned/Playlist" -I"$OUT" \
-        "$HERE/chip-check.m" "$HERE/../scene.m" "$OUT/chip.m" "$SRC/Core/SGViewTree.m" \
+        "$HERE/chip-check.m" "$HERE/../scene.m" "$OUT/chip.m" "$SRC/Core/SGViewTree.m" "$SRC/Core/SGPrefs.m" \
         -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore -o "$APP/Contents/MacOS/playlist-chip"
     codesign -f -s - "$APP" >/dev/null 2>&1
     "$APP/Contents/MacOS/playlist-chip"

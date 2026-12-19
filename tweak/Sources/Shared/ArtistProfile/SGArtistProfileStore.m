@@ -210,6 +210,25 @@ static NSMapTable<NSURL *, SGArtistProfile *> *leases;
 @end
 
 @implementation SGArtistProfile
++ (NSArray<NSString *> *)artistsForAccount:(SGAccountScope *)scope {
+    @synchronized (SGProfileLibrary.class) {
+        SGProfileLibrary *library = [SGProfileLibrary library:scope];
+        return [library valid] ? library->choices.allKeys : nil;
+    }
+}
++ (UIImage *)avatarForArtist:(NSString *)uri account:(SGAccountScope *)scope {
+    NSData *data;
+    @synchronized (SGProfileLibrary.class) {
+        SGProfileLibrary *library = [SGProfileLibrary library:scope];
+        NSString *still = library ? library->choices[uri][@"still"] : nil;
+        if (!still || ![library valid]) return nil;
+        data = readFile(library->fd, still);
+    }
+    if (!data || scope != SGAccountScope.current) return nil;
+    UIImage *image = [[UIImage imageWithData:data] imageByPreparingThumbnailOfSize:
+        CGSizeMake(SGCoverStillMaxPixels, SGCoverStillMaxPixels)];
+    return scope == SGAccountScope.current ? image : nil;
+}
 - (void)dealloc {
     if (_retire) _retire();
 }

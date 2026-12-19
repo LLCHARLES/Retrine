@@ -268,6 +268,7 @@ UILabel *SGRLargeTitleIn(UIView *host, const void *key) {
         title = [UILabel new];
         title.textColor = UIColor.whiteColor;
         title.accessibilityIdentifier = SGRLargeTitleIdentifier;
+        title.isAccessibilityElement = YES;
         title.accessibilityTraits = UIAccessibilityTraitHeader;
         title.adjustsFontSizeToFitWidth = YES;
         title.minimumScaleFactor = 0.6;

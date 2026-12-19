@@ -12,7 +12,7 @@ cargo build --locked --target-dir build/target
 popd >/dev/null
 xcrun --sdk macosx clang -arch "$(uname -m)" -fobjc-arc -I"$HERE" -I"$SRC" -I"$RUST/include" \
     -framework AppKit -framework Metal -framework CoreGraphics -framework CoreText -framework ImageIO \
-    -lz "$HERE/draft.m" "$SRC/Shared/ShaderPort/Draft.m" \
+    -lz "$HERE/draft.m" "$SRC/Core/SGFileHash.m" "$SRC/Shared/ShaderPort/Draft.m" \
     "$RUST/build/target/debug/libclover_wgsl.a" -o "$OUT/clover-draft"
 python3 - "$OUT/draft.zip" <<'PY'
 import sys, zipfile

@@ -340,7 +340,13 @@ static void placeTick(UISlider *slider) {
     [_videoRow setTitleColor:primary() forState:UIControlStateNormal];
     [_videoRow setTitle:menu.title forState:UIControlStateNormal];
     [_videoRow setImage:paintedSymbol(@"film", 20, UIImageSymbolWeightRegular, secondary()) forState:UIControlStateNormal];
-    _videoRow.menu = menu;
+    __weak UIView *anchor = self;
+    __weak UIViewController *host = sheet;
+    _videoRow.menu = [menu menuByReplacingChildren:@[
+        [UIDeferredMenuElement elementWithUncachedProvider:^(void (^completion)(NSArray<UIMenuElement *> *)) {
+            completion([SGCustomVideos() menuFrom:anchor sheet:host].children ?: @[]);
+        }]
+    ]];
     _videoRow.showsMenuAsPrimaryAction = YES;
     [self addSubview:_videoRow];
 }

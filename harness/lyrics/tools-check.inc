@@ -40,10 +40,36 @@ static void subtitleChecks(void) {
     check(!SGRPlayerLineReading(line, nil, YES), @"a reading repeating the lyric is not drawn");
 }
 
+static void translationStyleChecks(void) {
+    SGRLyricsTextLook saved = SGRLyricsTextLookOf(SGRLyricsTextTranslation);
+    SGRSetLyricsTextLook(SGRLyricsTextTranslation, SGRLyricsTextLookDefault(SGRLyricsTextTranslation));
+    SGRKaraokeStyle *(^style)(BOOL) = ^SGRKaraokeStyle *(BOOL spoken) {
+        return [[SGRKaraokeStyle alloc] initWithSize:34 order:@[@0,@1,@2] pronunciation:spoken translation:YES romanised:NO];
+    };
+    SGRKaraokeStyle *solo = style(NO), *both = style(YES);
+    check([solo.translation isEqual:[UIFont systemFontOfSize:21 weight:UIFontWeightSemibold]] &&
+          solo.translationDim == 0.4 && solo.translationLit == 0.7,
+          @"a sole translation is semibold 21 under 34 pt lyrics and brighter waiting and sung");
+    check(both.pronunciation.pointSize == 23 && both.translation.pointSize == 18 &&
+          both.translationDim == 0.3 && both.translationLit == 0.6,
+          @"pronunciation keeps the translation in the third tier");
+    SGRSetLyricsTextLook(SGRLyricsTextTranslation, (SGRLyricsTextLook){115, 0, 80});
+    solo = style(NO);
+    check([solo.translation isEqual:[UIFont systemFontOfSize:24 weight:UIFontWeightRegular]] &&
+          fabs(solo.translationDim - 0.32) < 0.001 && fabs(solo.translationLit - 0.56) < 0.001,
+          @"the sole translation follows size, weight and brightness choices");
+    SGRSetLyricsTextLook(SGRLyricsTextTranslation, saved);
+}
+
 static void toolsChecks(UIWindow *window) {
     subtitleChecks();
+    translationStyleChecks();
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
-    NSDictionary *saved = [defaults dictionaryWithValuesForKeys:@[SGRKeyLyricsLook, SGKeyLyricsDelay]];
+    NSDictionary *saved = [defaults dictionaryWithValuesForKeys:@[SGRKeyLyricsLook, SGKeyLyricsDelay,
+        SGRKeyLyricsTranslation, SGKeyLyricsRomanised, SGRKeyLyricsTextOrder]];
+    [defaults removeObjectForKey:SGRKeyLyricsTextOrder];
+    [defaults setBool:NO forKey:SGRKeyLyricsTranslation];
+    [defaults setBool:NO forKey:SGKeyLyricsRomanised];
     [defaults removeObjectForKey:SGRKeyLyricsLook];
     [defaults setInteger:0 forKey:SGKeyLyricsDelay];
     NSString *track = @"tools";
@@ -129,8 +155,9 @@ static void toolsChecks(UIWindow *window) {
           @"selecting Imported after switching providers renders the replacement, not the cached original");
     check(tap(itemIn(source.menu, @"Automatic")) && [(UIAction *)itemIn(source.menu, @"Automatic") state] == UIMenuElementStateOn,
           @"automatic source selection clears the pick");
-    NSMutableArray *lines = [NSMutableArray array];
+    NSMutableArray<SGKaraokeLine *> *lines = [NSMutableArray array];
     for (NSInteger i = 0; i < 8; i++) [lines addObject:sungLine(i * 1000, @"Verse")];
+    lines[2].translation = @"노래 가사";
     SGKaraokeKeepLines(track, lines);
     [NSNotificationCenter.defaultCenter postNotificationName:SGKaraokeLinesKeptNotification object:track];
     check(extrasWait(^BOOL { return row(4) && !view.hidden && !toolNamed(view, @"Retry"); }),
@@ -139,6 +166,29 @@ static void toolsChecks(UIWindow *window) {
     view.anchorTop = 90;
     [view layoutIfNeeded];
     check(CGRectGetMinY(row(2).frame) == 90, @"untouched player honors the host anchor");
+    UIScrollView *scroll = [view valueForKey:@"scroll"];
+    CAGradientLayer *mask = (id)scroll.layer.mask;
+    CGFloat height = view.bounds.size.height;
+    check(fabs(mask.locations[0].doubleValue * height - 12) < 0.01 && mask.locations[1].doubleValue > mask.locations[0].doubleValue,
+          @"player lyrics start fading in 12 points below the collapsed cover");
+    UIView *extras = [view valueForKey:@"extrasBox"];
+    check(!extras.hidden && fabs(mask.locations[3].doubleValue * height - CGRectGetMinY(extras.frame) + 8) < 0.01,
+          @"lyrics are fully clear eight points above the player controls");
+    view.extrasHidden = YES;
+    check(mask.locations[3].doubleValue == 1 && CGRectGetMinY(row(2).frame) == 90,
+          @"tucking the player controls frees their strip without moving the active lyric");
+    view.extrasHidden = NO;
+    CGFloat (^baseline)(void) = ^CGFloat {
+        UILabel *label = extrasLabel(row(2), @"Verse");
+        return [label convertPoint:CGPointMake(0, label.font.ascender) toView:view].y;
+    };
+    CGFloat resting = baseline();
+    SGRSetLyricsTextShown(SGRLyricsTextTranslation, YES);
+    check(extrasWait(^BOOL { return extrasLabel(row(2), @"노래 가사") != nil; }) && resting > 0 && baseline() == resting,
+          @"adding a sole translation leaves the active lyric baseline unchanged");
+    SGRSetLyricsTextShown(SGRLyricsTextTranslation, NO);
+    check(extrasWait(^BOOL { return row(2) && !extrasLabel(row(2), @"노래 가사"); }) && baseline() == resting,
+          @"removing a sole translation preserves the same baseline");
     SGRLyricsLook look = SGRLyricsLookNow();
     look.anchor = SGRLyricsAnchorCenter;
     look.context = SGRLyricsContextCompact;

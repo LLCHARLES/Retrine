@@ -1,4 +1,4 @@
-// Portions adapted from SpyGdev/Clover, commit 3c1fc529d5a4b653ba562360229e7c3407057da1 (GPL-3.0).
+// Portions adapted from SpyGdev/Clover, commit c259ed9d9b3ccd7a41011f5e074bc5ec5693838c (GPL-3.0).
 // Exercise the parser, line atlas builder and Metal pipelines on the host.
 #import "Shared/ShaderPort/SGShaderPortStore.m"
 #import "Shared/ShaderPort/SGPortLine.m"
@@ -107,6 +107,11 @@ static void checkBindings(void) {
                                  @{@"id":@"gain",@"default":@.25,@"slot":@15}]);
     SGPortRenderer *r = [[SGPortRenderer alloc] initWithShader:s];
     CHECK(!r.problem && r.feedback && r.wantsAudio && r.wantsSound);
+    id<MTLTexture> sdr = [r reuse:nil width:8 height:8 format:MTLPixelFormatBGRA8Unorm];
+    CHECK(sdr && [r reuse:sdr width:8 height:8 format:MTLPixelFormatBGRA8Unorm] == sdr);
+    id<MTLTexture> hdr = [r reuse:sdr width:8 height:8 format:MTLPixelFormatRGBA16Float];
+    CHECK(hdr.pixelFormat == MTLPixelFormatRGBA16Float);
+    CHECK([r reuse:hdr width:8 height:8 format:MTLPixelFormatBGRA8Unorm].pixelFormat == MTLPixelFormatBGRA8Unorm);
     float spectrum[128] = {}, wave[256] = {};
     spectrum[127] = .25;
     wave[255] = -.125;
@@ -133,16 +138,22 @@ static void checkBindings(void) {
         commands[i] = [r draw:f into:targets[i] opaque:YES];
         CHECK(commands[i]);
     }
+    [r purgeLiveTextures];
     CHECK(![r beginFrame]);
     for (int i=0; i<3; i++) {
         [commands[i] commit]; [commands[i] waitUntilCompleted];
+        CHECK(commands[i].status == MTLCommandBufferStatusCompleted);
         uint8_t pixel[4];
         [targets[i] getBytes:pixel bytesPerRow:4 fromRegion:MTLRegionMake2D(0,0,1,1) mipmapLevel:0];
-        CHECK(pixel[1] == 64+i*32);
+        CHECK(pixel[1] == 64+i*32 && pixel[2] == (i+1)*32);
         CHECK([r beginFrame]);
         [r cancelFrame];
         CHECK(![r draw:f into:nil opaque:NO]);
     }
+    CHECK(![r valueForKey:@"previous"]);
+    spectrum[127] = .25;
+    [r takeSound:spectrum wave:wave];
+    CHECK([first isEqual:render(r,0,NO)]);
     s.source = [[s.source stringByReplacingOccurrencesOfString:@"cloverSoundTexture" withString:@"artwork"]
         stringByReplacingOccurrencesOfString:@"texture(2)" withString:@"texture(3)"];
     SGPortRenderer *silent = [[SGPortRenderer alloc] initWithShader:s];
@@ -205,7 +216,9 @@ int main(int argc, char **argv) { @autoreleasepool {
     NSUInteger player=0, lyrics=0, failed=0, changed=0, feedback=0, backgrounds=0, maps=0, atlases=0;
     SGShaderPortFeed *feed = [SGShaderPortFeed new];
     feed.labels = @[@"Title",@"Artist",@"Album"];
-    feed.artwork = [[UIGraphicsImageRenderer.alloc initWithSize:CGSizeMake(64,64) format:nil] imageWithActions:^(id ctx){
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
+    format.scale = 1;
+    feed.artwork = [[UIGraphicsImageRenderer.alloc initWithSize:CGSizeMake(64,64) format:format] imageWithActions:^(id ctx){
         [NSColor.orangeColor setFill]; NSRectFill(NSMakeRect(0,0,64,64));
         [NSColor.blueColor setFill]; NSRectFill(NSMakeRect(0,0,32,32));
     }];

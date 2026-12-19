@@ -627,6 +627,12 @@ static BOOL mirrorSceneBackgrounded(UIView *view) {
     [self setNeedsLayout];
 }
 
+- (void)refreshSymbolTint {
+    UIColor *ink = self.readState && _stateShown == 1 ? (self.onGlyphColor ?: SGRAccent())
+                                                     : (self.muted ? SGRSecondary() : SGRPrimary());
+    if (![_glyph.tintColor isEqual:ink]) _glyph.tintColor = ink;
+}
+
 - (void)showSymbol:(NSString *)symbol label:(NSString *)label action:(dispatch_block_t)action {
     if (!action) {
         _ownAction = nil;
@@ -637,8 +643,7 @@ static BOOL mirrorSceneBackgrounded(UIView *view) {
     UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithWeight:UIImageSymbolWeightMedium];
     UIImage *image = [[UIImage systemImageNamed:symbol withConfiguration:config] imageWithAlignmentRectInsets:UIEdgeInsetsZero];
     if (![_glyph.image isEqual:image]) _glyph.image = image;
-    UIColor *ink = self.muted ? SGRSecondary() : SGRPrimary();
-    if (![_glyph.tintColor isEqual:ink]) _glyph.tintColor = ink;
+    [self refreshSymbolTint];
     _glyph.hidden = NO;
     self.accessibilityLabel = label;
 }
@@ -799,9 +804,10 @@ static BOOL mirrorSceneBackgrounded(UIView *view) {
         }
         if (first) [self setNeedsLayout];
     }
-    UIColor *color = tint ?: (on ? SGRAccent() : SGRPrimary());
-    if (![_glyph.tintColor isEqual:color]) _glyph.tintColor = color;
-    if (!self.readState) {
+    if (self.readState) [self refreshSymbolTint];
+    else {
+        UIColor *color = tint ?: (on ? SGRAccent() : SGRPrimary());
+        if (![_glyph.tintColor isEqual:color]) _glyph.tintColor = color;
         NSString *word = source.accessibilityLabel ?: wordIn(source);
         if (word && ![self.accessibilityLabel isEqualToString:word]) self.accessibilityLabel = word;
     }
@@ -960,7 +966,7 @@ static BOOL mirrorSceneBackgrounded(UIView *view) {
     if (self.readState) {
         BOOL on = NO;
         if (self.readState(&on)) [self sgr_showOn:on image:[UIImage systemImageNamed:on ? self.stateOnSymbol : self.stateOffSymbol]
-                                             tint:self.muted ? SGRSecondary() : nil source:source];
+                                             tint:nil source:source];
         else [self sgr_followDownload:2];
         BOOL known = _stateShown >= 0;
         if (_stateShown == 1) self.accessibilityTraits |= UIAccessibilityTraitSelected;

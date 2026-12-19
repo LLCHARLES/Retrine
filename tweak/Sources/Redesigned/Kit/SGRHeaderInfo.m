@@ -361,6 +361,12 @@ static UIView *fullBleedBehind(UIView *info) {
         _creator.textColor = _length.textColor = _about.textColor = SGRStockSecondary();
     }
     _themed = palette != nil;
+    if (self.artistControls) {
+        _trailing.onGlyphColor = palette.accent;
+        [_trailing refreshSymbolTint];
+        if (_leadingOwn) [_shuffle refreshSymbolTint];
+        return;
+    }
     UIColor *primary = palette.primary ?: SGRPrimary();
     UIColor *accent = palette.accent ?: SGRAccent();
     if (![_shuffle.glyphColor isEqual:primary] || ![_shuffle.onGlyphColor isEqual:accent]) {

@@ -6,6 +6,8 @@
 #import <ImageIO/ImageIO.h>
 #import <UIKit/UIGestureRecognizerSubclass.h>
 #import <sys/stat.h>
+#import <PhotosUI/PhotosUI.h>
+#import <objc/runtime.h>
 
 @interface SPTAuthSessionImplementation : NSObject
 + (void)setFixtureUser:(NSString *)name;
@@ -25,21 +27,41 @@
 @end
 @implementation ProfilePage
 @end
+static NSMutableArray *notices;
 @implementation SGGlassNotice
-+ (void)showIn:(UIWindow *)window title:(NSString *)title detail:(NSString *)detail symbol:(NSString *)symbol { HARNESS_FAIL(@"unexpected notice"); }
++ (void)showIn:(UIWindow *)window title:(NSString *)title detail:(NSString *)detail symbol:(NSString *)symbol {
+    HARNESS_CHECK(notices && NSThread.isMainThread);
+    [notices addObject:symbol];
+}
 @end
 void SGPresentDark(UIViewController *controller) {}
 @interface SheetPresenter : UIViewController
 @property (nonatomic, strong) UIAlertController *sheet;
+@property (nonatomic, strong) UIViewController *picker;
+@property (nonatomic) BOOL dismissing, presenting;
 @end
 @implementation SheetPresenter
+- (BOOL)isBeingDismissed { return _dismissing; }
+- (BOOL)isBeingPresented { return _presenting; }
+- (UIViewController *)presentedViewController { return _sheet ?: _picker; }
+- (void)dismissViewControllerAnimated:(BOOL)animated completion:(dispatch_block_t)completion {
+    if (completion) completion();
+}
 - (void)presentViewController:(UIViewController *)vc animated:(BOOL)animated completion:(dispatch_block_t)completion {
+    if ([vc isKindOfClass:PHPickerViewController.class] || [vc isKindOfClass:UIDocumentPickerViewController.class]) {
+        self.picker = vc;
+        return;
+    }
     HARNESS_CHECK([vc isKindOfClass:UIAlertController.class]);
     self.sheet = (UIAlertController *)vc;
 }
 @end
 static SheetPresenter *presenter;
-UIViewController *SGTopController(void) { return presenter; }
+UIViewController *SGTopController(void) {
+    UIViewController *top = presenter;
+    while (top.presentedViewController) top = top.presentedViewController;
+    return top;
+}
 
 @interface PhotoTouch : NSObject
 @property (nonatomic, strong) UIView *view, *page;
@@ -184,8 +206,8 @@ static void checkOwners(void) {
     [auth logout];
     puts("PASS directory-only, empty authentication and owner deallocation fail closed");
 }
-static NSURL *fixture(void) {
-    NSURL *url = [root URLByAppendingPathComponent:@"private-name.jpg"];
+static NSURL *fixture(NSString *name) {
+    NSURL *url = [root URLByAppendingPathComponent:name];
     CGColorSpaceRef rgb = CGColorSpaceCreateWithName(kCGColorSpaceDisplayP3);
     CGContextRef context = CGBitmapContextCreate(NULL, 1600, 800, 8, 0, rgb, (CGBitmapInfo)kCGImageAlphaNoneSkipLast);
     CGContextSetRGBFillColor(context, 0.25, 0.5, 0.75, 1);
@@ -240,7 +262,145 @@ static void files(NSURL *folder) {
         HARNESS_CHECK([manifest rangeOfData:[value dataUsingEncoding:NSUTF8StringEncoding] options:0 range:NSMakeRange(0, manifest.length)].location == NSNotFound);
     }
 }
-static void menuActions(UIView *header, UIView *more) {
+@interface ProfileSelection : NSObject
+@property (nonatomic, copy) NSArray *registeredTypeIdentifiers;
+@property (nonatomic, strong) NSURL *source;
+@end
+@implementation ProfileSelection
+- (id)itemProvider { return self; }
+- (NSProgress *)loadFileRepresentationForTypeIdentifier:(NSString *)identifier completionHandler:(void (^)(NSURL *, NSError *))completion {
+    HARNESS_CHECK([identifier isEqual:_registeredTypeIdentifiers.lastObject]);
+    completion(_source, nil);
+    HARNESS_CHECK([NSFileManager.defaultManager removeItemAtURL:_source error:nil]);
+    return nil;
+}
+@end
+
+static void selectSource(UIAlertController *sheet, NSUInteger index) {
+    HARNESS_CHECK(sheet.actions.count > index);
+    UIAlertAction *action = sheet.actions[index];
+    void (^handler)(UIAlertAction *) = [action valueForKey:@"handler"];
+    HARNESS_CHECK(handler);
+    handler(action);
+}
+
+static void rejectOverlap(UIControl *footer, UIAlertController *sheet) {
+    // UIKit can silently drop a presentation from a detached leaf.
+    Method present = class_getInstanceMethod(UIViewController.class, @selector(presentViewController:animated:completion:));
+    IMP reject = imp_implementationWithBlock(^(UIViewController *leaf, UIViewController *vc, BOOL animated, dispatch_block_t completion) {
+        HARNESS_FAIL(@"unexpected presentation of %@ over %@", vc, leaf);
+    });
+    IMP original = method_setImplementation(present, reject);
+    UIViewController *active = SGTopController();
+    [footer sendActionsForControlEvents:UIControlEventTouchUpInside];
+    selectSource(sheet, 0);
+    method_setImplementation(present, original);
+    imp_removeBlock(reject);
+    HARNESS_CHECK(SGTopController() == active);
+}
+
+static void pickerChecks(UIControl *footer) {
+    UIAlertController *sheet = presenter.sheet;
+    rejectOverlap(footer, sheet);
+    presenter.sheet = nil;
+    presenter.dismissing = YES;
+    rejectOverlap(footer, sheet);
+    presenter.dismissing = NO;
+    presenter.presenting = YES;
+    rejectOverlap(footer, sheet);
+    presenter.presenting = NO;
+
+    selectSource(sheet, 1);
+    UIDocumentPickerViewController *documents = (id)presenter.picker;
+    HARNESS_CHECK([documents isKindOfClass:UIDocumentPickerViewController.class]);
+    rejectOverlap(footer, sheet);
+    presenter.picker = nil;
+    notices = [NSMutableArray array];
+    NSURL *image = fixture(@"document.jpg");
+    Method resource = class_getInstanceMethod(NSURL.class, @selector(getResourceValue:forKey:error:));
+    IMP read = method_getImplementation(resource);
+    __block BOOL missing = NO;
+    IMP withoutType = imp_implementationWithBlock(^BOOL(NSURL *url, id __autoreleasing *value, NSString *key, NSError **error) {
+        if ([key isEqual:NSURLContentTypeKey] && [url.lastPathComponent isEqual:image.lastPathComponent]) {
+            missing = YES;
+            *value = nil;
+            return NO;
+        }
+        return ((BOOL (*)(id, SEL, id __autoreleasing *, NSString *, NSError **))read)(url, method_getName(resource), value, key, error);
+    });
+    method_setImplementation(resource, withoutType);
+    SGArtistProfile *before = [SGArtistProfile forArtist:uri];
+    [documents.delegate documentPicker:documents didPickDocumentsAtURLs:@[image]];
+    HARNESS_AWAIT([SGArtistProfile forArtist:uri] != before || notices.count > 1);
+    method_setImplementation(resource, read);
+    imp_removeBlock(withoutType);
+    HARNESS_CHECK(missing && [SGArtistProfile forArtist:uri].poster && notices.count == 1);
+    [notices removeAllObjects];
+
+    selectSource(sheet, 0);
+    PHPickerViewController *photos = (id)presenter.picker;
+    HARNESS_CHECK([photos isKindOfClass:PHPickerViewController.class]);
+    rejectOverlap(footer, sheet);
+    presenter.picker = nil;
+    HARNESS_CHECK(photos.configuration.preferredAssetRepresentationMode == PHPickerConfigurationAssetRepresentationModeCurrent);
+    id<PHPickerViewControllerDelegate> delegate = photos.delegate;
+    [delegate picker:(id)presenter didFinishPicking:@[]];
+    HARNESS_CHECK(!notices.count);
+    ProfileSelection *selection = [ProfileSelection new];
+    selection.registeredTypeIdentifiers = @[@"public.text"];
+    [delegate picker:(id)presenter didFinishPicking:(id)@[selection]];
+    HARNESS_CHECK([notices.lastObject isEqual:@"exclamationmark.circle"]);
+
+    Method import = class_getInstanceMethod(SGArtistProfileEdit.class, @selector(importFile:type:));
+    IMP encode = method_getImplementation(import);
+    __block NSURL *staged;
+    __block SPTAuthSessionImplementation *next;
+    __block BOOL succeeded;
+    __block BOOL finished;
+    IMP observe = imp_implementationWithBlock(^BOOL(SGArtistProfileEdit *edit, NSURL *file, UTType *type) {
+        HARNESS_CHECK(!NSThread.isMainThread);
+        // Hold the real encoder until Photos has returned and discarded its file.
+        dispatch_sync(dispatch_get_main_queue(), ^{
+            HARNESS_CHECK(![NSFileManager.defaultManager fileExistsAtPath:selection.source.path]);
+            HARNESS_CHECK([type.identifier isEqual:selection.registeredTypeIdentifiers.lastObject]);
+            HARNESS_CHECK([NSFileManager.defaultManager fileExistsAtPath:file.path]);
+            staged = file;
+            if ([type.identifier isEqual:@"public.heic"]) next = authenticate(@"fixture-picker");
+        });
+        BOOL ok = ((BOOL (*)(id, SEL, NSURL *, UTType *))encode)(edit, method_getName(import), file, type);
+        dispatch_async(dispatch_get_main_queue(), ^{ succeeded = ok; finished = YES; });
+        return ok;
+    });
+    method_setImplementation(import, observe);
+    for (NSString *identifier in @[@"public.jpeg", @"com.apple.quicktime-movie", @"public.mpeg-4", @"public.heic"]) {
+        [notices removeAllObjects];
+        finished = NO;
+        staged = nil;
+        selection.registeredTypeIdentifiers = @[@"public.text", identifier];
+        selection.source = [root URLByAppendingPathComponent:@"provider.jpg"];
+        HARNESS_CHECK([NSFileManager.defaultManager copyItemAtURL:image toURL:selection.source error:nil]);
+        [delegate picker:(id)presenter didFinishPicking:(id)@[selection]];
+        HARNESS_AWAIT(finished && staged && ![NSFileManager.defaultManager fileExistsAtPath:staged.path]);
+        if ([identifier isEqual:@"public.jpeg"]) {
+            HARNESS_CHECK(succeeded && [SGArtistProfile forArtist:uri].poster && notices.count == 1);
+        } else if (next) {
+            HARNESS_CHECK(!succeeded && SGAccountScope.current && ![SGArtistProfile forArtist:uri]);
+            [delegate picker:(id)presenter didFinishPicking:(id)@[selection]];
+            selectSource(sheet, 1);
+            HARNESS_CHECK(!presenter.picker && notices.count == 1);
+        } else {
+            HARNESS_AWAIT(notices.count > 1);
+            HARNESS_CHECK(!succeeded && [notices.lastObject isEqual:@"exclamationmark.circle"]);
+        }
+    }
+    method_setImplementation(import, encode);
+    imp_removeBlock(observe);
+    [next logout];
+    notices = nil;
+    puts("PASS artist picker guards, Files fallback, Photos types, staging, cleanup and account switch");
+}
+
+static void menuActions(UIView *header, UIView *more, BOOL checkPicker) {
     presenter = [SheetPresenter new];
     UIControl *footer;
     __weak ProfileMenu *released;
@@ -265,6 +425,7 @@ static void menuActions(UIView *header, UIView *more) {
     HARNESS_CHECK(!released);
     [footer sendActionsForControlEvents:UIControlEventTouchUpInside];
     HARNESS_CHECK(presenter.sheet.actions.count == 4);
+    if (checkPicker) pickerChecks(footer);
     presenter = nil;
     puts("PASS footer presentation from presented, dismissed and released menus");
 }
@@ -290,7 +451,7 @@ static void replaceHeader(ProfileHeader *header, SGArtistProfile *video) {
     [header removeFromSuperview];
     HARNESS_CHECK(hero->_picture.image == video.poster && hero->_localClip.profile == video);
     HARNESS_CHECK(hero.isAccessibilityElement && hero.accessibilityCustomActions.count == 1);
-    menuActions(next, more);
+    menuActions(next, more, NO);
     checkPlayback(hero->_localClip, hero);
     detachProfile(next);
     [hero removeFromSuperview];
@@ -335,7 +496,7 @@ static void redesign(ProfileHeader *header, UIImage *poster) {
     motionOn = YES;
     [hero updateAppleArtwork:header name:@"Artist"];
     HARNESS_CHECK(pending.count == 2);
-    HARNESS_CHECK([begin() importFile:fixture() type:UTTypeJPEG]);
+    HARNESS_CHECK([begin() importFile:fixture(@"redesign.jpg") type:UTTypeJPEG]);
     [hero updateAppleArtwork:header name:@"Artist"];
     ((void (^)(UIImage *, NSURL *, SGMotionArtistArtworkOutcome))pending.lastObject)(picture(UIColor.redColor), nil, SGMotionArtistArtworkFinished);
     HARNESS_CHECK(hero->_picture.image == [SGArtistProfile forArtist:uri].poster);
@@ -346,6 +507,8 @@ static void redesign(ProfileHeader *header, UIImage *poster) {
     [defaults removeVolatileDomainForName:NSArgumentDomain];
     detachProfile(header);
 }
+UIImageView *avatarRow(UIView *parent);
+void checkAvatars(UIImageView *liked, NSString *artist, NSURL *file);
 static void runChecks(UIWindow *window) {
     @autoreleasepool {
         HARNESS_CHECK(!SGAccountScope.current && !begin());
@@ -361,7 +524,8 @@ static void runChecks(UIWindow *window) {
         UIView *more = [UIView new];
         [header addSubview:more];
         identity(page, header, more);
-        NSURL *image = fixture();
+        NSURL *image = fixture(@"private-name.jpg");
+        UIImageView *liked = avatarRow(page.view);
         SGArtistProfileEdit *older = begin();
         __block BOOL published = NO;
         id observer = [NSNotificationCenter.defaultCenter addObserverForName:SGArtistProfileDidChange object:SGAccountScope.current queue:nil usingBlock:^(NSNotification *note) {
@@ -371,13 +535,20 @@ static void runChecks(UIWindow *window) {
         HARNESS_AWAIT(published);
         [NSNotificationCenter.defaultCenter removeObserver:observer];
         HARNESS_CHECK(![older importFile:image type:UTTypeJPEG]);
+        checkAvatars(liked, uri, image);
         SGArtistProfile *photo = [SGArtistProfile forArtist:uri];
         HARNESS_CHECK(CGSizeEqualToSize(photo.poster.size, CGSizeMake(640, 1280)));
         HARNESS_CHECK(CFEqual(CGColorSpaceGetName(CGImageGetColorSpace(photo.poster.CGImage)), kCGColorSpaceSRGB));
         NSURL *folder = [[SGDataRoot(NSApplicationSupportDirectory) URLByAppendingPathComponent:@"ArtistProfiles"] URLByAppendingPathComponent:SGAccountScope.current.key];
         files(folder);
+        SGArtistProfileBind(header, header, page.view, nil, ^{});
+        menuActions(header, more, YES);
+        SGArtistProfileBind(header, nil, nil, nil, nil);
+        auth = authenticate(@"fixture-A");
+        photo = [SGArtistProfile forArtist:uri];
         NSURL *orphan = [folder URLByAppendingPathComponent:@"00000000-0000-4000-A000-000000000000.mp4"];
         HARNESS_CHECK(!symlink(image.fileSystemRepresentation, [folder URLByAppendingPathComponent:@"choices.plist.partial"].fileSystemRepresentation));
+        HARNESS_CHECK([NSFileManager.defaultManager isReadableFileAtPath:image.path]);
         HARNESS_CHECK(![begin() importFile:image type:UTTypeJPEG]);
         HARNESS_CHECK([SGArtistProfile forArtist:uri] == photo);
         HARNESS_CHECK(!unlink([folder URLByAppendingPathComponent:@"choices.plist.partial"].fileSystemRepresentation));
@@ -388,7 +559,9 @@ static void runChecks(UIWindow *window) {
         nativeProfile(nativePage, photo.poster);
         page.spt_pageURI = [NSURL URLWithString:uri];
         SGArtistProfileEdit *conflicted = begin();
+        HARNESS_AWAIT(liked.subviews.count);
         directory = login(@"fixture-B");
+        HARNESS_CHECK(!liked.subviews.count);
         HARNESS_CHECK(!SGAccountScope.current && !begin() && ![SGArtistProfile forArtist:uri] && ![conflicted remove]);
         [auth canonicalUsername];
         HARNESS_CHECK(!SGAccountScope.current);
@@ -406,6 +579,7 @@ static void runChecks(UIWindow *window) {
         [directory invalidate];
         directory = login(@"fixture-A");
         auth = authenticate(@"fixture-A");
+        HARNESS_CHECK([NSFileManager.defaultManager isReadableFileAtPath:image.path]);
         HARNESS_CHECK(![stale importFile:image type:UTTypeJPEG]);
         HARNESS_CHECK([SGArtistProfile forArtist:uri] && access(orphan.fileSystemRepresentation, F_OK));
         redesign(header, [SGArtistProfile forArtist:uri].poster);
@@ -415,6 +589,9 @@ static void runChecks(UIWindow *window) {
         directory = login(@"fixture-A");
         auth = authenticate(@"fixture-A");
         NSURL *video = [root URLByAppendingPathComponent:@"rotated.mp4"];
+        liked = avatarRow(page.view);
+        HARNESS_AWAIT(liked.subviews.count);
+        UIImage *previous = [(UIImageView *)liked.subviews.firstObject image];
         makeMovie(video);
         __block BOOL done = NO;
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
@@ -422,6 +599,7 @@ static void runChecks(UIWindow *window) {
             dispatch_async(dispatch_get_main_queue(), ^{ done = YES; });
         });
         HARNESS_AWAIT(done);
+        HARNESS_AWAIT(liked.subviews.count && [(UIImageView *)liked.subviews.firstObject image] != previous);
         NSURL *path;
         @autoreleasepool {
             SGArtistProfile *lease = [SGArtistProfile forArtist:uri];
@@ -441,6 +619,7 @@ static void runChecks(UIWindow *window) {
             HARNESS_CHECK(!access(lease.video.fileSystemRepresentation, F_OK) && access(orphan.fileSystemRepresentation, F_OK));
         }
         HARNESS_AWAIT(access(path.fileSystemRepresentation, F_OK) && ![SGArtistProfile forArtist:uri]);
+        HARNESS_AWAIT(!liked.subviews.count);
         [directory invalidate];
         [auth logout];
         puts("PASS artist profiles: account hooks, identity, storage, still/video, leases, native fade and redesigned precedence");

@@ -784,6 +784,16 @@ static void buildLikedSongs(UIViewController *page, UIScrollView *list, CGFloat 
                 HARNESS_CHECK(CGRectEqualToRect(badge.bounds, CGRectMake(0, 0, 44, 44)));
                 HARNESS_CHECK(CGRectGetMidX(badge.frame) == CGRectGetMidX(layout.bounds));
                 HARNESS_CHECK(CGRectGetMaxY(badge.frame) < CGRectGetMinY([title convertRect:title.bounds toView:layout]));
+                UIView *toolbar = box(contentView, UIView.class,
+                    CGRectMake(0, CGRectGetMinY(badge.frame) - 26, W, 36), @"Components.Header.UI.Toolbar.Content");
+                [layout setNeedsLayout];
+                [layout layoutIfNeeded];
+                HARNESS_CHECK(badge.superlayer && badge.bounds.size.height > 0 &&
+                              CGRectGetMinY(badge.frame) >= CGRectGetMaxY(toolbar.frame) + 8);
+                toolbar.hidden = YES;
+                [layout setNeedsLayout];
+                [layout layoutIfNeeded];
+                HARNESS_CHECK(badge.bounds.size.height == 44);
             }
             HARNESS_CHECK(title.alpha == 1 && compact.alpha == 0 && !info.layer.mask);
             NSLog(@"[harness] PASS %@ coverless handoff over %.2fpt, rest and bounce", artistPage ? @"CollectionArtist" : @"Liked Songs", travel);

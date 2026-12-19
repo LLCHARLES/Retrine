@@ -72,13 +72,44 @@ static void layOut(UICollectionView *list, NSArray<ResultRow *> *rows) {
     for (ResultRow *row in rows) [row.cell layoutSubviews];
 }
 
+static NSUInteger inkCopies, inkWrites;
+
+@interface MeasuredText : NSAttributedString
+@property(nonatomic, copy) NSAttributedString *source;
+@end
+@implementation MeasuredText
+- (NSString *)string { return self.source.string; }
+- (NSDictionary *)attributesAtIndex:(NSUInteger)index effectiveRange:(NSRangePointer)range {
+    return [self.source attributesAtIndex:index effectiveRange:range];
+}
+- (id)mutableCopyWithZone:(NSZone *)zone {
+    inkCopies++;
+    return [self.source mutableCopyWithZone:zone];
+}
+@end
+
+@interface SuggestionLabel : UILabel @end
+@implementation SuggestionLabel
+- (NSAttributedString *)attributedText {
+    NSAttributedString *drawn = super.attributedText;
+    if (!drawn) return nil;
+    MeasuredText *text = [MeasuredText new];
+    text.source = drawn;
+    return text;
+}
+- (void)setAttributedText:(NSAttributedString *)text {
+    inkWrites++;
+    [super setAttributedText:text];
+}
+@end
+
 static UICollectionViewCell *suggestionCell(UICollectionView *list, NSString *text, UILabel **label) {
     UICollectionViewCell *cell = [[_TtC12Element_List18CollectionViewCell alloc] initWithFrame:CGRectMake(0, 0, 300, 52)];
     [list addSubview:cell];
     UIView *row = [[UIView alloc] initWithFrame:cell.bounds];
     row.accessibilityIdentifier = @"Components.UI.AutocompleteRowSearch";
     UIImageView *glyph = [[UIImageView alloc] initWithFrame:CGRectMake(16, 16, 20, 20)];
-    UILabel *query = [[UILabel alloc] initWithFrame:CGRectMake(52, 16, 200, 20)];
+    UILabel *query = [[SuggestionLabel alloc] initWithFrame:CGRectMake(52, 16, 200, 20)];
     query.text = text;
     query.textColor = UIColor.whiteColor;
     for (UIView *v in @[glyph, query]) [row addSubview:v];
@@ -214,6 +245,96 @@ static void completion(void) {
     HARNESS_CHECK([hint.currentTitle isEqual:@"adee"] && [hint.accessibilityValue isEqual:@"Bladee"]);
     HARNESS_CHECK(hint.isAccessibilityElement && (hint.accessibilityTraits & UIAccessibilityTraitButton));
     HARNESS_CHECK(CGRectGetMinX(hint.frame) > 112 && CGRectGetMaxX(hint.frame) <= 270);
+    inkCopies = inkWrites = 0;
+    [page.list.suggestion layoutSubviews];
+    [page.list.first layoutSubviews];
+    HARNESS_CHECK(inkCopies == 2 && inkWrites == 2);
+    NSLog(@"Initial ink: %lu mutable copies, %lu writes", (unsigned long)inkCopies, (unsigned long)inkWrites);
+    inkCopies = inkWrites = page.list.visibleQueries = 0;
+    for (int pass = 0; pass < 3; pass++) {
+        [page.list layoutSubviews];
+        for (int burst = 0; burst < 4; burst++) {
+            [page.list.first layoutSubviews];
+            [page.list.suggestion layoutSubviews];
+        }
+    }
+    NSLog(@"3 passes, 24 cell layouts: %lu visible queries, %lu mutable copies, %lu writes",
+          (unsigned long)page.list.visibleQueries, (unsigned long)inkCopies, (unsigned long)inkWrites);
+    HARNESS_CHECK(page.list.visibleQueries <= 3 && !inkCopies && !inkWrites);
+    HARNESS_CHECK(!hint.hidden && [hint.currentTitle isEqual:@"adee"]);
+    HARNESS_CHECK([inkAt(first, 1) isEqual:SGRPrimary()] && [inkAt(first, 2) isEqual:SGRSecondary()]);
+    field.text = @"Blu";
+    field.selectedRange = NSMakeRange(3, 0);
+    [NSNotificationCenter.defaultCenter postNotificationName:UITextViewTextDidChangeNotification object:field];
+    HARNESS_CHECK(!hint.hidden && [hint.currentTitle isEqual:@"e"]);
+    HARNESS_CHECK([inkAt(first, 5) isEqual:SGRPrimary()] && [inkAt(second, 2) isEqual:SGRPrimary()] &&
+                  [inkAt(second, 3) isEqual:SGRSecondary()]);
+    field.text = @"Bl";
+    field.selectedRange = NSMakeRange(2, 0);
+    [NSNotificationCenter.defaultCenter postNotificationName:UITextViewTextDidChangeNotification object:field];
+    mockIncreaseContrast = YES;
+    [page.list.suggestion layoutSubviews];
+    HARNESS_CHECK([inkAt(first, 2) isEqual:[UIColor colorWithWhite:1 alpha:0.80]]);
+    mockIncreaseContrast = NO;
+    [page.list.suggestion layoutSubviews];
+    HARNESS_CHECK([inkAt(first, 2) isEqual:[UIColor colorWithWhite:1 alpha:0.65]]);
+    UIFont *font = [UIFont italicSystemFontOfSize:19];
+    first.attributedText = [[NSAttributedString alloc] initWithString:@"bladee" attributes:@{
+        NSFontAttributeName:font, NSKernAttributeName:@2, NSForegroundColorAttributeName:UIColor.redColor
+    }];
+    [page.list.suggestion layoutSubviews];
+    HARNESS_CHECK([inkAt(first, 0) isEqual:SGRPrimary()] && [inkAt(first, 2) isEqual:SGRSecondary()]);
+    HARNESS_CHECK([[first.attributedText attribute:NSFontAttributeName atIndex:0 effectiveRange:NULL] isEqual:font]);
+    HARNESS_CHECK([[first.attributedText attribute:NSKernAttributeName atIndex:2 effectiveRange:NULL] isEqual:@2]);
+    NSIndexPath *zero = page.list.visiblePaths.lastObject, *one = page.list.visiblePaths.firstObject;
+    UICollectionViewCell *original = page.list.suggestion;
+    page.list.suggestion = page.list.first;
+    page.list.first = original;
+    [page.list moveItemAtIndexPath:one toIndexPath:zero];
+    [page.list.suggestion layoutSubviews];
+    HARNESS_CHECK([actionIn(page.header, @"Complete search").currentTitle isEqual:@"ue"]);
+    page.list.first = page.list.suggestion;
+    page.list.suggestion = original;
+    [page.list layoutSubviews];
+    HARNESS_CHECK([actionIn(page.header, @"Complete search").currentTitle isEqual:@"adee"]);
+    [page.list reconfigureItemsAtIndexPaths:@[zero]];
+    HARNESS_CHECK(!actionIn(page.header, @"Complete search"));
+    first.text = @"";
+    [original layoutSubviews];
+    HARNESS_CHECK([actionIn(page.header, @"Complete search").currentTitle isEqual:@"ue"]);
+    first.text = @"bladee";
+    [original layoutSubviews];
+    HARNESS_CHECK([actionIn(page.header, @"Complete search").currentTitle isEqual:@"adee"]);
+    [page.list reconfigureItemsAtIndexPaths:@[zero]];
+    first.superview.accessibilityIdentifier = @"Components.UI.RecentItemRowSearch";
+    [original layoutSubviews];
+    HARNESS_CHECK([actionIn(page.header, @"Complete search").currentTitle isEqual:@"ue"]);
+    first.superview.accessibilityIdentifier = @"Components.UI.AutocompleteRowSearch";
+    [original layoutSubviews];
+    HARNESS_CHECK([actionIn(page.header, @"Complete search").currentTitle isEqual:@"adee"]);
+    first.text = @"The Black Keys";
+    [page.list.first layoutSubviews];
+    HARNESS_CHECK([actionIn(page.header, @"Complete search").currentTitle isEqual:@"ue"]);
+    first.text = @"bladee";
+    [original layoutSubviews];
+    HARNESS_CHECK([actionIn(page.header, @"Complete search").currentTitle isEqual:@"adee"]);
+    first.hidden = YES;
+    [page.list.first layoutSubviews];
+    HARNESS_CHECK([actionIn(page.header, @"Complete search").currentTitle isEqual:@"ue"]);
+    first.hidden = NO;
+    [original layoutSubviews];
+    HARNESS_CHECK([actionIn(page.header, @"Complete search").currentTitle isEqual:@"adee"]);
+    page.list.visiblePaths = @[one];
+    [page.list.first layoutSubviews];
+    HARNESS_CHECK([actionIn(page.header, @"Complete search").currentTitle isEqual:@"ue"]);
+    page.list.visiblePaths = @[one, zero];
+    [original layoutSubviews];
+    HARNESS_CHECK([actionIn(page.header, @"Complete search").currentTitle isEqual:@"adee"]);
+    [page.list reloadData];
+    HARNESS_CHECK(!actionIn(page.header, @"Complete search"));
+    [page.list layoutSubviews];
+    hint = actionIn(page.header, @"Complete search");
+    HARNESS_CHECK([hint.currentTitle isEqual:@"adee"]);
     CGPoint point = hint.center;
     HARNESS_CHECK([page.header hitTest:point withEvent:nil] == hint);
     field.selectedRange = NSMakeRange(1, 0);
@@ -227,8 +348,9 @@ static void completion(void) {
     first.text = @"The Black Keys";
     tap(hint);
     HARNESS_CHECK(hint.hidden && [field.text isEqual:@"Bl"]);
-    [page.list layoutSubviews];
+    [page.list.suggestion layoutSubviews];
     HARNESS_CHECK([actionIn(page.header, @"Complete search").currentTitle isEqual:@"ue"]);
+    HARNESS_CHECK([inkAt(first, 0) isEqual:SGRSecondary()] && [inkAt(first, 4) isEqual:SGRPrimary()]);
     [page.list.suggestion prepareForReuse];
     HARNESS_CHECK([actionIn(page.header, @"Complete search").accessibilityValue isEqual:@"Blue"]);
     [page.list.first prepareForReuse];
@@ -291,6 +413,20 @@ static void completion(void) {
     HARNESS_CHECK(actionIn(page.header, @"Complete search"));
     page.list.visiblePaths = nil;
     [page.list reportWindow:NO];
+    HARNESS_CHECK(!actionIn(page.header, @"Complete search"));
+    page.list.visiblePaths = @[zero];
+    [page.list reportWindow:YES];
+    [page.list layoutSubviews];
+    HARNESS_CHECK([actionIn(page.header, @"Complete search").currentTitle isEqual:@"국"]);
+    [original prepareForReuse];
+    HARNESS_CHECK(!actionIn(page.header, @"Complete search"));
+    first.text = @"한국어";
+    [original layoutSubviews];
+    HARNESS_CHECK([actionIn(page.header, @"Complete search").currentTitle isEqual:@"국어"]);
+    HARNESS_CHECK([inkAt(first, 0) isEqual:SGRPrimary()] && [inkAt(first, 1) isEqual:SGRSecondary()]);
+    page.list.visiblePaths = nil;
+    [original removeFromSuperview];
+    [original layoutSubviews];
     HARNESS_CHECK(!actionIn(page.header, @"Complete search"));
     NSLog(@"PASS inline completion");
 }

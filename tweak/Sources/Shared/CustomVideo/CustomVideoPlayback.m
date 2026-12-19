@@ -74,6 +74,7 @@ static AVComposition *pictureOnly(NSURL *file) {
     BOOL loading = [state respondsToSelector:@selector(isLoading)] && state.isLoading;
     BOOL playing = state.isPlaying && !state.isPaused && !loading && isfinite(speed) && speed > 0;
     double position = playing ? state.position : state.positionAsOfTimestamp;
+    if (_fullscreen && _progress) _progress(position, state.duration, playing);
     BOOL advancing = playing && isfinite(position) && position < _duration;
     if (!advancing && player.rate != 0) [player pause];
     player.preventsDisplaySleepDuringVideoPlayback = _fullscreen && advancing && player.timeControlStatus == AVPlayerTimeControlStatusPlaying;

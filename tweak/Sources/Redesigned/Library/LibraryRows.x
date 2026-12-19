@@ -125,13 +125,19 @@ static void restoreDetail(UIView *view, SGRLibraryDetail *detail) {
     }
 }
 
-static void themeRowLabel(UIView *item, UILabel *label, UIColor *ink, UIColor *content) {
+static void themeRowWrapper(UIView *view, UIColor *content, BOOL leavingPlate) {
+    CGColorRef fill = view.layer.backgroundColor;
+    if (!fill) return;
+    // Release a previous pin plate's clear fill before testing the native opacity.
+    if (leavingPlate && CGColorGetAlpha(fill) == 0) SGRThemeStyle(view, nil, nil);
+    if (view.layer.backgroundColor && CGColorGetAlpha(view.layer.backgroundColor) == 1)
+        SGRThemeStyle(view, nil, content);
+}
+
+static void themeRowLabel(UIView *item, UILabel *label, UIColor *ink, UIColor *content, BOOL leavingPlate) {
     if (!label) return;
     SGRThemeStyle(label, ink, nil);
-    for (UIView *v = label.superview; v && v != item; v = v.superview) {
-        if (v.layer.backgroundColor && CGColorGetAlpha(v.layer.backgroundColor) == 1)
-            SGRThemeStyle(v, nil, content);
-    }
+    for (UIView *v = label.superview; v && v != item; v = v.superview) themeRowWrapper(v, content, leavingPlate);
 }
 
 static void themeRow(UIView *cell, UIView *item, UILabel *title, UILabel *metadata, BOOL pinned) {
@@ -144,12 +150,13 @@ static void themeRow(UIView *cell, UIView *item, UILabel *title, UILabel *metada
     }
     // Only wrappers above the inset pin plate must be transparent.
     UIColor *content = pinned ? UIColor.clearColor : palette.canvas;
-    themeRowLabel(item, title, palette.primary, content);
-    themeRowLabel(item, metadata, palette.secondary, content);
+    CALayer *group = objc_getAssociatedObject(cell, &kGroupKey);
+    BOOL leavingPlate = !pinned && group.superlayer == item.layer;
+    themeRowLabel(item, title, palette.primary, content, leavingPlate);
+    themeRowLabel(item, metadata, palette.secondary, content, leavingPlate);
     for (UIView *v in item.subviews) {
-        if ([v isMemberOfClass:UIView.class] && CGRectEqualToRect(v.frame, item.bounds) &&
-            v.layer.backgroundColor && CGColorGetAlpha(v.layer.backgroundColor) == 1)
-            SGRThemeStyle(v, nil, content);
+        if ([v isMemberOfClass:UIView.class] && CGRectEqualToRect(v.frame, item.bounds))
+            themeRowWrapper(v, content, leavingPlate);
     }
 }
 
@@ -160,13 +167,21 @@ static void themeAction(UIView *cell, UIView *item, UIView *art) {
     themeRow(cell, item, nil, nil, NO);
     SGForEachView(item, ^(UIView *view) {
         if (![view isKindOfClass:UILabel.class] || [view isDescendantOfView:art]) return;
-        themeRowLabel(item, (UILabel *)view, first ? palette.primary : palette.secondary, palette.canvas);
+        themeRowLabel(item, (UILabel *)view, first ? palette.primary : palette.secondary, palette.canvas, NO);
         first = NO;
     });
 }
 
+static BOOL libraryCard(UIView *item, UIView *art) {
+    return gridArtwork(art) || [item.accessibilityIdentifier isEqual:@"Components.UI.CardLibrary"];
+}
+
+static BOOL pinnedListRow(UIView *item, UIView *pin, BOOL grid) {
+    return !grid && pin.alpha > 0 && SGShownUnder(pin, item);
+}
+
 // The status stack carries the second Encore line, even when all its icons are hidden.
-static UIView *styleDetails(UIView *cell, UIView *item) {
+static UIView *styleDetails(UIView *cell, UIView *item, BOOL grid) {
     NSMapTable<UIView *, SGRLibraryDetail *> *saved = objc_getAssociatedObject(cell, &kDetailsKey);
     NSMutableArray<UIView *> *details = [NSMutableArray array];
     __block UIView *pinIcon = nil;
@@ -236,7 +251,7 @@ static UIView *styleDetails(UIView *cell, UIView *item) {
             }
         }
     }
-    if (SGRThemeEnabled()) themeRow(cell, item, title, metadata, pinIcon && pinIcon.alpha > 0 && SGShownUnder(pinIcon, item));
+    if (SGRThemeEnabled()) themeRow(cell, item, title, metadata, pinnedListRow(item, pinIcon, grid));
     return pinIcon;
 }
 
@@ -252,25 +267,9 @@ static void paintRowLayers(UIView *cell, CALayer *group, CALayer *line) {
     }
 }
 
-void SGRLibraryRefreshRowLayers(UIView *cell) {
-    if (cell.window) {
-        UIView *art = artworkIn(cell);
-        UIView *item = itemAround(cell, art);
-        if (actionRow(item.accessibilityIdentifier)) themeAction(cell, item, art);
-        else if (item) styleDetails(cell, item);
-    }
+static void pinnedGroup(UIView *cell, UIView *item) {
     CALayer *group = objc_getAssociatedObject(cell, &kGroupKey);
-    CALayer *line = objc_getAssociatedObject(cell, &kLineKey);
-    if (!group && !line) return;
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    paintRowLayers(cell, group, line);
-    [CATransaction commit];
-}
-
-static void pinnedGroup(UIView *cell, UIView *item, BOOL grid) {
-    CALayer *group = objc_getAssociatedObject(cell, &kGroupKey);
-    CGRect frame = grid ? item.bounds : CGRectInset(item.bounds, SGRGrid, SGRGrid / 2);
+    CGRect frame = CGRectInset(item.bounds, SGRGrid, SGRGrid / 2);
     if (!item || CGRectIsEmpty(frame)) {
         if (!group.superlayer) return;
         [CATransaction begin];
@@ -282,6 +281,7 @@ static void pinnedGroup(UIView *cell, UIView *item, BOOL grid) {
     if (!group) {
         group = [CALayer layer];
         group.cornerCurve = kCACornerCurveContinuous;
+        group.cornerRadius = SGRRadiusArtwork;
         if (!SGRThemeEnabled()) paintRowLayers(cell, group, nil);
         objc_setAssociatedObject(cell, &kGroupKey, group, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
@@ -290,7 +290,6 @@ static void pinnedGroup(UIView *cell, UIView *item, BOOL grid) {
     [CATransaction setDisableActions:YES];
     if (SGRThemeEnabled()) paintRowLayers(cell, group, nil);
     if (item.layer.sublayers.firstObject != group) [item.layer insertSublayer:group atIndex:0];
-    group.cornerRadius = grid ? SGRRadiusCover : SGRRadiusArtwork;
     if (!CGRectEqualToRect(group.frame, frame)) group.frame = frame;
     [CATransaction commit];
 }
@@ -336,6 +335,27 @@ static void hairline(UIView *cell, UIView *thumb) {
     }
 }
 
+void SGRLibraryRefreshRowLayers(UIView *cell) {
+    if (cell.window) {
+        UIView *art = artworkIn(cell);
+        UIView *item = itemAround(cell, art);
+        BOOL grid = libraryCard(item, art);
+        if (actionRow(item.accessibilityIdentifier)) themeAction(cell, item, art);
+        else if (item) styleDetails(cell, item, grid);
+        if (grid) {
+            pinnedGroup(cell, nil);
+            hairline(cell, nil);
+        }
+    }
+    CALayer *group = objc_getAssociatedObject(cell, &kGroupKey);
+    CALayer *line = objc_getAssociatedObject(cell, &kLineKey);
+    if (!group && !line) return;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    paintRowLayers(cell, group, line);
+    [CATransaction commit];
+}
+
 static BOOL likedArtwork(UIView *cell, UIView *art, BOOL grid);
 
 @interface SGRLibraryRowWatch : NSObject
@@ -371,7 +391,7 @@ static BOOL likedArtwork(UIView *cell, UIView *art, BOOL grid);
     BOOL navigation = action || [row isEqual:@"Folder.Row.Library"] || [row isEqual:@"Category.Row.Library"];
     BOOL attached = [item isDescendantOfView:cell];
     if (attached && !art) art = artworkIn(item);
-    BOOL grid = gridArtwork(art);
+    BOOL grid = libraryCard(item, art);
     // The native image can arrive after both the cell and its row have finished layout.
     UIImageView *native = nil;
     if (attached && (grid || [row isEqual:@"Playlist.Row.Library"])) {
@@ -399,7 +419,7 @@ static BOOL likedArtwork(UIView *cell, UIView *art, BOOL grid);
             native.alpha = 0;
         }
     } else [self revealImage];
-    UIView *pin = styleDetails(cell, attached && !navigation ? item : nil);
+    UIView *pin = styleDetails(cell, attached && !navigation ? item : nil, grid);
     if (attached && action && SGRThemeStyle) themeAction(cell, item, art);
     if (pin != _pin) {
         if (_pin) SGRObserveVisibilityForKey(_pin, &kPinWatchKey, nil);
@@ -409,8 +429,8 @@ static BOOL likedArtwork(UIView *cell, UIView *art, BOOL grid);
             SGRObserveVisibilityForKey(pin, &kPinWatchKey, ^{ [weakSelf refreshWithArtwork:nil]; });
         }
     }
-    BOOL pinned = pin && pin.alpha > 0 && SGShownUnder(pin, item);
-    pinnedGroup(cell, pinned ? item : nil, grid);
+    BOOL pinned = pinnedListRow(item, pin, grid);
+    pinnedGroup(cell, pinned ? item : nil);
     hairline(cell, attached && !pinned && !grid ? art : nil);
     _refreshing = NO;
 }
@@ -426,8 +446,8 @@ static void watchRow(UIView *cell, UIView *item, UIView *art) {
     if (!item) {
         BOOL grid = gridArtwork(art);
         likedArtwork(cell, art, grid);
-        styleDetails(cell, nil);
-        pinnedGroup(cell, nil, NO);
+        styleDetails(cell, nil, grid);
+        pinnedGroup(cell, nil);
         hairline(cell, grid ? nil : art);
         return;
     }

@@ -1370,7 +1370,7 @@ static void applyHeader(UIView *layout) {
         CGFloat titleY = [info stackedPlacementForSize:info.bounds.size pinnedTop:info.pinnedTop].titleTop;
         CGFloat bottom = [info convertPoint:CGPointMake(0, titleY) toView:layout].y - SGRGrid;
         CGFloat top = CGRectGetMinY(layout.bounds);
-        if (toolbar && !toolbar.hidden) top = MAX(top, CGRectGetMaxY([toolbar convertRect:toolbar.bounds toView:layout]));
+        if (toolbar && !toolbar.hidden) top = MAX(top, CGRectGetMaxY([toolbar convertRect:toolbar.bounds toView:layout]) + SGRGrid);
         CGFloat side = MIN(SGRGlassCircleSize, bottom - top);
         if (side > 0) badge = CGRectMake(CGRectGetMidX(layout.bounds) - side / 2, bottom - side, side, side);
     }

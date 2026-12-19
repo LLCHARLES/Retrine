@@ -112,6 +112,7 @@ static UIImage *picture(void) {
 @property(nonatomic, strong) UICollectionViewCell *suggestion;
 // How often the list was asked how many sections or items it has.
 @property(nonatomic) NSUInteger countQueries;
+@property(nonatomic) NSUInteger visibleQueries;
 - (void)reportWindow:(BOOL)attached;
 @end
 @implementation _TtC18Search_FeatureImpl29TouchCancellingCollectionView {
@@ -129,7 +130,11 @@ static UIImage *picture(void) {
 - (void)insertSections:(NSIndexSet *)sections {}
 - (void)deleteSections:(NSIndexSet *)sections {}
 - (void)moveSection:(NSInteger)from toSection:(NSInteger)to {}
-- (NSArray *)indexPathsForVisibleItems { return _visiblePaths ?: @[]; }
+- (NSArray *)indexPathsForVisibleItems { _visibleQueries++; return _visiblePaths ?: @[]; }
+- (NSIndexPath *)indexPathForCell:(UICollectionViewCell *)cell {
+    for (NSIndexPath *path in _visiblePaths) if ([self cellForItemAtIndexPath:path] == cell) return path;
+    return nil;
+}
 - (UIWindow *)window { return _attached || _visiblePaths ? (UIWindow *)(id)self : super.window; }
 - (void)reportWindow:(BOOL)attached {
     _attached = attached;

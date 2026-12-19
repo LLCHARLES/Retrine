@@ -237,6 +237,7 @@ static void updateSuppression(UICollectionView *list, NSIndexPath *path) {
 @implementation SGRReleaseSizes @end
 
 static char kReleaseSizesKey;
+static UIViewController *showAllController(UICollectionView *list);
 static void scheduleReleaseFit(UICollectionView *list, SGRReleaseSizes *sizes);
 static void mountShelves(UICollectionViewCell *cell, SGRArtistDiscography *shelves, CGFloat natural);
 
@@ -267,7 +268,8 @@ static void forgetKinds(UICollectionView *list, NSIndexPath *first) {
         }
         for (NSIndexPath *path in sizes.natural.allKeys)
             if ([path compare:first] != NSOrderedAscending) [sizes.natural removeObjectForKey:path];
-        if (sizes.shelves) scheduleReleaseFit(list, sizes);
+        // An offscreen Show all update may not fit another cell to trigger a new snapshot.
+        if (sizes.shelves || showAllController(list)) scheduleReleaseFit(list, sizes);
     }
     if (!objc_getAssociatedObject(list, &kKindsKey)) return;
     if (first) {

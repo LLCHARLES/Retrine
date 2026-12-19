@@ -105,7 +105,7 @@ The redesigned player keeps artwork, lyrics, and the queue in the same view. Its
 | **Animated** | Plays the song’s Spotify Canvas or the album’s Apple Music animated cover. For songs without a clip, choose cover art over Fluid, a full-screen cover, or Visualizer. |
 | **Visualizer** | Hills, Bars, Nebula, and Halo respond to audio. Lyrics, Poster, and Cut follow synced lyrics. |
 | **Pure Black · Your Photo** | Use a pure black surface or a photo of your own, darkened to keep lyrics readable. |
-| **Metal shaders (Clover)** | Ships with a bundled default shader pack and compiles imported WGSL draft ZIPs, Workshop JSON packages, or Metal files on device. Player and Lyrics shaders can react to music, playback position, and cover colors in real time, while Lock Screen shaders play a pre-rendered 6-second loop prepared while Spotify is active. Shaders pause automatically in Low Power Mode. |
+| **Metal shaders (Clover)** | Includes a default pack and compiles imported WGSL draft ZIPs, Workshop JSON packages, or Metal files on device. Player and lyrics effects offer Automatic, Battery Saver, Balanced, and Quality profiles and pause in Low Power Mode or when the device gets too hot. Choose a 6-second loop or synced lyrics on the Lock Screen. Native cards draw on demand; you can opt into the original WebKit design per file. |
 
 ### Queue, navigation, and iPad
 
@@ -206,7 +206,7 @@ uv tool install "cyan @ git+https://github.com/asdfzxcvbn/pyzule-rw"
 ```
 
 - **WireGuard:** Included in default IPA builds and requires the exact Go release pinned in `WireGuard/go.mod`. Build with `WIREGUARD=0` to exclude WireGuard and drop the Go requirement.
-- **Clover shaders:** Default builds include shaders adapted from [SpyGdev/Clover](https://github.com/SpyGdev/Clover/tree/3c1fc529d5a4b653ba562360229e7c3407057da1) (GPL-3.0). Source builds require Rust, Cargo, and the `aarch64-apple-ios` target. Build with `CLOVER=0` to omit Clover and the Rust dependency. Prebuilt kits include Clover.
+- **Clover shaders:** Default builds include shaders adapted from [SpyGdev/Clover](https://github.com/SpyGdev/Clover/tree/c259ed9d9b3ccd7a41011f5e074bc5ec5693838c) (GPL-3.0). Source builds require Rust, Cargo, and the `aarch64-apple-ios` target. Build with `CLOVER=0` to omit Clover and the Rust dependency. Prebuilt kits include Clover.
 
 Place the decrypted `.ipa` in `ipa/` (`Spotify-9.2.6.ipa` is picked first if present; select another with `IPA=`), then run:
 
@@ -322,7 +322,7 @@ Retrine builds on [Vitrine](https://github.com/My-Name-Is-Jeff/vitrine), which f
 - [cyan](https://github.com/asdfzxcvbn/pyzule-rw) handles injection, [Theos](https://theos.dev) builds the tweak, and [FLEX](https://github.com/FLEXTool/FLEX) (hopeless’s AutoFLEX build in `vendor/`) inspects view trees.
 - Ad blocking, Premium state, and several alternate app icons come from [EeveeSpotify Reincarnated](https://github.com/SideloadLabs/EeveeSpotifyReincarnated).
 - Pixie native downloads come from [Glongq/Vitrine-Pixie](https://github.com/Glongq/Vitrine-Pixie); see [docs/pixie.md](docs/pixie.md) for full attribution.
-- The Metal shader pipeline builds on [SpyGdev/Clover](https://github.com/SpyGdev/Clover/tree/3c1fc529d5a4b653ba562360229e7c3407057da1) (GPL-3.0).
+- The Metal shader pipeline and Lock Screen lyric cards build on [SpyGdev/Clover](https://github.com/SpyGdev/Clover/tree/c259ed9d9b3ccd7a41011f5e074bc5ec5693838c) (GPL-3.0).
 - Third-party audio effect code and licenses are listed in [vendor/audio/README.md](vendor/audio/README.md), and Karaoke vocal separation uses Mel-Band RoFormer (MIT).
 
 ## License

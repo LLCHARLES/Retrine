@@ -4,6 +4,8 @@
 
 NSString *SGArtistIdentity(UIView *header) { return nil; }
 @implementation SGArtistProfile
++ (NSArray *)artistsForAccount:(SGAccountScope *)scope { return nil; }
++ (UIImage *)avatarForArtist:(NSString *)uri account:(SGAccountScope *)scope { return nil; }
 + (instancetype)forArtist:(NSString *)uri { return nil; }
 @end
 @implementation SGArtistProfileClip

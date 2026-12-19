@@ -1,5 +1,6 @@
 #import <UIKit/UIKit.h>
 #import "Redesigned/Player/PlayerCoverCD.h"
+#import "Shared/WireGuard/SGWGABI.h"
 #import "../harness-fail.h"
 
 @interface SGRMorphAttachment : UIView
@@ -40,6 +41,14 @@ void SGAlbumCoverMarkOwnedImageView(UIImageView *view) {}
 #define SGShapeGlass(view, radius, dark)
 #define SGLog(...) ((void)0)
 #include "morph.inc"
+#include "dismiss.inc"
+
+@protocol DismissActions
+@property(nonatomic) BOOL atTop;
+@property(nonatomic, readonly) UIGestureRecognizerState received;
+- (void)handleDismissPan:(UIPanGestureRecognizer *)pan;
+- (void)scrollPanAction:(UIPanGestureRecognizer *)pan;
+@end
 
 @interface MorphContainer : UIView
 @end
@@ -49,10 +58,64 @@ void SGAlbumCoverMarkOwnedImageView(UIImageView *view) {}
 }
 @end
 
+@interface DismissFixture : UIPanGestureRecognizer
+@property(nonatomic) CGFloat distance, speed;
+@property(nonatomic) UIGestureRecognizerState phase;
+@end
+@implementation DismissFixture
+- (UIGestureRecognizerState)state { return self.phase; }
+- (CGPoint)translationInView:(UIView *)view { return CGPointMake(0, self.distance); }
+- (CGPoint)velocityInView:(UIView *)view { return CGPointMake(0, self.speed); }
+@end
+
 int main(void) { @autoreleasepool { @try {
     UIView *container = [[MorphContainer alloc] initWithFrame:CGRectMake(0, 0, 393, 852)];
     UIView *overlay = [[UIView alloc] initWithFrame:container.bounds];
     [container addSubview:overlay];
+    DismissFixture *pan = [DismissFixture new];
+    [overlay addGestureRecognizer:pan];
+    installCompactDismiss();
+    id<DismissActions> coordinator = [NSClassFromString(@"MainUI_TabBarUIImpl.CompactGestureCoordinator") new];
+    pan.phase = UIGestureRecognizerStateEnded;
+    pan.distance = 45;
+    [coordinator handleDismissPan:pan];
+    HARNESS_CHECK(coordinator.received == UIGestureRecognizerStateCancelled && pan.state == UIGestureRecognizerStateEnded);
+    pan.speed = 900;
+    [coordinator handleDismissPan:pan];
+    HARNESS_CHECK(coordinator.received == UIGestureRecognizerStateEnded);
+    pan.distance = 120;
+    pan.speed = 0;
+    [coordinator handleDismissPan:pan];
+    HARNESS_CHECK(coordinator.received == UIGestureRecognizerStateEnded);
+    UIGestureRecognizerState (^scroll)(CGFloat, CGFloat, CGFloat) = ^(CGFloat before, CGFloat travel, CGFloat speed) {
+        pan.phase = UIGestureRecognizerStateBegan;
+        pan.distance = 0;
+        coordinator.atTop = NO;
+        [coordinator scrollPanAction:pan];
+        pan.phase = UIGestureRecognizerStateChanged;
+        pan.speed = 100;
+        pan.distance = before;
+        [coordinator scrollPanAction:pan];
+        coordinator.atTop = YES;
+        [coordinator scrollPanAction:pan];
+        pan.distance += travel;
+        [coordinator scrollPanAction:pan];
+        pan.phase = UIGestureRecognizerStateEnded;
+        pan.speed = speed;
+        [coordinator scrollPanAction:pan];
+        return coordinator.received;
+    };
+    HARNESS_CHECK(scroll(0, 45, 0) == UIGestureRecognizerStateCancelled);
+    HARNESS_CHECK(scroll(125, 45, 0) == UIGestureRecognizerStateCancelled);
+    HARNESS_CHECK(scroll(125, 110, 0) == UIGestureRecognizerStateEnded);
+    HARNESS_CHECK(scroll(125, 45, 600) == UIGestureRecognizerStateEnded);
+    pan.phase = UIGestureRecognizerStateChanged;
+    pan.distance = -45;
+    pan.speed = -100;
+    [coordinator scrollPanAction:pan];
+    pan.phase = UIGestureRecognizerStateEnded;
+    [coordinator scrollPanAction:pan];
+    HARNESS_CHECK(coordinator.received == UIGestureRecognizerStateEnded);
     sleeve = [[UIImageView alloc] initWithFrame:CGRectMake(24, 150, 345, 345)];
     sleeve.image = [UIImage systemImageNamed:@"music.note"];
     sleeve.layer.cornerRadius = 12;

@@ -13,9 +13,11 @@ AVPlayerItem *SGRShaderMotionItem(void);
 void SGPortOwnField(UIView *shader, UIView *field);
 void SGPortCoverChanged(UIView *field);
 void SGPortLyricsChanged(UIView *host);
+void SGPortLyricsStage(UIView *page, UIView *player, CGRect stage, BOOL tucking);
 
 @protocol SGPortLyricsHost <NSObject>
 - (UIView *)sg_shaderCanvas;
+- (CAGradientLayer *)sg_shaderFade;
 - (NSArray<SGPortLine *> *)sg_shaderLines:(SGPortShader *)shader device:(id<MTLDevice>)device frame:(SGPortFrame *)frame;
 - (void)sg_restoreWords;
 @end

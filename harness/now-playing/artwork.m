@@ -307,7 +307,9 @@ NSURL *SGMotionMadeFile(NSString *key) {
 }
 
 static UIImage *image(UIColor *color) {
-    return [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(24, 32)] imageWithActions:^(UIGraphicsImageRendererContext *c) {
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
+    format.scale = 1;
+    return [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(24, 32) format:format] imageWithActions:^(UIGraphicsImageRendererContext *c) {
         [color setFill];
         UIRectFill(CGRectMake(0, 0, 24, 32));
     }];

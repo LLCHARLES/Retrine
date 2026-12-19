@@ -96,10 +96,42 @@ static UICollectionView *addFeed(_TtC19Home_FunkisPageImpl20FunkisViewController
 
 #include "shortcuts.inc"
 
+static void checkHeader(UIView *header, UICollectionView *list, BOOL look) {
+    BOOL kept = [NSUserDefaults.standardUserDefaults boolForKey:SGRKeyHomeKeepTitle];
+    BOOL modern = SGRedesignAvailable() && look;
+    BOOL inlineTitle = modern && !kept && ![NSUserDefaults.standardUserDefaults boolForKey:@"harness.noTitle"];
+    UILabel *large = nil, *compact = nil;
+    for (UILabel *label in header.subviews) {
+        if (![label isKindOfClass:UILabel.class] || ![label.text isEqual:@"홈"]) continue;
+        if (label.textAlignment == NSTextAlignmentCenter) compact = label;
+        else large = label;
+    }
+    HARNESS_CHECK(large && large.alpha == 1 && large.isAccessibilityElement && !compact.alpha && !compact.isAccessibilityElement);
+    CGFloat rest = -list.adjustedContentInset.top;
+    HARNESS_CHECK(list.contentInset.top == (modern ? 8 : 0) && list.contentOffset.y == rest);
+    list.contentOffset = CGPointMake(0, rest + large.bounds.size.height / 2);
+    HARNESS_CHECK(large.alpha == (kept ? 1 : 0.5));
+    if (inlineTitle) HARNESS_CHECK(compact.alpha > 0 && compact.alpha < 1);
+    list.contentOffset = CGPointMake(0, rest + 283);
+    HARNESS_CHECK(large.alpha == (kept ? 1 : 0) && compact.alpha == (inlineTitle ? 1 : 0));
+    if (inlineTitle) {
+        HARNESS_CHECK(!compact.hidden && compact.center.x == 160 && compact.center.y == 32);
+        HARNESS_CHECK(!compact.userInteractionEnabled && compact.isAccessibilityElement && !large.isAccessibilityElement);
+    }
+    list.contentOffset = CGPointMake(0, rest);
+    HARNESS_CHECK(large.alpha == 1 && large.isAccessibilityElement && !compact.alpha && !compact.isAccessibilityElement);
+}
+
 static void check(UIWindow *window) {
     BOOL look = ![NSUserDefaults.standardUserDefaults boolForKey:@"harness.lookOff"];
     _TtC19Home_FunkisPageImpl20FunkisViewController *home = [_TtC19Home_FunkisPageImpl20FunkisViewController new];
     window.rootViewController = home;
+    UIView *tab = [UIView new];
+    tab.accessibilityIdentifier = @"TabBar.Item.Home";
+    UILabel *name = [UILabel new];
+    name.text = @"홈";
+    [tab addSubview:name];
+    [home.view addSubview:tab];
     UIView *wrapper = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 320, 64)];
     UIView *header = [[FollowingHeader alloc] initWithFrame:wrapper.bounds];
     UIControl *music = chip(@"home-feed-music-chip"), *following = chip(@"home-feed-music-following-chip");
@@ -147,6 +179,7 @@ static void check(UIWindow *window) {
     selectChip(music, YES);
     [home viewDidLayoutSubviews];
     expectRelease(look);
+    checkHeader(header, list, look);
 
     UICollectionViewCell *reuse = [[cellClass alloc] initWithFrame:CGRectMake(0, 0, 320, 84)];
     UIView *element = [UIView new];

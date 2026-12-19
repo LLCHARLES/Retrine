@@ -475,6 +475,26 @@ static CGFloat screenRadius(void) {
 
 @end
 
+// Deliver a cancellation to Spotify alone. The real pan can also belong to a scroll view;
+// changing its state or translation would change what the other targets receive.
+@interface SGRCancelledDismissPan : UIPanGestureRecognizer
+@property(nonatomic, weak) UIView *sourceView;
+@end
+@implementation SGRCancelledDismissPan
+- (UIView *)view { return self.sourceView; }
+- (UIGestureRecognizerState)state { return UIGestureRecognizerStateCancelled; }
+@end
+
+static UIPanGestureRecognizer *dismissPan(UIPanGestureRecognizer *pan, CGFloat originY) {
+    if (pan.state != UIGestureRecognizerStateEnded) return pan;
+    UIView *view = pan.view;
+    const CGFloat minimumTravelPt = 110, flickPtPerSecond = 600;
+    if ([pan translationInView:view].y - originY >= minimumTravelPt || [pan velocityInView:view].y >= flickPtPerSecond) return pan;
+    SGRCancelledDismissPan *cancel = [SGRCancelledDismissPan new];
+    cancel.sourceView = view;
+    return cancel;
+}
+
 #pragma mark - Compact overlay transition
 
 // 9.1.90 presents the player with MainUI_TabBarUIImpl.CompactOverlayTransition, a UIKit animator that moves the
@@ -725,6 +745,46 @@ static void compactTransition(id transition, id<UIViewControllerContextTransitio
     }
 }
 
+%group SGRCompactDismiss
+%hook _TtC19MainUI_TabBarUIImpl25CompactGestureCoordinator
+- (void)handleDismissPan:(UIPanGestureRecognizer *)pan {
+    %orig(dismissPan(pan, 0));
+}
+%end
+%end
+
+%group SGRCompactScrollDismiss
+%hook _TtC19MainUI_TabBarUIImpl25CompactGestureCoordinator
+- (void)scrollPanAction:(UIPanGestureRecognizer *)pan {
+    // The scroll pan can travel through content before Spotify starts its interactive dismissal.
+    static char originKey;
+    UIGestureRecognizerState state = pan.state;
+    NSNumber *origin = objc_getAssociatedObject(pan, &originKey);
+    if (state == UIGestureRecognizerStateChanged) {
+        %orig;
+        BOOL dismissing = [[SGStoredField field:@"isDismissing" on:self ofClass:NSNumber.class] boolValue];
+        if (dismissing != (origin != nil)) {
+            NSNumber *start = dismissing ? @([pan translationInView:pan.view].y) : nil;
+            objc_setAssociatedObject(pan, &originKey, start, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+    } else {
+        if (origin) objc_setAssociatedObject(pan, &originKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        %orig(origin ? dismissPan(pan, origin.doubleValue) : pan);
+    }
+}
+%end
+%end
+
+static void installCompactDismiss(void) {
+    Class gestures = NSClassFromString(@"_TtC19MainUI_TabBarUIImpl25CompactGestureCoordinator");
+    if (SGWGMethodMatches(class_getInstanceMethod(gestures, @selector(handleDismissPan:)), "v", @[@"@"])) {
+        %init(SGRCompactDismiss);
+    }
+    if (SGWGMethodMatches(class_getInstanceMethod(gestures, @selector(scrollPanAction:)), "v", @[@"@"])) {
+        %init(SGRCompactScrollDismiss);
+    }
+}
+
 %group SGRCompactMorph
 %hook _TtC19MainUI_TabBarUIImpl24CompactOverlayTransition
 - (void)animateTransition:(id<UIViewControllerContextTransitioning>)context {
@@ -753,6 +813,7 @@ BOOL SGRCompactMorphSupported(Class compact) {
     sMusicCloseEnabled = supported && SGHidden(SGRKeyPlayerMusicClose);
     if (supported) {
         %init(SGRCompactMorph);
+        installCompactDismiss();
     } else {
         SGLog(@"player morph: compact animator API unavailable");
     }

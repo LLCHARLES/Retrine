@@ -1,5 +1,6 @@
-// Portions adapted from SpyGdev/Clover, commit 3c1fc529d5a4b653ba562360229e7c3407057da1 (GPL-3.0).
+// Portions adapted from SpyGdev/Clover, commit c259ed9d9b3ccd7a41011f5e074bc5ec5693838c (GPL-3.0).
 #import "SGPortCards.h"
+#import "SGPortPerformance.h"
 #import "SGPortCard.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/Player/PlayerState.h"
@@ -10,7 +11,6 @@
 // current cue first, keeping only compressed images and a single reusable document.
 @interface SGPortCards : NSObject <WKNavigationDelegate>
 @property SGPortShader *pick;
-@property NSString *generation;
 @property NSArray<SGKaraokeLine *> *lines;
 @property UIImage *cover;
 @property WKWebView *web;
@@ -27,7 +27,12 @@
 static SGPortCards *cards;
 static const NSUInteger cardBudget = 24 * 1024 * 1024;
 
-NSString *SGPortCardGeneration(void) { return cards.generation; }
+BOOL SGPortHasCachedCards(void) { return cards.images.count > 0; }
+
+static BOOL canPrepare(SGPortShader *pick) {
+    return SGPortUsesWebLayout(pick) && !SGCloverPaused() &&
+        UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
+}
 
 void SGPortCardsReset(void) {
     cards.pick.clipStatus = nil;
@@ -88,7 +93,7 @@ static NSString *stamp(SGKaraokeLine *line) {
 - (void)webView:(WKWebView *)web didFailProvisionalNavigation:(WKNavigation *)navigation withError:(NSError *)error { [self failed:error]; }
 
 - (void)draw {
-    if (cards != self || !_ready || _busy || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
+    if (cards != self || !_ready || _busy || !canPrepare(_pick)) return;
     if (!_pending.count || _exhausted) {
         _pick.clipStatus = _exhausted ? SGL(@"clover.lock.partial", @"Partial cache") : SGL(@"clover.lock.cards", @"Cards ready");
         _web = nil;
@@ -96,6 +101,8 @@ static NSString *stamp(SGKaraokeLine *line) {
         if (!_images[@(_current)]) _refresh(NO);
         return;
     }
+    if (_pending.firstObject.integerValue != _current && (SGPlayerState().isPaused || !SGPlayerState().isPlaying ||
+        NSProcessInfo.processInfo.thermalState >= NSProcessInfoThermalStateFair)) return;
     _busy = YES;
     NSNumber *key = _pending.firstObject;
     [_pending removeObjectAtIndex:0];
@@ -116,6 +123,11 @@ static NSString *stamp(SGKaraokeLine *line) {
         if (!job || job != cards) return;
         if (error || [height integerValue] <= 0) { [job failed:error]; return; }
         job.setup = nil;
+        if (!canPrepare(job.pick)) {
+            job.busy = NO;
+            [job.pending insertObject:key atIndex:0];
+            return;
+        }
         WKSnapshotConfiguration *config = [WKSnapshotConfiguration new];
         config.snapshotWidth = @(480 / MAX(1,job.web.traitCollection.displayScale));
         [job.web takeSnapshotWithConfiguration:config completionHandler:^(UIImage *image,NSError *failure) {
@@ -144,13 +156,13 @@ static NSString *stamp(SGKaraokeLine *line) {
 
 NSData *SGPortCardFor(SGPortShader *pick, NSArray<SGKaraokeLine *> *lines, UIImage *cover,
                       NSInteger index, BOOL resting, void (^refresh)(BOOL)) {
-    if (!pick.lockStyle || !lines.count) { SGPortCardsReset(); return nil; }
+    if (!SGPortUsesWebLayout(pick) || !lines.count) { SGPortCardsReset(); return nil; }
     NSInteger key = resting ? -index-2 : index;
+    if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive)
+        return cards.pick == pick && cards.lines == lines ? cards.images[@(key)] : nil;
     if (cards.pick != pick || cards.lines != lines || cards.cover != cover) {
         SGPortCardsReset();
-        if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return nil;
         SGPortCards *job = cards = [SGPortCards new];
-        job.generation = NSUUID.UUID.UUIDString;
         job.pick = pick;
         job.lines = lines;
         job.cover = cover;
@@ -173,6 +185,7 @@ NSData *SGPortCardFor(SGPortShader *pick, NSArray<SGKaraokeLine *> *lines, UIIma
             NSDictionary *setup = setupFor(pick.lockStyle,cover);
             dispatch_async(dispatch_get_main_queue(), ^{
                 if (job != cards) return;
+                if (!canPrepare(pick)) { SGPortCardsReset(); return; }
                 job.setup = setup;
                 WKWebViewConfiguration *config = [WKWebViewConfiguration new];
                 config.websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore;

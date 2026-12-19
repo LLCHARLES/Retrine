@@ -202,7 +202,7 @@ static void checkLikedArtwork(UICollectionViewCell *cell) {
 @interface LibraryPlayingIndicatorView : UIView @end
 @implementation LibraryPlayingIndicatorView @end
 
-static void checkBackingPixel(UIView *item) {
+static void checkBackingPixel(UIView *item, BOOL grid) {
     uint8_t pixel[4] = {};
     CGColorSpaceRef rgb = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
     CGContextRef context = CGBitmapContextCreate(pixel, 1, 1, 8, 4, rgb, kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
@@ -212,7 +212,7 @@ static void checkBackingPixel(UIView *item) {
     CGContextTranslateCTM(context, -CGRectGetMidX(item.bounds), -CGRectGetMaxY(item.bounds) + 12);
     [item.layer renderInContext:context];
     CGContextRelease(context);
-    HARNESS_CHECK(pixel[0] > 25 && pixel[0] == pixel[1] && pixel[1] == pixel[2] && pixel[3] == 255);
+    HARNESS_CHECK((grid ? pixel[0] == 0 : pixel[0] > 25) && pixel[0] == pixel[1] && pixel[1] == pixel[2] && pixel[3] == 255);
 }
 
 static void checkLikedReturn(UICollectionViewCell *cell, LibraryFixture *list, LibraryTile *tile) {
@@ -239,6 +239,10 @@ static void checkLikedReturn(UICollectionViewCell *cell, LibraryFixture *list, L
             native.image = nil;
             [cell layoutIfNeeded];
             HARNESS_CHECK(badge.superview == tile && badge.image == chosen && !badge.hidden && badge.alpha == 1);
+            if (grid.boolValue) {
+                HARNESS_CHECK(tile.superview.layer.sublayers.firstObject == tile.layer && badge.layer.cornerRadius == 8);
+                checkBackingPixel(tile.superview, YES);
+            }
             [tile bringSubviewToFront:native];
             uint8_t pixel[4] = {};
             CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
@@ -301,7 +305,7 @@ static void checkFilterReuse(UICollectionViewCell *cell, UIWindowScene *scene) {
         UIImageView *badge = (id)tile.subviews.lastObject;
         HARNESS_CHECK(tile.subviews.count == native.count + 1 && badge.image == SGRLikedArtwork() &&
                       CGRectEqualToRect(badge.frame, tile.bounds) && !badge.hidden);
-        checkBackingPixel(item);
+        checkBackingPixel(item, NO);
     };
     expectLiked();
     checkLikedGlass((id)tile.subviews.lastObject);
@@ -376,25 +380,27 @@ static void checkDetails(UICollectionViewCell *cell) {
         CALayer *line = cell.layer.sublayers.lastObject;
         HARNESS_CHECK(item.layer.sublayers.firstObject == art.layer && (grid || !line.hidden));
         pin.hidden = NO;
-        CALayer *panel = item.layer.sublayers.firstObject;
-        HARNESS_CHECK(panel != art.layer && panel.superlayer == item.layer && line.hidden);
-        HARNESS_CHECK(panel.borderWidth == 0 && CGColorEqualToColor(panel.backgroundColor, SGRElevated(UIColor.blackColor).CGColor));
+        CALayer *panel = grid ? nil : item.layer.sublayers.firstObject;
+        HARNESS_CHECK(line.hidden);
         HARNESS_CHECK([item.backgroundColor isEqual:UIColor.blackColor] && CGColorGetAlpha(item.layer.backgroundColor) == 1);
         item.backgroundColor = UIColor.blackColor;
-        checkBackingPixel(item);
-        item.transform = CGAffineTransformMakeTranslation(-32, 0);
-        HARNESS_CHECK(CGRectGetMinX([panel convertRect:panel.bounds toLayer:cell.layer]) == (grid ? -32 : -24));
-        item.transform = CGAffineTransformIdentity;
-        CALayer *late = [CALayer layer];
-        [item.layer insertSublayer:late atIndex:0];
-        item.bounds = CGRectMake(0, 0, 96, 72);
-        [item layoutSubviews];
-        HARNESS_CHECK(item.layer.sublayers.firstObject == panel);
-        HARNESS_CHECK(CGRectEqualToRect(panel.frame, grid ? item.bounds : CGRectMake(8, 4, 80, 64)));
-        item.frame = cell.bounds;
-        [item layoutSubviews];
-        if (grid) HARNESS_CHECK(CGRectEqualToRect(panel.frame, cell.bounds));
-        else {
+        checkBackingPixel(item, grid);
+        if (grid) {
+            HARNESS_CHECK(item.layer.sublayers.firstObject == art.layer);
+        } else {
+            HARNESS_CHECK(panel != art.layer && panel.superlayer == item.layer);
+            HARNESS_CHECK(panel.borderWidth == 0 && CGColorEqualToColor(panel.backgroundColor, SGRElevated(UIColor.blackColor).CGColor));
+            item.transform = CGAffineTransformMakeTranslation(-32, 0);
+            HARNESS_CHECK(CGRectGetMinX([panel convertRect:panel.bounds toLayer:cell.layer]) == -24);
+            item.transform = CGAffineTransformIdentity;
+            CALayer *late = [CALayer layer];
+            [item.layer insertSublayer:late atIndex:0];
+            item.bounds = CGRectMake(0, 0, 96, 72);
+            [item layoutSubviews];
+            HARNESS_CHECK(item.layer.sublayers.firstObject == panel);
+            HARNESS_CHECK(CGRectEqualToRect(panel.frame, CGRectMake(8, 4, 80, 64)));
+            item.frame = cell.bounds;
+            [item layoutSubviews];
             UICollectionViewCell *next = [[[cell class] alloc] initWithFrame:CGRectMake(0, 80, 402, 80)];
             next.traitOverrides.displayScale = 2;
             UIView *row = [UIView new];
@@ -430,6 +436,12 @@ static void checkDetails(UICollectionViewCell *cell) {
             HARNESS_CHECK(replacement.layer.sublayers.firstObject == backing && [marker.tintColor isEqual:row.tintColor]);
             newPin.hidden = YES;
             HARNESS_CHECK(!backing.superlayer && !next.layer.sublayers.lastObject.hidden);
+            newPin.hidden = NO;
+            HARNESS_CHECK(backing.superlayer == replacement.layer);
+            replacement.accessibilityIdentifier = @"Components.UI.CardLibrary";
+            cover.accessibilityIdentifier = @"Components.UI.CardLibrary.Artwork";
+            [next layoutSubviews];
+            HARNESS_CHECK(!backing.superlayer && replacement.layer.sublayers.firstObject == cover.layer && next.layer.sublayers.lastObject.hidden);
         }
         HARNESS_CHECK([item.accessibilityLabel isEqual:@"Artist"] && art.layer.cornerRadius == art.bounds.size.width / 2);
         HARNESS_CHECK(metadata.font.pointSize == 13 && [metadata.textColor isEqual:SGRSecondary()]);
@@ -445,7 +457,7 @@ static void checkDetails(UICollectionViewCell *cell) {
         HARNESS_CHECK(line.hidden == grid);
         HARNESS_CHECK(!panel.superlayer && [pin.tintColor isEqual:UIColor.redColor] && [item.backgroundColor isEqual:UIColor.blackColor]);
         pin.hidden = NO;
-        HARNESS_CHECK(panel.superlayer == item.layer && line.hidden);
+        HARNESS_CHECK(item.layer.sublayers.firstObject == (grid ? art.layer : panel) && line.hidden);
         if (!grid) {
             for (NSString *row in @[@"Folder.Row.Library", @"Category.Row.Library", @"AddArtist.Row.Library"]) {
                 item.accessibilityIdentifier = row;
@@ -455,7 +467,7 @@ static void checkDetails(UICollectionViewCell *cell) {
             item.accessibilityIdentifier = @"Artist.Row.Library";
         }
         [cell layoutSubviews];
-        HARNESS_CHECK(panel.superlayer);
+        HARNESS_CHECK(item.layer.sublayers.firstObject == (grid ? art.layer : panel));
         [cell prepareForReuse];
         pin.hidden = YES;
         pin.hidden = NO;

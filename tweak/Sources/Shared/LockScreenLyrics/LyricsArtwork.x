@@ -144,6 +144,9 @@ static NSURL *folder(void) {
 }
 
 static BOOL currentLineLocked(SGLockLine *line) {
+#if SG_CLOVER
+    if (SGShaderPortLockOverride()) return NO;
+#endif
     return line.generation == sg_renderGeneration
         && (!line.prefetchGeneration || line.prefetchGeneration == sg_prefetchGeneration);
 }
@@ -469,7 +472,7 @@ static MPMediaItemAnimatedArtwork *artworkFor(NSString *artworkID, SGLockLine *l
         UIImage *previous = nil;
         BOOL start = NO;
         @synchronized (sg_lock) {
-            if (line.generation != sg_renderGeneration) return nil;
+            if (!currentLineLocked(line)) return nil;
             UIImage *ready = [sg_previews objectForKey:artworkID];
             if (!ready && sg_stillPreview && [sg_stillPreviewID isEqualToString:artworkID]) ready = sg_stillPreview;
             if (ready) {

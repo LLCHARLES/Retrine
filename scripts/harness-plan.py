@@ -47,7 +47,7 @@ TWEAK = "tweak/Sources"
 # bug while it is written; they run by hand, not on every push.
 HARNESSES = [
     {"name": "Clover shaders", "dir": "shader-port", "theos": True,
-     "run": "bash harness/shader-port/check.sh && bash harness/shader-port/cards.sh && bash harness/shader-port/draft.sh && bash vendor/clover-wgsl/smoke.sh"},
+     "run": "bash harness/shader-port/check.sh && bash harness/shader-port/cards.sh && bash harness/shader-port/native-cards.sh && bash harness/shader-port/draft.sh && bash vendor/clover-wgsl/smoke.sh"},
     {"name": "DJ queue", "dir": "dj-queue", "theos": True,
      "run": "sh harness/dj-queue/check.sh"},
     {"name": "Glass notice", "dir": "glass-notice", "theos": True,

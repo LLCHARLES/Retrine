@@ -18,8 +18,8 @@
 // The row's paint is cleared here rather than left to the Kit's repaint hook, which only hears about a
 // color when Spotify sets it and not when a reused cell already carries one.
 //
-// Spotify's type and its spacing are left alone: the row is 56pt for a title of 13pt, and a larger font of
-// the Kit's would be cut off by the box the element framework measured for it.
+// The collection can trim the padding of a single line. Spotify's content keeps its measured size,
+// centred in the shorter cell, so the invisible artist stack never has to compress.
 //
 // **The artist line, where it only repeats the album's.** The Music app shows a track's title alone on a
 // standard album, so the line goes where AlbumCredits.m finds it says nothing the header does not. It goes by
@@ -58,6 +58,7 @@
 #import "Shared/Player/PlayerState.h"
 #import "Settings/SGPageStyle.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Kit/SGRRefit.h"
 #import "Redesigned/Kit/SGRCoverRead.h"
 #import "Album.h"
 #import "AlbumSpotifyCounts.h"
@@ -87,7 +88,7 @@ static void clearSurface(UIView *view) {
 
 // `leading`: how far in from the row's leading edge the line starts, where the text does; it ends SGRSideMargin short of
 // the trailing edge, both mirrored right to left.
-static void applyHairline(UIView *row, CGFloat leading, BOOL rtl) {
+static void applyHairline(UIView *row, CGFloat leading, BOOL rtl, CGFloat bottom) {
     CALayer *line = objc_getAssociatedObject(row, &kLineKey);
     if (!line) {
         line = [CALayer layer];
@@ -98,7 +99,7 @@ static void applyHairline(UIView *row, CGFloat leading, BOOL rtl) {
     if (line.superlayer != row.layer) [row.layer addSublayer:line];
     CGRect bounds = row.bounds;
     CGFloat width = MAX(0, bounds.size.width - leading - SGRSideMargin);
-    CGRect frame = CGRectMake(rtl ? SGRSideMargin : leading, bounds.size.height - kHairline, width, kHairline);
+    CGRect frame = CGRectMake(rtl ? SGRSideMargin : leading, bottom - kHairline, width, kHairline);
     if (CGRectEqualToRect(line.frame, frame)) return;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
@@ -1344,10 +1345,91 @@ static void centreSignal(SGROrdinal *number, UIView *row, UIView *indicator) {
     indicator.transform = number.signalShift;
 }
 
+static const CGFloat kSingleLineHeight = 52;
+static char kTrackFitKey;
+
+@interface SGRAlbumTrackFit : NSObject
+@property (nonatomic, weak) UIView *content;
+@property (nonatomic, copy) NSString *category;
+@property (nonatomic) CGSize natural;
+@property (nonatomic) UIViewAutoresizing resizing;
+@property (nonatomic) BOOL clipped, compact;
+@end
+@implementation SGRAlbumTrackFit @end
+
+static UIView *trackPage(UICollectionViewCell *cell) {
+    if (!SGRIsTrackContent(cell.contentView.subviews.firstObject)) return nil;
+    UIView *page = SGRAlbumPageOf(cell);
+    return page && ![SGRCreativeWorkURI(page) hasPrefix:@"spotify:show:"] ? page : nil;
+}
+
+static void restoreTrackFit(UICollectionViewCell *cell) {
+    SGRAlbumTrackFit *fit = objc_getAssociatedObject(cell, &kTrackFitKey);
+    if (!fit) return;
+    objc_setAssociatedObject(cell, &kTrackFitKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    cell.contentView.autoresizingMask = fit.resizing;
+    cell.contentView.frame = cell.bounds;
+    cell.clipsToBounds = fit.clipped;
+}
+
+static void placeTrack(UICollectionViewCell *cell, SGRAlbumTrackFit *fit) {
+    UIView *content = cell.contentView;
+    content.autoresizingMask &= ~UIViewAutoresizingFlexibleHeight;
+    cell.clipsToBounds = YES;
+    CGRect frame = CGRectMake(0, (cell.bounds.size.height - fit.natural.height) / 2, cell.bounds.size.width, fit.natural.height);
+    if (!CGRectEqualToRect(content.frame, frame)) content.frame = frame;
+}
+
+// Only a settled row knows about the final title width, moved badges and late metadata.
+// Ask the collection to refit on a transition, never from inside the fitting pass.
+static CGFloat fitTrack(UICollectionViewCell *cell, UIView *row, SGRCreditChange *credit) {
+    SGRAlbumTrackFit *fit = objc_getAssociatedObject(cell, &kTrackFitKey);
+    CGFloat bottom = CGRectGetMaxY(row.bounds);
+    if (!fit && !credit.titleCentered) return bottom;
+    UICollectionView *list = (id)cell.superview;
+    if (![list isKindOfClass:UICollectionView.class] ||
+        ![list.collectionViewLayout isKindOfClass:UICollectionViewCompositionalLayout.class] ||
+        ![list.superview isKindOfClass:%c(_TtC32CreativeWorkPlatform_TemplateKit28CreativeWorkTemplateListView)]) {
+        restoreTrackFit(cell);
+        return bottom;
+    }
+    NSString *category = cell.traitCollection.preferredContentSizeCategory;
+    UILabel *title = credit.title;
+    BOOL compact = credit.titleCentered && title.numberOfLines == 1 && title.text.length &&
+        UIContentSizeCategoryCompareToCategory(category, UIContentSizeCategoryLarge) != NSOrderedDescending &&
+        MAX(title.font.lineHeight, title.bounds.size.height) < kSingleLineHeight;
+    if (!fit) {
+        if (!compact || cell.bounds.size.height <= kSingleLineHeight || !cell.contentView.translatesAutoresizingMaskIntoConstraints ||
+            !CGRectEqualToRect([row convertRect:row.bounds toView:cell], cell.bounds)) return bottom;
+        fit = [SGRAlbumTrackFit new];
+        fit.content = cell.contentView.subviews.firstObject;
+        fit.category = category;
+        fit.natural = cell.bounds.size;
+        fit.resizing = cell.contentView.autoresizingMask;
+        fit.clipped = cell.clipsToBounds;
+        objc_setAssociatedObject(cell, &kTrackFitKey, fit, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (fit.compact != compact) {
+        fit.compact = compact;
+        __weak UICollectionViewCell *weakCell = cell;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            UICollectionViewCell *current = weakCell;
+            if (current.superview != list || objc_getAssociatedObject(current, &kTrackFitKey) != fit ||
+                fit.compact != compact || current.contentView.subviews.firstObject != fit.content) return;
+            NSIndexPath *path = [list indexPathForCell:current];
+            if (path) SGRFitHeight(list.collectionViewLayout, path, compact ? kSingleLineHeight : fit.natural.height);
+        });
+    }
+    if (!compact && cell.bounds.size.height == fit.natural.height) restoreTrackFit(cell);
+    else placeTrack(cell, fit);
+    return CGRectGetMaxY([cell convertRect:cell.bounds toView:row]);
+}
+
 static void applyRow(UIView *cell, UIView *page) {
     clearSurface(cell);
     UIView *row = SGRFindByIdentifier(cell, @"Components.UI.RetrievalRow*", &kRowKey);
     if (!row) {
+        restoreTrackFit((id)cell);
         forgetOrdinalCell(cell);
         SGRForgetBarsRow(cell, SGRBarsAlbum);
         SGRFieldForgetTrack(cell);
@@ -1397,7 +1479,9 @@ static void applyRow(UIView *cell, UIView *page) {
     objc_setAssociatedObject(row, &kRowSizeKey, [NSValue valueWithCGSize:row.bounds.size], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     // Under the text where it is drawn: after the numbers' column where the text was moved past it, else at the margin.
     CGFloat column = columnOf(gutter, rtl);
-    applyHairline(row, !number.inGutter ? SGRSideMargin : rtl ? CGRectGetWidth(row.bounds) - column : column, rtl);
+    SGRCreditChange *credit = objc_getAssociatedObject(cell, &kChangeKey);
+    CGFloat bottom = fitTrack((id)cell, row, credit);
+    applyHairline(row, !number.inGutter ? SGRSideMargin : rtl ? CGRectGetWidth(row.bounds) - column : column, rtl, bottom);
     if (number) {
         UILabel *title = number.titleLabel;
         if (number.inGutter) {
@@ -1405,7 +1489,6 @@ static void applyRow(UIView *cell, UIView *page) {
             if (indicator && !mark) centreSignal(number, row, indicator);
         } else number.center = CGPointMake(number.center.x, CGRectGetMidY([title convertRect:title.bounds toView:row]));
     }
-    SGRCreditChange *credit = objc_getAssociatedObject(cell, &kChangeKey);
     if (number || credit.drawnBadge) keepTitleLayout(cell, title);
     if (mark) SGRMountBars(cell, row, number.frame, 0, kCACornerCurveContinuous, YES, indicator, number.text.length ? number : nil);
     else SGRWithdrawBars(cell);
@@ -1498,6 +1581,22 @@ static void motionBatch(UICollectionView *list, NSInteger delta) {
 %end
 
 %hook _TtC12Element_List18CollectionViewCell
+- (UICollectionViewLayoutAttributes *)preferredLayoutAttributesFittingAttributes:(UICollectionViewLayoutAttributes *)attributes {
+    UICollectionViewCell *cell = (id)self;
+    SGRAlbumTrackFit *fit = objc_getAssociatedObject(cell, &kTrackFitKey);
+    if (!fit) return %orig;
+    if (fit.content != cell.contentView.subviews.firstObject || !trackPage(cell) ||
+        fit.natural.width != attributes.size.width || ![fit.category isEqual:cell.traitCollection.preferredContentSizeCategory]) {
+        restoreTrackFit(cell);
+        [cell setNeedsLayout];
+        return %orig;
+    }
+    UICollectionViewLayoutAttributes *natural = %orig;
+    UICollectionViewLayoutAttributes *result = [natural copy];
+    result.size = CGSizeMake(result.size.width, fit.compact ? kSingleLineHeight : fit.natural.height);
+    return result;
+}
+
 - (void)layoutSubviews {
     // renderInContext: can synchronously lay out the cell before the snapshot exists.
     if (objc_getAssociatedObject(self, &kRenderingBadge)) {
@@ -1515,9 +1614,14 @@ static void motionBatch(UICollectionView *list, NSInteger delta) {
     unwatch((UIView *)self);
     %orig;
     UICollectionViewCell *cell = (UICollectionViewCell *)self;
-    UIView *page = SGRIsTrackContent(cell.contentView.subviews.firstObject) ? SGRAlbumPageOf(cell) : nil;
+    UIView *page = trackPage(cell);
+    SGRAlbumTrackFit *fit = objc_getAssociatedObject(cell, &kTrackFitKey);
+    if (fit) {
+        if (!page || fit.content != cell.contentView.subviews.firstObject) restoreTrackFit(cell);
+        else placeTrack(cell, fit);
+    }
     // A show's episodes use the same retrieval row, with a thumbnail in the album number column.
-    if (page && ![SGRCreativeWorkURI(page) hasPrefix:@"spotify:show:"]) applyRow(cell, page);
+    if (page) applyRow(cell, page);
     else {
         forgetOrdinalCell(cell);
         SGRFieldForgetTrack(cell);
@@ -1534,6 +1638,7 @@ static void motionBatch(UICollectionView *list, NSInteger delta) {
 }
 - (void)prepareForReuse {
     UICollectionViewCell *cell = (UICollectionViewCell *)self;
+    restoreTrackFit(cell);
     forgetOrdinalCell(cell);
     SGRFieldForgetTrack(cell);
     BOOL barsSlot = ((SGROrdinal *)objc_getAssociatedObject(cell, &kOrdinal)).superview && (!sg_trackNumbers || SGRHasMountedBars(cell));

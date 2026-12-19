@@ -37,6 +37,9 @@
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Lyrics/SGRKaraokeView.h"
+#if SG_CLOVER
+#import "Shared/ShaderPort/SGPortHost.h"
+#endif
 #import "Redesigned/Lyrics/LyricsSourceControl.h"
 #import "Redesigned/Lyrics/SGRSingButton.h"
 #import "Settings/SGPageStyle.h"
@@ -1086,6 +1089,7 @@ static void setAlone(BOOL alone, BOOL animated) {
     if (alone && !l.ok) return;
     static NSUInteger fadeGeneration;
     NSUInteger generation = ++fadeGeneration;
+    SGRPlayerLyricsOverlay *overlay = objc_getAssociatedObject(host, &kOverlayKey);
     sg_alone = alone;
     // Keeping the title, the header itself moves as the lines go alone (layoutIn), so it is measured again.
     if (keepsTitle()) {
@@ -1093,12 +1097,17 @@ static void setAlone(BOOL alone, BOOL animated) {
         if (moved.ok) l = moved;
     }
     if (!alone) controlsFaded(NO);
+#if SG_CLOVER
+    // Neither the expanding stage nor the returning controls wait for each other's animation.
+    SGRKaraokeView *page = overlay.madeLyrics;
+    CGRect controlsStage = alone ? [page convertRect:page.bounds toView:host] : l.stage;
+    SGPortLyricsStage(page, animated && l.ok ? host : nil, controlsStage, alone);
+#endif
     if (alone) {
         [sg_rest invalidate];
         sg_rest = nil;
         l.stage = aloneStage(host, l);
     }
-    SGRPlayerLyricsOverlay *overlay = objc_getAssociatedObject(host, &kOverlayKey);
     // Layout and opacity have their own timing; Reduce Motion dissolves the layout in place.
     void (^move)(void) = ^{
         if (!overlay.superview || !l.ok) return;
@@ -1121,10 +1130,19 @@ static void setAlone(BOOL alone, BOOL animated) {
     };
     sg_wake.enabled = alone;
     if (animated) {
-        SGRAnimateLayout(host, move, nil);
+        void (^stageFinished)(BOOL) = nil;
+#if SG_CLOVER
+        __block BOOL oneFinished = NO;
+        stageFinished = ^(BOOL finished) {
+            if (oneFinished && generation == fadeGeneration) SGPortLyricsStage(page, nil, CGRectZero, NO);
+            oneFinished = YES;
+        };
+#endif
+        SGRAnimateLayout(host, move, stageFinished);
         // Going, the controls take their time, since nobody waits on them; coming back at a touch, they answer at
         // once, from wherever the fade out has got to.
         SGRAnimate(alone ? SGRMotionFade : SGRMotionRespond, fade, ^(BOOL finished) {
+            if (stageFinished) stageFinished(finished);
             if (alone && finished && generation == fadeGeneration) controlsFaded(YES);
         });
     } else {

@@ -986,6 +986,8 @@ static void checkSearch(UIView *host) {
     side.view.frame = CGRectMake(0, 0, 320, 360);
     side.traitOverrides.displayScale = 2;
     [host addSubview:side.view];
+    check(CGColorGetAlpha(side.tableView.backgroundColor.CGColor) == 0 && !side.tableView.backgroundView,
+          @"the embedded queue keeps the player background");
     QueueSnapshot *original = player.currentQueue;
     player.currentQueue = [original copy];
     QueueTrack *match = song(@"match", @"Café 밤하늘 🌙");
@@ -1590,7 +1592,24 @@ static void prepareQueue(void) {
     state = [QueueState new]; state.playbackId = @"playback"; state.queueRevision = @"100";
     [state setValue:player.currentQueue.track forKey:@"track"];
     screen = [NSClassFromString(@"SGRPlayerQueueController") new];
-    window.rootViewController = [[UINavigationController alloc] initWithRootViewController:screen];
+    window.rootViewController = [[NSClassFromString(@"SGRQueueSheet") alloc] initWithRootViewController:screen];
+    SGPresentDark(window.rootViewController);
+}
+
+static BOOL opaqueQueueMargin(UIView *sheet) {
+    // Render the inset margin from the navigation bar through the rows, without a window behind it.
+    size_t height = CGRectGetHeight(sheet.bounds);
+    if (!height) return NO;
+    CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
+    CGContextRef context = CGBitmapContextCreate(NULL, 1, height, 8, 4, rgb, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(rgb);
+    [sheet.layer renderInContext:context];
+    const uint8_t *pixels = CGBitmapContextGetData(context);
+    BOOL opaque = YES;
+    for (size_t y = 0; y < height; ++y)
+        if (pixels[4 * y + 3] != 255) { opaque = NO; break; }
+    CGContextRelease(context);
+    return opaque;
 }
 
 static void run(void) {
@@ -1599,6 +1618,11 @@ static void run(void) {
           [titles(2) isEqual:@[@"First occurrence", @"Second occurrence"]], @"Spotify History appears chronologically above current and Up Next");
     UITableView *table = screen.tableView;
     [table layoutIfNeeded];
+    // Model the partial-height sheet without UIKit's container and table paint.
+    screen.navigationController.view.backgroundColor = UIColor.clearColor;
+    table.backgroundColor = UIColor.clearColor;
+    check(opaqueQueueMargin(screen.navigationController.view),
+          @"the queue sheet obscures the player from the navigation bar to the bottom inset");
     until(@"Up Next section mounted", ^BOOL { return [table headerViewForSection:2].window != nil; });
     UITableViewCell *currentCell = [table cellForRowAtIndexPath:row(1,0)];
     SGRPlayingBarsView *(^indicator)(UIView *) = ^SGRPlayingBarsView *(UIView *parent) {
@@ -1742,12 +1766,14 @@ static void run(void) {
         [table layoutIfNeeded];
         return (id)[table cellForRowAtIndexPath:row(2, 0)].contentConfiguration;
     };
-    for (NSString *key in @[@"is_explicit", @"is_19_plus"]) {
+    for (NSDictionary *metadata in @[@{@"is_explicit":@"true"}, @{@"is_19_plus":@"true"},
+                                      @{@"is_explicit":@"true", @"is_19_plus":@"true"}]) {
+        NSString *key = [metadata.allKeys componentsJoinedByString:@"+"];
         // State still reports the old object. The fetch for the new revision supplies the same
         // occurrence with updated metadata, as it would for other track details.
         [state setValue:player.currentQueue.nextTracks forKey:@"future"];
         QueueTrack *first = song(original.UID, original.trackTitle);
-        [first setValue:@{key: @"true"} forKey:@"metadata"];
+        [first setValue:metadata forKey:@"metadata"];
         player.currentQueue.nextTracks = @[first, player.currentQueue.nextTracks.lastObject];
         report([key stringByAppendingString:@"-marked"]);
         check(firstContent().attributedText.length && [player.fetchedRevision isEqual:state.queueRevision],
@@ -1763,7 +1789,7 @@ static void run(void) {
             NSAttributedString *title = content.attributedText;
             NSTextAttachment *attachment = title.length ? [title attribute:NSAttachmentAttributeName atIndex:title.length - 1 effectiveRange:nil] : nil;
             SGRExplicitBadgeStyle expected = (SGRExplicitBadgeStyle)badgeStyle;
-            if (expected == SGRExplicitBadgeSpotify) expected = [key isEqual:@"is_19_plus"] ? SGRExplicitBadge19 : SGRExplicitBadgeE;
+            if (expected == SGRExplicitBadgeSpotify) expected = metadata[@"is_19_plus"] ? SGRExplicitBadge19 : SGRExplicitBadgeE;
             UIImage *reference = SGRExplicitBadgeImage(expected, attachment.bounds.size.height, SGRSecondary());
             check([title.string hasPrefix:first.trackTitle] && [badgePixels(attachment.image) isEqual:badgePixels(reference)],
                   [NSString stringWithFormat:@"queue style %@ draws the expected glyph for %@", choice, key]);
@@ -1879,6 +1905,8 @@ static void run(void) {
     player.currentQueue.nextTracks = @[];
     [state setValue:@[] forKey:@"future"];
     UITableView *closedTable = music.tableView;
+    check(CGColorGetAlpha(closedTable.backgroundColor.CGColor) == 0 && !closedTable.backgroundView,
+          @"the Music queue keeps the player background");
     closedTable.frame = CGRectMake(0, 0, 402, 446);
     do {
         [closedTable layoutIfNeeded];

@@ -4,6 +4,7 @@
 #import <ImageIO/ImageIO.h>
 #import <dirent.h>
 #import <fcntl.h>
+#import <stdatomic.h>
 #import <sys/stat.h>
 #import <unistd.h>
 
@@ -141,6 +142,26 @@ static BOOL openStore(void) {
     return current();
 }
 
+static atomic_ulong generation;
+static NSMutableDictionary<NSString *, NSString *> *observedRevisions;
+static BOOL unavailable;
+
+static void changed(void) {
+    generation++;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [NSNotificationCenter.defaultCenter postNotificationName:SGFolderCoverChanged object:nil];
+    });
+}
+
+static BOOL validateStore(void) {
+    BOOL valid = openStore();
+    if (unavailable != !valid) {
+        unavailable = !valid;
+        changed();
+    }
+    return valid;
+}
+
 static BOOL commit(NSDictionary *updated) {
     NSData *data = [NSPropertyListSerialization dataWithPropertyList:@{@"version":@1, @"choices":updated}
         format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
@@ -148,9 +169,9 @@ static BOOL commit(NSDictionary *updated) {
     snapshot = data;
     manifestID = (struct stat){0};
     choices = updated;
-    dispatch_async(dispatch_get_main_queue(), ^{
-        [NSNotificationCenter.defaultCenter postNotificationName:SGFolderCoverChanged object:nil];
-    });
+    [observedRevisions removeAllObjects];
+    unavailable = NO;
+    changed();
     return YES;
 }
 
@@ -173,7 +194,7 @@ static NSMapTable<NSString *, SGFolderEdit *> *edits;
 @implementation SGFolderCovers
 + (NSDictionary *)titles {
     @synchronized (self) {
-        if (!openStore()) return nil;
+        if (!validateStore()) return nil;
         NSMutableDictionary *titles = [NSMutableDictionary dictionary];
         for (NSString *uri in choices) titles[uri] = choices[uri][@"title"];
         return titles;
@@ -182,11 +203,17 @@ static NSMapTable<NSString *, SGFolderEdit *> *edits;
 + (NSString *)revisionForURI:(NSString *)uri {
     if (!SGValidFolderURI(uri)) return nil;
     @synchronized (self) {
-        if (!openStore()) return nil;
+        if (!validateStore()) return nil;
         NSString *file = choices[uri][@"file"];
+        if (!file) return nil;
         struct stat st;
-        if (!file || !regular(file, &st)) return nil;
-        return [NSString stringWithFormat:@"%@:%llu:%ld:%ld", file, st.st_ino, st.st_ctimespec.tv_sec, st.st_ctimespec.tv_nsec];
+        NSString *revision = regular(file, &st) ?
+            [NSString stringWithFormat:@"%@:%llu:%ld:%ld", file, st.st_ino, st.st_ctimespec.tv_sec, st.st_ctimespec.tv_nsec] : @"";
+        if (!observedRevisions) observedRevisions = [NSMutableDictionary dictionary];
+        NSString *previous = observedRevisions[file];
+        if (previous && ![previous isEqual:revision]) changed();
+        observedRevisions[file] = revision;
+        return revision.length ? revision : nil;
     }
 }
 + (void)load:(NSString *)uri done:(void (^)(UIImage *))done {
@@ -195,20 +222,37 @@ static NSMapTable<NSString *, SGFolderEdit *> *edits;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         images = [NSCache new];
+        images.totalCostLimit = 16 * 1024 * 1024;
+        images.countLimit = 64;
+        [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidReceiveMemoryWarningNotification
+            object:nil queue:nil usingBlock:^(NSNotification *note) { [images removeAllObjects]; }];
         queue = dispatch_queue_create("app.retrine.folderCovers", DISPATCH_QUEUE_SERIAL);
     });
-    NSString *key = [self revisionForURI:uri];
     dispatch_async(queue, ^{
-        UIImage *image = key ? [images objectForKey:key] : nil;
-        if (key && !image) {
-            NSData *data;
-            @synchronized (self) {
-                if ([key isEqual:[self revisionForURI:uri]]) data = readFile(choices[uri][@"file"]);
+        unsigned long validated;
+        NSString *key;
+        UIImage *image;
+        NSData *data;
+        @synchronized (self) {
+            key = [self revisionForURI:uri];
+            validated = generation;
+            if (key) {
+                image = [images objectForKey:key];
+                if (!image) data = readFile(choices[uri][@"file"]);
             }
-            image = decode(data);
-            if (image) [images setObject:image forKey:key];
         }
-        dispatch_async(dispatch_get_main_queue(), ^{ done([key isEqual:[self revisionForURI:uri]] ? image : nil); });
+        if (key && !image) {
+            image = decode(data);
+            @synchronized (self) {
+                if (![key isEqual:[self revisionForURI:uri]]) image = nil;
+                validated = generation;
+            }
+        }
+        if (data && image) {
+            CGImageRef bitmap = image.CGImage;
+            [images setObject:image forKey:key cost:CGImageGetBytesPerRow(bitmap) * CGImageGetHeight(bitmap)];
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{ done(validated == generation ? image : nil); });
     });
 }
 + (BOOL)remove:(NSSet<NSString *> *)uris error:(NSError **)error {
@@ -217,7 +261,7 @@ static NSMapTable<NSString *, SGFolderEdit *> *edits;
             if (error) *error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSFileWriteInvalidFileNameError userInfo:nil];
             return NO;
         }
-        if (uris.count && openStore()) {
+        if (uris.count && validateStore()) {
             NSMutableDictionary *updated = choices.mutableCopy;
             [updated removeObjectsForKeys:uris.allObjects];
             if (commit(updated)) {
@@ -250,7 +294,7 @@ static NSMapTable<NSString *, SGFolderEdit *> *edits;
     @synchronized (SGFolderCovers.class) {
         if ([edits objectForKey:_uri] != self) return SGFolderEditSuperseded;
         [edits removeObjectForKey:_uri];
-        if (!jpeg || !openStore()) return SGFolderEditFailed;
+        if (!jpeg || !validateStore()) return SGFolderEditFailed;
         NSString *file = [NSUUID.UUID.UUIDString stringByAppendingPathExtension:@"jpg"];
         NSMutableDictionary *updated = choices.mutableCopy;
         updated[_uri] = @{@"title":title.length ? title : choices[_uri][@"title"] ?: @"", @"file":file};

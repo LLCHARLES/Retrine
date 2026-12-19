@@ -89,9 +89,7 @@ static char pageKey, selectionKey, markKey, titleKey, listKey;
     UITableView *table = (id)self.list;
     self.controls = SGArtistSearch(table);
     if (!self.controls) return;
-    static char headerKey;
-    UIView *page = self.page.viewIfLoaded;
-    [self.controls installOn:page table:table header:SGFindIdentifier(page, @"PL.Header", &headerKey)];
+    [self.controls installOnTable:table page:self.page.viewIfLoaded];
 }
 
 - (void)deferArtistBinding {

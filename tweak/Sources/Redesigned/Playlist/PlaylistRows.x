@@ -328,6 +328,8 @@ static void updateBars(UIView *cell, UIView *row) {
 #pragma mark - Spotify's chip row
 
 #import "Redesigned/Kit/SGRRestyle.h"
+#import "Core/SGPrefs.h"
+#import "Shared/LikedSongs/LikedSearch.h"
 
 static char kFindPull;
 static const CGFloat kFindStartTolerance = 8, kFindPullDistance = 80;
@@ -341,7 +343,7 @@ static const CGFloat kFindStartTolerance = 8, kFindPullDistance = 80;
 
 static BOOL findAvailable(UIScrollView *list) {
     UIWindow *window = list.window;
-    return window && !SGFirstView(window, ^BOOL(UIView *view) {
+    return window && SGEnabled(SGKeyLikedPullSearch) && !SGFirstView(window, ^BOOL(UIView *view) {
         if ([view.accessibilityIdentifier isEqual:@"PL.SearchViewController.SearchBar"]) return YES;
         return [view conformsToProtocol:@protocol(UITextInput)] &&
             (view.isFirstResponder || [(id<UITextInput>)view markedTextRange] != nil);

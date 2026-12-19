@@ -1,4 +1,4 @@
-// Portions adapted from SpyGdev/Clover, commit 3c1fc529d5a4b653ba562360229e7c3407057da1 (GPL-3.0).
+// Portions adapted from SpyGdev/Clover, commit c259ed9d9b3ccd7a41011f5e074bc5ec5693838c (GPL-3.0).
 // Same parser, document and isolated-world script as iOS, with a synthetic song.
 #import <WebKit/WebKit.h>
 #import "Shared/ShaderPort/SGShaderPortStore.m"
@@ -48,7 +48,9 @@ int main(int argc, char **argv) { @autoreleasepool {
                 inFrame:nil inContentWorld:WKContentWorld.defaultClientWorld completionHandler:^(id height,NSError *error) {
                 if (error) NSLog(@"%@ %@",shader.name,error);
                 CHECK(!error && [height integerValue] == 640);
-                [web takeSnapshotWithConfiguration:nil completionHandler:^(NSImage *image,NSError *failure) {
+                WKSnapshotConfiguration *snapshot = [WKSnapshotConfiguration new];
+                snapshot.snapshotWidth = @480;
+                [web takeSnapshotWithConfiguration:snapshot completionHandler:^(NSImage *image,NSError *failure) {
                     CHECK(!failure && image.size.width == 480);
                     if (line) [unique addObject:image.TIFFRepresentation];
                     done = YES;

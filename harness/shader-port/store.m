@@ -44,7 +44,11 @@ static void checkPack(NSString *path) {
     NSMutableSet *images = [NSMutableSet set];
     for (SGPortShader *shader in SGShaderPortLibrary()) {
         if (shader.problem) HARNESS_FAIL(@"%@: %@", shader.name, shader.problem);
-        if ([shader.identifier isEqual:@"builtin:prism"]) continue;
+        if (shader.builtInPrism) continue;
+        if ([shader.identifier isEqual:@"builtin:lyrics"]) {
+            HARNESS_CHECK(shader.lockStyle && !shader.webLayoutPreference && !SGPortUsesWebLayout(shader));
+            continue;
+        }
         if (shader.spot == SGShaderPortSpotLockScreen) {
             HARNESS_CHECK([shader.lockStyle[@"css"] length]);
         } else {
@@ -60,14 +64,14 @@ static void checkPack(NSString *path) {
     }
     HARNESS_CHECK(SGShaderPortShadersForSpot(SGShaderPortSpotPlayer).count == 164);
     HARNESS_CHECK(SGShaderPortShadersForSpot(SGShaderPortSpotLyrics).count == 37);
-    HARNESS_CHECK(SGShaderPortShadersForSpot(SGShaderPortSpotLockScreen).count == 28);
+    HARNESS_CHECK(SGShaderPortShadersForSpot(SGShaderPortSpotLockScreen).count == 29);
     HARNESS_CHECK(images.count == 12 && SGShaderPortFontFiles().count == 46);
     NSLog(@"Bundled pack: 163 Player, 36 Lyrics, 27 Lock Screen, 12 images, 46 fonts");
     HARNESS_CHECK([NSFileManager.defaultManager removeItemAtURL:pack error:nil]);
 }
 
 static void checkRoots(void) {
-    NSString *legacy = @"ChromaShaders", *current = @"CloverShaders";
+    NSString *legacy = legacyFolder, *current = @"CloverShaders";
     HARNESS_CHECK(![NSFileManager.defaultManager fileExistsAtPath:[root URLByAppendingPathComponent:legacy].path]);
     HARNESS_CHECK([SGShaderPortImportDir() isEqual:[root URLByAppendingPathComponent:current].path]);
     app = [NSBundle bundleWithURL:makeFolder(root, @"Host.bundle")];
@@ -97,18 +101,48 @@ static void checkRoots(void) {
     NSLog(@"Shader and font precedence passed across six roots");
 }
 
+static void checkCardPreference(void) {
+    NSURL *file = [root URLByAppendingPathComponent:@"Card.json"];
+    NSMutableDictionary *style = [@{@"id":@"sample", @"engine":@1, @"css":@"body{color:white;}"} mutableCopy];
+    SGPortShader *(^readCard)(void) = ^{
+        NSData *data = [NSJSONSerialization dataWithJSONObject:@{@"style":style} options:NSJSONWritingSortedKeys error:nil];
+        HARNESS_CHECK([data writeToURL:file atomically:YES]);
+        SGPortShader *card = SGShaderPortRead(file, SGShaderPortSpotLockScreen);
+        HARNESS_CHECK(card.lockStyle && !card.problem);
+        return card;
+    };
+    SGPortShader *card = readCard();
+    HARNESS_CHECK(!SGPortUsesWebLayout(card));
+    [NSUserDefaults.standardUserDefaults setBool:YES forKey:card.webLayoutPreference];
+    HARNESS_CHECK(SGPortUsesWebLayout(readCard()));
+    style[@"css"] = @"body{color:blue;}";
+    HARNESS_CHECK(!SGPortUsesWebLayout(readCard()));
+}
+
+static NSURL *clipFor(SGPortShader *shader, SGShaderPortFeed *feed, BOOL allowRender) {
+    __block BOOL finished = NO;
+    __block NSURL *result;
+    SGShaderPortLockClip(shader, feed, allowRender, ^(NSURL *file) { result = file; finished = YES; });
+    HARNESS_AWAIT(finished);
+    if (allowRender || result) HARNESS_CHECK(result && [NSFileManager.defaultManager fileExistsAtPath:result.path]);
+    return result;
+}
+
 int main(int argc, char **argv) { @autoreleasepool {
     if (argc != 4) return 2;
     root = [NSURL fileURLWithPath:@(argv[1]) isDirectory:YES];
     checkPack(@(argv[3]));
     checkRoots();
+    checkCardPreference();
     NSFileManager *manager = NSFileManager.defaultManager;
     NSURL *folder = [[NSURL fileURLWithPath:SGShaderPortImportDir()] URLByAppendingPathComponent:@"Player/Companion" isDirectory:YES];
     HARNESS_CHECK([manager createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:nil]);
     SGShaderPortFeed *feed = [SGShaderPortFeed new];
     feed.trackURI = @"fresh";
     NSURL *asset = [folder URLByAppendingPathComponent:@"image.png"];
-    UIGraphicsImageRenderer *image = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(4, 4)];
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
+    format.scale = 1;
+    UIGraphicsImageRenderer *image = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(4, 4) format:format];
     feed.artwork = [image imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
         [UIColor.redColor setFill]; UIRectFill(CGRectMake(0, 0, 4, 4));
     }];
@@ -121,7 +155,7 @@ int main(int argc, char **argv) { @autoreleasepool {
     package[@"shader"][@"manifest"][@"images"] = @[@{@"slot":@0, @"file":@"image.png"}];
     NSURL *source = [root URLByAppendingPathComponent:@"Companion.json"];
     HARNESS_CHECK([[NSJSONSerialization dataWithJSONObject:package options:0 error:nil] writeToURL:source atomically:YES]);
-    NSURL *oldAsset = [makeFolder(root, @"ChromaShaders/Player/Companion") URLByAppendingPathComponent:@"image.png"];
+    NSURL *oldAsset = [makeFolder(root, [legacyFolder stringByAppendingPathComponent:@"Player/Companion"]) URLByAppendingPathComponent:@"image.png"];
     HARNESS_CHECK([manager moveItemAtURL:asset toURL:oldAsset error:nil]);
     HARNESS_CHECK([SGShaderPortRead(source, SGShaderPortSpotPlayer).imageFiles[@0] isEqual:oldAsset]);
     HARNESS_CHECK([manager copyItemAtURL:oldAsset toURL:asset error:nil]);
@@ -133,23 +167,22 @@ int main(int argc, char **argv) { @autoreleasepool {
     SGPortShader *shader = SGShaderPortPick(SGShaderPortSpotLockScreen);
     HARNESS_CHECK([shader.imageFiles[@0] isEqual:asset]);
     HARNESS_CHECK(![manager fileExistsAtPath:SGMotionMadeFile(@"fresh").URLByDeletingLastPathComponent.path]);
-    __block NSURL *leased;
-    __block BOOL finished = NO;
-    SGShaderPortLockClip(shader, feed, ^(NSURL *file) { leased = file; finished = YES; });
-    HARNESS_AWAIT(finished);
-    HARNESS_CHECK(leased && [manager fileExistsAtPath:leased.path]);
+    NSURL *leased = clipFor(shader, feed, YES);
+    SGPortShader *loop = prism(SGShaderPortSpotLockScreen);
+    HARNESS_CHECK(!clipFor(loop, nil, NO));
+    NSURL *prismFile = clipFor(loop, feed, YES);
+    feed.trackURI = @"other";
+    HARNESS_CHECK([clipFor(loop, feed, YES) isEqual:prismFile]);
+    HARNESS_CHECK([clipFor(loop, nil, NO) isEqual:prismFile]);
+    HARNESS_CHECK(![clipFor(shader, feed, YES) isEqual:leased]);
+    feed.trackURI = @"fresh";
     SGShaderPortFeed *snapshot = [feed movieSnapshotForURI:@"fresh" labels:@[] replacing:nil];
     HARNESS_CHECK(![feed movieSnapshotForURI:@"fresh" labels:@[] replacing:snapshot]);
     UIImage *replacement = [image imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
         [UIColor.blueColor setFill]; UIRectFill(CGRectMake(0, 0, 4, 4));
     }];
     HARNESS_CHECK([UIImagePNGRepresentation(replacement) writeToURL:asset atomically:YES]);
-    finished = NO;
-    SGShaderPortLockClip(shader, feed, ^(NSURL *file) {
-        HARNESS_CHECK(file && ![file isEqual:leased]);
-        finished = YES;
-    });
-    HARNESS_AWAIT(finished);
+    HARNESS_CHECK(![clipFor(shader, feed, YES) isEqual:leased]);
     feed.artwork = replacement;
     feed.artworkID = @"new";
     HARNESS_CHECK([feed movieSnapshotForURI:@"fresh" labels:@[] replacing:snapshot].artwork == replacement);

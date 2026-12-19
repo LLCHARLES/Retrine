@@ -707,8 +707,33 @@ static void widenRow(UIView *titleView, UILabel *title, CGFloat markRoom) {
     }
     BOOL rtl = row.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     NSArray<UIView *> *arranged = row.arrangedSubviews;
+    NSUInteger titleIndex = [arranged indexOfObject:element];
+    if (titleIndex) {
+        UIView *slot = arranged[titleIndex - 1];
+        UIView *tilt = SGFirstView(slot, ^BOOL(UIView *view) { return SGClassEndsWith(view.class, @"CoverArtTiltView"); });
+        if (tilt) {
+            // A hidden arranged view collapses on the stack's next pass. A hidden child or
+            // transparent slot does not: reclaim both its width and its gap without hiding Spotify's view.
+            BOOL empty = NO;
+            for (UIView *v = tilt; v != row; v = v.superview) {
+                watchMarkVisibility(v, NO);
+                empty |= v.hidden || v.alpha < 0.01;
+            }
+            [row layoutIfNeeded];
+            NSNumber *saved = objc_getAssociatedObject(slot, &kSpacingKey);
+            if (empty && !slot.hidden) {
+                if (!saved) objc_setAssociatedObject(slot, &kSpacingKey, @([row customSpacingAfterView:slot]), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                CGFloat spacing = -slot.bounds.size.width;
+                if ([row customSpacingAfterView:slot] != spacing) [row setCustomSpacing:spacing afterView:slot];
+            } else if (saved) {
+                [row setCustomSpacing:saved.doubleValue afterView:slot];
+                objc_setAssociatedObject(slot, &kSpacingKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            }
+            [row layoutIfNeeded];
+        }
+    }
     UIView *next = nil;
-    for (NSUInteger i = [arranged indexOfObject:element] + 1; i < arranged.count && !next; i++) {
+    for (NSUInteger i = titleIndex + 1; i < arranged.count && !next; i++) {
         if (!arranged[i].hidden) next = arranged[i];
     }
     // The add button's slot, where the ⋯ or the star stands: the title reaches it, the ⋯ there counted though put away.

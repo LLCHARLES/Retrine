@@ -803,8 +803,8 @@ static void checkDarkFirstLists(UIWindow *window, UICollectionView *search) {
     [cell addSubview:item];
     [item addSubview:art];
     [item addSubview:content];
-    styleDetails(cell, item);
-    pinnedGroup(cell, item, NO);
+    styleDetails(cell, item, NO);
+    pinnedGroup(cell, item);
     hairline(cell, art);
     CALayer *panel = item.layer.sublayers.firstObject, *divider = cell.layer.sublayers.lastObject;
     HARNESS_CHECK(!SGRThemeEnabled() && !layerAssociations && !layerObservers);
@@ -853,7 +853,7 @@ static void checkDarkFirstLists(UIWindow *window, UICollectionView *search) {
     HARNESS_CHECK(rgb(chip.currentTitleColor) == 0xFFFFFF && rgb(pill.backgroundColor) == rgb(SGRAccent()));
     HARNESS_CHECK(pill.layer.cornerRadius == 16 && pill.clipsToBounds && CGColorGetAlpha(outer.layer.backgroundColor) == 0);
     pin.hidden = NO;
-    styleDetails(cell, item);
+    styleDetails(cell, item, NO);
     HARNESS_CHECK(CGColorGetAlpha(content.layer.backgroundColor) == 0 && rgb(item.backgroundColor) == 0xF2F4F8);
     HARNESS_CHECK(CGRectEqualToRect(panel.frame, CGRectMake(8,4,374,72)) && panel.cornerRadius > 0);
     HARNESS_CHECK(rgb(title.textColor) == 0x15171A && runColor(metadata.attributedText, 0) == 0x515865);
@@ -872,21 +872,30 @@ static void checkDarkFirstLists(UIWindow *window, UICollectionView *search) {
     HARNESS_CHECK(rgb([UIColor colorWithCGColor:backing.backgroundColor]) == 0xCDEFFF);
     HARNESS_CHECK(rgb([UIColor colorWithCGColor:(__bridge CGColorRef)fade.colors.firstObject]) == 0xCDEFFF);
     HARNESS_CHECK(rgb([UIColor colorWithCGColor:panel.backgroundColor]) == 0xDDEEFF);
-    pinnedGroup(cell, nil, NO);
+    item.accessibilityIdentifier = @"Components.UI.CardLibrary";
+    art.accessibilityIdentifier = @"Components.UI.CardLibrary.Artwork";
+    SGRLibraryRefreshRowLayers(cell);
+    HARNESS_CHECK(!panel.superlayer && divider.hidden && item.layer.sublayers.firstObject == art.layer);
+    HARNESS_CHECK(rgb(item.backgroundColor) == 0xCDEFFF && rgb(content.backgroundColor) == 0xCDEFFF);
+    HARNESS_CHECK(SGRThemeSelect(@"light"));
+    HARNESS_CHECK(!panel.superlayer && rgb(item.backgroundColor) == 0xF2F4F8 && rgb(content.backgroundColor) == 0xF2F4F8);
+    item.accessibilityIdentifier = @"Playlist.Row.Library";
+    art.accessibilityIdentifier = @"Artwork.Row.Library";
+    HARNESS_CHECK(SGRThemeSelect(key));
     hairline(cell, nil);
     [cell removeFromSuperview];
     UIView *detached = [[UIView alloc] initWithFrame:cell.bounds];
     UIView *row = [[UIView alloc] initWithFrame:cell.bounds];
     [detached addSubview:row];
-    pinnedGroup(detached, row, NO);
+    pinnedGroup(detached, row);
     CALayer *cached = row.layer.sublayers.firstObject;
     HARNESS_CHECK(rgb([UIColor colorWithCGColor:cached.backgroundColor]) != 0xDDEEFF);
     [window addSubview:detached];
-    pinnedGroup(detached, row, NO);
+    pinnedGroup(detached, row);
     HARNESS_CHECK(rgb([UIColor colorWithCGColor:cached.backgroundColor]) == 0xDDEEFF);
     [detached removeFromSuperview];
     [window addSubview:cell];
-    pinnedGroup(cell, item, NO);
+    pinnedGroup(cell, item);
     hairline(cell, art);
     HARNESS_CHECK(panel == item.layer.sublayers.firstObject && rgb([UIColor colorWithCGColor:panel.backgroundColor]) == 0xDDEEFF);
     HARNESS_CHECK(SGRThemeSelect(@"dark"));
@@ -1274,6 +1283,55 @@ static void checkHomeReset(UIView *home) {
     puts("theme: detached glass reset and Light-created radio card stock captions and artwork tint passed");
 }
 
+static void checkArtistControls(UIWindow *window) {
+    SGRHeaderInfo *info = [[SGRHeaderInfo alloc] initWithFrame:CGRectMake(0, 0, 390, 340)];
+    info.traitOverrides.displayScale = 2;
+    info.artistControls = YES;
+    __block BOOL following = YES;
+    info.trailingState = ^BOOL(BOOL *on) { *on = following; return YES; };
+    info.trailingOffSymbol = @"star";
+    info.trailingOnSymbol = @"star.fill";
+    __attribute__((objc_precise_lifetime)) UIControl *source = [UIControl new];
+    [info showLeadingSymbol:@"info" label:@"About" action:^{}];
+    [info showShuffle:nil play:nil trailing:source trailingFallback:nil playColor:nil];
+    [window addSubview:info];
+    [info layoutIfNeeded];
+    UIImageView *about = nil, *follow = nil;
+    for (UIView *button in info.subviews) {
+        if (![button isKindOfClass:SGRMirrorButton.class]) continue;
+        for (UIView *glyph in button.subviews) {
+            if (![glyph isKindOfClass:UIImageView.class] || glyph.hidden) continue;
+            if ([button.accessibilityLabel isEqual:@"About"]) about = (id)glyph;
+            else follow = (id)glyph;
+        }
+    }
+    HARNESS_CHECK([follow.image isEqual:[UIImage systemImageNamed:@"star.fill"]]);
+    HARNESS_CHECK(rgb(follow.tintColor) == rgb(SGRAccent()) && [about.tintColor isEqual:SGRSecondary()]);
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    id saved = [defaults objectForKey:SGRKeyAccent];
+    [defaults setInteger:0xCA3478 forKey:SGRKeyAccent];
+    SGRAccentPreferencesChanged();
+    HARNESS_CHECK(rgb(follow.tintColor) == 0xCA3478 && [about.tintColor isEqual:SGRSecondary()]);
+    NSString *key = SGRThemeDuplicate(@"light", @"Artist");
+    HARNESS_CHECK(SGRThemeSetColor(key, @"detail", @"accent", @0x405060));
+    HARNESS_CHECK(rgb(follow.tintColor) == 0x405060 && [about.tintColor isEqual:SGRSecondary()]);
+    following = NO;
+    [info trailingStateChanged];
+    HARNESS_CHECK([follow.image isEqual:[UIImage systemImageNamed:@"star"]]);
+    HARNESS_CHECK([follow.tintColor isEqual:SGRSecondary()]);
+    HARNESS_CHECK(SGRThemeSetColor(key, @"detail", @"accent", @0x203040));
+    HARNESS_CHECK([follow.tintColor isEqual:SGRSecondary()] && [about.tintColor isEqual:SGRSecondary()]);
+    following = YES;
+    [info trailingStateChanged];
+    HARNESS_CHECK(rgb(follow.tintColor) == 0x203040);
+    HARNESS_CHECK(SGRThemeDelete(key));
+    HARNESS_CHECK(rgb(follow.tintColor) == 0xCA3478 && [about.tintColor isEqual:SGRSecondary()]);
+    [defaults setObject:saved forKey:SGRKeyAccent];
+    SGRAccentPreferencesChanged();
+    [info removeFromSuperview];
+    puts("theme: artist Follow tracks user and Detail accents; About and unfollowed star stay muted");
+}
+
 static void checkHeaders(UIWindow *window) {
     static char titleKey;
     UIView *header = [HomeHeaderView new], *search = [UIStackView new];
@@ -1567,6 +1625,7 @@ static void checkLive(UIView *home, UICollectionView *search) {
     checkHeaderScrim(home.window);
     checkLibraryReuse(home.window);
     checkHeaders(home.window);
+    checkArtistControls(home.window);
     checkHomeReset(home);
     checkTrackTitles(home.window);
     checkListCanvasAndSearch(home.window);

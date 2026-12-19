@@ -50,6 +50,8 @@ following() {
     sh "$HERE/../launch-catalyst.sh" "$APP" 'PASS Following feed' --args "$@"
 }
 following
+following -spotifyglass.redesign.home.keepTitle YES
+following -harness.noTitle YES -spotifyglass.redesign.pageTitleWhenScrolled NO
 following -harness.legacy YES
 following -harness.legacy YES -harness.material YES
 following -spotifyglass.redesign.home.playingColor YES

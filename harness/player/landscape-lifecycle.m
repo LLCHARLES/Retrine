@@ -122,7 +122,10 @@ static void checkDetails(UIWindowScene *scene) {
     HARNESS_CHECK(landscapeSeek == -1);
     [progress sendActionsForControlEvents:UIControlEventTouchUpInside];
     HARNESS_CHECK(landscapeSeek == 45);
-    [progress accessibilityIncrement];
+    // Catalyst inherits NSObject's no-op accessibilityIncrement. Model the adjustment without a touch.
+    HARNESS_CHECK(progress.enabled);
+    progress.value = 90;
+    [progress sendActionsForControlEvents:UIControlEventValueChanged];
     HARNESS_CHECK(landscapeSeek > 45 && landscapeSeek == progress.value);
     puts("PASS interrupted scrub, fresh drag and accessibility adjustment");
     UIView *shield = [screen valueForKey:@"_shield"], *controls = [screen valueForKey:@"_controls"];

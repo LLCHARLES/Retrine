@@ -456,8 +456,17 @@ static void folderAfterRemoval(void) {
     HARNESS_CHECK(([[SGFolderCovers titles] isEqual:@{folder:@"Updated"}]));
     HARNESS_CHECK([SGFolderCovers revisionForURI:folder] && ![SGFolderCovers revisionForURI:other]);
     puts("PASS folder removal survived a delayed import and restart");
+    __block UIImage *loaded;
+    [SGFolderCovers load:folder done:^(UIImage *image) { loaded = image; }];
+    HARNESS_AWAIT(loaded);
     HARNESS_CHECK([@"broken" writeToURL:file(choicesPath) atomically:NO encoding:NSUTF8StringEncoding error:nil]);
     HARNESS_CHECK(![SGFolderCovers revisionForURI:folder]);
+    __block BOOL rejected = NO;
+    [SGFolderCovers load:folder done:^(UIImage *image) {
+        HARNESS_CHECK(!image);
+        rejected = YES;
+    }];
+    HARNESS_AWAIT(rejected);
     puts("PASS orphan cleanup, portable isolation, manager filter, thumbnail, live removal and corrupt manifest");
 }
 static void folderCorrupt(void) {

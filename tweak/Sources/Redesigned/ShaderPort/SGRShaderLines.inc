@@ -42,6 +42,10 @@ static CGRect presentedLine(UIView *row, CALayer *scroll) {
     return self.sizePlace == SGRLyricsPlacePlayer ? SGRPlayerField() : self.shaderCanvas;
 }
 
+- (CAGradientLayer *)sg_shaderFade {
+    return _fade;
+}
+
 - (NSArray<SGPortLine *> *)sg_shaderLines:(SGPortShader *)shader device:(id<MTLDevice>)device frame:(SGPortFrame *)frame {
     SGRShaderLyricsState *state = _shaderState;
     if (state.shader != shader) {
@@ -67,6 +71,9 @@ static CGRect presentedLine(UIView *row, CALayer *scroll) {
     NSMutableArray<SGPortLine *> *result = [NSMutableArray array];
     CALayer *scrollLayer = _scroll.layer.presentationLayer ?: _scroll.layer;
     CGFloat height = self.bounds.size.height;
+    NSArray<NSNumber *> *stops = _fade.locations;
+    CGFloat top = height * stops[0].doubleValue, opaqueTop = height * stops[1].doubleValue;
+    CGFloat bottom = height * stops[3].doubleValue, opaqueBottom = height * stops[2].doubleValue;
     for (NSNumber *key in [_shown.allKeys sortedArrayUsingSelector:@selector(compare:)]) {
         NSUInteger index = key.unsignedIntegerValue;
         SGRKaraokeLineView *row = _shown[key];
@@ -107,8 +114,12 @@ static CGRect presentedLine(UIView *row, CALayer *scroll) {
         record.distance = _plain ? 0 : (NSInteger)index - frame->focusLine;
         record.singing = _plain || (frame->position * 1000 >= line.start && frame->position * 1000 < line.end);
         record.opacity = _plain || _browsing || record.singing ? 1 : .55;
-        CGFloat edge = MIN(CGRectGetMaxY(rect), height - CGRectGetMinY(rect));
-        record.fade = fmax(0, fmin(1, edge / MAX(1, height * kEdgeFade)));
+        // Peak visibility across the row. Coincident stops are hard cuts, not ramps.
+        CGFloat y = CGRectGetMinY(rect), endY = CGRectGetMaxY(rect);
+        if (endY <= top || y >= bottom || bottom <= top) record.fade = 0;
+        else if (endY < opaqueTop) record.fade = (endY - top) / (opaqueTop - top);
+        else if (y > opaqueBottom) record.fade = (bottom - y) / (bottom - opaqueBottom);
+        else record.fade = 1;
         record.start = line.start * .001;
         record.end = MAX(line.end, line.start + 1) * .001;
         record.sungEnd = SGKaraokeSungEnd(line) * .001;

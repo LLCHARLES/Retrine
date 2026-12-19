@@ -9,6 +9,8 @@ extern NSNotificationName const SGArtistProfileDidChange;
 @property (nonatomic, readonly) UIImage *poster;
 @property (nonatomic, readonly) NSURL *video;
 + (instancetype)forArtist:(NSString *)uri;
++ (NSArray<NSString *> *)artistsForAccount:(SGAccountScope *)scope;
++ (UIImage *)avatarForArtist:(NSString *)uri account:(SGAccountScope *)scope;
 @end
 
 @interface SGArtistProfileEdit : NSObject

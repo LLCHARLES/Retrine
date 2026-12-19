@@ -415,16 +415,22 @@ static NSString *importType(NSItemProvider *provider) {
     return nil;
 }
 
-@interface SGRCoverPhotoPicker : NSObject <PHPickerViewControllerDelegate>
+@interface SGRCoverPhotoPicker : NSObject <PHPickerViewControllerDelegate, UIAdaptivePresentationControllerDelegate>
 @property (nonatomic, strong) SGAlbumCoverEdit *edit;
 @end
 
-static SGRCoverPhotoPicker *sg_photoPicker;   // kept while the picker is up; its delegate is weak
-
 @implementation SGRCoverPhotoPicker
+- (SGAlbumCoverEdit *)takeEdit {
+    SGAlbumCoverEdit *edit = _edit;
+    _edit = nil;
+    return edit;
+}
+- (void)presentationControllerDidDismiss:(UIPresentationController *)presentationController {
+    [[self takeEdit] cancel];
+}
 - (void)picker:(PHPickerViewController *)picker didFinishPicking:(NSArray<PHPickerResult *> *)results {
-    SGAlbumCoverEdit *edit = self.edit;
-    if (sg_photoPicker == self) sg_photoPicker = nil;
+    SGAlbumCoverEdit *edit = [self takeEdit];
+    if (!edit) return;
     NSItemProvider *provider = results.firstObject.itemProvider;
     NSString *type = importType(provider);
     if (!type) {
@@ -442,18 +448,20 @@ static SGRCoverPhotoPicker *sg_photoPicker;   // kept while the picker is up; it
 
 static void pickPhoto(NSString *uri) {
     UIViewController *top = SGTopController();
-    if (!top) return;
-    SGAlbumCoverEdit *edit = [SGAlbumCoverEdit beginForAlbum:uri];
+    if (!top || top.presentedViewController || top.isBeingDismissed || [top isKindOfClass:PHPickerViewController.class]) return;
     PHPickerConfiguration *configuration = [PHPickerConfiguration new];
     configuration.filter = [PHPickerFilter anyFilterMatchingSubfilters:@[PHPickerFilter.imagesFilter, PHPickerFilter.videosFilter]];
     configuration.selectionLimit = 1;
     // Retrine encodes the clip itself; a transcode by Photos first would only add a wait.
     configuration.preferredAssetRepresentationMode = PHPickerConfigurationAssetRepresentationModeCurrent;
     PHPickerViewController *picker = [[PHPickerViewController alloc] initWithConfiguration:configuration];
-    sg_photoPicker = [SGRCoverPhotoPicker new];
-    sg_photoPicker.edit = edit;
-    picker.delegate = sg_photoPicker;
+    static char pickerKey;
+    SGRCoverPhotoPicker *delegate = [SGRCoverPhotoPicker new];
+    delegate.edit = [SGAlbumCoverEdit beginForAlbum:uri];
+    objc_setAssociatedObject(picker, &pickerKey, delegate, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    picker.delegate = delegate;
     SGPresentDark(picker);
+    picker.presentationController.delegate = delegate;
     [top presentViewController:picker animated:YES completion:nil];
 }
 

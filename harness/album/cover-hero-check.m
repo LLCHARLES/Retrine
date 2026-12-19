@@ -1231,6 +1231,72 @@ static void checkPulledFoot(void) {
 }
 #endif
 
+@interface _TtC11LiquidGlass12GradientView : UIView @end
+@implementation _TtC11LiquidGlass12GradientView @end
+
+@interface FixtureHeaderNavigationBar : UIView
+@property (nonatomic, strong) UIView *pendingWash;
+@end
+@implementation FixtureHeaderNavigationBar
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    if (self.pendingWash) {
+        [self insertSubview:self.pendingWash atIndex:0];
+        self.pendingWash = nil;
+    }
+}
+@end
+
+static void checkBarWash(UIView *page) {
+    UIView *host = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 390, 121)];
+    host.traitOverrides.displayScale = kRenderScale;
+    [page addSubview:host];
+    FixtureHeaderNavigationBar *bar = [[FixtureHeaderNavigationBar alloc] initWithFrame:host.bounds];
+    bar.accessibilityIdentifier = @"CreativeWorkPlatform.HeaderNavigationBar";
+    [host addSubview:bar];
+    UIView *direct = [[_TtC11LiquidGlass12GradientView alloc] initWithFrame:bar.bounds];
+    direct.backgroundColor = UIColor.redColor;
+    [bar addSubview:direct];
+    UIView *wrapper = [[UIView alloc] initWithFrame:bar.bounds];
+    [bar addSubview:wrapper];
+    UILabel *title = [UILabel new];
+    title.text = @"After Hours";
+    [bar addSubview:title];
+    UIButton *back = [UIButton new];
+    [bar addSubview:back];
+    [page setNeedsLayout];
+    [page layoutIfNeeded];
+    HARNESS_CHECK(direct.layer.mask && CGRectIsEmpty(direct.layer.mask.bounds));
+    [direct removeFromSuperview];
+    UIView *late = [[_TtC11LiquidGlass12GradientView alloc] initWithFrame:bar.bounds];
+    [wrapper addSubview:late];
+    [wrapper setNeedsLayout];
+    [wrapper layoutIfNeeded];
+    HARNESS_CHECK(late.layer.mask && CGRectIsEmpty(late.layer.mask.bounds));
+    UIView *replacement = [[_TtC11LiquidGlass12GradientView alloc] initWithFrame:bar.bounds];
+    bar.pendingWash = replacement;
+    [bar setNeedsLayout];
+    [bar layoutIfNeeded];
+    HARNESS_CHECK(replacement.superview == bar && replacement.layer.mask && CGRectIsEmpty(replacement.layer.mask.bounds));
+    UIView *container = [[UIView alloc] initWithFrame:bar.bounds];
+    container.accessibilityIdentifier = @"LiquidGlass.gradientContainer";
+    bar.pendingWash = container;
+    [bar setNeedsLayout];
+    [bar layoutIfNeeded];
+    HARNESS_CHECK(container.superview == bar && container.layer.mask && CGRectIsEmpty(container.layer.mask.bounds));
+    FixtureHeaderNavigationBar *other = [[FixtureHeaderNavigationBar alloc] initWithFrame:bar.bounds];
+    other.accessibilityIdentifier = bar.accessibilityIdentifier;
+    UIView *foreign = [[_TtC11LiquidGlass12GradientView alloc] initWithFrame:other.bounds];
+    other.pendingWash = foreign;
+    [other setNeedsLayout];
+    [other layoutIfNeeded];
+    HARNESS_CHECK(foreign.superview == other && !foreign.layer.mask && !foreign.hidden && foreign.alpha == 1);
+    for (UIView *v in @[host, bar, back, title])
+        HARNESS_CHECK(!v.hidden && v.alpha == 1 && !v.layer.mask && !v.accessibilityElementsHidden);
+    [host removeFromSuperview];
+    NSLog(@"[harness] PASS sticky album gradient: bar-only direct and container rebuilds, nested replacement concealed, title, back and foreign bar intact");
+}
+
 // Spotify's header rebuilt, through the page's own header pass (AlbumHeader.x's applyHeader): the cover element gone for
 // one pass, then back with a replacement artwork view still under the lookup's 80pt on that pass. A picture landing in
 // the retired view after either is not the hero's; the replacement's is once it has its size and its picture, on passes
@@ -1259,6 +1325,7 @@ static void checkRebuiltUndersized(void) {
     HARNESS_CHECK(hero);
     UIImageView *picture = [hero valueForKey:@"picture"];
     HARNESS_CHECK(picture.image == retired.image);
+    checkBarWash(page);
 
     // The element gone for one of the header's passes.
     [element removeFromSuperview];

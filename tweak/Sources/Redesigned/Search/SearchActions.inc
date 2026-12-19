@@ -1,4 +1,4 @@
-static char kHint, kHintRow, kSave;
+static char kHint, kHintRow, kReconfiguredWinner, kSave;
 
 static void updateCompletion(UICollectionView *list);
 
@@ -14,6 +14,8 @@ static NSString *completionSuffix(NSString *typed, NSString *query) {
 @property(nonatomic, weak) UITextView *field;
 @property(nonatomic, weak) UICollectionViewCell *row;
 @property(nonatomic, weak) UILabel *suggestion;
+@property(nonatomic, copy) NSIndexPath *path;
+@property(nonatomic, copy) NSString *typed;
 @end
 
 @implementation SGRSearchHint
@@ -96,22 +98,27 @@ static void removeCompletion(UICollectionView *list) {
 static void updateCompletion(UICollectionView *list) {
     SGRSearchHint *hint = objc_getAssociatedObject(list, &kHint);
     UICollectionViewCell *row = nil;
+    NSIndexPath *selected = nil;
     UILabel *label = nil;
     UITextView *field = autocomplete(list) && list.window ? searchField(list) : nil;
+    NSString *typed = field.text;
     BOOL hasSuggestions = NO;
     if (field) {
-        NSString *typed = field.text;
+        BOOL reink = sg_color && hint && ![hint.typed isEqual:typed];
         for (NSIndexPath *path in [list.indexPathsForVisibleItems sortedArrayUsingSelector:@selector(compare:)]) {
             UICollectionViewCell *cell = [list cellForItemAtIndexPath:path];
+            if (cell.superview != list) continue;
             UIView *query = queryRow(cell);
-            if (![query.accessibilityIdentifier isEqual:kSuggestionRow] || !SGShownUnder(query, list)) continue;
+            if (!query || !SGShownUnder(query, list)) continue;
             UILabel *candidate = suggestionLabel(query);
             if (!candidate) continue;
             hasSuggestions = YES;
-            if (!completionSuffix(typed, candidate.text)) continue;
+            if (reink) inkSuggestion(candidate, typed);
+            if (row || !completionSuffix(typed, candidate.text)) continue;
             label = candidate;
             row = cell;
-            break;
+            selected = path;
+            if (!reink) break;
         }
     }
     if (hint && (hint.field != field || !hasSuggestions)) {
@@ -129,7 +136,6 @@ static void updateCompletion(UICollectionView *list) {
         hint.accessibilityTraits = UIAccessibilityTraitButton;
         hint.accessibilityLabel = SGL(@"settings.search.accept", @"Complete search");
         hint.titleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
-        [hint setTitleColor:SGRSecondary() forState:UIControlStateNormal];
         [hint addTarget:hint action:@selector(accept) forControlEvents:UIControlEventTouchUpInside];
         NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
         [center addObserver:hint selector:@selector(refresh:) name:UITextViewTextDidChangeNotification object:field];
@@ -145,7 +151,44 @@ static void updateCompletion(UICollectionView *list) {
         if (row) objc_setAssociatedObject(row, &kHintRow, hint, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     hint.suggestion = label;
+    hint.path = selected;
+    hint.typed = typed;
+    [hint setTitleColor:SGRSecondary() forState:UIControlStateNormal];
     [hint showCompletion];
+}
+
+static BOOL currentWinner(SGRSearchHint *hint, UICollectionView *list) {
+    UICollectionViewCell *row = hint.row;
+    UILabel *label = hint.suggestion;
+    if (row.superview != list || !CGRectIntersectsRect(row.frame, list.bounds) ||
+        !samePath([list indexPathForCell:row], hint.path) || !SGShownUnder(label, list)) return NO;
+    UIView *query = queryRow(row);
+    if (![query.accessibilityIdentifier isEqual:kSuggestionRow] || ![label isDescendantOfView:query]) return NO;
+    NSString *suffix = completionSuffix(hint.typed, label.text);
+    return suffix && (hint.hidden || [hint.currentTitle isEqual:suffix]);
+}
+
+// A sibling can lay out before the winning cell processes a Spotify edit.
+static void updateRowCompletion(UICollectionView *list, UICollectionViewCell *cell, UILabel *text, UITextView *field) {
+    SGRSearchHint *hint = objc_getAssociatedObject(list, &kHint);
+    if (!list.window || !autocomplete(list)) {
+        if (hint) removeCompletion(list);
+        return;
+    }
+    if (!hint || hint.field != field || ![hint.typed isEqual:field.text] ||
+        (hint.path && !currentWinner(hint, list))) {
+        updateCompletion(list);
+        return;
+    }
+    if (hint.row == cell) {
+        if (text == hint.suggestion) [hint showCompletion];
+        else updateCompletion(list);
+        return;
+    }
+    if (SGShownUnder(text, list) && completionSuffix(hint.typed, text.text)) {
+        NSIndexPath *path = [list indexPathForCell:cell];
+        if (!hint.path || (path && [path compare:hint.path] == NSOrderedAscending)) updateCompletion(list);
+    }
 }
 
 // The row groups its own accessibility, and its 50x48 save slot forwards touches to an 18pt button.
@@ -219,6 +262,7 @@ static void updateSave(UICollectionViewCell *cell) {
 }
 
 static void resetActions(UICollectionViewCell *cell) {
+    objc_setAssociatedObject(cell, &kReconfiguredWinner, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     SGRSearchHint *hint = objc_getAssociatedObject(cell, &kHintRow);
     if (hint) removeCompletion(hint.list);
     removeSave(cell);

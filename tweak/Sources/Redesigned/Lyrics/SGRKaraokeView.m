@@ -54,7 +54,6 @@ static const NSTimeInterval kTapPlateHold = 0.12, kTapPlateFade = 0.45;
 // A song for two voices sets each line in this share of the width, against its voice's side, as the Music
 // app's are, so the two sides stand apart and a line's plate stops short of the far edge.
 static const CGFloat kVocalGroupShare = 0.85;
-static const CGFloat kEdgeFade = 0.1;  // the lines fade out over this share at the top and bottom
 // The Music app's, scaled by the Lyrics page's blur: no line next to what is sung is sharp. A line coming up is
 // blurred by one more than its distance and a line gone by by two more, up to kMaxBlur, the radius its lyrics view
 // holds every line under; the steps were measured off its
@@ -304,6 +303,8 @@ typedef struct {
     NSMapTable<SGKaraokeLine *, NSDictionary<NSString *, SGKaraokeLine *> *> *_correctedRuns;
 }
 
+#import "SGRKaraokeFade.inc"
+
 - (instancetype)initWithFrame:(CGRect)frame {
     self = [super initWithFrame:frame];
     if (!self) return nil;
@@ -321,10 +322,7 @@ typedef struct {
     _correctedRuns = [NSMapTable weakToStrongObjectsMapTable];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(awakeSettingChanged) name:SGRKeyLyricsKeepAwake object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(frameRateChanged) name:SGRKeyLyricsFullRate object:nil];
-    _fade = [CAGradientLayer layer];
-    _fade.colors = @[(id)UIColor.clearColor.CGColor, (id)UIColor.whiteColor.CGColor,
-                     (id)UIColor.whiteColor.CGColor, (id)UIColor.clearColor.CGColor, (id)UIColor.clearColor.CGColor];
-    _fade.locations = @[@0, @(kEdgeFade), @(1 - kEdgeFade), @1, @1];
+    _fade = karaokeFade();
     _scroll = [[UIScrollView alloc] initWithFrame:self.bounds];
     _scroll.layer.mask = _fade;
     _scroll.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -558,10 +556,6 @@ typedef struct {
 
 - (NSArray<SGKaraokeLine *> *)linesFor:(NSString *)track {
     return _sample ?: SGKaraokeLinesForTrack(track);
-}
-
-static BOOL cornerControlShown(UIView *view) {
-    return view.superview && !view.hidden && view.userInteractionEnabled;
 }
 
 - (SGRKaraokeLineView *)seekRowForTap:(UITapGestureRecognizer *)tap performOtherActions:(BOOL)perform {
@@ -1634,27 +1628,6 @@ static NSInteger plainRestPosition(SPTPlayerState *state) {
 #endif
 }
 
-// The lines fade out above the bottom row (the mic and the extras button) and stay clear under
-// it, so none is read through the credit; with nothing there they fade out at the bottom edge.
-- (void)clearBottomRow {
-    CGFloat height = self.bounds.size.height;
-    if (height <= 0) return;
-    CGFloat floor = height;
-    // In the player the Music app's lines run on behind its translate and Sing buttons, fading only at the bottom edge.
-    BOOL behind = _sizePlace == SGRLyricsPlacePlayer;
-    if (!behind && cornerControlShown(_sing)) floor = MIN(floor, CGRectGetMinY(_sing.frame) - 8);
-    if (!behind && cornerControlShown(_extrasBox)) floor = MIN(floor, CGRectGetMinY(_extrasBox.frame) - 8);
-    CGFloat clear = MAX(0, MIN(1, (height - floor) / height));
-    NSArray *locations = @[@0, @(kEdgeFade), @(MAX(kEdgeFade, 1 - clear - kEdgeFade)), @(1 - clear), @1];
-    if ([_fade.locations isEqualToArray:locations]) return;
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    _fade.locations = locations;
-    [CATransaction commit];
-    if (_study) [self placeLinesWithBudget:0];
-    [self updateScrollExtent];
-}
-
 // A line's view going away takes the menu with it: the menu's arrow points at a view that is gone otherwise, and
 // its Copy and Share would offer a line the page no longer shows. Every removal path goes through here or through
 // dropLineViews, which goes through it.
@@ -1915,6 +1888,7 @@ static NSArray<SGKaraokeLine *> *withoutMade(NSArray<SGKaraokeLine *> *lines) {
 
 // SGRKaraokeLineTops's answer: the lines' tops, and the stack's end apart from them.
 - (void)takeTops:(NSArray<NSNumber *> *)tops rooms:(NSArray<NSNumber *> *)rooms gap:(CGFloat)gap {
+    [self clearBottomRow];
     _topsGap = gap;
     _stackEnd = tops.lastObject.doubleValue;
     _tops = tops.count ? [tops subarrayWithRange:NSMakeRange(0, tops.count - 1)] : tops;

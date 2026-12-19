@@ -29,6 +29,7 @@
 #import "Core/SGCore.h"
 #import "Settings/SGPageStyle.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Kit/SGRPass.h"
 #import "Shared/ContextMenu/MenuLayout.h"
 #import "Redesigned/Kit/SGRMotionBudget.h"
 #import "Redesigned/Kit/SGRHeaderClip.h"
@@ -103,6 +104,7 @@ static BOOL adaptiveCoverOn(void) {
 }
 
 static char kHeaderKey, kCoverKey, kTitleKey, kParentKey, kMetaKey, kAddKey, kDownloadKey, kPlayKey, kShuffleKey;
+static void concealBarWash(UIView *bar);
 static char kHeroKey, kHeroHeightKey, kHeaderHeightKey, kInfoKey, kHeaderWatchedKey, kRetryKey;
 static char kMeasurementWidthKey;
 static char kExploreKey, kRowWatchedKey, kMoreKey, kPinnedMoreKey, kPinnedDownloadKey;
@@ -444,6 +446,7 @@ typedef NS_ENUM(NSInteger, SGRAlbumMotionLayout) {
 // drag still scrolls the page, whose pan sees every touch under it. A hold there opens the cover's menu
 // (AlbumCoverMenu.m) for the album URI the page has at that moment, and VoiceOver has it as an action.
 @interface SGRAlbumHero : SGRStretchHero <UIGestureRecognizerDelegate>
+@property (nonatomic, weak) UIView *navigationBar;
 @property (nonatomic, readonly) UIImageView *picture;
 @property (nonatomic, copy) UIColor *fieldColor;
 // Where Spotify lays its cover square out, in the hero's coordinates. With Full bleed covers off the picture is
@@ -1349,6 +1352,7 @@ NSString *SGRAlbumCoverURI(UIView *hero) {
 - (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
     if (context == &kScrollContext) { [self sgr_updateMotion]; return; }
     [super observeValueForKeyPath:keyPath ofObject:object change:change context:context];
+    if ([keyPath isEqual:@"contentOffset"]) concealBarWash(self.navigationBar);
 }
 
 // The field can reveal between decoder readiness and the stack's first sizing pass.
@@ -1870,6 +1874,44 @@ static UIColor *washColorOf(UIView *gradient) {
     return nil;
 }
 
+// The Swift bar can rebuild its scrim during collapse without another page layout.
+static void concealBarWash(UIView *bar) {
+    static char watched;
+    for (UIView *v in bar.subviews) {
+        if (SGClassEndsWith(v.class, @"GradientView") || [v.accessibilityIdentifier isEqual:@"LiquidGlass.gradientContainer"]) {
+            if (!v.layer.mask) maskOut(v);
+            else if (!v.layer.mask.hidden && !CGRectIsEmpty(v.layer.mask.bounds)) v.layer.mask.hidden = YES;
+        } else if (![v isKindOfClass:UIControl.class] && ![v isKindOfClass:UILabel.class]) {
+            concealBarWash(v);
+        }
+    }
+    if (bar.class == UIView.class)
+        watch(bar, &watched, ^(UIView *view) { concealBarWash(view); });
+}
+
+static UIView *albumBar(UIView *page) {
+    static char barKey;
+    return SGFindRemembered(page, &barKey, ^BOOL(UIView *v) {
+        return [v.accessibilityIdentifier isEqual:@"CreativeWorkPlatform.HeaderNavigationBar"] ||
+               SGClassEndsWith(v.class, @"HeaderNavigationBar");
+    });
+}
+
+// Swift bars cannot be observed through an instance subclass. Only the bar selected
+// by an album header may lose its wash, even if the same class is used elsewhere.
+static void watchAlbumBar(UIView *bar) {
+    static char installed, selected;
+    Class cls = bar.class;
+    if (!SGClassEndsWith(cls, @"HeaderNavigationBar")) return;
+    objc_setAssociatedObject(bar, &selected, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (objc_getAssociatedObject(cls, &installed)) return;
+    objc_setAssociatedObject(cls, &installed, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    SGRPassView(cls, ^(UIView *view) {
+        if (objc_getAssociatedObject(view, &selected) && albumBar(SGRAlbumPageOf(view)) == view)
+            concealBarWash(view);
+    });
+}
+
 // Spotify's color wash behind the header goes, so the page's field shows through, and the color it was
 // painted in goes to the field, to show until the cover's own main color has been read.
 //
@@ -1877,26 +1919,26 @@ static UIColor *washColorOf(UIView *gradient) {
 // title, and over the field it was a flat dark band across the top (device, 2026-09-18). What keeps the
 // title legible over the list is the soft top edge every redesigned page has (SGREdgeEffect.x), as it is
 // on Home, Search and Library.
-static void applyWash(UIView *page) {
+static UIView *applyWash(UIView *page) {
+    UIView *bar = albumBar(page);
+    watchAlbumBar(bar);
+    concealBarWash(bar);
     for (UIView *sub in page.subviews) {
-        NSString *name = NSStringFromClass(sub.class);
-        if (![name containsString:@"HeaderView"] && ![name containsString:@"HeaderNavigationBar"]) continue;
-        BOOL wash = ![name containsString:@"NavigationBar"];
+        if (sub == bar || !SGClassNamed(sub.class, @"HeaderView")) continue;
         for (UIView *v in sub.subviews) {
             if (!SGClassNamed(v.class, @"GradientView")) continue;
-            if (wash) {
-                UIColor *color = washColorOf(v);
-                static BOOL logged;
-                if (!logged) {
-                    logged = YES;
-                    SGLog(@"redesign album: Spotify's wash %@ on %@, color %@", NSStringFromClass(v.class),
-                          NSStringFromClass(v.layer.class), color ?: @"not found");
-                }
-                SGRAlbumSetSpotifyColor(page, color);
+            UIColor *color = washColorOf(v);
+            static BOOL logged;
+            if (!logged) {
+                logged = YES;
+                SGLog(@"redesign album: Spotify's wash %@ on %@, color %@", NSStringFromClass(v.class),
+                      NSStringFromClass(v.layer.class), color ?: @"not found");
             }
+            SGRAlbumSetSpotifyColor(page, color);
             maskOut(v);
         }
     }
+    return bar;
 }
 
 // The ⋯ and download pinned to the page, in the header's coordinates with the page at rest: they stay where
@@ -2004,7 +2046,7 @@ static void applyHeader(UIView *header, UIView *page) {
     }
     SGRArtworkField *field = SGRAlbumField(page);
     [field holdPage:page];
-    applyWash(page);
+    UIView *bar = applyWash(page);
     NSString *artist, *album;
     NSArray *parts;
     BOOL besideEligible = header.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPad &&
@@ -2140,6 +2182,7 @@ static void applyHeader(UIView *header, UIView *page) {
         }
     }
     SGRKeepOpaque(header.superview);
+    hero.navigationBar = bar;
     [info clipUnderTopBarFollowing:scroll onPage:page];
     SGRHeroVeil *veil = hero.veil;
     if (veil) {

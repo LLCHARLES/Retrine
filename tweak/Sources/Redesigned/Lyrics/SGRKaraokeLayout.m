@@ -35,6 +35,7 @@ BOOL SGRKaraokeReadsRightToLeft(NSString *text) {
 
 // The second and third place's sizes, as shares of the first: Apple Music's 20 and 16 under its 30.
 static const CGFloat kSecondShare = 0.67, kThirdShare = 0.54;
+static const CGFloat kSoloTranslationShare = 0.62, kSoloTranslationDim = 0.4, kSoloTranslationLit = 0.7;
 
 // A size times the Text sizes page's share of it, the usual size left exactly as it was at 100%.
 static CGFloat scaledPoints(CGFloat points, NSInteger scale) {
@@ -65,10 +66,12 @@ static UIFontWeight lighterWeight(NSInteger weight) {
     _spokenDim = brightened(kDimAlpha, looks[SGRLyricsTextPronunciation].brightness);
     _spokenLit = brightened(kTranslationLit, looks[SGRLyricsTextPronunciation].brightness);
     _spokenSung = brightened(1, looks[SGRLyricsTextPronunciation].brightness);
-    _translationDim = brightened(kDimAlpha, looks[SGRLyricsTextTranslation].brightness);
-    _translationLit = brightened(kTranslationLit, looks[SGRLyricsTextTranslation].brightness);
+    BOOL solo = translation && !pronunciation && !romanised &&
+        [order indexOfObject:@(SGRLyricsTextLyrics)] < [order indexOfObject:@(SGRLyricsTextTranslation)];
+    _translationDim = brightened(solo ? kSoloTranslationDim : kDimAlpha, looks[SGRLyricsTextTranslation].brightness);
+    _translationLit = brightened(solo ? kSoloTranslationLit : kTranslationLit, looks[SGRLyricsTextTranslation].brightness);
     _noteDim = brightened(kNoteDim, looks[SGRLyricsTextTranslation].brightness);
-    _noteLit = _translationLit;
+    _noteLit = brightened(kTranslationLit, looks[SGRLyricsTextTranslation].brightness);
     CGFloat sizes[3] = {size, round(size * kSecondShare), round(size * kThirdShare)};
     _generatesReading = romanised;
     NSMutableArray<NSNumber *> *shown = [NSMutableArray array];
@@ -76,7 +79,9 @@ static UIFontWeight lighterWeight(NSInteger weight) {
         SGRLyricsText text = order[place].integerValue;
         if (text < SGRLyricsTextLyrics || text > SGRLyricsTextTranslation) continue;
         if ((text == SGRLyricsTextPronunciation && !pronunciation && !romanised) || (text == SGRLyricsTextTranslation && !translation)) continue;
-        CGFloat points = scaledPoints(shown.count ? sizes[place] : size, looks[text].scale);
+        CGFloat base = shown.count ? sizes[place] : size;
+        if (solo && text == SGRLyricsTextTranslation) base = MAX(base, round(size * kSoloTranslationShare));
+        CGFloat points = scaledPoints(base, looks[text].scale);
         UIFont *font = [UIFont systemFontOfSize:points weight:SGRLyricsTextFontWeight(looks[text].weight)];
         if (text == SGRLyricsTextLyrics) _lyrics = font;
         else if (text == SGRLyricsTextPronunciation) _pronunciation = font;

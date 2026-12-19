@@ -8,6 +8,14 @@ typedef NS_ENUM(NSInteger, SGArtistOrder) {
     SGArtistRecent, SGArtistTitle, SGArtistName, SGArtistAlbum
 };
 
+#define SGKeyArtistOrder @"spotifyglass.likedSongs.artistOrder"
+#define SGKeyArtistSearchPinned @"spotifyglass.likedSongs.artistSearchPinned"
+
+static inline BOOL SGArtistOrderValid(id value) {
+    return [value isKindOfClass:NSNumber.class] && CFGetTypeID((__bridge CFTypeRef)value) != CFBooleanGetTypeID() &&
+        [@[@(SGArtistRecent), @(SGArtistTitle), @(SGArtistName), @(SGArtistAlbum)] containsObject:value];
+}
+
 @protocol SGArtistTrack <NSObject>
 @property (nonatomic, readonly) NSURL *URL;
 @property (nonatomic, readonly) NSURL *albumURL;
@@ -32,6 +40,7 @@ typedef NS_ENUM(NSInteger, SGArtistCommand) { SGArtistPlay, SGArtistPause, SGArt
 @interface SGArtistList : NSObject
 @property (nonatomic, copy) NSArray<id<SGArtistTrack>> *source;
 @property (nonatomic) SGArtistOrder order;
+- (BOOL)reloadOrder;
 @property (nonatomic, copy) NSString *query;
 - (NSArray<id<SGArtistTrack>> *)displayed;
 @end

@@ -375,6 +375,7 @@ static SGArtistScope *artistScope(UITableView *table, NSURL *page) {
 SGArtistControls *SGArtistSearch(UITableView *table) {
     SGArtistScope *scope = artistScope(table, nil) ?: artistScope(table, [SGLikedTracks artistContextIn:table.dataSource]);
     if (!scope.list) return nil;
+    if ([scope.list reloadOrder]) [scope publishTracks];
     __weak SGArtistScope *weakScope = scope;
     return [[SGArtistControls alloc] initWithList:scope.list changed:^{ [weakScope publishTracks]; }];
 }

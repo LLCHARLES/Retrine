@@ -766,7 +766,9 @@ void SGRPlayerReconcileFallbackSwitches(void) {
 BOOL SGRPlayerVisualiserFallbackWanted(void) {
     // This stand-in has its own heat switch. It needs a confirmed miss, not a decoder.
     return SGRPlayerAnimatedVisualiserOn() && !SGRPlayerStillOn() && [sg_noClip isEqualToString:sg_track]
-        && consumerVisible() && animatedBackground() && !SGRReduceMotion() && !NSProcessInfo.processInfo.lowPowerModeEnabled;
+        && consumerVisible() && animatedBackground()
+        && SGRResolveMotion(SGRMotionPreference(), UIAccessibilityIsReduceMotionEnabled(),
+                            NSProcessInfo.processInfo.lowPowerModeEnabled) != SGRMotionReduced;
 }
 
 void SGRPlayerMotionLyricsChanged(void) {

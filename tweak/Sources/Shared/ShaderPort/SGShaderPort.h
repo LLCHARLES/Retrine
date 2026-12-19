@@ -1,4 +1,4 @@
-// Portions adapted from SpyGdev/Clover, commit 3c1fc529d5a4b653ba562360229e7c3407057da1 (GPL-3.0).
+// Portions adapted from SpyGdev/Clover, commit c259ed9d9b3ccd7a41011f5e074bc5ec5693838c (GPL-3.0).
 // Workshop JSON packages (manifest and generated MSL) and standalone .metal files.
 // The renderer receives host-independent frames and line geometry from the live view.
 //
@@ -29,7 +29,6 @@ typedef NS_ENUM(NSInteger, SGShaderPortSpot) {
 };
 
 @class SGModSection;
-#define SGCloverVersion @"0.0.1"
 #define SGCloverSymbol @"suit.club.fill"
 UIImage *SGCloverTile(void);
 NSArray<SGModSection *> *SGShaderPortSections(void);
@@ -57,6 +56,8 @@ void SGShaderPortChanged(void);
 @property (nonatomic, copy) NSArray<SGPortShaderParam *> *params;
 @property (nonatomic, copy) NSDictionary *manifest;
 @property (nonatomic, copy) NSDictionary *lockStyle;
+@property (nonatomic, copy) NSString *webLayoutPreference;
+@property (nonatomic) BOOL builtInPrism;
 @property (nonatomic) BOOL workshop;
 @property (nonatomic, copy) NSDictionary<NSNumber *, NSURL *> *imageFiles;
 @property (nonatomic) BOOL linePass, backgroundPass;
@@ -82,8 +83,10 @@ void SGShaderPortChanged(void);
 @end
 
 BOOL SGShaderPortOn(void);
+BOOL SGPortUsesWebLayout(SGPortShader *pick);
 SGPortShader *SGShaderPortTabAmbience(void);
 SGPortShader *SGShaderPortLockPick(void);
+BOOL SGShaderPortNeedsLockLyrics(void);
 void SGShaderPortSetPick(SGShaderPortSpot spot, NSString *identifier);
 
 // The folder the files import into, created on first scan.
@@ -107,5 +110,5 @@ void SGShaderPortPrepare(SGShaderPortSpot spot, SGPortShader *shader);
 BOOL SGShaderPortReplacesCover(UIView *host);
 SGShaderPortFeed *SGShaderPortCurrentFeed(void);
 // Called on main. A clip is rendered only in the foreground, then reused by MediaPlayer.
-void SGShaderPortLockClip(SGPortShader *shader, SGShaderPortFeed *feed, void (^done)(NSURL *file));
+void SGShaderPortLockClip(SGPortShader *shader, SGShaderPortFeed *feed, BOOL allowRender, void (^done)(NSURL *file));
 void SGShaderPortCancelLockClip(void);

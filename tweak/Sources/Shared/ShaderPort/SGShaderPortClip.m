@@ -1,7 +1,8 @@
-// Portions adapted from SpyGdev/Clover, commit 3c1fc529d5a4b653ba562360229e7c3407057da1 (GPL-3.0).
+// Portions adapted from SpyGdev/Clover, commit c259ed9d9b3ccd7a41011f5e074bc5ec5693838c (GPL-3.0).
 // iOS asks for artwork while the app is backgrounded. Prepare an opaque local movie while active;
 // no MediaPlayer request handler ever starts Metal. Serialize jobs and publish only complete files.
 #import "SGPortRenderer.h"
+#import "SGPortPerformance.h"
 #import "Core/SGCore.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import <AVFoundation/AVFoundation.h>
@@ -40,7 +41,7 @@ static BOOL writeMovie(NSURL *url, NSProgress *job, SGPortRenderer *renderer, SG
     for (int i = 0; i < kFPS * kSeconds && ok; i++) @autoreleasepool {
         while (!input.readyForMoreMediaData && writer.status == AVAssetWriterStatusWriting &&
                !job.cancelled && CACurrentMediaTime() < deadline) [NSThread sleepForTimeInterval:.002];
-        if (job.cancelled || CACurrentMediaTime() >= deadline || writer.status != AVAssetWriterStatusWriting) {
+        if (job.cancelled || SGCloverPaused() || CACurrentMediaTime() >= deadline || writer.status != AVAssetWriterStatusWriting) {
             ok = NO;
             break;
         }
@@ -83,21 +84,26 @@ static BOOL writeMovie(NSURL *url, NSProgress *job, SGPortRenderer *renderer, SG
     return writer.status == AVAssetWriterStatusCompleted;
 }
 
-void SGShaderPortLockClip(SGPortShader *shader, SGShaderPortFeed *feed, void (^done)(NSURL *file)) {
+void SGShaderPortLockClip(SGPortShader *shader, SGShaderPortFeed *feed, BOOL allowRender, void (^done)(NSURL *file)) {
     SGShaderPortCancelLockClip();
     SGPortFrame frame = SGPortSnapshot(CGSizeMake(kWidth, kHeight), 1);
     // A repeatable loop, not a second playback clock. Cache by track, shader and visual inputs.
     frame.position = 0;
     frame.playing = YES;
     frame.rate = 1;
-    BOOL active = UIApplication.sharedApplication.applicationState == UIApplicationStateActive &&
-                  !NSProcessInfo.processInfo.lowPowerModeEnabled;
+    BOOL active = allowRender && UIApplication.sharedApplication.applicationState == UIApplicationStateActive &&
+                  !SGCloverPaused();
     shader.clipStatus = active ? SGL(@"clover.lock.preparing_clip", @"Preparing clip…") : SGL(@"clover.lock.cache", @"Checking cache…");
     NSProgress *work = sg_current = [NSProgress discreteProgressWithTotalUnitCount:1];
-    NSMutableString *key = [NSMutableString stringWithFormat:@"shader-v3:%dx%d:%d:%d\n%@\n%@\n%@\n%g:%d\n%@:%@:%@:%@:%d:%@\n",
-        kWidth, kHeight, kFPS, kSeconds, feed.trackURI, feed.labels, shader.identifier, frame.duration, frame.reduceMotion,
-        feed.accent, feed.color0, feed.color1, feed.color2, feed.artwork != nil, feed.artworkID];
-    for (SGPortShaderParam *param in shader.params) [key appendFormat:@"%lu:%a\n", (unsigned long)param.slot, param.value];
+    NSMutableString *key = [NSMutableString stringWithFormat:@"shader-v3:%dx%d:%d:%d\n", kWidth, kHeight, kFPS, kSeconds];
+    if (shader.builtInPrism) {
+        [key appendFormat:@"%@\n", shader.identifier];
+    } else {
+        [key appendFormat:@"%@\n%@\n%@\n%g:%d\n%@:%@:%@:%@:%d:%@\n",
+            feed.trackURI, feed.labels, shader.identifier, frame.duration, frame.reduceMotion,
+            feed.accent, feed.color0, feed.color1, feed.color2, feed.artwork != nil, feed.artworkID];
+        for (SGPortShaderParam *param in shader.params) [key appendFormat:@"%lu:%a\n", (unsigned long)param.slot, param.value];
+    }
     void (^finish)(NSURL *, NSString *) = ^(NSURL *file, NSString *problem) {
         dispatch_async(dispatch_get_main_queue(), ^{
             if (work != sg_current || work.cancelled) return;
@@ -121,11 +127,11 @@ void SGShaderPortLockClip(SGPortShader *shader, SGShaderPortFeed *feed, void (^d
         NSURL *file = SGMotionMadeFile(key);
         __block NSString *problem;
         SGMotionMakeFile(file, ^BOOL {
-            if (!active || work.cancelled) return NO;
+            if (!active || work.cancelled || SGCloverPaused()) return NO;
             SGPortRenderer *renderer = [[SGPortRenderer alloc] initWithShader:shader];
             problem = renderer.problem;
             if (problem || work.cancelled) return NO;
-            [renderer takeFeed:feed];
+            if (!shader.builtInPrism) [renderer takeFeed:feed];
             NSURL *temporary = [file URLByAppendingPathExtension:@"partial"];
             NSFileManager *manager = NSFileManager.defaultManager;
             if (writeMovie(temporary, work, renderer, frame) && !work.cancelled &&

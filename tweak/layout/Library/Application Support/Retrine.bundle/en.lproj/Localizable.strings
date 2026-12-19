@@ -72,6 +72,17 @@
 
 "bulk.title" = "Translate Lyrics in Bulk";
 
+"clover.card.interlude" = "Interlude";
+"clover.card.line" = "LINE";
+"clover.card.next" = "NEXT  %@";
+"clover.card.play" = "▶ PLAY";
+"clover.card.post" = "←   Post";
+"clover.card.rest" = "REST";
+
+"clover.design.native" = "Native";
+"clover.design.original" = "Original";
+"clover.design.title" = "Card design";
+
 "clover.draft.compile" = "WGSL compilation failed.";
 "clover.draft.export" = "This draft needs a Workshop export with generated Metal. Check libraries, images and labels.";
 "clover.draft.feature" = "Unsupported draft feature: %@. Import a generated Workshop JSON instead.";
@@ -95,6 +106,7 @@
 "clover.library.image" = "Invalid image slot or filename.";
 "clover.library.images" = "Missing images: %@";
 "clover.library.kind" = "Unknown shader kind.";
+"clover.library.lyrics" = "Synced lyrics (built-in)";
 "clover.library.missing" = "%@ (missing)";
 "clover.library.package" = "Invalid package or missing generated Metal source.";
 "clover.library.prism" = "Prism (built-in)";
@@ -111,6 +123,7 @@
 "clover.lock.encoding" = "Card encoding failed";
 "clover.lock.foreground" = "Waiting for foreground";
 "clover.lock.partial" = "Partial cache";
+"clover.lock.playback" = "Waiting for playback";
 "clover.lock.preparing_cards" = "Preparing cards";
 "clover.lock.preparing_clip" = "Preparing clip…";
 "clover.lock.preview" = "Preparing preview…";
@@ -140,9 +153,19 @@
 "clover.metal.uniform" = "Expected a constant uniform struct at fragment buffer(0).";
 "clover.metal.vertex" = "The vertex function must generate a triangle from vertex_id alone.";
 
+"clover.performance.auto" = "Automatic";
+"clover.performance.balanced" = "Balanced";
+"clover.performance.device" = "On this device: %@";
+"clover.performance.full" = "Up to %ld FPS · Original shader resolution";
+"clover.performance.note" = "Player and lyrics effects slow down when the device gets warm. Individual shaders may run at lower frame rates.";
+"clover.performance.quality" = "Quality";
+"clover.performance.saver" = "Battery Saver";
+"clover.performance.scaled" = "Up to %ld FPS · %ld%% player resolution";
+"clover.performance.title" = "Performance";
+
 "clover.settings.adjust" = "Adjust selected shader";
 "clover.settings.card" = "Synced Lock Screen card";
-"clover.settings.card_intro" = "While Spotify is active, only synced Lock Screen cards use WebKit to pre-render images. On older devices, this may cause brief slowdowns or use more memory or battery when a track starts.";
+"clover.settings.card_intro" = "Native draws lyrics on demand. Original uses WebKit to reproduce the file’s design. Keep Spotify open while it prepares the cards. This can use more battery. Changing the file resets the design to Native.";
 "clover.settings.count" = "Imported: %lu";
 "clover.settings.discord" = "Discord";
 "clover.settings.enable" = "Enable Clover";
@@ -160,7 +183,7 @@
 "clover.settings.no_params" = "Select a shader with adjustable parameters first.";
 "clover.settings.player" = "Player shader";
 "clover.settings.player_note" = "Draws over the player background";
-"clover.settings.power" = "Low Power Mode pauses shaders.";
+"clover.settings.power" = "Effects pause in Low Power Mode or when the device gets too hot.";
 "clover.settings.redesign" = "Enable Redesigned UI and restart Spotify for in-app shaders";
 "clover.settings.rescan" = "Rescan library";
 "clover.settings.reset" = "Reset to defaults";
@@ -377,7 +400,8 @@
 "player.video.error" = "Couldn’t open the video. Choose a playable MP4, MOV, or M4V file.";
 "player.video.fill" = "Fill Screen";
 "player.video.fit" = "Fit to Screen";
-"player.video.inline" = "Show on Cover";
+"player.video.hide" = "Hide Music Video";
+"player.video.inline" = "Album Cover";
 "player.video.remove_error" = "Couldn’t remove the music video.";
 "player.video.title" = "Music Video";
 "player.video.watch" = "Watch Full Screen";
@@ -1509,7 +1533,9 @@
 "settings.library.liked.default" = "Default";
 "settings.library.liked.light" = "Light Blue";
 "settings.library.liked.navy" = "Navy";
-"settings.library.liked.pull" = "Pull down to search Liked Songs";
+"settings.library.liked.pin" = "Pin search and sort";
+"settings.library.liked.pin_hint" = "Keep the bar at the top while scrolling through an artist’s Liked Songs.";
+"settings.library.liked.pull" = "Pull down to search playlists and Liked Songs";
 "settings.library.liked.pull_hint" = "Pull down at the top of the list to search by title, artist or album.";
 "settings.library.liked.title" = "Liked Songs artwork";
 "settings.library.menu.a11y" = "Sort and view";

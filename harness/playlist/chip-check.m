@@ -1,6 +1,8 @@
 #import <UIKit/UIKit.h>
 #import "../harness-fail.h"
 #import "toolbar.inc"
+#import "Core/SGPrefs.h"
+#import "Shared/LikedSongs/LikedSearch.h"
 
 NSString *const SGRPlaylistListIdentifier = @"Playlist.List";
 UIView *SGRPlaylistPageOf(UIView *view) { return view.superview; }
@@ -93,6 +95,9 @@ __attribute__((objc_runtime_name("_TtC35ListUXPlatform_FreeTierPlaylistImpl17FTP
 @end
 
 static void checkFindRelease(UIView *page, dispatch_block_t done) {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    id saved = [defaults objectForKey:SGKeyLikedPullSearch];
+    SGSetEnabled(SGKeyLikedPullSearch, YES);
     PlaylistController *controller = [PlaylistController new];
     [page addSubview:controller.view];
     InsetList *list = [InsetList new];
@@ -139,8 +144,12 @@ static void checkFindRelease(UIView *page, dispatch_block_t done) {
         [controller scrollViewWillEndDragging:list withVelocity:CGPointZero targetContentOffset:&target];
         HARNESS_CHECK(target.y == steps[i].stop);
     }
+    release(-506, -630, -540, UIGestureRecognizerStateEnded);
+    SGSetEnabled(SGKeyLikedPullSearch, NO);
+    release(-506, -630, -540, UIGestureRecognizerStateEnded);
     dispatch_async(dispatch_get_main_queue(), ^{
         HARNESS_CHECK(!field.opened);
+        SGSetEnabled(SGKeyLikedPullSearch, YES);
         release(-506, -520, -586, UIGestureRecognizerStateEnded);
         HARNESS_CHECK(!field.opened);
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -167,6 +176,7 @@ static void checkFindRelease(UIView *page, dispatch_block_t done) {
                     native.enabled = NO;
                     dispatch_async(dispatch_get_main_queue(), ^{
                         HARNESS_CHECK(native.editingRequests == 1);
+                        [defaults setObject:saved forKey:SGKeyLikedPullSearch];
                         [controller.view removeFromSuperview];
                         puts("PASS Find: deferred editing, rebound, cancellation, IME, rebinding and native snap");
                         done();

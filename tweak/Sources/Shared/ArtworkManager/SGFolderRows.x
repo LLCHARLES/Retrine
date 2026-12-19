@@ -12,7 +12,7 @@ static NSString *folderURI(UIView *cell, UIView *host) {
 
 @interface SGLibraryFolderCover : NSObject
 @property (nonatomic, weak) UIView *cell, *host;
-@property (nonatomic, copy) NSString *uri, *revision;
+@property (nonatomic, copy) NSString *uri;
 @property (nonatomic) NSUInteger generation;
 @property (nonatomic, strong) UIImageView *overlay;
 @property (nonatomic, strong) NSMapTable<UIView *, NSNumber *> *concealed;
@@ -26,7 +26,7 @@ static NSString *folderURI(UIView *cell, UIView *host) {
     for (UIView *view in _concealed) if (!view.alpha) view.alpha = [_concealed objectForKey:view].doubleValue;
     [_concealed removeAllObjects];
     _host = nil;
-    _uri = _revision = nil;
+    _uri = nil;
 }
 - (void)changed:(NSNotification *)note {
     [self clear];
@@ -62,17 +62,15 @@ static void folderArtwork(UIView *cell) {
         binding.cell = cell;
         binding.concealed = NSMapTable.weakToStrongObjectsMapTable;
         [NSNotificationCenter.defaultCenter addObserver:binding selector:@selector(changed:) name:SGFolderCoverChanged object:nil];
+        [NSNotificationCenter.defaultCenter addObserver:binding selector:@selector(changed:) name:UIApplicationWillEnterForegroundNotification object:nil];
         objc_setAssociatedObject(cell, &kFolderKey, binding, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    NSString *revision = [SGFolderCovers revisionForURI:uri];
-    if (binding.host == host && [binding.uri isEqual:uri] && [revision isEqual:binding.revision]) {
+    if (binding.host == host && [binding.uri isEqual:uri]) {
         [binding display];
         return;
     }
     [binding clear];
-    if (!revision) return;
     binding.uri = uri;
-    binding.revision = revision;
     binding.host = host;
     NSUInteger generation = binding.generation;
     __weak SGLibraryFolderCover *weakBinding = binding;
@@ -80,11 +78,12 @@ static void folderArtwork(UIView *cell) {
         SGLibraryFolderCover *live = weakBinding;
         if (!live || live.generation != generation) return;
         UIView *owner = live.cell, *target = live.host;
-        if (!image || !owner.window || owner.hidden || ![target isDescendantOfView:owner] ||
+        if (!owner.window || owner.hidden || ![target isDescendantOfView:owner] ||
             artworkIn(owner) != target || ![uri isEqual:folderURI(owner, target)]) {
             [live clear];
             return;
         }
+        if (!image) return;
         UIImageView *overlay = [[UIImageView alloc] initWithImage:image];
         overlay.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         overlay.contentMode = UIViewContentModeScaleAspectFill;

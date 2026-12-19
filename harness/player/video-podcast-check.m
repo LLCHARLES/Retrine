@@ -148,6 +148,7 @@ void SGRPlayerStackWithoutVolume(UIView *player, BOOL without);
 CGRect SGRPlayerNormalCover(UIView *host, UIView *tilt, CGFloat maxSide);
 void SGRPlayerEmptyStripIn(UIView *host);
 BOOL vp_testCoverCellIsNil(UIView *tilt);
+void vp_reportPaused(BOOL paused);
 #define SGLog(...) ((void)0)
 
 #import "vp-margins.inc"
@@ -513,6 +514,21 @@ int main(void) {
         [audioTilt layoutIfNeeded];
         CGRect rendered = [audioCover convertRect:audioCover.bounds toView:vp_screen];
         HARNESS_CHECK(CGRectEqualToRect(rendered, CGRectMake(24, 80, 342, 342)));
+        vp_reportPaused(YES);
+        HARNESS_CHECK(fabs(audioCover.frame.size.width - 249.66) < 0.01 && audioCover.alpha == 1);
+        audioCover.transform = CGAffineTransformIdentity;
+        vp_reportPaused(YES);
+        HARNESS_CHECK(fabs(audioCover.transform.a - 0.73) < 0.001);
+        vp_reduceMotion = YES;
+        [audioTilt setNeedsLayout];
+        [audioTilt layoutIfNeeded];
+        HARNESS_CHECK(audioCover.transform.a == 1 && audioCover.alpha == 0.75);
+        vp_reduceMotion = NO;
+        [audioTilt setNeedsLayout];
+        [audioTilt layoutIfNeeded];
+        HARNESS_CHECK(fabs(audioCover.transform.a - 0.73) < 0.001 && audioCover.alpha == 1);
+        vp_reportPaused(NO);
+        HARNESS_CHECK(CGRectEqualToRect([audioCover convertRect:audioCover.bounds toView:vp_screen], rendered));
         CGFloat audioCenter = CGRectGetMidY(rendered);
         vp_previewShown = YES;
         [audioTilt setNeedsLayout];

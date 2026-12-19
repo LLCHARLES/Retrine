@@ -1,4 +1,4 @@
-// Portions adapted from SpyGdev/Clover, commit 3c1fc529d5a4b653ba562360229e7c3407057da1 (GPL-3.0).
+// Portions adapted from SpyGdev/Clover, commit c259ed9d9b3ccd7a41011f5e074bc5ec5693838c (GPL-3.0).
 // One renderer per live surface or movie job. Snapshot UIKit/player state on main; the movie
 // writer can then render the same pipeline on a serial queue without touching a view or player.
 #import "SGShaderPort.h"
@@ -34,9 +34,11 @@ SGPortFrame SGPortSnapshot(CGSize size, CGFloat scale);
 // Optional full-screen drawable behind the controls. Lines stay in their own stage.
 @property (nonatomic, strong) id<MTLTexture> backdrop;
 @property (nonatomic) CGRect stagePixels;
+@property (nonatomic) float backgroundScale;
 @property (nonatomic) float headroom;
 - (BOOL)prepareEDR;
 - (void)releaseEDR;
+- (void)purgeLiveTextures;
 // Live surfaces reserve before preparing inputs. Cancel a reservation if skipping draw.
 - (BOOL)beginFrame;
 - (void)cancelFrame;

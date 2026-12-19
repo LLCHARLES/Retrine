@@ -1,5 +1,6 @@
 // The actual keeper and walk, with Spotify's hooks left out and replies held until the check lets
 // them through. This exercises a choice changed while the old request is still out, without a phone.
+#define SG_CLOVER 1
 #import <UIKit/UIKit.h>
 #define SGMusixmatchTranslations fixtureTranslations
 #define SGMusixmatchTranslationsIn fixtureTranslationsIn
@@ -125,6 +126,9 @@ static BOOL optionalForWatcher(BOOL expensive) {
 }
 NSNotificationName const SGLyricsPiPDidChangeNotification = @"spotifyglass.lyrics.pip.didChange";
 static BOOL sg_pipActive;
+static BOOL sg_cardActive;
+NSNotificationName const SGShaderPortDidChangeNotification = @"fixture.shaderChanged";
+BOOL SGShaderPortNeedsLockLyrics(void) { return sg_cardActive; }
 BOOL SGLiveActivityLyricsActive(void) { return sg_backgroundConsumer; }
 BOOL SGLyricsPiPActive(void) { return sg_pipActive; }
 BOOL SGLyricsPiPStarting(void) { return NO; }
@@ -151,6 +155,10 @@ static void readFixtureStore(NSString *track, StoreReply reply) {
 #define SGLyricsStoreLoad readFixtureStore
 #define SGBoundedRequestTask(request, timeout, ...) [NSURLSession.sharedSession dataTaskWithRequest:request completionHandler:__VA_ARGS__]
 #import "karaoke.inc"
+static SGAccountScope *fixtureAccount;
+@implementation SGAccountScope
++ (instancetype)current { return fixtureAccount; }
+@end
 #undef SGLyricsStoreLoad
 #undef SGBoundedRequestTask
 #undef dispatch_async
@@ -2568,7 +2576,7 @@ static void checkSpotifyAuthPause(void) {
     drainReplies();
     CHECK(sg_spotifyAsks == asks);
     [request setValue:@"fixture-old" forHTTPHeaderField:@"Authorization"];
-    captureHeaders(nil, request);
+    captureHeaders(nil, request, nil);
     pumpUntil(^BOOL { return SGLyricsLoadFailed(track); });
     CHECK(sg_spotifyAsks == asks + 1);
     SGKaraokeAskSpotifyForTiming(track);
@@ -2589,7 +2597,7 @@ static void checkSpotifyAuthPause(void) {
     playing.track = initialTrack; SGLyricsPlaybackChanged(track);
     NSUInteger before = readyCount;
     [request setValue:@"updated-client" forHTTPHeaderField:@"Client-Token"];
-    captureHeaders(nil, request);
+    captureHeaders(nil, request, nil);
     drainReplies();
     SGSpclientHeaders(^(NSDictionary *headers) {
         CHECK([headers[@"client-token"] isEqual:@"updated-client"]);
@@ -2597,7 +2605,7 @@ static void checkSpotifyAuthPause(void) {
     CHECK(readyCount == before);
     sg_spotifyStatus = 404;
     [request setValue:@"fixture-new" forHTTPHeaderField:@"Authorization"];
-    captureHeaders(nil, request);
+    captureHeaders(nil, request, nil);
     pumpUntil(^BOOL { return sg_spotifyAsks == asks + 2; });
     drainReplies();
     CHECK(!SGLyricsLoadFailed(track));
@@ -4691,6 +4699,44 @@ static void checkStockPreferences(void) {
 }
 @end
 
+static HarnessTask *scopedRequest(NSString *value) {
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:@"https://spclient.wg.spotify.com/"]];
+    [request setValue:value forHTTPHeaderField:@"Authorization"];
+    HarnessTask *task = [HarnessTask new];
+    task.currentRequest = request;
+    SGSpclientBindTask((id)task, SGSpclientRequestScope(request));
+    return task;
+}
+
+static void checkScopedHeaders(void) {
+    fixtureAccount = [SGAccountScope new];
+    HarnessTask *delayed = scopedRequest(@"fixture-a");
+    fixtureAccount = [SGAccountScope new];
+    HarnessTask *current = scopedRequest(@"fixture-b");
+    __block BOOL renewed = NO;
+    id observer = [NSNotificationCenter.defaultCenter addObserverForName:SGScopedHeadersDidChange
+        object:fixtureAccount queue:nil usingBlock:^(NSNotification *note) {
+            if ([SGSpclientCurrentHeaders()[@"authorization"] isEqual:@"fixture-b-renewed"]) renewed = YES;
+        }];
+    rememberHeaders(nil, (id)current);
+    rememberHeaders(nil, (id)delayed);
+    __block BOOL issued = NO;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        CHECK(SGSpclientHeaderAccount() == fixtureAccount);
+        SGSpclientHeaders(^(NSDictionary *headers) {
+            CHECK([headers[@"authorization"] isEqual:@"fixture-b"]);
+            issued = YES;
+        });
+    });
+    pumpUntil(^BOOL { return issued; });
+    rememberHeaders(nil, (id)scopedRequest(@"fixture-b-renewed"));
+    pumpUntil(^BOOL { return renewed; });
+    [NSNotificationCenter.defaultCenter removeObserver:observer];
+    fixtureAccount = nil;
+    headerAccount = nil;
+    puts("PASS spclient account origin: delayed prior response rejected and same-session renewal published");
+}
+
 static void checkHeaderOrigin(void) {
     NSDictionary *previousHeaders = sg_spclientHeaders;
     NSMutableArray *previousWaiting = sg_headersWaiting;
@@ -4783,6 +4829,7 @@ static void checkHeaderOrigin(void) {
     });
     pumpUntil(^BOOL { return delivered; });
     sg_refusedAuthorization = previousRefusal;
+    checkScopedHeaders();
     sg_spclientHeaders = previousHeaders;
     sg_headersWaiting = previousWaiting;
     puts("header origin: exact HTTPS global or regional host, case-insensitivity, malicious hosts and HTTP rejection passed");
@@ -5367,6 +5414,43 @@ static void checkLockedFetch(void) {
     CHECK(answer.synced && [answer.texts.firstObject isEqual:@"Timed"] && !fixture.held.count);
     sg_fixtureState = nil; sg_testApplication.applicationState = UIApplicationStateActive;
     SGKaraokeForgetLyrics(b); [fixture restore];
+}
+
+static void checkLockedCardFetch(void) {
+    RecoveryFixture *fixture = [RecoveryFixture new];
+    SGSetEnabled(SGKeyLyricsOffline, NO);
+    SGLyricsSetOrder(@[@"musixmatch"]);
+    sg_testApplication.applicationState = UIApplicationStateBackground;
+    HarnessLyricsState *state = [HarnessLyricsState new];
+    sg_fixtureState = (id)state;
+    SGKaraokeTrackWatcher *watcher = [SGKaraokeTrackWatcher new];
+    CHECK(!SGLyricsMayStartRequest());
+    sg_cardActive = YES;
+    NSString *track = fixtureTrackID();
+    state.track = (id)admissionTrack(track);
+    [watcher playerStateDidChange:(id)state];
+    SGKaraokeRequestLyrics(track);
+    drainReplies();
+    [fixture reply:@"musixmatch" track:track result:madeUpLyrics(@"Locked lyrics", SGKaraokeTimingWords) failed:NO];
+    CHECK([firstText(track) isEqual:@"Locked lyrics"]);
+
+    NSString *next = fixtureTrackID();
+    state.track = (id)admissionTrack(next);
+    [watcher playerStateDidChange:(id)state];
+    SGKaraokeRequestLyrics(next);
+    drainReplies();
+    sg_cardActive = NO;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGShaderPortDidChangeNotification object:nil];
+    CHECK(!SGLyricsMayStartRequest());
+    [fixture reply:@"musixmatch" track:next result:madeUpLyrics(@"Retired", SGKaraokeTimingWords) failed:NO];
+    CHECK(!SGKaraokeLinesForTrack(next));
+    [NSNotificationCenter.defaultCenter removeObserver:watcher];
+    SGKaraokeForgetLyrics(track);
+    SGKaraokeForgetLyrics(next);
+    sg_fixtureState = nil;
+    sg_testApplication.applicationState = UIApplicationStateActive;
+    [fixture restore];
+    puts("Lock Screen card: background lyrics acquired and retired without other consumers");
 }
 
 static void checkDeferredOwners(void) {
@@ -6142,7 +6226,7 @@ static void checkAdmission(void) {
     IMP original = method_setImplementation(taskMethod, (IMP)spotifyMiss);
     NSUInteger before = sg_spotifyAsks; sg_spotifyAsks = 0;
     checkRetainedResolution(); checkOwnerBoundaries();
-    checkDeferredOwners(); checkPausedAdmission(); checkLockedFetch(); checkPageAdmission(); checkDiskAdmission();
+    checkDeferredOwners(); checkPausedAdmission(); checkLockedFetch(); checkLockedCardFetch(); checkPageAdmission(); checkDiskAdmission();
     checkInterruptedPage();
     CHECK(!sg_spotifyAsks);
     checkKeeperFollowOns();

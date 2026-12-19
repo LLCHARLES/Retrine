@@ -105,7 +105,7 @@
 | **Animated** | 곡의 Spotify Canvas나 앨범의 Apple Music 움직이는 커버를 보여 줍니다. 클립이 없는 곡은 Fluid 위의 커버, 전체 화면 커버, Visualizer 중에서 고릅니다. |
 | **Visualizer** | Hills·Bars·Nebula·Halo는 오디오에 반응하고, Lyrics·Poster·Cut은 싱크 가사에 맞춰 움직입니다. |
 | **Pure Black · Your Photo** | 순수 검은 배경이나 직접 고른 사진을 씁니다. 사진은 가사가 잘 읽히도록 어둡게 표시됩니다. |
-| **Metal 셰이더 (Clover)** | 기본 셰이더 팩이 함께 번들되며, 파일 앱에서 WGSL 드래프트 ZIP, Workshop JSON, Metal 소스를 가져와 기기에서 컴파일할 수 있습니다. 플레이어·가사 화면에서는 음악, 재생 위치, 커버 색상에 반응하며, 잠금 화면에서는 Spotify가 활성 상태일 때 미리 렌더링한 6초 루프 클립을 재생합니다. 저전력 모드에서는 자동으로 멈춥니다. |
+| **Metal 셰이더 (Clover)** | 기본 팩 외에 WGSL 드래프트 ZIP, Workshop JSON, Metal 소스를 가져와 기기에서 컴파일할 수 있습니다. 플레이어·가사 효과는 자동·배터리 절약·균형·고화질 모드를 지원하며 저전력 모드나 과열 시 멈춥니다. 잠금 화면에서는 6초 반복 영상이나 동기화 가사 카드를 선택할 수 있습니다. 기본 디자인은 요청 시에만 카드를 그리며, 파일별로 WebKit 원본 디자인을 선택할 수 있습니다. |
 
 ### 대기열, 탐색과 iPad
 
@@ -206,7 +206,7 @@ uv tool install "cyan @ git+https://github.com/asdfzxcvbn/pyzule-rw"
 ```
 
 - **WireGuard:** 기본 IPA 빌드에 포함되며, `WireGuard/go.mod`에 고정된 Go 버전이 정확히 필요합니다. `WIREGUARD=0`으로 빌드하면 제외되며 Go도 필요 없습니다.
-- **Clover 셰이더:** 기본 빌드에 포함되는 셰이더는 [SpyGdev/Clover](https://github.com/SpyGdev/Clover/tree/3c1fc529d5a4b653ba562360229e7c3407057da1)(GPL-3.0)를 기반으로 합니다. 소스 빌드에는 Rust, Cargo와 `aarch64-apple-ios` 타깃이 필요하며, `CLOVER=0`으로 빌드하면 Clover와 Rust 없이 빌드할 수 있습니다. 사전 빌드 키트에는 Clover가 포함됩니다.
+- **Clover 셰이더:** 기본 빌드에 포함되는 셰이더는 [SpyGdev/Clover](https://github.com/SpyGdev/Clover/tree/c259ed9d9b3ccd7a41011f5e074bc5ec5693838c)(GPL-3.0)를 기반으로 합니다. 소스 빌드에는 Rust, Cargo와 `aarch64-apple-ios` 타깃이 필요하며, `CLOVER=0`으로 빌드하면 Clover와 Rust 없이 빌드할 수 있습니다. 사전 빌드 키트에는 Clover가 포함됩니다.
 
 복호화된 `.ipa`를 `ipa/`에 넣고(`Spotify-9.2.6.ipa`가 있으면 우선 사용하며, 다른 파일은 `IPA=`로 지정) 아래 명령을 실행합니다.
 
@@ -322,7 +322,7 @@ Retrine의 기반인 [Vitrine](https://github.com/My-Name-Is-Jeff/vitrine)은 Vo
 - 주입은 [cyan](https://github.com/asdfzxcvbn/pyzule-rw), 빌드는 [Theos](https://theos.dev)가 맡고, 화면 구조(view tree)는 [FLEX](https://github.com/FLEXTool/FLEX)(`vendor/`에 있는 hopeless의 AutoFLEX 빌드)로 살펴봅니다.
 - 광고 차단, Premium 상태와 대체 앱 아이콘 일부는 [EeveeSpotify Reincarnated](https://github.com/SideloadLabs/EeveeSpotifyReincarnated)에서 가져왔습니다.
 - Pixie 네이티브 다운로드는 [Glongq/Vitrine-Pixie](https://github.com/Glongq/Vitrine-Pixie)에서 가져왔습니다. 자세한 출처는 [docs/pixie.md](docs/pixie.md)를 참고하세요.
-- Metal 셰이더 파이프라인은 [SpyGdev/Clover](https://github.com/SpyGdev/Clover/tree/3c1fc529d5a4b653ba562360229e7c3407057da1)(GPL-3.0)를 기반으로 합니다.
+- Metal 셰이더 파이프라인과 잠금 화면 가사 카드는 [SpyGdev/Clover](https://github.com/SpyGdev/Clover/tree/c259ed9d9b3ccd7a41011f5e074bc5ec5693838c)(GPL-3.0)를 기반으로 합니다.
 - 오디오 효과에 쓰인 서드파티 코드와 라이선스는 [vendor/audio/README.md](vendor/audio/README.md)에 정리되어 있으며, 노래방 보컬 분리는 Mel-Band RoFormer(MIT) 모델을 사용합니다.
 
 ## 라이선스

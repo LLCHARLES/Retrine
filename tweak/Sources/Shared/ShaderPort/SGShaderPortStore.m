@@ -1,9 +1,10 @@
-// Portions adapted from SpyGdev/Clover, commit 3c1fc529d5a4b653ba562360229e7c3407057da1 (GPL-3.0).
+// Portions adapted from SpyGdev/Clover, commit c259ed9d9b3ccd7a41011f5e074bc5ec5693838c (GPL-3.0).
 // The library loads bundled shaders and local imports.
 // Plain Foundation; no Metal here, so the settings page can list files the engine never compiled.
 #import "SGShaderPort.h"
 #import "SGPortContract.h"
 #import "Core/SGCore.h"
+#import "Core/SGFileHash.h"
 #import "Headers/SPTPlayer.h"
 
 @implementation SGPortShaderParam
@@ -49,6 +50,10 @@ NSNotificationName const SGShaderPortPaletteReadyNotification = @"SGShaderPortPa
 
 BOOL SGShaderPortOn(void) {
     return SGFlag(SGKeyShaderPort, NO);
+}
+
+BOOL SGPortUsesWebLayout(SGPortShader *pick) {
+    return pick.webLayoutPreference.length && [NSUserDefaults.standardUserDefaults boolForKey:pick.webLayoutPreference];
 }
 
 SGPortShader *SGShaderPortLockPick(void) {
@@ -211,6 +216,7 @@ SGPortShader *SGShaderPortRead(NSURL *url, SGShaderPortSpot folderSpot) {
             shader.identifier = [@"style:" stringByAppendingString:style[@"id"]];
             shader.name = [style[@"name"] description] ?: stem;
             shader.lockStyle = style;
+            shader.webLayoutPreference = [SGKeyShaderPortLockScreen @".web." stringByAppendingString:SGDataSHA256(metaData)];
             return shader;
         }
         if (![body[@"msl"] isKindOfClass:NSString.class]) {
@@ -304,6 +310,9 @@ SGPortShader *SGShaderPortRead(NSURL *url, SGShaderPortSpot folderSpot) {
 static SGPortShader *prism(SGShaderPortSpot spot) {
     SGPortShader *shader = [SGPortShader new];
     shader.name = SGL(@"clover.library.prism", @"Prism (built-in)");
+    shader.builtInPrism = YES;
+    shader.fps = 30;
+    shader.scale = .75;
     shader.identifier = @"builtin:prism";
     shader.spot = spot;
     shader.source =
@@ -371,8 +380,13 @@ static void scan(void) {
         return [a.name localizedStandardCompare:b.name];
     }];
     SGLog(@"shader port: %lu imported in %@", (unsigned long)library.count, dir);
+    SGPortShader *card = [SGPortShader new];
+    card.name = SGL(@"clover.library.lyrics", @"Synced lyrics (built-in)");
+    card.identifier = @"builtin:lyrics";
+    card.spot = SGShaderPortSpotLockScreen;
+    card.lockStyle = @{};
     sg_library = [@[prism(SGShaderPortSpotPlayer), SGShaderPortTabAmbience(),
-                    prism(SGShaderPortSpotLyrics), prism(SGShaderPortSpotLockScreen)] arrayByAddingObjectsFromArray:library];
+                    prism(SGShaderPortSpotLyrics), prism(SGShaderPortSpotLockScreen), card] arrayByAddingObjectsFromArray:library];
 }
 
 void SGShaderPortReloadLibrary(void) {

@@ -73,6 +73,8 @@ static CGFloat heightFor(NSString *text, UIFont *font) {
 
 // Spotify's Encore marquee as the trees show it: a clipping view drawing through a UILabel sized to its text, at the
 // leading end while the text fits.
+@interface HeaderCoverArtTiltView : UIView @end
+@implementation HeaderCoverArtTiltView @end
 @interface MarqueeMock : UIView
 @property (nonatomic, strong) UILabel *label;
 @end
@@ -332,6 +334,28 @@ static BOOL shownWhole(UIView *view) {
 static void runRow(UIWindow *window) {
     drawn = SGAppFontSystem;
     lyricsOpen = NO;
+    Row cold = buildRow(window, @"Whiplash", NO, RowBare, @"Metallica");
+    cold.row.frame = CGRectMake(32, 8, 288, 48);
+    cold.thumb.hidden = NO;
+    UIView *tilt = [[HeaderCoverArtTiltView alloc] initWithFrame:CGRectMake(0, 0, 48, 48)];
+    tilt.hidden = YES;
+    [cold.thumb addSubview:tilt];
+    cold.ageHolder.hidden = NO;
+    [cold.row layoutIfNeeded];
+    SGRShownTitleWatch(cold.unit);
+    CGRect first = [cold.title convertRect:cold.title.bounds toView:cold.unit];
+    CGRect markFrame = inRow(cold, drawnMark(cold));
+    check(first.origin.x == 32 && first.size.width == 288 && markFrame.size.width > 0 &&
+          CGRectGetMinX(inRow(cold, cold.artist)) == 0, @"hidden header cover leaves the first title and artist flush");
+    cold.thumb.hidden = YES;
+    SGRShownTitleWatch(cold.unit);
+    check(CGRectEqualToRect(first, [cold.title convertRect:cold.title.bounds toView:cold.unit]) &&
+          CGRectEqualToRect(markFrame, inRow(cold, drawnMark(cold))), @"collapsing the header after a drag does not move the mark or title");
+    cold.thumb.hidden = NO;
+    tilt.hidden = NO;
+    SGRShownTitleWatch(cold.unit);
+    check(CGRectGetMinX(inRow(cold, cold.title)) == 60, @"visible episode cover takes its width and gap again");
+    [cold.unit removeFromSuperview];
     // A plain song with a short title: the title's view reaches the ⋯, over Spotify's X and the add button's gap.
     Row r = buildRow(window, @"Whiplash - Remastered", NO, RowAddSlot, @"Metallica");
     CGRect addSlot = inRow(r, r.addSlot);

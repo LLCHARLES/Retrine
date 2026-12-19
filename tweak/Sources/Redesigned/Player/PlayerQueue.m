@@ -428,10 +428,7 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
         self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemClose
                                                                                              target:self action:@selector(close)];
     }
-    // From iOS 26 a sheet short of full height is Liquid Glass the system draws; a fill here would cover it. In the
-    // player's column the player's background shows through.
-    if (self.embedded) self.tableView.backgroundColor = UIColor.clearColor;
-    else if (@available(iOS 26.0, *)) self.tableView.backgroundColor = UIColor.clearColor;
+    self.tableView.backgroundColor = UIColor.clearColor;
     if (_musicStyle) {
         UITableView *table = self.tableView;
         table.separatorStyle = UITableViewCellSeparatorStyleNone;
@@ -1190,6 +1187,15 @@ NSNotificationName const SGRQueueSheetPlacedNotification = @"SGRQueueSheetPlaced
 @interface SGRQueueSheet : UINavigationController
 @end
 @implementation SGRQueueSheet
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    // Partial-height glass sheets can show through a table's system background, even between rows.
+    UIView *backing = [[UIView alloc] initWithFrame:self.view.bounds];
+    backing.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    backing.backgroundColor = UIColor.blackColor;
+    backing.userInteractionEnabled = NO;
+    [self.view insertSubview:backing atIndex:0];
+}
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     if (!self.isBeingDismissed)

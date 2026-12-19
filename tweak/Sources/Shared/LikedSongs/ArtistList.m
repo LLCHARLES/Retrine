@@ -60,6 +60,25 @@ static NSString *nameOf(id<SGArtistTrack> item) {
 }
 
 @implementation SGArtistList
+- (instancetype)init {
+    if (!(self = [super init])) return nil;
+    [self reloadOrder];
+    return self;
+}
+
+- (BOOL)reloadOrder {
+    id value = [NSUserDefaults.standardUserDefaults objectForKey:SGKeyArtistOrder];
+    SGArtistOrder order = SGArtistOrderValid(value) ? [value integerValue] : SGArtistRecent;
+    if (_order == order) return NO;
+    _order = order;
+    return YES;
+}
+
+- (void)setOrder:(SGArtistOrder)order {
+    _order = order;
+    [NSUserDefaults.standardUserDefaults setInteger:order forKey:SGKeyArtistOrder];
+}
+
 - (NSArray<id<SGArtistTrack>> *)displayed {
     NSString *needle = SGLikedNormalized(self.query);
     if (!needle.length && self.order == SGArtistRecent) return self.source;

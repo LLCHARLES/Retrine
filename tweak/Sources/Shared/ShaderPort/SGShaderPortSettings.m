@@ -1,5 +1,6 @@
-// Portions adapted from SpyGdev/Clover, commit 3c1fc529d5a4b653ba562360229e7c3407057da1 (GPL-3.0).
+// Portions adapted from SpyGdev/Clover, commit c259ed9d9b3ccd7a41011f5e074bc5ec5693838c (GPL-3.0).
 #import "SGShaderPort.h"
+#import "SGPortPerformance.h"
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 
@@ -112,6 +113,7 @@ static UIViewController *pickPage(SGShaderPortSpot spot) {
         return [SGShaderPortPickIdentifier(spot) isEqualToString:@"off"];
     };
     [rows addObject:off];
+    NSMutableArray *designs = [NSMutableArray array];
     for (SGPortShader *shader in SGShaderPortLibrary()) {
         BOOL broken = shader.problem.length > 0;
         if (shader.spot != spot) continue;
@@ -123,16 +125,28 @@ static UIViewController *pickPage(SGShaderPortSpot spot) {
             return [SGShaderPortPickIdentifier(spot) isEqualToString:shader.identifier];
         };
         if (broken) row.color = UIColor.secondarySystemFillColor;
+        if (!broken && shader.webLayoutPreference.length) {
+            NSArray *modes = @[SGL(@"clover.design.native", @"Native"), SGL(@"clover.design.original", @"Original")];
+            [designs addObject:SGMenuRow(shader.name, modes, ^{
+                return modes[SGPortUsesWebLayout(shader)];
+            }, ^(NSInteger index) {
+                BOOL original = index == 1;
+                if (original == SGPortUsesWebLayout(shader)) return;
+                SGSetEnabled(shader.webLayoutPreference, original);
+                if (SGShaderPortPick(spot) == shader)
+                    [NSNotificationCenter.defaultCenter postNotificationName:SGShaderPortDidChangeNotification object:@(spot)];
+            })];
+        }
         [rows addObject:row];
     }
     NSMutableArray<SGModSection *> *sections = [NSMutableArray array];
     if (spot != SGShaderPortSpotLockScreen)
         [sections addObject:SGSection(nil,@[SGPageRow(SGL(@"clover.settings.adjust", @"Adjust selected shader"),^{ return parameters(spot); })])];
     [sections addObject:SGSection(nil, rows)];
-    NSString *intro = spot == SGShaderPortSpotLockScreen
-        ? SGL(@"clover.settings.card_intro", @"While Spotify is active, only synced Lock Screen cards use WebKit to pre-render images. On older devices, this may cause brief slowdowns or use more memory or battery when a track starts.")
-        : nil;
-    SGModPage *page = [[SGModPage alloc] initWithTitle:spotTitle(spot) intro:intro sections:sections footer:nil];
+    if (designs.count)
+        [sections addObject:SGNotedSection(SGL(@"clover.design.title", @"Card design"), designs,
+            SGL(@"clover.settings.card_intro", @"Native draws lyrics on demand. Original uses WebKit to reproduce the file’s design. Keep Spotify open while it prepares the cards. This can use more battery. Changing the file resets the design to Native."))];
+    SGModPage *page = [[SGModPage alloc] initWithTitle:spotTitle(spot) intro:nil sections:sections footer:nil];
     picker = page;
     return page;
 }
@@ -151,6 +165,39 @@ static SGModRow *pickRow(SGShaderPortSpot spot, NSString *symbol, UIColor *tint)
     };
     row.waitsOn = SGKeyShaderPort;
     return row;
+}
+
+static SGModRow *performanceRow(void) {
+    NSString *title = SGL(@"clover.performance.title", @"Performance");
+    NSArray *names = @[SGL(@"clover.performance.auto", @"Automatic"), SGL(@"clover.performance.saver", @"Battery Saver"),
+                       SGL(@"clover.performance.balanced", @"Balanced"), SGL(@"clover.performance.quality", @"Quality")];
+    SGModRow *entry = SGPageRow(title, ^UIViewController *{
+        __block __weak SGModPage *picker;
+        NSMutableArray *rows = [NSMutableArray array];
+        for (NSInteger mode = SGAutomatic; mode <= SGQuality; mode++) {
+            SGPerformanceLimits limits = SGLimits(mode, NSProcessInfoThermalStateNominal);
+            NSString *detail = mode == SGAutomatic
+                ? [NSString stringWithFormat:SGL(@"clover.performance.device", @"On this device: %@"), names[SGDeviceMode(MTLCreateSystemDefaultDevice())]]
+                : mode == SGQuality
+                ? [NSString stringWithFormat:SGL(@"clover.performance.full", @"Up to %ld FPS · Original shader resolution"), (long)limits.fps]
+                : [NSString stringWithFormat:SGL(@"clover.performance.scaled", @"Up to %ld FPS · %ld%% player resolution"), (long)limits.fps, lround(limits.scale * 100)];
+            SGModRow *row = SGActionRow(names[mode], detail, ^{
+                SGSetInt(SGPerformanceKey, mode);
+                [NSNotificationCenter.defaultCenter postNotificationName:SGPerformanceChanged object:nil];
+                [picker.tableView reloadData];
+            });
+            row.checked = ^BOOL{ return SGSelectedMode() == mode; };
+            [rows addObject:row];
+        }
+        NSArray *sections = @[SGNotedSection(nil, rows, SGL(@"clover.performance.note", @"Player and lyrics effects slow down when the device gets warm. Individual shaders may run at lower frame rates."))];
+        SGModPage *page = [[SGModPage alloc] initWithTitle:title intro:nil sections:sections footer:nil];
+        picker = page;
+        return page;
+    });
+    entry.symbol = @"speedometer";
+    entry.tint = UIColor.systemGreenColor;
+    entry.value = ^NSString *{ return names[SGSelectedMode()]; };
+    return entry;
 }
 
 NSArray<SGModSection *> *SGShaderPortSections(void) {
@@ -199,13 +246,11 @@ NSArray<SGModSection *> *SGShaderPortSections(void) {
     import.tint = UIColor.systemGreenColor;
     rescan.symbol = @"arrow.clockwise";
     rescan.tint = UIColor.systemOrangeColor;
-    SGModRow *version = SGStatRow(SGL(@"settings.mod.version.title", @"Version"), ^NSString *{ return SGCloverVersion; });
-    version.symbol = @"info.circle";
     return @[
-        SGSection(nil, @[toggle, hdr]),
+        SGSection(nil, @[toggle, performanceRow(), hdr]),
         SGSection(nil, rows),
-        SGNotedSection(nil, @[import, rescan], SGL(@"clover.settings.power", @"Low Power Mode pauses shaders.")),
-        SGSection(nil, @[version,
+        SGNotedSection(nil, @[import, rescan], SGL(@"clover.settings.power", @"Effects pause in Low Power Mode or when the device gets too hot.")),
+        SGSection(nil, @[
             SGWithSymbol(SGLinkRow(SGL(@"clover.settings.github", @"GitHub"), nil, @"https://github.com/SpyGdev/Clover"), @"chevron.left.forwardslash.chevron.right"),
             SGWithSymbol(SGLinkRow(SGL(@"clover.settings.telegram", @"Telegram"), nil, @"https://t.me/spyg_vault"), @"paperplane"),
             SGWithSymbol(SGLinkRow(SGL(@"clover.settings.discord", @"Discord"), nil, @"https://discord.gg/JsJBJE4AvX"), @"bubble.left.and.bubble.right")

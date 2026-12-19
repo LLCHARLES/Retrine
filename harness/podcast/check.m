@@ -99,8 +99,8 @@ NSURLSessionDataTask *SGBoundedRequestTask(NSURLRequest *request, NSTimeInterval
 - (void)presentViewController:(UIViewController *)vc animated:(BOOL)animated completion:(void (^)(void))done {
     self.sheet = (id)vc;
     vc.view.frame = self.view.bounds;
-    [self.view addSubview:vc.view];
     [vc.view layoutIfNeeded];
+    [self.sheet.topViewController loadViewIfNeeded];
     if (done) done();
 }
 @end
@@ -333,13 +333,100 @@ static UIAction *preset(UIButton *button, NSString *title) {
     HARNESS_FAIL(@"Missing speed %@", title);
 }
 
+static NSTimer *sheetClock(UIViewController *sheet) {
+    return [sheet valueForKey:@"clock"];
+}
+
+static void checkClock(UIViewController *sheet, UITableView *list) {
+    [sheet viewDidAppear:NO];
+    NSTimer *first = sheetClock(sheet);
+    HARNESS_CHECK(first.valid && first.timeInterval == 0.25);
+    [sheet viewDidAppear:NO];
+    NSTimer *second = sheetClock(sheet);
+    HARNESS_CHECK(!first.valid && second.valid);
+
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    UIApplication *app = UIApplication.sharedApplication;
+    UIScene *scene = sheet.view.window.windowScene;
+    [center postNotificationName:UIApplicationWillResignActiveNotification object:app];
+    HARNESS_CHECK(!second.valid && !sheetClock(sheet));
+    snapshot.position = 0;
+    [second fire];
+    publish();
+    HARNESS_CHECK(cellAt(list, 1).accessibilityTraits & UIAccessibilityTraitSelected);
+    [center postNotificationName:UIApplicationDidBecomeActiveNotification object:app];
+    NSTimer *resumed = sheetClock(sheet);
+    HARNESS_CHECK(resumed.valid && (cellAt(list, 0).accessibilityTraits & UIAccessibilityTraitSelected));
+    snapshot.position = 14.5;
+    [resumed fire];
+    HARNESS_CHECK(cellAt(list, 1).accessibilityTraits & UIAccessibilityTraitSelected);
+
+    [center postNotificationName:UIApplicationDidEnterBackgroundNotification object:app];
+    HARNESS_CHECK(!resumed.valid && !sheetClock(sheet));
+    [sheet viewDidAppear:NO];
+    HARNESS_CHECK(!sheetClock(sheet));
+    snapshot.position = 0;
+    sheet.view.hidden = YES;
+    [center postNotificationName:UIApplicationDidBecomeActiveNotification object:app];
+    HARNESS_CHECK(!sheetClock(sheet) && (cellAt(list, 1).accessibilityTraits & UIAccessibilityTraitSelected));
+    sheet.view.hidden = NO;
+    [sheet viewDidAppear:NO];
+    NSTimer *visible = sheetClock(sheet);
+    HARNESS_CHECK(visible.valid);
+    [center postNotificationName:UISceneWillDeactivateNotification object:scene];
+    HARNESS_CHECK(!visible.valid && !sheetClock(sheet));
+    snapshot.position = 14.5;
+    [center postNotificationName:UIApplicationWillResignActiveNotification object:app];
+    [center postNotificationName:UIApplicationDidBecomeActiveNotification object:app];
+    HARNESS_CHECK(!sheetClock(sheet));
+    [center postNotificationName:UISceneDidActivateNotification object:scene];
+    NSTimer *activated = sheetClock(sheet);
+    HARNESS_CHECK(activated.valid && (cellAt(list, 1).accessibilityTraits & UIAccessibilityTraitSelected));
+    [sheet viewDidDisappear:NO];
+    HARNESS_CHECK(!activated.valid && !sheetClock(sheet));
+    snapshot.position = 0;
+    [center postNotificationName:UIApplicationWillResignActiveNotification object:app];
+    [center postNotificationName:UIApplicationDidBecomeActiveNotification object:app];
+    HARNESS_CHECK(!sheetClock(sheet) && (cellAt(list, 1).accessibilityTraits & UIAccessibilityTraitSelected));
+    snapshot.position = 14.5;
+    [sheet viewDidAppear:NO];
+}
+
+static void checkClockRelease(UIView *host, Class sheetClass) {
+    UIViewController *sheet = [sheetClass new];
+    [sheet setValue:SGREpisode.current forKey:@"episode"];
+    __weak UIViewController *released = sheet;
+    [CATransaction begin];
+    [host addSubview:sheet.view];
+    [sheet viewDidAppear:NO];
+    NSTimer *timer = sheetClock(sheet);
+    HARNESS_CHECK(timer.valid);
+    [sheet.view removeFromSuperview];
+    [CATransaction setCompletionBlock:^{
+        HARNESS_CHECK(!released && !timer.valid);
+        puts("Podcast checks: PASS");
+        fflush(stdout);
+        exit(0);
+    }];
+    [CATransaction commit];
+}
+
 static void checkSheet(PodcastPage *owner) {
     UIViewController *sheet = owner.sheet.topViewController;
     [sheet.view layoutIfNeeded];
     UITableView *list = kind(sheet.view, UITableView.class);
     HARNESS_CHECK([list numberOfRowsInSection:0] == 3);
+    UITableViewCell *cue = [list.dataSource tableView:list cellForRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:0]];
+    HARNESS_CHECK(cue.accessibilityTraits & UIAccessibilityTraitSelected);
+    UIButton *speed = speedButton(sheet);
+    HARNESS_CHECK(snapshot.playbackSpeed == 1.25 && [speed.currentTitle isEqual:@"1×"] && !player.requested);
+    HARNESS_CHECK(preset(speed, @"1×").state == UIMenuElementStateOn && preset(speed, @"1.25×").state == UIMenuElementStateOff);
+    HARNESS_CHECK(!sheetClock(sheet));
+    [owner.view addSubview:owner.sheet.view];
+    [owner.sheet.view layoutIfNeeded];
     HARNESS_CHECK([((UIListContentConfiguration *)cellAt(list, 0).contentConfiguration).text isEqual:@"Hello"]);
     HARNESS_CHECK(cellAt(list, 1).accessibilityTraits & UIAccessibilityTraitSelected);
+    checkClock(sheet, list);
     UISearchBar *search = kind(sheet.view, UISearchBar.class);
     search.text = @"SECOND";
     [search.delegate searchBar:search textDidChange:search.text];
@@ -361,9 +448,6 @@ static void checkSheet(PodcastPage *owner) {
     UIButton *back = (id)find(sheet.view, @"gobackward.15");
     [back sendActionsForControlEvents:UIControlEventTouchUpInside];
     HARNESS_CHECK(player.sought == 25);
-    UIButton *speed = speedButton(sheet);
-    HARNESS_CHECK(snapshot.playbackSpeed == 1.25 && [speed.currentTitle isEqual:@"1×"] && !player.requested);
-    HARNESS_CHECK(preset(speed, @"1×").state == UIMenuElementStateOn && preset(speed, @"1.25×").state == UIMenuElementStateOff);
     [preset(speed, @"1.5×") performWithSender:speed target:nil];
     HARNESS_CHECK([player.requested isEqual:@1.5]);
     snapshot.playbackSpeed = player.requested.doubleValue;
@@ -379,9 +463,15 @@ static void checkSheet(PodcastPage *owner) {
     snapshot.playbackSpeed = 0;
     publish();
     HARNESS_CHECK([speed.currentTitle isEqual:@"1.75×"] && speed.enabled && !player.requested);
+    NSTimer *playing = sheetClock(sheet);
+    HARNESS_CHECK(playing.valid);
     snapshot.URI = music;
     publish();
     HARNESS_CHECK(sheet.view.hidden && !SGRPodcastPresent(owner.view));
+    HARNESS_CHECK(!playing.valid && !sheetClock(sheet));
+    sheet.view.hidden = NO;
+    [sheet viewDidAppear:NO];
+    HARNESS_CHECK(sheet.view.hidden && !sheetClock(sheet));
     [back sendActionsForControlEvents:UIControlEventTouchUpInside];
     [list.delegate tableView:list didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]];
     HARNESS_CHECK(player.sought == 25 && !player.requested);
@@ -396,13 +486,12 @@ static void checkSheet(PodcastPage *owner) {
     HARNESS_CHECK(SGRPodcastPresent(owner.view));
     UIButton *paused = speedButton(owner.sheet.topViewController);
     HARNESS_CHECK([paused.currentTitle isEqual:@"1×"] && paused.enabled && paused.menu.children.count);
+    HARNESS_CHECK(!sheetClock(owner.sheet.topViewController));
     [preset(paused, @"0.75×") performWithSender:paused target:nil];
     HARNESS_CHECK([player.requested isEqual:@0.75]);
     UITableView *empty = kind(owner.sheet.topViewController.view, UITableView.class);
     HARNESS_CHECK([((UILabel *)empty.backgroundView).text isEqual:@"No transcript is available for this episode."]);
-    puts("Podcast checks: PASS");
-    fflush(stdout);
-    exit(0);
+    checkClockRelease(owner.view, sheet.class);
 }
 
 @interface PodcastScene : UIResponder <UIWindowSceneDelegate>

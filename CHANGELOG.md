@@ -1,5 +1,52 @@
 # Changelog
 
+## [1.0.3-beta.3](https://github.com/oneulddu/Retrine/compare/v1.0.3-beta.2...v1.0.3-beta.3) (2026-12-18)
+
+
+### Fixes
+
+* Clover 0.0.2 네이티브 잠금화면 카드·성능 프로필·절전 적용 ([8d60797](https://github.com/oneulddu/Retrine/commit/8d607974407b65b945609c1f977c0fdf8c6f8717))
+* iOS 27 모달 대기열 시트에 불투명 배경 뷰 적용 ([b119f86](https://github.com/oneulddu/Retrine/commit/b119f863948707a9c1b52f1c010c47b0c7a22690))
+* ShaderPort Metal 가사 페이드·마스크 여백 동기화 ([#242](https://github.com/oneulddu/Retrine/issues/242)) ([52ef7b5](https://github.com/oneulddu/Retrine/commit/52ef7b59bbf00ac43d11ca662d9433f20e4d91e6))
+* ShaderPort 포맷 재사용·dealloc 해제·일시 렌더 타겟 회수 ([0e2a1f2](https://github.com/oneulddu/Retrine/commit/0e2a1f26fbe00f77844702c1859e8eaf48a42c1a))
+* 가사 스크롤 여백·단독 번역 가독성·대기열 모달 배경 개선 ([0fdcff2](https://github.com/oneulddu/Retrine/commit/0fdcff280438cdac1b4318a8428689f0dd7da514))
+* 대형 제목 초기 접근성 속성 명시 및 홈 하네스 보강 ([a5b0e87](https://github.com/oneulddu/Retrine/commit/a5b0e875e84eaa7dbdad6f5f99c5927a69c0fcc2))
+* 앨범 상단 스크롤 바 색상 경계 제거 및 단행 트랙 행 밀도 개선 ([9b44020](https://github.com/oneulddu/Retrine/commit/9b44020094b23a9b3fa6435aeac176fcdb38a218))
+* 앨범 커버·아티스트 프로필 미디어 피커 소유권 및 스테이징 수정 ([f3135c7](https://github.com/oneulddu/Retrine/commit/f3135c734ef77bc7873957228705c46d540e2572))
+* 재설계 미니 플레이어 복귀 시 네이티브 제목 깜빡임 수정 ([#244](https://github.com/oneulddu/Retrine/issues/244)) ([53808e4](https://github.com/oneulddu/Retrine/commit/53808e4e7ef38ef1ef920d50112b8b325486f95b))
+* 팟캐스트 에피소드 시트 타이머 생명주기 및 백그라운드 일시중지 수정 ([93f7de4](https://github.com/oneulddu/Retrine/commit/93f7de452635fda697f50fa4e69466117e5b4d30))
+* 폴더 커버 레이아웃 파일 검증 제거 및 디코드 이미지 캐시 제한 ([f6aa7e7](https://github.com/oneulddu/Retrine/commit/f6aa7e78051e494dd7d1e0436db91bbcd7743a5f))
+* 플레이어·미니플레이어 지오메트리 및 닫기 임계값 보정 ([3022786](https://github.com/oneulddu/Retrine/commit/302278643e87ba56464c7ca40a892366feb84026))
+* 홈 스크롤 인라인 타이틀 표시 및 대형 제목 하단 여백 보정 ([f311c08](https://github.com/oneulddu/Retrine/commit/f311c08e2f1f98078f1865c7dd63aa94fb6dd777))
+
+
+### Performance
+
+* 검색 자동완성 레이아웃 스캔 병합 및 중복 재색칠 방지 ([886ecd0](https://github.com/oneulddu/Retrine/commit/886ecd00e81f859d90745070f01db4e31d32e2f7))
+
+<!-- en -->
+**English**
+
+### Fixes
+
+* Clover 0.0.2: Applied native lock screen cards, performance profiles, and power saving ([8d60797](https://github.com/oneulddu/Retrine/commit/8d607974407b65b945609c1f977c0fdf8c6f8717))
+* Applied an opaque background view to the iOS 27 modal queue sheet ([b119f86](https://github.com/oneulddu/Retrine/commit/b119f863948707a9c1b52f1c010c47b0c7a22690))
+* Synchronized lyric fade and mask margins in ShaderPort Metal ([#242](https://github.com/oneulddu/Retrine/issues/242)) ([52ef7b5](https://github.com/oneulddu/Retrine/commit/52ef7b59bbf00ac43d11ca662d9433f20e4d91e6))
+* ShaderPort format reuse, release on dealloc, and temporary render target reclamation ([0e2a1f2](https://github.com/oneulddu/Retrine/commit/0e2a1f26fbe00f77844702c1859e8eaf48a42c1a))
+* Improved lyrics scroll margins, standalone translation readability, and queue modal background ([0fdcff2](https://github.com/oneulddu/Retrine/commit/0fdcff280438cdac1b4318a8428689f0dd7da514))
+* Specify initial accessibility attributes for large titles and reinforce the home harness ([a5b0e87](https://github.com/oneulddu/Retrine/commit/a5b0e875e84eaa7dbdad6f5f99c5927a69c0fcc2))
+* Removed album top scroll bar color border and improved single-line track row density ([9b44020](https://github.com/oneulddu/Retrine/commit/9b44020094b23a9b3fa6435aeac176fcdb38a218))
+* Fixed media picker ownership and staging for album covers and artist profiles ([f3135c7](https://github.com/oneulddu/Retrine/commit/f3135c734ef77bc7873957228705c46d540e2572))
+* Fixed native title flickering when returning to the redesigned mini-player. ([#244](https://github.com/oneulddu/Retrine/issues/244)) ([53808e4](https://github.com/oneulddu/Retrine/commit/53808e4e7ef38ef1ef920d50112b8b325486f95b))
+* Fixed podcast episode sheet timer lifecycle and background pause. ([93f7de4](https://github.com/oneulddu/Retrine/commit/93f7de452635fda697f50fa4e69466117e5b4d30))
+* Remove folder cover layout file validation and limit decoded image cache ([f6aa7e7](https://github.com/oneulddu/Retrine/commit/f6aa7e78051e494dd7d1e0436db91bbcd7743a5f))
+* Adjusted player and mini-player geometry and dismiss thresholds ([3022786](https://github.com/oneulddu/Retrine/commit/302278643e87ba56464c7ca40a892366feb84026))
+* Displayed inline title on Home scroll and adjusted bottom margin for large titles ([f311c08](https://github.com/oneulddu/Retrine/commit/f311c08e2f1f98078f1865c7dd63aa94fb6dd777))
+
+### Performance
+
+* Merge search autocomplete layout scans and prevent duplicate repainting ([886ecd0](https://github.com/oneulddu/Retrine/commit/886ecd00e81f859d90745070f01db4e31d32e2f7))
+
 ## [1.0.3-beta.2](https://github.com/oneulddu/Retrine/compare/v1.0.3-beta.1...v1.0.3-beta.2) (2026-12-18)
 
 

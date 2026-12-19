@@ -187,6 +187,7 @@ static void checks(UIWindowScene *scene) {
     [defaults removePersistentDomainForName:domain];
     UIWindow *window = [[UIWindow alloc] initWithWindowScene:scene];
     window.traitOverrides.displayScale = 2;
+    window.tintColor = UIColor.greenColor;
     UIViewController *controller = [UIViewController new];
     UIView *page = [[_TtC28CreativeWorkPlatform_PageKit24CreativeWorkTemplateView alloc] initWithFrame:window.bounds];
     controller.view = page;
@@ -232,6 +233,13 @@ static void checks(UIWindowScene *scene) {
     UIEdgeInsets inset = list.contentInset;
     NSDictionary *single = @{@"track":@[@{@"gid":@"00000000000000000000000000000001"}]};
     UISearchTextField *field = activate(page, cover);
+    [window layoutIfNeeded];
+    UIView *panel = field.superview;
+    UIButton *close = (id)SGFirstView(panel, ^BOOL(UIView *v) { return [v.accessibilityLabel isEqual:@"Cancel"]; });
+    HARNESS_CHECK(close && ![field.tintColor isEqual:UIColor.greenColor] && ![close.tintColor isEqual:UIColor.greenColor]);
+    HARNESS_CHECK((!panel.backgroundColor || CGColorGetAlpha(panel.backgroundColor.CGColor) < 1) &&
+                  panel.bounds.size.height > 0 && panel.layer.cornerRadius == panel.bounds.size.height / 2);
+    HARNESS_CHECK(SGFirstView(panel, ^BOOL(UIView *v) { return [v isKindOfClass:UIVisualEffectView.class] && !v.hidden; }));
     UITableView *table = SGTableIn(field.superview, 4);
     type(field, @"ZOE");
     NSMutableArray *firstDisc = [NSMutableArray array];
