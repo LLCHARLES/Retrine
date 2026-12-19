@@ -25,27 +25,27 @@
 * 검색 자동완성 레이아웃 스캔 병합 및 중복 재색칠 방지 ([886ecd0](https://github.com/oneulddu/Retrine/commit/886ecd00e81f859d90745070f01db4e31d32e2f7))
 
 <!-- en -->
-**English**
+**简体中文**
 
-### Fixes
+### 修复
 
-* Clover 0.0.2: Applied native lock screen cards, performance profiles, and power saving ([8d60797](https://github.com/oneulddu/Retrine/commit/8d607974407b65b945609c1f977c0fdf8c6f8717))
-* Applied an opaque background view to the iOS 27 modal queue sheet ([b119f86](https://github.com/oneulddu/Retrine/commit/b119f863948707a9c1b52f1c010c47b0c7a22690))
-* Synchronized lyric fade and mask margins in ShaderPort Metal ([#242](https://github.com/oneulddu/Retrine/issues/242)) ([52ef7b5](https://github.com/oneulddu/Retrine/commit/52ef7b59bbf00ac43d11ca662d9433f20e4d91e6))
-* ShaderPort format reuse, release on dealloc, and temporary render target reclamation ([0e2a1f2](https://github.com/oneulddu/Retrine/commit/0e2a1f26fbe00f77844702c1859e8eaf48a42c1a))
-* Improved lyrics scroll margins, standalone translation readability, and queue modal background ([0fdcff2](https://github.com/oneulddu/Retrine/commit/0fdcff280438cdac1b4318a8428689f0dd7da514))
-* Specify initial accessibility attributes for large titles and reinforce the home harness ([a5b0e87](https://github.com/oneulddu/Retrine/commit/a5b0e875e84eaa7dbdad6f5f99c5927a69c0fcc2))
-* Removed album top scroll bar color border and improved single-line track row density ([9b44020](https://github.com/oneulddu/Retrine/commit/9b44020094b23a9b3fa6435aeac176fcdb38a218))
-* Fixed media picker ownership and staging for album covers and artist profiles ([f3135c7](https://github.com/oneulddu/Retrine/commit/f3135c734ef77bc7873957228705c46d540e2572))
-* Fixed native title flickering when returning to the redesigned mini-player. ([#244](https://github.com/oneulddu/Retrine/issues/244)) ([53808e4](https://github.com/oneulddu/Retrine/commit/53808e4e7ef38ef1ef920d50112b8b325486f95b))
-* Fixed podcast episode sheet timer lifecycle and background pause. ([93f7de4](https://github.com/oneulddu/Retrine/commit/93f7de452635fda697f50fa4e69466117e5b4d30))
-* Remove folder cover layout file validation and limit decoded image cache ([f6aa7e7](https://github.com/oneulddu/Retrine/commit/f6aa7e78051e494dd7d1e0436db91bbcd7743a5f))
-* Adjusted player and mini-player geometry and dismiss thresholds ([3022786](https://github.com/oneulddu/Retrine/commit/302278643e87ba56464c7ca40a892366feb84026))
-* Displayed inline title on Home scroll and adjusted bottom margin for large titles ([f311c08](https://github.com/oneulddu/Retrine/commit/f311c08e2f1f98078f1865c7dd63aa94fb6dd777))
+* 应用 Clover 0.0.2 原生锁屏卡片、性能档位与省电 ([8d60797](https://github.com/oneulddu/Retrine/commit/8d607974407b65b945609c1f977c0fdf8c6f8717))
+* 为 iOS 27 模态播放队列弹窗应用不透明背景 ([b119f86](https://github.com/oneulddu/Retrine/commit/b119f863948707a9c1b52f1c010c47b0c7a22690))
+* 同步 ShaderPort Metal 歌词淡入淡出与遮罩边距 ([#242](https://github.com/oneulddu/Retrine/issues/242)) ([52ef7b5](https://github.com/oneulddu/Retrine/commit/52ef7b59bbf00ac43d11ca662d9433f20e4d91e6))
+* ShaderPort 格式复用、释放时清理与临时渲染目标回收 ([0e2a1f2](https://github.com/oneulddu/Retrine/commit/0e2a1f26fbe00f77844702c1859e8eaf48a42c1a))
+* 改进歌词滚动边距、独立译文可读性与播放队列弹窗背景 ([0fdcff2](https://github.com/oneulddu/Retrine/commit/0fdcff280438cdac1b4318a8428689f0dd7da514))
+* 为大标题指定初始无障碍属性并加强主页测试 ([a5b0e87](https://github.com/oneulddu/Retrine/commit/a5b0e875e84eaa7dbdad6f5f99c5927a69c0fcc2))
+* 移除专辑顶部滚动条颜色边界，改进单行曲目行密度 ([9b44020](https://github.com/oneulddu/Retrine/commit/9b44020094b23a9b3fa6435aeac176fcdb38a218))
+* 修复专辑封面与艺人头像媒体选择器的所有权与暂存问题 ([f3135c7](https://github.com/oneulddu/Retrine/commit/f3135c734ef77bc7873957228705c46d540e2572))
+* 修复返回重新设计的播放栏时原生标题闪烁 ([#244](https://github.com/oneulddu/Retrine/issues/244)) ([53808e4](https://github.com/oneulddu/Retrine/commit/53808e4e7ef38ef1ef920d50112b8b325486f95b))
+* 修复播客单集弹窗计时器生命周期与后台暂停 ([93f7de4](https://github.com/oneulddu/Retrine/commit/93f7de452635fda697f50fa4e69466117e5b4d30))
+* 移除文件夹封面布局文件校验并限制解码图片缓存 ([f6aa7e7](https://github.com/oneulddu/Retrine/commit/f6aa7e78051e494dd7d1e0436db91bbcd7743a5f))
+* 调整播放器与播放栏几何尺寸和关闭阈值 ([3022786](https://github.com/oneulddu/Retrine/commit/302278643e87ba56464c7ca40a892366feb84026))
+* 主页滚动时显示内联标题并调整大标题底部边距 ([f311c08](https://github.com/oneulddu/Retrine/commit/f311c08e2f1f98078f1865c7dd63aa94fb6dd777))
 
-### Performance
+### 性能
 
-* Merge search autocomplete layout scans and prevent duplicate repainting ([886ecd0](https://github.com/oneulddu/Retrine/commit/886ecd00e81f859d90745070f01db4e31d32e2f7))
+* 合并搜索自动补全布局扫描，防止重复重绘 ([886ecd0](https://github.com/oneulddu/Retrine/commit/886ecd00e81f859d90745070f01db4e31d32e2f7))
 
 ## [1.0.3-beta.2](https://github.com/oneulddu/Retrine/compare/v1.0.3-beta.1...v1.0.3-beta.2) (2026-12-18)
 
