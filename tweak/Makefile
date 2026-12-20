@@ -80,12 +80,12 @@ spotifyglass.all.tweak.variables: sg-clover
 sg-clover:
 	@bash $(SG_CLOVER)/build-ios.sh
 
+# The staging tree is unprefixed; Theos applies THEOS_PACKAGE_INSTALL_PREFIX (/var/jb for rootless)
+# when it builds the .deb, so stage into the layout's bundle path as-is.
 after-stage::
-	@mkdir -p "$(THEOS_STAGING_DIR)$(THEOS_PACKAGE_INSTALL_PREFIX)/Library/Application Support"
-	@if [ -n "$(THEOS_PACKAGE_INSTALL_PREFIX)" ] && [ -d "$(THEOS_STAGING_DIR)/Library/Application Support/Retrine.bundle" ] && [ ! -d "$(THEOS_STAGING_DIR)$(THEOS_PACKAGE_INSTALL_PREFIX)/Library/Application Support/Retrine.bundle" ]; then mv "$(THEOS_STAGING_DIR)/Library/Application Support/Retrine.bundle" "$(THEOS_STAGING_DIR)$(THEOS_PACKAGE_INSTALL_PREFIX)/Library/Application Support/"; fi
-	@mkdir -p "$(THEOS_STAGING_DIR)$(THEOS_PACKAGE_INSTALL_PREFIX)/Library/Application Support/Retrine.bundle"
-	@cp $(SG_CLOVER)/THIRD_PARTY_LICENSES.txt "$(THEOS_STAGING_DIR)$(THEOS_PACKAGE_INSTALL_PREFIX)/Library/Application Support/Retrine.bundle/Clover-THIRD_PARTY_LICENSES.txt"
-	@cp -R CloverShaders "$(THEOS_STAGING_DIR)$(THEOS_PACKAGE_INSTALL_PREFIX)/Library/Application Support/Retrine.bundle/"
+	@mkdir -p "$(THEOS_STAGING_DIR)/Library/Application Support/Retrine.bundle"
+	@cp $(SG_CLOVER)/THIRD_PARTY_LICENSES.txt "$(THEOS_STAGING_DIR)/Library/Application Support/Retrine.bundle/Clover-THIRD_PARTY_LICENSES.txt"
+	@cp -R CloverShaders "$(THEOS_STAGING_DIR)/Library/Application Support/Retrine.bundle/"
 else
 spotifyglass_FILES := $(filter-out Sources/Shared/ShaderPort/% Sources/Redesigned/ShaderPort/%,$(spotifyglass_FILES))
 endif
