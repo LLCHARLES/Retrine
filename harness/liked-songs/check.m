@@ -822,6 +822,8 @@ static void checkPull(UIWindowScene *scene) {
     window.hidden = YES;
 }
 
+#import "SongStats.inc"
+
 @interface LikedScene : UIResponder <UIWindowSceneDelegate>
 @end
 @implementation LikedScene
@@ -842,6 +844,7 @@ static void checkPull(UIWindowScene *scene) {
     checkSelection();
     checkPull((UIWindowScene *)scene);
     checkMark();
+    checkSongStats((UIWindowScene *)scene);
     printf("Liked Songs: %d checks passed\n", checks);
     exit(0);
 }

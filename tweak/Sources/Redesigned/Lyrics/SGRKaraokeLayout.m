@@ -659,7 +659,7 @@ NSArray<NSNumber *> *SGRKaraokeLineTops(NSArray<SGKaraokeLine *> *lines, CGFloat
                                        BOOL progressive, NSArray<NSNumber *> **backingRooms) {
     NSMutableDictionary *extras = [NSMutableDictionary dictionary];
     for (SGKaraokeLine *line in lines) {
-        if (line.align == SGKaraokeAlignTrailing || line.backing) style.duet = YES;
+        if (line.align == SGKaraokeAlignTrailing) style.duet = YES;
         for (SGKaraokeLine *run in line.backing ? @[line, line.backing] : @[line]) {
             if (!run.words.count) continue;
             extras[run.words] = SGLyricsPrepareExtras(run, style.japanese, style.hangul, style.hiragana,

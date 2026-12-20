@@ -4,6 +4,7 @@ JSON owns target facts; patchers own instruction emission. The legacy runtime
 adapter is retained until the companion migration replaces its consumers.
 """
 from dataclasses import dataclass
+from typing import Optional
 import json
 import re
 import struct
@@ -49,7 +50,8 @@ class Profile(Target):
     minimum_tracks: int
     minimum_music_duration_seconds: int
     wrapper_manager_offset: int
-    queue_flags_offset: int
+    # None: no verified queue-flag block for this layout, so the adapter reports the queue fields unavailable.
+    queue_flags_offset: Optional[int]
     provider_offset: int
     trace_owner_offset: int
     trace_descriptor_offset: int
@@ -62,6 +64,13 @@ class Profile(Target):
     export_points: tuple
     export_windows: tuple
     export_cave_capacity: int
+    # 9.2.10 stores the manager's quota/counter fields behind pointers; older builds inline them.
+    quota_indirect: bool = False
+    # 9.2.10's wrapper ivar points at a holder object that keeps the offline manager at this offset;
+    # 0 means the ivar points at the manager itself.
+    manager_holder_offset: int = 0
+    # 9.2.10 keeps each queue flag behind its own pointer slot from queue_flags_offset.
+    queue_flags_indirect: bool = False
     # Target provenance owns the evidence required to admit these layouts.
     @property
     def unverified_fields(self):
@@ -142,7 +151,8 @@ V9200 = load_target(ROOT / "targets/spotify-9.2.0.json")
 V9202 = load_target(ROOT / "targets/spotify-9.2.2.json")
 V9204 = load_target(ROOT / "targets/spotify-9.2.4.json")
 V9206 = load_target(ROOT / "targets/spotify-9.2.6.json")
-TARGETS = (V9190, V9200, V9202, V9204, V9206)
+V9210 = load_target(ROOT / "targets/spotify-9.2.10.json")
+TARGETS = (V9190, V9200, V9202, V9204, V9206, V9210)
 # Only admitted layouts are available to header generation and binary validation.
 PROFILES = tuple(target for target in TARGETS if target.enabled)
 

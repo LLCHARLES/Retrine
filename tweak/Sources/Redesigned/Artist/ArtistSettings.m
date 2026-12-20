@@ -12,6 +12,7 @@
 #import "Redesigned/Kit/SGRHeaderInfo.h"
 #import "Artist.h"
 #import "ArtistHiddenReleases.h"
+#import "Shared/SongStats/PopularSettings.inc"
 
 // The releases hidden from an artist's page (ArtistSections.x), by artist and title; swiped to show one again.
 @interface SGRHiddenReleasesPage : SGPage
@@ -331,6 +332,7 @@ UIViewController *SGRArtistSettingsPage(void) {
         SGNotedSection(SGL(@"settings.artist.play.header", @"Play"), play,
                        SGL(@"settings.artist.cut_out_play.footer", @"The triangle is cut out of the button.")),
         SGSection(SGL(@"settings.artist.header.header", @"Header"), header),
+        SGPopularSettings(),
         SGNotedSection(SGL(@"settings.artist.hide_on_page.header", @"Hide on an artist's page"), hide,
                        SGL(@"settings.artist.hide_on_page.footer", @"Videos and the tabs start hidden; switch one off to show it. The rest start shown.")),
         SGNotedSection(SGL(@"settings.artist.releases.header", @"Releases"), @[hiddenReleases],

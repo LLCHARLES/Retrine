@@ -22,7 +22,7 @@
 + (BOOL)isLikedSongsPlaylistWithUrl:(NSURL *)url formatListType:(NSString *)type;
 @end
 
-static BOOL likedPlaylist(UIViewController *controller) {
+BOOL SGLikedPlaylist(UIViewController *controller) {
     id<SGLikedPlaylistModel> model = [SGLikedTracks playlistModel:controller];
     if (![model respondsToSelector:@selector(playlistURL)] || ![model respondsToSelector:@selector(formatListType)]) return NO;
     NSURL *url = model.playlistURL;
@@ -31,7 +31,7 @@ static BOOL likedPlaylist(UIViewController *controller) {
         [validator isLikedSongsPlaylistWithUrl:url formatListType:model.formatListType];
 }
 
-static NSString *trackURI(UIScrollView *list, UIView *cell) {
+NSString *SGLikedTrackURI(UIScrollView *list, UIView *cell) {
     NSString *uri;
     if ([list isKindOfClass:UITableView.class]) {
         UITableView *table = (id)list;
@@ -114,7 +114,7 @@ static char pageKey, selectionKey, markKey, titleKey, listKey;
         UICollectionView *list = (id)self.list;
         for (UICollectionViewCell *cell in list.visibleCells) {
             NSIndexPath *path = [list indexPathForCell:cell];
-            NSString *uri = trackURI(list, cell);
+            NSString *uri = SGLikedTrackURI(list, cell);
             if (!path || !uri) continue;
             rows[path] = uri;
         }
@@ -248,7 +248,7 @@ static char pageKey, selectionKey, markKey, titleKey, listKey;
     else cells = [(UICollectionView *)list visibleCells];
     for (UIView *cell in cells) {
         SGLikedMark *mark = objc_getAssociatedObject(cell, &markKey);
-        NSString *uri = trackURI(list, cell);
+            NSString *uri = SGLikedTrackURI(list, cell);
         if (!uri) {
             [mark bind:nil selected:NO];
             continue;
@@ -269,7 +269,7 @@ static char pageKey, selectionKey, markKey, titleKey, listKey;
 }
 
 - (void)toggle:(SGLikedMark *)mark {
-    if (![mark.uri isEqualToString:trackURI(self.list, mark.superview)]) { [self refresh]; return; }
+    if (![mark.uri isEqualToString:SGLikedTrackURI(self.list, mark.superview)]) { [self refresh]; return; }
     if (mark.selected) [self.selected removeObject:mark.uri];
     else [self.selected addObject:mark.uri];
     [self refresh];
@@ -314,7 +314,7 @@ static void attach(UIViewController *page, BOOL artist) {
     SGLikedSelection *selection = objc_getAssociatedObject(page, &pageKey);
     if (!selection) {
         UINavigationItem *item = page.navigationController.navigationBar.topItem;
-        if (!item || (!artist && !likedPlaylist(page))) return;
+        if (!item || (!artist && !SGLikedPlaylist(page))) return;
         UIScrollView *list = (id)SGFindIdentifier(page.viewIfLoaded, artist ? @"CollectionArtistView.tableView" : @"SPTFreeTierPlaylistTableView", &listKey);
         if (![list isKindOfClass:artist ? UITableView.class : UICollectionView.class]) return;
         selection = [SGLikedSelection new];

@@ -767,7 +767,8 @@ static double wholeFrom(SGKaraokeLine *run, BOOL sweepsEstimates) {
                                 : style.duet ? SGRLyricsLead : SGRLyricsSolo;
     SGRLyricsColorMode mode = SGRLyricsColorModeNow();
     UIColor *voice = SGRLyricsVoiceColor(role, mode, _contrast);
-    CGFloat waiting = _contrast ? 0.7 : role == SGRLyricsSolo ? kDimAlpha : 0.49;
+    BOOL tinted = voice && ![voice isEqual:UIColor.whiteColor];
+    CGFloat waiting = _contrast ? 0.7 : tinted ? 0.49 : kDimAlpha;
     NSRange rhyme = line.words.count ? style.rhymeRanges[line.words].rangeValue : NSMakeRange(0, 0);
     SGRKaraokeSweep *sung = [self sweepOf:line.words font:style.lyrics waiting:waiting sung:1 frames:layout.lyricFrames
                                   offsets:layout.lyricOffsets wholeFrom:wholeFrom(line, sweepsEstimates) drawingStyle:style.drawingStyle

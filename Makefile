@@ -1,6 +1,6 @@
-# Entry points; the real work is in scripts/. IPA defaults to the release base, Spotify 9.2.6, when it is in
+# Entry points; the real work is in scripts/. IPA defaults to the release base, Spotify 9.2.10, when it is in
 # ipa/, and otherwise to the first file there.
-IPA ?= $(firstword $(wildcard ipa/Spotify-9.2.6.ipa) $(wildcard ipa/*.ipa))
+IPA ?= $(firstword $(wildcard ipa/Spotify-9.2.10.ipa) $(wildcard ipa/*.ipa))
 
 # What goes on the phone is the mod alone. FLEX is the inspector `make trees` reads the screens
 # through, so it rides along only when it is asked for: make install FLEX=1. (A make target cannot
@@ -21,7 +21,7 @@ endif
 ifneq ($(PIXIE_PRIMARY_IPA),)
 IPA := $(PIXIE_PRIMARY_IPA)
 else
-IPA := $(shell python3 -B scripts/local_paths.py --default-ipa Spotify-9.2.6.ipa)
+IPA := $(shell python3 -B scripts/local_paths.py --default-ipa Spotify-9.2.10.ipa)
 endif
 endif
 export IPA

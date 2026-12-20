@@ -34,12 +34,20 @@ void SGRSetLyricsVoiceRGB(SGRLyricsVoice voice, NSInteger rgb) {
     storeColors(colors);
 }
 
+static UIColor *lyricsInk(CGFloat r, CGFloat g, CGFloat b) {
+    // Component-based UIColor factories interpret brand greens as global accent tokens.
+    CGColorRef ink = CGColorCreateSRGB(r, g, b, 1);
+    UIColor *color = [UIColor colorWithCGColor:ink];
+    CGColorRelease(ink);
+    return color;
+}
+
 static UIColor *automaticColor(SGRLyricsVoice voice) {
     switch (voice) {
-        case SGRLyricsSolo: return nil;
-        case SGRLyricsLead: return [UIColor colorWithRed:1 green:0.88 blue:0.72 alpha:1];
-        case SGRLyricsSecond: return [UIColor colorWithRed:0.49 green:0.96 blue:1 alpha:1];
-        case SGRLyricsBacking: return [UIColor colorWithRed:0.91 green:0.76 blue:1 alpha:1];
+        case SGRLyricsSolo:
+        case SGRLyricsLead:
+        case SGRLyricsBacking: return nil;
+        case SGRLyricsSecond: return lyricsInk(168.0 / 255.0, 204.0 / 255.0, 1);
     }
 }
 
@@ -61,11 +69,7 @@ UIColor *SGRLyricsVoiceColor(SGRLyricsVoice voice, SGRLyricsColorMode mode, BOOL
     CGFloat luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
     CGFloat minimum = contrast ? 0.7 : 0.55;
     CGFloat lift = luma < minimum ? (minimum - luma) / (1 - luma) : 0;
-    // Component-based UIColor factories interpret brand greens as global accent tokens.
-    CGColorRef ink = CGColorCreateSRGB(r + lift * (1 - r), g + lift * (1 - g), b + lift * (1 - b), 1);
-    UIColor *color = [UIColor colorWithCGColor:ink];
-    CGColorRelease(ink);
-    return color;
+    return lyricsInk(r + lift * (1 - r), g + lift * (1 - g), b + lift * (1 - b));
 }
 
 NSArray<NSString *> *SGRLyricsStyleIDs(void) {

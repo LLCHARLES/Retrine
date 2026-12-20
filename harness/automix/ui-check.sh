@@ -13,15 +13,16 @@ xcrun clang -target "$(uname -m)-apple-ios17.0-macabi" -fobjc-arc -isysroot "$SD
     -I"$OUT" -I"$SRC" -I"$SRC/Shared/Player" "$HERE/ui-check.m" \
     "$SRC/Shared/Player/AudioQualityRules.m" "$SRC/Core/SGViewTree.m" \
     -framework UIKit -framework Foundation -framework QuartzCore -framework CoreGraphics \
-    -o "$APP/Contents/MacOS/AutoMixUI"
+    "$HERE/../catalyst-start.c" -o "$APP/Contents/MacOS/AutoMixUI"
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>AutoMixUI</string>
 <key>CFBundleIdentifier</key><string>com.retrine.automix.uicheck</string>
+<key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleVersion</key><string>1</string>
 </dict></plist>
 PLIST
 sh "$HERE/../catalyst-scene.sh" "$APP" TransitionScene
 codesign -f -s - "$APP" >/dev/null
-"$APP/Contents/MacOS/AutoMixUI"
+sh "$HERE/../launch-catalyst.sh" "$APP" 'PASS: glow, RTL, Reduce Motion, visibility, scrubbing, quality swap and restoration'

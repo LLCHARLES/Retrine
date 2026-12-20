@@ -617,6 +617,10 @@
 "settings.artist.native.hide_on_page.header" = "Ẩn trên trang";
 "settings.artist.photo_fade.title" = "Làm mờ dần vào nền";
 "settings.artist.play.header" = "Phát";
+"settings.artist.popular.default" = "Mặc định của Spotify";
+"settings.artist.popular.hide" = "Ẩn số lượt nghe";
+"settings.artist.popular.hint" = "Chọn số bài tối đa hoặc giữ nút Xem thêm của Spotify.";
+"settings.artist.popular.limit" = "Số bài hát phổ biến";
 "settings.artist.preview.a11y" = "Xem trước trang nghệ sĩ";
 "settings.artist.preview.logos" = "Logo nghệ sĩ";
 "settings.artist.profile.busy" = "Đang chuẩn bị hình ảnh nghệ sĩ…";
@@ -3815,6 +3819,9 @@
 "settings.stats.time.hours_minutes" = "%lld giờ %lld phút";
 "settings.stats.time.less_than_minute" = "<1 phút";
 "settings.stats.time.minutes" = "%lld phút";
+
+"settings.streams.artist_liked" = "Bài hát đã thích theo nghệ sĩ";
+"settings.streams.show" = "Hiện số lượt nghe trên Spotify";
 
 "settings.tabbar.action.add_tab" = "Thêm tab…";
 "settings.tabbar.add_tab.title" = "Thêm tab";

@@ -33,6 +33,7 @@
 #import "ArtistHiddenReleases.h"
 #import "Redesigned/Kit/SGRPlayingBarsView.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/SongStats/Popular.h"
 #import "Shared/SpotifyMetadata/SGSpotifyAlbumIdentity.h"
 
 static char kSettledKey, kKindsKey, kDroppedKey, kInvalidateKey;
@@ -70,6 +71,7 @@ static BOOL hidden[SGRArtistCellAbout + 1];   // by kind, read at launch
 static __unsafe_unretained NSString *const dropped[] = {nil, nil, nil, nil, nil, @"the videos", @"the Artist pick", @"the Release Countdown", @"About"};
 
 static BOOL listenersInAbout;
+static NSInteger popularLimit;
 
 BOOL SGRArtistListenersInAbout(void) {
     return listenersInAbout && !hidden[SGRArtistCellAbout];
@@ -857,6 +859,9 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
         SGLogOnce(&sg_loggedMessages, [dropped[kind] stringByAppendingString:@" dropped from the Music list"], kLogFormat);
     }
     if (release) SGLogOnce(&sg_loggedMessages, @"a hidden release dropped from the Music list", kLogFormat);
+    // SGRPageLayout must record the collapsed height, not the natural height of a later hook.
+    if (popularLimit && SGPopularShouldCollapse(cell, SGPopularSongIn(cell.contentView), popularLimit))
+        return dropCell(cell, result);
     if (!hide && !release && ![droppedOf(list) containsObject:path] && ![sizes.emptySectionItems containsObject:path]) {
         if (objc_getAssociatedObject(cell, &kSettledKey)) SGRRestoreCell(cell, &kSettledKey);
         return result;
@@ -914,6 +919,7 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
     hidden[SGRArtistCellCountdown] = SGHidden(SGRKeyArtistHideCountdown);
     hidden[SGRArtistCellAbout] = SGHidden(SGRKeyArtistHideAbout);
     listenersInAbout = SGFlag(SGRKeyArtistListenersInAbout, NO);
+    popularLimit = SGPopularLimit();
     releasesController = NSClassFromString(@"CreatorPages_ReleasesPageImpl.ReleasesViewController");
     releaseLists = [NSHashTable weakObjectsHashTable];
     observeSectionColors();

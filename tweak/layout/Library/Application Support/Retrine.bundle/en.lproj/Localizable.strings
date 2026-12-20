@@ -706,6 +706,10 @@
 "settings.artist.native.hide_on_page.header" = "Hide on the page";
 "settings.artist.photo_fade.title" = "Fade into a blur";
 "settings.artist.play.header" = "Play";
+"settings.artist.popular.default" = "Spotify default";
+"settings.artist.popular.hide" = "Hide stream counts";
+"settings.artist.popular.hint" = "Choose a fixed maximum or keep Spotify’s Show more button.";
+"settings.artist.popular.limit" = "Number of top songs";
 "settings.artist.preview.a11y" = "Preview of an artist";
 "settings.artist.preview.logos" = "Artist logos";
 "settings.artist.profile.busy" = "Preparing artist artwork…";
@@ -3903,6 +3907,9 @@
 "settings.stats.time.hours_minutes" = "%lld h %lld min";
 "settings.stats.time.less_than_minute" = "<1 min";
 "settings.stats.time.minutes" = "%lld min";
+
+"settings.streams.artist_liked" = "Liked Songs by artist";
+"settings.streams.show" = "Show Spotify stream counts";
 
 "settings.tabbar.action.add_tab" = "Add a tab…";
 "settings.tabbar.add_tab.title" = "Add a tab";

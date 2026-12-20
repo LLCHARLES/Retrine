@@ -695,6 +695,10 @@
 "settings.artist.native.hide_on_page.header" = "Скрыть на странице";
 "settings.artist.photo_fade.title" = "Растворение в размытии";
 "settings.artist.play.header" = "Воспроизведение";
+"settings.artist.popular.default" = "Как в Spotify";
+"settings.artist.popular.hide" = "Скрыть число прослушиваний";
+"settings.artist.popular.hint" = "Задайте максимальное число треков или оставьте кнопку «Показать ещё» в Spotify.";
+"settings.artist.popular.limit" = "Число популярных треков";
 "settings.artist.preview.a11y" = "Предпросмотр страницы исполнителя";
 "settings.artist.preview.logos" = "Логотипы исполнителей";
 "settings.artist.profile.busy" = "Подготовка оформления профиля…";
@@ -3898,6 +3902,9 @@
 "settings.stats.time.hours_minutes" = "%lld ч %lld мин";
 "settings.stats.time.less_than_minute" = "<1 мин";
 "settings.stats.time.minutes" = "%lld мин";
+
+"settings.streams.artist_liked" = "Любимые треки по исполнителям";
+"settings.streams.show" = "Показывать число прослушиваний в Spotify";
 
 "settings.tabbar.action.add_tab" = "Добавить вкладку…";
 "settings.tabbar.add_tab.title" = "Добавить вкладку";

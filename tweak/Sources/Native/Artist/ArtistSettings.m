@@ -2,6 +2,7 @@
 #import "Settings/SGModPage.h"
 #import "Artist.h"
 #import "Shared/ArtistProfile/SGArtistFollow.h"
+#import "Shared/SongStats/PopularSettings.inc"
 
 UIViewController *SGArtistSettingsPage(void) {
     NSArray<SGModSection *> *sections = @[
@@ -17,6 +18,7 @@ UIViewController *SGArtistSettingsPage(void) {
             SGHideRow(SGL(@"settings.artist.hide.verified_badge.title", @"Verified badge"), nil, SGHideArtistVerified),
             SGHideRow(SGL(@"settings.artist.hide.listeners.title", @"Monthly listeners"), nil, SGHideArtistListeners),
         ]),
+        SGPopularSettings(),
         SGSection(SGL(@"settings.artist.tabs.header", @"Tabs"), @[
             SGHideRow(SGL(@"settings.artist.hide.tab_bar.title", @"Hide the tab bar"), nil, SGHideArtistTabBar),
         ]),

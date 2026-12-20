@@ -688,6 +688,10 @@
 "settings.artist.native.hide_on_page.header" = "在页面上隐藏";
 "settings.artist.photo_fade.title" = "渐隐为模糊效果";
 "settings.artist.play.header" = "播放";
+"settings.artist.popular.default" = "Spotify 默认设置";
+"settings.artist.popular.hide" = "隐藏播放次数";
+"settings.artist.popular.hint" = "设置歌曲数量上限，或保留 Spotify 的“显示更多”按钮。";
+"settings.artist.popular.limit" = "热门歌曲显示数量";
 "settings.artist.preview.a11y" = "艺人预览";
 "settings.artist.preview.logos" = "艺人标志";
 "settings.artist.profile.busy" = "正在准备艺人资料图片…";
@@ -3893,6 +3897,9 @@
 "settings.stats.time.hours_minutes" = "%lld 小时 %lld 分钟";
 "settings.stats.time.less_than_minute" = "少于 1 分钟";
 "settings.stats.time.minutes" = "%lld 分钟";
+
+"settings.streams.artist_liked" = "按艺人查看已点赞的歌曲";
+"settings.streams.show" = "显示 Spotify 播放次数";
 
 "settings.tabbar.action.add_tab" = "添加标签页…";
 "settings.tabbar.add_tab.title" = "添加标签页";

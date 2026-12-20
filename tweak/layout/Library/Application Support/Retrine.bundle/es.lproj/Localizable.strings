@@ -695,6 +695,10 @@
 "settings.artist.native.hide_on_page.header" = "Ocultar en la página";
 "settings.artist.photo_fade.title" = "Fundir en un desenfoque";
 "settings.artist.play.header" = "Reproducir";
+"settings.artist.popular.default" = "Predeterminado de Spotify";
+"settings.artist.popular.hide" = "Ocultar el número de reproducciones";
+"settings.artist.popular.hint" = "Elige un máximo fijo o conserva el botón Mostrar más de Spotify.";
+"settings.artist.popular.limit" = "Número de canciones populares";
 "settings.artist.preview.a11y" = "Vista previa de un artista";
 "settings.artist.preview.logos" = "Logotipos de artistas";
 "settings.artist.profile.busy" = "Preparando la imagen del artista…";
@@ -3893,6 +3897,9 @@
 "settings.stats.time.hours_minutes" = "%lld h %lld min";
 "settings.stats.time.less_than_minute" = "<1 min";
 "settings.stats.time.minutes" = "%lld min";
+
+"settings.streams.artist_liked" = "Canciones que te gustan por artista";
+"settings.streams.show" = "Mostrar las reproducciones en Spotify";
 
 "settings.tabbar.action.add_tab" = "Añadir pestaña…";
 "settings.tabbar.add_tab.title" = "Añadir pestaña";

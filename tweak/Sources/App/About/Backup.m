@@ -31,6 +31,7 @@
 #import "Shared/LikedSongs/LikedSearch.h"
 #import "Shared/LikedSongs/ArtistList.h"
 #import "Shared/AlbumSearch/AlbumSearch.h"
+#import "Shared/SongStats/SongStats.h"
 #import "Shared/ContextMenu/MenuLayout.h"
 #import "Shared/Player/DJQueue.h"
 #import "Shared/Player/SGPlaybackTransitions.h"
@@ -253,8 +254,15 @@ static BOOL barTintSetting(NSString *key) {
     return [key isEqual:SGRKeyTabTint] || [key isEqual:SGRKeyMiniTint] || [key isEqual:SGRKeyMiniTintMode];
 }
 
+static BOOL streamSwitch(NSString *key) {
+    return [key isEqual:SGKeyAlbumStreams] || [key isEqual:SGKeyPlaylistStreams] ||
+        [key isEqual:SGKeySearchStreams] || [key isEqual:SGKeyLikedStreams] ||
+        [key isEqual:SGKeyArtistLikedStreams] || [key isEqual:SGKeyHidePopularStreams];
+}
+
 static Class settingClass(NSString *key, NSDictionary *registered) {
     if ([key isEqual:SGKeyAppBackgroundMode] || [key isEqual:SGKeyAppBackgroundRGB]) return NSNumber.class;
+    if (streamSwitch(key) || [key isEqual:SGKeyPopularLimit]) return NSNumber.class;
     if ([key isEqual:SGKeyArtworkDesigns] || [key isEqual:SGRKeyTheme]) return NSDictionary.class;
     if ([key isEqual:SGRKeyMotionMode] || [key isEqual:SGRKeyHapticPolicy]) return NSNumber.class;
     if ([key isEqual:SGKeyArtistOrder] || [key isEqual:SGKeyArtistSearchPinned] ||
@@ -415,7 +423,12 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
     if ([key isEqual:SGKeyArtworkDesigns]) return SGArtworkValidDesigns(value);
     if ([key isEqual:SGRKeyTheme]) return SGRThemeValid(value);
     if ([key isEqual:SGKeyArtistOrder]) return SGArtistOrderValid(value);
-    if ([key isEqual:SGKeyArtistSearchPinned] || [key isEqual:SGKeyLikedPullSearch] || [key isEqual:SGKeyAlbumPullSearch] ||
+    if ([key isEqual:SGKeyPopularLimit]) {
+        double limit = [value doubleValue];
+        return CFGetTypeID((__bridge CFTypeRef)value) != CFBooleanGetTypeID() &&
+            limit >= 0 && limit <= SGPopularExpanded && limit == floor(limit);
+    }
+    if (streamSwitch(key) || [key isEqual:SGKeyArtistSearchPinned] || [key isEqual:SGKeyLikedPullSearch] || [key isEqual:SGKeyAlbumPullSearch] ||
         [key isEqual:SGRKeyPageAmbient] || [key isEqual:SGRKeyPageAmbientBeat] || [key isEqual:SGRKeyPodcast])
         return [value isEqual:@0] || [value isEqual:@1];
     if ([key isEqual:SGRKeyPageAmbientSpeed] || [key isEqual:SGRKeyLikedStyle] ||
