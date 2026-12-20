@@ -61,7 +61,7 @@ const CGFloat SGRHeaderInfoTitleRise = 56;
 - (CGFloat)contentHeightForWidth:(CGFloat)width {
     return self.tag > 0 ? (CGFloat)self.tag : 132;
 }
-- (void)clipUnderTopBarFollowing:(UIScrollView *)scroll onPage:(UIView *)page {}
+- (void)clipUnderTopBarFollowing:(UIScrollView *)scroll onPage:(UIView *)page hero:(UIView *)hero {}
 @end
 
 // Play's hold to shuffle (ArtistShuffleHold.h): never pressed here.

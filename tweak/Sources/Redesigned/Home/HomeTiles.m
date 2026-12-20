@@ -144,6 +144,22 @@ static void glaze(UIView *tile, UIView *surface) {
     if ([tile isKindOfClass:UIControl.class]) SGRGlassBacks(pane, (UIControl *)tile);
 }
 
+// Encore bakes the artist's circle into the image alpha. Only the loading placeholder needs Spotify's dark square.
+static char kBackingKey;
+static void setArtworkVisible(UIView *square, BOOL visible) {
+    UIColor *backing = square.backgroundColor;
+    if (visible) {
+        if (!backing) return;
+        objc_setAssociatedObject(square, &kBackingKey, backing, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        square.backgroundColor = nil;
+    } else {
+        UIColor *saved = objc_getAssociatedObject(square, &kBackingKey);
+        if (!saved) return;
+        if (!backing) square.backgroundColor = saved;
+        objc_setAssociatedObject(square, &kBackingKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+}
+
 // The square scaled about its center so it clears the tile's edges by kInset, and everything after it in the
 // row moved in by what that took off its trailing side.
 static void inset(UIView *square) {
@@ -232,6 +248,7 @@ void SGRHomeUnstyleTile(UIView *button) {
     UIView *theirs = SGRFindByIdentifier(button, @"Shortcut.Card.Home.Content.title-internal", &kTitleKey);
     if (theirs.alpha == 0) theirs.alpha = 1;
     UIView *square = partsOf(button).square;
+    setArtworkVisible(square, NO);
     for (UIView *sibling in square.superview.subviews) {
         if (!CGAffineTransformIsIdentity(sibling.transform)) sibling.transform = CGAffineTransformIdentity;
     }
@@ -257,6 +274,7 @@ static void refresh(UIView *tile) {
     if (SGRHomeShortcutGlass()) retitle(tile);
 
     UIImage *image = cover.image;
+    setArtworkVisible(square, image != nil);
     if (!image) {
         objc_setAssociatedObject(tile, &kShownKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         tint(tile, surface, nil, NO);

@@ -52,6 +52,17 @@ static void vocalChecks(UIWindow *window) {
         UILabel *word = [firstMotionWord([view valueForKey:@"shown"][@1]) valueForKey:@"lit"];
         return lyricInk(word.textColor, 0xFFFFFF, 1) && underlined(lastWord());
     }), @"All white recolors the live duet preview without losing rhymes");
+    SGRSetLyricsColorMode(SGRLyricsColorCover);
+    check([[[defaults dictionaryForKey:SGRKeyLyricsColors] objectForKey:@"mode"] isEqual:@3],
+          @"Follow the cover persists after the three existing modes");
+    for (UIColor *cover in @[UIColor.cyanColor, UIColor.yellowColor, UIColor.grayColor]) {
+        SGRSetLyricsCoverColor(cover);
+        check(extrasWait(^BOOL {
+            UILabel *word = [firstMotionWord([view valueForKey:@"shown"][@1]) valueForKey:@"lit"];
+            return lyricInk(word.textColor, cover == UIColor.cyanColor ? 0x27FFFF :
+                cover == UIColor.yellowColor ? 0xFFFF00 : 0xFFFFFF, 1);
+        }), @"live preview follows artwork and falls back to white for gray");
+    }
     [view removeFromSuperview];
     SGRSetLyricsColorMode(SGRLyricsColorDefault);
     NSIndexSet *(^marks)(NSArray<NSString *> *) = ^NSIndexSet *(NSArray<NSString *> *texts) {
@@ -184,6 +195,24 @@ static void vocalChecks(UIWindow *window) {
         }
     }
     style.drawingStyle = SGRLyricsDrawingAppleMusic;
+    SGRSetLyricsColorMode(SGRLyricsColorCover);
+    SGRSetLyricsCoverColor([UIColor colorWithRed:0 green:0 blue:0.2 alpha:1]);
+    checkPalette(0xCECEFF, 0xCECEFF, 0xCECEFF, 0xCECEFF, 0.3, 0.78);
+    SGHarnessContrast = @YES;
+    check(matches(render(lead), 0xE1E1FF, 0.88), @"Increase Contrast brightens sung and waiting blue");
+    SGHarnessContrast = @NO;
+    SGHarnessTransparency = @YES;
+    check(matches(render(other), 0xE1E1FF, 0.88), @"Reduce Transparency brightens sung and waiting blue");
+    SGHarnessTransparency = @NO;
+    SGRSetLyricsCoverColor([UIColor colorWithRed:0.5 green:0.35 blue:0.2 alpha:1]);
+    check(matches(render(lead), 0xFFCA94, 0.78), @"dark tan becomes luminous gold over a warm backdrop");
+    SGRSetLyricsCoverColor(UIColor.redColor);
+    check(matches(render(lead), 0xFFC5C5, 0.78), @"saturated red stays bright and distinct from white");
+    SGRSetLyricsCoverColor([UIColor colorWithRed:0.5 green:0.45 blue:0.45 alpha:1]);
+    check(matches(render(lead), 0xFFFFFF, 0.3), @"muted artwork falls back to white");
+    SGRSetLyricsCoverColor(UIColor.blueColor);
+    SGRSetLyricsCoverColor(nil);
+    check(matches(render(other), 0xFFFFFF, 0.3), @"missing artwork clears the previous hue");
     SGRSetLyricsColorMode(SGRLyricsColorCustom);
     SGRSetLyricsVoiceRGB(SGRLyricsSolo, 0x00FF00);
     SGRSetLyricsVoiceRGB(SGRLyricsLead, 0xFFFF00);
@@ -201,8 +230,14 @@ static void vocalChecks(UIWindow *window) {
         if ((g > r && g > b) || (r < g && g < b)) return accent;
         return ((UIColor *(*)(Class, SEL, CGFloat, CGFloat, CGFloat, CGFloat))original)(cls, factory, r, g, b, a);
     });
+    UIColor *greenCover = [UIColor colorWithRed:30./255 green:215./255 blue:96./255 alpha:1];
     method_setImplementation(method, substitute);
     @try {
+        SGRSetLyricsColorMode(SGRLyricsColorCover);
+        SGRSetLyricsCoverColor(greenCover);
+        check(matches(render(other), 0x4EFF8D, 0.78), @"bright green cover ink survives the global accent factory hook");
+        SGRSetLyricsCoverColor(nil);
+        SGRSetLyricsColorMode(SGRLyricsColorCustom);
         check(lyricInk(SGRLyricsVoiceColor(SGRLyricsSecond, SGRLyricsColorDefault, NO), 0xA8CCFF, 1),
               @"automatic sky blue survives the accent factory hook");
         for (NSNumber *green in @[@0x1ED760, @0x1DB954, @0x1FD661]) {
@@ -238,7 +273,7 @@ static void vocalChecks(UIWindow *window) {
     style.drawingStyle = SGRLyricsDrawingAppleMusic;
     checkPalette(0xFFFFFF, 0xFFFFFF, 0xA8CCFF, 0xFFFFFF, 0.3, 0.49);
     SGHarnessContrast = SGHarnessTransparency = nil;
-    for (id bad in @[@42, @{@"mode":@YES}, @{@"mode":@3}, @{@"mode":@2, @"second":@(-1)}]) {
+    for (id bad in @[@42, @{@"mode":@YES}, @{@"mode":@4}, @{@"mode":@2, @"second":@(-1)}]) {
         [defaults setObject:bad forKey:SGRKeyLyricsColors];
         check(SGRLyricsColorModeNow() == SGRLyricsColorDefault && defaultSwatches(),
               @"invalid palettes revert to automatic colors");

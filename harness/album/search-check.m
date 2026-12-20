@@ -261,7 +261,7 @@ static void exerciseActions(UITableView *table, BOOL visible) {
     confirmed = NO;
     [button sendAction:add];
     HARNESS_CHECK([playlist isEqual:@"spotify:add-to-playlist?entities=spotify:track:0000000000000000000001"] && !played);
-    await(^BOOL{ return !table.window; }, @"playlist dismissed search");
+    HARNESS_CHECK(table.window && table.superview.userInteractionEnabled);
 }
 
 static BOOL greenAt(UIWindow *window, CGPoint point) {
@@ -390,8 +390,23 @@ static void checks(UIWindowScene *scene) {
         HARNESS_CHECK(![table numberOfRowsInSection:0]);
         HARNESS_CHECK([[table.dataSource tableView:table titleForFooterInSection:0] isEqual:@"No matching tracks."]);
     }
-    type(field, @"");
-    await(^BOOL{ return !table.window; }, @"clear");
+    type(field, @"L");
+    [field deleteBackward];
+    [window layoutIfNeeded];
+    HARNESS_CHECK(!field.text.length && field.isFirstResponder && table.hidden && panel.userInteractionEnabled);
+    [field insertText:@"ZOE"];
+    HARNESS_CHECK(!table.hidden && [onlyResult(table).textLabel.text isEqual:@"Été 서울"]);
+    [window layoutIfNeeded];
+    CGRect clearRect = [field clearButtonRectForBounds:field.bounds];
+    UIButton *clear = (id)[field hitTest:CGPointMake(CGRectGetMidX(clearRect), CGRectGetMidY(clearRect)) withEvent:nil];
+    HARNESS_CHECK([clear isKindOfClass:UIButton.class]);
+    [clear sendActionsForControlEvents:UIControlEventTouchUpInside];
+    [window layoutIfNeeded];
+    HARNESS_CHECK(!field.text.length && field.isFirstResponder && table.hidden && ![table numberOfRowsInSection:0]);
+    HARNESS_CHECK(top(field) == initialFieldTop && greenAt(window, point) && [window hitTest:point withEvent:nil] == play);
+    [close sendActionsForControlEvents:UIControlEventTouchUpInside];
+    await(^BOOL{ return !table.window; }, @"outer close after clearing");
+    HARNESS_CHECK(!field.isFirstResponder);
     HARNESS_CHECK(greenAt(window, point) && [window hitTest:point withEvent:nil] == play && play.enabled);
     HARNESS_CHECK(!played && [page.subviews isEqual:original] && CGRectEqualToRect(frame, list.frame) &&
                   CGPointEqualToPoint(offset, list.contentOffset) && UIEdgeInsetsEqualToEdgeInsets(inset, list.contentInset));
@@ -414,6 +429,8 @@ static void checks(UIWindowScene *scene) {
     HARNESS_CHECK(!albumReply && !played);
     SGSetEnabled(SGKeyArtistSearchPinned, NO);
     UISearchTextField *collapsed = activate(page, list);
+    type(collapsed, @"L");
+    [collapsed deleteBackward];
     [window layoutIfNeeded];
     UIView *barPanel = collapsed.superview;
     CGFloat fullHeight = barPanel.bounds.size.height;
@@ -444,8 +461,8 @@ static void checks(UIWindowScene *scene) {
     field = activate(page, list);
     type(field, @"ZOE");
     respond(@[@{@"track":@[firstDisc.firstObject]}, single]);
-    UITableView *actions = SGTableIn(field.superview, 4);
-    await(^BOOL{ return [actions numberOfRowsInSection:0] == 1; }, @"guest track action");
+    UITableView *more = SGTableIn(field.superview, 4);
+    await(^BOOL{ return [more numberOfRowsInSection:0] == 1; }, @"guest track action");
     UICollectionViewCell *row = [UICollectionViewCell new];
     __block BOOL opened = NO;
     UIButton *native = [UIButton buttonWithType:UIButtonTypeSystem primaryAction:[UIAction actionWithHandler:^(UIAction *action) {
@@ -454,20 +471,19 @@ static void checks(UIWindowScene *scene) {
     native.accessibilityIdentifier = @"Components.UI.ContextMenuButton-0000000000000000000002";
     [row.contentView addSubview:native];
     list.rows = @[row];
-    exerciseActions(actions, NO);
+    exerciseActions(more, NO);
     HARNESS_CHECK(!opened && !field.isFirstResponder);
+    UIViewController *playlistPicker = [UIViewController new];
+    playlistPicker.modalPresentationStyle = UIModalPresentationFullScreen;
+    [controller presentViewController:playlistPicker animated:NO completion:nil];
+    await(^BOOL{ return playlistPicker.view.window && !page.window; }, @"playlist presentation covers album");
+    HARNESS_CHECK(!more.window);
+    [playlistPicker dismissViewControllerAnimated:NO completion:nil];
+    await(^BOOL{ return page.window != nil; }, @"return from playlist picker");
+    HARNESS_CHECK(field.window && [field.text isEqual:@"ZOE"] && !more.hidden &&
+                  [onlyResult(more).textLabel.text isEqual:@"Été 서울"]);
     native.accessibilityIdentifier = @"Components.UI.ContextMenuButton-0000000000000000000001";
-    field = activate(page, list);
-    type(field, @"ZOE");
-    respond(@[single]);
-    UITableView *visible = SGTableIn(field.superview, 4);
-    await(^BOOL{ return [visible numberOfRowsInSection:0] == 1; }, @"visible result");
-    exerciseActions(visible, YES);
-    field = activate(page, list);
-    type(field, @"ZOE");
-    respond(@[single]);
-    UITableView *more = SGTableIn(field.superview, 4);
-    await(^BOOL{ return [more numberOfRowsInSection:0] == 1; }, @"native menu result");
+    exerciseActions(more, YES);
     UIButton *options = trackOptions(more);
     UIAction *nativeAction = menuItems(options)[@"More options"];
     HARNESS_CHECK(nativeAction && !field.isFirstResponder);
@@ -477,8 +493,14 @@ static void checks(UIWindowScene *scene) {
     notice = nil;
     list.rows = @[row];
     [options sendAction:menuItems(options)[@"More options"]];
-    await(^BOOL{ return !more.window; }, @"track menu dismissed search");
     HARNESS_CHECK(opened && !played && !notice);
+    HARNESS_CHECK(more.window && more.superview.userInteractionEnabled && [field.text isEqual:@"ZOE"] &&
+                  [onlyResult(more).textLabel.text isEqual:@"Été 서울"]);
+    [navigation setViewControllers:@[[UIViewController new], controller] animated:NO];
+    [navigation popViewControllerAnimated:NO];
+    await(^BOOL{ return !trigger(page) && !more.superview.superview; }, @"pop removes search");
+    [navigation pushViewController:controller animated:NO];
+    await(^BOOL{ return trigger(page) != nil; }, @"reopen album");
     list.rows = nil;
     player = nil;
     field = activate(page, list);
@@ -494,8 +516,9 @@ static void checks(UIWindowScene *scene) {
     await(^BOOL{ return [shortList numberOfRowsInSection:0] == 1; }, @"non-bouncing single");
     [shortList.delegate tableView:shortList didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]];
     HARNESS_CHECK(notice.length && !played && shortList.window);
-    type(field, @"");
-    await(^BOOL{ return !shortList.window; }, @"clear after player unavailable");
+    UIButton *dismiss = (id)SGFirstView(field.superview, ^BOOL(UIView *v) { return [v.accessibilityLabel isEqual:@"Cancel"]; });
+    [dismiss sendActionsForControlEvents:UIControlEventTouchUpInside];
+    await(^BOOL{ return !shortList.window; }, @"cancel after player unavailable");
     player = [Player new];
     field = activate(page, header);
     type(field, @"ZOE");

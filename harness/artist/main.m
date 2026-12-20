@@ -514,7 +514,7 @@ static void checkArtistNavigation(UIViewController *host, BOOL rtl) {
     UIView *wrapper = box(bar, UIView.class, CGRectMake(80, -64, 230, 64), nil);
     UILabel *local = label(wrapper, wrapper.bounds, name, 17, UIColor.whiteColor, nil);
     SGRLayoutCompactTitle(page, info, name, bar);
-    [info clipUnderTopBarFollowing:scroll onPage:page];
+    [info clipUnderTopBarFollowing:scroll onPage:page hero:nil];
     UILabel *compact = info.compactTitle;
     UILabel *hero = [info valueForKey:@"title"];
     HARNESS_CHECK(compact.superview == page && compact.alpha == 0 && local.alpha == 0);

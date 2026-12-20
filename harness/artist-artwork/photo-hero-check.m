@@ -338,6 +338,18 @@ static void checkFade(SGRStretchHero *hero, CGFloat width, CGFloat heroH) {
     HARNESS_CHECK(upper < 255 && upper > lower && lower > 0 && px[band.length - stride + center] < 10);
 }
 
+static void checkArc(SGRStretchHero *hero) {
+    UIView *photo = [hero valueForKey:@"picture"];
+    id blur = photo.superview.superview.layer.filters.firstObject;
+    HARNESS_CHECK([[blur valueForKey:@"inputRadius"] doubleValue] > 0);
+    UIImage *gradient = [UIImage imageWithCGImage:(__bridge CGImageRef)[blur valueForKey:@"inputMaskImage"]];
+    NSData *mask = pixels(390, 446, 1, ^(CGContextRef c) { [gradient drawInRect:hero.bounds]; });
+    const uint8_t *alpha = (const uint8_t *)mask.bytes + 3;
+    int left = alpha[(300*390+10)*4], middle = alpha[(300*390+195)*4], right = alpha[(300*390+379)*4];
+    HARNESS_CHECK(left > middle && right > middle && middle > 0);
+    HARNESS_CHECK(alpha[(330*390+195)*4] > middle && alpha[(410*390+195)*4] == 255);
+}
+
 static NSData *renderRegionIn(UIView *view, CGRect rect) {
     size_t w = (size_t)ceil(rect.size.width), h = (size_t)ceil(rect.size.height);
     return pixels(w, h, 1, ^(CGContextRef c) {
@@ -504,7 +516,7 @@ static void checkLayout(void) {
     // 1. JAY-Z W390/H432: title over the photo and space for initial tracks below the actions.
     CGFloat expectedTotal = 480;
     CGFloat expectedExtra = expectedTotal - nativeH;
-    HARNESS_CHECK(hero.restHeight == 390 && CGRectGetMaxY(hero.frame) == 390);
+    HARNESS_CHECK(hero.restHeight == 446 && CGRectGetMaxY(hero.frame) == 446);
     checkPhotoDissolve(hero);
     HARNESS_CHECK(CGAffineTransformIsIdentity(info.transform));
     HARNESS_CHECK(CGRectEqualToRect(info.frame, CGRectMake(0, 0, W, expectedTotal)));
@@ -519,11 +531,12 @@ static void checkLayout(void) {
 
     // 2. Repeated relayout passes at rest never accumulate offsets or mutate geometry.
     for (int i = 0; i < 5; i++) relayout(0);
-    HARNESS_CHECK(hero.restHeight == 390 && CGRectEqualToRect(info.frame, CGRectMake(0, 0, W, expectedTotal)));
+    HARNESS_CHECK(hero.restHeight == 446 && CGRectEqualToRect(info.frame, CGRectMake(0, 0, W, expectedTotal)));
     HARNESS_CHECK(fabs(tabs.transform.ty - expectedExtra) < 0.5);
 
     checkLowerBandChannel(hero, W, 390, 310, 2, @"artist square still");
-    checkFade(hero, W, 390);
+    checkFade(hero, W, 446);
+    checkArc(hero);
 
     // 4. Advancing square motion video: fills 390x390 without stretch, advances frames, and keeps lower red band visible
     // over the blue still underneath.
@@ -552,7 +565,8 @@ static void checkLayout(void) {
     [clip updateVisible:NO active:YES mayPlay:YES];
     HARNESS_CHECK(clip.layer.contents != nil && clip.layer.opacity == 1);
     checkLowerBandChannel(hero, W, 390, 310, 0, @"artist square motion");
-    checkFade(hero, W, 390);
+    checkFade(hero, W, 446);
+    checkArc(hero);
     [motion showFile:nil];
     [NSFileManager.defaultManager removeItemAtURL:movieURL error:nil];
 
@@ -645,15 +659,15 @@ static void checkLayout(void) {
     // 6. Taller logo/content, Dynamic Type nativeH change, width resize, and landscape 844x390 lower detail + usability.
     info.tag = 164; // +32pt content height (e.g. tall logo)
     relayout(0);
-    HARNESS_CHECK(hero.restHeight == 390 && fabs(tabs.transform.ty - (expectedExtra + 32)) < 0.5);
+    HARNESS_CHECK(hero.restHeight == 446 && fabs(tabs.transform.ty - (expectedExtra + 32)) < 0.5);
     info.tag = 132;
     currentNativeH = 472; // Dynamic Type grows native full height
     relayout(0);
-    HARNESS_CHECK(hero.restHeight == 390 && fabs(tabs.transform.ty - (expectedTotal - 472)) < 0.5);
+    HARNESS_CHECK(hero.restHeight == 446 && fabs(tabs.transform.ty - (expectedTotal - 472)) < 0.5);
     currentNativeH = 432;
     currentW = 430; // wider phone
     relayout(0);
-    HARNESS_CHECK(hero.restHeight == 430 && fabs(tabs.transform.ty - 88) < 0.5);
+    HARNESS_CHECK(hero.restHeight == 486 && fabs(tabs.transform.ty - 88) < 0.5);
 
     // Landscape 844x390 (compact height): hero stays capped at 234pt so controls & list remain reachable,
     // while 1:1 square still and advancing motion fit to hero height (centered 234x234) so lower quarter is visible.
@@ -666,13 +680,13 @@ static void checkLayout(void) {
     CGFloat landExtra = landTotal - currentNativeH;
     CGRect expectedLandMedia = CGRectMake(round((844 - landArt) / 2), 0, landArt, landArt); // (305, 0, 234, 234)
     UIImageView *heroPicture = [hero valueForKey:@"picture"];
-    HARNESS_CHECK(hero.restHeight == landArt && CGRectGetMaxY(hero.frame) == landArt);
+    HARNESS_CHECK(hero.restHeight == 290 && CGRectGetMaxY(hero.frame) == 290);
     HARNESS_CHECK(CGRectEqualToRect(heroPicture.frame, expectedLandMedia) && CGRectEqualToRect(motion.frame, expectedLandMedia));
     HARNESS_CHECK(fabs(tabs.transform.ty - landExtra) < 0.5);
     CGPoint landPlayPoint = [stack convertPoint:CGPointMake(CGRectGetMidX(playHit.frame), CGRectGetMidY(playHit.frame)) fromView:info];
     HARNESS_CHECK(landPlayPoint.y > landArt && landPlayPoint.y < currentPageH && [stack hitTest:landPlayPoint withEvent:nil] == playHit);
     checkLowerBandChannelAt(hero, 844, landArt, 305 + 24, 185, 2, @"landscape square still");
-    checkFade(hero, 844, landArt);
+    checkFade(hero, 844, 290);
     NSURL *landMovie = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:
         [NSString stringWithFormat:@"artist-land-%@.mp4", NSUUID.UUID.UUIDString]]];
     writeSquareMotionMovie(landMovie);
@@ -701,7 +715,7 @@ static void checkLayout(void) {
     currentW = 390; currentPageH = 844; currentNativeH = 432;
     relayout(0);
     [hero layoutIfNeeded];
-    HARNESS_CHECK(hero.restHeight == 390 && fabs(tabs.transform.ty - expectedExtra) < 0.5);
+    HARNESS_CHECK(hero.restHeight == 446 && fabs(tabs.transform.ty - expectedExtra) < 0.5);
     HARNESS_CHECK(CGRectEqualToRect(heroPicture.frame, CGRectMake(0, 0, 390, 390)) && CGRectEqualToRect(motion.frame, CGRectMake(0, 0, 390, 390)));
 
     // 7. Detach unmounts info & restores tabs immediately; a detached header reused elsewhere never tears down its replacement.

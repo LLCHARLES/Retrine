@@ -26,7 +26,8 @@ static const NSTimeInterval kBrowseHold = 3;   // after scrolling by hand, how l
             _browseTime = [UILabel new];
             _browseTime.alpha = 0;
             _browseTime.textAlignment = NSTextAlignmentCenter;
-            _browseTime.textColor = UIColor.whiteColor;
+            _browseTime.backgroundColor = UIColor.clearColor;
+            _browseTime.textColor = playerLyricsPalette(self).primary ?: UIColor.whiteColor;
             _browseTime.clipsToBounds = YES;
             _browseTime.isAccessibilityElement = NO;
             _browseTime.semanticContentAttribute = UISemanticContentAttributeForceLeftToRight;
@@ -48,7 +49,6 @@ static const NSTimeInterval kBrowseHold = 3;   // after scrolling by hand, how l
         if (visible) {
             BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
             _browseTime.frame = CGRectMake(rtl ? left : right - width, top, width, height);
-            _browseTime.layer.cornerRadius = height / 2;
             if (_timestampStyle == SGRPlayerElementGlass) {
                 if (!_browsePlate) {
                     _browsePlate = [UIView new];
@@ -59,11 +59,6 @@ static const NSTimeInterval kBrowseHold = 3;   // after scrolling by hand, how l
                 _browsePlate.frame = _browseTime.frame;
                 UIView *shape = SGRGlassCapsuleInside(_browsePlate, &glassKey, _browsePlate.bounds.size, NO);
                 SGRShowGlass(shape, _browseTime.alpha > 0);
-                _browseTime.backgroundColor = UIColor.clearColor;
-            } else {
-                [_browsePlate removeFromSuperview];
-                _browsePlate = nil;
-                _browseTime.backgroundColor = [UIColor colorWithWhite:0.14 alpha:1];
             }
         }
     }

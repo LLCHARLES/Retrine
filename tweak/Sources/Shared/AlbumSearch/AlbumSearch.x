@@ -73,8 +73,7 @@ static NSArray<UIAction *> *trackActions(SGTrackSearchResults *panel, UIView *pa
     NSMutableArray *actions = [NSMutableArray array];
     [actions addObject:[UIAction actionWithTitle:SGL(@"settings.context_menu.quick.add_to_playlist", @"Add to Playlist")
         image:[UIImage systemImageNamed:@"text.badge.plus"] identifier:nil handler:^(UIAction *action) {
-            if (SGAddTracksToPlaylist(@[uri])) [weak dismiss];
-            else failed();
+            if (!SGAddTracksToPlaylist(@[uri])) failed();
         }]];
     [actions addObject:[UIAction actionWithTitle:SGL(@"album.search.like", @"Add to Liked Songs")
         image:[UIImage systemImageNamed:@"heart"] identifier:nil handler:^(UIAction *action) {
@@ -88,9 +87,8 @@ static NSArray<UIAction *> *trackActions(SGTrackSearchResults *panel, UIView *pa
         [actions addObject:[UIAction actionWithTitle:SGL(@"settings.album.hide.more.title", @"More options")
             image:[UIImage systemImageNamed:@"ellipsis"] identifier:nil handler:^(UIAction *action) {
                 UIView *live = weakPage;
-                if ([SGAlbumPageURI(live) isEqual:albumURI] && openTrackMenu(trackMenuButton(albumList(live), uri)))
-                    [weak dismiss];
-                else [SGGlassNotice showIn:weak.window title:SGL(@"album.search.menu_failed", @"Can’t open track options. Try ⋯ next to the track on the album.")
+                if ([SGAlbumPageURI(live) isEqual:albumURI] && openTrackMenu(trackMenuButton(albumList(live), uri))) return;
+                [SGGlassNotice showIn:weak.window title:SGL(@"album.search.menu_failed", @"Can’t open track options. Try ⋯ next to the track on the album.")
                                      detail:nil symbol:@"exclamationmark.circle"];
             }]];
     }
@@ -111,8 +109,19 @@ static NSArray<UIAction *> *trackActions(SGTrackSearchResults *panel, UIView *pa
     [self.panel removeFromSuperview];
 }
 
+- (BOOL)coveredByPresentation {
+    UIView *host = self.page.superview;
+    if (!host || host.window || self.panel.superview != host) return NO;
+    for (UIResponder *r = self.page.nextResponder; r; r = r.nextResponder) {
+        if (![r isKindOfClass:UIViewController.class]) continue;
+        UIViewController *controller = (id)r;
+        return controller.presentedViewController && !controller.isMovingFromParentViewController && !controller.isBeingDismissed;
+    }
+    return NO;
+}
+
 - (void)update {
-    if (!self.page.window || !SGEnabled(SGKeyAlbumPullSearch)) {
+    if (!SGEnabled(SGKeyAlbumPullSearch) || (!self.page.window && ![self coveredByPresentation])) {
         if (self.pull) [self detach];
     } else if (!self.pull) {
         // Short releases may not bounce. Measure the finger's travel, not the list's overscroll.
@@ -220,6 +229,7 @@ static NSArray<UIAction *> *trackActions(SGTrackSearchResults *panel, UIView *pa
     SGAlbumSearch *search = objc_getAssociatedObject(page, &key);
     if (!page.window) {
         [search update];
+        if (search.pull) return;
         search.page = nil;
         if (search) [NSNotificationCenter.defaultCenter removeObserver:search];
         objc_setAssociatedObject(page, &key, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);

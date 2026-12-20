@@ -1,5 +1,6 @@
 // Adapted from upstream Vitrine's SGRStretchHero (21d46863), GPL-3.0.
 #import "SGRStretchHero.h"
+#import "SGRHeaderInfo.h"
 #import <objc/runtime.h>
 
 static void *kListContext = &kListContext;
@@ -155,6 +156,7 @@ static void detach(SGRStretchHero *hero, UIScrollView *list, SGRPageIndicator *i
     if (_dissolves == dissolves) return;
     _dissolves = dissolves;
     _content.layer.mask = dissolves ? _mask : nil;
+    [_statusInfo sgr_updateHeroStatus];
 }
 
 - (void)setStretchesContent:(BOOL)stretchesContent {
@@ -203,6 +205,7 @@ static void detach(SGRStretchHero *hero, UIScrollView *list, SGRPageIndicator *i
 
 - (void)didMoveToWindow {
     [super didMoveToWindow];
+    [_statusInfo sgr_updateHeroStatus];
     UIScrollView *list = self.window ? SGRStretchHeroScrollAbove(self) : nil;
     if (list == _list) return;
     detach(self, _list, _indicator);

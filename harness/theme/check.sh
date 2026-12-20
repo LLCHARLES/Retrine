@@ -65,6 +65,7 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -O0 -isysroot "$
     "$SRC/Shared/AppBackground/SGAppBackgroundSettings.m" "$SRC/Shared/AppBackground/SGAppBackgroundPhoto.m" \
     "$SRC/Core/SGDataRoot.m" -framework ImageIO -framework PhotosUI \
     "$SRC/Redesigned/Kit/SGRHeaderInfo.m" "$SRC/Redesigned/Kit/SGRActionRow.m" "$SRC/Redesigned/Kit/SGRDownload.m" \
+    "$SRC/Redesigned/Kit/SGRStretchHero.m" "$SRC/Redesigned/Kit/SGRHeroVeil.m" \
     "$SRC/Redesigned/Theme/SGRThemeStore.m" "$SRC/Redesigned/Theme/SGRThemePalette.m" "$SRC/Redesigned/Theme/SGRThemeSettings.m" \
     "$SRC/Redesigned/Kit/SGRPalette.m" "$SRC/Redesigned/Kit/SGRAccentContext.m" \
     "$SRC/Redesigned/Kit/SGRSurface.m" "$SRC/Redesigned/Kit/SGRGlass.m" "$SRC/Redesigned/Kit/SGRGlyph.m" \

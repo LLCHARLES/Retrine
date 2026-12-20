@@ -415,9 +415,9 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
         return def->type == SGFlagEnum ? [value isKindOfClass:NSString.class] :
             [value isKindOfClass:NSNumber.class] || (def->type == SGFlagUnknown && [value isKindOfClass:NSString.class]);
     }
+    if ([key isEqual:SGRKeyLyricsColors]) return SGRLyricsColorsValid(value);
     Class kind = settingClass(key, registered);
     if (!kind || ![value isKindOfClass:kind]) return NO;
-    if ([key isEqual:SGRKeyLyricsColors]) return SGRLyricsColorsValid(value);
     if ([key isEqual:SGKeyAppBackgroundMode]) return SGBackgroundValidNumber(value, SGBackgroundArtwork);
     if ([key isEqual:SGKeyAppBackgroundRGB]) return SGBackgroundValidNumber(value, 0xFFFFFF);
     if ([key isEqual:SGKeyArtworkDesigns]) return SGArtworkValidDesigns(value);

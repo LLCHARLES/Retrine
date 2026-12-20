@@ -115,6 +115,7 @@ static CGFloat backingSpaceBefore(NSUInteger index, NSIndexSet *active, NSArray<
                                                        translation:_hasTranslation && (_sample || SGFlag(SGRKeyLyricsTranslation, NO))
                                                          romanised:romanised];
     style.drawingStyle = SGRLyricsDrawingStyleForID(_sampleStyleIdentifier ?: SGRLyricsStyleNow());
+    style.playerPalette = playerLyricsPalette(self);
     style.study = SGFlag(SGRKeyLyricsStudy, NO);
     NSString *language = [self songLanguage];
     style.highlightRhymes = SGFlag(SGRKeyLyricsRhymes, NO) &&

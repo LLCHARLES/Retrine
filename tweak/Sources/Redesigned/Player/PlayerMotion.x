@@ -213,18 +213,16 @@ static const BOOL kSeamBlur = NO;
 static const CGFloat kSoftFrom = 0.81, kSoftWhole = 1, kSoftRadius = 50, kSoftScale = 0.25;
 // Where the blurs come in is not a straight line on the Music app's player but a curve that dips in the middle: over A Sky
 // Full of Stars' animated cover its blur starts about 5% of the screen higher at the sides than in the middle, under the
-// title. Each copy's mask is a circle's edge through its start in the middle and kBlurArc higher at the screen's sides
+// title. Each copy's mask is a circle's edge through its start in the middle and higher at the screen's sides
 // (a radial gradient whose center lies above), not a horizontal band; below where it is whole it is whole all across.
-static const CGFloat kBlurArc = 44;
 // Below such a cover, as on the Music app's player, the playing clip itself is drawn mirrored at the cover's bottom edge
-// and stretched kMirrorStretch times down, live, so a flash in the clip's foot runs on down to the bottom of the screen,
+// and stretched down by SGRHeroMirror, live, so a flash in the clip's foot runs on down to the bottom of the screen,
 // under a blur of radius kSoftRadius. The mirror is whole from the cover's edge to the bottom and stands over the
 // still veil, which shows only until the clip draws. The stretch keeps the mirror to the clip's last rows: under a
 // 3:4 cover (533 of 874 pt) twice reached up a third of the cover, and Photograph's X legs and Rich Man's pick tip
 // stood upside down under the controls (134 and 79 of 255 from side to side at the foot), where the Music app's lower
 // part is one color across (within 5). Five times reads only the last 13% of the cover down to the foot, so a flash
 // there still runs down as light, not as a shape.
-static const CGFloat kMirrorStretch = 5;
 // Over it a color adjustment chosen to match the Music app's: a gradient whose alpha takes each color toward kAdjustKeep
 // of itself plus kAdjustLift of white,
 // from none at kAdjustFrom of the screen to whole at its foot, along x^kAdjustEase (x the share of the way from there

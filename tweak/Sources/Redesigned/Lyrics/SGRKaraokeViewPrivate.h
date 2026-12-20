@@ -4,6 +4,13 @@
 #import "AutoTranslation.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 #import "Shared/Player/PlayerState.h"
+#import "Redesigned/Theme/SGRTheme.h"
+
+static inline SGRThemePalette *playerLyricsPalette(SGRKaraokeView *view) {
+    if (view.sizePlace != SGRLyricsPlacePlayer) return nil;
+    SGRThemePalette *palette = SGRThemeForPage(@"player");
+    return palette.style == UIUserInterfaceStyleLight ? palette : nil;
+}
 
 @class SGRShaderLyricsState, SGRWordStudy, SGRSingButton, SGRTranslationStatusView, SGLyricsLink;
 
@@ -207,6 +214,7 @@ static inline BOOL timedVerse(SGKaraokeLine *line) {
 
 @interface SGRKaraokeView (Actions) <UIEditMenuInteractionDelegate, UIGestureRecognizerDelegate>
 - (void)showPress:(BOOL)down;
+- (void)applyPlateInk:(CALayer *)plate;
 - (void)tapped:(UITapGestureRecognizer *)tap;
 - (void)held:(UILongPressGestureRecognizer *)hold;
 - (void)seekToLine:(SGKaraokeLine *)line;

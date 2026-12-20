@@ -383,7 +383,8 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
 static SGModSection *colorSection(void) {
     NSArray *choices = @[SGL(@"settings.lyricslook.place.default", @"Default"),
                          SGL(@"settings.lyrics.colors.white", @"All white"),
-                         SGL(@"settings.lyrics.colors.custom", @"Custom colors")];
+                         SGL(@"settings.lyrics.colors.custom", @"Custom colors"),
+                         SGL(@"settings.player.follows_cover.title", @"Follow the cover")];
     SGModRow *mode = SGMenuRow(SGL(@"settings.lyrics.colors.title", @"Lyric colors"), choices,
         ^NSString *{ return choices[SGRLyricsColorModeNow()]; },
         ^(NSInteger index) { SGRSetLyricsColorMode(index); });

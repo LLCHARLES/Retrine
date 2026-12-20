@@ -20,6 +20,32 @@
 #import <UIKit/UIKit.h>
 #import "Shared/AnimatedArtwork/SGArtworkSources.h"
 #import "Shared/ArtistProfile/SGArtistFollow.h"
+#import "Core/SGViewTree.h"
+#import "Redesigned/Theme/SGRTheme.h"
+#import "Redesigned/Kit/SGRAccent.h"
+
+static inline void SGRThemeArtistPopularRow(UIView *row) {
+    if (!SGRThemeStyle || !row.window) return;
+    SGRThemePalette *palette = SGRThemeForPage(@"detail");
+    if (palette.style != UIUserInterfaceStyleLight) return;
+    UIView *leading = SGFirstView(row, ^BOOL(UIView *view) {
+        return SGClassNamed(view.class, @"LeadingView") || [view.accessibilityIdentifier hasSuffix:@".LeadingView"];
+    });
+    UILabel *rank = (id)SGFirstView(leading, ^BOOL(UIView *view) {
+        return [view isKindOfClass:UILabel.class] && ((UILabel *)view).text.integerValue > 0;
+    });
+    if (!rank) return;
+    SGRThemeStyle(rank, palette.primary, nil);
+    UIView *title = SGFirstView(row, ^BOOL(UIView *view) {
+        return [view.accessibilityIdentifier isEqual:@"EncoreConsumerMobile.View.Granular.Title"] ||
+               SGClassIs(view.class, @"_TtCC36CreativeWorkPlatform_RetrievalRowKit21RetrievalRowElementUI9TitleView");
+    });
+    SGForEachView(title, ^(UIView *view) {
+        if (![view isKindOfClass:UILabel.class]) return;
+        UIColor *color = ((UILabel *)view).textColor;
+        SGRThemeStyle(view, SGRAccentIsToken(color) || color == palette.accent ? palette.accent : palette.primary, nil);
+    });
+}
 
 // Apple Music's logo in place of the artist's name (ArtistHeader.x); on until switched off.
 #define SGRKeyArtistLogo @"spotifyglass.redesign.artist.logo"

@@ -501,6 +501,20 @@ static SGModPage *searchPage(void) {
     return page;
 }
 
+static void checkSearchMargins(SGModPage *page) {
+    UITableView *table = page.tableView;
+    [table.window layoutIfNeeded];
+    UISearchController *search = SGSettingsSearchField(page);
+    UISearchBar *bar = search.searchBar;
+    UISearchTextField *field = bar.searchTextField;
+    CGRect frame = [bar convertRect:bar.bounds toView:table];
+    CGRect pill = [field convertRect:field.bounds toView:table];
+    NSLog(@"[harness] active=%d bar=%@ field=%@", search.active, NSStringFromCGRect(frame), NSStringFromCGRect(pill));
+    HARNESS_CHECK(fabs(CGRectGetMidX(frame) - CGRectGetMidX(table.bounds)) <= 0.5);
+    HARNESS_CHECK(fabs(CGRectGetMinX(pill) - table.layoutMargins.left) <= 0.5);
+    if (!search.active) HARNESS_CHECK(fabs(CGRectGetMidX(pill) - CGRectGetMidX(table.bounds)) <= 0.5);
+}
+
 @interface SearchScene : UIResponder <UIWindowSceneDelegate>
 @property (nonatomic, strong) UIWindow *window;
 @end
@@ -526,6 +540,7 @@ static SGModPage *searchPage(void) {
     HARNESS_CHECK(styled(bar, green, UIUserInterfaceStyleDark));
     SGSetInt(key, 0xFF00FF);
     self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
+    self.window.traitOverrides.displayScale = 2;
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:cached];
     self.window.rootViewController = nav;
     [self.window makeKeyAndVisible];
@@ -537,11 +552,13 @@ static SGModPage *searchPage(void) {
         HARNESS_CHECK(styled(search.searchBar, UIColor.magentaColor, UIUserInterfaceStyleDark));
         [nav pushViewController:page animated:NO];
         HARNESS_AWAIT(page.view.window && !nav.transitionCoordinator);
+        checkSearchMargins(page);
         search.active = YES;
         [search.searchResultsUpdater updateSearchResultsForSearchController:search];
         UITableView *results = ((UITableViewController *)search.searchResultsController).tableView;
         HARNESS_CHECK([results numberOfRowsInSection:0] == 1);
-        HARNESS_AWAIT(search.active && results.window);
+        HARNESS_AWAIT(search.active && results.window && !search.transitionCoordinator);
+        checkSearchMargins(page);
         HARNESS_AWAIT(clearButton(results) != nil);
         HARNESS_CHECK([clearButton(results).tintColor isEqual:UIColor.magentaColor]);
         SGSetInt(key, 0x00FFFF);
@@ -559,6 +576,9 @@ static SGModPage *searchPage(void) {
         HARNESS_CHECK(styled(bar, UIColor.cyanColor, UIUserInterfaceStyleDark));
         HARNESS_AWAIT([clearButton(results).tintColor isEqual:UIColor.cyanColor]);
         HARNESS_CHECK(search.active && results.window);
+        search.active = NO;
+        HARNESS_AWAIT(!results.window && !search.transitionCoordinator);
+        checkSearchMargins(page);
         printf("PASS settings search tint: %s, cached and active, preferences and theme, Clear\n", key.UTF8String);
         exit(0);
     });

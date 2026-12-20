@@ -1,12 +1,13 @@
 // Drawing choices, separate from the existing size/spacing/blur/glow/wave look.
 #import "LyricsLook.h"
+#import "Redesigned/Kit/SGRPalette.h"
 #import "Core/SGLocalize.h"
 
 NSNotificationName const SGRLyricsStyleDidChangeNotification = @"spotifyglass.redesign.lyricsStyleDidChange";
 
 static NSDictionary *lyricsColors(void) {
     NSDictionary *colors = [NSUserDefaults.standardUserDefaults dictionaryForKey:SGRKeyLyricsColors];
-    return colors && SGRLyricsColorsValid(colors) ? colors : @{};
+    return SGRLyricsColorsValid(colors) ? colors : @{};
 }
 
 SGRLyricsColorMode SGRLyricsColorModeNow(void) {
@@ -34,12 +35,16 @@ void SGRSetLyricsVoiceRGB(SGRLyricsVoice voice, NSInteger rgb) {
     storeColors(colors);
 }
 
-static UIColor *lyricsInk(CGFloat r, CGFloat g, CGFloat b) {
-    // Component-based UIColor factories interpret brand greens as global accent tokens.
-    CGColorRef ink = CGColorCreateSRGB(r, g, b, 1);
-    UIColor *color = [UIColor colorWithCGColor:ink];
-    CGColorRelease(ink);
-    return color;
+static UIColor *coverColor;
+
+void SGRSetLyricsCoverColor(UIColor *color) {
+    CGFloat saturation;
+    if (![color getHue:NULL saturation:&saturation brightness:NULL alpha:NULL] || saturation < SGRCoverMinimumSaturation)
+        color = nil;
+    if (color == coverColor || [color isEqual:coverColor]) return;
+    coverColor = color;
+    if (SGRLyricsColorModeNow() == SGRLyricsColorCover)
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRLyricsStyleDidChangeNotification object:nil];
 }
 
 static UIColor *automaticColor(SGRLyricsVoice voice) {
@@ -47,7 +52,7 @@ static UIColor *automaticColor(SGRLyricsVoice voice) {
         case SGRLyricsSolo:
         case SGRLyricsLead:
         case SGRLyricsBacking: return nil;
-        case SGRLyricsSecond: return lyricsInk(168.0 / 255.0, 204.0 / 255.0, 1);
+        case SGRLyricsSecond: return SGRNonTokenRGB(168.0 / 255.0, 204.0 / 255.0, 1);
     }
 }
 
@@ -62,14 +67,27 @@ NSInteger SGRLyricsVoiceRGB(SGRLyricsVoice voice) {
 UIColor *SGRLyricsVoiceColor(SGRLyricsVoice voice, SGRLyricsColorMode mode, BOOL contrast) {
     if (mode == SGRLyricsColorDefault) return automaticColor(voice);
     if (mode == SGRLyricsColorWhite) return UIColor.whiteColor;
-    NSInteger rgb = SGRLyricsVoiceRGB(voice);
-    if (rgb == 0xFFFFFF) return UIColor.whiteColor;
-    CGFloat r = (rgb >> 16) / 255., g = ((rgb >> 8) & 255) / 255., b = (rgb & 255) / 255.;
+    CGFloat r, g, b, minimum;
+    if (mode == SGRLyricsColorCover) {
+        if (![coverColor getRed:&r green:&g blue:&b alpha:NULL]) return UIColor.whiteColor;
+        // Flow colors are dimmed for the backdrop. Restore full brightness before lifting low-luma hues.
+        CGFloat peak = MAX(r, MAX(g, b));
+        r /= peak;
+        g /= peak;
+        b /= peak;
+        minimum = contrast ? 0.89 : 0.82;
+    } else {
+        NSInteger rgb = SGRLyricsVoiceRGB(voice);
+        if (rgb == 0xFFFFFF) return UIColor.whiteColor;
+        r = (rgb >> 16) / 255.;
+        g = ((rgb >> 8) & 255) / 255.;
+        b = (rgb & 255) / 255.;
+        minimum = contrast ? 0.7 : 0.55;
+    }
     // Lyrics sit on dark glass. Lift only dark picks toward white, without changing the stored swatch.
     CGFloat luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    CGFloat minimum = contrast ? 0.7 : 0.55;
     CGFloat lift = luma < minimum ? (minimum - luma) / (1 - luma) : 0;
-    return lyricsInk(r + lift * (1 - r), g + lift * (1 - g), b + lift * (1 - b));
+    return SGRNonTokenRGB(r + lift * (1 - r), g + lift * (1 - g), b + lift * (1 - b));
 }
 
 NSArray<NSString *> *SGRLyricsStyleIDs(void) {

@@ -785,6 +785,7 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
     while (parent && ![parent isKindOfClass:UICollectionViewCell.class]) parent = parent.superview;
     UICollectionViewCell *cell = (UICollectionViewCell *)parent;
     if (![cell isKindOfClass:%c(_TtC12Element_List18CollectionViewCell)] || !onPageList(cell)) return;
+    SGRThemeArtistPopularRow(row);
     UIView *card = sectionCard(cell);
     if (card && card != row) return;
     UICollectionView *list = listOf(cell);
@@ -885,6 +886,7 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
     if (settled && !objc_getAssociatedObject(cell, &kShelvesKey)) SGRCollapseCell(cell, settled.doubleValue, &kSettledKey);
     watchReleaseHold(cell, onPage);
     if (onPage) {
+        if (SGRThemeStyle) SGRThemeArtistPopularRow(itemIdentifier(cell, loadedRowID));
         popularBars(cell);
         // What the cell paints over the field -- the "You liked" row, every carousel's collection and the
         // fade Popular's "See more" draws over its last track (device, trees/continuous/3.txt 2026-09-18).

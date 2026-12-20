@@ -84,6 +84,7 @@ static const CGFloat minimumFieldHeight = 36;
         [super observeValueForKeyPath:path ofObject:object change:change context:context];
         return;
     }
+    if (!self.collapsed.active) return;
     // PCFF can mirror the list offset in the overlay. Never count the same scroll twice.
     CGFloat distance = MAX(0, MAX(SGSearchScrollDistance(self.overlay), SGSearchScrollDistance(self.list)));
     if (distance >= MAX(minimumFieldHeight, self.field.bounds.size.height) + 2 * fieldPadding) {
@@ -227,15 +228,21 @@ static const CGFloat minimumFieldHeight = 36;
 - (void)edit {
     if (self.field.markedTextRange || !self.userInteractionEnabled) return;
     self.query = SGLikedNormalized(self.field.text);
-    if (!self.query.length) { [self dismiss]; return; }
-    if (self.collapsed.active) {
-        [self stopFollowingAlbum];
+    if (!self.query.length) {
+        if (!self.playAlbumTrack) { [self dismiss]; return; }
+        self.results.hidden = YES;
+        self.matches = nil;
+        [self.results reloadData];
+        self.expanded.active = NO;
+        self.collapsed.active = YES;
+        [self.field becomeFirstResponder];
+    } else {
         self.fieldTop.constant = fieldPadding;
+        self.collapsed.active = NO;
+        self.expanded.active = YES;
+        self.results.hidden = NO;
+        [self search];
     }
-    self.collapsed.active = NO;
-    self.expanded.active = YES;
-    self.results.hidden = NO;
-    [self search];
     if (self.results.tableHeaderView) {
         self.results.contentOffset = CGPointMake(0, -self.results.adjustedContentInset.top);
         [self scrollViewDidScroll:self.results];

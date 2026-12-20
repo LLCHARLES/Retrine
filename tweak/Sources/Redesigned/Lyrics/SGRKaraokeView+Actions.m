@@ -8,7 +8,7 @@
 #import "Settings/SGPageStyle.h"
 #import "Redesigned/Kit/SGRTokens.h"
 
-// A tapped line flashes a plate behind it, the Music app's line highlight (white at 0.08, corners of 16, the
+// A tapped line flashes a plate behind it, the Music app's line highlight (ink at 0.08, corners of 16, the
 // plate 16 pt out from the line): it comes
 // up at once and fades as the line glides to the anchor. It is the line's own box grown by the margin, as the
 // Music app's is, so in a song for two voices it is as narrow as the line is.
@@ -74,13 +74,21 @@ static const NSTimeInterval kTapPlateHold = 0.12, kTapPlateFade = 0.45;
     if (view.activate && view.activate()) [self flashPlateBehind:view];
 }
 
+- (void)applyPlateInk:(CALayer *)plate {
+    UIColor *ink = playerLyricsPalette(self).primary ?: UIColor.whiteColor;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    plate.backgroundColor = [ink colorWithAlphaComponent:kTapPlateAlpha].CGColor;
+    [CATransaction commit];
+}
+
 // The plate is the line's own sublayer, under its words, so it rides the glide to the anchor with it.
 - (CALayer *)plateBehind:(SGRKaraokeLineView *)view {
     CALayer *plate = [CALayer layer];
     plate.frame = CGRectInset(view.bounds, -kTapPlateOut, -kTapPlateOutY);
     plate.cornerRadius = kTapPlateRadius;
     plate.cornerCurve = kCACornerCurveContinuous;
-    plate.backgroundColor = [UIColor colorWithWhite:1 alpha:kTapPlateAlpha].CGColor;
+    [self applyPlateInk:plate];
     [view.layer insertSublayer:plate atIndex:0];
     return plate;
 }

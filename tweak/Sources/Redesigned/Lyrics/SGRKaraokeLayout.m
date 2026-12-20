@@ -109,6 +109,7 @@ static UIFontWeight lighterWeight(NSInteger weight) {
 
 - (SGRKaraokeStyle *)backing {
     SGRKaraokeStyle *backing = [SGRKaraokeStyle new];
+    backing.playerPalette = _playerPalette;
     backing.drawingStyle = _drawingStyle;
     backing->_lyricsWeight = _lyricsWeight;
     backing->_spokenWeight = _spokenWeight;

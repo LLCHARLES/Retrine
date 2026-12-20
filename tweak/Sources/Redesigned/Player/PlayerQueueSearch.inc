@@ -4,12 +4,8 @@ static const CGFloat kQueueSearchHeight = 48;
     UITableView *table = self.tableView;
     table.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     _searchBar = [UIView new];
-    _searchBar.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     _search = [UISearchTextField new];
-    _search.textColor = _search.tintColor = SGRPrimary();
-    _search.attributedPlaceholder = [[NSAttributedString alloc] initWithString:SGL(@"settings.player.queue.search", @"Search queue")
-        attributes:@{NSForegroundColorAttributeName:SGRSecondary()}];
-    _search.leftView.tintColor = SGRSecondary();
+    _searchBorderStyle = _search.borderStyle;
     _search.font = SGCategoryCappedFont(UIFontTextStyleCallout, UIFontWeightRegular, UIContentSizeCategoryExtraExtraExtraLarge);
     _search.accessibilityIdentifier = @"retrine.queue.search";
     _search.clearButtonMode = UITextFieldViewModeAlways;
@@ -21,7 +17,6 @@ static const CGFloat kQueueSearchHeight = 48;
     [_jump setImage:[UIImage systemImageNamed:@"scope"] forState:UIControlStateNormal];
     _jump.accessibilityIdentifier = @"retrine.queue.jump";
     _jump.accessibilityLabel = SGL(@"settings.player.queue.jump", @"Jump to Now Playing");
-    _jump.tintColor = SGRPrimary();
     [_jump addTarget:self action:@selector(jumpToCurrent) forControlEvents:UIControlEventTouchUpInside];
     [_searchBar addSubview:_search];
     [_searchBar addSubview:_jump];
@@ -32,7 +27,18 @@ static const CGFloat kQueueSearchHeight = 48;
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     [center addObserver:self selector:@selector(updateSearchStyle) name:SGRPlayerElementChanged object:SGRKeyQueueSearchStyle];
     [center addObserver:self selector:@selector(updateSearchStyle) name:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
+    if (self.embedded) [center addObserver:self selector:@selector(updateSearchInk) name:SGPageThemeDidChange object:nil];
     [self updateSearchStyle];
+}
+
+- (void)updateSearchInk {
+    SGRThemePalette *palette = self.embedded && _bareSearch ? SGRThemeForPage(@"player") : nil;
+    _searchBar.overrideUserInterfaceStyle = palette ? palette.style : UIUserInterfaceStyleDark;
+    _search.textColor = _search.tintColor = _jump.tintColor = palette.primary ?: UIColor.whiteColor;
+    UIColor *secondary = palette.secondary ?: SGRStockSecondary();
+    _search.attributedPlaceholder = [[NSAttributedString alloc] initWithString:SGL(@"settings.player.queue.search", @"Search queue")
+        attributes:@{NSForegroundColorAttributeName:secondary}];
+    _search.leftView.tintColor = secondary;
 }
 
 - (void)updateSearchStyle {
@@ -55,8 +61,12 @@ static const CGFloat kQueueSearchHeight = 48;
         [_searchMaterial removeFromSuperview];
         _searchMaterial = nil;
     }
-    _searchBar.backgroundColor = glass ? UIColor.clearColor : [UIColor colorWithWhite:0.1 alpha:1];
-    _search.backgroundColor = glass ? [UIColor colorWithWhite:0 alpha:0.32] : [UIColor colorWithWhite:0.21 alpha:1];
+    _bareSearch = style == SGRPlayerElementSolid;
+    _search.borderStyle = _bareSearch ? UITextBorderStyleNone : _searchBorderStyle;
+    [self updateSearchInk];
+    _searchBar.backgroundColor = glass || _bareSearch ? UIColor.clearColor : [UIColor colorWithWhite:0.1 alpha:1];
+    _search.backgroundColor = _bareSearch ? UIColor.clearColor :
+        glass ? [UIColor colorWithWhite:0 alpha:0.32] : [UIColor colorWithWhite:0.21 alpha:1];
     if (_musicStyle) [_searchBar.superview setNeedsLayout];
     else {
         UITableView *table = self.tableView;
@@ -130,6 +140,12 @@ static const CGFloat kQueueSearchHeight = 48;
 }
 
 - (void)placeSearch {
+    if (!_musicStyle && (_bareSearch || _cut)) {
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        [self clipQueueRows];
+        [CATransaction commit];
+    }
     if (_searchBar.hidden) return;
     UITableView *table = self.tableView;
     if (!_musicStyle) {

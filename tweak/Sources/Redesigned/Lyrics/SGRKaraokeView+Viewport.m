@@ -419,6 +419,7 @@ static NSString *breakName(NSInteger line, NSArray<SGKaraokeLine *> *lines) {
     }
     if (!_dots) {
         _dots = [[SGRKaraokeBreakView alloc] initWithFont:_font];
+        [_dots setInk:playerLyricsPalette(self).primary ?: UIColor.whiteColor];
         _dotsLine = -1;
     }
     if (_dotsLine != _openBreak) {

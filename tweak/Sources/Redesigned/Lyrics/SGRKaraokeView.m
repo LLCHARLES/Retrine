@@ -156,6 +156,7 @@ static char kExtrasGlassKey;
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sourceChosen:) name:SGLyricsSourceChosenNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(lookChanged) name:SGRLyricsLookDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(restyle) name:SGRLyricsStyleDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(playerPaletteChanged:) name:SGPageThemeDidChange object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(restyle) name:UIAccessibilityDarkerSystemColorsStatusDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(restyle) name:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(offerExtras) name:SGRPlayerElementChanged object:SGRKeyLyricsOptionsStyle];
@@ -259,6 +260,16 @@ static char kExtrasGlassKey;
     SGRKaraokeSetWordScales(look.glow, look.wave);
 }
 
+- (void)playerPaletteChanged:(NSNotification *)note {
+    if (_sizePlace != SGRLyricsPlacePlayer) return;
+    UIColor *ink = playerLyricsPalette(self).primary ?: UIColor.whiteColor;
+    _browseTime.textColor = ink;
+    [_dots setInk:ink];
+    if (_pressPlate) [self applyPlateInk:_pressPlate];
+    [self updateTimestampStyle];
+    [self restyle];
+}
+
 // A view without lines yet takes the place's size into the font its first build makes.
 - (void)setSizePlace:(SGRLyricsPlace)sizePlace {
     if (_sizePlace == sizePlace) return;
@@ -308,19 +319,29 @@ static char kExtrasGlassKey;
 
 - (void)updateTimestampStyle {
     _timestampStyle = SGRPlayerElement(SGRKeyLyricsTimestampStyle);
+    if (_timestampStyle == SGRPlayerElementSolid) {
+        [_browsePlate removeFromSuperview];
+        _browsePlate = nil;
+    }
     _browseTimeLine = nil;
     [self updateBrowseTime];
 }
 
 - (void)updateExtrasGlass {
-    CGFloat side = _sizePlace == SGRLyricsPlacePlayer ? kPlayerExtrasSide : kExtrasSide;
-    if (SGRPlayerElement(SGRKeyLyricsOptionsStyle) != SGRPlayerElementGlass) {
-        [objc_getAssociatedObject(_extrasBox, &kExtrasGlassKey) removeFromSuperview];
-        _extras.backgroundColor = [UIColor colorWithWhite:0.14 alpha:1];
-        _extras.layer.cornerRadius = side / 2;
-        return;
+    SGRPlayerElementStyle style = SGRPlayerElement(SGRKeyLyricsOptionsStyle);
+    UIColor *ink = style == SGRPlayerElementSolid ? (playerLyricsPalette(self).primary ?: UIColor.whiteColor) : UIColor.whiteColor;
+    UIButtonConfiguration *config = _extras.configuration;
+    if (![config.baseForegroundColor isEqual:ink]) {
+        config.baseForegroundColor = ink;
+        _extras.configuration = config;
     }
     _extras.backgroundColor = UIColor.clearColor;
+    if (style != SGRPlayerElementGlass) {
+        [objc_getAssociatedObject(_extrasBox, &kExtrasGlassKey) removeFromSuperview];
+        objc_setAssociatedObject(_extrasBox, &kExtrasGlassKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        return;
+    }
+    CGFloat side = _sizePlace == SGRLyricsPlacePlayer ? kPlayerExtrasSide : kExtrasSide;
     UIView *shape = SGRGlassInside(_extrasBox, &kExtrasGlassKey, side);
     SGRGlassBacks(shape, _extras);
     SGRShowGlass(shape, !_extrasHidden);

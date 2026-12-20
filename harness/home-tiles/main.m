@@ -168,6 +168,49 @@ static UIImage *greenCover(void) {
     }];
 }
 
+static uint8_t artworkAlpha(UIView *square, CGFloat point) {
+    uint8_t pixel[4] = {};
+    CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
+    CGContextRef context = CGBitmapContextCreate(pixel, 1, 1, 8, 4, rgb, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGContextTranslateCTM(context, -point, -point);
+    [square.layer renderInContext:context];
+    CGContextRelease(context);
+    CGColorSpaceRelease(rgb);
+    return pixel[3];
+}
+
+static void checkArtworkReuse(void) {
+    Tile parts = makeTile([[UIView alloc] initWithFrame:CGRectMake(0, 0, 181, 48)]);
+    UIView *square = parts.square;
+    UIColor *backing = [UIColor.blackColor colorWithAlphaComponent:0.9];
+    square.backgroundColor = backing;
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
+    format.scale = 1;
+    UIImage *portrait = [[[UIGraphicsImageRenderer alloc] initWithSize:square.bounds.size format:format]
+        imageWithActions:^(UIGraphicsImageRendererContext *context) {
+            [[UIBezierPath bezierPathWithOvalInRect:square.bounds] fill];
+        }];
+    parts.tile.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    SGRHomeStyleTile(parts.tile);
+    parts.cover.image = portrait;
+    HARNESS_CHECK(artworkAlpha(square, 6) == 0 && artworkAlpha(square, 24) == 255);
+    parts.tile.overrideUserInterfaceStyle = UIUserInterfaceStyleLight;
+    square.backgroundColor = backing;
+    SGRHomeStyleTile(parts.tile);
+    HARNESS_CHECK(artworkAlpha(square, 6) == 0);
+    parts.cover.image = nil;
+    HARNESS_CHECK([square.backgroundColor isEqual:backing]);
+    parts.cover.image = greenCover();
+    HARNESS_CHECK(artworkAlpha(square, 6) == 255 && square.clipsToBounds);
+    HARNESS_CHECK(CGRectEqualToRect(square.frame, CGRectMake(5, 5, 38, 38)));
+    HARNESS_CHECK(fabs(square.layer.cornerRadius * square.transform.a - (SGRHomeShortcutGlass() ? 6 : 4)) < 0.01);
+    parts.cover.image = portrait;
+    HARNESS_CHECK(artworkAlpha(square, 6) == 0);
+    SGRHomeUnstyleTile(parts.tile);
+    HARNESS_CHECK([square.backgroundColor isEqual:backing]);
+    NSLog(@"[harness] PASS transparent artist corners, square cover reuse and backing restoration");
+}
+
 static Tile styledButtonTile(UIView *host) {
     UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
     button.frame = CGRectMake(16, 120, 181, 48);
@@ -282,6 +325,7 @@ static void checkThemeAccent(UIView *host) {
     checkTintStrengths();
     checkReuse(YES);
     checkReuse(NO);
+    checkArtworkReuse();
     checkThemeAccent(self.view);
     checkGlass(self.view);
     NSLog(@"[harness] done");

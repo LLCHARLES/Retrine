@@ -6,7 +6,9 @@
 #import "Redesigned/Kit/SGRFluidGPU.h"
 #import "Shared/ShaderPort/SGShaderPort.h"
 #import "Redesigned/Kit/SGRPalette.h"
+#import "Redesigned/Lyrics/LyricsLook.h"
 #import "Redesigned/Kit/SGRBridges.h"
+#import "Shared/Player/SGPlayingArtwork.h"
 #import "Shared/Player/SGMusicSpectrum.h"
 #import "../harness-wait.h"
 
@@ -38,6 +40,10 @@ BOOL SGMusicSpectrumReading(uint64_t index, float levels[3]) { return NO; }
 @end
 static FieldPlayback *playback;
 static UIImage *previousCover;
+static UIImage *currentCover;
+static BOOL withdrawn;
+NSNotificationName const SGCurrentArtworkDidChange = @"SGCurrentArtworkDidChange";
+UIImage *SGCurrentArtwork(void) { return withdrawn ? nil : currentCover; }
 static UIColor *sg_spotifyColor;
 static NSString *sg_spotifyColorTrack;
 SPTPlayerState *SGPlayerState(void) { return (id)playback; }
@@ -47,9 +53,9 @@ NSURL *SGAlbumCoverStillURL(NSString *album) {
 }
 NSString *SGLocalFileCoverInURL(NSString *url) { return [url isEqual:@"edited"] ? @"/edited.jpg" : nil; }
 UIImage *SGRNowPlayingArtwork(NSString **owner, NSString **identity) {
-    *owner = @"previous";
-    *identity = @"previous";
-    return previousCover;
+    *owner = currentCover ? @"current" : @"previous";
+    if (identity) *identity = *owner;
+    return currentCover ?: previousCover;
 }
 static BOOL SGRPlayerPageOpen(void) { return YES; }
 static BOOL SGRPlayerTwoColumns(void) { return NO; }
@@ -66,7 +72,6 @@ static NSMutableArray<void (^)(void)> *pending;
 static NSMutableArray<UIImage *> *fieldRequests, *accentRequests;
 static BOOL active = YES;
 static BOOL sg_resigned = NO;
-static BOOL sg_enteringForeground = NO;
 static SGRArtworkField *sg_field;
 static SGRArtworkField *SGRPlayerField(void) { return sg_field; }
 static BOOL sg_covering;
@@ -77,7 +82,8 @@ SGShaderPortCoverage SGShaderPortFieldCoverage(UIView *field) { return shader; }
 #undef SG_CLOVER
 BOOL SGRArtworkAppIsActive(void) { return active; }
 static NSUInteger accents;
-static BOOL SGRPlayerFollowsCover(void) { return YES; }
+static BOOL controlsFollow = YES;
+static BOOL SGRPlayerFollowsCover(void) { return controlsFollow; }
 static void SGRPlayerSetCoverAccent(UIColor *color) { accents++; }
 #include "follow-cover.inc"
 
@@ -564,6 +570,48 @@ int main(void) {
             [UIColor.greenColor setFill];
             UIRectFill(CGRectMake(0, 0, 8, 8));
         }]);
+        NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+        id saved = [defaults objectForKey:SGRKeyLyricsColors];
+        observeCurrentCover();
+        SGRSetLyricsColorMode(SGRLyricsColorCover);
+        for (NSNumber *enabled in @[@NO, @YES]) {
+            controlsFollow = enabled.boolValue;
+            NSUInteger before = accents;
+            currentCover = image;
+            refreshLyricsCover();
+            deliver(takeReplies());
+            UIColor *ink = SGRLyricsVoiceColor(SGRLyricsSolo, SGRLyricsColorModeNow(), NO);
+            CGFloat r, g, b;
+            check([ink getRed:&r green:&g blue:&b alpha:NULL] && b > r && b > g &&
+                  accents == before + enabled.integerValue, "blue lyrics follow artwork independently of the player controls");
+            NSUInteger painted = accents;
+            withdrawn = YES;
+            [NSNotificationCenter.defaultCenter postNotificationName:SGCurrentArtworkDidChange object:nil];
+            check([SGRLyricsVoiceColor(SGRLyricsSolo, SGRLyricsColorModeNow(), NO) isEqual:UIColor.whiteColor] &&
+                  accents == painted, "withdrawal clears lyrics immediately without clearing the held control accent");
+            withdrawn = NO;
+            [NSNotificationCenter.defaultCenter postNotificationName:SGCurrentArtworkDidChange object:nil];
+            NSArray *lateCover = takeReplies();
+            withdrawn = YES;
+            [NSNotificationCenter.defaultCenter postNotificationName:SGCurrentArtworkDidChange object:nil];
+            deliver(lateCover);
+            check(lateCover.count && [SGRLyricsVoiceColor(SGRLyricsSolo, SGRLyricsColorModeNow(), NO) isEqual:UIColor.whiteColor],
+                  "a late palette cannot tint lyrics with withdrawn artwork");
+            currentCover = latest;
+            withdrawn = NO;
+            showArtwork(nil, YES);
+            [NSNotificationCenter.defaultCenter postNotificationName:SGCurrentArtworkDidChange object:nil];
+            deliver(takeReplies());
+            ink = SGRLyricsVoiceColor(SGRLyricsSolo, SGRLyricsColorModeNow(), NO);
+            check([ink getRed:&r green:&g blue:&b alpha:NULL] && b > r && b > g,
+                  "same-track replacement restores cover ink despite the retained display identity");
+            currentCover = nil;
+            refreshLyricsCover();
+            check([SGRLyricsVoiceColor(SGRLyricsSolo, SGRLyricsColorModeNow(), NO) isEqual:UIColor.whiteColor],
+                  "the previous track's held artwork cannot tint lyrics");
+        }
+        if (saved) [defaults setObject:saved forKey:SGRKeyLyricsColors];
+        else [defaults removeObjectForKey:SGRKeyLyricsColors];
         checkDrift();
         printf("%d failed\n", failures);
         return failures ? 1 : 0;

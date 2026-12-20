@@ -32,8 +32,8 @@ static NSDictionary<NSString *, id> *retrinePrefsSnapshot(void) {
 @property (nonatomic, weak) UISearchController *search;
 @end
 
-// The field's own box sits 8pt inside the bar, so the bar is set out by the table's margin less that: the field
-// lines up with the cards under it.
+// UISearchController reuses the bar's local origin inside its presentation container.
+// Keep the bar full width and inset its contents instead.
 @interface SGSettingsSearchHeader : UIView
 @property (nonatomic, weak) UITableView *table;
 @property (nonatomic, weak) UISearchBar *bar;
@@ -42,8 +42,9 @@ static NSDictionary<NSString *, id> *retrinePrefsSnapshot(void) {
 @implementation SGSettingsSearchHeader
 - (void)layoutSubviews {
     [super layoutSubviews];
-    CGFloat inset = MAX(0, self.table.layoutMargins.left - 8);
-    self.bar.frame = CGRectMake(inset, 0, MAX(0, self.bounds.size.width - 2 * inset), self.bounds.size.height);
+    UIEdgeInsets margins = self.table.layoutMargins;
+    self.bar.layoutMargins = UIEdgeInsetsMake(0, margins.left, 0, margins.right);
+    self.bar.frame = self.bounds;
 }
 @end
 

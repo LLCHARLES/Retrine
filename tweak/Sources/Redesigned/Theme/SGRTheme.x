@@ -102,7 +102,7 @@ static NSString *rootPage(UIView *view) {
 @property (nonatomic, strong) NSMutableDictionary<NSNumber *, UIImage *> *images;
 @property (nonatomic, strong) NSMapTable<CAShapeLayer *, SGRThemeShape *> *shapes;
 @property (nonatomic, strong) NSMutableDictionary<NSNumber *, id> *titles, *colors;
-@property (nonatomic) BOOL root, preview, query, sheet, karaoke;
+@property (nonatomic) BOOL root, preview, query, sheet;
 @property (nonatomic) UIUserInterfaceStyle style;
 @property (nonatomic, strong) UIView *coverPlate;
 @property (nonatomic) CGFloat opacity;
@@ -167,11 +167,6 @@ static SGRInkRole inkRole(UIColor *color) {
     return objc_getAssociatedObject((__bridge id)color.CGColor, &inkRoleKey);
 }
 
-// The stock white/alpha returned by source() no longer identifies the role.
-static UIColor *labelSource(UIColor *color, SGRThemePaint *paint) {
-    return paint.karaoke ? color : source(color);
-}
-
 static BOOL usesSheetAccent(UIColor *color, NSAttributedString *text) {
     if (SGRAccentIsToken(color)) return YES;
     __block BOOL found = NO;
@@ -185,10 +180,6 @@ static BOOL usesSheetAccent(UIColor *color, NSAttributedString *text) {
 static UIColor *ink(UIColor *color, SGRThemePaint *paint) {
     if (paint.foreground) return paint.foreground;
     SGRThemePalette *theme = paint.palette;
-    if (paint.karaoke) {
-        SGRInkRole role = inkRole(color);
-        return role ? role(theme) : color;
-    }
     if (paint.sheet) return SGRAccentIsToken(color) ? theme.accent : color;
     if (color == theme.primary || color == theme.secondary || color == theme.tertiary || color == theme.accent) return color;
     if (SGRAccentIsToken(color)) return theme.accent;
@@ -215,7 +206,7 @@ static void captureBackground(SGRThemePaint *paint, UIColor *color) {
 }
 
 static UIColor *background(SGRThemePaint *paint) {
-    if (paint.sheet || paint.karaoke) return paint.background;
+    if (paint.sheet) return paint.background;
     if (paint.fill) return paint.fill;
     if (paint.backgroundInk) return paint.backgroundInk;
     if (paint.preview) return paint.root ? lyricsBackdrop() : paint.background;
@@ -235,13 +226,13 @@ static NSAttributedString *themedString(NSAttributedString *text, SGRThemePaint 
     [text enumerateAttribute:NSForegroundColorAttributeName inRange:NSMakeRange(0, text.length) options:0
         usingBlock:^(UIColor *color, NSRange range, BOOL *stop) {
             if (color && ![color isKindOfClass:UIColor.class]) return;
-            if (!color && (paint.sheet || paint.karaoke)) return;
-            UIColor *mapped = color ? ink(labelSource(color, paint), paint) : fallback;
+            if (!color && paint.sheet) return;
+            UIColor *mapped = color ? ink(source(color), paint) : fallback;
             if (!mapped || [mapped isEqual:color]) return;
             if (!updated) updated = text.mutableCopy;
             [updated addAttribute:NSForegroundColorAttributeName value:mapped range:range];
         }];
-    if (paint.sheet || paint.karaoke) return updated ?: text;
+    if (paint.sheet) return updated ?: text;
     [text enumerateAttribute:NSAttachmentAttributeName inRange:NSMakeRange(0, text.length) options:0
         usingBlock:^(NSTextAttachment *attachment, NSRange range, BOOL *stop) {
             if (![attachment isKindOfClass:NSTextAttachment.class] || !attachment.image ||
@@ -388,7 +379,7 @@ static void restore(UIView *view, SGRThemePaint *paint, BOOL reapplying) {
     } else if (paint.text) {
         UILabel *label = (id)view;
         BOOL styled = paint.shown && [paint.shown isEqual:label.attributedText];
-        label.textColor = paint.karaoke && !reapplying ? source(paint.text) : paint.text;
+        label.textColor = paint.text;
         if (styled) label.attributedText = paint.attributed;
     }
     if (paint.tint) view.tintColor = source(paint.tint);
@@ -438,13 +429,16 @@ static SGRThemePalette *attachedPalette(UIView *view, NSString *page, BOOL *shee
             [v isKindOfClass:objc_lookUpClass("SGRSurfacePlate")] || [v isKindOfClass:objc_lookUpClass("SGLikedMark")] ||
             [v isKindOfClass:objc_lookUpClass("SGRSystemTabBar")] || [v isKindOfClass:objc_lookUpClass("SGRBarText")]) return nil;
         if ([v isKindOfClass:objc_lookUpClass("SGRKaraokeView")]) {
-            if (![view isKindOfClass:UILabel.class] || !playerLyricsPanel(v)) return nil;
-            UILabel *label = (id)view;
-            if (SGRThemeForPage(@"player").style != UIUserInterfaceStyleLight) {
-                if (inkRole(label.textColor)) label.textColor = source(label.textColor);
+            if (!playerLyricsPanel(v)) return nil;
+            SGRThemePalette *player = SGRThemeForPage(@"player");
+            if (player.style != UIUserInterfaceStyleLight) {
+                if ([view isKindOfClass:UILabel.class]) {
+                    UILabel *label = (id)view;
+                    if (inkRole(label.textColor)) label.textColor = source(label.textColor);
+                }
                 return nil;
             }
-            return darkPanel;
+            return [view isKindOfClass:UILabel.class] || [view isKindOfClass:UIButton.class] ? player : nil;
         }
         if (v != view && ([v isKindOfClass:objc_lookUpClass("SGRArtworkField")] ||
             ([v isKindOfClass:UIImageView.class] && ((UIImageView *)v).image))) return nil;
@@ -464,7 +458,7 @@ static SGRThemePaint *bindSheetLabel(UILabel *label) {
     SGRThemePaint *paint = [SGRThemePaint new];
     paint.sheet = YES;
     paint.palette = darkPanel;
-    paint.text = labelSource(label.textColor, paint);
+    paint.text = source(label.textColor);
     [bindings setObject:paint forKey:label];
     return paint;
 }
@@ -503,7 +497,6 @@ static void bindView(UIView *view, SGRThemePalette *theme, BOOL root, UIColor *f
     BOOL first = !paint;
     if (first) paint = [SGRThemePaint new];
     paint.palette = theme;
-    paint.karaoke = theme == darkPanel && [view isKindOfClass:UILabel.class] && !paint.sheet;
     if (first) {
         captureBackground(paint, view.backgroundColor);
         CGColorRef layer = SGBackgroundPaint ? SGBackgroundUnderlyingFill(view) : view.layer.backgroundColor;
@@ -559,7 +552,7 @@ static void bindView(UIView *view, SGRThemePalette *theme, BOOL root, UIColor *f
         paintQuery(view, paint);
     } else if ([view isKindOfClass:UILabel.class]) {
         UILabel *label = (id)view;
-        if (first) paint.text = labelSource(label.textColor, paint);
+        if (first) paint.text = source(label.textColor);
         NSAttributedString *text = [paint.shown isEqual:label.attributedText] ? paint.attributed : label.attributedText;
         paintLabel(label, paint, text);
     } else if (foreground || [view isKindOfClass:UIImageView.class] || [view isKindOfClass:UIControl.class]) {
@@ -650,6 +643,36 @@ static void refreshPlayerOption(UIView *view) {
     if (SGRPlayerIsOption(view) && inPlayer(view)) SGRThemePlayerOption(view, SGPlayerState().options);
 }
 
+static BOOL lightPageStatus(UIViewController *owner) {
+    if (!SGRThemeEnabled()) return NO;
+    UIView *host = owner.viewIfLoaded;
+    UIView *page = SGFirstView(host, ^BOOL(UIView *v) { return SGBrowsingPage(v) != nil; });
+    NSString *key = SGBrowsingPage(page);
+    if (SGRThemeForPage(key).style != UIUserInterfaceStyleLight) return NO;
+    if (![key isEqual:@"detail"]) return YES;
+    // The header's top scrim remains dark even when the lower dissolve is light.
+    return !SGFirstView(page, ^BOOL(UIView *view) {
+        return SGRHeroCoversStatusBar(view);
+    });
+}
+
+static char pageStatusKey;
+
+static void headerCoverageChanged(UIView *page) {
+    Class hosting = objc_lookUpClass("_TtC33Navigation_PageAPIIntegrationImpl35IdentifiedPageHostingViewController");
+    for (UIResponder *r = page; r; r = r.nextResponder) {
+        if (![r isKindOfClass:hosting]) continue;
+        UIViewController *owner = (UIViewController *)r;
+        NSNumber *previous = objc_getAssociatedObject(owner, &pageStatusKey);
+        BOOL light = lightPageStatus(owner);
+        if (previous && previous.boolValue != light) {
+            objc_setAssociatedObject(owner, &pageStatusKey, @(light), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            [owner setNeedsStatusBarAppearanceUpdate];
+        }
+        return;
+    }
+}
+
 static UIColor *componentInk(UIView *view, SGRThemePalette *palette) {
     if (queryInput(view)) return palette.primary;
     BOOL label = [view isKindOfClass:UILabel.class];
@@ -679,8 +702,9 @@ static void attach(UIView *view) {
     if (old || [view isKindOfClass:UIVisualEffectView.class]) return;
     if ([view isKindOfClass:objc_lookUpClass("SGRKaraokeView")]) {
         // The lyrics and both tools leave the shared stage together when the Queue replaces them.
-        if (SGRThemeForPage(@"player").style == UIUserInterfaceStyleLight && playerLyricsPanel(view))
-            bindView(view, darkPanel, NO, nil, lyricsBackdrop());
+        SGRThemePalette *player = SGRThemeForPage(@"player");
+        if (player.style == UIUserInterfaceStyleLight && playerLyricsPanel(view))
+            bindView(view, player, NO, nil, player.canvas);
         return;
     }
     if (SGRPlayerIsTransport(view.accessibilityIdentifier)) {
@@ -707,6 +731,20 @@ static void attach(UIView *view) {
 }
 
 %group SGRThemePaintHooks
+%hook _TtC19NowPlaying_ViewImpl37NowPlayingViewContainerViewController
+- (UIStatusBarStyle)preferredStatusBarStyle {
+    if (SGRThemeForPage(@"player").style == UIUserInterfaceStyleLight) return UIStatusBarStyleDarkContent;
+    return %orig;
+}
+%end
+%hook _TtC33Navigation_PageAPIIntegrationImpl35IdentifiedPageHostingViewController
+- (UIStatusBarStyle)preferredStatusBarStyle {
+    BOOL light = lightPageStatus((UIViewController *)self);
+    objc_setAssociatedObject(self, &pageStatusKey, @(light), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (light) return UIStatusBarStyleDarkContent;
+    return %orig;
+}
+%end
 %hook UIView
 - (void)didMoveToWindow {
     %orig;
@@ -851,7 +889,7 @@ static void attach(UIView *view) {
     if (SGRThemeEnabled() && NSThread.isMainThread && !painting) {
         SGRThemePaint *paint = labelPaint(self, color, nil);
         if (paint) {
-            paint.text = labelSource(color, paint);
+            paint.text = source(color);
             color = ink(paint.text, paint);
             paint.attributed = paint.shown = nil;
         }
@@ -921,12 +959,31 @@ static void attach(UIView *view) {
     if (SGRThemeEnabled() && NSThread.isMainThread && !painting) {
         SGRThemePaint *paint = [bindings objectForKey:self];
         if (paint) {
-            if (paint.foreground && paint.configuration.image && configuration) {
+            UIButtonConfiguration *original = paint.configuration;
+            if (original && configuration) {
+                // Callers edit the displayed configuration in place. Keep only their changes, not our ink.
                 UIButtonConfiguration *shown = self.configuration;
                 configuration = configuration.copy;
-                if (configuration.image == shown.image) configuration.image = paint.configuration.image;
-                if (configuration.imageColorTransformer == shown.imageColorTransformer)
-                    configuration.imageColorTransformer = paint.configuration.imageColorTransformer;
+                if (configuration.baseForegroundColor == shown.baseForegroundColor)
+                    configuration.baseForegroundColor = original.baseForegroundColor;
+                if (configuration.baseBackgroundColor == shown.baseBackgroundColor)
+                    configuration.baseBackgroundColor = original.baseBackgroundColor;
+                if (paint.preview && !original.baseBackgroundColor) {
+                    UIBackgroundConfiguration *background = configuration.background;
+                    if (background.backgroundColor == shown.background.backgroundColor) {
+                        background.backgroundColor = original.background.backgroundColor;
+                        configuration.background = background;
+                    }
+                }
+                if ([configuration.attributedTitle isEqual:shown.attributedTitle])
+                    configuration.attributedTitle = original.attributedTitle;
+                if ([configuration.attributedSubtitle isEqual:shown.attributedSubtitle])
+                    configuration.attributedSubtitle = original.attributedSubtitle;
+                if (paint.foreground && original.image) {
+                    if (configuration.image == shown.image) configuration.image = original.image;
+                    if (configuration.imageColorTransformer == shown.imageColorTransformer)
+                        configuration.imageColorTransformer = original.imageColorTransformer;
+                }
             }
             paint.configuration = configuration;
             configuration = buttonLook(configuration, paint);
@@ -960,8 +1017,8 @@ static void apply(void) {
         for (NSString *page in preset[@"pages"]) next[page] = SGRThemeResolve(preset, page, field, increased);
         SGRThemePalette *base = next[@""], *player = next[@"player"];
         if (base.style == UIUserInterfaceStyleLight || player.style == UIUserInterfaceStyleLight) {
-            // White karaoke controls need dark glass; native sheet ink must survive its brightest gray card.
-            NSDictionary *roles = @{@"glass":@0x141418, @"card":@0x4E4F52, @"accent":base.requested[@"accent"]};
+            // Native sheet ink must survive its brightest gray card.
+            NSDictionary *roles = @{@"card":@0x4E4F52, @"accent":base.requested[@"accent"]};
             darkPanel = SGRThemeResolve(@{@"base":SGRThemeDark, @"roles":roles}, nil, nil, increased);
         }
         NSArray<SGRInkRole> *roles = @[^UIColor *(SGRThemePalette *p) { return p.primary; },
@@ -986,6 +1043,7 @@ static void apply(void) {
     SGRThemeForView = base ? themeForView : NULL;
     SGRThemeStyle = base ? styleView : NULL;
     SGRBindThemeTrackTitle = base ? bindTrackTitle : NULL;
+    SGRThemeHeaderCoverageChanged = base ? headerCoverageChanged : NULL;
     SGRSetThemeAccent(base ? @(base.accentRGB) : nil);
     UIWindow *app = SGAppWindow();
     UIWindowScene *scene = app.windowScene;
@@ -1006,6 +1064,7 @@ static void apply(void) {
     });
     SGRRefreshLargeTitles();
     painting = NO;
+    for (UIWindow *window in windows) [window.rootViewController setNeedsStatusBarAppearanceUpdate];
     SGRRefreshBackdropInk();
     [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayingTrackInPageColourDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter postNotificationName:SGPageThemeDidChange object:base];

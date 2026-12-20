@@ -26,6 +26,8 @@
 #import "Redesigned/Home/Home.h"
 #import "Redesigned/Search/Search.h"
 #import "Redesigned/Kit/SGRHeaderInfo.h"
+#import "Redesigned/Kit/SGRStretchHero.h"
+#import "Redesigned/Artist/Artist.h"
 #import "Redesigned/Kit/SGRActionRow.h"
 
 @interface HomeHeaderView : UIView @end
@@ -38,6 +40,7 @@
 @implementation _TtCOOOE11Home_ECMKitO19LegacyUI_ECMCoreKit10Components18SectionHeadingHome2UI7Private28NoIntrinsicContentSizeButton @end
 @interface SGRPlaylistHero : UIView
 @property (nonatomic) BOOL squareOnly;
+@property (nonatomic) CGFloat dissolveHeight;
 @end
 @implementation SGRPlaylistHero @end
 @interface SPTEncoreIconView : UIView
@@ -93,6 +96,19 @@
 @end
 @interface _TtC21NowPlaying_ScrollImpl23NPVScrollViewController : UIViewController @end
 @implementation _TtC21NowPlaying_ScrollImpl23NPVScrollViewController @end
+@interface _TtC19NowPlaying_ViewImpl37NowPlayingViewContainerViewController : UIViewController @end
+@implementation _TtC19NowPlaying_ViewImpl37NowPlayingViewContainerViewController
+- (UIStatusBarStyle)preferredStatusBarStyle { return UIStatusBarStyleLightContent; }
+@end
+@interface _TtC33Navigation_PageAPIIntegrationImpl35IdentifiedPageHostingViewController : UIViewController
+@property (nonatomic) NSUInteger statusUpdates;
+@end
+@implementation _TtC33Navigation_PageAPIIntegrationImpl35IdentifiedPageHostingViewController
+- (UIStatusBarStyle)preferredStatusBarStyle { return UIStatusBarStyleLightContent; }
+- (void)setNeedsStatusBarAppearanceUpdate { self.statusUpdates++; }
+@end
+@interface _TtC32CreativeWorkPlatform_TemplateKit12TemplateView : UIView @end
+@implementation _TtC32CreativeWorkPlatform_TemplateKit12TemplateView @end
 
 // Only instrument Library layer creation and its token provider, not UIKit's notifications or other themes.
 static NSUInteger layerAssociations, layerObservers;
@@ -1290,10 +1306,25 @@ static void checkHomeReset(UIView *home) {
     puts("theme: detached glass reset and Light-created radio card stock captions and artwork tint passed");
 }
 
+static UIImage *logoImage(UIColor *secondInk) {
+    UIGraphicsImageRendererFormat *format = UIGraphicsImageRendererFormat.defaultFormat;
+    format.scale = 2;
+    format.opaque = NO;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(120,32) format:format];
+    UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        [UIColor.whiteColor setFill];
+        [context fillRect:CGRectMake(8, 4, 48, 24)];
+        [secondInk setFill];
+        [context fillRect:CGRectMake(64, 4, 48, 24)];
+    }];
+    return [UIImage imageWithData:UIImagePNGRepresentation(image)];
+}
+
 static void checkArtistControls(UIWindow *window) {
     SGRHeaderInfo *info = [[SGRHeaderInfo alloc] initWithFrame:CGRectMake(0, 0, 390, 340)];
     info.traitOverrides.displayScale = 2;
     info.artistControls = YES;
+    [info showTitle:@"Conan Gray" creator:nil length:@"Monthly listeners" about:nil];
     __block BOOL following = YES;
     info.trailingState = ^BOOL(BOOL *on) { *on = following; return YES; };
     info.trailingOffSymbol = @"star";
@@ -1301,7 +1332,10 @@ static void checkArtistControls(UIWindow *window) {
     __attribute__((objc_precise_lifetime)) UIControl *source = [UIControl new];
     [info showLeadingSymbol:@"info" label:@"About" action:^{}];
     [info showShuffle:nil play:nil trailing:source trailingFallback:nil playColor:nil];
-    [window addSubview:info];
+    UIImageView *art = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"music.note"]];
+    art.frame = info.frame;
+    [art addSubview:info];
+    [window addSubview:art];
     [info layoutIfNeeded];
     UIImageView *about = nil, *follow = nil;
     for (UIView *button in info.subviews) {
@@ -1320,6 +1354,41 @@ static void checkArtistControls(UIWindow *window) {
     SGRAccentPreferencesChanged();
     HARNESS_CHECK(rgb(follow.tintColor) == 0xCA3478 && [about.tintColor isEqual:SGRSecondary()]);
     NSString *key = SGRThemeDuplicate(@"light", @"Artist");
+    HARNESS_CHECK(rgb(headingText(info, @"Conan Gray").textColor) == 0x15171A);
+    HARNESS_CHECK(rgb(headingText(info, @"Monthly listeners").textColor) == 0x515865);
+    UIImage *logo = logoImage(UIColor.whiteColor);
+    [info showTitleImage:logo];
+    [info layoutIfNeeded];
+    UIImageView *pixels = [info valueForKey:@"logoPixels"];
+    HARNESS_CHECK(pixels.image.renderingMode == UIImageRenderingModeAlwaysTemplate && rgb(pixels.tintColor) == 0x15171A);
+    UIImage *jpeg = [UIImage imageWithData:UIImageJPEGRepresentation(solidImage(UIColor.whiteColor, CGSizeMake(120,32)), 1)];
+    for (UIImage *original in @[jpeg, solidImage(UIColor.whiteColor, jpeg.size), logoImage(UIColor.redColor), logoImage(UIColor.blackColor)]) {
+        [info showTitleImage:original];
+        HARNESS_CHECK(pixels.image.renderingMode == UIImageRenderingModeAlwaysOriginal && pixels.image.CGImage == original.CGImage);
+    }
+    [info showTitleImage:logo trimRect:CGRectMake(0,0,1,1) adjustments:(SGArtistLogoAdjustments){NO,1,0,SGArtistLogoTintWhite}];
+    HARNESS_CHECK(rgb(pixels.tintColor) == 0xFFFFFF && pixels.image.renderingMode == UIImageRenderingModeAlwaysTemplate);
+    [info showTitleImage:logo];
+    SGRHeaderInfo *album = [[SGRHeaderInfo alloc] initWithFrame:info.bounds];
+    album.traitOverrides.displayScale = 2;
+    [window addSubview:album];
+    [album showTitleImage:logo];
+    [album layoutIfNeeded];
+    UIImageView *albumLogo = [album valueForKey:@"logoPixels"];
+    HARNESS_CHECK(albumLogo.image.renderingMode == UIImageRenderingModeAlwaysTemplate && rgb(albumLogo.tintColor) == 0x15171A);
+    UIView *row = [UIView new], *leading = [UIView new];
+    leading.accessibilityIdentifier = @"Rank.LeadingView";
+    UILabel *rank = [UILabel new], *song = [UILabel new];
+    rank.text = @"1";
+    rank.textColor = UIColor.whiteColor;
+    song.accessibilityIdentifier = @"EncoreConsumerMobile.View.Granular.Title";
+    song.attributedText = colored(@"LEMONADE", UIColor.whiteColor);
+    [leading addSubview:rank];
+    [row addSubview:leading];
+    [row addSubview:song];
+    [art addSubview:row];
+    SGRThemeArtistPopularRow(row);
+    HARNESS_CHECK(rgb(rank.textColor) == 0x15171A && runColor(song.attributedText, 0) == 0x15171A);
     HARNESS_CHECK(SGRThemeSetColor(key, @"detail", @"accent", @0x405060));
     HARNESS_CHECK(rgb(follow.tintColor) == 0x405060 && [about.tintColor isEqual:SGRSecondary()]);
     following = NO;
@@ -1332,10 +1401,14 @@ static void checkArtistControls(UIWindow *window) {
     [info trailingStateChanged];
     HARNESS_CHECK(rgb(follow.tintColor) == 0x203040);
     HARNESS_CHECK(SGRThemeDelete(key));
+    HARNESS_CHECK(rgb(rank.textColor) == 0xFFFFFF && runColor(song.attributedText, 0) == 0xFFFFFF);
+    HARNESS_CHECK(pixels.image.renderingMode == UIImageRenderingModeAlwaysOriginal);
+    HARNESS_CHECK(albumLogo.image.renderingMode == UIImageRenderingModeAlwaysOriginal && albumLogo.image.CGImage == logo.CGImage);
+    [album removeFromSuperview];
     HARNESS_CHECK(rgb(follow.tintColor) == 0xCA3478 && [about.tintColor isEqual:SGRSecondary()]);
     [defaults setObject:saved forKey:SGRKeyAccent];
     SGRAccentPreferencesChanged();
-    [info removeFromSuperview];
+    [art removeFromSuperview];
     puts("theme: artist Follow tracks user and Detail accents; About and unfollowed star stay muted");
 }
 
@@ -1400,6 +1473,14 @@ static void checkHeaders(UIWindow *window) {
     [info setNeedsLayout];
     [info layoutIfNeeded];
     HARNESS_CHECK(rgb(name.textColor) == 0xFFFFFF && [creator.textColor isEqual:[UIColor colorWithWhite:1 alpha:0.65]]);
+    hero.frame = CGRectMake(0, 0, 390, 335 + 2.0 / 3);
+    hero.dissolveHeight = 147;
+    info.frame = CGRectMake(0, 278.5 - CGRectGetMidY(name.frame), 390, 340);
+    [info sgr_refreshTheme];
+    HARNESS_CHECK(rgb(name.textColor) == 0x203040 && rgb(creator.textColor) == 0x515865);
+    info.frame = CGRectOffset(info.frame, 0, -100);
+    [info sgr_refreshTheme];
+    HARNESS_CHECK(rgb(name.textColor) == 0xFFFFFF);
     HARNESS_CHECK(SGRThemeSelect(@"dark"));
     HARNESS_CHECK(rgb(homeTitle.textColor) == 0xFFFFFF && rgb(searchTitle.textColor) == 0xFFFFFF);
     HARNESS_CHECK(!returning.window && rgb(returning.textColor) == 0xFFFFFF);
@@ -1423,7 +1504,63 @@ static void checkHeaders(UIWindow *window) {
     puts("theme: mounted Home/Search titles, existing and late Home headings, Detail canvas and full-bleed ink passed");
 }
 
+static void checkHeroStatus(_TtC33Navigation_PageAPIIntegrationImpl35IdentifiedPageHostingViewController *host) {
+    host.view.accessibilityIdentifier = nil;
+    UIView *detail = [[_TtC32CreativeWorkPlatform_TemplateKit12TemplateView alloc] initWithFrame:host.view.bounds];
+    detail.traitOverrides.displayScale = 2;
+    [host.view addSubview:detail];
+    UIScrollView *scroll = [[UIScrollView alloc] initWithFrame:detail.bounds];
+    scroll.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    scroll.contentSize = CGSizeMake(390, 1600);
+    [detail addSubview:scroll];
+    SGRHeaderInfo *info = [[SGRHeaderInfo alloc] initWithFrame:CGRectMake(0, 0, 390, 480)];
+    info.layer.mask = [CALayer layer];
+    [scroll addSubview:info];
+    SGRStretchHero *hero = [[SGRStretchHero alloc] initWithFrame:CGRectMake(0, 0, 390, 330)];
+    [info clipUnderTopBarFollowing:scroll onPage:detail hero:hero];
+    HARNESS_CHECK(host.preferredStatusBarStyle == UIStatusBarStyleDarkContent);
+    host.statusUpdates = 0;
+    [scroll insertSubview:hero atIndex:0];
+    HARNESS_CHECK(host.statusUpdates == 1 && host.preferredStatusBarStyle == UIStatusBarStyleLightContent);
+    scroll.contentOffset = CGPointMake(0, 40);
+    scroll.contentOffset = CGPointMake(0, 80);
+    HARNESS_CHECK(host.statusUpdates == 1);
+    scroll.contentOffset = CGPointMake(0, 360);
+    scroll.contentOffset = CGPointMake(0, 380);
+    HARNESS_CHECK(host.statusUpdates == 2 && host.preferredStatusBarStyle == UIStatusBarStyleDarkContent);
+    scroll.contentOffset = CGPointZero;
+    HARNESS_CHECK(host.statusUpdates == 3);
+    hero.dissolves = NO;
+    HARNESS_CHECK(host.statusUpdates == 4 && host.preferredStatusBarStyle == UIStatusBarStyleDarkContent);
+    hero.dissolves = YES;
+    HARNESS_CHECK(host.statusUpdates == 5 && host.preferredStatusBarStyle == UIStatusBarStyleLightContent);
+    CGRect entry = CGRectMake(0, 8.526512829121202e-14, 390, 335 + 2.0 / 3);
+    SGRPlaylistHero *artwork = [[SGRPlaylistHero alloc] initWithFrame:entry];
+    [scroll addSubview:artwork];
+    [info clipUnderTopBarFollowing:scroll onPage:detail hero:artwork];
+    [hero removeFromSuperview];
+    HARNESS_CHECK(host.statusUpdates == 5 && host.preferredStatusBarStyle == UIStatusBarStyleLightContent);
+    scroll.contentOffset = CGPointMake(0, 358);
+    HARNESS_CHECK(host.statusUpdates == 6 && host.preferredStatusBarStyle == UIStatusBarStyleDarkContent);
+    scroll.contentOffset = CGPointZero;
+    HARNESS_CHECK(host.statusUpdates == 7 && host.preferredStatusBarStyle == UIStatusBarStyleLightContent);
+    artwork.frame = CGRectOffset(entry, 0, 0.5);
+    [info sgr_updateHeroStatus];
+    HARNESS_CHECK(host.preferredStatusBarStyle == UIStatusBarStyleDarkContent);
+    artwork.frame = entry;
+    [info sgr_updateHeroStatus];
+    artwork.squareOnly = YES;
+    [info sgr_updateHeroStatus];
+    HARNESS_CHECK(host.statusUpdates == 10 && host.preferredStatusBarStyle == UIStatusBarStyleDarkContent);
+    [detail removeFromSuperview];
+    puts("theme: late hero, scroll, dissolve and playlist card status transitions passed");
+}
+
 static void checkPlayerLyricsPanel(UIWindow *window) {
+    UIViewController *container = [_TtC19NowPlaying_ViewImpl37NowPlayingViewContainerViewController new];
+    _TtC33Navigation_PageAPIIntegrationImpl35IdentifiedPageHostingViewController *host = [_TtC33Navigation_PageAPIIntegrationImpl35IdentifiedPageHostingViewController new];
+    host.view.accessibilityIdentifier = @"HomePageView";
+    [window addSubview:host.view];
     UIViewController *player = [_TtC21NowPlaying_ScrollImpl23NPVScrollViewController new];
     player.view.backgroundColor = UIColor.blackColor;
     SGRPlayerLyricsOverlay *overlay = [[SGRPlayerLyricsOverlay alloc] initWithFrame:window.bounds];
@@ -1434,6 +1571,14 @@ static void checkPlayerLyricsPanel(UIWindow *window) {
     word.text = @"Sing along";
     word.textColor = UIColor.whiteColor;
     [lines addSubview:word];
+    UILabel *waiting = [UILabel new];
+    waiting.attributedText = colored(@"Next", [UIColor colorWithWhite:1 alpha:0.3]);
+    [lines addSubview:waiting];
+    UIButtonConfiguration *config = [UIButtonConfiguration plainButtonConfiguration];
+    config.image = [UIImage systemImageNamed:@"translate"];
+    config.baseForegroundColor = UIColor.whiteColor;
+    UIButton *translate = [UIButton buttonWithConfiguration:config primaryAction:nil];
+    [lines addSubview:translate];
     UIView *tools = [[UIView alloc] initWithFrame:CGRectMake(16,328,38,38)];
     UIButton *mic = [UIButton buttonWithType:UIButtonTypeCustom];
     mic.tintColor = UIColor.whiteColor;
@@ -1443,17 +1588,35 @@ static void checkPlayerLyricsPanel(UIWindow *window) {
     [stage addSubview:lines];
     [overlay addSubview:stage];
     [player.view addSubview:overlay];
-    [window addSubview:player.view];
+    [container addChildViewController:player];
+    [container.view addSubview:player.view];
+    [player didMoveToParentViewController:container];
+    [window addSubview:container.view];
     HARNESS_CHECK(CGColorGetAlpha(lines.backgroundColor.CGColor) == 0);
     HARNESS_CHECK(SGRThemeSelect(@"light"));
     double panel = brightness(lines.backgroundColor);
-    HARNESS_CHECK(panel - 0.05 <= 0.05 && brightness(word.textColor) / panel >= 15);
+    HARNESS_CHECK(container.preferredStatusBarStyle == UIStatusBarStyleDarkContent && host.preferredStatusBarStyle == UIStatusBarStyleDarkContent);
+    HARNESS_CHECK(rgb(lines.backgroundColor) == 0xF2F4F8 && panel / brightness(word.textColor) >= 15);
+    UIColor *dim = [waiting.attributedText attribute:NSForegroundColorAttributeName atIndex:0 effectiveRange:NULL];
+    HARNESS_CHECK(panel / brightness(dim) >= 4.5 && brightness(dim) > brightness(word.textColor));
     static char glassKey;
     SGRGlassShape *glass = (id)SGRGlassInside(tools, &glassKey, 38);
     SGRGlassBacks(glass, mic);
-    HARNESS_CHECK(glass.overrideUserInterfaceStyle == UIUserInterfaceStyleDark);
-    HARNESS_CHECK(brightness(mic.tintColor) / brightness(glass.palette.glass) >= 15);
-    HARNESS_CHECK(rgb(player.view.backgroundColor) == 0xF2F4F8 && rgb(word.textColor) == 0xFFFFFF);
+    HARNESS_CHECK(glass.overrideUserInterfaceStyle == UIUserInterfaceStyleLight);
+    HARNESS_CHECK(brightness(glass.palette.glass) / brightness(mic.tintColor) >= 4.5);
+    HARNESS_CHECK(brightness(glass.palette.glass) / brightness(translate.configuration.baseForegroundColor) >= 4.5);
+    HARNESS_CHECK(rgb(player.view.backgroundColor) == 0xF2F4F8 && rgb(word.textColor) == 0x15171A);
+    for (NSNumber *width in @[@38, @76]) {
+        SGRGlassCapsuleInside(tools, &glassKey, CGSizeMake(width.doubleValue, 38), NO);
+        [glass layoutIfNeeded];
+        uint8_t pixels[76*38*4] = {};
+        CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+        CGContextRef ctx = CGBitmapContextCreate(pixels, 76, 38, 8, 76*4, space, kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+        [glass.layer renderInContext:ctx];
+        CGContextRelease(ctx);
+        CGColorSpaceRelease(space);
+        HARNESS_CHECK(!pixels[3] && pixels[(76*19+19)*4+3] > 0);
+    }
     [lines removeFromSuperview];
     HARNESS_CHECK(CGColorGetAlpha(lines.backgroundColor.CGColor) == 0 && !stage.subviews.count);
     HARNESS_CHECK(!stage.backgroundColor || CGColorGetAlpha(stage.backgroundColor.CGColor) == 0);
@@ -1461,6 +1624,7 @@ static void checkPlayerLyricsPanel(UIWindow *window) {
     HARNESS_CHECK(brightness(lines.backgroundColor) == panel);
     NSString *key = SGRThemeDuplicate(@"light", @"Lyrics panel");
     HARNESS_CHECK(SGRThemeSetColor(key, @"player", @"canvas", @0x101010));
+    HARNESS_CHECK(container.preferredStatusBarStyle == UIStatusBarStyleLightContent && host.preferredStatusBarStyle == UIStatusBarStyleDarkContent);
     HARNESS_CHECK(CGColorGetAlpha(lines.backgroundColor.CGColor) == 0);
     HARNESS_CHECK(SGRThemeSelect(@"light") && brightness(lines.backgroundColor) == panel);
     UIScrollView *scroll = [[UIScrollView alloc] initWithFrame:lines.bounds];
@@ -1469,30 +1633,44 @@ static void checkPlayerLyricsPanel(UIWindow *window) {
     credit.text = @"Lyrics from Source";
     [scroll addSubview:credit];
     [lines addSubview:scroll];
-    double normal = brightness(credit.textColor) / panel;
-    HARNESS_CHECK(rgb(lines.backgroundColor) == 0x1C1C1E && normal >= 4.5);
+    double normal = panel / brightness(credit.textColor);
+    HARNESS_CHECK(normal >= 4.5);
     credit.textColor = SGRTertiary();
-    HARNESS_CHECK(brightness(credit.textColor) / panel >= 7);
+    HARNESS_CHECK(panel / brightness(credit.textColor) >= 4.5);
     credit.textColor = SGRPrimary();
-    HARNESS_CHECK(rgb(credit.textColor) == 0xFFFFFF);
+    HARNESS_CHECK(rgb(credit.textColor) == 0x15171A);
     credit.textColor = SGRSecondary();
     contrast = YES;
     changed(UIAccessibilityDarkerSystemColorsStatusDidChangeNotification);
-    double increased = brightness(credit.textColor) / panel;
-    HARNESS_CHECK(increased >= 7 && rgb(word.textColor) == 0xFFFFFF);
+    double increased = panel / brightness(credit.textColor);
+    HARNESS_CHECK(increased >= 7 && rgb(word.textColor) == 0x15171A);
     contrast = NO;
     changed(UIAccessibilityDarkerSystemColorsStatusDidChangeNotification);
     credit.textColor = SGRSecondary();
-    HARNESS_CHECK(brightness(credit.textColor) / panel == normal);
+    HARNESS_CHECK(panel / brightness(credit.textColor) == normal);
+    UIButtonConfiguration *update = translate.configuration;
+    update.showsActivityIndicator = YES;
+    UIImage *more = [UIImage systemImageNamed:@"ellipsis"];
+    update.image = more;
+    translate.configuration = update;
+    HARNESS_CHECK(rgb(translate.configuration.baseForegroundColor) == 0x15171A);
+    [container.view removeFromSuperview];
+    HARNESS_CHECK(host.preferredStatusBarStyle == UIStatusBarStyleDarkContent);
+    checkHeroStatus(host);
+    [window addSubview:container.view];
     HARNESS_CHECK(SGRThemeSelect(@"dark"));
+    HARNESS_CHECK(rgb(translate.configuration.baseForegroundColor) == 0xFFFFFF);
+    HARNESS_CHECK(translate.configuration.showsActivityIndicator && [translate.configuration.image isEqual:more]);
     HARNESS_CHECK([credit.textColor isEqual:[UIColor colorWithWhite:1 alpha:0.65]]);
     printf("theme: Lyrics source credit %.2f:1 normal, %.2f:1 Increase Contrast, live roles and Dark reset passed\n",
            normal, increased);
     HARNESS_CHECK(CGColorGetAlpha(lines.backgroundColor.CGColor) == 0 && !glass.palette);
     HARNESS_CHECK(SGRThemeDelete(key));
-    [player.view removeFromSuperview];
-    printf("theme: active Lyrics panel white contrast %.2f:1, dark tools, close/reopen, Player override and Dark reset passed\n",
-           brightness(word.textColor) / panel);
+    HARNESS_CHECK(container.preferredStatusBarStyle == UIStatusBarStyleLightContent && [word.textColor isEqual:UIColor.whiteColor]);
+    HARNESS_CHECK(host.preferredStatusBarStyle == UIStatusBarStyleLightContent);
+    [host.view removeFromSuperview];
+    [container.view removeFromSuperview];
+    puts("theme: light Lyrics panel, rounded tools, close/reopen, Player status, override and Dark reset passed");
 }
 
 static void checkQueueAccent(UIWindow *window) {
