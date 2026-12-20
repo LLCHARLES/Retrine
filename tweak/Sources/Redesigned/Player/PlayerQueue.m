@@ -23,6 +23,8 @@
 #import "Player.h"
 #import "PlayerMix.h"
 #import "PlayerQueue.h"
+#import "PlayerElements.h"
+#import "Redesigned/Kit/SGRGlass.h"
 #import "Redesigned/Kit/SGRPlayingBarsView.h"
 #import "Redesigned/Kit/SGRAnimatedCovers.h"
 #import <UIKit/UIGestureRecognizerSubclass.h>
@@ -314,6 +316,7 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
     BOOL _badgeRefreshPending;
     UILabel *_empty;
     UISearchTextField *_search;
+    UIVisualEffectView *_searchMaterial;
     UIButton *_jump;
     NSString *_query;
     SGRQueueUpNextHeader *_upNext;

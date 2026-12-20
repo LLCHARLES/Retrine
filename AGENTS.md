@@ -2,7 +2,7 @@
 
 Retrine is an Objective-C and Logos Theos tweak injected into the decrypted Spotify iOS app.
 
-Layers under `tweak/Sources/`: Core, Headers, Diagnostics, Settings, Shared, Native, Redesigned, App.
+Layers under `tweak/Sources/`: Core, Headers, Diagnostics, Settings, Shared, Native, Redesigned, App. See [docs/tweaks.md](docs/tweaks.md) for the full architecture and module map.
 
 From the repository root, run the source, localization and repository checks:
 

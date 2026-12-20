@@ -91,6 +91,7 @@ BOOL SGRedesignedUI(void) { return YES; }
 BOOL SGFlag(NSString *key, BOOL fallback) { return fallback; }
 BOOL SGEnabled(NSString *key) { return SGFlag(key, YES); }
 NSInteger SGInt(NSString *key, NSInteger fallback) { return fallback; }
+UIVisualEffect *SGRGlassEffect(void) { return [UIBlurEffect effectWithStyle:UIBlurEffectStyleDark]; }
 void SGSetEnabled(NSString *key, BOOL on) {}
 void SGPresentDark(UIViewController *controller) { controller.overrideUserInterfaceStyle = UIUserInterfaceStyleDark; }
 UIViewController *SGTopController(void) { return window.rootViewController; }
@@ -252,12 +253,17 @@ static NSArray<UIView *> *snapshotClips(void) {
 // sees rendered rows the way a user tapping a visible row does.
 static void waitForInitialPaint(void) {
     NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:2.0];
-    while ([deadline timeIntervalSinceNow] > 0) {
+    NSTimeInterval frameInterval = 1.0 / window.windowScene.screen.maximumFramesPerSecond;
+    for (;;) {
         [CATransaction flush];
         UITableViewCell *first = [list.tableView cellForRowAtIndexPath:upcoming(0)];
         UITableViewCell *second = [list.tableView cellForRowAtIndexPath:upcoming(1)];
-        if (first && second && [first snapshotViewAfterScreenUpdates:NO] && [second snapshotViewAfterScreenUpdates:NO]) return;
-        [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+        if (first.layer.presentationLayer && second.layer.presentationLayer &&
+            [first snapshotViewAfterScreenUpdates:NO] && [second snapshotViewAfterScreenUpdates:NO]) return;
+        if (deadline.timeIntervalSinceNow <= 0) break;
+        // WindowServer presentation need not wake an otherwise idle run loop.
+        NSDate *nextFrame = [NSDate dateWithTimeIntervalSinceNow:frameInterval];
+        [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[nextFrame earlierDate:deadline]];
     }
     HARNESS_FAIL(@"initial queue rows did not render before snapshot check");
 }
@@ -493,12 +499,17 @@ static void run(void) {
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
     window = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, 402, 600)];
     window.rootViewController = [UIViewController new];
-    [window makeKeyAndVisible];
-    [NSTimer scheduledTimerWithTimeInterval:0 repeats:NO block:^(NSTimer *timer) { run(); }];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sceneActivated:) name:UISceneDidActivateNotification object:nil];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 60 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
         HARNESS_FAIL(@"queue history checks did not finish");
     });
     return YES;
+}
+- (void)sceneActivated:(NSNotification *)note {
+    if (note.object != window.windowScene) return;
+    [NSNotificationCenter.defaultCenter removeObserver:self name:UISceneDidActivateNotification object:nil];
+    // Let the launch transaction finish before run() spins the run loop for row presentation.
+    [NSTimer scheduledTimerWithTimeInterval:0 repeats:NO block:^(NSTimer *timer) { run(); }];
 }
 @end
 int main(int argc, char **argv) {

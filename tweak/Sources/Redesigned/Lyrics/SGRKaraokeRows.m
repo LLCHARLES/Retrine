@@ -268,12 +268,14 @@ static void colorGlyphs(UIView *view, UIColor *color, BOOL outline) {
     [_inkMask addSubview:glyphs];
     _ink.mask = _inkMask.layer;
     UIColor *light = [_styleAccent colorWithAlphaComponent:1];
+    BOOL white = [voice isEqual:UIColor.whiteColor];
+    if (white) light = [UIColor colorWithWhite:0.9 alpha:1];
     if (style == SGRLyricsDrawingAurora) {
         CGFloat hue = 0, saturation = 0, brightness = 0, alpha = 0;
         [light getHue:&hue saturation:&saturation brightness:&brightness alpha:&alpha];
         UIColor *other = [UIColor colorWithHue:fmod(hue + 0.18, 1) saturation:MAX(0.45, saturation)
                                    brightness:MAX(0.85, brightness) alpha:1];
-        _ink.colors = @[(id)light.CGColor, (id)UIColor.whiteColor.CGColor, (id)other.CGColor];
+        _ink.colors = @[(id)light.CGColor, (id)UIColor.whiteColor.CGColor, (id)(white ? light : other).CGColor];
         _ink.startPoint = CGPointMake(0, 0);
         _ink.endPoint = CGPointMake(1, 1);
     } else {
@@ -761,11 +763,11 @@ static double wholeFrom(SGKaraokeLine *run, BOOL sweepsEstimates) {
     _noteLit = style.noteLit;
     NSMutableArray<SGRKaraokeSweep *> *sweeps = [NSMutableArray array];
     _contrast = UIAccessibilityIsReduceTransparencyEnabled() || UIAccessibilityDarkerSystemColorsEnabled();
-    UIColor *voice = nil;
-    if (backing) voice = [UIColor colorWithRed:0.91 green:0.76 blue:1 alpha:1];
-    else if (line.align == SGKaraokeAlignTrailing) voice = [UIColor colorWithRed:0.49 green:0.96 blue:1 alpha:1];
-    else if (style.duet) voice = [UIColor colorWithRed:1 green:0.88 blue:0.72 alpha:1];
-    CGFloat waiting = _contrast ? 0.7 : voice ? 0.49 : kDimAlpha;
+    SGRLyricsVoice role = backing ? SGRLyricsBacking : line.align == SGKaraokeAlignTrailing ? SGRLyricsSecond
+                                : style.duet ? SGRLyricsLead : SGRLyricsSolo;
+    SGRLyricsColorMode mode = SGRLyricsColorModeNow();
+    UIColor *voice = SGRLyricsVoiceColor(role, mode, _contrast);
+    CGFloat waiting = _contrast ? 0.7 : role == SGRLyricsSolo ? kDimAlpha : 0.49;
     NSRange rhyme = line.words.count ? style.rhymeRanges[line.words].rangeValue : NSMakeRange(0, 0);
     SGRKaraokeSweep *sung = [self sweepOf:line.words font:style.lyrics waiting:waiting sung:1 frames:layout.lyricFrames
                                   offsets:layout.lyricOffsets wholeFrom:wholeFrom(line, sweepsEstimates) drawingStyle:style.drawingStyle
@@ -775,7 +777,7 @@ static double wholeFrom(SGKaraokeLine *run, BOOL sweepsEstimates) {
     SGRKaraokeSweep *spoken = [self sweepOf:layout.spokenWords font:style.pronunciation waiting:_spokenDim sung:style.spokenSung
                                      frames:layout.spokenFrames offsets:layout.spokenOffsets
                                   wholeFrom:wholeFrom(pronunciation, sweepsEstimates) drawingStyle:style.drawingStyle
-                                      voice:nil rhyme:NSMakeRange(0, 0)];
+                                      voice:mode == SGRLyricsColorWhite ? UIColor.whiteColor : nil rhyme:NSMakeRange(0, 0)];
     if (sung) [sweeps addObject:sung];
     if (spoken) [sweeps addObject:spoken];
     _sweeps = sweeps;

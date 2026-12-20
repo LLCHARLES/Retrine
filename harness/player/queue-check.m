@@ -15,6 +15,7 @@ void SGFixtureTag(UIImage *, NSString *);
 #import "Redesigned/Player/PlayerMix.h"
 #import "Redesigned/Player/PlayerQueue.h"
 #import "Redesigned/Player/Player.h"
+#import "Redesigned/Player/PlayerElements.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRPlayingBarsView.h"
 #import "../harness-fail.h"
@@ -167,7 +168,10 @@ BOOL SGFlag(NSString *key, BOOL fallback) {
     return fallback;
 }
 static NSInteger badgeStyle = -1;
+static NSInteger searchStyle;
+UIVisualEffect *SGRGlassEffect(void) { return [UIBlurEffect effectWithStyle:UIBlurEffectStyleDark]; }
 NSInteger SGInt(NSString *key, NSInteger fallback) {
+    if ([key isEqual:SGRKeyQueueSearchStyle]) return searchStyle;
 #ifdef EXTRA_COVERS_FIXTURE
     if ([key isEqual:SGRKeyBarArtworkShape]) return shape;
 #endif
@@ -996,6 +1000,22 @@ static void checkSearch(UIView *host) {
     songs[12] = match;
     player.currentQueue.nextTracks = songs;
     report(@"search");
+    void (^style)(NSInteger) = ^(NSInteger value) {
+        searchStyle = value;
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerElementChanged object:SGRKeyQueueSearchStyle];
+        [page.view layoutIfNeeded];
+        [side.view layoutIfNeeded];
+    };
+    UIView *strip = [side valueForKey:@"searchBar"];
+    for (UIView *search in @[bar, strip]) {
+        check([search.subviews.firstObject isKindOfClass:UIVisualEffectView.class] == !UIAccessibilityIsReduceTransparencyEnabled(),
+              @"default search material respects Reduce Transparency");
+    }
+    style(1);
+    for (UIView *search in @[bar, strip]) {
+        check(![search.subviews.firstObject isKindOfClass:UIVisualEffectView.class] && CGColorGetAlpha(search.backgroundColor.CGColor) == 1,
+              @"No Glass search is opaque without blur");
+    }
     for (SGRPlayerQueueController *list in @[side, music]) {
         UITableView *table = list.tableView;
         [table layoutIfNeeded];
@@ -1044,6 +1064,32 @@ static void checkSearch(UIView *host) {
               [list tableView:table canMoveRowAtIndexPath:restored] == (list == music),
               @"clearing search returns to current and restores the original grips");
     }
+    for (SGRPlayerQueueController *list in @[side, music]) searchQueue(list, @"unmatched");
+    UISearchTextField *editor = [music valueForKey:@"search"];
+    HARNESS_CHECK(editor.window && [editor becomeFirstResponder] && editor.isFirstResponder);
+    style(2);
+    check(!editor.isFirstResponder && !editor.isEditing, @"hiding an active queue search closes editing");
+    check(bar.hidden && strip.hidden && CGRectGetHeight(music.tableView.bounds) == fullHeight &&
+          !side.tableView.contentInset.top && !side.tableView.verticalScrollIndicatorInsets.top,
+          @"hidden search releases both list reservations");
+    for (SGRPlayerQueueController *list in @[side, music]) {
+        UISearchTextField *field = [list valueForKey:@"search"];
+        check(!field.text.length && !field.isFirstResponder && [list trackAt:row(2, 12)] == match &&
+              field.superview.accessibilityElementsHidden, @"hidden search exits filtering and VoiceOver");
+        check(![field becomeFirstResponder] && !field.isFirstResponder, @"hidden search rejects focus restoration");
+    }
+    style(-1);
+    check(!bar.hidden && !strip.hidden && side.tableView.contentInset.top == 48 &&
+          CGRectGetHeight(music.tableView.bounds) == fullHeight - 48, @"invalid style restores default search layout");
+    style(0);
+    check([editor becomeFirstResponder] && editor.isFirstResponder && !editor.text.length,
+          @"restored search accepts focus with a clean field");
+    [editor insertText:@"Café"];
+    check([music trackAt:row(music.tableView.numberOfSections - 1, 0)] == match,
+          @"typing filters the queue after restoring search");
+    [[music valueForKey:@"jump"] sendActionsForControlEvents:UIControlEventTouchUpInside];
+    check(!editor.isFirstResponder && !editor.text.length && [music trackAt:row(2, 12)] == match,
+          @"jump ends restored editing and removes the filter");
     [side.view removeFromSuperview];
     checkFilteredReplay(music);
     [page.view removeFromSuperview];

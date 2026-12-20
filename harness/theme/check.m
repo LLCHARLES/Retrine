@@ -1,4 +1,6 @@
 #import "Core/SGCore.h"
+#import "Shared/AppBackground/SGAppBackgroundSettings.h"
+#import "Shared/AppBackground/SGAppBackgroundView.h"
 #import "Redesigned/Theme/SGRTheme.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/Kit/SGRGlass.h"
@@ -16,6 +18,7 @@
 #import "Redesigned/Kit/SGRPalette.h"
 #import "Redesigned/Kit/SGRBackdropInk.h"
 #import "Redesigned/Kit/SGRRestyle.h"
+#import "Redesigned/Kit/SGRPass.h"
 #import "Redesigned/Kit/SGRField.h"
 #import <objc/message.h>
 #import "bar-colors.inc"
@@ -194,6 +197,10 @@ NSArray *SGRHomeHiddenShelves(void) { return @[]; }
 void SGRHomeSelectShelf(NSString *identity) {}
 void SGRHomeSetShelfShown(NSString *identity, BOOL shown) {}
 BOOL SGRedesignedUI(void) { return YES; }
+BOOL SGNativeUI(void) { return NO; }
+NSNotificationName const SGCurrentArtworkDidChange = @"theme.currentArtwork";
+UIImage *SGCurrentArtwork(void) { return cover; }
+void SGEnablePlayingArtwork(BOOL enabled) {}
 BOOL SGRedesignAvailable(void) { return YES; }
 NSNotificationName const SGRNowPlayingArtworkDidChangeNotification = @"theme.artwork";
 NSNotificationName const SGRFieldColorDidChangeNotification = @"theme.field";
@@ -1614,6 +1621,67 @@ static void checkLyricsPreviews(UIWindow *window) {
     puts("theme: lyrics style cell, Look and Text preview backdrops, unselected pill and Dark restoration passed");
 }
 
+static NSInteger pagePixel(UIView *page, CGFloat y) {
+    uint8_t pixel[4] = {};
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef context = CGBitmapContextCreate(pixel, 1, 1, 8, 4, space, kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+    CGContextTranslateCTM(context, -100, -y);
+    [page.layer renderInContext:context];
+    CGContextRelease(context);
+    CGColorSpaceRelease(space);
+    HARNESS_CHECK(pixel[3] == 255);
+    return (pixel[0] << 16) | (pixel[1] << 8) | pixel[2];
+}
+
+static void checkLibraryBackground(UIWindow *window) {
+    SGSetInt(SGKeyAppBackgroundRGB, 0x0E3B43);
+    SGBackgroundReload();
+    UIView *page = [_TtC28YourLibrary_YourLibraryXImpl15YourLibraryView new];
+    UIView *content = [_TtC21YourLibrary_CommonKit22YourLibraryContentView new];
+    UICollectionView *list = [[UICollectionView alloc] initWithFrame:CGRectZero collectionViewLayout:[UICollectionViewFlowLayout new]];
+    list.backgroundView = [UIView new];
+    page.backgroundColor = content.backgroundColor = list.backgroundColor = list.backgroundView.backgroundColor = UIColor.blackColor;
+    [content addSubview:list];
+    [page addSubview:content];
+    [window addSubview:page];
+    page.frame = CGRectMake(0, 0, 390, 844);
+    content.frame = page.bounds;
+    list.frame = content.bounds;
+    [page layoutIfNeeded];
+    HARNESS_CHECK(pagePixel(page, 300) == 0x0E3B43);
+
+    UIView *underlap = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 390, 180)];
+    underlap.backgroundColor = UIColor.redColor;
+    [content addSubview:underlap];
+    UIView *header = [[_TtC28YourLibrary_YourLibraryXImpl21YourLibraryHeaderView alloc] initWithFrame:CGRectMake(0, 0, 390, 142)];
+    UIView *filters = [[_TtC21YourLibrary_CommonKit35YourLibraryHeaderContentFiltersView alloc] initWithFrame:CGRectMake(0, 98, 390, 44)];
+    [page addSubview:header];
+    [header addSubview:filters];
+    CAGradientLayer *scrim = [CAGradientLayer layer];
+    scrim.frame = header.bounds;
+    NSArray *stops = @[(id)UIColor.blackColor.CGColor, (id)UIColor.clearColor.CGColor];
+    scrim.colors = stops;
+    [header.layer insertSublayer:scrim atIndex:0];
+    backRootChips(header, filters);
+    HARNESS_CHECK(pagePixel(page, 45) == 0x0E3B43 && pagePixel(page, 112) == 0x0E3B43);
+    HARNESS_CHECK(pagePixel(page, 150) == 0xFF0000);
+    cover = solidImage(UIColor.blueColor, CGSizeMake(16, 16));
+    SGBackgroundSelect(SGBackgroundArtwork);
+    HARNESS_CHECK(pagePixel(page, 112) == pagePixel(page, 300) && pagePixel(page, 112) != 0);
+    cover = solidImage(UIColor.greenColor, CGSizeMake(16, 16));
+    changed(SGCurrentArtworkDidChange);
+    HARNESS_CHECK(pagePixel(page, 112) == pagePixel(page, 300) && (pagePixel(page, 112) & 0x00FF00));
+    cover = nil;
+    SGBackgroundSelect(SGBackgroundDefault);
+    HARNESS_CHECK([scrim.colors isEqual:stops] && pagePixel(page, 112) == 0);
+    SGBackgroundSelect(SGBackgroundSolid);
+    HARNESS_CHECK(pagePixel(page, 112) == 0x0E3B43);
+    [page removeFromSuperview];
+    SGSetInt(SGKeyAppBackgroundRGB, 0x121212);
+    SGBackgroundReload();
+    puts("background: first Library visit, opaque page-matched chip backing, live artwork and Default restoration passed");
+}
+
 static void checkLive(UIView *home, UICollectionView *search) {
     HARNESS_CHECK(!SGPageColors && !SGRThemeForView && [SGRPrimary() isEqual:UIColor.whiteColor]);
     HARNESS_CHECK([SGRPlayerBarFill(YES) isEqual:UIColor.whiteColor] && !SGRThemeEnabled());
@@ -1621,6 +1689,34 @@ static void checkLive(UIView *home, UICollectionView *search) {
     CALayer *base = [CALayer layer];
     base.backgroundColor = SGRNeutralField().CGColor;
     HARNESS_CHECK(rgb([UIColor colorWithCGColor:base.backgroundColor]) == 0);
+    SGModRow *background = SGAppBackgroundRow();
+    SGModPage *options = (id)background.page();
+    [options loadViewIfNeeded];
+    SGSetInt(SGKeyAppBackgroundRGB, 0x121212);
+    options.sections.firstObject.rows[1].action();
+    HARNESS_CHECK([home.subviews.firstObject isKindOfClass:SGAppBackgroundView.class]);
+    HARNESS_CHECK(rgb([UIColor colorWithCGColor:home.subviews.firstObject.layer.backgroundColor]) == 0x121212);
+    checkLibraryBackground(home.window);
+    NSString *mixed = SGRThemeDuplicate(@"light", @"Dark Library");
+    HARNESS_CHECK(mixed && SGRThemeSetColor(mixed, @"library", @"canvas", @0));
+    UIView *library = [[_TtC28YourLibrary_YourLibraryXImpl15YourLibraryView alloc] initWithFrame:home.bounds];
+    [home.window addSubview:library];
+    HARNESS_CHECK(SGPageColors.style == UIUserInterfaceStyleLight && library.overrideUserInterfaceStyle == UIUserInterfaceStyleDark);
+    UIView *libraryBack = library.subviews.firstObject;
+    HARNESS_CHECK([libraryBack isKindOfClass:SGAppBackgroundView.class]);
+    HARNESS_CHECK(rgb([UIColor colorWithCGColor:libraryBack.layer.backgroundColor]) == 0x121212);
+    [library removeFromSuperview];
+    HARNESS_CHECK(SGRThemeDelete(mixed));
+    puts("background: fresh dark Library uses its page contrast under a Light preset");
+    HARNESS_CHECK(SGRThemeSelect(@"light"));
+    HARNESS_CHECK(!home.layer.backgroundColor && rgb(SGRPrimary()) == 0x15171A);
+    HARNESS_CHECK(SGIsLightColor(home.subviews.firstObject.layer.backgroundColor));
+    options.sections.firstObject.rows[0].action();
+    HARNESS_CHECK(rgb([UIColor colorWithCGColor:home.layer.backgroundColor]) == 0xF2F4F8);
+    HARNESS_CHECK(SGRThemeSelect(@"dark"));
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyAppBackgroundMode];
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyAppBackgroundRGB];
+    puts("background: Appearance selection, Light canvas, AMOLED and theme restoration passed");
     checkDarkFirstLists(home.window, search);
     checkHeaderScrim(home.window);
     checkLibraryReuse(home.window);

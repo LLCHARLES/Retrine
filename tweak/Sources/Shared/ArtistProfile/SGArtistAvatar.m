@@ -85,9 +85,13 @@ static void refresh(UIImageView *host, SGArtistAvatar *binding, UIImage *loaded)
     NSString *uri = artists[binding.key];
     CGRect frame = host.bounds;
     UIView *holder = host.superview;
-    if (holder.clipsToBounds && CGRectGetWidth(holder.bounds) == CGRectGetHeight(holder.bounds) &&
-        CGRectContainsRect(host.frame, holder.bounds))
-        frame = [host convertRect:holder.bounds fromView:holder];
+    UIView *outer = [holder.accessibilityIdentifier isEqual:@"Encore.ImageView"] ? holder.superview : nil;
+    for (UIView *clip = holder; clip; clip = clip == holder ? outer : nil) {
+        if (!clip.clipsToBounds || CGRectIsEmpty(clip.bounds) ||
+            CGRectGetWidth(clip.bounds) != CGRectGetHeight(clip.bounds)) continue;
+        CGRect visible = [host convertRect:clip.bounds fromView:clip];
+        if (CGRectContainsRect(frame, visible)) frame = visible;
+    }
     BOOL eligible = uri.length && account == SGAccountScope.current && host.window && !CGRectIsEmpty(frame) &&
         CGRectGetWidth(frame) == CGRectGetHeight(frame);
     UIImage *image = nil;
@@ -111,6 +115,24 @@ static void refresh(UIImageView *host, SGArtistAvatar *binding, UIImage *loaded)
     binding.artist = uri;
     if (binding.overlay.image != image) binding.overlay.image = image;
     if (!CGRectEqualToRect(binding.overlay.frame, frame)) binding.overlay.frame = frame;
+
+    // Encore bakes the silhouette into the bitmap, independently of the tile's clipping.
+    CGImageRef bitmap = host.image.CGImage;
+    CGImageAlphaInfo alpha = bitmap ? CGImageGetAlphaInfo(bitmap) : kCGImageAlphaNone;
+    CALayer *layer = binding.overlay.layer;
+    if (alpha == kCGImageAlphaNone || alpha == kCGImageAlphaNoneSkipFirst || alpha == kCGImageAlphaNoneSkipLast) {
+        layer.mask = nil;
+        return;
+    }
+    CALayer *mask = layer.mask ?: [CALayer layer];
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    mask.frame = [binding.overlay convertRect:host.bounds fromView:host];
+    mask.contentsGravity = host.layer.contentsGravity;
+    mask.contentsScale = host.image.scale;
+    mask.contents = (__bridge id)bitmap;
+    if (!layer.mask) layer.mask = mask;
+    [CATransaction commit];
 }
 
 static void bindHost(UIImageView *host, NSString *key) {

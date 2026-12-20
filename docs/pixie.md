@@ -74,7 +74,7 @@ separate, explicit audio-export actions.
 
 The manager follows Pixie 1.5's layout: **Download and Offline Backup** (current track,
 its album, Cancel while a download runs, the auto-like switch and, in builds that took
-both Offline Backup patches, the Offline Backup switch), **Export** (hidden while
+both Offline Backup patches, Offline access and Hide Offline Backup), **Export** (hidden while
 Spotify reports Offline access off), **Lyrics** (only when Retrine's lyrics bridge is
 in the app), **Troubleshooting** and **About**. Troubleshooting holds the request
 mode, quota and licence refresh, **Offline devices** (only there) and Pixie's own
@@ -131,7 +131,9 @@ Ported from 1.5 (and the upstream Vitrine-vendored Pixie code those features nee
   `NativeDownloads/src/Spotify/OfflineBackup.m` run: it follows Offline access, remembers
   it across launches so the manager shows it at once, reads the backup's track count, adds
   the backup row to Your Library once per Spotify version and switches Offline access as
-  Spotify's own switch does (turning it off asks first). The account attribute and remote
+  Spotify's own switch does (turning it off asks first). Hide Offline Backup hides the
+  entry points locally and removes the row from Your Library across devices on 9.2.4+.
+  Showing it again adds the row back. Neither operation changes Offline access. The account attribute and remote
   config that enable the backup are written by Retrine's existing offline account and
   network paths (`OfflineConfig.m`, `AdNetwork.x`).
 - **The reorganized manager** described [above](#in-the-app), with Retrine's own rows kept.

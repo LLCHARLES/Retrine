@@ -1,5 +1,51 @@
 # Changelog
 
+## [1.0.3](https://github.com/oneulddu/Retrine/compare/v1.0.3-beta.3...v1.0.3) (2026-12-19)
+
+
+### Fixes
+
+* 디스코그래피 전체 보기 배치 업데이트 후 스크롤 크기 재적합 예약 ([6fec74d](https://github.com/oneulddu/Retrine/commit/6fec74d6083660736c094873a29c7cbedf2bee4d)), closes [#248](https://github.com/oneulddu/Retrine/issues/248)
+* 무료 계정 네이티브 재생 화면 더보기 메뉴 인식 보강 ([#253](https://github.com/oneulddu/Retrine/issues/253)) ([8dba398](https://github.com/oneulddu/Retrine/commit/8dba398217e3e65e8503e31d26bc1a45737dcd16))
+* 미니플레이어 진행 막대 및 좋아요한 곡 시각 버그 수정 ([#252](https://github.com/oneulddu/Retrine/issues/252)) ([7f6f958](https://github.com/oneulddu/Retrine/commit/7f6f958d52114b594672f1fc49802e8f086e7a1e))
+* 미니플레이어 펼치기 전환 마스크 이중 축소 여백 제거 ([efb0e94](https://github.com/oneulddu/Retrine/commit/efb0e940b673f85fe96c41b54005a57b486f0f74))
+* 보관함 고정 그리드 항목의 불필요한 회색 박스 제거 ([c74ae34](https://github.com/oneulddu/Retrine/commit/c74ae346c3f899cb9ec7f915437376c89c9b82b9)), closes [#246](https://github.com/oneulddu/Retrine/issues/246)
+* 아티스트 검색·정렬 저장, 당겨서 검색 토글 및 앨범 검색 UI 개선 ([#249](https://github.com/oneulddu/Retrine/issues/249)) ([082e53c](https://github.com/oneulddu/Retrine/commit/082e53ce23b6852bfc64e9be81bf185e0107c2da))
+* 아티스트 아바타 URL 접미사 정규화 및 중첩 클리핑 보정 ([#250](https://github.com/oneulddu/Retrine/issues/250)) ([5087ec2](https://github.com/oneulddu/Retrine/commit/5087ec2ecbb0cee1fad09ba4e6f7eb4b9b48ea03))
+* 아티스트 아바타 커스텀 프로필 사진 표시 확장 ([#250](https://github.com/oneulddu/Retrine/issues/250)) ([e7c4425](https://github.com/oneulddu/Retrine/commit/e7c4425ae8265df09bdbc3039e367c9f5206dadc))
+* 아티스트 좋아요한 곡 검색바 고정 옵션 추가 ([#249](https://github.com/oneulddu/Retrine/issues/249)) ([6cccb04](https://github.com/oneulddu/Retrine/commit/6cccb04d7fb53f3f515ee502276e8a49a41ed845))
+* 앨범 검색창 틴트 중립화 및 상단 배치 보정 ([#249](https://github.com/oneulddu/Retrine/issues/249)) ([e694469](https://github.com/oneulddu/Retrine/commit/e6944699a2bec200b3ac9efcca4e9ffde187554f))
+* 연결된 뮤직비디오 숨기기·전체 화면 재생 옵션 추가 ([#253](https://github.com/oneulddu/Retrine/issues/253)) ([15bcb12](https://github.com/oneulddu/Retrine/commit/15bcb12704370cb8adc8508be0603f3cf3d8d63c))
+* 잠금 화면 스틸 아트워크를 정사각으로 보정하고 설정 문구 보완 ([3acabaa](https://github.com/oneulddu/Retrine/commit/3acabaadeef4c938151a156d855d816e995d0b2f))
+* 재설계 아티스트 팔로우 버튼의 팔로우 상태 강조색 복원 ([#247](https://github.com/oneulddu/Retrine/issues/247)) ([85de40f](https://github.com/oneulddu/Retrine/commit/85de40f83f57ea0a5ca5e66e90412a2032841398))
+* 좋아요한 곡 추가 행 초기 로드 글래스 적용 보강 ([#252](https://github.com/oneulddu/Retrine/issues/252)) ([24997e5](https://github.com/oneulddu/Retrine/commit/24997e5c1609ef041cc8b4a91aeb0e471ab58391))
+* 홈 바로가기 카드에 리퀴드 글래스 적용 ([#255](https://github.com/oneulddu/Retrine/issues/255)) ([433b776](https://github.com/oneulddu/Retrine/commit/433b776388124b0094a3594ccc170acdb90d6ff3))
+* 홈 바로가기·아티스트 시트 커스텀 아바타 반영 ([#250](https://github.com/oneulddu/Retrine/issues/250)) ([6c8449b](https://github.com/oneulddu/Retrine/commit/6c8449b61ad6542bdda63cf0b7da00f1b9487800))
+* 홈 스크롤 시 접힌 제목 상단 엣지 블러 적용 ([6bdf75b](https://github.com/oneulddu/Retrine/commit/6bdf75b2981ddc31592bcda80643e6ac2d9104bd))
+
+<!-- en -->
+**简体中文**
+
+### 修复
+
+* 唱片目录「查看全部」批量更新后，安排重新调整滚动尺寸 ([6fec74d](https://github.com/oneulddu/Retrine/commit/6fec74d6083660736c094873a29c7cbedf2bee4d))，关闭 [#248](https://github.com/oneulddu/Retrine/issues/248)
+* 改进免费账号原生播放页「更多」菜单的识别 ([#253](https://github.com/oneulddu/Retrine/issues/253)) ([8dba398](https://github.com/oneulddu/Retrine/commit/8dba398217e3e65e8503e31d26bc1a45737dcd16))
+* 修复播放栏进度条和喜欢的歌曲的视觉问题 ([#252](https://github.com/oneulddu/Retrine/issues/252)) ([7f6f958](https://github.com/oneulddu/Retrine/commit/7f6f958d52114b594672f1fc49802e8f086e7a1e))
+* 移除播放栏展开过渡遮罩的双重收缩边距 ([efb0e94](https://github.com/oneulddu/Retrine/commit/efb0e940b673f85fe96c41b54005a57b486f0f74))
+* 移除音乐库固定网格项多余的灰色框 ([c74ae34](https://github.com/oneulddu/Retrine/commit/c74ae346c3f899cb9ec7f915437376c89c9b82b9))，关闭 [#246](https://github.com/oneulddu/Retrine/issues/246)
+* 保存艺人搜索与排序、新增下拉搜索开关，并改进专辑搜索界面 ([#249](https://github.com/oneulddu/Retrine/issues/249)) ([082e53c](https://github.com/oneulddu/Retrine/commit/082e53ce23b6852bfc64e9be81bf185e0107c2da))
+* 规范艺人头像 URL 后缀并修正嵌套裁剪 ([#250](https://github.com/oneulddu/Retrine/issues/250)) ([5087ec2](https://github.com/oneulddu/Retrine/commit/5087ec2ecbb0cee1fad09ba4e6f7eb4b9b48ea03))
+* 扩大艺人自定义头像的显示范围 ([#250](https://github.com/oneulddu/Retrine/issues/250)) ([e7c4425](https://github.com/oneulddu/Retrine/commit/e7c4425ae8265df09bdbc3039e367c9f5206dadc))
+* 新增固定艺人喜欢歌曲搜索栏的选项 ([#249](https://github.com/oneulddu/Retrine/issues/249)) ([6cccb04](https://github.com/oneulddu/Retrine/commit/6cccb04d7fb53f3f515ee502276e8a49a41ed845))
+* 专辑搜索栏色调改为中性并调整顶部对齐 ([#249](https://github.com/oneulddu/Retrine/issues/249)) ([e694469](https://github.com/oneulddu/Retrine/commit/e6944699a2bec200b3ac9efcca4e9ffde187554f))
+* 新增隐藏关联 MV 和全屏播放选项 ([#253](https://github.com/oneulddu/Retrine/issues/253)) ([15bcb12](https://github.com/oneulddu/Retrine/commit/15bcb12704370cb8adc8508be0603f3cf3d8d63c))
+* 锁屏静态封面调整为方形，并完善设置文案 ([3acabaa](https://github.com/oneulddu/Retrine/commit/3acabaadeef4c938151a156d855d816e995d0b2f))
+* 恢复新版艺人关注按钮已关注状态的强调色 ([#247](https://github.com/oneulddu/Retrine/issues/247)) ([85de40f](https://github.com/oneulddu/Retrine/commit/85de40f83f57ea0a5ca5e66e90412a2032841398))
+* 改进喜欢的歌曲添加行初次加载时的玻璃效果 ([#252](https://github.com/oneulddu/Retrine/issues/252)) ([24997e5](https://github.com/oneulddu/Retrine/commit/24997e5c1609ef041cc8b4a91aeb0e471ab58391))
+* 主页快捷卡片应用 Liquid Glass ([#255](https://github.com/oneulddu/Retrine/issues/255)) ([433b776](https://github.com/oneulddu/Retrine/commit/433b776388124b0094a3594ccc170acdb90d6ff3))
+* 主页快捷方式和艺人弹窗应用自定义头像 ([#250](https://github.com/oneulddu/Retrine/issues/250)) ([6c8449b](https://github.com/oneulddu/Retrine/commit/6c8449b61ad6542bdda63cf0b7da00f1b9487800))
+* 主页滚动时折叠标题应用顶部边缘模糊 ([6bdf75b](https://github.com/oneulddu/Retrine/commit/6bdf75b2981ddc31592bcda80643e6ac2d9104bd))
+
 ## [1.0.3-beta.3](https://github.com/oneulddu/Retrine/compare/v1.0.3-beta.2...v1.0.3-beta.3) (2026-12-18)
 
 

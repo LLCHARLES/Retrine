@@ -1,8 +1,6 @@
 #import "Core/SGCore.h"
-#import "Shared/AlbumQueue/AlbumQueue.h"
-#import "Shared/GlassNotice/SGGlassNotice.h"
+#import "TrackActions.inc"
 #import "Shared/HeadGestures/HeadGestures.h"
-#import "Shared/Navigation/Links.h"
 #import "Shared/Player/SongMenu.h"
 #import "LikedMarks.h"
 #import "LikedSearch.h"
@@ -284,9 +282,7 @@ static char pageKey, selectionKey, markKey, titleKey, listKey;
 }
 
 - (void)addToPlaylist {
-    NSURLComponents *components = [NSURLComponents componentsWithString:@"spotify:add-to-playlist"];
-    components.queryItems = @[[NSURLQueryItem queryItemWithName:@"entities" value:[self.selected.array componentsJoinedByString:@","]]];
-    if (SGOpenSpotifyURI(components.URL)) [self cancel];
+    if (SGAddTracksToPlaylist(self.selected.array)) [self cancel];
     else [self failed];
 }
 
@@ -294,12 +290,7 @@ static char pageKey, selectionKey, markKey, titleKey, listKey;
     UIWindow *window = self.page.viewIfLoaded.window;
     NSArray *tracks = self.selected.array;
     [self cancel];
-    SGQueueTrackURIs(tracks, ^(BOOL queued) {
-        if (queued) SGShowQueueConfirmation(window, nil);
-        else [SGGlassNotice showIn:window
-            title:SGL(@"liked.queue_failed", @"Couldn’t confirm the selection was queued. Check the queue before trying again.")
-            detail:nil symbol:@"exclamationmark.circle"];
-    });
+    SGQueueTracksWithConfirmation(tracks, window);
 }
 
 - (void)confirmRemoval {

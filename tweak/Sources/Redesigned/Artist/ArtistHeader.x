@@ -24,7 +24,7 @@
 // Everything else of the ImageHeaderView is drawn by nothing (an empty mask) and takes no touches: the badge,
 // Explore, and the headline go with it -- the headline's pre-save is also the list's own Release Countdown
 // section. The Kit's SGRHeaderInfo reads the name and the listeners off Spotify's concealed labels and draws
-// and fires Spotify's shuffle, play and Follow, Follow as a glyph from the collection (ArtistFollow.x). More stays in Spotify's row, where the row needs it (ArtistField.x), and the Kit's pinned ⋯
+// and fires Spotify's shuffle, play and Follow, Follow as a glyph from the collection (SGArtistFollow.x). More stays in Spotify's row, where the row needs it (ArtistField.x), and the Kit's pinned ⋯
 // (SGRPinnedMore) draws and fires it from the top trailing corner of the page, level with the back button.
 #import "Redesigned/Kit/SGRMotionBudget.h"
 #import "Shared/ArtistProfile/SGArtistIdentity.h"
@@ -46,6 +46,38 @@ static char kBoundHeroKey;
 #import "ArtistArtwork.h"
 #import "ArtistLogoBinding.h"
 #import "ArtistShuffleHold.h"
+
+static NSString *canonicalArtist(NSString *identifier) {
+    if (identifier.length != 22) return nil;
+    for (NSUInteger i = 0; i < identifier.length; i++) {
+        unichar c = [identifier characterAtIndex:i];
+        if (!(('0' <= c && c <= '9') || ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z'))) return nil;
+    }
+    return [@"spotify:artist:" stringByAppendingString:identifier];
+}
+
+NSString *SGRArtistURI(UIView *page, NSString *moreIdentifier) {
+    NSString *controller = nil;
+    for (UIResponder *responder = page; responder; responder = responder.nextResponder) {
+        if (![responder isKindOfClass:UIViewController.class] || ![responder respondsToSelector:@selector(spt_pageURI)]) continue;
+        id uri = [(id)responder performSelector:@selector(spt_pageURI)];
+        if (!uri) continue;
+        NSString *value = [uri isKindOfClass:NSURL.class] ? [uri absoluteString] : nil;
+        if (![value hasPrefix:@"spotify:artist:"]) {
+            // NSURL can escape the artist separator along with a non-ASCII identifier.
+            if ([value.stringByRemovingPercentEncoding.lowercaseString hasPrefix:@"spotify:artist:"]) return nil;
+            continue;
+        }
+        controller = canonicalArtist([value substringFromIndex:@"spotify:artist:".length]);
+        if (!controller) return nil;
+        break;
+    }
+    NSString *prefix = @"Components.UI.ContextMenuButton-";
+    if (!moreIdentifier || [moreIdentifier isEqual:@"Components.UI.ContextMenuButton"]) return controller;
+    if (![moreIdentifier hasPrefix:prefix]) return nil;
+    NSString *button = canonicalArtist([moreIdentifier substringFromIndex:prefix.length]);
+    return controller && ![controller isEqual:button] ? nil : button;
+}
 
 // A picture shorter than this is one mid load.
 static const CGFloat kMinHero = 120;
@@ -661,10 +693,11 @@ static void applyHeader(UIView *header, BOOL full) {
         __weak UIView *weakHeader = header;
         info.trailingState = ^BOOL(BOOL *on) {
             UIView *more = SGRFindByIdentifier(weakHeader, @"Components.UI.ContextMenuButton*", &kMoreKey);
-            return SGRArtistFollowing(weakPage, more.accessibilityIdentifier, on, ^{ [weakInfo trailingStateChanged]; });
+            return SGArtistFollowing(weakPage, SGRArtistURI(weakPage, more.accessibilityIdentifier), on, ^{ [weakInfo trailingStateChanged]; });
         };
-        info.trailingOffSymbol = @"star";
-        info.trailingOnSymbol = @"star.fill";
+        BOOL heart = SGFlag(SGKeyArtistFollowHeart, NO);
+        info.trailingOffSymbol = SGArtistFollowSymbol(heart, NO);
+        info.trailingOnSymbol = SGArtistFollowSymbol(heart, YES);
         info.roundPlay = roundPlay();
         info.artistControls = YES;
         // The Music app's artist name on iOS 26: large and centered, on the bottom of the photo.

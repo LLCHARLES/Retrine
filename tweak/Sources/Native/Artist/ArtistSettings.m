@@ -1,11 +1,13 @@
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Artist.h"
+#import "Shared/ArtistProfile/SGArtistFollow.h"
 
 UIViewController *SGArtistSettingsPage(void) {
     NSArray<SGModSection *> *sections = @[
-        SGSection(SGL(@"settings.artist.photo.header", @"Photo"), @[
+        SGSection(SGL(@"settings.artist.header.header", @"Header"), @[
             SGOptionRow(SGL(@"settings.artist.photo_fade.title", @"Fade into a blur"), nil, SGKeyArtistPhotoFade),
+            SGOptionRow(SGL(@"settings.artist.follow_heart.title", @"Heart icon for Follow"), nil, SGKeyArtistFollowHeart),
         ]),
         SGSection(SGL(@"settings.artist.hide_in_header.header", @"Hide in the header"), @[
             SGHideRow(SGL(@"settings.artist.hide.explore.title", @"Explore (video deck)"), nil, SGHideArtistExplore),

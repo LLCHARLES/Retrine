@@ -7,7 +7,6 @@ static const CGFloat kQueueSearchHeight = 48;
     _searchBar.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     _search = [UISearchTextField new];
     _search.textColor = _search.tintColor = SGRPrimary();
-    _search.backgroundColor = [UIColor colorWithWhite:0 alpha:0.32];
     _search.attributedPlaceholder = [[NSAttributedString alloc] initWithString:SGL(@"settings.player.queue.search", @"Search queue")
         attributes:@{NSForegroundColorAttributeName:SGRSecondary()}];
     _search.leftView.tintColor = SGRSecondary();
@@ -27,15 +26,49 @@ static const CGFloat kQueueSearchHeight = 48;
     [_searchBar addSubview:_search];
     [_searchBar addSubview:_jump];
     if (!_musicStyle) {
-        UIVisualEffectView *material = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterialDark]];
-        material.frame = _searchBar.bounds;
-        material.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-        [_searchBar insertSubview:material atIndex:0];
         [table addSubview:_searchBar];
         _searchBar.layer.zPosition = 100;
-        table.contentInset = UIEdgeInsetsMake(kQueueSearchHeight, 0, 0, 0);
-        table.verticalScrollIndicatorInsets = table.contentInset;
     }
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    [center addObserver:self selector:@selector(updateSearchStyle) name:SGRPlayerElementChanged object:SGRKeyQueueSearchStyle];
+    [center addObserver:self selector:@selector(updateSearchStyle) name:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
+    [self updateSearchStyle];
+}
+
+- (void)updateSearchStyle {
+    SGRPlayerElementStyle style = SGRPlayerElement(SGRKeyQueueSearchStyle);
+    BOOL hidden = style == SGRPlayerElementHidden;
+    BOOL glass = style == SGRPlayerElementGlass && !UIAccessibilityIsReduceTransparencyEnabled();
+    if (hidden) {
+        [_searchBar endEditing:YES];
+        _search.text = @"";
+    }
+    _search.enabled = !hidden;
+    _searchBar.hidden = _searchBar.accessibilityElementsHidden = hidden;
+    if (glass && !_searchMaterial) {
+        _searchMaterial = [[UIVisualEffectView alloc] initWithEffect:SGRGlassEffect()];
+        _searchMaterial.userInteractionEnabled = NO;
+        _searchMaterial.frame = _searchBar.bounds;
+        _searchMaterial.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        [_searchBar insertSubview:_searchMaterial atIndex:0];
+    } else if (!glass) {
+        [_searchMaterial removeFromSuperview];
+        _searchMaterial = nil;
+    }
+    _searchBar.backgroundColor = glass ? UIColor.clearColor : [UIColor colorWithWhite:0.1 alpha:1];
+    _search.backgroundColor = glass ? [UIColor colorWithWhite:0 alpha:0.32] : [UIColor colorWithWhite:0.21 alpha:1];
+    if (_musicStyle) [_searchBar.superview setNeedsLayout];
+    else {
+        UITableView *table = self.tableView;
+        UIEdgeInsets inset = table.contentInset, indicator = table.verticalScrollIndicatorInsets;
+        CGFloat offset = table.contentOffset.y + inset.top;
+        inset.top = indicator.top = hidden ? 0 : kQueueSearchHeight;
+        table.contentInset = inset;
+        table.verticalScrollIndicatorInsets = indicator;
+        table.contentOffset = CGPointMake(table.contentOffset.x, offset - inset.top);
+    }
+    if (hidden && _query.length) [self searchChanged];
+    [self.tableView setNeedsLayout];
 }
 
 - (void)filterGroups {
@@ -97,6 +130,7 @@ static const CGFloat kQueueSearchHeight = 48;
 }
 
 - (void)placeSearch {
+    if (_searchBar.hidden) return;
     UITableView *table = self.tableView;
     if (!_musicStyle) {
         CGFloat y = table.contentOffset.y + table.adjustedContentInset.top - kQueueSearchHeight;

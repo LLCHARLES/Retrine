@@ -3,10 +3,12 @@
 #import "Redesigned/Kit/SGRField.h"
 #import "Redesigned/Kit/SGRFlow.h"
 #import "Redesigned/Kit/SGRFluid.h"
+#import "Redesigned/Kit/SGRFluidGPU.h"
+#import "Shared/ShaderPort/SGShaderPort.h"
 #import "Redesigned/Kit/SGRPalette.h"
 #import "Redesigned/Kit/SGRBridges.h"
 #import "Shared/Player/SGMusicSpectrum.h"
-#import "../harness-fail.h"
+#import "../harness-wait.h"
 
 UIColor *SGRAccentColor(void) { return UIColor.greenColor; }
 static CFTimeInterval renderHold;
@@ -17,8 +19,13 @@ UIColor *SGRFieldColorFor(UIColor *color) { return color; }
 
 static dispatch_block_t preparation;
 void SGRProbeScheduleFluid(UIImage *image, dispatch_block_t prepare) { preparation = prepare; }
-void SGMusicSpectrumAddReader(void) { HARNESS_FAIL(@"held field started audio analysis"); }
-void SGMusicSpectrumRemoveReader(void) {}
+static BOOL allowSpectrum;
+static NSInteger readers;
+void SGMusicSpectrumAddReader(void) {
+    if (!allowSpectrum) HARNESS_FAIL(@"held field started audio analysis");
+    readers++;
+}
+void SGMusicSpectrumRemoveReader(void) { readers--; }
 uint64_t SGMusicSpectrumReadings(void) { return 0; }
 BOOL SGMusicSpectrumReading(uint64_t index, float levels[3]) { return NO; }
 
@@ -61,6 +68,13 @@ static BOOL active = YES;
 static BOOL sg_resigned = NO;
 static BOOL sg_enteringForeground = NO;
 static SGRArtworkField *sg_field;
+static SGRArtworkField *SGRPlayerField(void) { return sg_field; }
+static BOOL sg_covering;
+static SGShaderPortCoverage shader;
+SGShaderPortCoverage SGShaderPortFieldCoverage(UIView *field) { return shader; }
+#define SG_CLOVER 1
+#include "motion-coverage.inc"
+#undef SG_CLOVER
 BOOL SGRArtworkAppIsActive(void) { return active; }
 static NSUInteger accents;
 static BOOL SGRPlayerFollowsCover(void) { return YES; }
@@ -197,6 +211,45 @@ static void finishPreparation(void) {
     __block BOOL drained = NO;
     dispatch_async(dispatch_get_main_queue(), ^{ drained = YES; });
     while (!drained) [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:NSDate.distantFuture];
+}
+
+static void checkShaderHold(UIImage *art) {
+    SGRFluidRenderer original = SGRFluidRendererChosen();
+    SGRSetFluidRenderer(SGRFluidRendererSmooth);
+    HarnessAttachedField *field = [[HarnessAttachedField alloc] initWithFrame:CGRectMake(0, 0, 300, 500)];
+    field.traitOverrides.displayScale = 2;
+    sg_field = field;
+    field.hostWindow = [[HarnessSceneWindow alloc] initWithFrame:field.bounds];
+    field.motionHeld = YES;
+    field.fluid = YES;
+    [field layoutIfNeeded];
+    SGRFluidLayer *fluid = [field valueForKey:@"fluidLayer"];
+    SGRFluidGPULayer *gpu = [fluid valueForKey:@"gpu"];
+    HARNESS_CHECK(gpu);
+    HARNESS_AWAIT(gpu.ready);
+    [field setArtwork:art identity:@"shader" animated:NO];
+    finishPreparation();
+    deliver(takeReplies());
+    cover(YES);
+    shader = SGShaderPortFieldOnly;
+    updateFieldCoverage();
+    cover(NO);
+    field.motionHeld = NO;
+    HARNESS_CHECK(gpu.held && !gpu.rendering && !readers);
+    shader = SGShaderPortUncovered;
+    allowSpectrum = YES;
+    updateFieldCoverage();
+    HARNESS_AWAIT(gpu.rendering && readers == 1);
+    allowSpectrum = NO;
+    shader = SGShaderPortFieldAndCover;
+    updateFieldCoverage();
+    HARNESS_CHECK(gpu.held && !gpu.rendering && !readers);
+    field.hostWindow = nil;
+    [field didMoveToWindow];
+    shader = SGShaderPortUncovered;
+    sg_field = nil;
+    SGRSetFluidRenderer(original);
+    puts("PASS: Smooth Fluid display link and spectrum stay off across clip-to-shader handoff, resume on release");
 }
 
 static void checkHandover(UIImage *first, UIImage *second, UIImage *third) {
@@ -506,6 +559,7 @@ int main(void) {
         check(showsBackdrop(still, image), "the new track's own cover supersedes its provisional color");
         checkResignWhileAccessorActive(image, latest);
         checkSceneOnlyBackgroundAndMove(image, latest);
+        checkShaderHold(image);
         checkHandover(image, latest, [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
             [UIColor.greenColor setFill];
             UIRectFill(CGRectMake(0, 0, 8, 8));

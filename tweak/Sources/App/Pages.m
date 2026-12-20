@@ -1,4 +1,5 @@
 #import "Core/SGCore.h"
+#import "Shared/AppBackground/SGAppBackgroundSettings.h"
 #import "Core/SGOptionalWork.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/ArtworkManager/SGArtworkItems.h"
@@ -135,6 +136,7 @@ UIViewController *SGAppearancePage(void) {
     NSMutableArray *sections = [(SGRedesignedUIStored() ? SGRAppearanceSections() : SGNativeAppearanceSections()) mutableCopy];
     for (SGModSection *section in sections)
         foundBy(section.rows, SGL(@"settings.search.appearance.look.keywords", @"theme colour color accent typeface amoled black dark"));
+    [sections insertObject:SGSection(nil, @[SGAppBackgroundRow()]) atIndex:0];
     NSString *menus = SGL(@"menu.section", @"Menus");
     SGModRow *album = SGOptionRow(SGL(@"menu.song_album.title", @"Album in song menus"),
         SGL(@"menu.song_album.subtitle", @"Show the album name next to the artist in a song’s More menu"), SGKeySongMenuAlbum);

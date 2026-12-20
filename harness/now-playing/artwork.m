@@ -506,6 +506,87 @@ static void finishPosterWith(UIImage *poster) {
 }
 static void finishPoster(void) { finishPosterWith(blue); }
 #if SG_CLOVER
+#import "Shared/ShaderPort/SGShaderPort.h"
+static UIView *lyricsField;
+static UIView *SGRPlayerField(void) { return lyricsField; }
+static BOOL SGRPlayerStillOn(void) { return NO; }
+static BOOL SGRPlayerIsVisible(void) { return YES; }
+static BOOL seen(UIView *field) { return field == lyricsField; }
+#include "player-motion-visible.inc"
+
+void checkLyricsMotionDemand(UIView *field, dispatch_block_t removeBackdrop) {
+    extern BOOL harnessPlaying;
+    extern NSArray *harnessFutureTracks;
+    extern SPTPlayerTrack *harnessTrack(NSString *uri, NSString *title);
+    lyricsField = field;
+    SGRPlayerMotionCoverReplaced(YES);
+    harnessPlaying = YES;
+    harnessFutureTracks = @[harnessTrack(@"spotify:track:lyrics-next", @"Lyrics next")];
+    SGMotionFollower *player = [[SGMotionFollower alloc] initWithBegin:^BOOL(NSString *uri, SPTPlayerState *song) {
+        return consumerVisible();
+    } found:^(NSString *uri, NSURL *url) {}];
+    NSUInteger current = currentLookups, next = aheadLookups;
+    [player restart];
+    [player refreshAhead];
+    HARNESS_CHECK(currentLookups == current && aheadLookups == next);
+    id observer = [NSNotificationCenter.defaultCenter addObserverForName:SGShaderPortMotionChanged object:field queue:nil
+        usingBlock:^(NSNotification *note) { [player restart]; }];
+    SGRPlayerMotionCoverReplaced(YES);
+    [player refreshAhead];
+    HARNESS_CHECK(currentLookups == current && aheadLookups == next);
+    SGRPlayerMotionCoverReplaced(NO);
+    HARNESS_CHECK(currentLookups == current + 1 && aheadLookups == next + 1);
+    SGRPlayerMotionCoverReplaced(YES);
+    removeBackdrop();
+    [NSNotificationCenter.defaultCenter removeObserver:observer];
+    HARNESS_CHECK(currentLookups == current + 2 && aheadLookups == next + 2);
+    SGRPlayerMotionCoverReplaced(NO);
+    lyricsField = nil;
+    harnessPlaying = NO;
+    harnessFutureTracks = nil;
+    NSLog(@"Overlay: current/ahead 0/0 while covered, +1/+1 on sleeve restoration and +1/+1 on backdrop release");
+}
+
+static void checkLockMotionCoverage(void) {
+    extern BOOL harnessPlaying;
+    extern NSArray *harnessFutureTracks;
+    extern SPTPlayerTrack *harnessTrack(NSString *uri, NSString *title);
+    harnessPlaying = YES;
+    harnessFutureTracks = @[harnessTrack(@"spotify:track:before", @"Before")];
+    NSURL *file = [cacheRoot URLByAppendingPathComponent:@"covered.mp4"];
+    track(@"spotify:track:visible", SGLockArtworkMotion, file, @[]);
+    nativeInfo(blue);
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
+    format.scale = 1;
+    UIImage *tall = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(18, 32) format:format]
+        imageWithActions:^(UIGraphicsImageRendererContext *c) { [blue drawAtPoint:CGPointZero]; }];
+    finishPosterWith(tall);
+    id old = artwork();
+    HARNESS_CHECK(old);
+    NSUInteger current = currentLookups, next = aheadLookups;
+    NSUInteger writes = makeFileCalls;
+    SGShaderPortSetLockOverride(YES);
+    Video retired = objc_getAssociatedObject(old, &videoKey);
+    __block BOOL replied = NO;
+    retired(CGSizeMake(24,32), ^(NSURL *url) { HARNESS_CHECK(!url); replied = YES; });
+    HARNESS_CHECK(replied && !artwork());
+    state = harnessState(@"spotify:track:under-shader", @"Song");
+    harnessFutureTracks = @[harnessTrack(@"spotify:track:after", @"After")];
+    report();
+    SGLockMotionNoteDemand();
+    drainMain();
+    HARNESS_CHECK(currentLookups == current && aheadLookups == next && makeFileCalls == writes && !posterCallbacks.count);
+    SGShaderPortSetLockOverride(NO);
+    HARNESS_CHECK(currentLookups == current + 1 && posterCallbacks.count);
+    finishPoster();
+    HARNESS_CHECK(artwork() && artwork() != old);
+    SGLockMotionNoteDemand();
+    HARNESS_AWAIT(aheadLookups == next + 1);
+    harnessFutureTracks = nil;
+    harnessPlaying = NO;
+    choose(SGLockArtworkOff);
+    NSLog(@"Lock shader: suppressed current, ahead and crop; restored current and next on demand");
+}
 #import "../shader-port/lock.inc"
 #endif
 #define await HarnessRunUntil
@@ -1305,6 +1386,53 @@ static void skipRaceChecks(void) {
     nativeInfo(nil);
 }
 
+static BOOL rowMatches(UIImage *image, CGFloat y, UIImage *color) {
+    if (!image.CGImage) return NO;
+    CGImageRef row = CGImageCreateWithImageInRect(image.CGImage, CGRectMake(0, y, CGImageGetWidth(image.CGImage), 1));
+    BOOL matches = row && sameImage([UIImage imageWithCGImage:row], color);
+    CGImageRelease(row);
+    return matches;
+}
+
+static UIImage *bandedPoster(CGFloat width, CGFloat band) {
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
+    format.scale = 1;
+    return [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(width, 32) format:format]
+        imageWithActions:^(UIGraphicsImageRendererContext *c) {
+            [UIColor.redColor setFill];
+            UIRectFill(CGRectMake(0, 0, width, 32));
+            [UIColor.blueColor setFill];
+            UIRectFill(CGRectMake(0, band, width, 32 - 2 * band));
+        }];
+}
+
+static void checkFractionalStill(MPMediaItemArtwork *still) {
+    for (NSValue *request in @[[NSValue valueWithCGSize:CGSizeMake(23.99, 24)],
+                               [NSValue valueWithCGSize:CGSizeMake(23.49, 23.51)]]) {
+        UIImage *widget = [still imageWithSize:request.CGSizeValue];
+        check(CGSizeEqualToSize(widget.size, CGSizeMake(24, 24)) &&
+              rowMatches(widget, 1, blue) && rowMatches(widget, 22, blue),
+              @"fractional widget requests crop both red bands to an exact square");
+    }
+    UIImage *transition = [still imageWithSize:CGSizeMake(24, 32)];
+    check(CGSizeEqualToSize(transition.size, CGSizeMake(24, 32)) &&
+          rowMatches(transition, 1, red) && rowMatches(transition, 30, red),
+          @"the transition still retains both portrait bands");
+}
+
+static void checkPortraitPoster(void) {
+    MPMediaItemArtwork *still = harnessSystem()[MPMediaItemPropertyArtwork];
+    checkFractionalStill(still);
+    CGSize square = CGSizeMake(32, 32);
+    UIImage *thumbnail = [still imageWithSize:square];
+    check(CGSizeEqualToSize(still.bounds.size, square) && CGSizeEqualToSize(thumbnail.size, square) &&
+          rowMatches(thumbnail, 1, blue) && rowMatches(thumbnail, 30, blue),
+          @"portrait poster fills a square to both edges without squeezing the red bands into the widget");
+    UIImage *portrait = preview(artwork());
+    check(CGSizeEqualToSize(portrait.size, CGSizeMake(24, 32)) && rowMatches(portrait, 1, red) && rowMatches(portrait, 16, blue),
+          @"the full-screen 3:4 preview retains the band outside the square crop");
+}
+
 static void lockScreenMotionIssue160Checks(void) {
     background(@{@"darkness": @0});
     drainMain();
@@ -1314,7 +1442,9 @@ static void lockScreenMotionIssue160Checks(void) {
     [NSData.data writeToURL:squareFile atomically:YES];
     [NSData.data writeToURL:videoFileA atomically:YES];
     [NSData.data writeToURL:videoFileB atomically:YES];
-    UIImage *squarePoster = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(32, 32)]
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
+    format.scale = 1;
+    UIImage *squarePoster = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(32, 32) format:format]
         imageWithActions:^(UIGraphicsImageRendererContext *c) {
             [UIColor.blueColor setFill];
             UIRectFill(CGRectMake(0, 0, 32, 32));
@@ -1322,18 +1452,14 @@ static void lockScreenMotionIssue160Checks(void) {
 
     supported = @[MPNowPlayingInfoProperty3x4AnimatedArtwork];
     nativeInfo(red);
-    UIImage *canvas = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(18, 32)]
-        imageWithActions:^(UIGraphicsImageRendererContext *c) {
-            [UIColor.blueColor setFill];
-            UIRectFill(CGRectMake(0, 0, 18, 32));
-        }];
+    UIImage *canvas = bandedPoster(18, 6);
     track(@"spotify:track:lazy-canvas", SGLockArtworkMotion, videoFileA, @[]);
     HARNESS_AWAIT(posterCallbacks.count);
     NSUInteger jobs;
     @synchronized (cacheRoot) { jobs = diskJobs; }
     finishPosterWith(canvas);
     HARNESS_AWAIT(artwork());
-    check(sameImage(preview(artwork()), blue), @"an idle 9:16 Canvas supplies its 3:4 preview");
+    checkPortraitPoster();
     @synchronized (cacheRoot) { check(diskJobs == jobs, @"idle Canvas preview does not encode a cut"); }
     NSURL *requested = video(artwork());
     check(requested && ![requested isEqual:videoFileA] && [NSFileManager.defaultManager fileExistsAtPath:requested.path],
@@ -1345,6 +1471,7 @@ static void lockScreenMotionIssue160Checks(void) {
     finishPosterWith(canvas);
     HARNESS_AWAIT(artwork());
     NSURL *prepared = [cacheRoot URLByAppendingPathComponent:name(artwork())];
+    checkPortraitPoster();
     check(![prepared isEqual:videoFileB] && [NSFileManager.defaultManager fileExistsAtPath:prepared.path] &&
           [video(artwork()) isEqual:prepared], @"recent demand publishes a finished Canvas cut, not the original video");
 
@@ -2077,7 +2204,7 @@ void artworkChecks(void) {
     @synchronized (cacheRoot) { check(!renderGateTimedOut, @"settings render was explicitly released, not timed out"); }
     check(sameImage(preview(solid), blue), @"Every song uses the selected solid color");
     check(preview(fluid) == nil, @"old fallback request cannot return a stale preview after settings change");
-    background(@{@"darkness": @0});
+    background(@{@"mode": @0, @"darkness": @0});
     check(await(^BOOL { return artwork() && ![name(artwork()) isEqual:name(solid)]; }),
           @"Every song restores the cover background before the next case");
 
@@ -2098,21 +2225,30 @@ void artworkChecks(void) {
     report();
     position = 0;
     report();
-    nativeInfo(red);
+    UIImage *lyricPoster = bandedPoster(24, 4);
+    nativeInfo(lyricPoster);
     coverMetadata(@"lyrics-late-cover");
-    finishCover(@"lyrics-late-cover", red);
+    finishCover(@"lyrics-late-cover", lyricPoster);
     HARNESS_AWAIT(artwork() && ![name(artwork()) isEqual:name(empty)]);
     id covered = artwork();
     check(covered && ![name(covered) isEqual:name(empty)], @"paused late cover changes the current render identity");
-    check(sameImage(preview(covered), red), @"late cover replaces the cached current preview");
+    check(sameImage(preview(covered), lyricPoster), @"late cover replaces the cached current preview");
     NSURL *coveredFile = video(covered);
     check(coveredFile && ![coveredFile isEqual:emptyFile]
           && [NSFileManager.defaultManager fileExistsAtPath:emptyFile.path],
           @"late cover uses a distinct disk file while the coverless file still exists");
-    check(sameImage(red, [UIImage imageWithContentsOfFile:coveredFile.path]),
+    check(sameImage(lyricPoster, [UIImage imageWithContentsOfFile:coveredFile.path]),
           @"the new disk file contains the real cover");
     MPMediaItemArtwork *nativeCoverObject = MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo[MPMediaItemPropertyArtwork];
-    check(nativeCoverObject && nativeCoverObject != harnessSystem()[MPMediaItemPropertyArtwork], @"lyrics supply the ordinary artwork by default");
+    MPMediaItemArtwork *lyricCover = harnessSystem()[MPMediaItemPropertyArtwork];
+    check(nativeCoverObject && nativeCoverObject != lyricCover, @"lyrics supply the ordinary artwork by default");
+    checkFractionalStill(lyricCover);
+    UIImage *widget = [lyricCover imageWithSize:CGSizeMake(24, 24)];
+    check(CGSizeEqualToSize(lyricCover.bounds.size, CGSizeMake(32, 32)) &&
+          CGSizeEqualToSize(widget.size, CGSizeMake(24, 24)) && sameImage(widget, blue),
+          @"the lyric still supplies square artwork to the widget");
+    check(CGSizeEqualToSize(preview(covered).size, CGSizeMake(24, 32)),
+          @"a square widget request leaves the animated lyric preview in portrait");
     NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
     NSDictionary *originalDomain = [prefs volatileDomainForName:NSArgumentDomain];
     NSMutableDictionary *keepDomain = [originalDomain mutableCopy];
@@ -2130,12 +2266,12 @@ void artworkChecks(void) {
     position = 12000;
     report();
     id next = artwork();
-    check(sameImage(preview(next), red), @"prefetched next preview uses the real-cover identity");
+    check(sameImage(preview(next), lyricPoster), @"prefetched next preview uses the real-cover identity");
     NSURL *nextFile = video(next);
-    check(sameImage(red, [UIImage imageWithContentsOfFile:nextFile.path]),
+    check(sameImage(lyricPoster, [UIImage imageWithContentsOfFile:nextFile.path]),
           @"prefetched next disk clip uses the real-cover identity");
     sets = harnessSets();
-    nativeInfo(red);
+    nativeInfo(lyricPoster);
     drainMain();
     check(harnessSets() == sets + 1, @"unchanged cover/line does not republish or loop");
     position = 0;

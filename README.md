@@ -310,6 +310,7 @@ IPA에는 Pixie의 네이티브 다운로드 관리자가 기본으로 포함되
 ## 개발자용 문서
 
 - [AGENTS.md](AGENTS.md): 소스 레이어, 검사 및 빌드 명령
+- [docs/tweaks.md](docs/tweaks.md): 소스 아키텍처 및 `tweak/Sources/` 모듈 맵
 - [CHANGELOG.md](CHANGELOG.md): 버전별 전체 변경 내역
 - [docs/wireguard.md](docs/wireguard.md): WireGuard / 프록시 설계와 검증
 - [docs/pixie.md](docs/pixie.md): Pixie 네이티브 다운로드 타깃과 제한 사항

@@ -16,8 +16,16 @@ static BOOL underlined(UIView *word) {
     return NO;
 }
 
+static BOOL lyricInk(UIColor *color, NSInteger rgb, CGFloat alpha) {
+    CGFloat r, g, b, a;
+    return [color getRed:&r green:&g blue:&b alpha:&a] && fabs(a - alpha) < 0.001 &&
+        ((lround(r * 255) << 16) | (lround(g * 255) << 8) | lround(b * 255)) == rgb;
+}
+
 static void vocalChecks(UIWindow *window) {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    id palette = [defaults objectForKey:SGRKeyLyricsColors];
+    [defaults removeObjectForKey:SGRKeyLyricsColors];
     id saved = [defaults objectForKey:SGRKeyLyricsRhymes];
     [defaults removeObjectForKey:SGRKeyLyricsRhymes];
     UIViewController *root = [UIViewController new];
@@ -37,7 +45,13 @@ static void vocalChecks(UIWindow *window) {
     [defaults setBool:YES forKey:SGRKeyLyricsRhymes];
     [NSNotificationCenter.defaultCenter postNotificationName:SGRLyricsStyleDidChangeNotification object:nil];
     check(extrasWait(^BOOL { return underlined(lastWord()); }), @"enabling rhymes live underlines the held night in the duet preview");
+    SGRSetLyricsColorMode(SGRLyricsColorWhite);
+    check(extrasWait(^BOOL {
+        UILabel *word = [firstMotionWord([view valueForKey:@"shown"][@1]) valueForKey:@"lit"];
+        return lyricInk(word.textColor, 0xFFFFFF, 1) && underlined(lastWord());
+    }), @"All white recolors the live duet preview without losing rhymes");
     [view removeFromSuperview];
+    SGRSetLyricsColorMode(SGRLyricsColorDefault);
     NSIndexSet *(^marks)(NSArray<NSString *> *) = ^NSIndexSet *(NSArray<NSString *> *texts) {
         NSArray *sheet = SGKaraokeStaticLines(texts);
         SGRKaraokeView *page = [[SGRKaraokeView alloc] initWithSampleLines:sheet length:12000];
@@ -114,6 +128,73 @@ static void vocalChecks(UIWindow *window) {
         }
     }
     SGHarnessContrast = SGHarnessTransparency = nil;
+    void (^checkPalette)(NSInteger, NSInteger, NSInteger, NSInteger) =
+        ^(NSInteger solo, NSInteger main, NSInteger reply, NSInteger backing) {
+            style.duet = NO;
+            SGRKaraokeLineView *single = render(lines[1]);
+            style.duet = YES;
+            SGRKaraokeLineView *a = render(lead), *b = render(other), *echo = [a valueForKey:@"backing"];
+            check(lyricInk(ink(single, @"lit"), solo, 1) && lyricInk(ink(single, @"dim"), solo, 0.3) &&
+                  lyricInk(ink(a, @"lit"), main, 1) && lyricInk(ink(b, @"lit"), reply, 1) &&
+                  lyricInk(ink(echo, @"lit"), backing, 1) && lyricInk(ink(echo, @"dim"), backing, 0.49),
+                  [NSString stringWithFormat:@"solo, duet and backing ink in mode %ld", (long)SGRLyricsColorModeNow()]);
+        };
+    checkPalette(0xFFFFFF, 0xFFE0B8, 0x7DF5FF, 0xE8C2FF);
+    SGRSetLyricsColorMode(SGRLyricsColorWhite);
+    checkPalette(0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF);
+    for (NSString *identifier in SGRLyricsStyleIDs()) {
+        style.drawingStyle = SGRLyricsDrawingStyleForID(identifier);
+        UIView *lit = [firstMotionWord(render(other)) valueForKey:@"lit"];
+        if ([lit isKindOfClass:UILabel.class]) {
+            check(lyricInk(((UILabel *)lit).textColor, 0xFFFFFF, 1), @"solid styles stay white");
+        } else {
+            CAGradientLayer *gradient = (id)lit.layer.sublayers.firstObject;
+            BOOL neutral = gradient.colors.count > 0;
+            for (id stop in gradient.colors) {
+                CGFloat white;
+                neutral &= [[UIColor colorWithCGColor:(__bridge CGColorRef)stop] getWhite:&white alpha:NULL] && white > 0.8;
+            }
+            check(neutral, @"All white gradients never introduce another hue");
+        }
+    }
+    style.drawingStyle = SGRLyricsDrawingAppleMusic;
+    SGRSetLyricsColorMode(SGRLyricsColorCustom);
+    SGRSetLyricsVoiceRGB(SGRLyricsSolo, 0x00FF00);
+    SGRSetLyricsVoiceRGB(SGRLyricsLead, 0xFFFF00);
+    SGRSetLyricsVoiceRGB(SGRLyricsSecond, 0x00FFFF);
+    SGRSetLyricsVoiceRGB(SGRLyricsBacking, 0xFF99FF);
+    checkPalette(0x00FF00, 0xFFFF00, 0x00FFFF, 0xFF99FF);
+    // The Catalyst harness doesn't install the global accent hook.
+    SEL factory = @selector(colorWithRed:green:blue:alpha:);
+    Method method = class_getClassMethod(UIColor.class, factory);
+    IMP original = method_getImplementation(method);
+    UIColor *accent = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
+        return UIColor.purpleColor;
+    }];
+    IMP substitute = imp_implementationWithBlock(^UIColor *(Class cls, CGFloat r, CGFloat g, CGFloat b, CGFloat a) {
+        if (g > r && g > b) return accent;
+        return ((UIColor *(*)(Class, SEL, CGFloat, CGFloat, CGFloat, CGFloat))original)(cls, factory, r, g, b, a);
+    });
+    method_setImplementation(method, substitute);
+    @try {
+        for (NSNumber *green in @[@0x1ED760, @0x1DB954, @0x1FD661]) {
+            NSInteger rgb = green.integerValue;
+            SGRSetLyricsVoiceRGB(SGRLyricsSecond, rgb);
+            UIColor *voice = SGRLyricsVoiceColor(SGRLyricsSecond, SGRLyricsColorCustom, NO);
+            SGRKaraokeLineView *row = render(other);
+            check(voice != accent && lyricInk(voice, rgb, 1) && lyricInk(ink(row, @"dim"), rgb, 0.49) &&
+                  lyricInk(ink(row, @"lit"), rgb, 1),
+                  [NSString stringWithFormat:@"custom #%06lX stays green under a purple accent", (long)rgb]);
+        }
+    } @finally {
+        method_setImplementation(method, original);
+        imp_removeBlock(substitute);
+    }
+    SGHarnessContrast = @YES;
+    SGRSetLyricsVoiceRGB(SGRLyricsLead, 0);
+    check(lyricInk(ink(render(lead), @"dim"), 0xB3B3B3, 0.7) && SGRLyricsVoiceRGB(SGRLyricsLead) == 0,
+          @"Increase Contrast lifts black without rewriting the pick");
+    SGHarnessContrast = nil;
     for (NSString *identifier in SGRLyricsStyleIDs()) {
         style.drawingStyle = SGRLyricsDrawingStyleForID(identifier);
         SGRKaraokeLineView *row = render(other);
@@ -123,6 +204,16 @@ static void vocalChecks(UIWindow *window) {
         check(!lit.hidden && lit.layer.mask && underlined([[row valueForKey:@"words"] lastObject]),
               [NSString stringWithFormat:@"%@ preserves sweep and rhyme mark", identifier]);
     }
+    SGRResetLyricsColors();
+    check(SGRLyricsColorModeNow() == SGRLyricsColorCustom && SGRLyricsVoiceRGB(SGRLyricsSecond) == 0x7DF5FF,
+          @"reset restores the palette without leaving Custom");
+    for (id bad in @[@42, @{@"mode":@YES}, @{@"mode":@3}, @{@"mode":@2, @"second":@(-1)}]) {
+        [defaults setObject:bad forKey:SGRKeyLyricsColors];
+        check(SGRLyricsColorModeNow() == SGRLyricsColorDefault && SGRLyricsVoiceRGB(SGRLyricsSecond) == 0x7DF5FF,
+              @"invalid palettes revert to automatic colors");
+    }
+    if (palette) [defaults setObject:palette forKey:SGRKeyLyricsColors];
+    else [defaults removeObjectForKey:SGRKeyLyricsColors];
 }
 
 static void previewChecks(UIWindow *window) {

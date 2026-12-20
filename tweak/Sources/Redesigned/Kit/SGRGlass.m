@@ -269,6 +269,14 @@ UIView *SGRGlassInside(UIView *control, const void *key, CGFloat side) {
     return SGRGlassCapsuleInside(control, key, CGSizeMake(side, side), NO);
 }
 
+UIView *SGRGlassPane(void) {
+    SGRGlassMode mode = glassMode();
+    if (mode != SGRGlassModeGlass && mode != SGRGlassModeLegacy) return nil;
+    UIView *pane = newShape(mode);
+    pane.accessibilityElementsHidden = YES;
+    return pane;
+}
+
 #pragma mark - a group of controls on one capsule
 
 // How far apart two controls may stand and still share a group's capsule.

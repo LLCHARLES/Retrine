@@ -7,6 +7,7 @@
 // Follow the scrolling owner, not that mirrored container.
 UIScrollView *SGRStretchHeroScrollAbove(UIView *view);
 CGRect SGRPageIndicatorFrame(UIView *indicator, CGRect frame);
+void SGRLayoutFeedIndicator(UIScrollView *feed);
 
 @interface SGRStretchHero : UIView
 @property (nonatomic, readonly) UIView *content;

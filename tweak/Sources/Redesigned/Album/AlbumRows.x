@@ -1566,6 +1566,12 @@ static void motionBatch(UICollectionView *list, NSInteger delta) {
     UIView *page = SGRAlbumPageOf(list.superview);
     if (page) bindMotionOwner(page, list);
     %orig;
+    // A footer can bring in a prepainted wrapper without another layout pass on its cell.
+    if (page) {
+        for (UICollectionViewCell *cell in list.visibleCells) {
+            if (SGRAlbumFooterContent(cell.contentView.subviews.firstObject)) SGRClearCellPaint(cell);
+        }
+    }
 }
 - (void)reloadData {
     motionBatch((id)self, 1);

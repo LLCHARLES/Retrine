@@ -147,8 +147,11 @@ static void cueChecks(UIView *host) {
 static void motionChecks(UIWindow *window) {
     extern void SGHarnessPause(BOOL);
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
-    NSArray *keys = @[SGRKeyLyricsTranslation, SGRKeyLyricsTextOrder, SGRKeyLyricsPronunciation, SGKeyLyricsRomanised, SGRKeyLyricsLook];
+    NSArray *keys = @[SGRKeyLyricsTranslation, SGRKeyLyricsTextOrder, SGRKeyLyricsPronunciation, SGKeyLyricsRomanised, SGRKeyLyricsLook,
+                      SGRKeyLyricsOptionsStyle, SGRKeyLyricsTimestampStyle];
     NSDictionary *saved = [defaults dictionaryWithValuesForKeys:keys];
+    [defaults removeObjectForKey:SGRKeyLyricsOptionsStyle];
+    [defaults removeObjectForKey:SGRKeyLyricsTimestampStyle];
     [defaults setObject:@[@"lyrics", @"pronunciation", @"translation"] forKey:SGRKeyLyricsTextOrder];
     for (NSString *key in @[SGRKeyLyricsTranslation, SGRKeyLyricsPronunciation, SGKeyLyricsRomanised])
         [defaults setBool:NO forKey:key];
@@ -179,7 +182,30 @@ static void motionChecks(UIWindow *window) {
     autoTick(view);
     UIScrollView *scroll = [view valueForKey:@"scroll"];
     UIView *(^row)(NSInteger) = ^UIView *(NSInteger i) { return [view valueForKey:@"shown"][@(i)]; };
-    HARNESS_AWAIT(row(2) && (row(0).accessibilityTraits & UIAccessibilityTraitSelected));
+    HARNESS_AWAIT(!view.hidden && row(2) && (row(0).accessibilityTraits & UIAccessibilityTraitSelected));
+    void (^style)(NSString *, NSInteger) = ^(NSString *key, NSInteger mode) {
+        SGSetInt(key, mode);
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerElementChanged object:key];
+        [view layoutIfNeeded];
+    };
+    UIView *box = [view valueForKey:@"extrasBox"];
+    UIButton *options = [view valueForKey:@"extras"];
+    check(SGRIsGlassShape(box.subviews.firstObject) && [view.accessibilityElements containsObject:box],
+          @"lyrics options default to accessible glass");
+    style(SGRKeyLyricsOptionsStyle, 1);
+    check(!SGRIsGlassShape(box.subviews.firstObject) && CGColorGetAlpha(options.backgroundColor.CGColor) == 1 &&
+          options.menu && box.userInteractionEnabled, @"solid options keep the menu active");
+    view.extrasHidden = YES;
+    check(!options.alpha && !box.userInteractionEnabled, @"solid options tuck with playback controls");
+    CGPoint formerOptionsCenter = box.center;
+    style(SGRKeyLyricsOptionsStyle, 2);
+    view.extrasHidden = NO;
+    check(box.hidden && ![view.accessibilityElements containsObject:box],
+          @"hidden options stay absent when controls return");
+    UIView *scrollHit = [view hitTest:formerOptionsCenter withEvent:nil];
+    check([scrollHit isDescendantOfView:scroll],
+          [NSString stringWithFormat:@"scrolling can start where hidden options were: %@ hit %@", NSStringFromCGPoint(formerOptionsCenter), scrollHit]);
+    style(SGRKeyLyricsOptionsStyle, 0);
     CGFloat top = CGRectGetMinY(row(0).frame);
     CGFloat departingTop = CGRectGetMinY(row(2).frame);
     CFTimeInterval held = [scroll.layer convertTime:CACurrentMediaTime() fromLayer:nil];
@@ -242,6 +268,16 @@ static void motionChecks(UIWindow *window) {
         if (control) clear &= !CGRectIntersectsRect(control.frame, time.frame);
     }
     check(clear, @"RTL landscape timestamp stays inside the safe area away from corner controls");
+    UIView *timestampPlate = [view valueForKey:@"browsePlate"];
+    check(SGRIsGlassShape(timestampPlate.subviews.firstObject) && CGRectEqualToRect(timestampPlate.frame, time.frame) && !timestampPlate.userInteractionEnabled,
+          @"passive glass follows the timestamp in RTL");
+    style(SGRKeyLyricsTimestampStyle, 1);
+    check(!timestampPlate.superview && CGColorGetAlpha(time.backgroundColor.CGColor) == 1 && time.alpha == 1,
+          @"solid timestamp replaces glass during browsing");
+    style(SGRKeyLyricsTimestampStyle, 2);
+    check(!time.alpha && !box.hidden, @"hiding a visible timestamp leaves options alone");
+    style(SGRKeyLyricsTimestampStyle, 0);
+    check(time.alpha == 1 && [time.text isEqual:@"1:24"], @"glass timestamp returns on the same verse");
     SGHarnessReducedMotion = @YES;
     [defaults setBool:NO forKey:SGRKeyLyricsTranslation];
     [view restyle];

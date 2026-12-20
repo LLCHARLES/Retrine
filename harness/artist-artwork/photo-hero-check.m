@@ -848,7 +848,7 @@ int main(int argc, char *argv[]) {
             UIView *header = [UIView new], *more = [UIView new];
             [p.page addSubview:header];
             [header addSubview:more];
-            more.accessibilityIdentifier = @"Components.UI.ContextMenuButton-first";
+            more.accessibilityIdentifier = @"Components.UI.ContextMenuButton-0123456789abcdefghijk1";
             for (NSString *title in @[@"After Hours", @"Starboy"]) {
                 UIView *row = [UIView new];
                 row.accessibilityIdentifier = @"Components.UI.RetrievalRowElementUI_Loaded";
@@ -879,7 +879,7 @@ int main(int argc, char *argv[]) {
                 HARNESS_AWAIT(fieldOf(p).paletteColor && sameColour(fieldOf(p).fieldColor, movieColor));
                 HARNESS_CHECK(sameColour([p.hero valueForKey:@"fieldColor"], movieColor));
                 HARNESS_CHECK(pictureOf(p).image == spotify && !visionPasses);
-                more.accessibilityIdentifier = @"Components.UI.ContextMenuButton-next";
+                more.accessibilityIdentifier = @"Components.UI.ContextMenuButton-0123456789abcdefghijk2";
                 [p.hero updateAppleArtwork:header name:@"Next Artist"];
                 UIColor *base = paletteColour(spotify);
                 HARNESS_AWAIT(fieldOf(p).paletteColor && sameColour(fieldOf(p).fieldColor, base));
@@ -895,7 +895,7 @@ int main(int argc, char *argv[]) {
                 ArtistOpeningPoster = frame;
                 Page warm = makePage(spotify);
                 [warm.page addSubview:header];
-                more.accessibilityIdentifier = @"Components.UI.ContextMenuButton-first";
+                more.accessibilityIdentifier = @"Components.UI.ContextMenuButton-0123456789abcdefghijk1";
                 [warm.hero updateAppleArtwork:header name:@"Fixture Artist"];
                 HARNESS_CHECK(fieldOf(warm).awaitingArtwork);
                 appleDone(nil, [NSURL fileURLWithPath:@"/fixture/motion.mp4"], SGMotionArtistArtworkFinished);
@@ -910,7 +910,7 @@ int main(int argc, char *argv[]) {
             // Apple Music's photo lands, and before its read is in the page is another artist's: back to Spotify's photo.
             appleDone(apple, nil, SGMotionArtistArtworkFinished);
             HARNESS_CHECK(pictureOf(p).image == apple);
-            more.accessibilityIdentifier = @"Components.UI.ContextMenuButton-second";
+            more.accessibilityIdentifier = @"Components.UI.ContextMenuButton-0123456789abcdefghijk2";
             [p.hero updateAppleArtwork:header name:@"Another Artist"];
             HARNESS_CHECK(pictureOf(p).image == spotify);
             HARNESS_AWAIT(settled(p));
@@ -935,7 +935,7 @@ int main(int argc, char *argv[]) {
             HARNESS_AWAIT(settled(p));
             checkColour(p, poster, @"video hero");
             HARNESS_CHECK(sameColour([p.hero valueForKey:@"fieldColor"], fieldOf(p).fieldColor));
-            more.accessibilityIdentifier = @"Components.UI.ContextMenuButton-third";
+            more.accessibilityIdentifier = @"Components.UI.ContextMenuButton-0123456789abcdefghijk3";
             [p.hero updateAppleArtwork:header name:@"Next Artist"];
             ArtistPosterReply(poster);
             HARNESS_AWAIT(settled(p));

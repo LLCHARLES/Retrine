@@ -155,6 +155,8 @@ static void bindBarPlay(UIView *page) {
 @property(nonatomic, weak) UILabel *descriptionLabel;
 @property(nonatomic, strong) SGRPlaylistDescription *descriptionTarget;
 @property(nonatomic) BOOL playlistCard;
+@property(nonatomic, weak) CALayer *likedBadge;
+@property(nonatomic) CGFloat likedTextInset;
 - (void)fitSquare:(UIView *)cover;
 @end
 
@@ -890,9 +892,27 @@ static NSString *artistTitle(UIView *block) {
     [self addSubview:_descriptionTarget];
     return self;
 }
+- (void)clipUnderTopBar {
+    [super clipUnderTopBar];
+    if (!_likedBadge) return;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    _likedBadge.hidden = self.compactTitle.alpha > 0;
+    [CATransaction commit];
+}
 - (void)layoutSubviews {
     [super layoutSubviews];
     [self fitSquare:_square];
+    if (_likedTextInset) {
+        CGRect column = CGRectInset(self.bounds, _likedTextInset, 0);
+        for (UIView *line in self.subviews) {
+            if (![line isKindOfClass:UILabel.class] || line.hidden) continue;
+            CGRect frame = line.frame;
+            frame.origin.x = column.origin.x;
+            frame.size.width = column.size.width;
+            line.frame = frame;
+        }
+    }
     UILabel *label = _descriptionLabel;
     if (_descriptionTarget.hidden) return;
     CGRect frame = label.frame;
@@ -937,9 +957,7 @@ static void concealHeaderPlay(UIView *play) {
 }
 
 static BOOL sg_creatorLine, sg_creatorPicture, sg_description;
-static BOOL showPlaylist(SGRPlaylistHeaderInfo *info, UIView *block, UIView *root, id model) {
-    BOOL artistPage = isCollectionArtist(root);
-    BOOL liked = !artistPage && [modelString(model, @"formatListType") isEqualToString:@"liked-songs"];
+static void showPlaylist(SGRPlaylistHeaderInfo *info, UIView *block, UIView *root, id model, BOOL artistPage, BOOL liked) {
     info.playlistCard = !artistPage && !liked;
     NSString *title = modelString(model, @"playlistName") ?: (artistPage ? artistTitle(block) : firstText(block, nil, 2));
     BOOL line = artistPage || sg_creatorLine;
@@ -998,11 +1016,11 @@ static BOOL showPlaylist(SGRPlaylistHeaderInfo *info, UIView *block, UIView *roo
               play ? @"found" : @"missing", save ? @"save" : (download ? @"download" : @"nothing on the right"),
               model ? NSStringFromClass([model class]) : @"missing");
     }
-    return liked;
 }
 
 static SGRPlaylistHeaderInfo *applyInfo(UIView *block, UIView *headerRoot, UIViewController *headerVC, CGRect *stacked, BOOL *liked);
 static void applyHeader(UIView *layout);
+static UIView *fullbleedIn(UIView *layout);
 
 // `view`'s own pass puts the block together again, installed once under `key`.
 static void reapplyOnPass(UIView *view, const void *key, UIView *block, UIView *headerRoot, UIViewController *headerVC) {
@@ -1014,7 +1032,7 @@ static void reapplyOnPass(UIView *view, const void *key, UIView *block, UIView *
         // A block the view has since left is Spotify's to lay out alone.
         SGRHeaderInfo *info = objc_getAssociatedObject(weakRoot, &kInfoKey);
         if (!weakBlock || !weakRoot || !weakVC) return;
-        if (info.sgr_coverBeside) {
+        if (info.sgr_coverBeside || info.superview == weakBlock.superview) {
             applyHeader(weakBlock.superview);
             return;
         }
@@ -1042,19 +1060,26 @@ static SGRPlaylistHeaderInfo *applyInfo(UIView *block, UIView *headerRoot, UIVie
         info = [[SGRPlaylistHeaderInfo alloc] initWithFrame:CGRectZero];
         objc_setAssociatedObject(headerRoot, &kInfoKey, info, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    if (!info.sgr_coverBeside && info.superview != block) {
-        if (info.superview) SGLog(@"redesign playlist: the block moved, %@ -> %@", NSStringFromCGRect(info.superview.frame), NSStringFromCGRect(block.frame));
-        [block addSubview:info];
+    id model = viewModelOf(headerVC);
+    BOOL artistPage = isCollectionArtist(headerRoot);
+    BOOL isLiked = !artistPage && [modelString(model, @"formatListType") isEqualToString:@"liked-songs"];
+    if (liked) *liked = isLiked;
+    // The native block can still sit above its icon during loading. Keep both
+    // drawing and touch delivery in the layout that already spans the header.
+    UIView *parent = isLiked && !SGRFindByIdentifier(block.superview, @"Components.Header.UI.ArtworkImage", &kCoverKey) &&
+        !fullbleedIn(block.superview) ? block.superview : block;
+    if (!info.sgr_coverBeside && info.superview != parent) {
+        if (info.superview) SGLog(@"redesign playlist: the block moved, %@ -> %@", NSStringFromCGRect(info.superview.frame), NSStringFromCGRect(parent.frame));
+        [parent addSubview:info];
     }
-    else if (info.superview == block && block.subviews.lastObject != info) [block bringSubviewToFront:info];
+    else if (info.superview == parent && parent.subviews.lastObject != info) [parent bringSubviewToFront:info];
     for (UIView *sub in block.subviews) {
         if (sub != info) SGRConcealView(sub);
     }
     // The page's width, centered on the screen: Spotify's block is 16pt narrower than the page (386 of 402).
-    CGFloat x = -[block convertPoint:CGPointZero toView:headerRoot].x;
-    CGRect frame = CGRectMake(round(x), 0, headerRoot.bounds.size.width, block.bounds.size.height);
-    BOOL isLiked = showPlaylist(info, block, headerRoot, viewModelOf(headerVC));
-    if (liked) *liked = isLiked;
+    CGFloat x = -[parent convertPoint:CGPointZero toView:headerRoot].x;
+    CGRect frame = CGRectMake(round(x), 0, headerRoot.bounds.size.width, parent.bounds.size.height);
+    showPlaylist(info, block, headerRoot, model, artistPage, isLiked);
     // Spotify's block still reserves the hidden metadata. Fit the stacked Card to the
     // remaining lines without moving its top away from the square or enlarging a collapsed header.
     frame.size.height = stackedHeight(info, block, frame.size.height, frame.size.width);
@@ -1351,9 +1376,10 @@ static void applyHeader(UIView *layout) {
     SGRMirrorButton *more = objc_getAssociatedObject(page, &kPinnedMoreKey);
     SGRMirrorButton *download = objc_getAssociatedObject(page, &kPinnedDownloadKey);
     BOOL wasBeside = info.sgr_coverBeside;
+    BOOL needsFallback = liked && !cover;
     CGRect beside = [info sgr_coverBesideIn:layout available:cover ? available : CGRectZero fitHeight:YES
         direction:page.effectiveUserInterfaceLayoutDirection
-        stackedParent:block stackedFrame:stacked
+        stackedParent:needsFallback ? layout : block stackedFrame:stacked
         more:more download:download
         refresh:^{ if (weakLayout) applyHeader(weakLayout); }];
     if (wasBeside && !info.sgr_coverBeside) {
@@ -1362,19 +1388,41 @@ static void applyHeader(UIView *layout) {
     }
     CGSize resting = CGSizeMake(stacked.size.width, stackedHeight(info, block, rest, stacked.size.width));
     CGFloat reach = [info stackedPlacementForSize:resting pinnedTop:info.pinnedTop].titleTop + SGRHeaderInfoTitleRise;
-    BOOL needsFallback = liked && !cover;
     likedBackdrop(page, needsFallback);
     CGRect badge = CGRectZero;
+    UIView *badgeHost = layout;
+    info.likedTextInset = 0;
     if (needsFallback) {
         // The native stack changes its bounds independently during collapse. Anchor to the title instead.
-        CGFloat titleY = [info stackedPlacementForSize:info.bounds.size pinnedTop:info.pinnedTop].titleTop;
-        CGFloat bottom = [info convertPoint:CGPointMake(0, titleY) toView:layout].y - SGRGrid;
-        CGFloat top = CGRectGetMinY(layout.bounds);
-        if (toolbar && !toolbar.hidden) top = MAX(top, CGRectGetMaxY([toolbar convertRect:toolbar.bounds toView:layout]) + SGRGrid);
-        CGFloat side = MIN(SGRGlassCircleSize, bottom - top);
-        if (side > 0) badge = CGRectMake(CGRectGetMidX(layout.bounds) - side / 2, bottom - side, side, side);
+        SGRHeaderPlacement position = [info stackedPlacementForSize:info.bounds.size pinnedTop:info.pinnedTop];
+        CGFloat bottom = [info convertPoint:CGPointMake(0, position.titleTop) toView:layout].y - SGRGrid;
+        CGFloat side = SGRGlassCircleSize;
+        CGFloat x = CGRectGetMidX(layout.bounds) - side / 2;
+        CGRect search = SGRVisibleRectInWindow(toolbar);
+        if (!CGRectIsEmpty(search)) {
+            CGRect field = [layout convertRect:search fromView:toolbar.window];
+            CGFloat below = CGRectGetMaxY(field) + SGRGrid;
+            // A short header has no artwork row between Find and the title. Use the
+            // free centre above Find, keeping the same row through elastic stretch.
+            CGFloat above = CGRectGetMinY(search) - SGRGrid;
+            if (bottom - stretch - below < side) {
+                if (above - toolbar.window.safeAreaInsets.top >= side) {
+                    badgeHost = headerRoot;
+                    bottom = CGRectGetMinY(field) - SGRGrid;
+                } else {
+                    // Partial Find stops can leave neither vertical slot free.
+                    // Put the heart beside the text, clear of the action row.
+                    CGFloat margin = 2 * SGRGrid;
+                    info.likedTextInset = margin + side + SGRGrid;
+                    x = layout.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft
+                        ? CGRectGetMaxX(layout.bounds) - margin - side : CGRectGetMinX(layout.bounds) + margin;
+                    bottom = [info convertPoint:CGPointMake(0, position.playTop) toView:layout].y - SGRGrid;
+                }
+            }
+        }
+        badge = CGRectMake(x, bottom - side, side, side);
     }
-    SGRPlaceLikedArtwork(layout, layout, badge, SGRRadiusThumb);
+    info.likedBadge = SGRPlaceLikedArtwork(layout, badgeHost, [layout convertRect:badge toView:badgeHost], SGRRadiusThumb);
     applyHero(layout, cover, plane, block, reach, stretch, beside, info);
     if (!cover && info.window && modelString(viewModelOf(headerVC), @"playlistName")) SGRPlaylistShowPage(layout);
 

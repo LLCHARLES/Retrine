@@ -1,4 +1,5 @@
 #import "SGRTheme.h"
+#import "Shared/AppBackground/SGAppBackground.h"
 #import "Core/SGCore.h"
 #import "Core/SGTopController.h"
 #import "Settings/SGModPage.h"
@@ -68,28 +69,15 @@ static UIColor *lyricsBackdrop(void) {
 }
 
 static NSString *rootPage(UIView *view) {
-    if ([view.accessibilityIdentifier hasPrefix:@"HomePageView"]) return @"home";
+    NSString *page = SGBrowsingPage(view);
+    if (page) return page;
     if (lyricsPreview(view)) return @"";
-    if ([view.accessibilityIdentifier isEqual:SGRSearchListIdentifier] ||
-        [view.accessibilityIdentifier hasPrefix:@"SearchUIContainerViewController"] ||
-        [view.accessibilityIdentifier isEqual:@"AutocompleteSERPViewController"] ||
-        [view.accessibilityIdentifier isEqual:@"FilterSERPViewController"] ||
-        [view.accessibilityIdentifier isEqual:@"search.results"]) return @"";
-    if ([view isKindOfClass:objc_lookUpClass("_TtC28YourLibrary_YourLibraryXImpl15YourLibraryView")]) return @"library";
-    if ([view isKindOfClass:objc_lookUpClass("_TtC22YourLibrary_FolderImpl10FolderView")]) return @"library";
-    if ([view isKindOfClass:objc_lookUpClass("_TtC28CreativeWorkPlatform_PageKit24CreativeWorkTemplateView")] ||
-        [view isKindOfClass:objc_lookUpClass("_TtC32CreativeWorkPlatform_TemplateKit12TemplateView")]) return @"detail";
     UIResponder *owner = view.nextResponder;
     if (![owner isKindOfClass:UIViewController.class]) return nil;
-    if ([owner isKindOfClass:objc_lookUpClass("_TtC16Home_EvoPageImpl33EvoLoadableResourceViewController")] ||
-        [owner isKindOfClass:objc_lookUpClass("_TtC19Home_FunkisPageImpl20FunkisViewController")]) return @"home";
-    if ([owner isKindOfClass:objc_lookUpClass("_TtC35ListUXPlatform_FreeTierPlaylistImpl17FTPViewController")] ||
-        [owner isKindOfClass:objc_lookUpClass("_TtC27CollectionArtist_ArtistImpl30CollectionArtistViewController")]) return @"detail";
     if ([owner isKindOfClass:objc_lookUpClass("_TtC21NowPlaying_ScrollImpl23NPVScrollViewController")] ||
         [owner isKindOfClass:objc_lookUpClass("_TtC21NowPlaying_ScrollImpl28NPVTapToScrollViewController")] ||
         [owner isKindOfClass:objc_lookUpClass("_TtC21NowPlaying_ScrollImpl27NPVBackgroundViewController")]) return @"player";
-    if ([owner isKindOfClass:objc_lookUpClass("_TtC21Browse_BrowsePageImpl24BrowsePageViewController")] ||
-        [owner isKindOfClass:objc_lookUpClass("_TtC18Search_FeatureImpl20HeaderViewController")] ||
+    if ([owner isKindOfClass:objc_lookUpClass("_TtC18Search_FeatureImpl20HeaderViewController")] ||
         [owner isKindOfClass:objc_lookUpClass("_TtC21Settings_PlatformImpl26SettingsListViewController")]) return @"";
     return nil;
 }
@@ -386,6 +374,7 @@ static void paintButton(UIButton *button, SGRThemePaint *paint) {
 
 static void restore(UIView *view, SGRThemePaint *paint, BOOL reapplying) {
     if (paint.root || paint.preview) view.overrideUserInterfaceStyle = paint.style;
+    if (paint.root) objc_setAssociatedObject(view, SGBackgroundCanvasKey(), nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if (paint.root || paint.background || paint.fill)
         view.backgroundColor = reapplying && paint.backgroundInk ? paint.backgroundInk : paint.background;
     if (paint.layerFill) view.layer.backgroundColor = (__bridge CGColorRef)paint.layerFill;
@@ -443,7 +432,8 @@ static SGRThemePalette *attachedPalette(UIView *view, NSString *page, BOOL *shee
     for (UIView *v = view; v; v = v.superview) {
         if (candidate && ([v.nextResponder isKindOfClass:SGPage.class] ||
             ([v isKindOfClass:UITableView.class] && [((UITableView *)v).delegate isKindOfClass:SGPage.class]))) return nil;
-        if ([v isKindOfClass:objc_lookUpClass("SGRPageAmbient")] || [v isKindOfClass:objc_lookUpClass("SGRGlassShape")] ||
+        if ([v isKindOfClass:objc_lookUpClass("SGAppBackgroundView")] ||
+            [v isKindOfClass:objc_lookUpClass("SGRPageAmbient")] || [v isKindOfClass:objc_lookUpClass("SGRGlassShape")] ||
             [v isKindOfClass:objc_lookUpClass("SGRHeroVeil")] || [v isKindOfClass:objc_lookUpClass("SGRSearchCardPlate")] ||
             [v isKindOfClass:objc_lookUpClass("SGRSurfacePlate")] || [v isKindOfClass:objc_lookUpClass("SGLikedMark")] ||
             [v isKindOfClass:objc_lookUpClass("SGRSystemTabBar")] || [v isKindOfClass:objc_lookUpClass("SGRBarText")]) return nil;
@@ -516,13 +506,15 @@ static void bindView(UIView *view, SGRThemePalette *theme, BOOL root, UIColor *f
     paint.karaoke = theme == darkPanel && [view isKindOfClass:UILabel.class] && !paint.sheet;
     if (first) {
         captureBackground(paint, view.backgroundColor);
-        CGColorRef layer = view.layer.backgroundColor;
+        CGColorRef layer = SGBackgroundPaint ? SGBackgroundUnderlyingFill(view) : view.layer.backgroundColor;
         if (layer && (!view.backgroundColor || !CGColorEqualToColor(layer, view.backgroundColor.CGColor))) paint.layerFill = (__bridge id)layer;
         [bindings setObject:paint forKey:view];
     }
     paint.foreground = foreground;
     paint.fill = fill;
     if (root && first) {
+        objc_setAssociatedObject(view, SGBackgroundCanvasKey(), theme, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (SGBackgroundPaint) SGBackgroundRefreshRoot(view);
         paint.root = YES;
         paint.preview = lyricsPreview(view);
         paint.style = view.overrideUserInterfaceStyle;
@@ -552,7 +544,8 @@ static void bindView(UIView *view, SGRThemePalette *theme, BOOL root, UIColor *f
     }
     UIColor *color = background(paint);
     if (color != view.backgroundColor && ![color isEqual:view.backgroundColor]) view.backgroundColor = color;
-    if (fill && !CGColorEqualToColor(view.layer.backgroundColor, fill.CGColor)) view.layer.backgroundColor = fill.CGColor;
+    if (fill && !CGColorEqualToColor(SGBackgroundPaint ? SGBackgroundUnderlyingFill(view) : view.layer.backgroundColor, fill.CGColor))
+        view.layer.backgroundColor = fill.CGColor;
     if ([view isKindOfClass:objc_lookUpClass("SPTEncoreIconView")]) {
         SPTEncoreIconView *icon = (id)view;
         if (first) {
@@ -632,7 +625,7 @@ static void styleView(UIView *view, UIColor *foreground, UIColor *fill) {
     } else if (view.window && (paint.foreground != foreground || paint.fill != fill ||
                                (foreground && [view isKindOfClass:UILabel.class] && ![((UILabel *)view).textColor isEqual:foreground]) ||
                                (foreground && [view isKindOfClass:objc_lookUpClass("SGRGlyphView")] && ![view.tintColor isEqual:foreground]) ||
-                               (fill && !CGColorEqualToColor(view.layer.backgroundColor, fill.CGColor)))) {
+                               (fill && !CGColorEqualToColor(SGBackgroundPaint ? SGBackgroundUnderlyingFill(view) : view.layer.backgroundColor, fill.CGColor)))) {
         bindView(view, themeForView(view), rootPage(view) != nil, foreground, fill);
     }
     if (fill && view.window) {
@@ -956,6 +949,7 @@ static void apply(void) {
     if (stock && !SGRThemeEnabled()) return;
     applying = YES;
     painting = YES;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGBackgroundThemeWillChange object:nil];
     for (UIView *view in bindings.keyEnumerator.allObjects) restore(view, [bindings objectForKey:view], !stock);
     SGRSetTokenTheme(nil);
     darkPanel = nil;

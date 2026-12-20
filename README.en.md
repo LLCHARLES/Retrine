@@ -310,6 +310,7 @@ Open an issue on [Issues](https://github.com/oneulddu/Retrine/issues/new/choose)
 ## For developers
 
 - [AGENTS.md](AGENTS.md): source layers, checks, and build commands
+- [docs/tweaks.md](docs/tweaks.md): source architecture and `tweak/Sources/` module map
 - [CHANGELOG.md](CHANGELOG.md): full release history
 - [docs/wireguard.md](docs/wireguard.md): WireGuard / proxy architecture and verification
 - [docs/pixie.md](docs/pixie.md): Pixie native download targets and limitations

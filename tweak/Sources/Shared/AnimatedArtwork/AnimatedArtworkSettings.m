@@ -50,7 +50,7 @@ NSArray *SGLockScreenMotionRows(void) {
         SGModRow *translation = SGOptionRow(SGL(@"settings.lockscreen.translations.title", @"Translations"), SGL(@"settings.lockscreen.translations.subtitle", @"Under the line, when the lyrics have one or automatic translation makes one"), SGKeyLockScreenTranslation);
         translation.visible = style.visible;
         SGModRow *widgetCover = SGOptionRow(SGL(@"settings.lockscreen.keep_widget_cover.title", @"Keep original widget cover"),
-            SGL(@"settings.lockscreen.keep_widget_cover.subtitle", @"Keeps the original album cover in the lock screen widget and Control Center. It may flash briefly when full-screen artwork or lyrics change."), SGKeyLockScreenKeepWidgetCover);
+            SGL(@"settings.lockscreen.keep_widget_cover.subtitle", @"Keeps the original album cover in the lock screen widget, Control Center, and Dynamic Island. It may flash briefly when full-screen artwork or lyrics change."), SGKeyLockScreenKeepWidgetCover);
         SGModRow *star = SGOptionRow(SGL(@"settings.lockscreen.star_switch.title", @"Switch with the star"), SGL(@"settings.lockscreen.star_switch.subtitle", @"The lock screen widget's star swaps the moving artwork for the lyrics "
                                                              @"and back. It takes the place of Spotify's like and dislike buttons"),
                                      SGKeyLockScreenStar);

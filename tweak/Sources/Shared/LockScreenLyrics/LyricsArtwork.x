@@ -398,6 +398,22 @@ static void drawAhead(NSString *artworkID, SGLockLine *line) {
     scheduleAhead();
 }
 
+// Keep the full frame for portrait transitions. A square crop shares its pixels without drawing on the caller.
+static UIImage *lyricStill(UIImage *frame, CGSize wanted) {
+    if (!isfinite(wanted.width) || !isfinite(wanted.height) || wanted.width <= 0 || wanted.height <= 0 ||
+        fabs(wanted.width - wanted.height) >= 1) return frame;
+    CGImageRef source = frame.CGImage;
+    if (!source) return frame;
+    size_t width = CGImageGetWidth(source), height = CGImageGetHeight(source);
+    size_t edge = MIN(width, height);
+    if (!edge || width == height) return frame;
+    CGImageRef crop = CGImageCreateWithImageInRect(source, CGRectMake((width - edge) / 2, (height - edge) / 2, edge, edge));
+    if (!crop) return frame;
+    UIImage *image = [UIImage imageWithCGImage:crop scale:frame.scale orientation:frame.imageOrientation];
+    CGImageRelease(crop);
+    return image;
+}
+
 API_AVAILABLE(ios(26.0))
 static MPMediaItemAnimatedArtwork *artworkFor(NSString *artworkID, SGLockLine *line) {
     CGSize size = line.size;
@@ -468,7 +484,7 @@ static MPMediaItemAnimatedArtwork *artworkFor(NSString *artworkID, SGLockLine *l
         return artwork;
     }
     MPMediaItemArtwork *still = sg_stillArtwork;
-    if (!still) still = [[MPMediaItemArtwork alloc] initWithBoundsSize:size requestHandler:^UIImage *(CGSize wanted) {
+    if (!still) still = [[MPMediaItemArtwork alloc] initWithBoundsSize:CGSizeMake(size.height, size.height) requestHandler:^UIImage *(CGSize wanted) {
         UIImage *previous = nil;
         BOOL start = NO;
         @synchronized (sg_lock) {
@@ -480,7 +496,7 @@ static MPMediaItemAnimatedArtwork *artworkFor(NSString *artworkID, SGLockLine *l
                     sg_stillPreview = ready;
                     sg_stillPreviewID = artworkID;
                 }
-                return ready;
+                return lyricStill(ready, wanted);
             }
             previous = sg_stillPreview;
             if ([artworkID isEqual:sg_shownID] && ![sg_stillPendingIDs containsObject:artworkID]) {
@@ -503,7 +519,7 @@ static MPMediaItemAnimatedArtwork *artworkFor(NSString *artworkID, SGLockLine *l
                 SGNowPlayingSetExtras(@"lyrics", @{MPNowPlayingInfoProperty3x4AnimatedArtwork: artworkFor(artworkID, line)}, title);
             });
         });
-        return previous;
+        return lyricStill(previous, wanted);
     }];
     sg_stillArtwork = still;
     objc_setAssociatedObject(artwork, &sg_stillKey, still, OBJC_ASSOCIATION_RETAIN);

@@ -318,6 +318,10 @@ static NSArray<NSArray *> *musicList(void) {
         return cell;
     }
     UIView *content = box(cell.contentView, UIView.class, CGRectMake(0, 0, view.bounds.size.width, height), nil);
+    if ([kind isEqual:@"Components.UI.NavigationButtonHome"]) {
+        content.accessibilityIdentifier = kind;
+        return cell;
+    }
     if (!kind.length) return cell;
     UIView *element = box(content, UIView.class, content.bounds, kind);
     BOOL nested = [kind isEqual:@"Fixture.Carousel"];

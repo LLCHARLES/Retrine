@@ -10,7 +10,7 @@
 // follow.
 //
 // Only the menu the player's more button opens gets it: the button (id=Context menu,
-// trees/lyrics.txt:183, an Encore Tertiary button in NowPlaying_ModesImpl.HeaderElementsUnit) is watched
+// in HeaderElementsUnit or Reinvented Free's navigation bar unit) is watched
 // from here under either look, and the first menu that comes up within a few seconds of its tap is the
 // player's. The presenter is not a test: every sheet the player puts up comes from its
 // NowPlayingOverlayContainer, the ⋯ card's own pages too (its Sleep timer is a context menu sheet of its own,
@@ -728,34 +728,18 @@ void SGPlayerShowSpeedPitchPanel(UIView *from) {
 @end
 
 @implementation SGMoreTapWatcher
-- (void)tapped {
-    sg_moreTappedAt = CACurrentMediaTime();
-}
-- (BOOL)gestureRecognizer:(UIGestureRecognizer *)recognizer shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other {
-    return YES;
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)recognizer shouldReceiveTouch:(UITouch *)touch {
+    // Observe the hit before Spotify handles it, without joining the button's gesture or
+    // depending on Encore sending UIControlEventTouchDown.
+    for (UIView *view = touch.view; view && view != recognizer.view; view = view.superview) {
+        if ([view.accessibilityIdentifier isEqualToString:@"Context menu"]) {
+            SGPlayerMenuMarkPlayers();
+            break;
+        }
+    }
+    return NO;
 }
 @end
-
-static void watchMoreButton(UIView *button) {
-    if (!button || objc_getAssociatedObject(button, &kWatchedKey)) return;
-    static SGMoreTapWatcher *watcher;
-    if (!watcher) watcher = [SGMoreTapWatcher new];
-    objc_setAssociatedObject(button, &kWatchedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    // A control (Spotify's ⋯ is an Encore button, a UIControl) is watched through its own events alone, from
-    // the touch down on: a recognizer on it, even one that cancels and delays nothing, took part in its touches
-    // (a ripple on the ⋯ on the phone).
-    if ([button isKindOfClass:UIControl.class]) {
-        // Touch down alone: a touch up after the ⋯ card has used the tap up would count a second time, for the
-        // next sheet (the card's Sleep timer took the block that way on the phone).
-        [(UIControl *)button addTarget:watcher action:@selector(tapped) forControlEvents:UIControlEventTouchDown];
-        return;
-    }
-    UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:watcher action:@selector(tapped)];
-    tap.cancelsTouchesInView = NO;
-    tap.delaysTouchesEnded = NO;
-    tap.delegate = watcher;
-    [button addGestureRecognizer:tap];
-}
 
 #pragma mark - the menu
 
@@ -884,18 +868,27 @@ static void install(UIViewController *menu) {
     [block placeInTable];
 }
 
-// The player's header row: its more button found by its identifier and watched, under either look.
+static void watchPlayerHeader(UIViewController *unit) {
+    UIView *row = unit.viewIfLoaded;
+    if (!row || objc_getAssociatedObject(row, &kWatchedKey)) return;
+    SGMoreTapWatcher *watcher = [SGMoreTapWatcher new];
+    objc_setAssociatedObject(row, &kWatchedKey, watcher, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    UITapGestureRecognizer *tap = [UITapGestureRecognizer new];
+    tap.delegate = watcher;
+    [row addGestureRecognizer:tap];
+}
+
 %hook _TtC20NowPlaying_ModesImpl18HeaderElementsUnit
 - (void)viewDidLayoutSubviews {
     %orig;
-    UIView *row = ((UIViewController *)self).viewIfLoaded;
-    static __weak UIView *watched;
-    if (watched && [watched isDescendantOfView:row]) return;
-    UIView *more = SGFirstView(row, ^BOOL(UIView *view) {
-        return [view.accessibilityIdentifier isEqualToString:@"Context menu"];
-    });
-    watchMoreButton(more);
-    if (more) watched = more;
+    watchPlayerHeader((UIViewController *)self);
+}
+%end
+
+%hook _TtC32ReinventFree_ReinventFreeNpvImpl43ReinventFreeNavigationBarUnitViewController
+- (void)viewDidLayoutSubviews {
+    %orig;
+    watchPlayerHeader((UIViewController *)self);
 }
 %end
 
@@ -916,5 +909,7 @@ static void install(UIViewController *menu) {
 %ctor {
     %init;
     dispatch_async(dispatch_get_main_queue(), ^{ SGSpeedPitchSongsStart(); });
-    SGRequireClasses(@[@"_TtC24ContextMenu_InternalImpl25ContextMenuViewController", @"_TtC20NowPlaying_ModesImpl18HeaderElementsUnit"]);
+    SGRequireClasses(@[@"_TtC24ContextMenu_InternalImpl25ContextMenuViewController",
+                       @"_TtC20NowPlaying_ModesImpl18HeaderElementsUnit",
+                       @"_TtC32ReinventFree_ReinventFreeNpvImpl43ReinventFreeNavigationBarUnitViewController"]);
 }
