@@ -139,7 +139,7 @@ class StaticProfile92x(unittest.TestCase):
                 with ZipFile(path) as archive:
                     raw,selected=input_profile(archive)
                     self.assertEqual(selected,profile)
-                    expected_name="retrine-1.2.3-pixie.ipa" if profile.primary else f"retrine-1.2.3-pixie-spotify-{profile.version}.ipa"
+                    expected_name="retrine-1.2.3-pixie.ipa" if profile == V9206 else "retrine-1.2.3-pixie-spotify-9.2.4.ipa"
                     self.assertEqual(artifact_name("1.2.3",profile),expected_name)
                     with self.assertRaisesRegex(ValueError,"Jailbreak"):input_profile(archive,jailbreak=True)
                     for address,expected in loads.items():
@@ -166,8 +166,9 @@ class StaticProfile9210(unittest.TestCase):
         with ZipFile(path) as archive:
             raw,selected=input_profile(archive)
             self.assertEqual(selected,V9210)
-            self.assertTrue(V9210.primary and V9210.quota_indirect)
-            self.assertEqual(artifact_name("1.2.3",V9210),"retrine-1.2.3-pixie.ipa")
+            self.assertFalse(V9210.primary)
+            self.assertTrue(V9210.quota_indirect)
+            self.assertEqual(artifact_name("1.2.3",V9210),"retrine-1.2.3-pixie-spotify-9.2.10.ipa")
             with self.assertRaisesRegex(ValueError,"Jailbreak"):input_profile(archive,jailbreak=True)
         # The setter and reservation compares load each field through a pointer, then dereference it.
         for address,expected in {
