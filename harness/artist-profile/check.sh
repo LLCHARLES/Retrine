@@ -23,6 +23,7 @@ LOGOS=${THEOS:-$HOME/theos}/bin/logos.pl
 "$LOGOS" -c generator=internal "$SRC/Shared/Account/SGAccountScope.x" > "$OUT/SGAccountScope.m"
 "$LOGOS" -c generator=internal "$SRC/Native/Artist/Artist.x" > "$OUT/Artist.m"
 "$LOGOS" -c generator=internal "$SRC/Shared/ArtistProfile/SGArtistFollow.x" > "$OUT/SGArtistFollow.m"
+"$LOGOS" -c generator=internal "$SRC/Shared/ArtistProfile/SGArtistStats.x" > "$OUT/SGArtistStats.m"
 "$LOGOS" -c generator=internal "$SRC/Shared/AnimatedArtwork/SGListCoverHook.x" > "$OUT/list.m"
 xcrun swiftc -target "$TARGET" -sdk "$SDK" -F "$SDK/System/iOSSupport/System/Library/Frameworks" -parse-as-library -emit-object -wmo -module-name ProfileHeader \
     "$SRC/Shared/AlbumQueue/AlbumPage.swift" "$SRC/Shared/ArtistProfile/SGArtistIdentity.swift" Header.swift -o "$OUT/header.o"
@@ -33,7 +34,7 @@ xcrun clang -target "$TARGET" -isysroot "$SDK" -iframework "$SDK/System/iOSSuppo
     -framework CoreImage -framework CoreVideo -framework CoreMedia -framework ImageIO -framework UniformTypeIdentifiers -framework PhotosUI \
     main.m auth.m native.m movie.m "$OUT/header.o" "$OUT/SGArtistFollow.m" "$OUT/SGAccountScope.m" "$SRC/Core/SGLog.m" "$SRC/Core/SGImageContext.m" "$SRC/Core/SGViewTree.m" \
     "$SRC/Shared/ArtistProfile/SGArtistIdentity.m" "$SRC/Shared/ArtistProfile/SGArtistProfileStore.m" \
-    playback.m "$SRC/Shared/ArtistProfile/SGArtistProfileMenu.m" avatars.m "$OUT/list.m" "$SRC/Shared/ArtistProfile/SGArtistAvatar.m" \
+    playback.m "$SRC/Shared/ArtistProfile/SGArtistProfileMenu.m" avatars.m "$OUT/list.m" "$OUT/SGArtistStats.m" "$SRC/Shared/ArtistProfile/SGArtistAvatar.m" \
     "$SRC/Shared/AnimatedArtwork/SGCoverMedia.m" "$SRC/Native/Declutter/Declutter.m" \
     "$SRC/Redesigned/Artist/ArtistArtwork.m" "$SRC/Redesigned/Kit/SGRHeaderClip.m" \
     "$SRC/Shared/AnimatedArtwork/SGMotionClip.m" "$SRC/Shared/AdBlock/Protobuf.m" -Wl,-dead_strip -o "$APP/Contents/MacOS/artist-profile-check"

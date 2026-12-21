@@ -19,13 +19,26 @@ static NSString *portraitID(id url) {
 }
 @interface SGStoredField : NSObject
 + (NSURL *)loadedContentURLOn:(id)holder;
++ (NSURL *)contentURLOn:(id)holder;
++ (NSURL *)previousImageURLOn:(id)image;
++ (id)field:(NSString *)name on:(id)object ofClass:(Class)expected;
 @end
+static BOOL encoreBitmap(UIImageView *host) {
+    return [NSStringFromClass(host.class) hasSuffix:@"EncoreImageView"];
+}
 static void artistImageChanged(UIImageView *host) {
     NSString *key = objc_getAssociatedObject(host.image, &portraitKey);
     UIView *holder = host.superview;
-    if (!key && host.image && host.window && [holder.accessibilityIdentifier isEqual:@"Encore.ImageView"]) {
-        // Encore can render a new bitmap. Only trust the URL that finished loading for this content.
-        key = portraitID([SGStoredField loadedContentURLOn:holder]);
+    if (!key && host.image && host.window) {
+        NSString *identifier = holder.accessibilityIdentifier;
+        if ([identifier isEqual:@"Encore.ImageView"]) {
+            key = portraitID([SGStoredField loadedContentURLOn:holder]);
+        } else if ([identifier isEqual:@"Components.UI.CardLibrary.Artwork"]) {
+            if ([SGStoredField field:@"imageView" on:holder ofClass:UIImageView.class] == host)
+                key = portraitID([SGStoredField contentURLOn:holder]);
+        } else if (encoreBitmap(host)) {
+            key = portraitID([SGStoredField previousImageURLOn:host]);
+        }
     }
     NSString *previous = objc_getAssociatedObject(host, &portraitHost);
     if (!key && !previous) return;
@@ -248,7 +261,10 @@ void SGListCoverPublish(NSDictionary<NSString *, NSURL *> *byKey) {
 }
 - (void)layoutSubviews {
     %orig;
-    if (objc_getAssociatedObject(self, &portraitHost)) artistImageChanged(self);
+    // A processed bitmap can arrive before Encore publishes its loaded URL.
+    if (updateArtist && (objc_getAssociatedObject(self, &portraitHost) ||
+        (self.image && self.window && ([self.superview.accessibilityIdentifier isEqual:@"Encore.ImageView"] ||
+                                      encoreBitmap(self))))) artistImageChanged(self);
     SGCoverBinding *binding = objc_getAssociatedObject(self, &kBinding);
     placeOverlay(self, binding);
 }
