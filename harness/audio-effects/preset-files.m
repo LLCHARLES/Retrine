@@ -8,6 +8,8 @@
 #import "AudioEffects.h"
 #import "AudioEffectsApply.h"
 #import "AudioEffectsPresets.h"
+#import "SGDSPConvolver.h"
+#import <AudioToolbox/AudioToolbox.h>
 
 static int failures;
 static NSString *appliedEffect;
@@ -35,6 +37,46 @@ static NSData *json(id object) {
 
 static NSDictionary *readFile(NSData *data, NSString **name, NSString **error) {
     return SGDSPReadPresetFile(data, @"From file", name, error);
+}
+
+static void checkImpulseFiles(void) {
+    NSURL *url = [NSFileManager.defaultManager.temporaryDirectory URLByAppendingPathComponent:
+                  [NSUUID.UUID.UUIDString stringByAppendingPathExtension:@"wav"]];
+    const struct {
+        UInt32 channels, badChannel;
+        float sample;
+        SGDSPImpulseMode mode;
+    } cases[] = {
+        {2, 0, NAN, SGDSPImpulseOriginal},
+        {2, 1, NAN, SGDSPImpulseTrimmed},
+        {4, 3, INFINITY, SGDSPImpulseMinimumPhase},
+        {2, 1, FLT_MAX, SGDSPImpulseOriginal},
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        UInt32 channels = cases[i].channels;
+        AudioStreamBasicDescription format = {
+            .mSampleRate = 48000, .mFormatID = kAudioFormatLinearPCM, .mFormatFlags = kAudioFormatFlagsNativeFloatPacked,
+            .mBytesPerPacket = 4 * channels, .mFramesPerPacket = 1, .mBytesPerFrame = 4 * channels,
+            .mChannelsPerFrame = channels, .mBitsPerChannel = 32,
+        };
+        float samples[8] = {1, 1, 1, 1};
+        samples[channels + cases[i].badChannel] = cases[i].sample;
+        AudioFileID file = NULL;
+        UInt32 bytes = 2 * format.mBytesPerFrame;
+        OSStatus status = AudioFileCreateWithURL((__bridge CFURLRef)url, kAudioFileWAVEType, &format, kAudioFileFlags_EraseFile, &file);
+        if (!status) {
+            status = AudioFileWriteBytes(file, false, 0, &bytes, samples);
+            AudioFileClose(file);
+        }
+        check(!status && bytes == 2 * format.mBytesPerFrame, @"write floating-point impulse");
+        SGDSPImpulse impulse;
+        char error[128] = "";
+        bool loaded = SGDSPReadImpulse(url.fileSystemRepresentation, 48000, cases[i].mode, &impulse, error, sizeof error);
+        check(!loaded && !impulse.paths && !impulse.length && strstr(error, "non-finite"),
+              [NSString stringWithFormat:@"reject non-finite impulse in channel %u of %u", cases[i].badChannel + 1, channels]);
+        SGDSPFreeImpulse(&impulse);
+    }
+    [NSFileManager.defaultManager removeItemAtURL:url error:nil];
 }
 
 static void checkTextImports(void) {
@@ -73,6 +115,7 @@ int main(void) {
         clearDefaults();
 
         checkTextImports();
+        checkImpulseFiles();
         check(SGDSPFileKey((SGDSPFileKind)-1) == nil, @"invalid file kind has no selection key");
         check([SGDSPPresetMissingFiles(@{
             SGKeyDSPConvolverFile: @"refactor-missing-ir.wav",

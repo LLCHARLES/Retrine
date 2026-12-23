@@ -71,7 +71,6 @@ static char followingKey, cacheKey;
     _load = nil;
     _more.enabled = YES;
     _started = NO;
-    _account = nil;
 }
 - (void)didMoveToWindow {
     [super didMoveToWindow];
@@ -81,6 +80,7 @@ static char followingKey, cacheKey;
 - (void)accountChanged:(NSNotification *)note {
     if ([note.name isEqual:SGAccountDidChange] || _account != SGAccountScope.current) {
         [self stop];
+        _account = nil;
         [self show:nil];
     }
     [self start];
@@ -88,8 +88,10 @@ static char followingKey, cacheKey;
 - (void)start {
     SGAccountScope *account = SGAccountScope.current;
     if (!self.window || _started || !account || account != SGSpclientHeaderAccount()) return;
+    BOOL returning = _account == account && _page.items.count;
     _account = account;
     _started = YES;
+    if (returning) return;
     SGRFollowingPage *cached = objc_getAssociatedObject(account, &cacheKey);
     if (cached && CACurrentMediaTime() - cached.received < freshnessSeconds) [self show:cached];
     else {

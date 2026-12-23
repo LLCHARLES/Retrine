@@ -3116,7 +3116,11 @@
 "settings.pixie.probe.source_not_registered" = "未注册";
 "settings.pixie.probe.support_log_failed_format" = "无法保存支持日志：%@";
 "settings.pixie.probe.yes" = "是";
+"settings.pixie.progress.downloading" = "正在下载…";
 "settings.pixie.progress.partial" = "已部分下载";
+"settings.pixie.progress.preparing" = "正在准备…";
+"settings.pixie.progress.queued" = "排队中";
+"settings.pixie.progress.stopped_short" = "已停止";
 "settings.pixie.progress.partial_count" = "已部分下载，%lu / %lu 首歌曲";
 "settings.pixie.progress.partial_suffix" = " · 已部分下载";
 "settings.pixie.progress.stopped" = "已停止。上次下载进度：%.0f%%";

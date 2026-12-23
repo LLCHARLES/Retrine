@@ -69,6 +69,22 @@ NSString *SGLyricsShownTranslationFor(NSString *translation, NSString *shownText
     return [SGLyricsBareText(translation) isEqualToString:SGLyricsBareText(shownText)] ? nil : translation;
 }
 
+static NSString *translationFamily(NSString *tag) {
+    NSArray<NSString *> *parts = [tag.lowercaseString componentsSeparatedByString:@"-"];
+    if (![parts.firstObject isEqual:@"zh"] || parts.count == 1) return parts.firstObject;
+    NSString *variant = parts[1];
+    if ([@[@"hans", @"cn", @"sg"] containsObject:variant]) return @"zh-hans";
+    if ([@[@"hant", @"tw", @"hk", @"mo"] containsObject:variant]) return @"zh-hant";
+    return tag.lowercaseString;
+}
+
+BOOL SGLyricsTranslationMatches(NSString *language, NSString *wanted) {
+    if (!language.length) return NO;
+    NSString *family = translationFamily(language);
+    if ([wanted.lowercaseString isEqual:@"zh"]) return [family hasPrefix:@"zh-"] || [family isEqual:@"zh"];
+    return [family isEqual:translationFamily(wanted)];
+}
+
 NSString *SGLyricsShownTranslation(SGKaraokeLine *line) {
     NSString *translation = line.translation;
     return translation.length ? SGLyricsShownTranslationFor(translation, SGKaraokeLineText(line)) : nil;

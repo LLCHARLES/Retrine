@@ -35,6 +35,7 @@ if [ "$1" = presets ]; then
     mkdir -p "$(dirname "$OUT")"
     xcrun clang -fobjc-arc -O0 -g -Wall -Werror -target $(uname -m)-apple-macos13.0 -I ../autoeq/shim -I "$SRC" -I "$FX" \
         preset-files.m "$FX"/AudioEffectsPresets.m "$FX"/AutoEq.m "$FX"/AudioEffectsSettings.m "$FX"/AudioEffectsFiles.m "$SRC"/Core/SGPrefs.m \
+        "$FX"/SGDSPConvolver.m "$FX"/SGDSPFilters.m -framework AudioToolbox -framework Accelerate \
         "$SRC"/Core/SGLocalize.m -framework Foundation "$SRC/Core/SGDataRoot.m" -o "$OUT"
     echo "built $OUT"
     exit

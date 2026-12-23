@@ -3040,7 +3040,11 @@
 "settings.pixie.probe.source_not_registered" = "chưa đăng ký";
 "settings.pixie.probe.support_log_failed_format" = "Không thể lưu nhật ký hỗ trợ: %@";
 "settings.pixie.probe.yes" = "có";
+"settings.pixie.progress.downloading" = "Đang tải xuống…";
 "settings.pixie.progress.partial" = "Đã tải một phần";
+"settings.pixie.progress.preparing" = "Đang chuẩn bị…";
+"settings.pixie.progress.queued" = "Trong hàng đợi";
+"settings.pixie.progress.stopped_short" = "Đã dừng";
 "settings.pixie.progress.partial_count" = "Đã tải một phần, %lu / %lu bài";
 "settings.pixie.progress.partial_suffix" = " · Đã tải một phần";
 "settings.pixie.progress.stopped" = "Đã dừng. Tiến trình tải gần nhất: %.0f phần trăm";

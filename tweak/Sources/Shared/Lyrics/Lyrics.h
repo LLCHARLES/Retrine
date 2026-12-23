@@ -149,8 +149,7 @@ static const NSInteger SGKaraokeMaxTimeMs = 86400000;
 @property (nonatomic, strong) SGKaraokeLine *pronunciation;
 // The line in another language, the backing's words with it; nil where the source has none.
 @property (nonatomic, copy) NSString *translation;
-// The provider translation's language filter when it was selected, not the current preference.
-// nil means the language was unknown or the filter was Any.
+// The provider's language tag, or the selected filter if the provider gave no tag.
 @property (nonatomic, copy) NSString *translationLanguage;
 // A short explanation of a cultural reference, nil for nearly every line.
 @property (nonatomic, copy) NSString *note;
@@ -169,6 +168,7 @@ NSString *SGLyricsBareText(NSString *text);
 // (a translator can hand back a line already in the language as it was). The line still counts as
 // translated, so the translation stays on it and is not asked for again.
 NSString *SGLyricsShownTranslation(SGKaraokeLine *line);
+BOOL SGLyricsTranslationMatches(NSString *language, NSString *wanted);
 // Any top-level line has a nonempty stored translation, even whitespace or repeated original text.
 BOOL SGLyricsHasTranslations(NSArray<SGKaraokeLine *> *lines);
 // When the singing of a line is over: its own end, or its backing's when that runs on past it.

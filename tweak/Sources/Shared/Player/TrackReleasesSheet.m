@@ -34,6 +34,10 @@ static NSString *releaseType(NSUInteger type) {
     UIListContentConfiguration *content = [UIListContentConfiguration subtitleCellConfiguration];
     content.text = item.title;
     content.secondaryText = [details componentsJoinedByString:@" · "];
+    content.textProperties.numberOfLines = 0;
+    content.textProperties.lineBreakMode = NSLineBreakByWordWrapping;
+    content.secondaryTextProperties.numberOfLines = 0;
+    content.secondaryTextProperties.lineBreakMode = NSLineBreakByWordWrapping;
     content.secondaryTextProperties.color = UIColor.secondaryLabelColor;
     content.image = [UIImage systemImageNamed:@"opticaldisc"];
     content.imageProperties.reservedLayoutSize = CGSizeMake(48, 48);
@@ -76,6 +80,9 @@ static NSString *releaseType(NSUInteger type) {
     [super viewDidLoad];
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemClose
         target:self action:@selector(close)];
+    self.tableView.rowHeight = UITableViewAutomaticDimension;
+    self.tableView.sectionHeaderHeight = UITableViewAutomaticDimension;
+    self.tableView.sectionFooterHeight = UITableViewAutomaticDimension;
     [self.tableView registerClass:SGTrackReleaseCell.class forCellReuseIdentifier:@"release"];
     if (SGRedesignedUI()) self.tableView.backgroundColor = UIColor.clearColor;
     [self search];
@@ -125,6 +132,37 @@ static NSString *releaseType(NSUInteger type) {
 
 - (NSString *)tableView:(UITableView *)table titleForFooterInSection:(NSInteger)section {
     return SGL(@"menu.releases.scope", @"Checks part of the first artist’s Spotify catalog. If a recording code is missing, matches are based on title and artist.");
+}
+
+- (UIView *)sectionNote:(NSString *)text style:(UIFontTextStyle)style {
+    if (!text.length) return nil;
+    UITableViewHeaderFooterView *note = [[UITableViewHeaderFooterView alloc] initWithReuseIdentifier:nil];
+    note.backgroundConfiguration = UIBackgroundConfiguration.clearConfiguration;
+    UILabel *label = [UILabel new];
+    label.text = text;
+    label.font = [UIFont preferredFontForTextStyle:style compatibleWithTraitCollection:self.tableView.traitCollection];
+    label.adjustsFontForContentSizeCategory = YES;
+    label.textColor = UIColor.secondaryLabelColor;
+    label.numberOfLines = 0;
+    label.lineBreakMode = NSLineBreakByWordWrapping;
+    label.translatesAutoresizingMaskIntoConstraints = NO;
+    [note.contentView addSubview:label];
+    UILayoutGuide *margins = note.contentView.layoutMarginsGuide;
+    [NSLayoutConstraint activateConstraints:@[
+        [label.leadingAnchor constraintEqualToAnchor:margins.leadingAnchor],
+        [label.trailingAnchor constraintEqualToAnchor:margins.trailingAnchor],
+        [label.topAnchor constraintEqualToAnchor:note.contentView.topAnchor constant:8],
+        [label.bottomAnchor constraintEqualToAnchor:note.contentView.bottomAnchor constant:-8],
+    ]];
+    return note;
+}
+
+- (UIView *)tableView:(UITableView *)table viewForHeaderInSection:(NSInteger)section {
+    return [self sectionNote:[self tableView:table titleForHeaderInSection:section] style:UIFontTextStyleHeadline];
+}
+
+- (UIView *)tableView:(UITableView *)table viewForFooterInSection:(NSInteger)section {
+    return [self sectionNote:[self tableView:table titleForFooterInSection:section] style:UIFontTextStyleFootnote];
 }
 
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {

@@ -1,5 +1,6 @@
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
+#import "Shared/ContextMenu/SGMenuPageURI.h"
 
 static NSNotificationName const SGBackgroundThemeWillChange = @"SGBackgroundThemeWillChange";
 static inline const void *SGBackgroundCanvasKey(void) { return sel_registerName("sg_backgroundCanvas"); }
@@ -10,6 +11,12 @@ static inline BOOL SGBackgroundLayer(CALayer *layer) {
 extern CGColorRef (*SGBackgroundPaint)(CALayer *layer, CGColorRef color);
 CGColorRef SGBackgroundUnderlyingFill(UIView *view);
 void SGBackgroundRefreshRoot(UIView *root);
+
+// The identified host has its URI before the push, while the creative-work template loads later.
+static inline BOOL SGAlbumPageHost(UIResponder *owner) {
+    return [owner isKindOfClass:objc_lookUpClass("_TtC33Navigation_PageAPIIntegrationImpl35IdentifiedPageHostingViewController")] &&
+        [SGRPageURI(owner, @"URI") hasPrefix:@"spotify:album:"];
+}
 
 static inline NSString *SGBrowsingPage(UIView *view) {
     NSString *identifier = view.accessibilityIdentifier;
@@ -25,6 +32,7 @@ static inline NSString *SGBrowsingPage(UIView *view) {
         [view isKindOfClass:objc_lookUpClass("_TtC32CreativeWorkPlatform_TemplateKit12TemplateView")]) return @"detail";
     UIResponder *owner = view.nextResponder;
     if (![owner isKindOfClass:UIViewController.class]) return nil;
+    if (SGAlbumPageHost(owner)) return @"detail";
     if ([owner isKindOfClass:objc_lookUpClass("_TtC16Home_EvoPageImpl33EvoLoadableResourceViewController")] ||
         [owner isKindOfClass:objc_lookUpClass("_TtC19Home_FunkisPageImpl20FunkisViewController")]) return @"home";
     if ([owner isKindOfClass:objc_lookUpClass("_TtC35ListUXPlatform_FreeTierPlaylistImpl17FTPViewController")] ||

@@ -74,6 +74,7 @@
 #import <stdlib.h>
 #import <stdatomic.h>
 #import "Shared/Lyrics/Lyrics.h"
+#import "Shared/Lyrics/PixieLyricsQueue.h"
 #import "Shared/Sing/Sing.h"
 #import "Redesigned/Player/Player.h"
 #import "Redesigned/Player/PlayerBackgroundSheet.h"
@@ -1239,6 +1240,42 @@ static void loadLyrics(void) {
 }
 
 - (BOOL)buildPlayer {
+    if ([scenario() isEqual:@"offline-lyrics-toggle"]) {
+        SGSetEnabled(SGKeyLyricsOffline,YES);
+        SGSetEnabled(SGKeyPixieLyrics,YES);
+        SGModSection *files = SGLyricsSourcesSections(NO).lastObject;
+        SGModPage *page = [[SGModPage alloc] initWithTitle:@"Lyrics" intro:nil sections:@[files] footer:nil];
+        self.window.traitOverrides.displayScale = 3;
+        self.window.rootViewController = page;
+        [self.window makeKeyAndVisible];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            UITableView *table = page.tableView;
+            UISwitch *(^control)(NSString *) = ^UISwitch *(NSString *key) {
+                for (SGModRow *row in files.rows) if ([row.key isEqual:key]) {
+                    NSIndexPath *path = [NSIndexPath indexPathForRow:[files.rows indexOfObject:row] inSection:0];
+                    return (UISwitch *)[table cellForRowAtIndexPath:path].accessoryView;
+                }
+                return nil;
+            };
+            [table layoutIfNeeded];
+            HARNESS_CHECK([table numberOfRowsInSection:0] == 6);
+            for (NSString *key in @[SGKeyLyricsOffline, SGKeyPixieLyrics]) {
+                for (NSNumber *on in @[@NO,@YES]) {
+                    UISwitch *toggle = control(key);
+                    HARNESS_CHECK(toggle.enabled && toggle.on != on.boolValue);
+                    toggle.on = on.boolValue;
+                    [toggle sendActionsForControlEvents:UIControlEventValueChanged];
+                    [NSNotificationCenter.defaultCenter postNotificationName:SGPixieLyricsProgress object:nil];
+                    [table layoutIfNeeded];
+                    HARNESS_CHECK([table numberOfRowsInSection:0] == (on.boolValue ? 6 : 4));
+                    HARNESS_CHECK(control(SGKeyPixieLyrics).enabled == SGFlag(SGKeyLyricsOffline,YES));
+                }
+            }
+            NSLog(@"[harness] offline-lyrics-toggle checks: 4 of 4 right -- PASS");
+            exit(0);
+        });
+        return YES;
+    }
     if ([scenario() hasPrefix:@"settings-pending-"]) {
         BOOL redesign = [scenario() hasSuffix:@"redesigned"];
         HARNESS_CHECK(SGRedesignedUI() != redesign);

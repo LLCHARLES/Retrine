@@ -4327,9 +4327,8 @@ static void checkTTMLTranslationProvenance(void) {
         "<translation xml:lang=\"ko-KR\"><text for=\"L1\">안녕</text></translation>"
         "</translations></iTunesMetadata></metadata></head><body><div>"
         "<p key=\"L1\" begin=\"1s\" end=\"2s\">Bonjour</p></div></body></tt>";
-    // The stored field is the requested filter (en), not the matched document tag (en-US).
-    for (NSArray *fixture in @[@[@7, @"Hello", @"en"], @[@18, @"안녕", @"ko"],
-                              @[@0, @"Hello", NSNull.null], @[@10, NSNull.null, NSNull.null]]) {
+    for (NSArray *fixture in @[@[@7, @"Hello", @"en-US"], @[@18, @"안녕", @"ko-KR"],
+                              @[@0, @"Hello", @"en-US"], @[@10, NSNull.null, NSNull.null]]) {
         SGSetInt(SGKeyLyricsTranslationLanguage, [fixture[0] integerValue]);
         __block BOOL finished = NO;
         SGLyricsTransform(^id {
@@ -4343,7 +4342,7 @@ static void checkTTMLTranslationProvenance(void) {
             if ([fixture[0] isEqual:@7]) {
                 SGSetInt(SGKeyLyricsTranslationLanguage, 18);
                 SGKaraokeLine *copy = [line copy];
-                CHECK([copy.translationLanguage isEqual:@"en"]);
+                CHECK([copy.translationLanguage isEqual:@"en-US"]);
             }
             finished = YES;
         });

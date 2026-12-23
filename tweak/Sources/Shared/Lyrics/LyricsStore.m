@@ -624,7 +624,7 @@ static SGKaraokeLine *filterTranslations(SGKaraokeLine *line, NSString *wanted) 
     SGKaraokeLine *backing = filterTranslations(line.backing, wanted);
     SGKaraokeLine *pronunciation = filterTranslations(line.pronunciation, wanted);
     BOOL drop = !line.translationMade && (line.translation || line.translationLanguage)
-        && (!line.translationLanguage.length || [line.translationLanguage caseInsensitiveCompare:wanted] != NSOrderedSame);
+        && !SGLyricsTranslationMatches(line.translationLanguage, wanted);
     if (!drop && backing == line.backing && pronunciation == line.pronunciation) return line;
     SGKaraokeLine *copy = [line copy];
     if (drop) {

@@ -87,6 +87,8 @@
 @end
 @interface _TtC28YourLibrary_YourLibraryXImpl15YourLibraryView : UIView @end
 @implementation _TtC28YourLibrary_YourLibraryXImpl15YourLibraryView @end
+@interface _TtC28CreativeWorkPlatform_PageKit24CreativeWorkTemplateView : UIView @end
+@implementation _TtC28CreativeWorkPlatform_PageKit24CreativeWorkTemplateView @end
 @interface _TtC21YourLibrary_CommonKit22YourLibraryContentView : UIView @end
 @implementation _TtC21YourLibrary_CommonKit22YourLibraryContentView @end
 @interface _TtC21YourLibrary_CommonKit47YourLibrarySwipeableCollectionViewCellContainer : UICollectionViewCell @end
@@ -138,6 +140,7 @@
 @end
 @interface _TtC33Navigation_PageAPIIntegrationImpl35IdentifiedPageHostingViewController : UIViewController
 @property (nonatomic) NSUInteger statusUpdates;
+@property (nonatomic, strong) NSURL *URI;
 @end
 @implementation _TtC33Navigation_PageAPIIntegrationImpl35IdentifiedPageHostingViewController
 - (UIStatusBarStyle)preferredStatusBarStyle { return UIStatusBarStyleLightContent; }
@@ -2475,9 +2478,89 @@ static void checkLibraryItemBackground(UIView *page) {
     puts("background: Library grid/list, pin changes, repaint, theme and Original restoration passed");
 }
 
+@interface AlbumLoaderView : UIView @end
+@implementation AlbumLoaderView @end
+
+static void checkAlbumPush(UIWindow *window) {
+    UIViewController *home = [UIViewController new];
+    UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:home];
+    navigation.traitOverrides.displayScale = 1;
+    navigation.view.frame = CGRectMake(0, 0, 390, 844);
+    [window addSubview:navigation.view];
+    [navigation.view layoutIfNeeded];
+    _TtC33Navigation_PageAPIIntegrationImpl35IdentifiedPageHostingViewController *host = [_TtC33Navigation_PageAPIIntegrationImpl35IdentifiedPageHostingViewController new];
+    host.URI = [NSURL URLWithString:@"spotify:album:0000000000000000000001"];
+    host.view.backgroundColor = UIColor.blackColor;
+    UIViewController *loader = [UIViewController new];
+    [host addChildViewController:loader];
+    loader.view = [[AlbumLoaderView alloc] initWithFrame:host.view.bounds];
+    loader.view.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    loader.view.backgroundColor = UIColor.blackColor;
+    [host.view addSubview:loader.view];
+    [loader didMoveToParentViewController:host];
+    UIView *loading = [[UIView alloc] initWithFrame:loader.view.bounds];
+    loading.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    loading.backgroundColor = UIColor.blackColor;
+    [loader.view addSubview:loading];
+    [navigation pushViewController:host animated:NO];
+    [navigation.view layoutIfNeeded];
+    HARNESS_CHECK(host.view.window);
+    HARNESS_CHECK(pagePixel(host.view, 300) == 0x0E3B43);
+    [loading removeFromSuperview];
+    loader.view.layer.backgroundColor = UIColor.blackColor.CGColor;
+    HARNESS_CHECK(pagePixel(host.view, 300) == 0x0E3B43);
+
+    UIView *page = [_TtC28CreativeWorkPlatform_PageKit24CreativeWorkTemplateView new];
+    SGRFieldVeil *veil = [SGRFieldVeil new];
+    [page addSubview:veil];
+    [loader.view addSubview:page];
+    page.frame = loader.view.bounds;
+    veil.frame = page.bounds;
+    [page layoutIfNeeded];
+    for (NSNumber *alpha in @[@0, @0.5, @1]) {
+        page.alpha = alpha.doubleValue;
+        HARNESS_CHECK(pagePixel(host.view, 300) == 0x0E3B43);
+    }
+    [veil removeFromSuperview];
+    HARNESS_CHECK(pagePixel(host.view, 300) == 0x0E3B43);
+    [page removeFromSuperview];
+    SGBackgroundSelect(SGBackgroundDefault);
+    HARNESS_CHECK(pagePixel(host.view, 300) == 0);
+    SGBackgroundSelect(SGBackgroundSolid);
+    HARNESS_CHECK(pagePixel(host.view, 300) == 0x0E3B43);
+    _TtC33Navigation_PageAPIIntegrationImpl35IdentifiedPageHostingViewController *other = [_TtC33Navigation_PageAPIIntegrationImpl35IdentifiedPageHostingViewController new];
+    other.URI = [NSURL URLWithString:@"spotify:settings"];
+    other.view.backgroundColor = UIColor.blackColor;
+    [navigation pushViewController:other animated:NO];
+    [navigation.view layoutIfNeeded];
+    HARNESS_CHECK(pagePixel(other.view, 300) == 0);
+    [navigation.view removeFromSuperview];
+}
+
+static void checkAlbumOpening(UIWindow *window) {
+    UIView *page = [[_TtC28CreativeWorkPlatform_PageKit24CreativeWorkTemplateView alloc] initWithFrame:CGRectMake(0, 0, 390, 844)];
+    page.traitOverrides.displayScale = 1;
+    [window addSubview:page];
+    SGRFieldVeil *veil = [[SGRFieldVeil alloc] initWithFrame:page.bounds];
+    [page addSubview:veil];
+    [page layoutIfNeeded];
+    HARNESS_CHECK(pagePixel(page, 300) == 0x0E3B43 && !veil.userInteractionEnabled);
+    cover = solidImage(UIColor.blueColor, CGSizeMake(16, 16));
+    SGBackgroundSelect(SGBackgroundArtwork);
+    [page layoutIfNeeded];
+    HARNESS_CHECK(pagePixel(page, 300) == 0x0000FF);
+    [veil removeFromSuperview];
+    HARNESS_CHECK(pagePixel(page, 300) == 0x0000FF);
+    [page removeFromSuperview];
+    cover = nil;
+    SGBackgroundSelect(SGBackgroundSolid);
+}
+
 static void checkLibraryBackground(UIWindow *window) {
     SGSetInt(SGKeyAppBackgroundRGB, 0x0E3B43);
     SGBackgroundReload();
+    checkAlbumPush(window);
+    checkAlbumOpening(window);
     UIView *page = [_TtC28YourLibrary_YourLibraryXImpl15YourLibraryView new];
     page.traitOverrides.displayScale = 1;
     UIView *content = [_TtC21YourLibrary_CommonKit22YourLibraryContentView new];

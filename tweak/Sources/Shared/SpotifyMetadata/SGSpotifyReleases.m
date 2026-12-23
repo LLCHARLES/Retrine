@@ -20,6 +20,10 @@ static const NSUInteger artistBatchSize = 4;
 }
 @end
 
+@interface SGSpotifyRelease ()
+@property (nonatomic) BOOL searchOnly;
+@end
+
 @implementation SGSpotifyRelease
 - (void)mergeAlbum:(SGSpotifyRelease *)details creditsOnly:(BOOL)creditsOnly {
     if (!creditsOnly) {
@@ -144,6 +148,7 @@ NSArray *SGSpotifyFollowingReleases(NSArray *records, NSString *today) {
 static NSArray *selectGroups(NSArray *fields, NSArray *rows, BOOL *limited) {
     NSMutableOrderedSet *order = [NSMutableOrderedSet orderedSetWithArray:rows ?: @[]];
     NSMutableDictionary *records = [NSMutableDictionary dictionary];
+    NSMutableArray *searchOnly = [NSMutableArray array];
     NSMutableArray *optional[] = {[NSMutableArray array], [NSMutableArray array], [NSMutableArray array], [NSMutableArray array]};
     NSUInteger reserved[4] = {};
     // Following samples the head of each newest-first group, not every album in each catalogue.
@@ -171,6 +176,10 @@ static NSArray *selectGroups(NSArray *fields, NSArray *rows, BOOL *limited) {
         chosen.artist = name;
         if ([order containsObject:chosen.uri]) reserved[index]++;
         else if (optional[index].count < SGReleaseShelfLimit) [optional[index] addObject:chosen.uri];
+        else if (rows && chosen.featured) {
+            chosen.searchOnly = YES;
+            [searchOnly addObject:chosen.uri];
+        }
         else { *limited = YES; continue; }
         records[chosen.uri] = chosen;
     }
@@ -180,6 +189,7 @@ static NSArray *selectGroups(NSArray *fields, NSArray *rows, BOOL *limited) {
             if (position + reserved[index] >= SGReleaseShelfLimit) *limited = YES;
             else [order addObject:optional[index][position]];
         }
+    [order addObjectsFromArray:searchOnly];
     NSMutableArray *result = [NSMutableArray array];
     for (NSString *uri in order) {
         SGSpotifyRelease *item = records[uri];
@@ -239,7 +249,7 @@ BOOL SGSpotifySplitReleaseBatch(NSMutableArray *pending, NSArray *batch, NSError
     if (!batch && kind == SGSpotifyArtistV4) {
         NSMutableOrderedSet *needed = [NSMutableOrderedSet orderedSet];
         for (SGSpotifyRelease *item in _items) {
-            if (item.featured && !_include) continue;
+            if (item.searchOnly || (item.featured && !_include)) continue;
             if (!complete(item) || (_include && item.date.length < 10)) [needed addObject:item.uri];
         }
         _batches = SGSpotifyReleaseBatches(needed.array, SGSpotifyAlbumBatchSize);
@@ -305,7 +315,7 @@ BOOL SGSpotifySplitReleaseBatch(NSMutableArray *pending, NSArray *batch, NSError
     NSArray *result = uniqueReleases(_items, required, &_limited);
     NSMutableSet *available = [NSMutableSet set];
     for (SGSpotifyRelease *item in result)
-        if (!item.featured || (_include && complete(item) && item.date.length)) [available addObject:item.uri];
+        if (!item.featured || (!item.searchOnly && _include && complete(item) && item.date.length)) [available addObject:item.uri];
     BOOL ready = [required isSubsetOfSet:available];
     _albums = ready ? available : [NSSet set];
     _finished(ready ? result : nil);

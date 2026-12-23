@@ -172,11 +172,12 @@ static void check(UIWindow *window) {
             [list layoutIfNeeded];
             UICollectionViewLayoutAttributes *attrs = [layout layoutAttributesForItemAtIndexPath:path];
             UICollectionViewCell *release = [list cellForItemAtIndexPath:path];
-            BOOL ready = visible ? attrs.size.height == 84 && release && !release.contentView.hidden && !release.accessibilityElementsHidden
-                                 : attrs && attrs.size.height == 0;
-            if (!ready) [event setString:[NSString stringWithFormat:@"%@ after %@: frame=%@ offset=%.1f cell=%d hidden=%d accessibilityHidden=%d updating=%d app=%ld",
+            BOOL displayed = release && [list.visibleCells containsObject:release];
+            BOOL ready = visible ? attrs.size.height == 84 && displayed && !release.hidden && !release.contentView.hidden && !release.accessibilityElementsHidden
+                                 : attrs && attrs.size.height == 0 && !displayed;
+            if (!ready) [event setString:[NSString stringWithFormat:@"%@ after %@: frame=%@ offset=%.1f cell=%d displayed=%d cellHidden=%d contentHidden=%d accessibilityHidden=%d updating=%d app=%ld",
                 visible ? @"Following release not rendered" : @"release not decluttered", transition,
-                attrs ? NSStringFromCGRect(attrs.frame) : @"nil", list.contentOffset.y, release != nil, release.contentView.hidden,
+                attrs ? NSStringFromCGRect(attrs.frame) : @"nil", list.contentOffset.y, release != nil, displayed, release.hidden, release.contentView.hidden,
                 release.accessibilityElementsHidden, list.hasUncommittedUpdates, (long)UIApplication.sharedApplication.applicationState]];
             return ready;
         });
@@ -223,6 +224,8 @@ static void check(UIWindow *window) {
     home->contentViewController = (UIViewController *)inactive.delegate;
     [home viewDidLayoutSubviews];
     expectRelease(NO, @"switching pages");
+    // Commit the dropped layout before UIKit brings back the retained cell.
+    [CATransaction flush];
     home->contentViewController = originalPage;
     [home viewDidLayoutSubviews];
     expectRelease(look, @"returning to original page");

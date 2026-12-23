@@ -95,11 +95,18 @@ static void emit(BOOL active){assert(observer);fixtureActive=active;observer(fix
 static NSDictionary *catalog(void){NSMutableArray*sections=[NSMutableArray array];NSArray*titles=@[@"Albums",@"EPs",@"Singles",@"Singles & EPs",@"Compilations",@"Appears on"];
  for(NSUInteger i=0;i<titles.count;i++)[sections addObject:@{@"title":titles[i],@"releases":@[@{@"uri":uri(i+1),@"name":i==0?@"A longer album title that wraps onto multiple lines in the download list":[NSString stringWithFormat:@"Release %lu",(unsigned long)i+1],@"year":@2026,@"category":titles[i],@"type":@(i==5?4:1),@"cover_url":@"https://i.scdn.co/image/0123456789abcdef0123456789abcdef01234567"}]}];return @{@"sections":sections,@"release_count":@6};}
 static void tap(UITableViewController *page,NSUInteger section){[page.tableView.delegate tableView:page.tableView didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:section]];}
-static void assertPlaylistRowStop(UITableViewController *page,dispatch_block_t done){
- states[uri(3)]=@{@"state":@"not_downloaded",@"active":@NO};emit(NO);emitItems(2);NSUInteger previousStops=playlistStops,previousSingleStops=stopOne;tap(page,2);UIAlertController *dialog=(id)page.presentedViewController;assert([dialog isKindOfClass:UIAlertController.class] && [dialog.title isEqual:@"Stop playlist download?"]);
+static void confirmPlaylistRowStop(UITableViewController *page,NSUInteger section,NSString *name,dispatch_block_t done){
+ NSUInteger previousStops=playlistStops,previousSingleStops=stopOne;tap(page,section);UIAlertController *dialog=(id)page.presentedViewController;
+ assert([dialog isKindOfClass:UIAlertController.class] && [dialog.title isEqual:@"Stop playlist download?"] && [dialog.message containsString:name]);
  UIBarButtonItem *toolbarStop=[page valueForKey:@"stopControl"];[toolbarStop.primaryAction performWithSender:toolbarStop target:nil];assert(playlistStops==previousStops);
  void(^stop)(UIAlertAction *)=[dialog.actions.lastObject valueForKey:@"handler"];
- [dialog dismissViewControllerAnimated:NO completion:^{stop(dialog.actions.lastObject);assert(playlistStops==previousStops+1 && stopOne==previousSingleStops && stoppedPlaylistReleases.count==1 && [stoppedPlaylistReleases.firstObject[@"uri"]isEqual:uri(3)]);done();}];
+ [dialog dismissViewControllerAnimated:NO completion:^{stop(dialog.actions.lastObject);assert(playlistStops==previousStops+1 && stopOne==previousSingleStops && stoppedPlaylistReleases.count==1 && [stoppedPlaylistReleases.firstObject[@"uri"]isEqual:uri(section+1)]);done();}];
+}
+static void assertPlaylistRowStop(UITableViewController *page,dispatch_block_t done){
+ states[uri(3)]=@{@"state":@"not_downloaded",@"active":@NO};emit(NO);emitItems(2);
+ states[uri(4)]=@{@"state":@"partial",@"active":@YES,@"phase":@"queued"};emit(YES);
+ playlistObserver(@{@"active":@YES,@"jobs":@[@{@"active":@YES,@"queued":@YES,@"submitted":@NO,@"release_uris":@[uri(4)],@"playlist_name":@"Reserved mix",@"message":@"Queued"}]});flushFixtureUI();
+ confirmPlaylistRowStop(page,3,@"Reserved mix",^{confirmPlaylistRowStop(page,2,@"Other playlist",done);});
 }
 static void assertCoalescedRendering(UITableViewController *page,dispatch_block_t done){
  flushFixtureUI();NSUInteger before=[[page valueForKey:@"stateRefreshCount"]unsignedIntegerValue];

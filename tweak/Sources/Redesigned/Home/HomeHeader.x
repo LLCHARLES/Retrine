@@ -1589,6 +1589,8 @@ static void followFeed(UIScrollView *feed) {
 %end
 
 static void publishFilter(UIView *root, UIStackView *stack, UICollectionView *list) {
+    // A push can hide or detach the feed without changing its selected chips.
+    if (!root.window || root.hidden || root.alpha <= 0 || (!list && followingChosen(stack))) return;
     syncRadioShelf(root, stack, list);
     if (!SGRHomeLook()) return;
     NSDictionary *selection = list && followingChosen(stack) ? @{SGRHomeFollowingListKey: list} : nil;

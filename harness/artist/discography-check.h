@@ -138,7 +138,8 @@ dispatch_block_t SGSpotifyMetadataRequest(NSString *path, NSData *body, SGSpotif
                 if (korean && n == 1) title = @"불빛";
                 NSMutableArray *details = [@[discID(n), SGPBString(2, title)] mutableCopy];
                 if (n >= 5) [details addObject:fixtureMessage(4, @[discID(61), SGPBString(2, @"Other Host")])];
-                if (n != 6) [details addObject:fixtureMessage(4, @[artist, SGPBString(2, @"Shawn Mendes")])];
+                if (n == 5) [details addObject:fixtureMessage(32, @[artist, SGPBString(2, @"Shawn Mendes"), SGPBVarint(3, 2)])];
+                else if (n != 6) [details addObject:fixtureMessage(4, @[artist, SGPBString(2, @"Shawn Mendes")])];
                 if (n == 1) [details addObject:fixtureMessage(4, @[discID(60), SGPBString(2, korean ? @"참여 가수" : @"Guest Singer")])];
                 [array addObject:fixtureEntity(track, @"type.googleapis.com/spotify.metadata.Track", details)];
             }
@@ -181,7 +182,9 @@ dispatch_block_t SGSpotifyMetadataRequest(NSString *path, NSData *body, SGSpotif
                 HARNESS_CHECK(hex.length == 32 && [[NSScanner scannerWithString:[hex substringFromIndex:30]] scanHexInt:&last]);
                 if (last >= 150) {
                     searchAlbums++;
-                    fields = @[discID(last), SGPBString(2, @"Guest Compilation"), SGPBVarint(4, 3), cover,
+                    if (last == 179) fields = @[discID(last), SGPBString(2, @"Paradise"), SGPBVarint(4, 1), cover,
+                        fixtureMessage(6, @[SGPBVarint(1, 4052)]), fixtureMessage(3, @[discID(61), SGPBString(2, @"Other Host")]), fixtureDisc(5)];
+                    else fields = @[discID(last), SGPBString(2, @"Guest Compilation"), SGPBVarint(4, 3), cover,
                         fixtureMessage(3, @[discID(61), SGPBString(2, @"Other Host")]), fixtureDisc(5), fixtureDisc(6)];
                 } else if (featuredFixture && last == 2) {
                     searchAlbums++;
@@ -287,6 +290,15 @@ static void verifyKoreanEmpty(SGRArtistDiscography *view) {
     });
 }
 
+static void checkDiscFit(SGRArtistDiscography *view, BOOL belowLatest) {
+    [view layoutIfNeeded];
+    HARNESS_CHECK(view.height == view.bounds.size.height && view.height == view.superview.bounds.size.height);
+    HARNESS_CHECK(CGRectGetMinY(discSearch(view).superview.frame) == (belowLatest ? 8 : 0));
+    CGFloat bottom = 0;
+    for (UIView *part in view.subviews) if (!part.hidden) bottom = MAX(bottom, CGRectGetMaxY(part.frame));
+    HARNESS_CHECK(bottom == view.height);
+}
+
 static void checkSongGeometry(SGRArtistDiscography *view, UITableView *songs, NSString *title, NSString *credits) {
     UITableViewCell *cell = [songs cellForRowAtIndexPath:discPath(0)];
     [cell layoutIfNeeded];
@@ -305,6 +317,22 @@ static void checkSongGeometry(SGRArtistDiscography *view, UITableView *songs, NS
         bottom = CGRectGetMaxY(frame);
     }
     HARNESS_CHECK(bottom < cell.bounds.size.height && cell.bounds.size.height == songs.bounds.size.height);
+    UIButton *button = (id)cell.accessoryView;
+    HARNESS_CHECK([button isKindOfClass:UIButton.class] && button.window && button.currentImage && button.showsMenuAsPrimaryAction);
+    HARNESS_CHECK(button.accessibilityLabel.length && [button.accessibilityValue isEqual:title]);
+    UISemanticContentAttribute original = cell.semanticContentAttribute;
+    for (NSUInteger rtl = 0; rtl <= 1; rtl++) {
+        cell.semanticContentAttribute = rtl ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
+        [cell setNeedsLayout];
+        [cell layoutIfNeeded];
+        CGRect more = [button convertRect:button.bounds toView:cell];
+        HARNESS_CHECK(more.size.width >= 44 && more.size.height >= 44 && CGRectContainsRect(cell.bounds, more));
+        for (UILabel *label in @[primary, secondary]) {
+            CGRect text = [label convertRect:label.bounds toView:cell];
+            HARNESS_CHECK(text.size.width > 0 && (rtl ? CGRectGetMaxX(more) <= CGRectGetMinX(text) : CGRectGetMaxX(text) <= CGRectGetMinX(more)));
+        }
+    }
+    cell.semanticContentAttribute = original;
     UIView *heading = SGFirstView(view, ^BOOL(UIView *part) {
         return part.superview == view && !part.hidden && (part.accessibilityTraits & UIAccessibilityTraitHeader);
     });
@@ -348,6 +376,12 @@ static void verifyTrackSearch(SGRArtistDiscography *view, dispatch_block_t done)
         }
         [songs.delegate tableView:songs didSelectRowAtIndexPath:discPath(0)];
         HARNESS_CHECK([artistHarnessRoute.absoluteString isEqual:@"spotify:track:0000000000000000000001"]);
+        UIButton *more = (id)[songs cellForRowAtIndexPath:discPath(0)].accessoryView;
+        extern NSArray *artistHarnessQueue;
+        artistHarnessQueue = nil;
+        for (UIAction *action in more.menu.children) [more sendAction:action];
+        HARNESS_CHECK([artistHarnessRoute.absoluteString isEqual:@"spotify:add-to-playlist?entities=spotify:track:0000000000000000000001"]);
+        HARNESS_CHECK([artistHarnessQueue isEqual:@[@"spotify:track:0000000000000000000001"]]);
         discQuery(search, @"guest singer");
         HARNESS_CHECK(!albums.hidden && [songs numberOfRowsInSection:0] == 1);
         for (NSString *term in @[@"Other Host", @"Orbit"]) {
@@ -569,14 +603,16 @@ static void detachDuringHydration(UICollectionView *list) {
     });
 }
 
+static void verifyNativeLatest(UICollectionViewCell *latest, SGRArtistDiscography *view, dispatch_block_t done);
+
 static void verifyProlific(UICollectionView *list, SGRListSource *source, UIView *header, UIView *more,
                            SGRArtistDiscography *(^shelves)(void)) {
     prolific = YES;
     suspendNext = YES;
     albumRequests = [NSMutableArray array];
     NSArray *rows = hiddenReleasesMusicList();
-    source.items = @[@[@"Fixture.Waiting", @36], @[@"Components.UI.AlbumReleaseCard", @112],
-                     rows[1], rows[2], rows[4], @[@"Fixture.Unrelated", @48]];
+    source.items = @[@[@"Fixture.Waiting", @36], @[@"Fixture.Latest", @112, @"Wonder", kAlbumWonder],
+                     rows[1], rows[2], rows[4], @[@"Fixture.Waiting", @40], @[@"Fixture.Unrelated", @48]];
     [list reloadData];
     __block BOOL nativeOpened = NO;
     HarnessWhen(@"late heading after ordinary releases", ^BOOL {
@@ -603,6 +639,11 @@ static void verifyProlific(UICollectionView *list, SGRListSource *source, UIView
         source.items = expanded;
         HARNESS_CHECK(configureReleaseFixture(rows[3], fourth, list.bounds.size.width));
         fitFixture(list, 4);
+        HARNESS_CHECK(fourth.contentView.hidden && fourth.accessibilityElementsHidden);
+        UICollectionViewCell *footer = [list cellForItemAtIndexPath:discPath(5)];
+        footer.contentView.subviews.firstObject.accessibilityIdentifier = @"Components.UI.NavigationButtonHome";
+        fitFixture(list, 5);
+        HARNESS_CHECK(footer.contentView.hidden && footer.accessibilityElementsHidden);
         HarnessWhen(@"required rows grew during hydration", ^BOOL { return suspendedDetails != nil; }, ^{
             stale();
             dispatch_block_t previousArtist = suspendedDetails;
@@ -647,14 +688,16 @@ static void verifyProlific(UICollectionView *list, SGRListSource *source, UIView
         HARNESS_CHECK([list layoutAttributesForItemAtIndexPath:discPath(0)].size.height == 0);
         UICollectionViewCell *latest = [list cellForItemAtIndexPath:discPath(1)];
         HARNESS_CHECK(!latest.contentView.hidden && latest.bounds.size.height == 112);
+        checkDiscFit(view, YES);
         HARNESS_CHECK(SGFirstView(latest, ^BOOL(UIView *part) { return [part isKindOfClass:UIVisualEffectView.class]; }));
-        HARNESS_CHECK([list layoutAttributesForItemAtIndexPath:discPath(5)].size.height == 48);
+        HARNESS_CHECK([list layoutAttributesForItemAtIndexPath:discPath(6)].size.height == 48);
         for (NSUInteger i = 0; i < 3; i++) {
             UICollectionView *rail = (id)view.subviews[i * 2 + 1];
             [rail layoutIfNeeded];
             HARNESS_CHECK([rail numberOfItemsInSection:0] <= 12 && holdEngages([rail cellForItemAtIndexPath:discPath(0)]));
         }
         UICollectionView *albums = (id)view.subviews[1];
+        verifyNativeLatest(latest, view, ^{
         verifyScrolledSelection(view, albums);
         albums.contentOffset = CGPointMake(100, 0);
         discQuery(discSearch(view), @"Shawn");
@@ -671,9 +714,15 @@ static void verifyProlific(UICollectionView *list, SGRListSource *source, UIView
             UICollectionViewCell *card = [rail cellForItemAtIndexPath:discPath(0)];
             return card && ![card.accessibilityLabel isEqual:@"Shawn"] && shelves().superview == host;
         }, ^{
-            discQuery(discSearch(shelves()), @"Orbit");
-            HarnessWhen(@"bounded guest albums followed by tracks", ^BOOL { return suspendedSearch != nil; }, ^{
-                HARNESS_CHECK(searchAlbums == 14 && trackRequests == 4);
+            discQuery(discSearch(shelves()), @"2026");
+            HarnessWhen(@"appearance beyond the first shelf searchable before track credits", ^BOOL {
+                SGRArtistDiscography *current = shelves();
+                [current layoutIfNeeded];
+                UICollectionView *results = (id)current.subviews[1];
+                [results layoutIfNeeded];
+                return suspendedSearch && !results.hidden && [[results cellForItemAtIndexPath:discPath(0)].accessibilityLabel isEqual:@"Paradise"];
+            }, ^{
+                HARNESS_CHECK(searchAlbums == 32 && trackRequests == 4);
                 UIView *title = [list cellForItemAtIndexPath:discPath(0)].contentView.subviews.firstObject;
                 title.accessibilityIdentifier = @"Fixture.Waiting";
                 fitFixture(list, 0);
@@ -699,23 +748,100 @@ static void verifyProlific(UICollectionView *list, SGRListSource *source, UIView
                 });
             });
         });
+        });
     });
 }
 
-static void releaseAction(UICollectionViewCell *cell, NSString *action, NSString *alsoOffered, dispatch_block_t done) {
+static void openReleaseEditor(UICollectionViewCell *cell, void (^opened)(UIAlertController *)) {
     UIViewController *root = cell.window.rootViewController;
     holdRow(cell, @"release hold", ^BOOL {
         UIViewController *sheet = root.presentedViewController;
         return !sheet.isBeingPresented && labelTitled(sheet.view, @"Edit release").window;
     }, ^{
         discTapAction((id)root.presentedViewController, @"Edit release");
-        HarnessWhen(action, ^BOOL {
+        HarnessWhen(@"release editor", ^BOOL {
             UIViewController *sheet = root.presentedViewController;
-            return !sheet.isBeingPresented && labelTitled(sheet.view, action).window;
+            return !sheet.isBeingPresented && labelTitled(sheet.view, @"Release date").window;
         }, ^{
-            if (alsoOffered) HARNESS_CHECK(labelTitled(root.presentedViewController.view, alsoOffered).window);
-            discTapAction((id)root.presentedViewController, action);
-            HarnessWhen(@"release editor dismissed", ^BOOL { return !root.presentedViewController; }, done);
+            opened((id)root.presentedViewController);
+        });
+    });
+}
+
+static void releaseAction(UICollectionViewCell *cell, NSString *action, NSString *alsoOffered, dispatch_block_t done) {
+    UIViewController *root = cell.window.rootViewController;
+    openReleaseEditor(cell, ^(UIAlertController *sheet) {
+        if (alsoOffered) HARNESS_CHECK(labelTitled(sheet.view, alsoOffered).window);
+        discTapAction(sheet, action);
+        HarnessWhen(@"release editor dismissed", ^BOOL { return !root.presentedViewController; }, done);
+    });
+}
+
+static void editWonderDate(UICollectionViewCell *cell, BOOL moves, dispatch_block_t done) {
+    UIViewController *root = cell.window.rootViewController;
+    openReleaseEditor(cell, ^(UIAlertController *sheet) {
+        NSArray *titles = [sheet.actions valueForKey:@"title"];
+        HARNESS_CHECK([titles containsObject:@"Release type"]);
+        if (!moves) HARNESS_CHECK(![titles containsObject:@"Move earlier"] && ![titles containsObject:@"Move later"]);
+        discTapAction(sheet, @"Release date");
+        HarnessWhen(@"date input", ^BOOL {
+            UIAlertController *alert = (id)root.presentedViewController;
+            return !alert.isBeingPresented && alert.textFields.firstObject.window;
+        }, ^{
+            UIAlertController *alert = (id)root.presentedViewController;
+            UITextField *input = alert.textFields.firstObject;
+            input.text = @"2004";
+            [input sendActionsForControlEvents:UIControlEventEditingChanged];
+            discTapAction(alert, @"Save");
+            HarnessWhen(@"Wonder date saved", ^BOOL {
+                return !root.presentedViewController && [SGRArtistReleaseOverrides(kHiddenArtist)[@"releases"][kAlbumWonder][@"date"] isEqual:@"2004"];
+            }, done);
+        });
+    });
+}
+
+static void verifyNativeEditor(UICollectionViewCell *wonder, dispatch_block_t done) {
+    SGRArtistSetReleaseOrder(kHiddenArtist, @[kAlbumShawn, kAlbumWonder]);
+    editWonderDate(wonder, NO, ^{
+        releaseAction(wonder, @"Reset release details", nil, ^{
+            HARNESS_CHECK(!SGRArtistReleaseOverrides(kHiddenArtist)[@"releases"]);
+            releaseAction(wonder, @"Reset artist’s release order", nil, ^{
+                HARNESS_CHECK(!SGRArtistReleaseOverrides(kHiddenArtist));
+                done();
+            });
+        });
+    });
+}
+
+static void verifyNativeLatest(UICollectionViewCell *latest, SGRArtistDiscography *view, dispatch_block_t done) {
+    HARNESS_CHECK(!view.includesFeatured);
+    UIViewController *root = latest.window.rootViewController;
+    editWonderDate(latest, YES, ^{
+        openReleaseEditor(latest, ^(UIAlertController *sheet) {
+            discTapAction(sheet, @"Release type");
+            HarnessWhen(@"choose album", ^BOOL {
+                UIViewController *types = root.presentedViewController;
+                return !types.isBeingPresented && labelTitled(types.view, @"Album").window;
+            }, ^{
+                discTapAction((id)root.presentedViewController, @"Album");
+                HarnessWhen(@"Wonder type saved", ^BOOL {
+                    return !root.presentedViewController && [SGRArtistReleaseOverrides(kHiddenArtist)[@"releases"][kAlbumWonder][@"type"] isEqual:@"album"];
+                }, ^{
+                    SGRArtistSetReleaseOrder(kHiddenArtist, @[kAlbumShawn, kAlbumWonder]);
+                    releaseAction(latest, @"Move earlier", @"Move later", ^{
+                        HARNESS_CHECK([[SGRArtistReleaseOverrides(kHiddenArtist)[@"order"] firstObject] isEqual:kAlbumWonder]);
+                        UICollectionView *albums = (id)view.subviews[1];
+                        [albums layoutIfNeeded];
+                        UICollectionViewCell *first = [albums cellForItemAtIndexPath:discPath(0)];
+                        HARNESS_CHECK([first.accessibilityLabel isEqual:@"Wonder"] && [first.accessibilityValue isEqual:@"2004 · Album"]);
+                        SGRArtistResetReleases(kHiddenArtist);
+                        HarnessWhen(@"album shelf restored after native edits", ^BOOL {
+                            [albums layoutIfNeeded];
+                            return [[albums cellForItemAtIndexPath:discPath(0)].accessibilityLabel isEqual:@"Shawn"];
+                        }, done);
+                    });
+                });
+            });
         });
     });
 }
@@ -849,6 +975,7 @@ static void verifyLocalArchive(SGRArtistDiscography *view, UICollectionViewCell 
                     [songs layoutIfNeeded];
                     return labelTitled([songs cellForRowAtIndexPath:discPath(0)], @"Guest Vocalist · Archives").window != nil;
                 }, ^{
+                HARNESS_CHECK(![songs cellForRowAtIndexPath:discPath(0)].accessoryView);
                 [songs.delegate tableView:songs didSelectRowAtIndexPath:discPath(0)];
                 HARNESS_CHECK((!artistHarnessRoute && [artistHarnessAlbum isEqual:@[@"archives", @"solo"]]));
                 discQuery(search, @"");
@@ -916,12 +1043,14 @@ static void verifyDiscography(UICollectionView *list, SGRListSource *source, UIV
     HARNESS_CHECK([NSURLProtocol registerClass:DiscCoverProtocol.class]);
     UIView *more = SGRFindByIdentifier(header, @"Components.UI.ContextMenuButton", NULL);
     featuredFixture = [NSUserDefaults.standardUserDefaults boolForKey:SGRKeyFeaturedReleases];
+    NSArray *rows = hiddenReleasesMusicList();
+    NSArray *footer = @[@"Components.UI.NavigationButtonHome", @48, @"Show all"];
+    suspendNext = YES;
     if (featuredFixture) {
         missingCover = NO;
-        NSArray *rows = hiddenReleasesMusicList();
-        source.items = @[rows[0], @[@"Fixture.Latest", @112, @"Shawn", kAlbumShawn], rows[2], rows[4]];
-        [list reloadData];
-    }
+        source.items = @[rows[0], @[@"Fixture.Latest", @112, @"Shawn", kAlbumShawn], rows[2], footer, rows[4]];
+    } else source.items = @[rows[0], rows[1], rows[2], rows[3], footer, rows[4]];
+    [list reloadData];
     HarnessWhen(@"release rows measured without artist identity", ^BOOL {
         [list layoutIfNeeded];
         return list.visibleCells.count == source.items.count;
@@ -930,11 +1059,22 @@ static void verifyDiscography(UICollectionView *list, SGRListSource *source, UIV
         verifyBatchChanges();
         more.accessibilityIdentifier = @"Components.UI.ContextMenuButton-7n2wHs1TKAczGzO7Dd2rGr";
         [header setNeedsLayout];
+        [header layoutIfNeeded];
+        for (NSInteger i = 0; i < (NSInteger)source.items.count - 1; i++)
+            HARNESS_CHECK([list cellForItemAtIndexPath:discPath(i)].contentView.hidden);
     });
     SGRArtistDiscography *(^shelves)(void) = ^SGRArtistDiscography *{
         [list layoutIfNeeded];
         return (id)SGFirstView(list, ^BOOL(UIView *view) { return [view isKindOfClass:SGRArtistDiscography.class]; });
     };
+    HarnessWhen(@"Popular releases awaiting album details", ^BOOL { return suspendedDetails != nil; }, ^{
+        HARNESS_CHECK(!shelves());
+        NSArray *pending = featuredFixture ? @[@0,@0,@0,@0,@64] : @[@0,@0,@0,@0,@0,@64];
+        HARNESS_CHECK(fittedRows(list, pending));
+        dispatch_block_t deliver = suspendedDetails;
+        suspendedDetails = nil;
+        deliver();
+    });
     if (featuredFixture) {
         NSString *guest = @"spotify:album:0000000000000000000002";
         UICollectionViewCell *(^first)(void) = ^UICollectionViewCell *{
@@ -951,7 +1091,9 @@ static void verifyDiscography(UICollectionView *list, SGRListSource *source, UIV
         }, ^{
             SGRArtistDiscography *view = shelves();
             UICollectionView *rail = (id)view.subviews[1];
+            HARNESS_CHECK([list layoutAttributesForItemAtIndexPath:discPath(3)].size.height == 0);
             HARNESS_CHECK([view.subviews.firstObject.accessibilityLabel isEqual:@"Latest releases"]);
+            checkDiscFit(view, NO);
             HARNESS_CHECK([rail numberOfItemsInSection:0] == 3 && [first().accessibilityValue isEqual:@"2024-06-02 · Appears on"]);
             HARNESS_CHECK(holdEngages(first()) && (first().accessibilityTraits & UIAccessibilityTraitButton));
             [rail.delegate collectionView:rail didSelectItemAtIndexPath:discPath(0)];
@@ -993,7 +1135,7 @@ static void verifyDiscography(UICollectionView *list, SGRListSource *source, UIV
     HarnessWhen(@"incomplete album details delivered", ^BOOL { return incompleteDetailsDelivered; }, ^{
         SGRArtistSetReleaseHidden(kHiddenArtist, kAlbumWonder, @"Wonder", @"Shawn Mendes", YES);
         HarnessWhen(@"native release list refitted after incomplete cover metadata", ^BOOL {
-            return wonderHeight(list, source.items, 0);
+            return fittedRows(list, @[@36,@64,@0,@64,@48,@64]);
         }, ^{
             HARNESS_CHECK(!shelves());
             HARNESS_CHECK(artistRequests == 1);
@@ -1003,7 +1145,14 @@ static void verifyDiscography(UICollectionView *list, SGRListSource *source, UIV
                 HARNESS_CHECK(cell && !cell.contentView.hidden && cell.bounds.size.height == 64);
             }
             SGRArtistSetReleaseHidden(kHiddenArtist, kAlbumWonder, nil, nil, NO);
+            UICollectionViewCell *last = [list cellForItemAtIndexPath:discPath(3)];
+            fitFixture(list, 3);
+            HARNESS_CHECK(!last.contentView.hidden);
+            HARNESS_CHECK(configureReleaseFixture(rows[1], last, list.bounds.size.width));
+            fitFixture(list, 3);
+            HARNESS_CHECK(last.contentView.hidden && last.accessibilityElementsHidden);
             missingCover = NO;
+            source.items = rows;
             [list reloadData];
         });
     });
@@ -1027,6 +1176,7 @@ static void verifyDiscography(UICollectionView *list, SGRListSource *source, UIV
         SGRArtistDiscography *view = shelves();
         [view layoutIfNeeded];
         HARNESS_CHECK(view.superview == [list cellForItemAtIndexPath:discPath(0)]);
+        checkDiscFit(view, NO);
         HARNESS_CHECK(searchAlbums == 0 && trackRequests == 0);
         if ([SGLanguage() isEqual:@"ko"]) {
             verifyTrackSearch(view, ^{ verifyKoreanEmpty(view); });

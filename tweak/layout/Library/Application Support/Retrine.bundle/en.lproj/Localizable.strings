@@ -231,6 +231,7 @@
 "folder.cover.error" = "Couldn’t update the folder cover. Check the photo and available storage.";
 
 "liked.added" = "Added to Liked Songs";
+
 "liked.all" = "Select All";
 
 "liked.color" = "Multi-select color";
@@ -302,17 +303,11 @@
 "menu.playlist_discover_hint" = "Open the ⋯ menu on a playlist to list its Spotify options here.";
 
 "menu.releases" = "View Track Releases";
-
 "menu.releases.current" = "Current release";
-
 "menu.releases.empty" = "No matching releases found.";
-
 "menu.releases.failed" = "Couldn’t finish checking releases.";
-
 "menu.releases.only" = "No other releases found.";
-
 "menu.releases.partial" = "No other matches found. Only part of the catalog was checked.";
-
 "menu.releases.scope" = "Checks part of the first artist’s Spotify catalog. If a recording code is missing, matches are based on title and artist.";
 
 "menu.reset" = "Reset to default";
@@ -439,32 +434,59 @@
 "podcast.unavailable" = "No transcript is available for this episode.";
 
 "radio.all" = "All";
+
 "radio.ambient" = "Ambient";
+
 "radio.buffer" = "Connecting…";
+
 "radio.chill" = "Chill";
+
 "radio.classical" = "Classical";
+
 "radio.electronic" = "Electronic";
+
 "radio.energy" = "Energy";
+
 "radio.failed" = "Unable to play. Tap to retry.";
+
 "radio.focus" = "Focus";
+
 "radio.hiphop" = "Hip-hop";
+
 "radio.indie" = "Indie";
+
 "radio.jazz" = "Jazz";
+
 "radio.live" = "Live";
+
 "radio.lofi" = "Lo-fi";
+
 "radio.pause" = "Pause";
+
 "radio.paused" = "Paused";
+
 "radio.placement" = "Choose where to browse live stations by genre and mood.";
+
 "radio.play" = "Play";
+
 "radio.pop" = "Pop";
+
 "radio.retry" = "Retry";
+
 "radio.rock" = "Rock";
+
 "radio.shelf" = "Home shelf";
+
 "radio.sleep" = "Sleep";
+
 "radio.stop" = "Stop";
+
 "radio.tab" = "Dedicated tab";
+
 "radio.title" = "Radio";
+
 "radio.wait" = "Pausing Spotify…";
+
 "radio.world" = "World";
 
 "settings.addtab.action.use_link" = "Use Link";
@@ -3130,10 +3152,14 @@
 "settings.pixie.probe.source_not_registered" = "not registered";
 "settings.pixie.probe.support_log_failed_format" = "Could not save the support log: %@";
 "settings.pixie.probe.yes" = "yes";
+"settings.pixie.progress.downloading" = "Downloading…";
 "settings.pixie.progress.partial" = "Partially downloaded";
 "settings.pixie.progress.partial_count" = "Partially downloaded, %lu of %lu tracks";
 "settings.pixie.progress.partial_suffix" = " · Partially downloaded";
+"settings.pixie.progress.preparing" = "Preparing…";
+"settings.pixie.progress.queued" = "Queued";
 "settings.pixie.progress.stopped" = "Stopped. Last download progress: %.0f percent";
+"settings.pixie.progress.stopped_short" = "Stopped";
 "settings.pixie.progress.track_count" = "%@ / %lu tracks";
 "settings.pixie.quality.offer" = "Downloads are set to Normal; switch to High in Spotify settings.";
 "settings.pixie.recovery.add_unconfirmed" = "Spotify did not confirm the recovery Add. It will not be retried; refresh or Stop this task.";

@@ -28,6 +28,16 @@ static NSString *trackID(id uri) {
     NSString *key = [uri substringFromIndex:14];
     return SGLyricsIsSpotifyTrackID(key) ? key : nil;
 }
+static NSSet *eventTrackIDs(NSNotification *note) {
+    NSSet *prepared = note.userInfo[@"trackIDs"];
+    if (prepared) return prepared;
+    NSMutableSet *ids = NSMutableSet.set;
+    for (id uri in note.userInfo[@"tracks"] ?: note.object) {
+        NSString *t = trackID(uri);
+        if (t) [ids addObject:t];
+    }
+    return ids;
+}
 static NSString *downloadSource(void) {
     if (SGLyricsEnabled()) for (NSString *key in SGLyricsOrder())
         if (![key isEqual:SGImportedLRCKey]) return key;
@@ -232,9 +242,10 @@ static void removeTracks(NSSet *ids, BOOL all) {
     [verified minusSet:ids]; [members minusSet:ids]; [suppressed minusSet:ids];
     [present minusSet:ids]; [capacity minusSet:ids];
     [refresh minusSet:ids]; [sleeping minusSet:ids]; [projected minusSet:ids];
-    [pending removeObjectsInArray:ids.allObjects]; [marks removeObjectsForKeys:ids.allObjects];
-    SGLyricsStoreRemoveAutomatic(ids.allObjects);
-    removeProjection(all ? nil : ids.allObjects,nil);
+    NSArray *tracks = ids.allObjects;
+    [pending removeObjectsInArray:tracks]; [marks removeObjectsForKeys:tracks];
+    SGLyricsStoreRemoveAutomatic(tracks);
+    removeProjection(all ? nil : tracks,nil);
 }
 static void budget(unsigned long long room) {
     if (room > writableBytes) {
@@ -676,10 +687,7 @@ __attribute__((constructor)) static void install(void) {
         [nc addObserverForName:@"SAPOfflineLyricsRequested" object:nil queue:nil usingBlock:^(NSNotification *n) {
             catalogKnown = NO;
             if (enabled()) load(^{
-                for (NSString *uri in n.userInfo[@"tracks"]) {
-                    NSString *t = trackID(uri);
-                    if (t) [members addObject:t];
-                }
+                [members unionSet:eventTrackIDs(n)];
                 persist();
             });
             notify();
@@ -689,10 +697,9 @@ __attribute__((constructor)) static void install(void) {
             dispatch_async(dispatch_get_main_queue(),^{
                 load(^{
                 BOOL all = [n.userInfo[@"all"] boolValue];
-                NSMutableSet *ids = all ? members.mutableCopy : NSMutableSet.set;
-                for (id uri in n.userInfo[@"tracks"] ?: n.object) { NSString *t = trackID(uri); if (t) [ids addObject:t]; }
+                NSSet *ids = all ? [members setByAddingObjectsFromSet:eventTrackIDs(n)] : eventTrackIDs(n);
                 if (all) { stopScan(); catalogKnown = NO; }
-                for (NSString *t in ids) scanEvents[t] = @NO;
+                if (scanEvents) for (NSString *t in ids) scanEvents[t] = @NO;
                 removeTracks(ids,all); persist(); schedule(0);
                 });
             });

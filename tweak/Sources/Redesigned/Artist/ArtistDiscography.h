@@ -11,6 +11,9 @@
 @property (nonatomic, readonly) CGFloat height;
 @property (nonatomic, readonly) BOOL includesFeatured;
 @property (nonatomic, readonly) BOOL showsLatest;
+@property (nonatomic) BOOL belowNativeLatest;
++ (void)editNativeRelease:(NSString *)uri title:(NSString *)title artist:(NSString *)artist
+                   onPage:(UIView *)page allowMoves:(BOOL)allowMoves anchor:(UIView *)anchor;
 - (instancetype)initWithArtist:(NSString *)artist rows:(NSArray<NSString *> *)rows finished:(dispatch_block_t)finished;
 - (void)filterHidden:(NSDictionary *)hidden;
 - (void)invalidate;

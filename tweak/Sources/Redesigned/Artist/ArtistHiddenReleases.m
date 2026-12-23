@@ -43,7 +43,7 @@ void SGRArtistSetReleasesHidden(NSString *artistURI, NSDictionary<NSString *, NS
 @interface SGRReleaseHold : NSObject <UIGestureRecognizerDelegate>
 @property (nonatomic, copy) SGRHeldRelease held;
 @property (nonatomic, copy) void (^selectRelease)(NSString *);
-@property (nonatomic, copy) void (^editRelease)(NSString *);
+@property (nonatomic, copy) void (^editRelease)(NSString *, NSString *);
 @end
 
 @implementation SGRReleaseHold
@@ -66,7 +66,7 @@ void SGRArtistSetReleasesHidden(NSString *artistURI, NSDictionary<NSString *, NS
     UIViewController *top = SGTopController();
     if (!album || !top) return;
     if (self.editRelease && !SGSpotifyValidURI(album, @"album")) {
-        self.editRelease(album);
+        self.editRelease(artist, album);
         return;
     }
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:title
@@ -79,7 +79,7 @@ void SGRArtistSetReleasesHidden(NSString *artistURI, NSDictionary<NSString *, NS
     if (self.editRelease) {
         [sheet addAction:[UIAlertAction actionWithTitle:SGL(@"settings.artist.disc.edit", @"Edit release")
                                                   style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
-            self.editRelease(album);
+            self.editRelease(artist, album);
         }]];
     }
     if (self.selectRelease) {
@@ -97,7 +97,7 @@ void SGRArtistSetReleasesHidden(NSString *artistURI, NSDictionary<NSString *, NS
 @end
 
 void SGRArtistAddReleaseHold(UICollectionViewCell *cell, SGRHeldRelease held, void (^selectRelease)(NSString *),
-                             void (^editRelease)(NSString *)) {
+                             void (^editRelease)(NSString *, NSString *)) {
     SGRReleaseHold *handler = [SGRReleaseHold new];
     handler.held = held;
     handler.selectRelease = selectRelease;

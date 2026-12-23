@@ -18,8 +18,10 @@ enum { Priority, Signalling, List, SectionCount };
 @property (nonatomic) CGFloat height, titleStart;
 @property (nonatomic) CGRect icon;
 @property (nonatomic) BOOL installing;
+@property (nonatomic, strong) CADisplayLink *discovery;
 @end
 @implementation SGSheetMenu
+- (void)dealloc { [_discovery invalidate]; }
 @end
 
 static char kMenu;
@@ -51,8 +53,38 @@ void SGSheetMenuDidDisappear(UITableView *table) {
     objc_setAssociatedObject(table, &kMenu, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
+static NSDictionary *readItem(UITableView *table, NSIndexPath *path) {
+    SGRSheetRow *row = SGRContextMenuReadRow(table, path, NO);
+    return @{@"title": row.title ?: @"", @"identifier": row.identifier ?: @""};
+}
+
+// The default layout leaves every Spotify path in place. Only the editor needs
+// the offscreen labels, and shared identifiers must be recorded as one group.
+@interface SGSheetDiscovery : NSObject
+@property (nonatomic, weak) UITableView *table;
+@property (nonatomic, copy) NSString *layoutKey;
+@property (nonatomic, copy) NSArray<NSIndexPath *> *paths;
+@property (nonatomic, strong) NSMutableArray *items;
+@property (nonatomic, strong) NSMutableIndexSet *missing;
+@end
+@implementation SGSheetDiscovery
+- (void)readNext:(CADisplayLink *)link {
+    UITableView *table = self.table;
+    SGSheetMenu *menu = objc_getAssociatedObject(table, &kMenu);
+    if (menu.discovery != link || menu.binder != table.dataSource || !table.window) {
+        [link invalidate];
+        return;
+    }
+    NSUInteger index = self.missing.firstIndex;
+    [self.missing removeIndex:index];
+    self.items[index] = readItem(table, self.paths[index]);
+    if (self.missing.count) return;
+    [link invalidate];
+    if (objc_getAssociatedObject(table, &kMenu) == menu) SGRRecordMenuRows(self.layoutKey, @[self.items]);
+}
+@end
+
 static NSArray *orderedPaths(NSString *layoutKey, NSArray<NSDictionary *> *items, NSArray<NSIndexPath *> *paths, NSDictionary *actions) {
-    SGRRecordMenuRows(layoutKey, @[items]);
     SGRMenuLayout *layout = SGRMenuLayoutForKey(layoutKey);
     if (!actions.count && SGRMenuLayoutIsDefault(layoutKey, layout)) return nil;
     NSCountedSet *ids = SGRStoredMenuIdentifiers(layoutKey, @[items], nil);
@@ -129,15 +161,24 @@ void SGSheetMenuUpdate(UITableView *table, NSString *layoutKey, NSDictionary<NSS
     menu.binder = binder;
     objc_setAssociatedObject(table, &kMenu, menu, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     NSMutableArray *items = [NSMutableArray array], *paths = [NSMutableArray array];
+    BOOL standard = SGRMenuLayoutIsDefault(layoutKey, SGRMenuLayoutForKey(layoutKey));
+    NSSet *visible = standard ? [NSSet setWithArray:table.indexPathsForVisibleRows] : nil;
+    NSMutableIndexSet *missing = [NSMutableIndexSet indexSet];
     BOOL readable = NO;
     for (NSInteger section = 0; section < SectionCount; section++) {
         if (section == Signalling) continue;
         for (NSInteger index = 0; index < [table numberOfRowsInSection:section]; index++) {
             NSIndexPath *path = [NSIndexPath indexPathForRow:index inSection:section];
-            SGRSheetRow *row = SGRContextMenuReadRow(table, path, NO);
-            if ([row.title stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length) readable = YES;
+            NSDictionary *item;
+            if (standard && ![visible containsObject:path]) {
+                [missing addIndex:paths.count];
+                item = @{};
+            } else {
+                item = readItem(table, path);
+                if ([item[@"title"] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length) readable = YES;
+            }
             [paths addObject:path];
-            [items addObject:@{@"title": row.title ?: @"", @"identifier": row.identifier ?: @""}];
+            [items addObject:item];
         }
     }
     if (objc_getAssociatedObject(table, &kMenu) != menu) return;
@@ -145,6 +186,16 @@ void SGSheetMenuUpdate(UITableView *table, NSString *layoutKey, NSDictionary<NSS
         SGSheetMenuWillReload(table);
         return;
     }
+    if (missing.count) {
+        SGSheetDiscovery *catalog = [SGSheetDiscovery new];
+        catalog.table = table;
+        catalog.layoutKey = layoutKey;
+        catalog.paths = paths;
+        catalog.items = items;
+        catalog.missing = missing;
+        menu.discovery = [CADisplayLink displayLinkWithTarget:catalog selector:@selector(readNext:)];
+        [menu.discovery addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+    } else SGRRecordMenuRows(layoutKey, @[items]);
     NSArray *ordered = orderedPaths(layoutKey, items, paths, actions);
     if (!ordered || objc_getAssociatedObject(table, &kMenu) != menu) return;
     menu.actions = actions;

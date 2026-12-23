@@ -788,14 +788,17 @@ static void checkUnavailablePage(void) {
 @property (nonatomic, copy) NSString *jamID, *picked;
 @property (nonatomic, strong) NSIndexPath *displayed;
 @property (nonatomic) BOOL loading;
+@property (nonatomic) NSInteger listRows, built;
 @property (nonatomic) CGFloat rowHeight, titleStart, iconStart, pointSize;
 @end
 @implementation _TtCE24ContextMenu_InternalImplO23ContextMenu_InternalAPI15ContextMenuItem11TableBinder
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)table { return 3; }
-- (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section { return section == 2 ? 2 : 1; }
+- (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section { return section == 2 ? (self.listRows ?: 2) : 1; }
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
+    self.built++;
     UITableViewCell *cell = [UITableViewCell new];
     NSString *title = path.section == 0 ? @"Share" : path.section == 1 ? @"Notice" : path.row ? @"Credits" : @"Jam";
+    if (path.row >= 2) title = [NSString stringWithFormat:@"Action %ld", (long)path.row];
     cell.accessibilityIdentifier = path.section == 0 ? @"9" : path.row ? @"39" : self.jamID;
     cell.accessibilityLabel = title;
     if (self.rowHeight) {
@@ -1005,6 +1008,26 @@ static void checkSheet(void) {
           word.font.pointSize == 26 && [word.textColor isEqual:UIColor.orangeColor],
           [NSString stringWithFormat:@"hidden first action supplies sheet metrics: %ld surviving, %.1fpt row, title at %.1f, %.1fpt %@",
             (long)surviving, CGRectGetHeight(promoted.bounds), start, word.font.pointSize, word.textColor]);
+    [prefs removeObjectForKey:SGKeyTrackMenuLayout];
+    binder.listRows = 24;
+    [table reloadData];
+    [table layoutIfNeeded];
+    binder.built = 0;
+    uint64_t started = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID);
+    SGSheetMenuUpdate(table, SGKeyTrackMenuLayout, both);
+    uint64_t elapsed = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - started;
+    printf("Sheet menu: main CPU %.3f ms, %ld extra cells\n", elapsed / 1e6, (long)binder.built);
+    check(elapsed < NSEC_PER_SEC / 60 && !binder.built && [table numberOfRowsInSection:2] == 26,
+          @"default sheet appends actions within a frame without constructing offscreen rows");
+    SGSheetMenuDidDisappear(table);
+    binder.listRows = 23;
+    [table reloadData];
+    [table layoutIfNeeded];
+    SGSheetMenuUpdate(table, SGKeyTrackMenuLayout, both);
+    HARNESS_AWAIT([[[prefs arrayForKey:SGKeyTrackMenuCatalog] valueForKey:@"title"] containsObject:@"Action 22"]);
+    check(![[[prefs arrayForKey:SGKeyTrackMenuCatalog] valueForKey:@"title"] containsObject:@"Action 23"],
+          @"catalog finishes offscreen rows only for the current presentation");
+    SGSheetMenuDidDisappear(table);
     [prefs removeObjectForKey:@"spotifyglass.native.album.menuCatalog"];
     [root removeFromSuperview];
     [prefs removeObjectForKey:SGKeyTrackMenuLayout];

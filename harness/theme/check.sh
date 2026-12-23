@@ -54,7 +54,10 @@ sed -n -e '/^#import /p' -e '/^static const CGFloat kCardShare =/p' -e '/^static
     -e '/^static __weak UICollectionView \*sg_largeShelf;/p' \
     -e '/^static char kPartsKey,/,/^BOOL SGRHomeInTopPicks(/{ /^BOOL SGRHomeInTopPicks(/!p; }' \
     "$SRC/Redesigned/Home/HomeTopPicks.x" > "$OUT/LargeCard.m"
-sed -n '/^@interface SGRTrackInk :/,/^SGRArtworkField \*SGRPageFieldOn(/{ /^SGRArtworkField \*SGRPageFieldOn(/!p; }' \
+sed -n -e '/^@interface SGRTrackInk :/,/^SGRArtworkField \*SGRPageFieldOn(/{ /^SGRArtworkField \*SGRPageFieldOn(/!p; }' \
+    -e '/^static NSDictionary \*noActions(/,/^}/p' \
+    -e '/^static void runOnMainSyncOrAsync(/,/^}/p' \
+    -e '/^@interface SGRFieldVeil :/,/^@end/p' -e '/^@implementation SGRFieldVeil /,/^@end/p' \
     "$SRC/Redesigned/Kit/SGRField.m" > "$OUT/track-ink.inc"
 xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -O0 -isysroot "$SDK" -Wl,-dead_strip \
     -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" -I"$SRC" -I"$SRC/Redesigned/Kit" -I"$SRC/Redesigned/Theme" \

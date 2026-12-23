@@ -3083,7 +3083,11 @@
 "settings.pixie.probe.source_not_registered" = "не зареєстровано";
 "settings.pixie.probe.support_log_failed_format" = "Не вдалося зберегти журнал підтримки: %@";
 "settings.pixie.probe.yes" = "так";
+"settings.pixie.progress.downloading" = "Завантаження…";
 "settings.pixie.progress.partial" = "Завантажено частково";
+"settings.pixie.progress.preparing" = "Підготовка…";
+"settings.pixie.progress.queued" = "У черзі";
+"settings.pixie.progress.stopped_short" = "Зупинено";
 "settings.pixie.progress.partial_count" = "Завантажено частково, %lu з %lu треків";
 "settings.pixie.progress.partial_suffix" = " · Завантажено частково";
 "settings.pixie.progress.stopped" = "Зупинено. Останній прогрес завантаження: %.0f відсотків";

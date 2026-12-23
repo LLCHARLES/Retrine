@@ -3121,7 +3121,11 @@
 "settings.pixie.probe.source_not_registered" = "не зарегистрирован";
 "settings.pixie.probe.support_log_failed_format" = "Не удалось сохранить журнал поддержки: %@";
 "settings.pixie.probe.yes" = "да";
+"settings.pixie.progress.downloading" = "Скачивание…";
 "settings.pixie.progress.partial" = "Частично скачано";
+"settings.pixie.progress.preparing" = "Подготовка…";
+"settings.pixie.progress.queued" = "В очереди";
+"settings.pixie.progress.stopped_short" = "Остановлено";
 "settings.pixie.progress.partial_count" = "Частично скачано: %lu из %lu треков";
 "settings.pixie.progress.partial_suffix" = " · Частично скачано";
 "settings.pixie.progress.stopped" = "Остановлено. Последний прогресс загрузки: %.0f %%";

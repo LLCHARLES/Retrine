@@ -92,6 +92,15 @@ dispatch_block_t SAPPlaylistReadList(NSString *uri, void (^completion)(id, NSStr
     return ^{};
 }
 
+static BOOL requestCollection(void) {
+    NSArray *urls = [OfflineTrackURLs new];
+    uint64_t started = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID);
+    SAPRequestOfflineLyrics(@"spotify:collection:tracks", urls);
+    uint64_t elapsed = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - started;
+    printf("10000 tracks: native request patched=%d main CPU %.3f ms\n", SAPOfflineLyricsPatched(), elapsed / 1e6);
+    return elapsed < NSEC_PER_SEC / 60;
+}
+
 static void runUntil(BOOL (^done)(void)) {
     NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:2];
     while (!done() && deadline.timeIntervalSinceNow > 0) [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
@@ -112,6 +121,7 @@ int main(int argc, char **argv) {
                     NSCAssert(NO, @"Unpatched lyrics posted %@", note.name);
                 }];
             SAPRequestOfflineLyrics(track, nil);
+            if (!requestCollection()) return 1;
             SAPRemoveOfflineLyrics(@"spotify:all", nil);
             __block BOOL drained = NO;
             dispatch_async(dispatch_get_main_queue(), ^{ drained = YES; });
@@ -122,9 +132,11 @@ int main(int argc, char **argv) {
         NSCAssert(SAPOfflineLyricsPatched(), @"Lyrics patch not enabled");
         __block NSUInteger received = 0;
         __block NSArray *lastRequested = nil;
+        __block NSSet *lastIDs;
         id requested = [NSNotificationCenter.defaultCenter addObserverForName:SAPOfflineLyricsRequestedNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
             NSCAssert(NSThread.isMainThread, @"Posted on the main queue");
             lastRequested = note.userInfo[@"tracks"];
+            lastIDs = note.userInfo[@"trackIDs"];
             received++;
         }];
         SAPRequestOfflineLyrics(track, nil);
@@ -453,10 +465,27 @@ int main(int argc, char **argv) {
         holdPlaylist = NO;
 
         receivedBefore = received;
-        SAPRequestOfflineLyrics(@"spotify:collection:tracks", [OfflineTrackURLs new]);
+        if (!requestCollection()) return 1;
         runUntil(^BOOL { return received == receivedBefore + 1; });
         NSCAssert((received == receivedBefore + 1 && [lastRequested isEqual:@[track, track2]]),
                   @"Liked Songs must deliver the complete, ordered, deduplicated download on main");
+
+        NSMutableArray *mutable = NSMutableArray.array;
+        for (unsigned i = 0; i < 10000; ++i)
+            [mutable addObject:[NSString stringWithFormat:@"spotify:track:%022u", i]];
+        receivedBefore = received;
+        uint64_t started = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID);
+        SAPRequestOfflineLyrics(@"spotify:collection:tracks", mutable);
+        uint64_t elapsed = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - started;
+        [mutable removeAllObjects];
+        printf("10000 mutable tracks: native request main CPU %.3f ms\n", elapsed / 1e6);
+        runUntil(^BOOL { return received == receivedBefore + 1; });
+        if (elapsed >= NSEC_PER_SEC / 60 || lastRequested.count != 10000 || lastIDs.count != 10000 ||
+            ![lastIDs containsObject:@"0000000000000000009999"] ||
+            ![lastRequested.lastObject isEqual:@"spotify:track:0000000000000000009999"]) {
+            fputs("Mutable collection must retain its original order and membership without blocking the caller\n", stderr);
+            return 1;
+        }
 
         [NSNotificationCenter.defaultCenter removeObserver:removal];
         [NSNotificationCenter.defaultCenter removeObserver:requested];

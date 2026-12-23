@@ -3118,7 +3118,11 @@
 "settings.pixie.probe.source_not_registered" = "sin registrar";
 "settings.pixie.probe.support_log_failed_format" = "No se pudo guardar el registro de soporte: %@";
 "settings.pixie.probe.yes" = "sí";
+"settings.pixie.progress.downloading" = "Descargando…";
 "settings.pixie.progress.partial" = "Descargado parcialmente";
+"settings.pixie.progress.preparing" = "Preparando…";
+"settings.pixie.progress.queued" = "En cola";
+"settings.pixie.progress.stopped_short" = "Descarga detenida";
 "settings.pixie.progress.partial_count" = "Descargado parcialmente, %lu de %lu pistas";
 "settings.pixie.progress.partial_suffix" = " · Descargado parcialmente";
 "settings.pixie.progress.stopped" = "Detenido. Último progreso de descarga: %.0f por ciento";

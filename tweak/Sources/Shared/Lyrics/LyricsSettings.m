@@ -17,13 +17,15 @@
 @end
 @implementation SGPixieStatusRow
 - (void)refresh:(NSNotification *)note {
+    NSString *previous = self.subtitle;
     NSDictionary *counts = SGPixieLyricsCounts();
     self.subtitle = [NSString stringWithFormat:SGL(@"settings.lyrics.pixie.counts", @"Saved: %@ · Missing: %@ · Deferred: %@"),
         counts[@"saved"], counts[@"missing"], counts[@"deferred"]];
     if ([counts[@"capacity"] boolValue]) self.subtitle = [self.subtitle stringByAppendingFormat:@"\n%@", SGL(@"settings.lyrics.pixie.capacity", @"Lyrics storage is full.")];
     if ([counts[@"failed"] boolValue]) self.subtitle = [self.subtitle stringByAppendingFormat:@"\n%@", SGL(@"settings.lyrics.pixie.unavailable", @"Could not read the download library or queue.")];
+    if (!note || !self.visible() || [previous isEqualToString:self.subtitle]) return;
     UIViewController *top = SGTopController();
-    if (note && [top isKindOfClass:SGModPage.class]) [((SGModPage *)top).tableView reloadData];
+    if ([top isKindOfClass:SGModPage.class]) [((SGModPage *)top).tableView reloadData];
 }
 @end
 

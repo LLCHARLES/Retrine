@@ -89,6 +89,7 @@ typedef NS_ENUM(NSInteger, SGRHomeModelRead) {
 @end
 
 static SGRHomeKind kindForEntry(id entry, NSMutableArray<NSString *> *shelves);
+static BOOL isFollowingList(UICollectionView *list);
 
 // UIKit's private diffable internals differ between iOS releases; a missing one leaves the model unavailable
 // (cells then classify themselves) instead of an unrecognized selector in every diffable list of the app.
@@ -331,10 +332,14 @@ id SGRHomeArtworkSlots(UICollectionView *list, NSIndexPath **banner, NSIndexPath
 #endif
     UICollectionViewLayout *layout = _layout;
     SGRHomeStoreReceipt *epoch = _receipt;
-    if (_refitVisible) {
-        _refitVisible = NO;
+    // UIKit can keep a prepared cell hidden by the dropped layout even after applying
+    // the visible frame. Discard that cache when Following lifts the section filter.
+    BOOL reload = _refitVisible && _dropped.count && isFollowingList(list);
+    if (reload) [_refit removeAllObjects];
+    else if (_refitVisible) {
         for (UICollectionViewCell *cell in list.visibleCells) [_refit addObject:cell];
     }
+    _refitVisible = NO;
     NSArray *cells = _refit.allObjects;
     NSMutableArray *paths = [NSMutableArray array];
     for (UICollectionViewCell *cell in cells) {
@@ -357,7 +362,10 @@ id SGRHomeArtworkSlots(UICollectionView *list, NSIndexPath **banner, NSIndexPath
         [layout invalidateLayoutWithContext:ctx];
     }
     if (geometry && stateForList(list) == self && epoch == _receipt && layout == list.collectionViewLayout) {
-        if (settled(self)) [layout invalidateLayout];
+        if (settled(self)) {
+            if (reload) [list reloadData];
+            else [layout invalidateLayout];
+        }
         else { _dirty = YES; [self requestDrain]; }
     }
     if (notify && SGBelowiOS26()) SGRHomeContentChanged(list);

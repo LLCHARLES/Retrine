@@ -2877,7 +2877,11 @@
 "settings.pixie.album.registering_suffix" = " · 오프라인 감상을 위해 앨범 등록 중…";
 "settings.pixie.playlist.waiting_suffix" = " · Spotify 응답 대기 중…";
 "settings.pixie.progress.partial_suffix" = " · 일부 다운로드됨";
+"settings.pixie.progress.downloading" = "다운로드 중…";
 "settings.pixie.progress.partial" = "일부 다운로드됨";
+"settings.pixie.progress.preparing" = "준비 중…";
+"settings.pixie.progress.queued" = "대기 중";
+"settings.pixie.progress.stopped_short" = "중지됨";
 "settings.pixie.playlist.in_suffix" = " · %@에 포함됨";
 "settings.pixie.playlist.fallback" = "플레이리스트";
 "settings.pixie.category.albums" = "앨범";

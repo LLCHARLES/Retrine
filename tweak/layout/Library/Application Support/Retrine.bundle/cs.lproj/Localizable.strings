@@ -3122,7 +3122,11 @@
 "settings.pixie.probe.source_not_registered" = "neregistrováno";
 "settings.pixie.probe.support_log_failed_format" = "Záznam pro podporu se nepodařilo uložit: %@";
 "settings.pixie.probe.yes" = "ano";
+"settings.pixie.progress.downloading" = "Stahování…";
 "settings.pixie.progress.partial" = "Částečně staženo";
+"settings.pixie.progress.preparing" = "Příprava…";
+"settings.pixie.progress.queued" = "Ve frontě";
+"settings.pixie.progress.stopped_short" = "Zastaveno";
 "settings.pixie.progress.partial_count" = "Částečně staženo, skladby %lu z %lu";
 "settings.pixie.progress.partial_suffix" = " · Částečně staženo";
 "settings.pixie.progress.stopped" = "Zastaveno. Poslední průběh stahování: %.0f procent";

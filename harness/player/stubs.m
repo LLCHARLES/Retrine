@@ -35,13 +35,13 @@ void SGSetSleepTimer(SGSleepTimerMode mode, NSTimeInterval seconds) {}
 
 #pragma mark - LyricsSettings.m's lyrics sources and Pixie lyrics queue
 
-// No source is on and no Pixie companion is loaded, so the Lyrics page shows no Pixie lyrics rows.
-BOOL SGLyricsEnabled(void) { return NO; }
-BOOL SGPixieLyricsAvailable(void) { return NO; }
+#import "Settings/SGModPage.h"
+BOOL SGPixieLyricsAvailable(void) { return [NSProcessInfo.processInfo.environment[@"HARNESS_SCENARIO"] isEqual:@"offline-lyrics-toggle"]; }
+BOOL SGLyricsEnabled(void) { return SGPixieLyricsAvailable(); }
 void SGPixieLyricsSettingsChanged(void) {}
 void SGPixieLyricsDownloadMissing(void) {}
 void SGPixieLyricsDeleteSaved(void (^done)(unsigned long long)) { if (done) done(0); }
-NSDictionary<NSString *, NSNumber *> *SGPixieLyricsCounts(void) { return @{}; }
+NSDictionary<NSString *, NSNumber *> *SGPixieLyricsCounts(void) { return @{@"saved":@0, @"missing":@0, @"deferred":@0}; }
 NSNotificationName const SGPixieLyricsProgress = @"SGPixieLyricsProgress";
 
 #pragma mark - SGRAccent.x, SGRRepaint.x
@@ -396,8 +396,8 @@ void SGLyricsPickRecord(NSString *trackID, NSDictionary *record, BOOL (^current)
     if (done) done(NO);
 }
 UIViewController *SGLyricsSourcesPage(void) { return nil; }
-SGModRow *SGDeezerARLRow(void) { return nil; }
-SGModRow *SGSpicyLyricsKeyRow(void) { return nil; }
+SGModRow *SGDeezerARLRow(void) { return SGModRow.new; }
+SGModRow *SGSpicyLyricsKeyRow(void) { return SGModRow.new; }
 void SGLrcLibSearch(NSString *title, NSString *artist, NSInteger seconds, void (^done)(NSArray<NSDictionary *> *records)) {
     if (done) done(nil);
 }
@@ -578,7 +578,6 @@ void SGMotionClipFor(NSString *uri, NSURL *canvas, NSString *artist, NSString *a
     SGMotionFile(canvas, ^(NSURL *file) { if (file) done(file, @"canvas"); else apple(); });
 }
 // The Artwork sources row as a link to nowhere, so the Player page's rows under the card can be counted.
-#import "Settings/SGModPage.h"
 SGModRow *SGMotionSourcesRow(void) { return SGPageRow(@"Artwork sources", ^UIViewController *{ return nil; }); }
 BOOL SGMotionAppleMusicOn(void) { return YES; }
 
