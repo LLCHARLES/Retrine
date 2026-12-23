@@ -3488,7 +3488,7 @@
 "settings.player.sheet_style.title" = "Плеєр у стилі панелі";
 "settings.player.shrink_on_pause.title" = "Зменшувати обкладинку під час паузи";
 "settings.player.simplify_chinese.subtitle" = "Назви пісень і виконавців у бібліотеці, пошуку, плеєрі та на екрані блокування";
-"settings.player.simplify_chinese.title" = "Назви традиційною китайською у спрощеному вигляді";
+"settings.player.simplify_chinese.title" = "Текст інтерфейсу спрощеною китайською";
 "settings.player.sleep_fade.subtitle" = "Поки «Згасання» з «Лабораторії» примусово увімкнене, власний таймер Spotify згасає по-своєму.";
 "settings.player.song_card.menu" = "Поділитися карткою пісні";
 "settings.player.sound_menu" = "Швидкість, висота тону й реверберація";
