@@ -192,23 +192,36 @@ static void afterVisibleCompletion(void) {
         });
     });
 }
-static void checkLayout(CGSize size, UIEdgeInsets insets, BOOL cinema, BOOL right, BOOL bare) {
+static void checkLayout(CGSize size, UIEdgeInsets insets, BOOL cinema, BOOL right, BOOL bare, NSUInteger actions, BOOL details) {
     SGTitleHarnessMissingLines = bare;
     [NSUserDefaults.standardUserDefaults setVolatileDomain:@{SGRKeyLandscapeCinema:@(cinema), SGRKeyLandscapeRight:@(right),
-        SGRKeyLandscapeClock:@YES, SGRKeyLandscapeProgress:@YES} forName:NSArgumentDomain];
+        SGRKeyLandscapeClock:@(details), SGRKeyLandscapeProgress:@(details), SGRKeyPlayerBackground:@(SGRPlayerBackgroundPhoto),
+        SGRKeyLandscapeButton1:@(actions ? 1 : 0), SGRKeyLandscapeButton2:@(actions == 2 ? 2 : 0)} forName:NSArgumentDomain];
     screen = [SGRLandscapeLyricsController new];
     LandscapeBounds *view = [[LandscapeBounds alloc] initWithFrame:(CGRect){CGPointZero, size}];
     view.insets = insets;
     view.traitOverrides.displayScale = 3;
+    if (actions && !details) view.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
     screen.view = view;
     [screen viewDidLoad];
     [view layoutIfNeeded];
     CGRect safe = UIEdgeInsetsInsetRect(view.bounds, insets);
     UIView *cover = field(@"cover"), *stage = field(@"stage"), *title = field(@"title");
     HARNESS_CHECK((stage.superview == nil) == bare);
-    NSMutableArray *views = [@[@"title", @"artist", @"controls", @"close", @"clock", @"progress", @"elapsed", @"remaining"] mutableCopy];
+    UIStackView *controls = field(@"controls");
+    HARNESS_CHECK(controls.arrangedSubviews.count == 3 + actions);
+    for (UIView *button in controls.arrangedSubviews) {
+        HARNESS_CHECK(CGRectContainsRect(controls.bounds, button.frame) && button.bounds.size.width == 44 && button.bounds.size.height == 44);
+        for (UIView *other in controls.arrangedSubviews)
+            if (button != other) HARNESS_CHECK(!CGRectIntersectsRect(button.frame, other.frame));
+    }
+    NSMutableArray *views = [@[@"title", @"artist", @"controls", @"close"] mutableCopy];
+    if (details) [views addObjectsFromArray:@[@"clock", @"progress", @"elapsed", @"remaining"]];
     if (!bare) [views addObject:@"stage"];
     if (cinema) {
+        SGRArtworkField *background = field(@"field");
+        HARNESS_CHECK(background.backdropCovered && !field(@"cd") &&
+                      CGRectEqualToRect(background.subviews.lastObject.frame, view.bounds));
         UIView *scrim = field(@"scrim");
         HARNESS_CHECK(!scrim.hidden && CGRectEqualToRect(cover.frame, view.bounds) && CGRectEqualToRect(scrim.frame, view.bounds));
     } else {
@@ -227,13 +240,22 @@ static void checkLayout(CGSize size, UIEdgeInsets insets, BOOL cinema, BOOL righ
     screen = nil;
 }
 static void runChecks(void) {
+    Method category = class_getInstanceMethod(UIApplication.class, @selector(preferredContentSizeCategory));
+    IMP large = imp_implementationWithBlock(^UIContentSizeCategory(id app) { return UIContentSizeCategoryExtraExtraExtraLarge; });
+    IMP original = method_getImplementation(category);
+    for (NSUInteger actions = 0; actions <= 2; actions++) {
+    if (actions) method_setImplementation(category, large);
     for (int mode = 0; mode < 3; mode++) for (int bare = 0; bare <= 1; bare++) {
-        checkLayout(CGSizeMake(852, 393), UIEdgeInsetsMake(0, 59, 21, 59), mode == 2, mode == 1, bare);
-        checkLayout(CGSizeMake(812, 375), UIEdgeInsetsMake(0, 44, 21, 0), mode == 2, mode == 1, bare);
-        checkLayout(CGSizeMake(667, 375), UIEdgeInsetsZero, mode == 2, mode == 1, bare);
+        checkLayout(CGSizeMake(852, 393), UIEdgeInsetsMake(0, 59, 21, 59), mode == 2, mode == 1, bare, actions, YES);
+        checkLayout(CGSizeMake(812, 375), UIEdgeInsetsMake(0, 44, 21, 0), mode == 2, mode == 1, bare, actions, YES);
+        checkLayout(CGSizeMake(667, 375), UIEdgeInsetsZero, mode == 2, mode == 1, bare, actions, YES);
+        if (actions) checkLayout(CGSizeMake(844, 390), UIEdgeInsetsMake(0, 47, 21, 47), mode == 2, mode == 1, bare, actions, NO);
     }
-    [NSUserDefaults.standardUserDefaults setVolatileDomain:@{} forName:NSArgumentDomain];
-    puts("PASS 18 landscape safe-area layouts");
+    }
+    method_setImplementation(category, original);
+    imp_removeBlock(large);
+    [NSUserDefaults.standardUserDefaults setVolatileDomain:@{SGRKeyPlayerBackground:@(SGRPlayerBackgroundBlack)} forName:NSArgumentDomain];
+    puts("PASS 66 landscape safe-area layouts");
     extern UIImage *SGTitleHarnessArtwork;
     extern NSString *SGTitleHarnessArtworkOwner;
     UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
@@ -252,6 +274,10 @@ static void runChecks(void) {
     UIImageView *cover = field(@"cover");
     UIView *disc = field(@"cd");
     HARNESS_CHECK(disc && disc.superview == cover.superview);
+    SGRArtworkField *backdrop = field(@"field");
+    UIView *black = backdrop.subviews.lastObject;
+    check(black.tag == SGRPlayerBackgroundBlack && CGRectEqualToRect(black.frame, backdrop.bounds),
+          @"black background resizes behind the CD");
     SGTitleHarnessMissingLines = NO;
     SGTitleHarnessState(@"spotify:track:A", @"Song A", @"Artist A", NO);
     [screen.view layoutIfNeeded];
@@ -276,7 +302,6 @@ static void runChecks(void) {
     SGTitleHarnessLoading = SGTitleHarnessLyricsClosed = NO;
     [screen updateBare:YES];
     check(stage.superview && CGRectEqualToRect(cover.frame, split), @"loading stays split; confirmed none and closed use bare mode");
-    UIView *backdrop = field(@"field");
     id oldPixels = backdrop.layer.contents;
     HARNESS_CHECK(cover.image == SGTitleHarnessArtwork && oldPixels);
     UIImage *artA = SGTitleHarnessArtwork;
@@ -291,7 +316,8 @@ static void runChecks(void) {
     check(cover.image == SGTitleHarnessArtwork && backdrop.layer.contents == (__bridge id)SGTitleHarnessArtwork.CGImage &&
           backdrop.layer.contents != oldPixels, @"B's publication replaces both landscape images");
     SGTitleHarnessState(@"spotify:track:no-source", @"No source", @"Artist", NO);
-    check(!cover.image && !backdrop.layer.contents, @"a track without an artwork source clears both images");
+    check(!cover.image && !backdrop.layer.contents && black.superview == backdrop && backdrop.backdropCovered,
+          @"a missing source clears both images but preserves the black background");
     SGTitleHarnessArtwork = artA;
     SGTitleHarnessArtworkOwner = @"spotify:track:A";
     SGTitleHarnessState(@"spotify:track:A", @"Song A", @"Artist A", NO);

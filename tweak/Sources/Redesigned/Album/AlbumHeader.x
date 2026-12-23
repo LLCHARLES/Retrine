@@ -31,6 +31,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRPass.h"
 #import "Shared/ContextMenu/MenuLayout.h"
+#import "Shared/AlbumQueue/AlbumQueue.h"
 #import "Redesigned/Kit/SGRMotionBudget.h"
 #import "Redesigned/Kit/SGRHeaderClip.h"
 #import "Redesigned/Player/Player.h"
@@ -1684,7 +1685,7 @@ static void applyPrerelease(UIView *header) {
 // The defaults post their change on the writing thread: taken to main, where the headers are.
 static void followHeaderPrefs(UIView *header) {
     static NSHashTable<UIView *> *headers;
-    static BOOL shown, fullCover, compact, genre, countdown;
+    static BOOL shown, fullCover, compact, genre, countdown, downloadMenu;
     static SGRAlbumNotesPlace notes;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -1695,6 +1696,7 @@ static void followHeaderPrefs(UIView *header) {
         compact = SGFlag(SGRKeyAlbumCompactMetadata, NO);
         genre = SGFlag(SGRKeyAlbumGenre, NO);
         countdown = SGEnabled(SGRKeyAlbumCountdown);
+        downloadMenu = SGFlag(SGKeyAlbumDownloadMenu, NO);
         [NSNotificationCenter.defaultCenter addObserverForName:SGRAlbumReleaseDateDidChange object:nil queue:nil
                                                     usingBlock:^(NSNotification *note) {
             if (!countdown) return;
@@ -1712,7 +1714,9 @@ static void followHeaderPrefs(UIView *header) {
                 SGRAlbumNotesPlace place = SGRAlbumNotesWhere();
                 BOOL concise = SGFlag(SGRKeyAlbumCompactMetadata, NO), prefix = SGFlag(SGRKeyAlbumGenre, NO);
                 BOOL timer = SGEnabled(SGRKeyAlbumCountdown);
-                if (on == shown && full == fullCover && place == notes && compact == concise && genre == prefix && timer == countdown) return;
+                BOOL move = SGFlag(SGKeyAlbumDownloadMenu, NO);
+                if (on == shown && full == fullCover && place == notes && compact == concise && genre == prefix && timer == countdown && move == downloadMenu) return;
+                downloadMenu = move;
                 countdown = timer;
                 compact = concise;
                 genre = prefix;
@@ -1817,7 +1821,8 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, UIView *headerItem
      trailingFallback:[UIImage systemImageNamed:@"plus"]
             playColor:SGRAlbumFieldColor(header)];
     pinned.followsHeaderMaterial = !show;
-    SGRPinnedDownload(page, &kPinnedDownloadKey, download).followsHeaderMaterial = !show;
+    BOOL moved = albumURI && SGAlbumDownloadMoves(more, download);
+    SGRPinnedDownload(page, &kPinnedDownloadKey, moved ? nil : download).followsHeaderMaterial = !show;
     SGRLayoutCompactTitle(page, info, albumURI ? *album : nil, nil);
     // Only what the two floating buttons draw goes: a concealed layer still sends the actions the row fires.
     if (play) SGRConcealView(wrapperFor(play, page));

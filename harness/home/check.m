@@ -164,22 +164,28 @@ static void check(UIWindow *window) {
     [source applySnapshot:snapshot animatingDifferences:YES completion:^{ applied = YES; }];
     waitFor(@"initial snapshot", ^{ return applied; });
     NSIndexPath *path = [NSIndexPath indexPathForItem:0 inSection:0];
-    void (^expectRelease)(BOOL) = ^(BOOL visible) {
-        waitFor(visible ? @"Following release not rendered" : @"release not decluttered", ^BOOL{
+    void (^expectRelease)(BOOL, NSString *) = ^(BOOL visible, NSString *transition) {
+        NSMutableString *event = [NSMutableString string];
+        waitFor(event, ^BOOL{
             [list layoutIfNeeded];
             UICollectionViewLayoutAttributes *attrs = [layout layoutAttributesForItemAtIndexPath:path];
             UICollectionViewCell *release = [list cellForItemAtIndexPath:path];
-            if (!visible) return attrs && attrs.size.height == 0;
-            return attrs.size.height == 84 && release && !release.contentView.hidden && !release.accessibilityElementsHidden;
+            BOOL ready = visible ? attrs.size.height == 84 && release && !release.contentView.hidden && !release.accessibilityElementsHidden
+                                 : attrs && attrs.size.height == 0;
+            if (!ready) [event setString:[NSString stringWithFormat:@"%@ after %@: frame=%@ offset=%.1f cell=%d hidden=%d accessibilityHidden=%d updating=%d app=%ld",
+                visible ? @"Following release not rendered" : @"release not decluttered", transition,
+                attrs ? NSStringFromCGRect(attrs.frame) : @"nil", list.contentOffset.y, release != nil, release.contentView.hidden,
+                release.accessibilityElementsHidden, list.hasUncommittedUpdates, (long)UIApplication.sharedApplication.applicationState]];
+            return ready;
         });
     };
-    expectRelease(NO);
+    expectRelease(NO, @"initial snapshot");
     selectChip(following, YES);
     [home viewDidLayoutSubviews];
-    expectRelease(NO);
+    expectRelease(NO, @"Following alone");
     selectChip(music, YES);
     [home viewDidLayoutSubviews];
-    expectRelease(look);
+    expectRelease(look, @"selecting Music");
     checkHeader(header, list, look);
 
     UICollectionViewCell *reuse = [[cellClass alloc] initWithFrame:CGRectMake(0, 0, 320, 84)];
@@ -200,20 +206,20 @@ static void check(UIWindow *window) {
     }
     selectChip(following, NO);
     [home viewDidLayoutSubviews];
-    expectRelease(NO);
+    expectRelease(NO, @"leaving Following");
     selectChip(following, YES);
     [home viewDidLayoutSubviews];
-    expectRelease(look);
+    expectRelease(look, @"reselecting Following");
     UIViewController *originalPage = home->contentViewController;
     home->contentViewController = (UIViewController *)inactive.delegate;
     [home viewDidLayoutSubviews];
-    expectRelease(NO);
+    expectRelease(NO, @"switching pages");
     home->contentViewController = originalPage;
     [home viewDidLayoutSubviews];
-    expectRelease(look);
+    expectRelease(look, @"returning to original page");
     selectChip(music, NO);
     [home viewDidLayoutSubviews];
-    expectRelease(NO);
+    expectRelease(NO, @"leaving Music");
     HARNESS_CHECK(source.snapshot.numberOfItems == 1);
     if ([NSUserDefaults.standardUserDefaults boolForKey:SGRKeyHomePlayingColour]) {
         UIView *page = originalPage.view;

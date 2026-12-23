@@ -152,10 +152,14 @@ SGMotionTicket *SGMotionRequestAlbumSongClip(NSString *uri, NSURL *canvas, NSStr
 // Optional gate for speculative next-track prefetch; nil preserves the default policy.
 @property (nonatomic, copy) BOOL (^allowFetchAhead)(void);
 @property (nonatomic, copy) void (^prepareAhead)(SPTPlayerTrack *track);
+// Queue-aware consumers get only the current generation's answer (nil file means a confirmed miss).
+@property (nonatomic, copy) void (^foundAhead)(SPTPlayerTrack *track, NSURL *file);
 - (instancetype)initWithBegin:(BOOL (^)(NSString *uri, SPTPlayerState *state))begin
                         found:(void (^)(NSString *uri, NSURL *file))found;
 // The track is walked again from the player's last state: a setting it depends on changed.
 - (void)restart;
+// Relinquish pending work until a new track or an explicit restart.
+- (void)suspend;
 // Re-evaluates speculative next-track fetching when owner demand changes.
 - (void)refreshAhead;
 @end
@@ -170,14 +174,17 @@ void SGMotionFile(NSURL *remote, void (^done)(NSURL *file));
 // Where a video the mod makes itself is kept under `key`, among the downloads, which are kept to the
 // newest few. Pure filename derivation; does not access the filesystem. Any thread.
 NSURL *SGMotionMadeFile(NSString *key);
-// Serial store queue: checks for an existing file, creates/trims the folder, then writes if needed.
-// Both blocks run off main on that queue. done reports whether the file is ready.
+// Per-cue Lock Screen movies have a separate budget from reusable clips.
+NSURL *SGMotionCardFile(NSString *key);
+// On a miss, write synchronously to the supplied staging URL on the serial encoder queue.
+// The store queue owns lookup, publication, optional poster warming and done (also off main).
 // The supplied URL pins a ready file until its last consumer releases that URL.
-void SGMotionMakeFile(NSURL *file, BOOL (^write)(void), void (^done)(BOOL));
+void SGMotionMakeFile(NSURL *file, BOOL warm, BOOL (^write)(NSURL *stage), void (^done)(BOOL));
 
-// Clips and companion posters: their bytes (`done` on main), and removal of all but retained clips. Removal
+// Clips and companion posters: their bytes (`done` on main), and removal deferred for retained clips
+// until final release unless handed off again after the clear. Removal
 // is main queue; it cancels the downloads in flight, whose consumers get nil, and `done(complete)` on main is NO
-// when a clip could not be removed.
+// when immediate removal fails. Deferred errors are logged.
 void SGMotionStoreBytes(void (^done)(uint64_t bytes));
 void SGMotionStoreClear(void (^done)(BOOL complete));
 

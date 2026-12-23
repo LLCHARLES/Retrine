@@ -156,6 +156,28 @@ static NSString *blockedBecause(NSString *reason) {
     return [NSString stringWithFormat:SGL(@"settings.translation.error.stopped", @"Gemini stopped before translating the song (%@)."), reason];
 }
 
+BOOL SGGeminiKeyRejected(id root, NSInteger status) {
+    if (status != 400 && status != 403) return status == 401;
+    id failure = [root isKindOfClass:NSDictionary.class] ? root[@"error"] : nil;
+    if (![failure isKindOfClass:NSDictionary.class]) failure = nil;
+    if ([failure[@"status"] isEqual:@"UNAUTHENTICATED"]) return YES;
+    id details = failure[@"details"];
+    if ([details isKindOfClass:NSArray.class]) {
+        for (id detail in details) {
+            id reason = [detail isKindOfClass:NSDictionary.class] ? detail[@"reason"] : nil;
+            if ([reason isKindOfClass:NSString.class] && [reason length])
+                return [reason isEqual:@"API_KEY_INVALID"] || [reason isEqual:@"API_KEY_EXPIRED"];
+        }
+    }
+    id message = failure[@"message"];
+    if ([message isKindOfClass:NSString.class]) {
+        NSString *text = [message lowercaseString];
+        return [text containsString:@"api key not valid"] || [text containsString:@"invalid api key"] ||
+               [text containsString:@"api key expired"];
+    }
+    return status == 403 && ![failure count];
+}
+
 NSArray<NSString *> *SGGeminiTranslationsIn(id root, NSInteger status, NSError *error, NSUInteger count, NSString **problem) {
     return SGGeminiReplyIn(root, status, error, count, SGLyricsReplyJSON, problem);
 }
@@ -185,9 +207,9 @@ NSArray<NSString *> *SGGeminiReplyIn(id root, NSInteger status, NSError *error, 
         *problem = [error.domain isEqualToString:NSURLErrorDomain] && error.code == NSURLErrorTimedOut
             ? SGL(@"settings.translation.error.timeout", @"Gemini timed out. Try a longer timeout or choose another model in Mod Settings > Lyrics > Translation & AI > Gemini.")
             : SGL(@"settings.translation.error.unreachable", @"Gemini could not be reached.");
-    } else if (status == 401 || status == 403 || (status == 400 && [googleSays localizedCaseInsensitiveContainsString:@"API key"])) {
+    } else if (SGGeminiKeyRejected(reply, status)) {
         *problem = SGL(@"settings.translation.error.keyinvalid", @"Gemini turned the key down. Check it in Lyrics › Translation & AI.");
-    } else if (status == 400) {
+    } else if (status == 400 || (status == 403 && googleSays.length)) {
         *problem = googleSays.length ? [NSString stringWithFormat:SGL(@"settings.translation.error.badrequestformat", @"Gemini did not take the request: %@"), googleSays]
                                      : SGL(@"settings.translation.error.badrequest", @"Gemini did not take the request (400).");
     } else if (status == 404) {

@@ -13,6 +13,7 @@
 #import "Redesigned/Album/AlbumSpotifyCounts.h"
 #import "Redesigned/Kit/SGRCoverRead.h"
 #import "../harness-fail.h"
+#import "../sheet-footer.h"
 
 #pragma mark - stubs for what the files call
 
@@ -115,13 +116,13 @@ void SGRObserveVisibilityForKey(UIView *view, const void *key, dispatch_block_t 
 #pragma mark - Spotify's sheet
 
 @interface _TtC24ContextMenu_InternalImpl25ContextMenuViewController : UIViewController <UITableViewDataSource>
-@property (nonatomic, strong) UITableView *table;
+@property (nonatomic, strong) HarnessSheetTable *table;
 @end
 
 @implementation _TtC24ContextMenu_InternalImpl25ContextMenuViewController
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.table = [[UITableView alloc] initWithFrame:self.view.bounds style:UITableViewStylePlain];
+    self.table = [[HarnessSheetTable alloc] initWithFrame:self.view.bounds style:UITableViewStylePlain];
     self.table.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     self.table.dataSource = self;
     [self.view addSubview:self.table];
@@ -358,6 +359,7 @@ static void runActionChecks(UIWindow *window) {
 }
 
 static void run(UIWindow *window) {
+    window.traitOverrides.displayScale = 3;
     if (SGRAlbumUsesSpotifyCounts()) {
         runActionChecks(window);
         printf("ui-refinements Spotify %s: %lu checks passed\n", SGRAlbumPlayCountsWhere() == SGRAlbumPlayCountsInRow ? "row" : "menu", (unsigned long)sg_checks);
@@ -407,6 +409,15 @@ static void run(UIWindow *window) {
     expect(header(sheet) == spotify, @"a pass leaves Spotify's header in place");
     countsChanged(6);
     expect(header(sheet) == spotify, @"a change leaves Spotify's header in place");
+
+    SGRAlbumPlaysMarkMenu(@"Hurry Up Tomorrow", @"Cry For Me");
+    __auto_type footerSheet = [_TtC24ContextMenu_InternalImpl25ContextMenuViewController new];
+    [footerSheet loadViewIfNeeded];
+    footerSheet.table.tableHeaderView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 300, 40)];
+    window.rootViewController = footerSheet;
+    layOut(footerSheet);
+    expect([footerSheet.table.tableFooterView.accessibilityLabel isEqual:@"Your plays: 6"], @"a native header leaves plays in the footer");
+    [footerSheet.table checkStableFooterIn:footerSheet];
 
     runActionChecks(window);
 

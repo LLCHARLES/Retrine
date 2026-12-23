@@ -174,13 +174,14 @@ def source_files():
     for root in (SOURCES, PIXIE_SOURCES):
         for base, _, names in os.walk(root):
             for name in names:
-                if name.endswith(('.m', '.x', '.xm', '.mm', '.inc')):
+                if name.endswith(('.h', '.m', '.x', '.xm', '.mm', '.inc')):
                     yield os.path.join(base, name)
 
 def scan_sources():
     used, ui = {}, []
     for path in sorted(source_files()):
-        text = open(path, encoding='utf-8').read()
+        with open(path, encoding='utf-8') as source:
+            text = source.read()
         pixie = os.path.commonpath((path, PIXIE_SOURCES)) == PIXIE_SOURCES
         rel = os.path.relpath(path, ROOT if pixie else SOURCES)
         units = literals(text)

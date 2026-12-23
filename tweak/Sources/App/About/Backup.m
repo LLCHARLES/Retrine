@@ -9,12 +9,15 @@
 #import "Shared/AppBackground/SGAppBackgroundStore.h"
 #import "Shared/AudioEffects/AudioEffectsPresets.h"
 #import "Shared/SponsorBlock/SponsorBlock.h"
+#import "Shared/ShaderPort/SGShaderPort.h"
+#import "Shared/LiveActivity/LiveActivity.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsBackground/LyricsBackground.h"
 #import "Shared/Flags/Flags.h"
 #import "Settings/SGPageStyle.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGSettingsIndex.h"
+#import "Settings/SGLikedColor.h"
 #import "About.h"
 #import "SGDiagnosticRedaction.h"
 #import "Redesigned/Kit/SGRHeaderInfo.h"
@@ -26,14 +29,18 @@
 #import "Redesigned/Player/PlayerElements.h"
 #import "Redesigned/Podcast/Podcast.h"
 #import "Redesigned/Artist/ArtistHiddenReleases.h"
+#import "Redesigned/Artist/ArtistReleaseOverrides.h"
 #import "Redesigned/Home/SGRPageAmbient.h"
 #import "Redesigned/Library/SGRLikedArtwork.h"
 #import "Shared/LikedSongs/LikedSearch.h"
 #import "Shared/LikedSongs/ArtistList.h"
 #import "Shared/AlbumSearch/AlbumSearch.h"
+#import "Shared/AlbumQueue/AlbumQueue.h"
 #import "Shared/SongStats/SongStats.h"
+#import "Shared/TrackColors/TrackColors.h"
 #import "Shared/ContextMenu/MenuLayout.h"
 #import "Shared/Player/DJQueue.h"
+#import "Shared/Player/QueueToast.h"
 #import "Shared/Player/SGPlaybackTransitions.h"
 #import "Shared/Player/SpeedPitchSongs.h"
 #import "Shared/LyricsSources/LyricsSources.h"
@@ -261,12 +268,15 @@ static BOOL streamSwitch(NSString *key) {
 }
 
 static Class settingClass(NSString *key, NSDictionary *registered) {
+    if ([key isEqual:SGRKeyArtistReleaseOverrides]) return NSDictionary.class;
     if ([key isEqual:SGKeyAppBackgroundMode] || [key isEqual:SGKeyAppBackgroundRGB]) return NSNumber.class;
     if (streamSwitch(key) || [key isEqual:SGKeyPopularLimit]) return NSNumber.class;
     if ([key isEqual:SGKeyArtworkDesigns] || [key isEqual:SGRKeyTheme]) return NSDictionary.class;
     if ([key isEqual:SGRKeyMotionMode] || [key isEqual:SGRKeyHapticPolicy]) return NSNumber.class;
     if ([key isEqual:SGKeyArtistOrder] || [key isEqual:SGKeyArtistSearchPinned] ||
         [key isEqual:SGKeyLikedPullSearch] || [key isEqual:SGKeyAlbumPullSearch] ||
+        [key isEqual:SGKeyAlbumSearchButton] ||
+        [key isEqual:SGKeyAlbumDownloadMenu] ||
         [key isEqual:SGRKeyPageAmbient] || [key isEqual:SGRKeyPageAmbientBeat] ||
         [key isEqual:SGRKeyPageAmbientSpeed] || [key isEqual:SGRKeyLikedStyle]) return NSNumber.class;
     if (barTintSetting(key)) return NSNumber.class;
@@ -297,7 +307,7 @@ static Class settingClass(NSString *key, NSDictionary *registered) {
             "redesign.album.fullCover redesign.album.motion redesign.album.notesPlace redesign.album.playCounts "
             "redesign.album.playCounts.place redesign.album.playCounts.source redesign.album.trackNumbers redesign.artist.adaptivePhoto redesign.artist.applePhoto "
             "redesign.artist.cutOutPlay redesign.artist.listenersInAbout redesign.artist.logo redesign.artist.motion redesign.artist.roundPlay redesign.glass.interactive "
-            "redesign.glass.material redesign.glass.tint redesign.hero.scrollVeil redesign.hideExplicit redesign.home.hidePodcasts redesign.home.keepTitle redesign.home.look "
+            "redesign.glass.material redesign.glass.tint redesign.hero.scrollVeil redesign.hideExplicit redesign.home.followingButton redesign.home.hidePodcasts redesign.home.keepTitle redesign.home.look "
             "redesign.home.previews redesign.home.shortcutGlass redesign.home.songSuggestions redesign.home.topPicks redesign.home.topPicksColour redesign.home.topPicksHeading "
             "redesign.inlinePlayer.artist redesign.library.hideChips redesign.lyrics.autoHide redesign.lyrics.autoTranslation redesign.lyrics.breakLabels redesign.lyrics.fullRate "
             "redesign.lyrics.keepAwake redesign.lyrics.landscape redesign.lyrics.rhymes redesign.lyrics.study redesign.lyricsPronunciation redesign.lyricsTranslation redesign.navbar redesign.navbar.fade redesign.navbar.hideLabels "
@@ -308,6 +318,7 @@ static Class settingClass(NSString *key, NSDictionary *registered) {
             "redesign.player.hideContext redesign.player.hideRepeat redesign.player.hideShuffle redesign.player.landscape redesign.player.lyricLine redesign.player.movingBackground "
             "redesign.player.landscape.cinema redesign.player.landscape.right redesign.player.landscape.clock redesign.player.landscape.progress "
             "redesign.player.landscape.lyricsFirst redesign.player.landscape.awake redesign.player.landscape.tapOnly "
+            "redesign.player.landscape.button1 redesign.player.landscape.button2 "
             "redesign.player.musicIcons redesign.player.litDevice redesign.player.queueHistory redesign.player.rollingDigits redesign.player.starAdd redesign.player.addStyle redesign.player.volume "
             "redesign.playingTrackInPageColour redesign.playlist.coverViewer redesign.playlist.motion redesign.playlist.creatorLine "
             "redesign.playlist.creatorPicture redesign.playlist.description redesign.playlist.menuSortMix redesign.savedMark redesign.search.glassCards showCacheLimit simplifyTitles titles.simplifyChinese "
@@ -317,7 +328,7 @@ static Class settingClass(NSString *key, NSDictionary *registered) {
             "dsp.limiterThreshold dsp.liveprog dsp.postGain dsp.reverb dsp.reverb.amount dsp.reverb.preset dsp.tube dsp.tube.drive dsp.wide dsp.wide.level "
             "headgestures.nodaction headgestures.shakeaction sing.model sing.level sing.spatial.distance sing.spatial.room sing.spatial.front sing.spatial.width lyrics.ai.timeout "
             "localfiles.suggest lyrics.pixie.enabled lyrics.pixie.paused player.keepPausedOnSkip redesign.animatedCoversEverywhere redesign.explicitBadgeStyle "
-            "redesign.home.playingColor redesign.library.playingColor redesign.lyrics.keepMic redesign.lyrics.progressiveBacking "
+            "redesign.home.playingColor redesign.library.playingColor redesign.lyrics.keepMic redesign.lyrics.behindMic redesign.lyrics.progressiveBacking redesign.lyrics.tapHighlight "
             "redesign.lyricsSize.fullScreen redesign.lyricsSize.player redesign.menuIcons redesign.navbar.minimize.expandOnScrollUp redesign.nowPlayingBar.artists "
             "redesign.player.coverCD redesign.player.lyricLine.small redesign.player.musicClose redesign.player.queueStyle redesign.playingBars "
             "redesign.playlist.fullCover redesign.search.resultColor redesign.search.spotifyCodes redesign.tabbar.accent" componentsSeparatedByString:@" "]];
@@ -416,6 +427,14 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
             [value isKindOfClass:NSNumber.class] || (def->type == SGFlagUnknown && [value isKindOfClass:NSString.class]);
     }
     if ([key isEqual:SGRKeyLyricsColors]) return SGRLyricsColorsValid(value);
+    if ([key isEqual:SGKeyTrackColors]) return SGTrackColorsValid(value);
+    if ([key isEqual:SGKeyQueueToastStyle]) return SGBackgroundValidNumber(value, SGQueueToastHidden);
+    if ([key isEqual:SGKeyQueueToastSeconds]) return SGBackgroundValidNumber(value, SGQueueToastMaxSeconds);
+    if ([key isEqual:SGKeyLikedColor]) return [value isEqual:@(-1)] || SGBackgroundValidNumber(value, 0xFFFFFF);
+    if ([key isEqual:SGKeyQueueToastSwipe] || [key isEqual:SGKeyLiveActivityExplicitBadge] ||
+        [key isEqual:SGRKeyPlayerHideDislike] || [key isEqual:SGRKeyPlayerHideAIChat] ||
+        [key isEqual:SGRKeyPlayerDeviceSymbols] || [key isEqual:SGKeyShaderPort])
+        return [value isEqual:@0] || [value isEqual:@1];
     Class kind = settingClass(key, registered);
     if (!kind || ![value isKindOfClass:kind]) return NO;
     if ([key isEqual:SGKeyAppBackgroundMode]) return SGBackgroundValidNumber(value, SGBackgroundArtwork);
@@ -429,7 +448,10 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
             limit >= 0 && limit <= SGPopularExpanded && limit == floor(limit);
     }
     if (streamSwitch(key) || [key isEqual:SGKeyArtistSearchPinned] || [key isEqual:SGKeyLikedPullSearch] || [key isEqual:SGKeyAlbumPullSearch] ||
-        [key isEqual:SGRKeyPageAmbient] || [key isEqual:SGRKeyPageAmbientBeat] || [key isEqual:SGRKeyPodcast])
+        [key isEqual:SGKeyAlbumSearchButton] ||
+        [key isEqual:SGKeyAlbumDownloadMenu] ||
+        [key isEqual:SGRKeyPageAmbient] || [key isEqual:SGRKeyPageAmbientBeat] || [key isEqual:SGRKeyPodcast] ||
+        [key isEqual:SGRKeyLyricsBehindMic] || [key isEqual:SGRKeyLyricsTapHighlight])
         return [value isEqual:@0] || [value isEqual:@1];
     if ([key isEqual:SGRKeyPageAmbientSpeed] || [key isEqual:SGRKeyLikedStyle] ||
         [key isEqual:SGRKeyMotionMode] || [key isEqual:SGRKeyHapticPolicy]) {
@@ -457,6 +479,8 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
                 ![artist[@"name"] isKindOfClass:NSString.class]) return NO;
     } else if ([key isEqual:SGKeyArtistPhotoSources] || [key isEqual:SGKeyMotionSources]) {
         if (![value isEqual:SGArtworkOrder(value, [key isEqual:SGKeyMotionSources] ? SGArtworkCanvas : SGArtworkSpotify)]) return NO;
+    } else if ([key isEqual:SGRKeyArtistReleaseOverrides]) {
+        if (!SGRArtistReleaseOverridesValid(value)) return NO;
     } else if ([key isEqual:SGRKeyArtistHiddenReleases]) {
         if (!SGRArtistHiddenReleasesValid(value)) return NO;
     } else if ([key hasSuffix:@".navbar.layout"] || [key isEqual:@"spotifyglass.redesign.navbar.apart"]) {
@@ -528,9 +552,9 @@ static NSDictionary *fromSpotiExport(NSDictionary *settings) {
     return ours;
 }
 
-// What the user chose song by song. Files exported before these were kept do not have them, which is no reason to lose them.
+// Older files without per-item customizations should not erase them.
 static BOOL keptWhenMissing(NSString *key) {
-    return [key isEqual:SGKeyArtworkDesigns] || [key isEqual:SGKeyLyricsPins] ||
+    return [key isEqual:SGRKeyArtistReleaseOverrides] || [key isEqual:SGKeyArtworkDesigns] || [key isEqual:SGKeyLyricsPins] ||
         [key isEqual:SGKeyLyricsAlsongPins] || [key isEqual:SGKeySpeedPitchSongs];
 }
 
@@ -583,6 +607,7 @@ static NSError *importSettings(NSDictionary *settings, NSUserDefaults *store, NS
         else skipped++;
     }
     if (![store boolForKey:SGKeyRedesign]) [store removeObjectForKey:SGKeyRedesignUntested];
+    if (store == NSUserDefaults.standardUserDefaults) SGReloadTrackColors();
     SGLog(@"import: set %lu keys, skipped %lu", (unsigned long)(settings.count - skipped), (unsigned long)skipped);
     return nil;
 }

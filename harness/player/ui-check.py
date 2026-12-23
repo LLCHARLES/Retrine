@@ -29,7 +29,7 @@ with tempfile.TemporaryDirectory(prefix="player-ui-") as work:
                    env=dict(os.environ, OUT=str(work / "build")), check=True)
     app = work / "build/PlayerHarness.app"
     clips = Path(os.environ.get("HARNESS_APP_CACHE") or work) / "settings-clips"
-    if not clips.exists() and set(args.scenarios) & {"landscape-motion", "motion", "settings", "still", "autoviz", "preview", "cold-still", "cold-colors", "background-sheet", "sheet-photo-sound"}:
+    if not clips.exists() and set(args.scenarios) & {"automix", "landscape-motion", "motion", "settings", "still", "autoviz", "preview", "cold-still", "cold-colors", "background-sheet", "sheet-photo-sound"}:
         subprocess.run(["xcrun", "--sdk", "macosx", "clang", "-fobjc-arc",
                         str(HERE / "settings-clip.m"), "-framework", "Foundation",
                         "-framework", "AVFoundation", "-framework", "CoreMedia",

@@ -76,6 +76,7 @@ static UIImage *glyphFor(NSDictionary *entry, BOOL active) {
     SGRLegacyPlatterView *_platter;
 }
 - (void)refreshTint:(NSNotification *)note {
+    if ([note.name isEqual:SGPageThemeDidChange]) SGRStyleTabBar(self);
     [self setNeedsLayout];
 }
 - (void)layoutSubviews {
@@ -92,12 +93,10 @@ static UIImage *glyphFor(NSDictionary *entry, BOOL active) {
 
 static UITabBar *previewBar(void) {
     UITabBar *bar = [SGRTabPreviewControl new];
-    for (NSString *name in @[SGRKeyTabTint, UIAccessibilityReduceTransparencyStatusDidChangeNotification])
+    for (NSString *name in @[SGRKeyTabTint, UIAccessibilityReduceTransparencyStatusDidChangeNotification, SGPageThemeDidChange])
         [NSNotificationCenter.defaultCenter addObserver:bar selector:@selector(refreshTint:) name:name object:nil];
-    // Dark whatever the system is, as TabBar.x's bars are.
-    bar.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    SGRStyleTabBar(bar);
     bar.userInteractionEnabled = NO;
-    bar.tintColor = SGRBarSelectedInk();
     return bar;
 }
 

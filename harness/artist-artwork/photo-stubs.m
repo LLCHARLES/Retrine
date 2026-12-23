@@ -70,8 +70,14 @@ const CGFloat SGRHeaderInfoTitleRise = 56;
 @implementation SGRPlayCapsule
 @end
 void SGPlayFeedback(SGFeedback feedback) {}
-BOOL SGRActivate(UIView *source) { return NO; }
-BOOL SGRSourceEnabled(UIView *source) { return NO; }
+UIView *SGFirstView(UIView *source, BOOL (^match)(UIView *)) {
+    if (match(source)) return source;
+    for (UIView *child in source.subviews) {
+        UIView *found = SGFirstView(child, match);
+        if (found) return found;
+    }
+    return nil;
+}
 BOOL SGRPlayButtonPlaying(UIView *button, BOOL *playing) { return NO; }
 NSDictionary<NSString *, NSSet<NSString *> *> *SGRSpotifyControlWords(void) { return @{}; }
 

@@ -1,6 +1,7 @@
 // Offline dependencies only. The controller, notification subscriptions, timer, controls,
 // title/artist labels and animation helpers are compiled from production sources.
 #import "title-notification-stubs.h"
+#import "../harness-fail.h"
 #import "../album-covers/automatic-stills.h"
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
@@ -15,6 +16,15 @@
 @end
 @implementation SPTPlayerState
 @end
+@implementation SPTPlayerOptions
+@end
+@implementation SPTPlayerOptionOverrides
+@end
+@interface LandscapeState : SPTPlayerState
+@property(nonatomic, strong) id restrictions;
+@end
+@implementation LandscapeState
+@end
 
 static SPTPlayerState *state;
 static NSHashTable *observers;
@@ -26,7 +36,8 @@ void SGTitleHarnessState(id uri, NSString *title, NSString *artist, BOOL paused)
     [track setValue:uri forKey:@"URI"];
     [track setValue:title forKey:@"trackTitle"];
     [track setValue:artist forKey:@"artistName"];
-    state = [SPTPlayerState new];
+    state = [LandscapeState new];
+    [state setValue:[SPTPlayerOptions new] forKey:@"options"];
     [state setValue:track forKey:@"track"];
     [state setValue:@(paused) forKey:@"isPaused"];
     [state setValue:@(!paused) forKey:@"isPlaying"];
@@ -73,7 +84,9 @@ NSNotificationName const SGTitleTranslationSettingsDidChangeNotification = @"har
 NSNotificationName const SGRNowPlayingArtworkDidChangeNotification = @"harness.artworkDidChange";
 
 BOOL SGRedesignedUI(void) { return YES; }
-NSInteger SGInt(NSString *key, NSInteger fallback) { return fallback; }
+NSInteger SGInt(NSString *key, NSInteger fallback) {
+    return [NSUserDefaults.standardUserDefaults objectForKey:key] ? [NSUserDefaults.standardUserDefaults integerForKey:key] : fallback;
+}
 void SGPresentDark(UIViewController *controller) {}
 void SGPrefsChanged(void) {}
 BOOL SGEnabled(NSString *key) {
@@ -101,7 +114,8 @@ BOOL SGFlag(NSString *key, BOOL fallback) {
     if ([key isEqual:SGKeyLyricsTranslateTitles]) return translations;
     return fallback;
 }
-BOOL SGRPlayerIsTransitioning(void) { return NO; }
+BOOL landscapeTransitioning;
+BOOL SGRPlayerIsTransitioning(void) { return landscapeTransitioning; }
 void SGRPlayerPreparePortraitLyricsForReveal(void) {}
 NSNotificationName const SGRPlayerVisibilityDidChangeNotification = @"harness.visibility";
 NSString *const SGPlayerTransitionEndedNotification = @"harness.playerTransitionEnded";
@@ -112,8 +126,17 @@ double landscapeSeek = -1;
 @implementation LandscapePlayer
 - (id)pause:(id)options { return nil; }
 - (void)seekTo:(double)seconds { landscapeSeek = seconds; }
+- (id)setOptions:(SPTPlayerOptionOverrides *)options loggingParams:(id)params {
+    [state.options setValue:options.repeatingContext forKey:@"repeatingContext"];
+    [state.options setValue:options.repeatingTrack forKey:@"repeatingTrack"];
+    return nil;
+}
 @end
 id SGKaraokePlayer(void) { return [LandscapePlayer new]; }
+id SGPlayer(void) { return SGKaraokePlayer(); }
+BOOL SGRPlayerCanShuffle(SPTPlayerState *current) { return current.track != nil; }
+void SGRPlayerToggleShuffle(void) { [state.options setValue:@YES forKey:@"shufflingContext"]; }
+#include "repeat.inc"
 UIImage *SGTitleHarnessArtwork;
 NSString *SGTitleHarnessArtworkOwner;
 NSString *SGRTrackArtworkSource(SPTPlayerTrack *track, NSURL **url) {
@@ -125,6 +148,25 @@ UIImage *SGRNowPlayingArtwork(NSString **uri, NSString **identity) {
     return SGTitleHarnessArtwork;
 }
 UIColor *SGRAccentColor(void) { return nil; }
+
+SGRPlayerBackgroundKind SGRPlayerBackground(void) {
+    return [NSUserDefaults.standardUserDefaults integerForKey:SGRKeyPlayerBackground];
+}
+BOOL SGRPlayerTrackHasNoClip(void) { return [SGURIString(state.track.URI) isEqual:@"spotify:track:no-clip"]; }
+BOOL SGRPlayerNoClipHoldEnabled(void) { return NO; }
+void SGRPlayerConfigureField(SGRArtworkField *field, BOOL withoutClip) {
+    SGRPlayerBackgroundKind kind = SGRPlayerBackground();
+    field.flows = kind == SGRPlayerBackgroundColours || (kind == SGRPlayerBackgroundAnimated && withoutClip);
+    field.fluid = !field.flows && kind != SGRPlayerBackgroundStill;
+}
+UIView *SGRPlayerBackdropPreview(void) {
+    SGRPlayerBackgroundKind kind = SGRPlayerBackground();
+    if (SGRPlayerBackgroundFromArtwork(kind)) return nil;
+    UIView *preview = [UIView new];
+    preview.tag = kind;
+    return preview;
+}
+void SGRPlayerBackdropLaidOut(SGRArtworkField *field) { HARNESS_FAIL(@"landscape replaced portrait backdrop"); }
 
 @implementation SGRArtworkField
 - (void)clearArtwork { self.layer.contents = nil; }

@@ -280,6 +280,7 @@ static void platformChecks(void) {
 + (void)show:(NSArray *)ids on:(id)source;
 @end
 static id<DJFixtureSource> dataSource;
+__attribute__((objc_runtime_name("_TtC14Queue_ViewImpl22PlayerStateEventSource")))
 @interface DJReader : NSObject <SGQueueReader>
 @property(nonatomic,weak) id receivedPlayer;
 @property(copy) dispatch_block_t onRows;
@@ -290,20 +291,17 @@ static id<DJFixtureSource> dataSource;
 @end
 @implementation DJReader
 - (void)player:(id)p queueDidChange:(DJQueueSnapshot *)q {
-    deliverQueue(self,p,q,YES,^(id receiver,id player,id shown) {
-        DJReader *reader = receiver;
-        reader.receivedPlayer = player;
-        if (reader.onEnvelope) reader.onEnvelope(shown);
-        id destination = dataSource;
-        dispatch_block_t build = ^{
-            NSArray *models = [shown nextTracks]; reader.rows = models;
-            if (reader.onRows) reader.onRows();
-            dispatch_block_t apply = ^{ if (destination) [SGDJFixture show:[models valueForKey:@"UID"] on:destination]; };
-            if (NSThread.isMainThread) apply(); else dispatch_async(dispatch_get_main_queue(),apply);
-        };
-        if (reader.deferBuild) reader.deferBuild(build);
-        else if (reader.async || !NSThread.isMainThread) dispatch_async(dispatch_get_main_queue(),build); else build();
-    });
+    self.receivedPlayer = p;
+    if (self.onEnvelope) self.onEnvelope(q);
+    id destination = dataSource;
+    dispatch_block_t build = ^{
+        NSArray *models = [q nextTracks]; self.rows = models;
+        if (self.onRows) self.onRows();
+        dispatch_block_t apply = ^{ if (destination) [SGDJFixture show:[models valueForKey:@"UID"] on:destination]; };
+        if (NSThread.isMainThread) apply(); else dispatch_async(dispatch_get_main_queue(),apply);
+    };
+    if (self.deferBuild) self.deferBuild(build);
+    else if (self.async || !NSThread.isMainThread) dispatch_async(dispatch_get_main_queue(),build); else build();
 }
 @end
 static DJReader *reader;
@@ -744,6 +742,7 @@ static void restoreCheck(NSString *scenario) {
 @property BOOL right;
 @end
 @implementation DJPan
+- (CGPoint)velocityInView:(UIView *)view { return CGPointMake(500,0); }
 - (UIGestureRecognizerState)state { return self.phase; }
 - (CGPoint)translationInView:(UIView *)view { return CGPointMake(self.right ? 120 : -120,0); }
 @end
@@ -1388,6 +1387,25 @@ static void nativeDJEdits(void) {
     [vc viewDidDisappear:NO]; send(snapshot(@"spotify:album:ordinary"));
     puts("PASS native DJ construction: prefix and suffix moves, tap, both swipes, toolbar Move Up and Remove");
 }
+static void projectedSwipeWithoutControllerCallback(void) {
+    enter();
+    DJTable *table = [DJTable new];
+    attach(table);
+    UIViewController *owner = [UIViewController new];
+    owner.view = [UIView new];
+    [owner.view addSubview:table];
+    sQueuePageView = owner.view;
+    presentSource(owner);
+    SGDJQueuePan *modern = nil;
+    for (UIGestureRecognizer *gesture in table.gestureRecognizers)
+        if ([gesture isKindOfClass:SGDJQueuePan.class]) modern = (id)gesture;
+    DJPan *pan = [DJPan new];
+    [table addGestureRecognizer:pan];
+    HARNESS_CHECK([modern.delegate gestureRecognizerShouldBegin:pan]);
+    pan.phase = UIGestureRecognizerStateEnded;
+    [modern finish:pan];
+    HARNESS_CHECK(([rows() isEqual:@[@"a",@"c"]]));
+}
 static void sheets(void) {
     enter();
     UITableView *ta = [UITableView new]; attach(ta);
@@ -1859,6 +1877,11 @@ static void lockedPickChecks(void) {
 }
 
 typedef void (^Reply)(NSData *,NSURLResponse *,NSError *);
+__attribute__((objc_runtime_name("_TtCE15Encore_MediaKitO16EncoreFoundation6Encore9ImageView")))
+@interface DJCardHolder : UIView
+@end
+@implementation DJCardHolder
+@end
 @interface InertTask : NSObject
 @end
 @implementation InertTask
@@ -1902,7 +1925,40 @@ static void artworkChecks(void) {
     display = withoutCard(untitled);
     HARNESS_CHECK([display.metadata[@"title"] isEqual:@"Fresh"] && [display.metadata[@"artist_name"] isEqual:@"Current"]);
     HARNESS_CHECK([(UIImageView *)art.subviews.firstObject image]);
-    method_setImplementation(task,orig);
+    NSArray *payloads = @[@"[]", @"{\"title\":42}", @"{", @"{\"title\":\"Song\",\"thumbnail_url\":\"cover\"}"];
+    NSArray *uris = @[@"spotify:track:array", @"spotify:track:number", @"spotify:track:broken", @"spotify:track:valid"];
+    [replies removeAllObjects];
+    for (NSString *uri in uris) askName(uri);
+    NSArray *stale = [replies copy];
+    send(snapshot(@"spotify:album:other")); enter();
+    [replies removeAllObjects];
+    for (NSString *uri in uris) askName(uri);
+    HARNESS_CHECK(stale.count == uris.count && replies.count == uris.count);
+    __block BOOL refreshed = NO;
+    reader.onRows = ^{ refreshed = YES; };
+    for (NSUInteger i = 0; i < uris.count; i++) {
+        NSString *uri = uris[i];
+        NSData *data = [payloads[i] dataUsingEncoding:NSUTF8StringEncoding];
+        @try {
+            ((Reply)stale[i])(data,nil,nil);
+            drain();
+            HARNESS_CHECK(!refreshed && !sNamed[uri] && !sNameFailed[uri] && [sNameAsked containsObject:uri]);
+            ((Reply)replies[i])(data,nil,nil);
+            drain();
+        } @catch (NSException *exception) {
+            fprintf(stderr,"FAIL oEmbed: %s\n",exception.reason.UTF8String);
+            exit(1);
+        }
+        if (i + 1 == uris.count) {
+            HARNESS_CHECK(refreshed && [sNamed[uri][@"title"] isEqual:@"Song"] && [sNamed[uri][@"image"] isEqual:@"cover"]);
+        } else {
+            HARNESS_CHECK(!refreshed && !sNamed[uri] && sNameFailed[uri] && ![sNameAsked containsObject:uri]);
+            askName(uri);
+            HARNESS_CHECK(replies.count == uris.count);
+        }
+    }
+    reader.onRows = nil;
+    puts("PASS oEmbed stale, malformed, retry and reader refresh");
     method_setImplementation(artistTask,originalArtist);
     UIView *card = [UIView new]; card.accessibilityIdentifier = @"Components.UI.HomeCard";
     card.accessibilityLabel = @"DJ, Playlist, Spotify";
@@ -1916,6 +1972,41 @@ static void artworkChecks(void) {
     HARNESS_CHECK(!SGDJArtworkNeedsPlaceholder(card,native,4,&retry));
     native.image = nil; card.accessibilityLabel = @"DJ, Playlist, Listener";
     HARNESS_CHECK(!SGDJArtworkNeedsPlaceholder(card,native,6,&retry) && !retry);
+    [replies removeAllObjects];
+    card.accessibilityLabel = @"DJ, Your AI DJ";
+    DJCardHolder *holder = [[DJCardHolder alloc] initWithFrame:CGRectMake(0,0,48,48)];
+    [card addSubview:holder];
+    __block NSUInteger reads = 0;
+    __block UIImage *diskImage = nil;
+    Method disk = class_getClassMethod(UIImage.class, @selector(imageWithContentsOfFile:));
+    IMP originalDisk = method_setImplementation(disk, imp_implementationWithBlock(^UIImage *(id cls, NSString *path) {
+        HARNESS_CHECK([path.lastPathComponent isEqual:@"SG-DJ-cover-v2.png"]);
+        reads++;
+        return diskImage;
+    }));
+    NSDate *expired = [NSDate dateWithTimeIntervalSinceNow:-61];
+    Method date = class_getClassMethod(NSDate.class, @selector(date));
+    IMP originalDate = method_setImplementation(date, imp_implementationWithBlock(^NSDate *(id cls) { return expired; }));
+    [holder layoutSubviews];
+    method_setImplementation(date, originalDate);
+    HARNESS_CHECK(reads == 1 && replies.count == 1 && !holder.subviews.count);
+    ((Reply)replies.firstObject)(nil,nil,[NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorTimedOut userInfo:nil]);
+    for (int i = 0; i < 10; ++i) [holder layoutSubviews];
+    HARNESS_CHECK(reads == 1 && replies.count == 2);
+    send(snapshot(@"spotify:album:other"));
+    ((Reply)replies.lastObject)(png,nil,nil);
+    drain();
+    HARNESS_CHECK(!holder.subviews.count);
+    diskImage = [UIImage imageWithData:png];
+    [holder layoutSubviews];
+    [holder layoutSubviews];
+    method_setImplementation(disk, originalDisk);
+    method_setImplementation(task,orig);
+    HARNESS_CHECK(reads == 2 && replies.count == 2 && holder.subviews.count == 1 &&
+                  [(UIImageView *)holder.subviews.firstObject image] == diskImage);
+    card.accessibilityLabel = @"DJ, Playlist, Listener";
+    [holder layoutSubviews];
+    HARNESS_CHECK(!holder.subviews.count);
 }
 static void catchUp(NSString *name) {
     BOOL byTrack = [name hasSuffix:@"track"], reject = [name hasSuffix:@"reject"];
@@ -2452,6 +2543,7 @@ int main(int argc, char **argv) {
         else if ([scenario hasPrefix:@"previous-protected-"]) previousProtected(scenario);
         else if ([scenario isEqual:@"rendered-metadata"]) renderedMetadata();
         else if ([scenario isEqual:@"sibling-readers"]) siblingReaders();
+        else if ([scenario isEqual:@"projected-swipe"]) projectedSwipeWithoutControllerCallback();
         else if ([scenario isEqual:@"pending-publisher-switch"]) pendingPublisherSwitch();
         else if ([scenario isEqual:@"identity-publisher-switch"]) identityPublisherSwitch();
         else if ([scenario isEqual:@"retirement-publisher-switch"]) retirementPublisherSwitch();

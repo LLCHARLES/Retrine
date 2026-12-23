@@ -25,6 +25,7 @@ PLIST
 xcrun clang -DSGR_ARTWORK_PREPARE_PROBE -I"$OUT" -fobjc-arc -O0 -g -target $(uname -m)-apple-ios17.0-macabi -isysroot "$SDK" \
     -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" -I"$SRC" \
     "$HERE/field-check.m" "$SRC/Redesigned/Lyrics/LyricsStyle.m" "$SRC/Redesigned/Kit/SGRField.m" "$SRC/Redesigned/Kit/SGRFlow.m" \
+    "$SRC/Shared/TrackColors/TrackInk.m" \
     "$SRC/Redesigned/Kit/SGRFluid.m" "$SRC/Redesigned/Kit/SGRFluidGPU.m" -framework Metal -framework CoreImage \
     "$SRC/Redesigned/Kit/SGRTokens.m" "$SRC/Core/SGLog.m" "$SRC/Core/SGPrefs.m" "$SRC/Settings/SGPageStyle.m" "$SRC/Core/SGLocalize.m" \
     "$SRC/Core/SGViewTree.m" "$SRC/Core/SGUIMode.m" "$SRC/Core/SGFlagForce.m" "$SRC/Core/SGGlass.m" \
@@ -55,7 +56,7 @@ APP="$OUT/SceneSpinnerCheck.app"
 mkdir -p "$APP/Contents/MacOS"
 xcrun clang -fobjc-arc -O0 -g -target $(uname -m)-apple-ios17.0-macabi -isysroot "$SDK" \
     -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" -I"$SRC" -Wno-undeclared-selector \
-    "$HERE/scene-spinner-check.m" "$HERE/../scene.m" \
+    "$HERE/../catalyst-start.c" "$HERE/scene-spinner-check.m" "$HERE/../scene.m" \
     "$SRC/Redesigned/Kit/SGRRestyle.m" "$SRC/Redesigned/Kit/SGRDownload.m" "$SRC/Redesigned/Kit/SGRActionRow.m" \
     "$SRC/Redesigned/Lyrics/SGRSingButton.m" "$SRC/Redesigned/Kit/SGRGlass.m" "$SRC/Redesigned/Kit/SGRTokens.m" \
     "$SRC/Core/SGLog.m" "$SRC/Core/SGPrefs.m" "$SRC/Core/SGLocalize.m" "$SRC/Core/SGViewTree.m" \
@@ -68,6 +69,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>scene-spinner-check</string>
+<key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIdentifier</key><string>com.retrine.scenespinner.check</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>UILaunchScreen</key><dict/>
@@ -82,4 +84,4 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </dict></plist>
 PLIST
 codesign -f -s - "$APP" >/dev/null 2>&1
-"$APP/Contents/MacOS/scene-spinner-check"
+sh "$HERE/../launch-catalyst.sh" "$APP" 'PASS scene-only ink sampler, download mirror/glyph reveal, and Sing button reveal/timer'

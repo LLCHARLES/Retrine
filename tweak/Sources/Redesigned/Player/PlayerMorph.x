@@ -8,6 +8,7 @@
 // card (hidden, not styled yet): Spotify's own transition then runs untouched.
 #import "Core/SGCore.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
+#import "Shared/Player/SGPlayingArtwork.h"
 #import "Redesigned/Kit/SGRAnimatedCovers.h"
 #import "Shared/WireGuard/SGWGABI.h"
 #import "Redesigned/Kit/SGRKit.h"
@@ -55,6 +56,7 @@ static CGFloat screenRadius(void) {
 @class SGRPlayerMorph, SGRMorphFollower;
 @interface SGRMorphRoute : NSObject
 @property (nonatomic) BOOL opening;
+@property (nonatomic, strong) UIColor *openingColor;
 @property (nonatomic, weak) SGRMorphFollower *visual;
 @property (nonatomic, weak) SGRPlayerMorph *morph;
 @property (nonatomic, weak) UIView *overlay;
@@ -69,13 +71,49 @@ static CGFloat screenRadius(void) {
 
 @interface SGRPlayerMorph : NSObject
 @property (nonatomic, readonly) CGFloat restY;
+@property (nonatomic, weak) UIViewPropertyAnimator *openingAnimator;
+@property (nonatomic, readonly) BOOL hasOpeningAnimator;
 @property (nonatomic,weak) SGRMorphAttachment *attachment;
+- (void)primeOpeningAnimations:(UIViewPropertyAnimator *)animator;
+- (void)unlockOpeningTarget;
+- (void)clearOpeningAnimations;
 - (void)finish;
 @end
 
+static BOOL hasExternalAnimations(CALayer *layer) {
+    for (NSString *key in layer.animationKeys) {
+        if (![key hasPrefix:@"sgr.morph."]) return YES;
+    }
+    return NO;
+}
+
+static CABasicAnimation *layerAnimationForKeyPath(CALayer *layer, NSString *keyPath) {
+    for (NSString *key in layer.animationKeys) {
+        CAAnimation *animation = [layer animationForKey:key];
+        if ([animation isKindOfClass:CABasicAnimation.class] && [((CABasicAnimation *)animation).keyPath isEqualToString:keyPath])
+            return (CABasicAnimation *)animation;
+    }
+    return nil;
+}
+
+static CABasicAnimation *openingMatch(CAAnimation *source, NSString *keyPath, id from, id to) {
+    if (![source isKindOfClass:CABasicAnimation.class]) return nil;
+    CABasicAnimation *animation = [source copy];
+    animation.keyPath = keyPath;
+    animation.fromValue = from;
+    animation.toValue = to;
+    animation.byValue = nil;
+    animation.additive = NO;
+    animation.cumulative = NO;
+    animation.delegate = nil;
+    animation.fillMode = kCAFillModeBoth;
+    animation.removedOnCompletion = NO;
+    return animation;
+}
+
 @implementation SGRPlayerMorph {
     __weak UIView *_container, *_overlay;
-    UIView *_sheet, *_landing;
+    UIView *_sheet, *_landing, *_landingArt;
     UIView *_miniGlass, *_fill, *_artClip;
     CGFloat _inlineShift;
     __weak UIView *_barStandIn;
@@ -85,10 +123,16 @@ static CGFloat screenRadius(void) {
     CALayer *_mask, *_previousMask;
     CATransform3D _previousContents, _placedContents;
     BOOL _placed;
+    BOOL _openingAnimated, _coverAnimated, _lockedOpeningTarget;
+    CFRunLoopObserverRef _commitObserver;
     SGRMorphRoute *_route;
     CGRect _card, _barArtwork;
+    CGRect _openingCover, _openingTarget;
+    BOOL _slotFound;
+    CGFloat _slotProgress;
     CGFloat _cardRadius, _barArtworkRadius;
     id _overlayColor; // ARC owns the layer's original CGColor even if the transition is abandoned
+    UIColor *_overlayPaint; // the sheet's color while the player's own layer carries it
     BOOL _coverHidden;
     UIView *_dim, *_stage;
     NSArray<NSLayoutConstraint *> *_stageConstraints;
@@ -107,7 +151,7 @@ static CGFloat screenRadius(void) {
 }
 
 - (BOOL)fliesSleeve {
-    return _cover && !_route.leavingPage && !SGRPlayerCoverHidden();
+    return _cover.image && !_route.leavingPage && !SGRPlayerCoverHidden();
 }
 
 - (void)placeBar:(UIView *)mini {
@@ -139,7 +183,8 @@ static CGFloat screenRadius(void) {
 }
 
 // The native stand-in travels independently of the glass. Use the same stationary
-// card at both ends so its thumbnail never slides out from under the morph.
+// card at both ends so its thumbnail never slides out from under the morph. The thumbnail
+// is a view of its own: whether a sleeve flies out of it can change once the player has laid out.
 - (void)prepareLanding {
     UIView *glass;
     UIView *card = SGRNowPlayingCardSource(&glass);
@@ -153,14 +198,23 @@ static CGFloat screenRadius(void) {
     pane.frame = _landing.bounds;
     [_landing addSubview:pane];
     CGRect bounds = [card convertRect:_card fromView:_container];
+    CGRect art = CGRectIsNull(_barArtwork) ? CGRectNull : [card convertRect:_barArtwork fromView:_container];
     UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithBounds:bounds];
     UIImage *content = [renderer imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
         [card.layer renderInContext:ctx.CGContext];
-        if ([self fliesSleeve]) CGContextClearRect(ctx.CGContext, [card convertRect:self->_barArtwork fromView:self->_container]);
+        if (!CGRectIsNull(art)) CGContextClearRect(ctx.CGContext, art);
     }];
     UIImageView *controls = [[UIImageView alloc] initWithImage:content];
     controls.frame = _landing.bounds;
     [_landing addSubview:controls];
+    if (!CGRectIsNull(art)) {
+        UIGraphicsImageRenderer *thumbnail = [[UIGraphicsImageRenderer alloc] initWithBounds:art];
+        _landingArt = [[UIImageView alloc] initWithImage:[thumbnail imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+            [card.layer renderInContext:ctx.CGContext];
+        }]];
+        _landingArt.frame = CGRectOffset(_barArtwork, -_card.origin.x, -_card.origin.y);
+        [_landing addSubview:_landingArt];
+    }
     [_container insertSubview:_landing belowSubview:_sheet];
 }
 
@@ -188,7 +242,8 @@ static CGFloat screenRadius(void) {
     _sheet = [[UIView alloc] initWithFrame:card];
     BOOL carryPlayer = route.live && route.drag;
     _sheet.userInteractionEnabled = carryPlayer;
-    _sheet.backgroundColor = SGRPlayerBackdropShowing() ? UIColor.blackColor : SGRPlayerField().fieldColor ?: UIColor.blackColor;
+    _sheet.backgroundColor = route.opening ? route.openingColor :
+        (SGRPlayerBackdropShowing() ? UIColor.blackColor : SGRPlayerField().fieldColor ?: UIColor.blackColor);
     _sheet.layer.cornerCurve = kCACornerCurveContinuous;
     _sheet.clipsToBounds = YES;
     UIView *source = SGRInlineGlassSource(&_inlineShift);
@@ -218,18 +273,19 @@ static CGFloat screenRadius(void) {
         if (_miniGlass) [container insertSubview:_miniGlass belowSubview:_sheet];
     }
 
-    UIImage *artwork = SGRNowPlayingArtwork(NULL, NULL);
-    if (artwork && !CGRectIsNull(_barArtwork)) {
+    UIImage *artwork = SGCurrentArtwork();
+    if ((artwork || route.opening) && !CGRectIsNull(_barArtwork)) {
         _cover = [UIImageView new];
         SGAlbumCoverMarkOwnedImageView(_cover);
         _cover.image = artwork;
+        _cover.hidden = !artwork;
         _cover.userInteractionEnabled = NO;
         _cover.contentMode = UIViewContentModeScaleAspectFill;
         _cover.clipsToBounds = YES;
         _cover.layer.cornerCurve = kCACornerCurveContinuous;
         [(_artClip ?: container) addSubview:_cover];
         if (_artClip) [container bringSubviewToFront:_artClip];
-        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refreshFlyingCover) name:SGRNowPlayingArtworkDidChangeNotification object:nil];
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refreshFlyingCover) name:SGCurrentArtworkDidChange object:nil];
     }
     if (!SGBelowiOS26()) [self prepareLanding];
     [self placeBar:bar];
@@ -270,7 +326,13 @@ static CGFloat screenRadius(void) {
         _mask.backgroundColor = UIColor.blackColor.CGColor;
         _mask.cornerCurve = kCACornerCurveContinuous;
         _overlayColor = (__bridge id)overlay.layer.backgroundColor;
-        overlay.layer.backgroundColor = NULL;
+        // The render server draws the presented player where its animation is at display time, ahead of the frame
+        // this follower read. Under the player's own mask the color moves with it; a sheet beside it trails its edges.
+        if (route.opening && !_fill) {
+            _overlayPaint = _sheet.backgroundColor;
+            _sheet.backgroundColor = nil;
+        }
+        overlay.layer.backgroundColor = _overlayPaint.CGColor;
         _previousContents = overlay.layer.sublayerTransform;
     }
     _previousMask = overlay.layer.mask;
@@ -278,13 +340,21 @@ static CGFloat screenRadius(void) {
 
     static NSUInteger logged;
     if (logged++ < 3) SGLog(@"player morph: card %@ r=%.0f, artwork %@, cover %@, screen r=%.0f", NSStringFromCGRect(card), radius,
-                            NSStringFromCGRect(_barArtwork), _cover ? @"flown" : @"not flown", screenRadius());
+                            NSStringFromCGRect(_barArtwork), _cover.image ? @"flown" : @"not flown", screenRadius());
     return self;
 }
 
 - (void)refreshFlyingCover {
-    _cover.image = SGRNowPlayingArtwork(NULL, NULL);
+    _cover.image = SGCurrentArtwork();
     _disc.artwork = _cover.image;
+    if (!_cover.image) {
+        _cover.hidden = YES;
+        _landingArt.hidden = NO;
+        [_disc removeFromSuperview];
+        _disc = nil;
+        if (_coverHidden) SGRPlayerSetCoverHidden(NO);
+        _coverHidden = NO;
+    }
 }
 
 - (void)prepareDisc:(CGRect)frame phase:(CFTimeInterval)phase {
@@ -329,6 +399,22 @@ static CGFloat screenRadius(void) {
     _artClip.frame = sheet;
     _artClip.bounds = sheet;
     _artClip.layer.cornerRadius = radius;
+}
+
+- (CGRect)openingDestination:(CGRect)slot progress:(CGFloat)t {
+    if (![self fliesSleeve]) return slot;
+    if (CGRectIsEmpty(slot)) {
+        _openingCover = SGRPlayerOpeningCoverIn(_overlay);
+        _slotFound = NO;
+        return _openingCover;
+    }
+    if (CGRectIsEmpty(_openingCover) || t == 1) return slot;
+    // At the point the cell arrives the sleeve must not move under a stationary finger.
+    if (!_slotFound) {
+        _slotProgress = t;
+        _slotFound = YES;
+    }
+    return lerpRect(_openingCover, slot, ramp(_slotProgress, 1, t));
 }
 
 - (void)apply:(CGFloat)t {
@@ -405,18 +491,26 @@ static CGFloat screenRadius(void) {
         }
         if (self->_miniGlass) [self placeInlineGlass:sheet radius:radius progress:t];
 
-        if (self->_cover) {
+        if (self->_cover.image) {
             // Worked out relative to the sheet, so the cover stays on it the whole way rather than
             // heading for where the player's cover is while that is still below the screen.
             CGRect from = CGRectOffset(self->_barArtwork, -self->_card.origin.x, -self->_card.origin.y);
             [self prepareDisc:CGRectIsNull(coverInPlayer) ? CGRectNull : disc phase:discPhase];
+            if (self->_route.opening) {
+                if (self->_lockedOpeningTarget && [self fliesSleeve]) {
+                    coverInPlayer = self->_openingTarget;
+                } else {
+                    self->_lockedOpeningTarget = NO;
+                    coverInPlayer = [self openingDestination:coverInPlayer progress:t];
+                    self->_openingTarget = coverInPlayer;
+                    if (self->_coverAnimated && ![self fliesSleeve]) [self clearCoverAnimation];
+                }
+            }
             if (self->_disc) {
                 CGRect to = CGRectApplyAffineTransform(disc, CGAffineTransformMakeScale(scale, scale));
                 [self placeDiscFromBar:CGRectOffset(from, sheet.origin.x, sheet.origin.y)
                                     to:CGRectOffset(to, sheet.origin.x, sheet.origin.y) progress:t alpha:ramp(0.05, 0.35, t)];
             }
-            // The player's cover is held hidden from the first frame, laid out or not: the first open lays it out
-            // between two frames of the morph, and it is hidden in that layout pass (PlayerArtwork.x).
             if (!self->_coverHidden) {
                 SGRPlayerSetCoverHidden(YES);
                 self->_coverHidden = YES;
@@ -433,8 +527,110 @@ static CGFloat screenRadius(void) {
                 self->_cover.alpha = [self fliesSleeve] ? 1 : 0;
             }
         }
+        self->_landingArt.hidden = self->_cover.image && !self->_cover.hidden && self->_cover.alpha > 0;
     }];
     [CATransaction commit];
+}
+
+// Keep the opening mask, scale, landing fade, and flying cover advancing on the render server
+// with Spotify's overlay animation so a main-thread stall on cold launch cannot float an
+// unexpanded pill while the stationary landing card stays behind.
+- (void)primeOpeningAnimations:(UIViewPropertyAnimator *)animator {
+    if (!_route.opening || _stage || _inlineShift != 0 || !_placed || !_container || !_overlay) return;
+    if (animator && !animator.isRunning) return;
+    CABasicAnimation *position = layerAnimationForKeyPath(_overlay.layer, @"position");
+    if (!position) return;
+    CABasicAnimation *opacity = layerAnimationForKeyPath(_overlay.layer, @"opacity") ?: position;
+    CGRect full = _container.bounds;
+    [_overlay.layer addAnimation:openingMatch(position, @"sublayerTransform",
+                                              [NSValue valueWithCATransform3D:_placedContents],
+                                              [NSValue valueWithCATransform3D:CATransform3DIdentity])
+                          forKey:@"sgr.morph.sublayerTransform"];
+    CGRect maskFrom = _mask.bounds;
+    CGRect maskTo = CGRectMake(0, 0, full.size.width, full.size.height);
+    [_mask addAnimation:openingMatch(position, @"bounds", [NSValue valueWithCGRect:maskFrom], [NSValue valueWithCGRect:maskTo])
+                 forKey:@"sgr.morph.bounds"];
+    [_mask addAnimation:openingMatch(position, @"position",
+                                     [NSValue valueWithCGPoint:CGPointMake(full.size.width / 2, maskFrom.size.height / 2)],
+                                     [NSValue valueWithCGPoint:CGPointMake(full.size.width / 2, full.size.height / 2)])
+                 forKey:@"sgr.morph.position"];
+    [_mask addAnimation:openingMatch(position, @"cornerRadius", @(_mask.cornerRadius), @(screenRadius()))
+                 forKey:@"sgr.morph.cornerRadius"];
+    if (_landing) {
+        [_landing.layer addAnimation:openingMatch(opacity, @"opacity", @(1), @(0)) forKey:@"sgr.morph.opacity"];
+    }
+    if (_cover && !_cover.hidden && _cover.alpha > 0 && !CGRectIsNull(_openingTarget) && !CGRectIsEmpty(_openingTarget)) {
+        CGRect from = CGRectMake(0, 0, _barArtwork.size.width, _barArtwork.size.height);
+        CGRect to = CGRectMake(0, 0, _openingTarget.size.width, _openingTarget.size.height);
+        [_cover.layer addAnimation:openingMatch(position, @"bounds", [NSValue valueWithCGRect:from], [NSValue valueWithCGRect:to])
+                            forKey:@"sgr.morph.bounds"];
+        [_cover.layer addAnimation:openingMatch(position, @"position",
+                                                [NSValue valueWithCGPoint:CGPointMake(CGRectGetMidX(_barArtwork), CGRectGetMidY(_barArtwork))],
+                                                [NSValue valueWithCGPoint:CGPointMake(CGRectGetMidX(_openingTarget), CGRectGetMidY(_openingTarget))])
+                            forKey:@"sgr.morph.position"];
+        [_cover.layer addAnimation:openingMatch(position, @"cornerRadius", @(_barArtworkRadius), @(SGRRadiusArtwork * SGRPlayerCoverScale()))
+                            forKey:@"sgr.morph.cornerRadius"];
+        _coverAnimated = YES;
+        // Lock every primed tap-open cover flight (cold or warm) to its target until finish or
+        // interactive takeover so a mid-flight hitch or transient slot cannot desync the cover.
+        _lockedOpeningTarget = YES;
+    }
+    _openingAnimator = animator;
+    _hasOpeningAnimator = animator != nil;
+    _openingAnimated = YES;
+    if (animator && !_commitObserver) {
+        __weak typeof(self) weak = self;
+        // Clear primed animations before Core Animation commits (order 2000000) if the caller pauses
+        // or stops the animator later in the same runloop turn.
+        _commitObserver = CFRunLoopObserverCreateWithHandler(kCFAllocatorDefault, kCFRunLoopBeforeWaiting, false, 0,
+            ^(CFRunLoopObserverRef observer, CFRunLoopActivity activity) {
+                SGRPlayerMorph *strong = weak;
+                if (!strong) return;
+                if (strong->_commitObserver == observer) {
+                    CFRelease(strong->_commitObserver);
+                    strong->_commitObserver = NULL;
+                }
+                if (strong->_hasOpeningAnimator && (!strong->_openingAnimator || !strong->_openingAnimator.isRunning)) {
+                    [strong clearOpeningAnimations];
+                }
+            });
+        CFRunLoopAddObserver(CFRunLoopGetMain(), _commitObserver, kCFRunLoopCommonModes);
+    }
+}
+
+- (void)unlockOpeningTarget {
+    if (!_lockedOpeningTarget) return;
+    _lockedOpeningTarget = NO;
+    [self clearCoverAnimation];
+}
+
+- (void)clearCoverAnimation {
+    if (!_coverAnimated) return;
+    _coverAnimated = NO;
+    [_cover.layer removeAnimationForKey:@"sgr.morph.bounds"];
+    [_cover.layer removeAnimationForKey:@"sgr.morph.position"];
+    [_cover.layer removeAnimationForKey:@"sgr.morph.cornerRadius"];
+}
+
+- (void)clearOpeningAnimations {
+    if (_commitObserver) {
+        CFRunLoopObserverInvalidate(_commitObserver);
+        CFRelease(_commitObserver);
+        _commitObserver = NULL;
+    }
+    [self clearCoverAnimation];
+    if (!_openingAnimated) return;
+    _openingAnimated = NO;
+    _hasOpeningAnimator = NO;
+    [_overlay.layer removeAnimationForKey:@"sgr.morph.sublayerTransform"];
+    [_mask removeAnimationForKey:@"sgr.morph.bounds"];
+    [_mask removeAnimationForKey:@"sgr.morph.position"];
+    [_mask removeAnimationForKey:@"sgr.morph.cornerRadius"];
+    [_landing.layer removeAnimationForKey:@"sgr.morph.opacity"];
+}
+
+- (void)landOpeningCoverAtProgress:(CGFloat)progress cancelled:(BOOL)cancelled {
+    if (_route.opening && progress == 1 && !cancelled && [self fliesSleeve]) SGRPlayerLandOpeningCover(_overlay);
 }
 
 - (void)finish {
@@ -447,6 +643,8 @@ static CGFloat screenRadius(void) {
     UIView *overlay = _overlay;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
+    _lockedOpeningTarget = NO;
+    [self clearOpeningAnimations];
     [_dim removeFromSuperview];
     if (_placed && CATransform3DEqualToTransform(overlay.layer.sublayerTransform, _placedContents))
         overlay.layer.sublayerTransform = _previousContents;
@@ -459,8 +657,10 @@ static CGFloat screenRadius(void) {
         [NSLayoutConstraint activateConstraints:_stageConstraints];
         _stageConstraints = nil;
     }
-    if (!_stage && !overlay.layer.backgroundColor) overlay.layer.backgroundColor = (__bridge CGColorRef)_overlayColor;
+    if (!_stage && CGColorEqualToColor(overlay.layer.backgroundColor, _overlayPaint.CGColor))
+        overlay.layer.backgroundColor = (__bridge CGColorRef)_overlayColor;
     _overlayColor = nil;
+    _overlayPaint = nil;
     [self restoreBarMask];
     [_sheet removeFromSuperview];
     [_landing removeFromSuperview];
@@ -478,6 +678,14 @@ static CGFloat screenRadius(void) {
     _coverHidden = NO;
     _cover = nil;
     if (!_route.drag) [SGRExtraCovers() claim:self active:NO];
+    SGRPlayerFieldMorphChanged(self, NO);
+}
+
+- (void)dealloc {
+    if (_commitObserver) {
+        CFRunLoopObserverInvalidate(_commitObserver);
+        CFRelease(_commitObserver);
+    }
 }
 
 @end
@@ -551,6 +759,14 @@ static void runAtSpeed(CALayer *layer, float speed) {
     // An open's first frame has no presentation layer yet and its model already holds the end; Spotify starts it at the bar.
     CGFloat y = drawn ? drawn.frame.origin.y : self.closing ? 0 : rest;
     CGFloat t = rest > 0 ? MIN(1, MAX(0, 1 - y / rest)) : 1;
+    if (self.context.isInteractive || self.context.transitionWasCancelled) {
+        [self.morph unlockOpeningTarget];
+    }
+    if (self.context.isInteractive || overlay.layer.speed == 0 ||
+        (self.morph.hasOpeningAnimator && (!self.morph.openingAnimator || !self.morph.openingAnimator.isRunning)) ||
+        (drawn && !hasExternalAnimations(overlay.layer))) {
+        [self.morph clearOpeningAnimations];
+    }
     [self.morph apply:t];
     if (self.closing) return;
     BOOL interactive = self.context.isInteractive;
@@ -559,7 +775,7 @@ static void runAtSpeed(CALayer *layer, float speed) {
     // which is not motion. Only once the player has left the bar: an open's first frames sit there too, easing out.
     if (t > kDepartedProgress) self.departed = YES;
     BOOL atRest = self.departed && !interactive && fabs(y - rest) < kAtRestPt;
-    BOOL moving = moved || interactive || (!atRest && overlay.layer.animationKeys.count > 0);
+    BOOL moving = moved || interactive || (!atRest && hasExternalAnimations(overlay.layer));
     self.lastY = y;
     self.still = moving ? 0 : self.still + 1;
     // Let go once still, or kGiveUp after it last moved whatever the layer holds: a mask and a transform left on the player
@@ -568,7 +784,10 @@ static void runAtSpeed(CALayer *layer, float speed) {
     CFTimeInterval now = CACurrentMediaTime();
     if (interactive || moved || !self.settledSince || now - self.lastTick > kGiveUp / 4) self.settledSince = now;
     self.lastTick = now;
-    if (self.still >= 3 || now - self.settledSince > kGiveUp) [self finish];
+    if (self.still >= 3 || now - self.settledSince > kGiveUp) {
+        [self.morph landOpeningCoverAtProgress:t cancelled:self.context.transitionWasCancelled];
+        [self finish];
+    }
 }
 - (void)finish {
     if (!self.link) return;
@@ -623,7 +842,7 @@ static UIView *captureStage(SGRMorphRoute *route) {
         }];
         return drawn ? frame : nil;
     };
-    if (!route.leavingPage && SGRNowPlayingArtwork(NULL,NULL) && !CGRectIsNull(SGRNowPlayingArtworkFrameIn(overlay,NULL))) {
+    if (!route.leavingPage && SGCurrentArtwork() && !CGRectIsNull(SGRNowPlayingArtworkFrameIn(overlay,NULL))) {
         // Drawing with updates commits the hidden sleeve before the flyer exists.
         // Keep the displayed player above, but outside, the captured hierarchy.
         UIImage *current = capture(YES);
@@ -651,6 +870,7 @@ static void followTransition(id transition, id<UIViewControllerContextTransition
         route.closing = route.staged = NO;
     }
     if (route.closing && !route.live && !route.stage) return;
+    if (route.opening) route.openingColor = SGRPlayerOpeningColor();
     SGRPlayerMorph *morph = [[SGRPlayerMorph alloc] initWithContainer:container overlay:overlay bar:ivarOf(transition, "npbSnapshotView") route:route];
     if (!morph) return;
     if (!SGBelowiOS26()) SGRDropTabStandIn(ivarOf(transition, "tabBarSnapshotView"));
@@ -677,7 +897,9 @@ static void followTransition(id transition, id<UIViewControllerContextTransition
     follower.link.preferredFrameRateRange = CAFrameRateRangeMake(80, 120, 120);
     [follower.link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
     route.visual = follower;
+    SGRPlayerFieldMorphChanged(morph, YES);
     [follower tick:follower.link];
+    if (route.opening && !context.isInteractive) [morph primeOpeningAnimations:animator];
     static NSUInteger logged;
     if (logged++ < 3) SGLog(@"player morph: follows CompactOverlayTransition (%@)", to.isBeingPresented ? @"open" : @"close");
 }

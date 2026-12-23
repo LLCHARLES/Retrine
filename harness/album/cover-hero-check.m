@@ -277,6 +277,8 @@ static void (^pageStillResult)(UIImage *, UIColor *);
 static NSString *const fixtureURI = @"spotify:album:0000000000000000000021";
 
 @interface SGAlbumQueuePage : NSObject @end
+void SGAlbumQueueMarkSource(UIView *view) {}
+BOOL SGAlbumDownloadMoves(UIView *more, UIView *download) { return NO; }
 @implementation SGAlbumQueuePage
 + (NSString *)albumURI:(UIViewController *)controller { return controller.restorationIdentifier; }
 @end
@@ -665,7 +667,7 @@ static void checkVerifiedEdition(void) {
     NSString *portrait = @"spotify:album:0000000000000000000022";
     NSString *scoped = @"spotify:album:0000000000000000000023";
     NSString *store = NSLocale.currentLocale.countryCode.lowercaseString ?: @"us";
-    NSString *portraitKey = [NSString stringWithFormat:@"page-still\n%@\n%@\nartist\nfixture album", store, portrait];
+    NSString *portraitKey = [NSString stringWithFormat:@"page-still\n2\n%@\n%@\nartist\nfixture album", store, portrait];
     NSString *scopedKey = [NSString stringWithFormat:@"album\n8\n%@\nartist\nfixture album\nyear\n2024\ntracks\n12", store];
     NSString *detailKey = [NSString stringWithFormat:@"page-detail\n%@\nfixture album\n%g\n%@", store, SGMotionPixels(), address];
     NSDictionary *answers = @{[@"album\nverified4\n" stringByAppendingString:fixtureURI]: @{@"url":address, @"at":NSDate.date},
@@ -1580,9 +1582,16 @@ static void checkMotionAlign(void) {
 }
 #endif
 
+static void finishCheck(int status) {
+    if (!status) printf("PASS album %s\n", NSProcessInfo.processInfo.arguments[1].UTF8String);
+    exit(status);
+}
+
 #if !SGR_COVER_BASELINE
 static void checkOpeningPlayback(UIWindow *window, NSURL *file, dispatch_block_t done);
+#define exit(status) finishCheck(status)
 #import "tall-page-check.h"
+#undef exit
 
 static void checkOpeningPlayback(UIWindow *window, NSURL *file, dispatch_block_t done) {
     controlledOpening = YES;
@@ -1646,7 +1655,7 @@ static void checkOpeningPlayback(UIWindow *window, NSURL *file, dispatch_block_t
 }
 #endif
 
-int main(int argc, char *argv[]) {
+static int runCheck(int argc, char *argv[]) {
     @autoreleasepool {
         NSString *mode = argc > 1 ? @(argv[1]) : @"";
         if ([mode isEqual:@"rebuilt"]) {
@@ -1805,6 +1814,12 @@ int main(int argc, char *argv[]) {
         }
 #endif
         HARNESS_FAIL(@"no such check: %@", mode);
+    }
+}
+
+int main(int argc, char *argv[]) {
+    @autoreleasepool {
+        finishCheck(runCheck(argc, argv));
     }
 }
 

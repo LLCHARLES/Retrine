@@ -1,6 +1,8 @@
+#import "Core/SGLocalize.h"
 #import "Core/SGViewTree.h"
 #import "Shared/SpotifyMetadata/SGSpotifyMetadata.h"
 #import "Redesigned/Artist/ArtistDiscography.h"
+#import "Redesigned/Artist/ArtistReleaseOverrides.h"
 
 static BOOL missingCover = YES, incompleteDetailsDelivered;
 static BOOL prolific, batchActive, splitOversize, failedOptional;
@@ -91,7 +93,8 @@ dispatch_block_t SGSpotifyMetadataRequest(NSString *path, NSData *body, SGSpotif
             }
         }
         NSString *type = @"type.googleapis.com/spotify.metadata.Album";
-        NSMutableArray *album = [@[shawn, SGPBString(2, @"Shawn"), SGPBVarint(4, 1)] mutableCopy];
+        NSMutableArray *album = [@[shawn, SGPBString(2, @"Shawn"), SGPBVarint(4, 1),
+                                   fixtureMessage(6, @[SGPBVarint(1, 4048)])] mutableCopy];
         if (!missingCover) [album addObjectsFromArray:@[small, cover]];
         for (NSString *request in requests) {
             NSArray *fields;
@@ -135,6 +138,221 @@ static void fitFixture(UICollectionView *list, NSInteger index) {
     UICollectionViewCell *cell = [list cellForItemAtIndexPath:path];
     HARNESS_CHECK(cell);
     [cell preferredLayoutAttributesFittingAttributes:[list layoutAttributesForItemAtIndexPath:path]];
+}
+
+static id observeDiscChanges(dispatch_block_t changed) {
+    return [NSNotificationCenter.defaultCenter addObserverForName:SGRArtistHiddenReleasesDidChange object:nil queue:nil
+        usingBlock:^(NSNotification *note) {
+            HARNESS_CHECK(NSThread.isMainThread);
+            changed();
+        }];
+}
+
+static void verifyBatchChanges(void) {
+    __block NSUInteger changes = 0;
+    id observer = observeDiscChanges(^{ changes++; });
+    NSDictionary *titles = @{kAlbumShawn:@"Shawn", kAlbumWonder:@"Wonder", @"invalid":@"Invalid"};
+    SGRArtistSetReleasesHidden(kHiddenArtist, titles, @"Shawn Mendes", YES);
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    HARNESS_CHECK(changes == 1 && ([[defaults dictionaryForKey:SGRKeyArtistHiddenReleases] isEqual:@{kHiddenArtist:
+        @{kAlbumShawn:@[@"Shawn", @"Shawn Mendes"], kAlbumWonder:@[@"Wonder", @"Shawn Mendes"]}}]));
+    SGRArtistSetReleasesHidden(kHiddenArtist, titles, @"Shawn Mendes", YES);
+    SGRArtistSetReleasesHidden(kAlbumWonder, titles, nil, YES);
+    SGRArtistSetReleasesHidden(kHiddenArtist, @{@"invalid":@"Invalid"}, nil, YES);
+    SGRArtistSetReleasesHidden(kHiddenArtist, @{kAlbumHandwritten:@""}, nil, NO);
+    HARNESS_CHECK(changes == 1);
+    SGRArtistSetReleasesHidden(kHiddenArtist, titles, nil, NO);
+    HARNESS_CHECK(changes == 2 && ![defaults objectForKey:SGRKeyArtistHiddenReleases]);
+    [NSNotificationCenter.defaultCenter removeObserver:observer];
+}
+
+static UISearchTextField *discSearch(UIView *view) {
+    return (id)SGFirstView(view, ^BOOL(UIView *part) { return [part isKindOfClass:UISearchTextField.class]; });
+}
+
+static void discQuery(UISearchTextField *search, NSString *text) {
+    search.text = text;
+    [search sendActionsForControlEvents:UIControlEventEditingChanged];
+}
+
+static void discPress(UIView *view, NSString *text) {
+    UIButton *button = (id)SGFirstView(view, ^BOOL(UIView *part) {
+        return [part isKindOfClass:UIButton.class] && [((UIButton *)part).currentTitle isEqual:text];
+    });
+    HARNESS_CHECK(button.window && !button.superview.hidden && button.enabled);
+    [button sendActionsForControlEvents:UIControlEventTouchUpInside];
+}
+
+static void discTapAction(UIAlertController *sheet, NSString *text) {
+    UILabel *label = labelTitled(sheet.view, text);
+    HARNESS_CHECK(label.window);
+    SGHarnessTap(label.window, [label convertPoint:CGPointMake(CGRectGetMidX(label.bounds), CGRectGetMidY(label.bounds)) toView:nil]);
+}
+
+static void verifyOverrides(SGRArtistDiscography *view, dispatch_block_t done) {
+    UIViewController *root = view.window.rootViewController;
+    UICollectionView *albums = (id)view.subviews[1], *singles = (id)view.subviews[3], *mix = (id)view.subviews[7];
+    UISearchTextField *search = discSearch(view);
+    CGFloat full = view.height;
+    __block NSUInteger changes = 0;
+    id observer = [NSNotificationCenter.defaultCenter addObserverForName:SGRArtistReleaseOverridesDidChange object:nil queue:nil
+        usingBlock:^(NSNotification *note) {
+            HARNESS_CHECK(NSThread.isMainThread && [note.object isEqual:kHiddenArtist]);
+            changes++;
+        }];
+    SGRArtistSetRelease(kHiddenArtist, kAlbumWonder, @" 2020-02-29 ", @"mixtape");
+    SGRArtistSetRelease(kHiddenArtist, kAlbumWonder, @"2020-02-29", @"mixtape");
+    SGRArtistSetRelease(kHiddenArtist, kAlbumWonder, @"2023-02-29", @"album");
+    SGRArtistSetRelease(kHiddenArtist, kAlbumWonder, nil, @"other");
+    HARNESS_CHECK(changes == 1);
+    [NSNotificationCenter.defaultCenter removeObserver:observer];
+    HarnessWhen(@"fourth shelf expands host", ^BOOL {
+        return view.height > full && view.bounds.size.height == view.height && !mix.hidden;
+    }, ^{
+        [mix layoutIfNeeded];
+        HARNESS_CHECK([view.subviews[6].accessibilityLabel isEqual:@"Mixtapes"]);
+        HARNESS_CHECK([[mix cellForItemAtIndexPath:discPath(0)].accessibilityValue isEqual:@"2020-02-29 · Mixtape"]);
+        discQuery(search, @"wonder 2020-02-29 mixtape");
+        HARNESS_CHECK(!mix.hidden && singles.hidden);
+        SGRArtistSetRelease(kHiddenArtist, kAlbumWonder, @"2019", @"ep");
+        HARNESS_CHECK(mix.hidden && singles.hidden);
+        discQuery(search, @"wonder ep 2019");
+        HARNESS_CHECK(!singles.hidden);
+        SGRArtistSetRelease(kHiddenArtist, kAlbumWonder, @"2019", @"single");
+        HARNESS_CHECK(singles.hidden);
+        discQuery(search, @"wonder single");
+        HARNESS_CHECK(!singles.hidden);
+        SGRArtistSetRelease(kHiddenArtist, kAlbumWonder, nil, @"compilation");
+        discQuery(search, @"wonder compilation");
+        HARNESS_CHECK(!view.subviews[5].hidden && singles.hidden);
+        SGRArtistSetRelease(kHiddenArtist, kAlbumWonder, nil, @"album");
+        discQuery(search, @"");
+        SGRArtistSetReleaseOrder(kHiddenArtist, @[kAlbumWonder, kAlbumWonder]);
+        HARNESS_CHECK([SGRArtistReleaseOverrides(kHiddenArtist)[@"order"] isEqual:@[kAlbumWonder]]);
+        HarnessWhen(@"pinned album first", ^BOOL {
+            [albums layoutIfNeeded];
+            return view.bounds.size.height == full && [[albums cellForItemAtIndexPath:discPath(0)].accessibilityLabel isEqual:@"Wonder"];
+        }, ^{
+            holdRow([albums cellForItemAtIndexPath:discPath(0)], @"edit release offered", ^BOOL {
+                UIViewController *sheet = root.presentedViewController;
+                return !sheet.isBeingPresented && labelTitled(sheet.view, @"Edit release").window;
+            }, ^{
+                discTapAction((id)root.presentedViewController, @"Edit release");
+                HarnessWhen(@"release editor", ^BOOL {
+                    UIViewController *sheet = root.presentedViewController;
+                    return !sheet.isBeingPresented && labelTitled(sheet.view, @"Move later").window;
+                }, ^{
+                    UIView *sheet = root.presentedViewController.view;
+                    HARNESS_CHECK(labelTitled(sheet, @"Release date") && labelTitled(sheet, @"Release type") &&
+                                  labelTitled(sheet, @"Reset release details") && labelTitled(sheet, @"Reset artist’s release order"));
+                    discTapAction((id)root.presentedViewController, @"Move later");
+                    HarnessWhen(@"order reflected in cards", ^BOOL {
+                        [albums layoutIfNeeded];
+                        return !root.presentedViewController && [[albums cellForItemAtIndexPath:discPath(0)].accessibilityLabel isEqual:@"Shawn"];
+                    }, ^{
+                        SGRArtistSetReleaseOrder(kHiddenArtist, nil);
+                        HARNESS_CHECK([albums numberOfItemsInSection:0] == 2 && !SGRArtistReleaseOverrides(kHiddenArtist)[@"order"]);
+                        SGRArtistSetRelease(kHiddenArtist, kAlbumWonder, nil, nil);
+                        HARNESS_CHECK(![NSUserDefaults.standardUserDefaults objectForKey:SGRKeyArtistReleaseOverrides]);
+                        SGRArtistSetRelease(kHiddenArtist, kAlbumShawn, @"1999", @"mixtape");
+                        discQuery(search, @"shawn album 2024");
+                        HARNESS_CHECK(albums.hidden);
+                        SGRArtistResetReleases(kHiddenArtist);
+                        HARNESS_CHECK(!albums.hidden && mix.hidden);
+                        discQuery(search, @"");
+                        HarnessWhen(@"original shelves restored", ^BOOL {
+                            [albums layoutIfNeeded];
+                            return view.bounds.size.height == full && [[albums cellForItemAtIndexPath:discPath(0)].accessibilityValue isEqual:@"2024"];
+                        }, done);
+                    });
+                });
+            });
+        });
+    });
+}
+
+static void verifyDiscSelection(SGRArtistDiscography *view, dispatch_block_t done) {
+    UIViewController *root = view.window.rootViewController;
+    UICollectionView *albums = (id)view.subviews[1], *singles = (id)view.subviews[3];
+    [albums layoutIfNeeded];
+    UICollectionViewCell *card = [albums cellForItemAtIndexPath:discPath(0)];
+    CGFloat full = view.height;
+    holdRow(card, @"discography release sheet", ^BOOL {
+        UIViewController *sheet = root.presentedViewController;
+        return sheet.view.window && !sheet.isBeingPresented && labelTitled(sheet.view, @"Select").window;
+    }, ^{
+        UIAlertController *sheet = (id)root.presentedViewController;
+        HARNESS_CHECK([sheet.actions.firstObject.title isEqual:@"Hide release"] && sheet.actions.firstObject.style == UIAlertActionStyleDestructive);
+        discTapAction(sheet, @"Select");
+        HarnessWhen(@"held card selected and host expanded", ^BOOL {
+            return !root.presentedViewController && view.height > full && view.bounds.size.height == view.height;
+        }, ^{
+            HARNESS_CHECK(!holdEngages(card) && (card.accessibilityTraits & UIAccessibilityTraitSelected));
+            [singles.delegate collectionView:singles didSelectItemAtIndexPath:discPath(0)];
+            HARNESS_CHECK(labelTitled(view, @"2 releases selected"));
+            [singles.delegate collectionView:singles didSelectItemAtIndexPath:discPath(0)];
+            HARNESS_CHECK(labelTitled(view, @"1 release selected"));
+            discQuery(discSearch(view), @"ep");
+            HARNESS_CHECK(albums.hidden && !singles.hidden && [singles numberOfItemsInSection:0] == 2);
+            discPress(view, @"Select All");
+            HARNESS_CHECK(labelTitled(view, @"3 releases selected"));
+            discPress(view, @"Deselect All");
+            HARNESS_CHECK(labelTitled(view, @"1 release selected"));
+            discQuery(discSearch(view), @"wonder");
+            discPress(view, @"Select All");
+            discQuery(discSearch(view), @"");
+            HARNESS_CHECK(labelTitled(view, @"2 releases selected"));
+            discPress(view, @"Hide selected");
+            HarnessWhen(@"confirm selected releases", ^BOOL {
+                UIViewController *alert = root.presentedViewController;
+                return alert.view.window && !alert.isBeingPresented;
+            }, ^{
+                UIAlertController *alert = (id)root.presentedViewController;
+                HARNESS_CHECK(!SGRArtistHiddenReleases().count && [alert.title isEqual:@"2 releases selected"]);
+                UIAlertAction *hide = alert.actions.lastObject;
+                HARNESS_CHECK(hide.style == UIAlertActionStyleDestructive && [hide.title isEqual:@"Hide selected"]);
+                __block NSUInteger changes = 0;
+                id observer = observeDiscChanges(^{ changes++; });
+                discTapAction(alert, @"Hide selected");
+                HarnessWhen(@"batch hidden and selection ended", ^BOOL {
+                    return !root.presentedViewController && changes && albums.hidden && view.bounds.size.height == view.height;
+                }, ^{
+                    [NSNotificationCenter.defaultCenter removeObserver:observer];
+                    HARNESS_CHECK(changes == 1 && SGRArtistHiddenReleases()[kHiddenArtist].count == 2 &&
+                        SGRArtistReleaseHidden(kHiddenArtist, kAlbumShawn) && SGRArtistReleaseHidden(kHiddenArtist, kAlbumWonder));
+                    HARNESS_CHECK(holdEngages([singles cellForItemAtIndexPath:discPath(0)]));
+                    done();
+                });
+            });
+        });
+    });
+}
+
+static void verifyScrolledSelection(SGRArtistDiscography *view, UICollectionView *albums) {
+    NSIndexPath *first = discPath(0);
+    NSIndexPath *last = discPath([albums numberOfItemsInSection:0] - 1);
+    void (^scroll)(NSIndexPath *) = ^(NSIndexPath *path) {
+        [albums scrollToItemAtIndexPath:path atScrollPosition:UICollectionViewScrollPositionCenteredHorizontally animated:NO];
+        [albums layoutIfNeeded];
+        HARNESS_CHECK([albums.indexPathsForVisibleItems containsObject:path]);
+    };
+    scroll(last);
+    HARNESS_CHECK(![albums.indexPathsForVisibleItems containsObject:first]);
+    discPress(view, @"Select");
+    discPress(view, @"Select All");
+    scroll(first);
+    UICollectionViewCell *card = [albums cellForItemAtIndexPath:first];
+    HARNESS_CHECK((card.accessibilityTraits & UIAccessibilityTraitSelected) && !holdEngages(card));
+    discPress(view, @"Deselect All");
+    scroll(last);
+    HARNESS_CHECK(!([albums cellForItemAtIndexPath:last].accessibilityTraits & UIAccessibilityTraitSelected));
+    discPress(view, @"Select All");
+    scroll(first);
+    discPress(view, @"Cancel");
+    scroll(last);
+    card = [albums cellForItemAtIndexPath:last];
+    HARNESS_CHECK(!(card.accessibilityTraits & UIAccessibilityTraitSelected) && holdEngages(card));
+    scroll(first);
 }
 
 static void verifyProlific(UICollectionView *list, SGRListSource *source, UIView *header, UIView *more,
@@ -213,12 +431,19 @@ static void verifyProlific(UICollectionView *list, SGRListSource *source, UIView
         HARNESS_CHECK(!latest.contentView.hidden && latest.bounds.size.height == 112);
         HARNESS_CHECK(SGFirstView(latest, ^BOOL(UIView *part) { return [part isKindOfClass:UIVisualEffectView.class]; }));
         HARNESS_CHECK([list layoutAttributesForItemAtIndexPath:discPath(5)].size.height == 48);
-        HARNESS_CHECK(view.subviews.count == 6);
         for (NSUInteger i = 0; i < 3; i++) {
             UICollectionView *rail = (id)view.subviews[i * 2 + 1];
             [rail layoutIfNeeded];
             HARNESS_CHECK([rail numberOfItemsInSection:0] <= 12 && holdEngages([rail cellForItemAtIndexPath:discPath(0)]));
         }
+        UICollectionView *albums = (id)view.subviews[1];
+        verifyScrolledSelection(view, albums);
+        albums.contentOffset = CGPointMake(100, 0);
+        discQuery(discSearch(view), @"Shawn");
+        [albums layoutIfNeeded];
+        discQuery(discSearch(view), @"");
+        [albums layoutIfNeeded];
+        HARNESS_CHECK(albums.contentOffset.x == 100);
         [(UIButton *)view.subviews.firstObject sendActionsForControlEvents:UIControlEventTouchUpInside];
         HARNESS_CHECK(nativeOpened);
         SGRArtistSetReleaseHidden(kHiddenArtist, kAlbumShawn, @"Shawn", @"Shawn Mendes", YES);
@@ -267,6 +492,7 @@ static void verifyDiscography(UICollectionView *list, SGRListSource *source, UIV
         return list.visibleCells.count == source.items.count;
     }, ^{
         HARNESS_CHECK(!SGRArtistHiddenReleases().count && !SGRArtistPageArtist(SGRArtistPageOf(list), NULL));
+        verifyBatchChanges();
         more.accessibilityIdentifier = @"Components.UI.ContextMenuButton-7n2wHs1TKAczGzO7Dd2rGr";
         [header setNeedsLayout];
     });
@@ -296,7 +522,7 @@ static void verifyDiscography(UICollectionView *list, SGRListSource *source, UIV
         if (missingCover || !view.height || view.bounds.size.height != view.height) return NO;
         [view layoutIfNeeded];
         for (UIView *part in view.subviews) {
-            if (![part isKindOfClass:UICollectionView.class]) continue;
+            if (![part isKindOfClass:UICollectionView.class] || part.hidden) continue;
             UICollectionView *rail = (id)part;
             [rail layoutIfNeeded];
             if (!rail.visibleCells.count) return NO;
@@ -310,8 +536,31 @@ static void verifyDiscography(UICollectionView *list, SGRListSource *source, UIV
     }, ^{
         SGRArtistDiscography *view = shelves();
         [view layoutIfNeeded];
-        HARNESS_CHECK(view.subviews.count == 6);
         HARNESS_CHECK(view.superview == [list cellForItemAtIndexPath:discPath(0)]);
+        if ([SGLanguage() isEqual:@"uk"]) {
+            UICollectionView *rail = (id)view.subviews[5];
+            for (NSString *query in @[@"Збірка", @"Збірки"]) {
+                discQuery(discSearch(view), query);
+                [view layoutIfNeeded];
+                [rail layoutIfNeeded];
+                HARNESS_CHECK(view.subviews[1].hidden && view.subviews[3].hidden && !rail.hidden);
+                HARNESS_CHECK([[rail cellForItemAtIndexPath:discPath(0)].accessibilityLabel isEqual:@"Handwritten"]);
+            }
+            UICollectionView *singles = (id)view.subviews[3];
+            NSArray *singleTerms = @[@"Сингл", @"Сингли", @"single", @"singles"];
+            NSArray *epTerms = @[@"EP", @"EPs"];
+            NSArray *queries = [singleTerms arrayByAddingObjectsFromArray:epTerms];
+            for (NSString *type in @[@"single", @"ep", @""]) {
+                SGRArtistSetRelease(kHiddenArtist, kAlbumWonder, nil, type.length ? type : nil);
+                for (NSString *query in queries) {
+                    discQuery(discSearch(view), [@"Wonder " stringByAppendingString:query]);
+                    BOOL matches = !type.length || ([type isEqual:@"single"] ? [singleTerms containsObject:query] : [epTerms containsObject:query]);
+                    HARNESS_CHECK(singles.hidden == !matches);
+                }
+            }
+            NSLog(@"[harness] PASS artist discography uk: localized compilation, Single and EP search with overrides and reset");
+            exit(0);
+        }
         for (NSInteger index = 1; index <= 3; index++)
             HARNESS_CHECK([list layoutAttributesForItemAtIndexPath:[NSIndexPath indexPathForItem:index inSection:0]].size.height == 0);
         NSArray *titles = @[@"Albums", @"Singles & EPs", @"Compilations"];
@@ -337,27 +586,48 @@ static void verifyDiscography(UICollectionView *list, SGRListSource *source, UIV
             }
         }
         CGFloat full = view.bounds.size.height;
-        SGRArtistSetReleaseHidden(kHiddenArtist, kAlbumShawn, @"Shawn", @"Shawn Mendes", YES);
-        HarnessWhen(@"last album removed", ^BOOL { return shelves().subviews.count == 4 && shelves().bounds.size.height < full; }, ^{
-            HARNESS_CHECK([shelves().subviews.firstObject.accessibilityLabel isEqual:@"Singles & EPs"]);
-            for (NSString *uri in view.albums) SGRArtistSetReleaseHidden(kHiddenArtist, uri, @"Release", nil, YES);
-            HarnessWhen(@"empty shelves leave no host height", ^BOOL {
-                [list layoutIfNeeded];
-                return !view.subviews.count && [list layoutAttributesForItemAtIndexPath:discPath(0)].size.height == 0;
+        UISearchTextField *search = discSearch(view);
+        HARNESS_CHECK([search becomeFirstResponder]);
+        discQuery(search, @"SHÁWN album 2024");
+        HARNESS_CHECK(!view.subviews[1].hidden && view.subviews[3].hidden && view.subviews[5].hidden);
+        discQuery(search, @"2023");
+        HARNESS_CHECK(view.height > 0 && view.height < full && !search.superview.hidden && labelTitled(view, @"No results found for “2023”."));
+        HarnessWhen(@"empty search host fitted", ^BOOL {
+            return shelves() == view && view.bounds.size.height == view.height;
+        }, ^{
+            HARNESS_CHECK(search.isFirstResponder && discSearch(view) == search);
+            discQuery(search, @"compilation");
+            HARNESS_CHECK(!view.subviews[5].hidden && view.subviews[1].hidden && view.subviews[3].hidden);
+            discQuery(search, @"");
+            [search resignFirstResponder];
+            discPress(view, @"Select");
+            HARNESS_CHECK(view.height > full && labelTitled(view, @"0 releases selected"));
+            discPress(view, @"Cancel");
+            HarnessWhen(@"search cleared and toolbar dismissed", ^BOOL {
+                return shelves() == view && view.bounds.size.height == full;
             }, ^{
-                for (NSString *uri in view.albums) SGRArtistSetReleaseHidden(kHiddenArtist, uri, nil, nil, NO);
-            });
-            HarnessWhen(@"album shelf restored", ^BOOL { return shelves().bounds.size.height == full; }, ^{
-                source.items = @[@[@"Components.UI.PinnedItemUI", @120]];
-                [list reloadData];
-                HarnessWhen(@"artist pick visible after reload", ^BOOL {
-                    [list layoutIfNeeded];
-                    return SGRFindByIdentifier(list, @"Components.UI.PinnedItemUI", NULL).window != nil;
-                }, ^{
-                    HARNESS_CHECK(!shelves() && list.visibleCells.count == 1);
-                    HARNESS_CHECK(!list.visibleCells.firstObject.contentView.hidden);
-                    verifyProlific(list, source, header, more, shelves);
-                });
+                dispatch_block_t afterSelection = ^{
+                    for (NSString *uri in view.albums) SGRArtistSetReleaseHidden(kHiddenArtist, uri, @"Release", nil, YES);
+                    HarnessWhen(@"empty shelves leave no host height", ^BOOL {
+                        [list layoutIfNeeded];
+                        return view.height == 0 && [list layoutAttributesForItemAtIndexPath:discPath(0)].size.height == 0;
+                    }, ^{
+                        for (NSString *uri in view.albums) SGRArtistSetReleaseHidden(kHiddenArtist, uri, nil, nil, NO);
+                    });
+                    HarnessWhen(@"album shelf restored", ^BOOL { return shelves().bounds.size.height == full; }, ^{
+                        source.items = @[@[@"Components.UI.PinnedItemUI", @120]];
+                        [list reloadData];
+                        HarnessWhen(@"artist pick visible after reload", ^BOOL {
+                            [list layoutIfNeeded];
+                            return SGRFindByIdentifier(list, @"Components.UI.PinnedItemUI", NULL).window != nil;
+                        }, ^{
+                            HARNESS_CHECK(!shelves() && list.visibleCells.count == 1);
+                            HARNESS_CHECK(!list.visibleCells.firstObject.contentView.hidden);
+                            verifyProlific(list, source, header, more, shelves);
+                        });
+                    });
+                };
+                verifyOverrides(view, ^{ verifyDiscSelection(view, afterSelection); });
             });
         });
     });

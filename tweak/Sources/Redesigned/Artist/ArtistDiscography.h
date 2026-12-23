@@ -5,6 +5,7 @@
 @property (nonatomic, readonly) NSSet<NSString *> *required;
 @property (nonatomic, readonly) NSSet<NSString *> *albums;
 @property (nonatomic, copy) BOOL (^activateNative)(void);
+@property (nonatomic, copy) dispatch_block_t heightChanged;
 @property (nonatomic, readonly) CGFloat height;
 - (instancetype)initWithArtist:(NSString *)artist rows:(NSArray<NSString *> *)rows finished:(dispatch_block_t)finished;
 - (void)filterHidden:(NSDictionary *)hidden;

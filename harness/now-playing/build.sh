@@ -43,7 +43,7 @@ xcrun clang -target $(uname -m)-apple-ios26.0-macabi -isysroot "$SDK" -iframewor
 skipHome=$(mktemp -d)
 trap 'rm -rf "$skipHome"' EXIT
 if [ "$mode" = --clover ]; then
-    TMPDIR="$skipHome" CFFIXED_USER_HOME="$skipHome" __CFPREFERENCES_AVOID_DAEMON=1 LSL=1 "$OUT/now-playing"
+    TMPDIR="$skipHome" CFFIXED_USER_HOME="$skipHome" LSL=1 "$OUT/now-playing"
     exit
 fi
 TMPDIR="$skipHome" CFFIXED_USER_HOME="$skipHome" __CFPREFERENCES_AVOID_DAEMON=1 ARTIST_SKIP=1 "$OUT/now-playing"

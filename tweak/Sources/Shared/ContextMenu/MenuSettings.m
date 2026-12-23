@@ -1,5 +1,6 @@
 #import "MenuSettings.h"
 #import "MenuLayout.h"
+#import "Shared/TrackColors/TrackColorSettings.h"
 #import "Core/SGLocalize.h"
 #import "Settings/SGPage.h"
 #import "Settings/SGPageStyle.h"
@@ -34,6 +35,7 @@
         @"chapters": SGL(@"menu.chapters", @"Chapters"),
         @"spotify": SGL(@"menu.spotify", @"Spotify options"),
         SGRMenuBulkTranslate: SGL(@"bulk.title", @"Translate Lyrics in Bulk"),
+        SGMenuTrackColors: SGTrackColorsTitle(),
         @"sound": SGL(@"settings.player.sound_menu", @"Speed, Pitch & Reverb"),
         @"audioEffects": SGL(@"settings.main.audio_effects.title", @"Audio effects"),
         @"songCard": SGL(@"settings.player.song_card.menu", @"Share Song Card"),

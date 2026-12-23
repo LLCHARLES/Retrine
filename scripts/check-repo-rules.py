@@ -7,6 +7,7 @@ import json
 import os
 import re
 import runpy
+import subprocess
 import sys
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -44,8 +45,9 @@ FLAG_PREAMBLES = {
     "Redesigned/Player/PlayerField.x", "Redesigned/Playlist/PlaylistField.x",
 }
 IMPORT = re.compile(r'(?m)^[ \t]*#\s*(?:include|import)\s*["<]([^">]+)[">]')
-LEXEME = re.compile(r'//[^\n]*|/\*[\s\S]*?\*/|"""[\s\S]*?"""|"(?:\\[\s\S]|[^"\\])*"|'
-                    r"'(?:\\[\s\S]|[^'\\])*'")
+LEXEME = re.compile(r'(?m)(?P<comment>^[ \t]*#pragma[ \t]+mark\b[^\n]*|//[^\n]*|/\*[\s\S]*?\*/)|'
+                    r'"""[\s\S]*?"""|"(?:\\[\s\S]|[^"\\\n])*"|'
+                    r"'(?:\\[\s\S]|[^'\\\n])*'")
 
 
 def _blank(s):
@@ -56,7 +58,7 @@ def _blank(s):
 
 def mask(text, keep_strings=False):
     if keep_strings:
-        return LEXEME.sub(lambda m: _blank(m[0]) if m[0][0] == "/" else m[0], text)
+        return LEXEME.sub(lambda m: _blank(m[0]) if m.lastgroup == "comment" else m[0], text)
     return LEXEME.sub(lambda m: _blank(m[0]), text)
 
 
@@ -73,7 +75,7 @@ def mask_both(text):
         s = m[0]
         blank = _blank(s)
         code_parts.append(blank)
-        uncommented_parts.append(blank if s[0] == "/" else s)
+        uncommented_parts.append(blank if m.lastgroup == "comment" else s)
         pos = end
     if pos < len(text):
         tail = text[pos:]
@@ -572,22 +574,8 @@ def dynamic_alloc(code, text, report):
         report(call.start(), "keep dynamic alloc and init on void * and CFBridgingRelease the init result")
 
 
-def metadata(root, error):
-    def read(file):
-        try:
-            return (root / file).read_text()
-        except FileNotFoundError:
-            error(file, 1, "missing version metadata")
-            return ""
-
-    version = read("version.txt").strip()
-    manifest = ".release-please-manifest.json"
-    try:
-        if json.loads(read(manifest))["."] != version:
-            error(manifest, 1, "release version differs from version.txt")
-    except (ValueError, KeyError, TypeError):
-        error(manifest, 1, "expected a release manifest with a root version")
-    header = mask(read(ONBOARDING), keep_strings=True)
+def onboarding_version(text, error):
+    header = mask(text, keep_strings=True)
     header = re.sub(r"\\\n", " \n", header)
     made = re.search(r'(?m)^[ \t]*#\s*define\s+SGSpotifyMadeFor\s+@"([^"]+)"', header)
     if not made:
@@ -613,12 +601,39 @@ def metadata(root, error):
     if made[1] not in versions[0] or versions[0] & versions[1]:
         error(ONBOARDING, header.count("\n", 0, made.start()) + 1,
               "supported versions must include SGSpotifyMadeFor and not overlap likely-working versions")
+    return made[1]
+
+
+def metadata(root, error):
+    def read(file):
+        if first_symlink(root, file):
+            return None
+        try:
+            return (root / file).read_text()
+        except FileNotFoundError:
+            error(file, 1, "missing version metadata")
+            return ""
+
+    version = read("version.txt")
+    manifest = ".release-please-manifest.json"
+    if (text := read(manifest)) is not None:
+        try:
+            release = json.loads(text)["."]
+            if version is not None and release != version.strip():
+                error(manifest, 1, "release version differs from version.txt")
+        except (ValueError, KeyError, TypeError):
+            error(manifest, 1, "expected a release manifest with a root version")
+    header = read(ONBOARDING)
+    made = onboarding_version(header, error) if header is not None else None
     make = read("Makefile")
-    ipa = re.search(r"(?m)^IPA\s*\?=\s*\$\(firstword\s+\$\(wildcard\s+ipa/Spotify-([^)$\s]+)\.ipa\)", make)
-    if not ipa or ipa[1] != made[1]:
-        error("Makefile", make.count("\n", 0, ipa.start()) + 1 if ipa else 1,
-              f"primary Spotify IPA must match SGSpotifyMadeFor ({made[1]})")
+    if make is not None and made is not None:
+        ipa = re.search(r"(?m)^IPA\s*\?=\s*\$\(firstword\s+\$\(wildcard\s+ipa/Spotify-([^)$\s]+)\.ipa\)", make)
+        if not ipa or ipa[1] != made:
+            error("Makefile", make.count("\n", 0, ipa.start()) + 1 if ipa else 1,
+                  f"primary Spotify IPA must match SGSpotifyMadeFor ({made})")
     pixie = Path("NativeDownloads/tools/pixie_target.py")
+    if first_symlink(root, pixie):
+        return
     if (root / pixie).is_file():
         stdout, stderr = io.StringIO(), io.StringIO()
         saved_argv = sys.argv
@@ -636,9 +651,9 @@ def metadata(root, error):
             sys.argv = saved_argv
         if failed is not None:
             error(pixie, 1, f"cannot resolve --primary-ipa: {failed}")
-        elif Path(stdout.getvalue().strip()).name != f"Spotify-{made[1]}.ipa":
-            error(pixie, 1, f"Pixie primary IPA must match SGSpotifyMadeFor ({made[1]})")
-    else:
+        elif made is not None and Path(stdout.getvalue().strip()).name != f"Spotify-{made}.ipa":
+            error(pixie, 1, f"Pixie primary IPA must match SGSpotifyMadeFor ({made})")
+    elif make is not None:
         for line, statement in enumerate(make.splitlines(), 1):
             if str(pixie) in statement.partition("#")[0]:
                 error("Makefile", line, f"missing Pixie primary profile tool {pixie}")
@@ -649,12 +664,15 @@ def harness_headers(root, file, text):
     for directive in IMPORT.finditer(text):
         for base in (file.parent, Path("harness"), Path(".")):
             target = Path(os.path.normpath(base / directive[1]))
-            if target.is_relative_to("harness") and target.suffix == ".h" and (root / target).is_file():
+            if (target.is_relative_to("harness") and target.suffix == ".h"
+                    and not first_symlink(root, target) and (root / target).is_file()):
                 yield root / target
                 break
 
 
 def english_key_order(root, error):
+    if first_symlink(root, EN_TABLE):
+        return
     path = root / EN_TABLE
     text = mask(path.read_text(), keep_strings=True)
     previous = None
@@ -725,6 +743,8 @@ DOC_LINK = re.compile(r"^ {0,3}(?P<fence>(?P<mark>[`~])(?P=mark){2,})[^\n]*\n"
 
 def documentation_links(root, error):
     for name in ("README.md", "README.en.md", "AGENTS.md"):
+        if first_symlink(root, name):
+            continue
         text = (root / name).read_text()
         for link in DOC_LINK.finditer(text):
             target = link["html"] or link["angle"] or link["bare"]
@@ -733,9 +753,136 @@ def documentation_links(root, error):
             url = urlsplit(target)
             if url.scheme or url.netloc or not url.path:
                 continue
-            path = root / unquote(re.sub(r"\\([()])", r"\1", url.path))
+            target_path = Path(unquote(re.sub(r"\\([()])", r"\1", url.path)))
+            if first_symlink(root, target_path):
+                continue
+            path = root / target_path
             if not path.resolve().is_relative_to(root.resolve()) or not path.is_file():
                 error(name, text.count("\n", 0, link.start()) + 1, f"missing local link target: {target}")
+
+
+def catalyst_launches(text, report):
+    code = re.sub(r"(?m)(?:^|[ \t])#[^\n]*", lambda m: " " * len(m[0]), text)
+    if "MacOS/" not in code and ("macabi" not in code or "iphonesimulator" in code):
+        return
+    scene = re.search(r"(?<![\w.-])scene\.m\b|catalyst-scene\.sh\b|UIApplicationSceneManifest", code)
+    if not scene:
+        return
+
+    # Keep line offsets while joining compiler commands. A script may also build CLI bundles.
+    code = code.replace("\\\n", "  ")
+    aliases = {}
+
+    def expand(path):
+        return re.sub(r"\$\{?(\w+)\}?", lambda m: aliases.get(m[1], m[0]), path)
+
+    def bundle(path):
+        return expand(path).partition("/Contents")[0]
+
+    # Simulator branches can assign the same executable variable a flat iOS path.
+    for name, value in re.findall(r"(?m)^[ \t]*(\w+)=(\S+)", code):
+        path = expand(value.replace('"', "").replace("'", ""))
+        if name not in aliases or re.search(r"(?:^|/)Contents(?:/|$)", path):
+            aliases[name] = path
+
+    plists = list(re.finditer(r'''([^\s"'<>]+)/Info\.plist["']?\s*<<[^\n]*\n(.*?</plist>)''', code, re.S))
+    scenes = {bundle(m[1]) for m in plists if "UIApplicationSceneManifest" in m[2]}
+    scenes.update(bundle(p) for p in re.findall(r'''catalyst-scene\.sh["']?\s+["']?([^\s"']+)''', code))
+    objects = set()
+    links = []
+    startup = "catalyst-start.c"
+    for command in re.finditer(r"[^;\n]+", code):
+        line = command[0].replace('"', "").replace("'", "")
+        if startup in line:
+            if re.match(r"\s*set -- ", line):
+                aliases["@"] = startup
+            loop = re.match(r"\s*for (\w+) in ", line)
+            if loop:
+                aliases[loop[1]] = startup
+        output_arg = re.search(r"\s-o\s+(\S+)", command[0])
+        if not output_arg or not re.search(r"\b(?:clang|cc|CC|swiftc)\b", line):
+            continue
+        line = re.sub(r"\$\(basename (\$\w+)\)", r"\1", line)
+        words = line.split()
+        output = expand(words.pop(words.index("-o") + 1))
+        inputs = {expand(word) if word != "$@" else aliases.get("@", word) for word in words}
+        has_start = any(word.rsplit("/", 1)[-1] == startup for word in inputs)
+        if "-c" in inputs:
+            if has_start:
+                objects.add(output)
+            continue
+        if "/Contents/MacOS/" not in output:
+            continue
+        app = output.partition("/Contents/")[0]
+        if any(word.rsplit("/", 1)[-1] == "scene.m" for word in inputs):
+            scenes.add(app)
+        linked = has_start or any(obj in inputs or os.path.dirname(obj) + "/*.o" in inputs for obj in objects)
+        links.append((app, command.start() + output_arg.start(1), linked))
+
+    cli = {bundle(m[1]) for m in plists} - scenes if scenes else set()
+    manifests = [(m.start(), m[2]) for m in plists if bundle(m[1]) not in cli]
+    for pos, manifest in manifests or [(scene.start(), code)]:
+        if not re.search(r"<key>CFBundlePackageType</key>\s*<string>APPL</string>", manifest):
+            report(pos, "Catalyst scene Info.plist must declare CFBundlePackageType APPL")
+
+    prefix = (r"(?:^|[;&|()]|\b(?:then|do|else)\s+)[ \t]*"
+              r'''(?:(?:exec|env|command|if|!|\w+=(?:"[^"\n]*"|'[^'\n]*'|[^\s"';&|]+))[ \t]+)*''')
+    launch = prefix + r'''(?:(?:ba)?sh\s+)?["']?(?:[^\s"']*/)?launch-catalyst\.sh["']?\s+["']?([^\s"';)]+)'''
+    launched = {bundle(m[1]) for m in re.finditer(launch, code, re.M)}
+    outputs = {app for app, _, _ in links} - cli
+    apps = scenes | outputs
+    for app in sorted(apps - launched):
+        report(scene.start(), f"Catalyst scene app {app} must run via launch-catalyst.sh")
+    for app, pos, linked in links:
+        if app not in cli and not linked:
+            report(pos, f"Catalyst scene app {app} must link catalyst-start.c")
+    for app in sorted(scenes - outputs):
+        report(scene.start(), f"no Catalyst link output for {app} with catalyst-start.c")
+
+    for m in re.finditer(prefix + r"(?:/usr/bin/)?open\s+([^\n;&|)]+)", code, re.M):
+        if any(bundle(arg.strip("\"'")) in apps for arg in m[1].split()):
+            report(m.start(1), "do not open a Catalyst scene app directly; use launch-catalyst.sh")
+    for m in re.finditer(prefix + r'''cd\s+["']?([^\s"']+)["']?\s*(?:&&|;)\s*["']?\./''', code, re.M):
+        if expand(m[1]).endswith("/Contents/MacOS") and bundle(m[1]) not in cli:
+            report(m.start(1), "do not execute a Catalyst scene binary directly; use launch-catalyst.sh")
+    for m in re.finditer(prefix + r'''([^\s;&|()]+)''', code, re.M):
+        path = m[1].replace('"', "").replace("'", "")
+        if "=" in path:
+            continue
+        path = expand(path)
+        if "/Contents/MacOS/" in path and path.partition("/Contents/")[0] not in cli:
+            report(m.start(1), "do not execute a Catalyst scene binary directly; use launch-catalyst.sh")
+
+
+def first_symlink(root, path):
+    path = Path(path)
+    for part in (*reversed(path.parents), path):
+        if (root / part).is_symlink():
+            return part
+
+
+def repository_symlinks(root):
+    if not (root / ".git").exists():
+        return sorted(path.relative_to(root) for path in root.rglob("*") if path.is_symlink())
+
+    entries = subprocess.check_output(
+        ["git", "ls-files", "-z", "-t", "--stage", "--others", "--exclude-standard"], cwd=root
+    )
+    links = set()
+    for entry in entries.split(b"\0"):
+        if not entry:
+            continue
+        tag, data = entry.split(b" ", 1)
+        if tag == b"?":
+            name = data
+        else:
+            metadata, name = data.split(b"\t", 1)
+            if metadata.startswith(b"120000 "):
+                links.add(Path(os.fsdecode(name)))
+        path = Path(os.fsdecode(name))
+        if link := first_symlink(root, path):
+            links.add(link)
+    return sorted(links)
 
 
 def check(root, *, tweak_only=False):
@@ -743,6 +890,10 @@ def check(root, *, tweak_only=False):
 
     def error(path, line, message):
         errors.append(f"{path}:{line}: {message}")
+
+    if not tweak_only:
+        for link in repository_symlinks(root):
+            error(link, 1, "symlinks prevent Mixdog from removing managed worktrees")
 
     metadata(root, error)
     english_key_order(root, error)
@@ -754,9 +905,12 @@ def check(root, *, tweak_only=False):
     styled = set()
     roots = [(SOURCES, SOURCE_SUFFIXES)]
     if not tweak_only:
-        roots.append((Path("harness"), {".m", ".mm", ".swift"}))
+        roots.append((Path("harness"), {".m", ".mm", ".swift", ".sh"}))
     for base, suffixes in roots:
-        files = sorted(p for p in (root / base).rglob("*") if p.suffix in suffixes and p.is_file())
+        if first_symlink(root, base):
+            continue
+        files = sorted(p for p in (root / base).rglob("*")
+                       if p.suffix in suffixes and not p.is_symlink() and p.is_file())
         seen = set()
         for path in files:
             if path in seen:
@@ -764,6 +918,10 @@ def check(root, *, tweak_only=False):
             seen.add(path)
             file = path.relative_to(root)
             text = path.read_text()
+            if path.suffix == ".sh":
+                if file not in {Path("harness/catalyst-scene.sh"), Path("harness/launch-catalyst.sh")}:
+                    catalyst_launches(text, lambda pos, msg: error(file, text.count("\n", 0, pos) + 1, msg))
+                continue
             code, uncommented = mask_both(text)
 
             def report(pos, message):
@@ -825,7 +983,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--tweak-only", action="store_true",
-                        help="check tweak sources and metadata only; skip harness/ and documentation links")
+                        help="check tweak sources and metadata only; skip symlinks, harness/ and documentation links")
     args = parser.parse_args()
     problems = check(args.root, tweak_only=args.tweak_only)
     for problem in problems:

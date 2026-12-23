@@ -1,5 +1,6 @@
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
+#import "Core/SGViewTree.h"
 #import "../harness-fail.h"
 
 static char kReachKey;
@@ -148,6 +149,11 @@ void SGRPlayerStackWithoutVolume(UIView *player, BOOL without);
 CGRect SGRPlayerNormalCover(UIView *host, UIView *tilt, CGFloat maxSide);
 void SGRPlayerEmptyStripIn(UIView *host);
 BOOL vp_testCoverCellIsNil(UIView *tilt);
+CGRect SGRPlayerOpeningCoverIn(UIView *host);
+@interface VPScopedSPTVideoSurfaceImplView : SPTVideoSurfaceImpl @end
+@implementation VPScopedSPTVideoSurfaceImplView @end
+static __weak SPTVideoSurfaceImpl *vp_nativeSurface;
+BOOL SGRPlayerNativeVideoShowing(void) { return vp_nativeSurface.isAttached; }
 void vp_reportPaused(BOOL paused);
 #define SGLog(...) ((void)0)
 
@@ -551,20 +557,26 @@ int main(void) {
         _TtC28NowPlaying_ContentLayersImpl23HorizontalVideoCellImpl *videoCell =
             [[_TtC28NowPlaying_ContentLayersImpl23HorizontalVideoCellImpl alloc] initWithFrame:pager.bounds];
         [pager addSubview:videoCell];
-        SPTVideoSurfaceImpl *surface = [[SPTVideoSurfaceImpl alloc] initWithFrame:videoCell.bounds];
+        SPTVideoSurfaceImpl *surface = [[VPScopedSPTVideoSurfaceImplView alloc] initWithFrame:videoCell.bounds];
+        vp_nativeSurface = surface;
         surface.isAttached = NO;
         [videoCell addSubview:surface];
         [player insertSubview:videoLayer atIndex:0];
         // Late attach on mounted surface triggers hook automatically.
+        HARNESS_CHECK(!CGRectIsNull(SGRPlayerOpeningCoverIn(player)));
         UIControl *videoControl = [[UIControl alloc] initWithFrame:CGRectMake(0, videoLayer.bounds.size.height - 44, 44, 44)];
         [videoLayer addSubview:videoControl];
         SGRPlayerLowerRow(footer);
         drainQueue();
         surface.isAttached = YES;
         drainQueue();
+        HARNESS_CHECK(CGRectIsNull(SGRPlayerOpeningCoverIn(player)));
         HARNESS_CHECK(fabs(CGRectGetMidY([surface convertRect:surface.bounds toView:vp_screen]) - audioCenter) <= 0.5);
         CGRect inlineFrame = [surface convertRect:surface.bounds toView:vp_screen];
         HARNESS_CHECK(CGRectEqualToRect(inlineFrame, [pager convertRect:pager.bounds toView:vp_screen]));
+        SGRPlayerLowerRow(footer);
+        drainQueue();
+        HARNESS_CHECK(CGRectEqualToRect(inlineFrame, [surface convertRect:surface.bounds toView:vp_screen]));
         HARNESS_CHECK([vp_screen hitTest:CGPointMake(22, CGRectGetMaxY(inlineFrame) - 22) withEvent:nil] == videoControl);
         HARNESS_CHECK(fabs(CGRectGetMidY([play convertRect:play.bounds toView:vp_screen]) - audioPlay) <= 0.5);
         HARNESS_CHECK(fabs(CGRectGetMidY([footer convertRect:footer.bounds toView:vp_screen]) - audioFooter) <= 0.5);

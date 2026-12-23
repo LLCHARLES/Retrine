@@ -3,6 +3,7 @@
 #import <UIKit/UIKit.h>
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
+#import "Shared/TrackColors/TrackColorSettings.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 #import "Shared/Fonts/Fonts.h"
 #import "Shared/Player/PlayerState.h"
@@ -104,7 +105,7 @@ ROW(SGLyricsAlphabetRow)
 SGModRow *SGDeleteSavedLyricsRow(dispatch_block_t open) { return SGActionRow(@"Delete saved lyrics", nil, open); }
 ROW(SGLyricsPronunciationNotationRow) ROW(SGRAutoTranslationOrderRow) ROW(SGRAutoTranslationRow)
 ROW(SGRLyricsKeepAwakeRow) ROW(SGRLyricsFullRateRow) ROW(SGSavedTranslationsRow) ROW(SGSimplifyTitlesRow) ROW(SGTranslateEverySongRow)
-ROW(SGRLyricsHideRow) ROW(SGRLyricsKeepMicRow)
+ROW(SGRLyricsHideRow) ROW(SGRLyricsKeepMicRow) ROW(SGRLyricsBehindMicRow)
 ROW(SGTranslateTitlesRow) ROW(SGPlanLabelRow)
 ROW(SGAppBackgroundRow)
 NSString *SGLyricsAIName(SGLyricsAI service) { return @[@"Gemini", @"Claude", @"OpenAI"][service]; }
@@ -127,6 +128,7 @@ void SGMotionCacheBytes(void (^done)(uint64_t bytes)) { done(0); }
 void SGMotionCacheClear(void (^done)(BOOL complete)) { done(YES); }
 SGAppFont SGAppFontChosen(void) { return SGAppFontSpotify; }
 NSArray<SGModRow *> *SGAppFontRows(void) { return @[]; }
+@implementation SGTrackColorPage @end
 NSArray<SGModSection *> *SGNativeAppearanceSections(void) { return @[]; }
 NSArray<SGModSection *> *SGRAppearanceSections(void) { return @[]; }
 NSArray<SGModSection *> *SGLyricsSourcesSections(BOOL namingSource) { return @[]; }

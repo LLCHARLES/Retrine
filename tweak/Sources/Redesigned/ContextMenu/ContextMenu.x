@@ -34,6 +34,8 @@
 #import "Shared/ArtistProfile/SGArtistProfileMenu.h"
 #import "ContextMenu.h"
 #import "Shared/ContextMenu/MenuLayout.h"
+#import "Shared/TrackColors/TrackColorSettings.h"
+#import "Settings/SGPageStyle.h"
 #import "Shared/ContextMenu/SGRContextMenuRows.h"
 #import "SGRDropdownController.h"
 
@@ -241,6 +243,7 @@ static UIMenu *inlineGroup(NSArray<UIMenuElement *> *children) {
 @property (nonatomic, copy) NSString *pageLayoutKey;
 @property (nonatomic, copy) NSString *pageURI;
 @property (nonatomic) BOOL bulkSelected;
+@property (nonatomic, copy) NSString *colorSubject;
 @property (nonatomic) BOOL direct;
 @property (nonatomic) BOOL libraryCreate;
 // Spotify's ⋯ (direct), whose action brings its sheet up, and the controller Spotify presented that sheet from.
@@ -534,6 +537,10 @@ static void raiseHost(UIView *container) {
     return !_stalePlayer;
 }
 
+- (BOOL)canPickSheetOption {
+    return !self.ended && !_failed && [self playerCurrent];
+}
+
 - (BOOL)acceptPlayerSheet {
     if (!self.playerIdentity) return YES;
     UIViewController *sheet = self.sheet;
@@ -750,6 +757,7 @@ static void raiseHost(UIView *container) {
         SGLog(came ? @"system menu: Spotify's sheet came but was not up in the mod's window %.0f s after it was asked for"
                    : @"system menu: Spotify's sheet did not come %.0f s after it was asked for", kRequestWindow);
         session->_waiting = NO;
+        if (session.items) session->_whenRead = nil;
         if (session.libraryCreate && !session.displayed && session.anchor.session == session) {
             session.ended = YES;
             session.anchor.session = nil;
@@ -937,14 +945,35 @@ static UIMenuElement *withoutIcon(UIMenuElement *item) {
     return result;
 }
 
+- (NSArray *)addingColorItemTo:(NSArray *)items {
+    BOOL album = [self.pageLayoutKey isEqual:SGRKeyAlbumMenuLayout];
+    NSString *subject = SGTrackColorSubject(album ? self.pageURI : self.playerIdentity.firstObject);
+    if (!subject || album != [subject hasPrefix:@"spotify:album:"] || !SGTrackColorMenuEnabled()) return items;
+    __weak SGRMenuSession *weak = self;
+    UIAction *colors = [UIAction actionWithTitle:SGTrackColorsTitle()
+        image:SGRShowMenuIcons() ? [UIImage systemImageNamed:@"paintpalette"] : nil
+        identifier:SGMenuTrackColors handler:^(UIAction *action) {
+            SGRMenuSession *session = weak;
+            if (!session || session.ended || ![session playerCurrent]) return;
+            if (album) {
+                SGRMirrorButton *button = (id)session.anchor.superview;
+                if (![button respondsToSelector:@selector(menuURI)] || ![subject isEqual:SGTrackColorSubject(button.menuURI)]) return;
+            }
+            session.colorSubject = subject;
+        }];
+    return [items arrayByAddingObject:colors];
+}
+
 - (UIMenu *)menuWithRows:(NSArray *)rows {
     if (self.pageLayoutKey && !_groups) return [UIMenu menuWithChildren:rows];
+    BOOL unavailable = self.items && _failed && !_groups;
+    if (unavailable) rows = [self unavailable];
     BOOL defaultLayout = SGRMenuLayoutIsDefault(self.layoutKey, _layout);
     if (self.pageLayoutKey && self.pageURI && !_modItems) {
         __weak SGRMenuSession *weak = self;
-        _modItems = @[[UIAction actionWithTitle:SGL(@"bulk.title", @"Translate Lyrics in Bulk")
+        _modItems = [self addingColorItemTo:@[[UIAction actionWithTitle:SGL(@"bulk.title", @"Translate Lyrics in Bulk")
             image:SGRShowMenuIcons() ? [UIImage systemImageNamed:@"character.book.closed"] : nil
-            identifier:SGRMenuBulkTranslate handler:^(UIAction *action) { if (!weak.ended) weak.bulkSelected = YES; }]];
+            identifier:SGRMenuBulkTranslate handler:^(UIAction *action) { if (!weak.ended) weak.bulkSelected = YES; }]]];
     }
     if (self.pageLayoutKey && defaultLayout) return [UIMenu menuWithChildren:_modItems.count ?
         [rows arrayByAddingObject:inlineGroup(_modItems)] : rows];
@@ -953,7 +982,7 @@ static UIMenuElement *withoutIcon(UIMenuElement *item) {
     NSArray *spotify = rows ? [self arrangeRows:rows slots:slots] : @[[self deferredRows]];
     if (spotify.count || defaultLayout) slots[@"spotify"] = [UIMenu menuWithTitle:@"" image:nil identifier:kMoreMenu options:UIMenuOptionsDisplayInline children:spotify];
     NSMutableArray *main = [NSMutableArray array];
-    UIMenu *quick = self.items ? [self quickRow] : nil;
+    UIMenu *quick = self.items && !unavailable ? [self quickRow] : nil;
     if (quick) [main addObject:quick];
     if (defaultLayout) {
         NSMutableArray *lead = [NSMutableArray array];
@@ -997,14 +1026,14 @@ static UIMenuElement *withoutIcon(UIMenuElement *item) {
     }
     _layout = SGRMenuLayoutForKey(self.layoutKey);
     _leadItems = self.lead ? self.lead(self.anchor) : @[];
-    _modItems = self.items(self.anchor);
+    _modItems = [self addingColorItemTo:self.items(self.anchor)];
     if (!SGRShowMenuIcons()) {
         NSMutableArray *plain = [NSMutableArray array];
         for (UIMenuElement *item in _modItems) [plain addObject:withoutIcon(item)];
         _modItems = plain;
         for (UIAction *action in _leadItems) action.image = nil;
     }
-    if (!_groups && (!self.playerIdentity || [self.playerIdentity isEqual:sg_cachedPlayer])) {
+    if (!_failed && !_groups && (!self.playerIdentity || [self.playerIdentity isEqual:sg_cachedPlayer])) {
         NSArray *stored = [self storedElements];
         if (stored.count) _storedItems = stored;
     }
@@ -1177,7 +1206,7 @@ static NSString *storedKey(NSString *kind) {
             NSString *stableKey = counts && [identifier hasPrefix:SGRSpotifyIDPrefix] ? identifier : nil;
             BOOL sharedTitle = [titles countForObject:[title stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]] > 1;
             UIAction *action = [UIAction actionWithTitle:title image:SGRShowMenuIcons() ? SGRContextMenuStoredGlyph(row) : nil identifier:identifier handler:^(UIAction *picked) {
-                if (weakSelf.ended || ![weakSelf playerCurrent]) return;
+                if (![weakSelf canPickSheetOption]) return;
                 weakSelf.pick = ^{ [weakSelf fireTitle:title stableKey:stableKey sharedTitle:sharedTitle]; };
             }];
             NSString *subtitle = row[@"subtitle"];
@@ -1229,7 +1258,7 @@ static NSString *storedKey(NSString *kind) {
         if (_failed) SGRDropdownUpdate(self.anchor, [UIMenu menuWithChildren:[self unavailable]]);
         return;
     }
-    // The original flat menu keeps cached options on timeout, but its title controls come back.
+    // A presented sheet can still be revealed after its row wait expires.
     NSArray<UIMenuElement *> *live = _groups ? [self rowElements]
         : SGRMenuLayoutIsDefault(self.layoutKey, _layout) ? _storedItems : nil;
     if (!_groups && !live.count) live = [self unavailable];
@@ -1332,7 +1361,7 @@ static BOOL samePlayerGroups(NSArray<NSArray<SGRSheetRow *> *> *before, NSArray<
         SGRSheetRow *row = [self rowForQuick:quick];
         if (_groups ? !row : (cached && !cached[quick])) continue;
         UIAction *action = [UIAction actionWithTitle:item[0] image:[UIImage systemImageNamed:item[1]] identifier:quick handler:^(UIAction *picked) {
-            if (weakSelf.ended || ![weakSelf playerCurrent] || (picked.attributes & UIMenuElementAttributesDisabled)) return;
+            if (![weakSelf canPickSheetOption] || (picked.attributes & UIMenuElementAttributesDisabled)) return;
             SGRSheetRow *live = row ?: [weakSelf rowForQuick:quick];
             if (live && ![weakSelf playerRowCurrent:live]) return;
             weakSelf.pick = ^{ if (live) [weakSelf fire:live]; else [weakSelf fireQuick:quick]; };
@@ -1536,7 +1565,7 @@ static BOOL samePlayerGroups(NSArray<NSArray<SGRSheetRow *> *> *before, NSArray<
 // A quick item picked: its row fired, after the rows come in if they are not in yet, for up to kQuickWait;
 // with no such row, or none in time, Spotify's sheet is shown, so the pick is never lost.
 - (void)fireQuick:(NSString *)quick {
-    if (![self acceptPlayerSheet]) return;
+    if (_failed || ![self acceptPlayerSheet]) return;
     if (_groups) {
         [self fireQuickNow:quick];
         return;
@@ -1674,6 +1703,7 @@ static BOOL sameToggle(NSString *cached, NSString *live) {
         if (self.direct && !presented) {
             if (pick) pick();
             else self->_dropOnArrival = YES;
+            if (self.colorSubject && [self playerCurrent]) SGShowTrackColors(SGTopController(), self.colorSubject);
             return;
         }
         if (!presented.presentingViewController) return;
@@ -1683,6 +1713,8 @@ static BOOL sameToggle(NSString *cached, NSString *live) {
             [presenter dismissViewControllerAnimated:NO completion:^{
                 [self restorePresenterDimmers];
                 if (self.bulkSelected) SGRPresentBulkTranslation(presenter, self.pageURI);
+                else if (self.colorSubject && [self playerCurrent])
+                    SGShowTrackColors(self.direct ? SGTopController() : presenter, self.colorSubject);
                 else SGRDropdownReturnFocus(trigger);
             }];
             // Never a hidden sheet left behind: should UIKit have turned the dismissal down, it is asked again.

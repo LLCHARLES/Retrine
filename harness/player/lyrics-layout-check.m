@@ -2,7 +2,6 @@
 // lyrics-layout-check.sh includes the production measurement section unchanged.
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
-#import "Redesigned/Kit/SGRRestyle.h"
 #import "../harness-fail.h"
 
 static UIViewController *sg_info, *sg_duration, *sg_floating, *sg_header;

@@ -67,6 +67,7 @@ void SGLyricsTranslateAIRows(NSArray<NSString *> *texts, SGLyricsReplyFormat for
     void (^done)(NSArray<NSString *> *, NSString *));
 NSArray<NSString *> *SGOpenAIReplyIn(id root, NSUInteger count, SGLyricsReplyFormat format);
 NSArray<NSString *> *SGClaudeReplyIn(id root, NSInteger status, NSError *error, NSUInteger count, SGLyricsReplyFormat format, NSString **problem);
+BOOL SGGeminiKeyRejected(id root, NSInteger status);
 NSArray<NSString *> *SGGeminiReplyIn(id root, NSInteger status, NSError *error, NSUInteger count, SGLyricsReplyFormat format, NSString **problem);
 void SGLyricsAIAskWithFormat(SGLyricsAI service, NSString *system, NSString *prompt, NSUInteger count, SGLyricsReplyFormat format,
                             void (^done)(NSArray<NSString *> *, NSString *));

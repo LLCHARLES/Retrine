@@ -82,7 +82,9 @@ BOOL SGRedesignedUI(void) { return NO; } // install on the scheduler double, not
 BOOL SGRPlayerTwoColumns(void) { return twoColumns; }
 BOOL SGRPlayerLyricsOpen(void) { return lyrics; }
 BOOL SGRPlayerLandscapeCovers(UIWindow *window) { return NO; }
-BOOL SGRPlayerInteractiveMorph(void) { return YES; }
+static BOOL interactive = YES;
+BOOL SGRPlayerInteractiveMorph(void) { return interactive; }
+__weak UIView *sgr_hiddenBarProgress;
 CGRect SGRSettledPlayerRect(UIWindow *window) { return cover; }
 void SGRObserveVisibility(UIView *view, dispatch_block_t changed) {
     HARNESS_CHECK(NSThread.isMainThread);
@@ -122,6 +124,69 @@ static void placeRestingRail(UISlider *slider, SGRBarRail *rail) {}
 - (id)window { return durationUnit && self.superview == (id)durationUnit ? surface : [super window]; }
 #include "slider-setters.inc"
 @end
+
+// The mini player's UIKit fill (Spotify's ProgressBar.Slider: a hidden 10 pt thumb over 2 pt track images) drawn to
+// either end of its track, and any other such slider left to UIKit's thumb travel.
+#include "mini-bar.inc"
+@interface TravelSlider : UISlider
+@end
+@implementation TravelSlider
+#include "thumb-travel.inc"
+@end
+
+static UIImage *travelImage(CGFloat side, UIColor *color) {
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
+    format.scale = 1;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(side, side) format:format];
+    return [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        [color setFill];
+        UIRectFill(CGRectMake(0, 0, side, side));
+    }];
+}
+
+// Whether the slider draws its played (white) part at x on its track's middle row.
+static BOOL playedAt(UISlider *slider, CGFloat x) {
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
+    format.scale = 1;
+    format.opaque = YES;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:slider.bounds.size format:format];
+    CGFloat row = CGRectGetMidY([slider trackRectForBounds:slider.bounds]);
+    UIImage *drawn = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        [slider.layer renderInContext:context.CGContext];
+    }];
+    uint8_t pixel[4] = {0};
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGContextRef probe = CGBitmapContextCreate(pixel, 1, 1, 8, 4, space, (CGBitmapInfo)kCGImageAlphaNoneSkipLast);
+    CGContextDrawImage(probe, CGRectMake(-floor(x), -(slider.bounds.size.height - 1 - floor(row)),
+                                         slider.bounds.size.width, slider.bounds.size.height), drawn.CGImage);
+    CGContextRelease(probe);
+    CGColorSpaceRelease(space);
+    return pixel[0] > 200;
+}
+
+static void checkThumbTravel(void) {
+    UIView *slot = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 346, 20)];
+    slot.accessibilityIdentifier = @"now-playing-bar-duration";
+    UIView *element = [[UIView alloc] initWithFrame:slot.bounds];
+    [slot addSubview:element];
+    for (NSNumber *mini in @[@YES, @NO]) {
+        TravelSlider *slider = [[TravelSlider alloc] initWithFrame:CGRectMake(0, 0, 346, 20)];
+        [slider setMinimumTrackImage:travelImage(2, UIColor.whiteColor) forState:UIControlStateNormal];
+        [slider setMaximumTrackImage:travelImage(2, UIColor.darkGrayColor) forState:UIControlStateNormal];
+        [slider setThumbImage:travelImage(10, UIColor.clearColor) forState:UIControlStateNormal];
+        if (mini.boolValue) [element addSubview:slider];
+        CGRect track = [slider trackRectForBounds:slider.bounds];
+        CGFloat first = CGRectGetMinX(track) + 0.5, last = CGRectGetMaxX(track) - 0.5;
+        slider.value = 1;
+        [slider layoutIfNeeded];
+        BOOL end = playedAt(slider, last);
+        slider.value = 0;
+        [slider layoutIfNeeded];
+        BOOL start = playedAt(slider, first);
+        HARNESS_CHECK(track.size.width == 340);
+        HARNESS_CHECK(mini.boolValue ? end && !start : !end && start);
+    }
+}
 
 static void checkRelease(TrackerSlider *slider) {
     playback = [TrackerPlayback new];
@@ -563,6 +628,7 @@ static void checkNativeMode(TrackerNode *bar) {
 }
 
 int main(void) { @autoreleasepool { @try {
+    checkThumbTravel();
     cover = CGRectNull;
     surface = [TrackerNode new];
     surface.bounds = CGRectMake(0, 0, 390, 840);
@@ -641,6 +707,24 @@ int main(void) { @autoreleasepool { @try {
     SGRProgressVisibilityChanged();
     HARNESS_CHECK(mini.slider.value == 99 && mini.fires == before + 1);
     HARNESS_CHECK([m second] == 20);
+    TrackerNode *slot = [TrackerNode new];
+    slot.superview = bar;
+    slot.accessibilityIdentifier = @"now-playing-bar-duration";
+    mini.slider.superview = slot;
+    interactive = NO;
+    [center postNotificationName:SGPlayerTransitionNotification object:nil];
+    slot.hidden = YES;
+    sgr_hiddenBarProgress = (UIView *)slot;
+    SGRProgressVisibilityChanged();
+    position = 100;
+    HARNESS_CHECK([m second] == 0 && mini.slider.value == 99);
+    slot.hidden = NO;
+    sgr_hiddenBarProgress = nil;
+    SGRProgressVisibilityChanged();
+    HARNESS_CHECK(mini.slider.value == 100 && [m second] == 20);
+    [center postNotificationName:SGPlayerTransitionEndedNotification object:nil];
+    interactive = YES;
+    mini.slider.superview = bar;
 
     NowPlaying_ElementsImpl_TestWeakWrapper *times = [NowPlaying_ElementsImpl_TestWeakWrapper new];
     times.label = [TrackerLabel new];
@@ -659,14 +743,40 @@ int main(void) { @autoreleasepool { @try {
     times.label.bounds = CGRectMake(20, 100, 80, 20);
     mounted();
     HARNESS_CHECK([times.label.text isEqual:@"101"] && [t second] == 20);
+    SGRProgressPlaybackChanged(0, 0);
+    playback = [TrackerPlayback new];
+    playback.duration = 300;
+    playback.playbackSpeed = 1;
+    SGRProgressVisibilityChanged();
+    HARNESS_CHECK([t second] == 20);
+    times.slider = railIn(surface);
+    [times displayLinkFired:t];
+    HARNESS_CHECK([t second] == 5);
+    SGRProgressPlaybackChanged(300, 2);
+    HARNESS_CHECK([t second] == 10);
+    SGRProgressPlaybackChanged(150, 0.5);
+    HARNESS_CHECK([t second] == 5 && t.preferredFrameRateRange.preferred == 20);
+    SGRProgressPlaybackChanged(90, 0.5);
+    HARNESS_CHECK([t second] == 10 && t.preferredFrameRateRange.preferred == 20);
+    SGRProgressRailChanged((UISlider *)times.slider, YES);
+    HARNESS_CHECK([t second] == 20);
+    SGRProgressRailChanged((UISlider *)times.slider, NO);
+    HARNESS_CHECK([t second] == 10);
+    SGRProgressPlaybackChanged(60, 1);
+    t.preferredFrameRateRange = CAFrameRateRangeDefault;
+    HARNESS_CHECK([t second] == 20 && CAFrameRateRangeIsEqualToRange(t.preferredFrameRateRange, CAFrameRateRangeDefault));
+    [t setPreferredFramesPerSecond:20];
+    playback = nil;
     surface.accessibilityIdentifier = @"SPTNowPlayingViewContainerViewController";
     settled(surface.bounds);
+    times.slider.superview = slot;
+    slot.hidden = YES;
+    sgr_hiddenBarProgress = (UIView *)slot;
     // A held property animator has written the overlay's final model alpha. Neither the
     // held frames nor the reversal write another alpha; only the coordinator knows it ended.
     [NSNotificationCenter.defaultCenter postNotificationName:SGPlayerTransitionNotification object:nil];
     surface.alpha = 0;
     SGRProgressVisibilityChanged();
-    times.slider = railIn(surface);
     [t addToRunLoop:NSRunLoop.mainRunLoop forMode:NSDefaultRunLoopMode];
     position = 102;
     HARNESS_CHECK([t trackingSecond] == 20 && times.slider.value == 102 && [times.label.text isEqual:@"102"] && [times.remaining.text isEqual:@"102"]);
@@ -676,6 +786,7 @@ int main(void) { @autoreleasepool { @try {
     HARNESS_CHECK([t trackingSecond] == 0);
     times.slider.superview = nil;
     times.slider = nil;
+    sgr_hiddenBarProgress = nil;
     surface.alpha = 1;
     [NSNotificationCenter.defaultCenter postNotificationName:SGPlayerTransitionEndedNotification object:nil];
     lyrics = YES;

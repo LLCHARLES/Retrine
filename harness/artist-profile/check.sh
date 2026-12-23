@@ -28,9 +28,9 @@ LOGOS=${THEOS:-$HOME/theos}/bin/logos.pl
 xcrun swiftc -target "$TARGET" -sdk "$SDK" -F "$SDK/System/iOSSupport/System/Library/Frameworks" -parse-as-library -emit-object -wmo -module-name ProfileHeader \
     "$SRC/Shared/AlbumQueue/AlbumPage.swift" "$SRC/Shared/ArtistProfile/SGArtistIdentity.swift" Header.swift -o "$OUT/header.o"
 xcrun clang -target "$TARGET" -isysroot "$SDK" -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" \
-    -fobjc-arc -Wno-deprecated-declarations -I"$SRC" -I"$SRC/Shared/Account" -I"$SRC/Shared/AnimatedArtwork" -I"$SRC/Native/Artist" -I"$OUT" \
+    -fobjc-arc -Dfsync=profileSync -Wno-deprecated-declarations -I"$SRC" -I"$SRC/Shared/Account" -I"$SRC/Shared/AnimatedArtwork" -I"$SRC/Native/Artist" -I"$OUT" \
     -L"$(dirname "$(xcrun --find swiftc)")/../lib/swift/maccatalyst" -L"$SDK/usr/lib/swift" \
-    -framework UIKit -framework QuartzCore -framework Foundation -framework CoreGraphics -framework AVFoundation \
+    ../catalyst-start.c -framework UIKit -framework QuartzCore -framework Foundation -framework CoreGraphics -framework AVFoundation \
     -framework CoreImage -framework CoreVideo -framework CoreMedia -framework ImageIO -framework UniformTypeIdentifiers -framework PhotosUI \
     main.m auth.m native.m movie.m "$OUT/header.o" "$OUT/SGArtistFollow.m" "$OUT/SGAccountScope.m" "$SRC/Core/SGLog.m" "$SRC/Core/SGImageContext.m" "$SRC/Core/SGViewTree.m" \
     "$SRC/Shared/ArtistProfile/SGArtistIdentity.m" "$SRC/Shared/ArtistProfile/SGArtistProfileStore.m" \
@@ -39,4 +39,5 @@ xcrun clang -target "$TARGET" -isysroot "$SDK" -iframework "$SDK/System/iOSSuppo
     "$SRC/Redesigned/Artist/ArtistArtwork.m" "$SRC/Redesigned/Kit/SGRHeaderClip.m" \
     "$SRC/Shared/AnimatedArtwork/SGMotionClip.m" "$SRC/Shared/AdBlock/Protobuf.m" -Wl,-dead_strip -o "$APP/Contents/MacOS/artist-profile-check"
 codesign -f -s - "$APP"
-"$APP/Contents/MacOS/artist-profile-check" "$OUT"
+sh ../launch-catalyst.sh "$APP" \
+    'PASS artist profiles: account hooks, identity, storage, still/video, leases, native fade and redesigned precedence' --args "$OUT"

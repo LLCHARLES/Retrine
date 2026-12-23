@@ -134,13 +134,16 @@ void SGLyricsSyncSavedTranslation(NSString *track, NSString *language, NSArray<S
         }
     }
 }
+void (^SGHarnessSavedLoad)(NSArray *, void (^)(BOOL));
 void SGLyricsLoadTranslation(NSString *track, NSString *language, NSArray<SGKaraokeLine *> *lines,
                              BOOL (^current)(void), void (^done)(void)) {
-    // This menu fixture has an in-memory store. Queue ordering and stale async reads are
-    // exercised against SavedTranslations.m in lyrics-translation, not this boundary double.
-    if (!current()) return;
-    SGLyricsSyncSavedTranslation(track, language, lines);
-    done();
+    void (^finish)(BOOL) = ^(BOOL success) {
+        if (!current()) return;
+        if (success) SGLyricsSyncSavedTranslation(track, language, lines);
+        done();
+    };
+    if (SGHarnessSavedLoad) SGHarnessSavedLoad(lines, finish);
+    else finish(YES);
 }
 void SGLyricsSaveTranslation(NSString *track, NSString *language, NSArray<SGKaraokeLine *> *lines) {
     NSMutableDictionary<NSString *, NSString *> *saved = [NSMutableDictionary dictionary];
@@ -187,11 +190,11 @@ NSUInteger SGHarnessTranslationJobs(void) { return sg_jobTokens.count; }
 @implementation SGHarnessTrack
 - (NSString *)URI { return [@"spotify:track:" stringByAppendingString:SGKaraokePlayingTrack()]; }
 @end
-id SGKaraokeTrackFor(NSString *trackID) {
+SPTPlayerTrack *SGKaraokeTrackFor(NSString *trackID) {
     SGHarnessTrack *track = [SGHarnessTrack new];
     track.trackTitle = [NSUserDefaults.standardUserDefaults stringForKey:@"title"];
     track.artistName = [NSUserDefaults.standardUserDefaults stringForKey:@"artist"];
-    return track;
+    return (SPTPlayerTrack *)track;
 }
 // lyrics-page links the real Settings/ framework, which has both.
 #ifndef SG_HARNESS_SETTINGS

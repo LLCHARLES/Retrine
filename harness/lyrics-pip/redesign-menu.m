@@ -31,7 +31,8 @@ UIButton *SGRSystemMenuButtonIn(UIView *host, UIView *spotify, SGRMenuItems lead
 NSString *SGRFireControl(UIControl *control) { return @"not fired"; }
 void SGRShowLyricsSync(NSString *track) {}
 UIView *SGRFindByIdentifier(UIView *root, NSString *identifier, const void *key) { return nil; }
-UIColor *SGRPrimary(void) { return UIColor.labelColor; }
+SGRThemePalette *SGRThemeForPage(NSString *page) { return nil; }
+void (*SGRThemeStyle)(UIView *, UIColor *, UIColor *);
 BOOL SGRStarAddOn(void) { return NO; }
 UIAction *SGRLyricsSearchAction(NSString *track) {
     return [UIAction actionWithTitle:@"Search Lyrics" image:nil identifier:nil handler:^(UIAction *action) {}];

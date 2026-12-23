@@ -24,6 +24,7 @@ UIColor *SGRAccentColor(void) { return nil; }
 NSInteger SGRAccentRGB(void) { return 0; }
 BOOL SGHidden(NSString *key) { return SGFlag(key, NO); }
 void SGRBarPlaceConnect(UIView *bar) {}
+void SGRProgressVisibilityChanged(void) {}
 void SGRPressAnimateLayer(CALayer *layer, NSString *key, id value, BOOL animated) {}
 BOOL SGRPlayerLandscapeCovers(UIWindow *window) { return NO; }
 CGRect SGRTabBarGlassRow(UIView *host) { return CGRectNull; }

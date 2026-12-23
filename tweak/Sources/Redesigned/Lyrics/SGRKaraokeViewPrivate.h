@@ -69,6 +69,7 @@ static inline BOOL timedVerse(SGKaraokeLine *line) {
     UIScrollView *_scroll;
     SGRLyricTap *_tap;
     CALayer *_pressPlate;
+    NSHashTable<CALayer *> *_flashPlates;
     UILabel *_browseTime;
     UIView *_browsePlate;
     SGRPlayerElementStyle _timestampStyle;
@@ -142,6 +143,8 @@ static inline BOOL timedVerse(SGKaraokeLine *line) {
     NSString *_extrasGlyph;   // the glyph _extras shows: translate while it has languages to offer, else ellipsis
     NSArray<SGKaraokeLine *> *_asking;        // the lines an AI service is writing pronunciations or notes for
     SGRSingButton *_sing;   // across from _extras
+    UIView *_rotateBox;
+    UIButton *_rotate;
     UIView *_statusBox;     // between the two: automatic translation's note, faded with the extras
     SGRTranslationStatusView *_status;
     UIButton *_loadFailure;
@@ -157,6 +160,7 @@ static inline BOOL timedVerse(SGKaraokeLine *line) {
     SGKaraokeLine *_detachedAnchor;
     CGFloat _detachedAnchorY;
     CAGradientLayer *_fade;
+    CGFloat _micScrollClearance;
     SGRCreditLabel *_credit;
     NSString *_creditSource;   // the source the credit was settled on, nil until the lyrics name one
     NSArray<SGLyricsLink *> *_creditLinks;
@@ -214,6 +218,7 @@ static inline BOOL timedVerse(SGKaraokeLine *line) {
 
 @interface SGRKaraokeView (Actions) <UIEditMenuInteractionDelegate, UIGestureRecognizerDelegate>
 - (void)showPress:(BOOL)down;
+- (void)clearTapHighlights;
 - (void)applyPlateInk:(CALayer *)plate;
 - (void)tapped:(UITapGestureRecognizer *)tap;
 - (void)held:(UILongPressGestureRecognizer *)hold;

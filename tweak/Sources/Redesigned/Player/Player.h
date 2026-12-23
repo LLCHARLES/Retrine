@@ -38,6 +38,7 @@
 // Threading: main thread only.
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
+#import "Core/SGLocalize.h"
 
 @class SGRArtworkField;
 
@@ -96,6 +97,7 @@ void SGRPlayerPickPhoto(UIViewController *from, void (^done)(BOOL stored));
 
 // The field behind the player, nil until the player has laid out once (PlayerField.x).
 SGRArtworkField *SGRPlayerField(void);
+UIColor *SGRPlayerOpeningColor(void);
 // Sync the live field with the current clip lookup and hold its motion when paused or covered.
 void SGRPlayerHoldField(void);
 // Reconcile the live field's artwork with the playing track when lyrics or wide layout opens.
@@ -150,6 +152,8 @@ void SGRPlayerCancelTrackMotion(void);
 // The cover on screen as it is drawn, its paused shrink included, in `host`'s coordinates; CGRectNull
 // when no cover has laid out.
 CGRect SGRPlayerCoverFrameIn(UIView *host);
+CGRect SGRPlayerOpeningCoverIn(UIView *host);
+void SGRPlayerLandOpeningCover(UIView *host);
 CGRect SGRPlayerCoverCDFrameIn(UIView *host, CFTimeInterval *phase);
 
 // An attachment to the transitioning view, so detaching it retires the visual in the same turn.
@@ -315,6 +319,8 @@ SGModRow *SGRLyricsHideRow(void);
 // switch existed; applies at once.
 #define SGRKeyLyricsKeepMic @"spotifyglass.redesign.lyrics.keepMic"
 SGModRow *SGRLyricsKeepMicRow(void);
+#define SGRKeyLyricsBehindMic @"spotifyglass.redesign.lyrics.behindMic"
+SGModRow *SGRLyricsBehindMicRow(void);
 
 // A volume slider under the controls (PlayerVolume.m), the system's: this iPhone's, or the Connect device's.
 // On until switched off. Placed by the footer's layout, between the controls (`controls`) and the footer row
@@ -417,6 +423,17 @@ void SGRPlayerMusicIconsChanged(void);
 #define SGRKeyLandscapeLyricsFirst SGRKeyPlayerLandscape @".lyricsFirst"
 #define SGRKeyLandscapeAwake SGRKeyPlayerLandscape @".awake"
 #define SGRKeyLandscapeTapOnly SGRKeyPlayerLandscape @".tapOnly"
+#define SGRKeyLandscapeButton1 SGRKeyPlayerLandscape @".button1"
+#define SGRKeyLandscapeButton2 SGRKeyPlayerLandscape @".button2"
+typedef NS_ENUM(NSInteger, SGRLandscapeAction) {
+    SGRLandscapeNone, SGRLandscapeQueue, SGRLandscapeSave, SGRLandscapeShuffle, SGRLandscapeRepeat
+};
+static inline NSArray<NSString *> *SGRLandscapeActionNames(void) {
+    return @[SGL(@"settings.appearance.glass_tint.none", @"None"), SGL(@"settings.player.ipad.queue", @"Queue"),
+             SGL(@"player.menu.add.save", @"Save to Your Library"), SGL(@"settings.player.ipad.shuffle", @"Shuffle"),
+             SGL(@"settings.player.ipad.repeat", @"Repeat")];
+}
+void SGRPlayerRotateLyrics(void);
 // Goes up only over the player on screen, in its scene.
 void SGRPlayerShowLandscape(BOOL show);
 BOOL SGRPlayerLandscapeCovers(UIWindow *window);
@@ -460,6 +477,7 @@ void SGRPlayerMotionFieldLaidOut(void);
 BOOL SGRPlayerIsVisible(void);
 // An interactive close has begun (viewWillDisappear) and has not finished yet, while the field is still in its window.
 BOOL SGRPlayerClosePending(void);
+void SGRPlayerFieldMorphChanged(id morph, BOOL active);
 // The settled field in window coordinates, or CGRectNull. Coverage requires didAppear and a finished
 // opening morph, and ends at willDisappear. Moving or resizing a settled field also notifies.
 CGRect SGRSettledPlayerRect(UIWindow *window);
@@ -478,6 +496,7 @@ void SGRPlayerInkHidden(BOOL hidden);
 void SGRPlayerMotionCoverLaidOut(void);
 // A clip is playing in place of the cover, which is then hidden.
 BOOL SGRPlayerMotionShowing(void);
+BOOL SGRPlayerNativeVideoShowing(void);
 BOOL SGRPlayerMotionMoving(void);
 // The Visualizer's Poster or Cut shows a line (PlayerVisualiser.m): the cover fades away by the clip's own mask so the
 // type owns its place, and fades back when `takes` is NO, unless a clip holds it.
@@ -627,6 +646,7 @@ UIMenu *SGRPlayerLyricsHoldMenu(UIView *glyph);
 // button and Spotify's X go (alpha, and out of VoiceOver's reach) and the ⋯ takes the add button's slot, or the row's
 // trailing one where there is none.
 void SGRPlayerMenuInTitleRow(UIView *title);
+UIControl *SGRPlayerSaveControl(void);
 // Whether the redesigned title-row ⋯ button is currently live and mounted in `window` (PlayerMenu.m).
 BOOL SGRPlayerMenuAvailableIn(UIWindow *window);
 // Register live-control query and selection-time fire callbacks for the hidden podcast Chapters control (PlayerMenu.m).

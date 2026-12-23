@@ -54,8 +54,8 @@ SGPlayLog *SGListeningLog(void) {
     return log;
 }
 
-// Shared/AlbumQueue/AlbumQueueMenu.x: the ⋯ menu's album queue is a part of a native menu, not of the page.
-void SGAlbumQueueMarkSource(UIView *view) {}
+void SGArtistProfileMarkSource(UIView *view) {}
+void SGAlbumQueueAdd(NSString *uri, void (^done)(NSUInteger count, NSString *error)) {}
 
 // Redesigned/Album/AlbumPlaysMenu.x: a track's plays in its ⋯ menu belong to the native menu, not to the page.
 void SGRAlbumPlaysMarkMenu(NSString *album, NSString *title) {}
@@ -75,7 +75,7 @@ dispatch_block_t SGSpotifyMetadataRequest(NSString *path, NSData *body, SGSpotif
         return ^{};
     }
     NSArray<NSString *> *args = barsFixtureArguments ?: NSProcessInfo.processInfo.arguments;
-    BOOL loadedOrdinal = [args containsObject:@"verify-loaded-credit-hidden-ordinals"];
+    BOOL loadedOrdinal = [args containsObject:@"verify-loaded-credit-hidden-ordinals"] || [args containsObject:@"verify-show"];
     if (([args containsObject:@"ordinal-layout"] || loadedOrdinal) && !body) {
         BOOL bars = [args containsObject:@"playing-bars"];
         if (bars && !SGFlag(@"spotifyglass.redesign.album.trackNumbers", NO)) HARNESS_FAIL(@"bars requested album metadata with numbers off");

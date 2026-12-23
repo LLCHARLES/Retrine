@@ -34,6 +34,7 @@
 
 @protocol SGCollectionPlatform <NSObject>
 - (void)addURL:(NSURL *)url showUIConfirmation:(BOOL)show completion:(id)completion;
+- (void)addURLs:(NSArray<NSURL *> *)urls showUIConfirmation:(BOOL)show completion:(void (^)(BOOL))completion;
 - (void)removeURLs:(NSArray<NSURL *> *)urls showUIConfirmation:(BOOL)show completion:(void (^)(BOOL))completion;
 @end
 
@@ -52,7 +53,7 @@ static NSMutableData *sg_recorded;   // a recording's samples, three doubles eac
 static NSInteger sg_queueHeard;      // samples the detector was fed since a try started
 static BOOL sg_recording, sg_trying, sg_held;
 static void (^sg_tryDone)(SGHeadGesture gesture, BOOL heard);
-static NSUInteger sg_ticket;         // which recording or try is current: a stopped one's timer finds it moved on
+static NSUInteger sg_ticket;         // invalidates queued gestures and timers when detection, recording or Try ends
 static NSUInteger sg_detectorTicket; // sg_ticket when this detector was reset, on the motion queue
 static BOOL sg_listening;            // started with the handler, by updateListening
 static BOOL sg_detecting;            // the gestures want the motion: the page's listening, or the switch on and Spotify playing
@@ -184,6 +185,13 @@ SGHeadAction SGHeadGestureAction(SGHeadGesture gesture) {
 void SGSetHeadGestureAction(SGHeadGesture gesture, SGHeadAction action) {
     SGSetInt(gesture == SGHeadGestureDoubleNod ? SGKeyHeadNodAction : SGKeyHeadShakeAction, action);
     SGHeadGesturesSettingsChanged();
+}
+
+BOOL SGAddLikedTracks(NSArray<NSURL *> *tracks, void (^done)(BOOL)) {
+    id<SGCollectionPlatform> platform = sg_platform;
+    if (![platform respondsToSelector:@selector(addURLs:showUIConfirmation:completion:)]) return NO;
+    [platform addURLs:tracks showUIConfirmation:NO completion:done];
+    return YES;
 }
 
 BOOL SGRemoveLikedTracks(NSArray<NSURL *> *tracks, void (^done)(BOOL)) {
@@ -358,6 +366,8 @@ static void updateListening(void) {
             resetDetector();
             // Loaded now rather than with the first gesture's cue, which then plays on time.
             dispatch_async(cueQueue(), ^{ cuePlayer(SGHeadCueWorked); });
+        } else {
+            sg_ticket++;
         }
         [sg_queue addOperationWithBlock:^{ sg_queueDetecting = detect; }];
     }

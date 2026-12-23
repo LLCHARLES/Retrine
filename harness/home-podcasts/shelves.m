@@ -19,6 +19,7 @@ UIColor *SGRAccentColor(void) { return UIColor.whiteColor; }
 UIFont *SGMonospacedDigitsFont(UIFont *font) { return font; }
 // The Friday ring's reading of a page (HomeHeader.x), which these sections do not need.
 void SGRHomeContentChanged(UIView *view) {}
+CGFloat SGRHomeTopPicksHeight(UICollectionViewLayout *layout, id receipt, NSInteger section) { return 0; }
 UIImageView *SGRHomeFridayBannerImage(UIView *root) { return nil; }
 
 @interface ShelfNoIntrinsicContentSizeButton : UIView
@@ -222,6 +223,11 @@ static void observeStoreState(id self, SEL command, id state) {
 @property id generation;
 @property BOOL unavailableCase;
 @end
+static void finishShelves(void) {
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRHomeShelfHideKey(@"Hidden shelf")];
+    puts("PASS Home shelves");
+    exit(0);
+}
 @implementation Home_EvoPageImplShelvesController
 @synthesize collectionViewRenderer = collectionViewRenderer;
 - (void)viewDidLoad {
@@ -249,6 +255,7 @@ static void observeStoreState(id self, SEL command, id state) {
     self.list.traitOverrides.displayScale = 3;
     self.list.delegate = (id<UICollectionViewDelegate>)self;
     [self.list registerClass:_TtC12Element_List18CollectionViewCell.class forCellWithReuseIdentifier:@"shelf"];
+    [self.list registerClass:_TtC12Element_List18CollectionViewCell.class forCellWithReuseIdentifier:@"shortcuts"];
     if ([NSProcessInfo.processInfo.environment[@"SG_SHELF_CASE"] isEqual:@"no-transaction"]) {
         self.bareSource = [ShelfSourceWithoutTransaction new];
         self.bareSource.list = self.list;
@@ -262,6 +269,13 @@ static void observeStoreState(id self, SEL command, id state) {
         provisions++;
         // Disabled previews must never ask DataElement for its unready data.
         HARNESS_CHECK(self.phase != 1 && self.phase != 4);
+        if (self.phase == 2 && path.section == 0) {
+            UICollectionViewCell *grid = [list dequeueReusableCellWithReuseIdentifier:@"shortcuts" forIndexPath:path];
+            UIView *element = grid.contentView.subviews.firstObject;
+            [element.subviews.firstObject removeFromSuperview];
+            [element addSubview:[[UICollectionView alloc] initWithFrame:element.bounds collectionViewLayout:[UICollectionViewFlowLayout new]]];
+            return grid;
+        }
         _TtC12Element_List18CollectionViewCell *cell = [list dequeueReusableCellWithReuseIdentifier:@"shelf" forIndexPath:path];
         cell.heading.text = self.unavailableCase || self.phase == 3 || (self.phase == 2 && [identifier integerValue] % 2)
             ? @"Visible shelf" : @"Hidden shelf";
@@ -338,8 +352,7 @@ static void waitUntil(BOOL (^condition)(void), NSString *event) {
     HARNESS_CHECK([cell preferredLayoutAttributesFittingAttributes:a].size.height == 200);
     waitUntil(^BOOL{ return [list.collectionViewLayout layoutAttributesForItemAtIndexPath:path].size.height == 200; }, @"replacement epoch geometry");
     NSLog(@"[harness] PASS off-main receipt race and same-identifier replacement");
-    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRHomeShelfHideKey(@"Hidden shelf")];
-    exit(0);
+    finishShelves();
 }
 - (void)checkMissingTransaction {
     HARNESS_CHECK(!class_getInstanceMethod(self.bareSource.class, @selector(currentTransaction)));
@@ -381,8 +394,7 @@ static void waitUntil(BOOL (^condition)(void), NSString *event) {
     method_setImplementation(invalidate, originalInvalidate);
     HARNESS_CHECK(!stateForList(list).link);
     NSLog(@"[harness] PASS autonomous heading refit after the held update");
-    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRHomeShelfHideKey(@"Hidden shelf")];
-    exit(0);
+    finishShelves();
 }
 - (void)checkReplacement {
     UICollectionView *list = self.list;
@@ -438,8 +450,7 @@ static void waitUntil(BOOL (^condition)(void), NSString *event) {
         HARNESS_CHECK(SGRHomeArtworkSlots(list, &live, NULL, NULL) == epoch && [live isEqual:friday]);
         HARNESS_CHECK([layout layoutAttributesForItemAtIndexPath:first].size.height == 200);
         NSLog(@"[harness] PASS delayed A1 and displaced source A leave live geometry and banner alone");
-        [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRHomeShelfHideKey(@"Hidden shelf")];
-        exit(0);
+        finishShelves();
     });
 }
 - (void)applyPhase {
@@ -528,14 +539,15 @@ static void waitUntil(BOOL (^condition)(void), NSString *event) {
             return;
         }
         NSLog(@"[harness] PASS next snapshot retries previously unavailable extraction");
-        [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRHomeShelfHideKey(@"Hidden shelf")];
-        exit(0);
+        finishShelves();
     }
     if (self.phase == 2) {
-        for (NSNumber *offset in @[@0, @224, @448, @544, @448, @224, @0]) {
+        // Rebuild while shortcuts are offscreen, then bring the estimated grid back into view.
+        for (NSNumber *offset in @[@0, @224, @448, @544, @300, @224, @0]) {
             self.list.contentOffset = CGPointMake(0, offset.doubleValue);
             if (offset.integerValue == 544) [self.list.collectionViewLayout invalidateLayout];
             [self.list layoutIfNeeded];
+            HARNESS_CHECK(self.list.contentOffset.y == offset.doubleValue);
             HARNESS_CHECK(self.list.contentSize.height == 1344);
         }
         HARNESS_CHECK([self.list cellForItemAtIndexPath:[NSIndexPath indexPathForItem:0 inSection:0]] != nil);
@@ -571,8 +583,7 @@ static void waitUntil(BOOL (^condition)(void), NSString *event) {
     }
     HARNESS_CHECK(fittings == previousFits && provisions == previousProvisions);
     if (self.phase == 4) {
-        [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRHomeShelfHideKey(@"Hidden shelf")];
-        exit(0);
+        finishShelves();
     }
     NSLog(@"[harness] PASS %@", self.phase == 0 ? @"all hidden shelves preserve the snapshot and settle without visible cells"
                                                : @"committed hidden previews are not constructed");

@@ -10,6 +10,7 @@
 #import "SGRFluid.h"
 #import "SGRBridges.h"
 #import "Shared/Player/PlayerEvents.h"
+#import "Shared/TrackColors/TrackInk.h"
 #import "SGRPalette.h"
 #import "SGRAccent.h"
 #import "SGRTokens.h"
@@ -19,53 +20,6 @@ NSNotificationName const SGRFieldColorDidChangeNotification = @"spotifyglass.red
 NSNotificationName const SGRFieldPaletteDidChangeNotification = @"spotifyglass.redesign.fieldPaletteDidChange";
 
 static const UIEdgeInsets kPageBleed = {600, 0, 600, 0};
-static char kTrackTitleInk;
-
-static void installTrackTitleDraw(void) {
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        SEL draw = @selector(drawTextInRect:);
-        Method method = class_getInstanceMethod(UILabel.class, draw);
-        void (*previous)(UILabel *, SEL, CGRect) = (void *)method_getImplementation(method);
-        method_setImplementation(method, imp_implementationWithBlock(^(UILabel *label, CGRect rect) {
-            UIColor *bright = objc_getAssociatedObject(label, &kTrackTitleInk);
-            if (!bright) { previous(label, draw, rect); return; }
-            NSAttributedString *source = label.attributedText;
-            if (!(source ? source.length : label.text.length)) return;
-            [label.traitCollection performAsCurrentTraitCollection:^{
-                UILabel *renderer = [[UILabel alloc] initWithFrame:label.bounds];
-                renderer.bounds = label.bounds;
-                renderer.semanticContentAttribute = label.semanticContentAttribute;
-                if (renderer.effectiveUserInterfaceLayoutDirection != label.effectiveUserInterfaceLayoutDirection)
-                    renderer.semanticContentAttribute = label.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft
-                        ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
-                renderer.font = label.font;
-                renderer.textAlignment = label.textAlignment;
-                renderer.lineBreakMode = label.lineBreakMode;
-                renderer.lineBreakStrategy = label.lineBreakStrategy;
-                renderer.numberOfLines = label.numberOfLines;
-                renderer.adjustsFontSizeToFitWidth = label.adjustsFontSizeToFitWidth;
-                renderer.minimumScaleFactor = label.minimumScaleFactor;
-                renderer.baselineAdjustment = label.baselineAdjustment;
-                renderer.allowsDefaultTighteningForTruncation = label.allowsDefaultTighteningForTruncation;
-                renderer.shadowColor = [label.shadowColor resolvedColorWithTraitCollection:label.traitCollection];
-                renderer.shadowOffset = label.shadowOffset;
-                renderer.enabled = label.enabled;
-                renderer.highlightedTextColor = bright;
-                renderer.highlighted = label.highlighted;
-                if (source) {
-                    NSMutableAttributedString *text = [source mutableCopy];
-                    [text addAttribute:NSForegroundColorAttributeName value:bright range:NSMakeRange(0,text.length)];
-                    renderer.attributedText = text;
-                } else {
-                    renderer.text = label.text;
-                    renderer.textColor = bright;
-                }
-                [renderer drawTextInRect:rect];
-            }];
-        }));
-    });
-}
 
 @interface SGRTrackInk : NSObject
 @property (nonatomic, weak) UIView *cell, *bars;
@@ -78,13 +32,6 @@ static void installTrackTitleDraw(void) {
 
 static char kTrackInk;
 @implementation SGRTrackInk
-- (void)setTitleInk:(UIColor *)bright {
-    UILabel *title = _title;
-    UIColor *old = objc_getAssociatedObject(title, &kTrackTitleInk);
-    if (old == bright || [old isEqual:bright]) return;
-    objc_setAssociatedObject(title, &kTrackTitleInk, bright, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    [title setNeedsDisplay];
-}
 - (void)clearLayers {
     for (CALayer *layer in _painted) {
         NSMutableArray *filters = [layer.filters mutableCopy];
@@ -95,7 +42,7 @@ static char kTrackInk;
     _applied = nil;
 }
 - (void)clear {
-    [self setTitleInk:nil];
+    SGSetPlayingInk(_title, nil);
     [self clearLayers];
 }
 - (void)detach {
@@ -135,7 +82,7 @@ static char kTrackInk;
         return;
     }
     UIColor *bright = accent ?: [UIColor colorWithHue:h saturation:s > 0 ? MIN(.85, MAX(.45, s)) : 0 brightness:MAX(.9, v) alpha:1];
-    [self setTitleInk:bright];
+    SGSetPlayingInk(_title, bright);
     NSMutableArray *layers = [NSMutableArray array];
     if (_signal.firstObject) [layers addObject:_signal.firstObject];
     if (_bars) [layers addObjectsFromArray:_bars.layer.sublayers];
@@ -182,7 +129,6 @@ void SGRFieldForgetTrack(UIView *cell) {
 
 void SGRFieldStyleTrack(UIView *cell, UILabel *title, UIView *indicator, UIView *bars, UIView *row, UIColor *fieldColor) {
     if (!title) { SGRFieldForgetTrack(cell); return; }
-    installTrackTitleDraw();
     SGRTrackInk *ink = objc_getAssociatedObject(cell, &kTrackInk);
     NSMutableArray *signal = nil;
     if (indicator) {
@@ -272,8 +218,12 @@ UIColor *SGRFieldShownColor(UIColor *color) {
     return color ? paint([CALayer layer], color) : nil;
 }
 
-// The veil over a held page: black, the redesign's field before a color arrives (SGRAmoled.x), painted on a
-// sublayer for the reason the field is, so the repaint hook does not take it for Spotify's base surface.
+static void runOnMainSyncOrAsync(dispatch_block_t work) {
+    if (NSThread.isMainThread) work();
+    else dispatch_async(dispatch_get_main_queue(), work);
+}
+
+// Paint on a sublayer so the repaint hook does not take the veil for Spotify's base surface.
 @interface SGRFieldVeil : UIView
 @end
 
@@ -287,9 +237,16 @@ UIColor *SGRFieldShownColor(UIColor *color) {
     self.accessibilityElementsHidden = YES;
     _paint = [CALayer layer];
     _paint.actions = noActions();
-    _paint.backgroundColor = UIColor.blackColor.CGColor;
+    [self themeChanged:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(themeChanged:) name:SGPageThemeDidChange object:nil];
     [self.layer addSublayer:_paint];
     return self;
+}
+
+- (void)themeChanged:(NSNotification *)note {
+    runOnMainSyncOrAsync(^{
+        self->_paint.backgroundColor = (SGRThemeForPage(@"detail").canvas ?: UIColor.blackColor).CGColor;
+    });
 }
 
 - (void)layoutSubviews {
@@ -330,11 +287,6 @@ static NSHashTable *sg_backgroundedScenes;
 static NSHashTable *sg_enteringScenes;
 NSNotificationName const SGRArtworkSceneDidChangeNotification = @"spotifyglass.redesign.artworkSceneDidChange";
 
-static void runOnMainSyncOrAsync(dispatch_block_t work) {
-    if (NSThread.isMainThread) work();
-    else dispatch_async(dispatch_get_main_queue(), work);
-}
-
 static id fieldWindowScene(UIWindow *window) {
     return [window respondsToSelector:@selector(windowScene)] ? window.windowScene : nil;
 }
@@ -356,6 +308,12 @@ BOOL SGRArtworkSceneCanPrepare(UIWindow *window) {
     sg_backgroundedScenes = [NSHashTable weakObjectsHashTable];
     sg_enteringScenes = [NSHashTable weakObjectsHashTable];
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    [center addObserverForName:SGPageThemeDidChange object:nil queue:nil usingBlock:^(NSNotification *note) {
+        runOnMainSyncOrAsync(^{
+            for (SGRArtworkField *live in sg_liveFields.allObjects)
+                if (!live->_color) [live applyColor:nil animated:NO];
+        });
+    }];
     for (NSNotificationName name in @[UIApplicationWillResignActiveNotification, UIApplicationDidEnterBackgroundNotification]) {
         [center addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
             atomic_store(&sg_fieldAppResigned, YES);
@@ -665,16 +623,18 @@ BOOL SGRArtworkSceneCanPrepare(UIWindow *window) {
 }
 
 - (void)applyColor:(UIColor *)color animated:(BOOL)animated {
-    if (color == _color || [color isEqual:_color]) return;
+    if (color && (color == _color || [color isEqual:_color])) return;
+    UIColor *previous = _shownColor;
+    BOOL refreshingNeutral = !color && !_color;
+    if (refreshingNeutral) [_solid removeAnimationForKey:@"backgroundColor"];
     BOOL front = [self isFrontActive];
     animated = animated && front;
     CALayer *shown = _solid.presentationLayer ?: _solid;
     id from = (__bridge id)shown.backgroundColor;
     _color = color;
-    color = color ?: SGRNeutralField();
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    _shownColor = paint(_solid, color);
+    _shownColor = paint(_solid, color ?: SGRNeutralField());
     if (animated && from) {
         [CATransaction setCompletionBlock:[self backdropCompletion]];
         CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"backgroundColor"];
@@ -685,7 +645,9 @@ BOOL SGRArtworkSceneCanPrepare(UIWindow *window) {
         [_solid addAnimation:fade forKey:@"backgroundColor"];
     }
     [CATransaction commit];
-    [NSNotificationCenter.defaultCenter postNotificationName:SGRFieldColorDidChangeNotification object:self userInfo:@{@"color": color}];
+    if (refreshingNeutral && [_shownColor isEqual:previous]) return;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRFieldColorDidChangeNotification object:self
+                                                    userInfo:color ? @{@"color": color} : nil];
     if (_backdropChanged && front) _backdropChanged(animated ? SGRCrossfade : 0);
 }
 
@@ -760,8 +722,8 @@ BOOL SGRArtworkSceneCanPrepare(UIWindow *window) {
 #pragma mark - holding a page
 
 - (void)holdPage:(UIView *)page {
-    if (_shown || (_read && !_veil) || !page) return;
-    if (!_veil) {
+    if (!page) return;
+    if (!_shown && !_read && !_veil) {
         _veil = [[SGRFieldVeil alloc] initWithFrame:page.bounds];
         _heldSince = CACurrentMediaTime();
         __weak SGRArtworkField *weakSelf = self;
@@ -769,7 +731,13 @@ BOOL SGRArtworkSceneCanPrepare(UIWindow *window) {
             [weakSelf sgr_showPage:@"the artwork took too long"];
         });
     }
-    if (!CGRectEqualToRect(_veil.frame, page.bounds)) _veil.frame = page.bounds;
+    [self sgr_layoutPageVeil:page];
+}
+
+- (void)sgr_layoutPageVeil:(UIView *)page {
+    SGRFieldVeil *veil = _veil ?: _fadingVeil;
+    if (!veil) return;
+    if (!CGRectEqualToRect(veil.frame, page.bounds)) veil.frame = page.bounds;
     // On top of everything the page holds but its pinned buttons, which bring themselves to the front on the
     // header's passes: ⋯, and download right under it carrying the glass capsule the two share (SGRActionRow.m).
     // Under both, not between them, or the veil would cover ⋯'s half of the capsule and leave ⋯ a bare glyph for
@@ -781,9 +749,9 @@ BOOL SGRArtworkSceneCanPrepare(UIWindow *window) {
     NSUInteger lowest = subviews.count;
     while (pinned && lowest > 0 && [subviews[lowest - 1] isKindOfClass:pinned]) lowest--;
     if (lowest == subviews.count) {
-        if (subviews.lastObject != _veil) [page addSubview:_veil];
-    } else if (lowest == 0 || subviews[lowest - 1] != _veil) {
-        [page insertSubview:_veil belowSubview:subviews[lowest]];
+        if (subviews.lastObject != veil) [page addSubview:veil];
+    } else if (lowest == 0 || subviews[lowest - 1] != veil) {
+        [page insertSubview:veil belowSubview:subviews[lowest]];
     }
 }
 

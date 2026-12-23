@@ -92,10 +92,10 @@ static UIStackView *chipStack(void) {
 static void checkMenu(void) {
     chipStack();
     setHidePodcasts(NO);
-    NSArray<NSString *> *all = @[@"전체", @"음악", @"팟캐스트", @"오디오북"];
+    NSArray<NSString *> *all = @[@"전체", @"음악", @"Following", @"팟캐스트", @"오디오북"];
     CHECK([menuTitles() isEqualToArray:all]);
     setHidePodcasts(YES);
-    CHECK([menuTitles() isEqualToArray:(@[@"전체", @"음악"])]);
+    CHECK([menuTitles() isEqualToArray:(@[@"전체", @"음악", @"Following"])]);
     setHidePodcasts(NO);
     CHECK([menuTitles() isEqualToArray:all]);
 }
@@ -276,6 +276,7 @@ static void run(void) {
     checkFriday();
     [defaults() removeObjectForKey:SGRKeyHomeHidePodcasts];
     printf("[harness] home-podcasts: %lu checks passed\n", (unsigned long)sg_checks);
+    puts("PASS Home podcasts");
     fflush(stdout);
     exit(0);
 }

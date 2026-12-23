@@ -2,6 +2,7 @@
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
 #import "Settings/SGLikedColorRow.inc"
+#import "Shared/TrackColors/TrackColorSettings.h"
 #import "SGRAccent.h"
 #import "Redesigned/Theme/SGRTheme.h"
 #import "SGRField.h"
@@ -184,6 +185,7 @@ NSArray<SGModSection *> *SGRAppearanceSections(void) {
     playingTrack.changed = ^(BOOL on) {
         [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayingTrackInPageColourDidChangeNotification object:nil];
     };
+    [sections addObject:SGTrackColorSection()];
     [sections addObject:SGSection(SGL(@"settings.appearance.pages.header", @"Pages & badges"), @[
         SGWithSymbol(moving, @"play.rectangle"),
         SGWithSymbol(bars, @"waveform"),

@@ -27,6 +27,7 @@
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Settings/SGPageStyle.h"
 #import "Player.h"
+#import "PlayerTheme.h"
 #import "Redesigned/Lyrics/LyricsTools.h"
 #import "Redesigned/Lyrics/LyricsLook.h"
 #import "Core/SGLocalize.h"
@@ -355,6 +356,12 @@ static BOOL shownBySpotify(UIView *button, UIView *row) {
     return YES;
 }
 
+UIControl *SGRPlayerSaveControl(void) {
+    UIView *row = sg_moreButton.superview;
+    UIControl *add = rowControl(row, @"Components.UI.AddToButton", &kAddKey);
+    return shownBySpotify(add, row) ? add : nil;
+}
+
 static UIAction *titleRowAction(UIControl *button, NSString *title, NSString *symbol, NSString *slot) {
     NSArray *identity = SGRPlayerMenuIdentity();
     BOOL selected = button.selected;
@@ -415,6 +422,14 @@ void SGRPlayerMenuWatch(UIView *button) {
 
 // The Music app's ⋯ glyph beside the title, in the title's color.
 static const CGFloat kMoreGlyphSize = 20;
+
+static void configureMoreGlyph(UIButton *more) {
+    UIImageSymbolConfiguration *size = [UIImageSymbolConfiguration configurationWithPointSize:kMoreGlyphSize weight:UIImageSymbolWeightSemibold];
+    [more setImage:[UIImage systemImageNamed:@"ellipsis" withConfiguration:size] forState:UIControlStateNormal];
+    more.tintColor = UIColor.whiteColor;
+    SGRBindPlayerGlyph(more);
+}
+
 // The slot the ⋯ takes in the row's end, where the row has no add button or keeps it for the star: Spotify's add
 // button's own size.
 static const CGFloat kMoreSlot = 48;
@@ -447,9 +462,7 @@ void SGRPlayerMenuInTitleRow(UIView *title) {
     BOOL created = (sg_moreButton != more);
     if (created) {
         sg_moreButton = more;
-        UIImageSymbolConfiguration *size = [UIImageSymbolConfiguration configurationWithPointSize:kMoreGlyphSize weight:UIImageSymbolWeightSemibold];
-        [more setImage:[UIImage systemImageNamed:@"ellipsis" withConfiguration:size] forState:UIControlStateNormal];
-        more.tintColor = SGRPrimary();
+        configureMoreGlyph(more);
         SGLog(@"redesign player: the ⋯ beside the title, %@%@", !add ? @"in place of no add button"
               : SGRStarAddOn() ? @"in the row's end after the add button" : @"in place of the add button",
               ban ? @" and Spotify's X" : @"");

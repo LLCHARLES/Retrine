@@ -81,6 +81,10 @@ HARNESSES = [
      "run": "bash harness/album-counts/check.sh && sh harness/album/search-check.sh"},
     {"name": "Album cover", "dir": "album", "theos": True, "weight": 5,
      "run": "sh harness/album/cover-check.sh"},
+    {"name": "Album ordinal layout", "dir": "album", "theos": True,
+     "run": "sh harness/album/ordinal-check.sh"},
+    {"name": "Detail large titles", "dir": "action-row", "theos": True,
+     "run": "sh harness/action-row/large-title-check.sh"},
     {"name": "Album cover menu", "dir": "album-cover-menu",
      "run": "sh harness/album-cover-menu/check.sh"},
     {"name": "Album cover choices", "dir": "album-covers",
@@ -130,7 +134,7 @@ HARNESSES = [
     {"name": "Library and page headers", "dir": "library", "theos": True,
      "run": "sh harness/library/header-check.sh"},
     {"name": "Settings bars inset", "dir": "settings-bars",
-     "run": "sh harness/settings-bars/build.sh"},
+     "run": "sh harness/settings-bars/build.sh && sh harness/report/build.sh"},
     {"name": "Ad block hubs", "dir": "adblock", "theos": True,
      "run": "sh harness/adblock/build.sh"},
     {"name": "Free fonts registration", "dir": "fonts",
@@ -235,6 +239,10 @@ HARNESSES = [
      "run": "sh harness/player/title-style-check.sh"},
     {"name": "Player repeat transitions", "dir": "player",
      "run": "sh harness/player/repeat-check.sh"},
+    {"name": "Player speed label", "dir": "player",
+     "run": "sh harness/player/speed-label-check.sh"},
+    {"name": "Player lyrics scene gate", "dir": "player", "theos": True,
+     "run": "sh harness/player/lyrics-scene-gate-check.sh"},
     {"name": "Player lyrics layout", "dir": "player", "theos": True, "weight": 24, "simulator": True, "mixed": True,
      "builders": ["harness/player/build.sh", "harness/now-playing-bar/check.sh"],
      "run": "sh harness/player/lyrics-layout-check.sh"},
@@ -250,6 +258,8 @@ HARNESSES = [
      "builders": ["harness/player/build.sh"], "run": "python3 harness/player/ui-check.py rail-tail"},
     {"name": "Player backdrop ink", "dir": "player",
      "run": "sh harness/player/backdrop-ink-check.sh"},
+    {"name": "Player fluid fragment", "dir": "player",
+     "run": "bash harness/player/fluid-fragment-check.sh"},
     {"name": "Player motion lifecycle", "dir": "player",
      "run": "sh harness/player/motion-lifecycle-check.sh && sh harness/custom-video/check.sh"},
     {"name": "Player footer disc", "dir": "player", "theos": True,
@@ -579,12 +589,18 @@ def resolve_path_token(token, script_dir, from_flag=False):
     return None
 
 
+@lru_cache(maxsize=None)
+def directory_names(path):
+    return frozenset(os.listdir(path))
+
+
+@lru_cache(maxsize=None)
 def exact_case(path):
     """Existence with Ubuntu's case-sensitive semantics, even on a Mac."""
     try:
         current = REPO
         for part in path.relative_to(REPO).parts:
-            if part not in os.listdir(current):
+            if part not in directory_names(current):
                 return False
             current = current / part
     except (OSError, ValueError):
@@ -772,12 +788,13 @@ def script_refs(script_rel, hdir):
     return files, search_dirs, build_dirs
 
 
-def quoted_imports(rel):
+@lru_cache(maxsize=None)
+def quoted_imports(path):
     try:
-        text = (REPO / rel).read_text(errors="replace")
+        text = path.read_text(errors="replace")
     except OSError:
-        return set()
-    return {a or b for a, b in IMPORT_RE.findall(text)}
+        return frozenset()
+    return frozenset(a or b for a, b in IMPORT_RE.findall(text))
 
 
 def fixture_refs(rel, hdir):
@@ -902,7 +919,7 @@ def derive_deps(harness, *, shared_dir=False):
         current = queue.pop()
         if current.startswith(hdir + "/"):
             own_used.update(fixture_refs(current, hdir))
-        for name in quoted_imports(current):
+        for name in quoted_imports(REPO / current):
             for resolved in resolve_import(name, current, hdir, roots):
                 if resolved in seen:
                     continue
@@ -1073,20 +1090,30 @@ def harness_weight(harness, deps):
     )
 
 
+def clear_index_caches():
+    directory_names.cache_clear()
+    exact_case.cache_clear()
+    quoted_imports.cache_clear()
+
+
 def build_index():
-    dir_counts = Counter(h["dir"] for h in HARNESSES)
-    index = []
-    for harness in HARNESSES:
-        shared_dir = dir_counts[harness["dir"]] > 1
-        own, deps = derive_deps(harness, shared_dir=shared_dir)
-        entry = dict(harness)
-        entry["files"] = own
-        entry["deps"] = deps
-        entry["shared_dir"] = shared_dir
-        entry["weight"] = harness_weight(harness, deps)
-        entry["always"] = not any(rel.startswith(TWEAK + "/") for rel in deps)
-        index.append(entry)
-    return index
+    clear_index_caches()
+    try:
+        dir_counts = Counter(h["dir"] for h in HARNESSES)
+        index = []
+        for harness in HARNESSES:
+            shared_dir = dir_counts[harness["dir"]] > 1
+            own, deps = derive_deps(harness, shared_dir=shared_dir)
+            entry = dict(harness)
+            entry["files"] = own
+            entry["deps"] = deps
+            entry["shared_dir"] = shared_dir
+            entry["weight"] = harness_weight(harness, deps)
+            entry["always"] = not any(rel.startswith(TWEAK + "/") for rel in deps)
+            index.append(entry)
+        return index
+    finally:
+        clear_index_caches()
 
 
 def dependency_root(path):
@@ -1421,7 +1448,7 @@ def script_preference_domains(script_rel):
 
 @lru_cache(maxsize=None)
 def runner_domains(script):
-    # Non-shell builders, embedded programs and per-run randomized bundle IDs.
+    # Non-shell builders, embedded programs, mixed CLI/app outputs and randomized bundle IDs.
     special = {
         "harness/local-files/suggest-build.py": {"check"},
         "harness/album-covers/check.py": {"app.retrine.covers.check"},
@@ -1431,6 +1458,7 @@ def runner_domains(script):
         "harness/now-playing/build-resend.sh": {"resend"},
         "harness/home-podcasts/shelves.sh": {"com.retrine.homeshelves.check"},
         "harness/local-files/pages-build.sh": {"pages", "com.retrine.localpagesharness"},
+        "harness/player/fluid-fragment-check.sh": {"check", "com.retrine.player.fluidink"},
         "harness/prefs/last-track-check.sh": set(),
         "harness/prefs/mode-source.sh": set(),
     }

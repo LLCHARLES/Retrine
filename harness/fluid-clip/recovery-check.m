@@ -53,6 +53,7 @@ static BOOL stillSucceeds;
 static NSString *sg_track, *sg_shown, *sg_noClip, *sg_handoverTimedOut, *sg_stillOf;
 static NSURL *sg_motionFile;
 static NSUInteger sg_begun;
+static BOOL reserveMix(NSString *track) { return NO; }
 static SGRPlayerMotionView *sg_motion, *sg_coverClip;
 static void clear(BOOL animated) {
     clears++;

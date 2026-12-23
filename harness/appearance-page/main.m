@@ -18,6 +18,7 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
+#import "Shared/TrackColors/TrackColorSettings.h"
 #import "Native/Appearance/Appearance.h"
 #import "Redesigned/Kit/SGRAccent.h"
 #import "Redesigned/Kit/SGRGlass.h"
@@ -161,7 +162,7 @@ static NSInteger hex(NSString *text) {
 // Exercise the production look-specific sections and the shared font controls.
 - (UIViewController *)appearancePage {
     NSArray *sections = SGFlag(SGKeyRedesign, NO) ? SGRAppearanceSections() : SGNativeAppearanceSections();
-    return [[SGModPage alloc] initWithTitle:@"Appearance" intro:SGRestartNote
+    return [[SGTrackColorPage alloc] initWithTitle:@"Appearance" intro:SGRestartNote
         sections:[sections arrayByAddingObject:SGSection(@"Font & app icon", SGAppFontRows())] footer:nil];
 }
 

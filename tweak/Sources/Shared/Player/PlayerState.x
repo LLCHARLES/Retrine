@@ -72,9 +72,12 @@ SPTPlayerTrack *SGPlayerUpNextIn(SPTPlayerState *state) {
 // apply in one command, including on radio/autoplay contexts overridden by RadioModes.
 id SGPlayerAdvanceRepeat(id<SPTPlayer> player, SPTPlayerOptions *options) {
     if (!player) return nil;
-    // Off -> context (YES, NO) -> track (YES, YES) -> off (NO, NO), matching Spotify's setRepeatMode:.
-    BOOL context = !options.repeatingTrack;
-    BOOL track = !options.repeatingTrack && options.repeatingContext;
+    id state = SGPlayerState();
+    BOOL allowContext = !SGPlayerRestricted(state, @"disallowTogglingRepeatContext");
+    BOOL allowTrack = !SGPlayerRestricted(state, @"disallowTogglingRepeatTrack");
+    if (!allowContext && !allowTrack) return nil;
+    BOOL track = allowTrack && !options.repeatingTrack && (options.repeatingContext || !allowContext);
+    BOOL context = allowContext && !options.repeatingTrack && (!options.repeatingContext || track);
     Class overridesClass = NSClassFromString(@"SPTPlayerOptionOverrides");
     if (overridesClass && [overridesClass instancesRespondToSelector:@selector(setRepeatingContext:)] &&
         [overridesClass instancesRespondToSelector:@selector(setRepeatingTrack:)]) {
@@ -86,15 +89,14 @@ id SGPlayerAdvanceRepeat(id<SPTPlayer> player, SPTPlayerOptions *options) {
             return hasLogging ? [player setOptions:overrides loggingParams:nil] : [player setOptions:overrides];
         }
     }
-    if (options.repeatingTrack) {
-        [player setRepeatingTrack:NO];
-        return [player setRepeatingContext:NO];
-    }
-    if (options.repeatingContext) return [player setRepeatingTrack:YES];
-    return [player setRepeatingContext:YES];
+    if (track) return [player setRepeatingTrack:YES];
+    if (context) return [player setRepeatingContext:YES];
+    id result = options.repeatingTrack && allowTrack ? [player setRepeatingTrack:NO] : nil;
+    return allowContext ? [player setRepeatingContext:NO] : result;
 }
 
 static NSHashTable<id<SGPlayerStateObserver>> *sg_reportObservers, *sg_upNextObservers, *sg_changeObservers;
+static os_unfair_lock sg_stateLock = OS_UNFAIR_LOCK_INIT;
 static SPTPlayerState *sg_playerState;
 // The first player seen, weak: the app owns it.
 static __weak id sg_playerInstance;
@@ -113,7 +115,10 @@ void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {
 }
 
 SPTPlayerState *SGPlayerState(void) {
-    return sg_playerState;
+    os_unfair_lock_lock(&sg_stateLock);
+    SPTPlayerState *snapshot = sg_playerState;
+    os_unfair_lock_unlock(&sg_stateLock);
+    return snapshot;
 }
 
 id SGPlayerInstance(void) {
@@ -183,8 +188,15 @@ static BOOL updateStateIdentity(SPTPlayerState *state) {
 }
 
 static void publish(SPTPlayerState *state) {
+    static NSArray<id<SGPlayerStateObserver>> *pendingNext, *pendingChanges;
+    static NSUInteger nextIndex, changeIndex;
     uint64_t serial = sg_notifyingSerial;
-    sg_playerState = state;
+    {
+        os_unfair_lock_lock(&sg_stateLock);
+        __attribute__((objc_precise_lifetime, unused)) SPTPlayerState *previous = sg_playerState;
+        sg_playerState = state;
+        os_unfair_lock_unlock(&sg_stateLock);
+    }
     for (id<SGPlayerStateObserver> observer in sg_reportObservers.allObjects) {
         if (serial != sg_publicationSerial) return;
         [observer playerStateDidReport:state];
@@ -195,17 +207,24 @@ static void publish(SPTPlayerState *state) {
     if (!sameURI(next, sg_upNextURI) || !sameURI(current, sg_upNextCurrentURI)) {
         sg_upNextURI = [next copy];
         sg_upNextCurrentURI = [current copy];
-        for (id<SGPlayerStateObserver> observer in sg_upNextObservers.allObjects) {
-            if (serial != sg_publicationSerial) return;
-            [observer playerUpNextDidChange:state];
-        }
+        nextIndex = 0;
+        pendingNext = sg_upNextObservers.allObjects;
+    }
+    while (nextIndex < pendingNext.count) {
+        if (serial != sg_publicationSerial) return;
+        [pendingNext[nextIndex++] playerUpNextDidChange:state];
     }
     if (serial != sg_publicationSerial) return;
-    if (!updateStateIdentity(state)) return;
-    for (id<SGPlayerStateObserver> observer in sg_changeObservers.allObjects) {
-        if (serial != sg_publicationSerial) return;
-        [observer playerStateDidChange:state];
+    pendingNext = nil;
+    if (updateStateIdentity(state)) {
+        changeIndex = 0;
+        pendingChanges = sg_changeObservers.allObjects;
     }
+    while (changeIndex < pendingChanges.count) {
+        if (serial != sg_publicationSerial) return;
+        [pendingChanges[changeIndex++] playerStateDidChange:state];
+    }
+    if (serial == sg_publicationSerial) pendingChanges = nil;
 }
 #endif
 

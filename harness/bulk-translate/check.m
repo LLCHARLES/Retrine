@@ -65,13 +65,15 @@ NSString *SGL(NSString *key, NSString *english) { return english; }
 static void layouts(void) {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     for (NSString *key in @[SGRKeyAlbumMenuLayout, SGRKeyPlaylistMenuLayout]) {
-        NSDictionary *standard = @{@"main":@[@"spotify", @"bulkTranslate"], @"more":@[], @"hidden":@[]};
+        BOOL album = [key isEqual:SGRKeyAlbumMenuLayout];
+        NSDictionary *standard = @{@"main":album ? @[@"spotify", @"bulkTranslate", @"trackColors"] : @[@"spotify", @"bulkTranslate"], @"more":@[], @"hidden":@[]};
         check([SGRMenuLayoutForKey(key) isEqual:standard] && SGRMenuLayoutIsDefault(key, standard), @"reset order");
         NSDictionary *legacy = @{@"main":@[@"spotify.id:9"], @"more":@[@"spotify"]};
         check(SGRMenuLayoutValid(key, legacy), @"old backup accepted");
         [defaults registerDefaults:@{key:legacy}];
-        check([SGRMenuLayoutForKey(key) isEqual:@{@"main":@[@"spotify.id:9", @"bulkTranslate"], @"more":@[@"spotify"], @"hidden":@[]}], @"old layout gains one action without moving stock rows");
-        NSDictionary *custom = @{@"main":@[@"spotify"], @"more":@[@"bulkTranslate", @"spotify.id:9"], @"hidden":@[]};
+        NSArray *restored = album ? @[@"spotify.id:9", @"bulkTranslate", @"trackColors"] : @[@"spotify.id:9", @"bulkTranslate"];
+        check([SGRMenuLayoutForKey(key) isEqual:@{@"main":restored, @"more":@[@"spotify"], @"hidden":@[]}], @"old layout gains actions without moving stock rows");
+        NSDictionary *custom = @{@"main":album ? @[@"spotify", @"trackColors"] : @[@"spotify"], @"more":@[@"bulkTranslate", @"spotify.id:9"], @"hidden":@[]};
         [defaults registerDefaults:@{key:custom}];
         check(SGRMenuLayoutValid(key, custom) && [SGRMenuEditorLayout(key, [NSMutableDictionary dictionary]) isEqual:custom], @"custom More order");
         check(!SGRMenuLayoutValid(key, @{@"main":@[@"spotify"], @"more":@[@"spotify"]}), @"invalid backup rejected");
@@ -85,6 +87,7 @@ static NSMutableArray *sourceAttempts;
 static NSArray *order;
 static NSInteger sourceStatus;
 static BOOL cancelled, available;
+static NSNumber *missingHeadersAfter;
 static NSUInteger generation, active;
 static dispatch_block_t late;
 
@@ -120,7 +123,10 @@ BOOL SGRLyricsTranslationAllowed(NSString *track, NSString *detected) { return !
 @implementation SGLyricsResult @end
 @implementation SGLyricsProvider @end
 NSString *const SGLyricsOwnRequestKey = @"own";
-NSDictionary *SGSpclientCurrentHeaders(void) { return @{@"Accept":@"application/json"}; }
+NSDictionary *SGSpclientCurrentHeaders(void) {
+    if (missingHeadersAfter && requests.count >= missingHeadersAfter.unsignedIntegerValue) return nil;
+    return @{@"Accept":@"application/json"};
+}
 BOOL SGLyricsStandAsideForEevee(void) { return NO; }
 NSArray *SGKaraokeLinesForTrack(NSString *track) { return nil; }
 id SGLyricsKeptAnswer(NSString *track) { return nil; }
@@ -245,6 +251,14 @@ static SGRBulkSession *start(NSArray *replies, NSArray *existing, BOOL enabled) 
     until(^BOOL { return s.stage != SGRBulkLoading; });
     return s;
 }
+static void cancelWithLateReply(SGRBulkSession *s) {
+    until(^BOOL { return late != nil; });
+    [s cancel];
+    late();
+    __block BOOL drained = NO;
+    dispatch_async(dispatch_get_main_queue(), ^{ drained = YES; });
+    until(^BOOL { return drained; });
+}
 static void sessions(void) {
     for (NSNumber *p in @[@(SGRAutoTranslatorDeepL), @(SGRAutoTranslatorGemini), @(SGRAutoTranslatorClaude), @(SGRAutoTranslatorOpenAI)])
         check(SGRBulkPaid(p.integerValue), @"paid provider warning");
@@ -288,7 +302,38 @@ static void sessions(void) {
     until(^BOOL { return !s.active; });
     check(s.translated == 2 && [requests[1] containsString:@"/color-lyrics/"] && [requests[3] containsString:@"/color-lyrics/"],
           @"Spotify lyrics remain available when all configured sources are cooling down");
-    for (NSArray *failure in @[@[@401, @{}], @[@456, @{}], @[@429, @{@"error":@{@"code":@"insufficient_quota"}}]]) {
+    NSDictionary *named = @{@"uri":song(7)[@"uri"], @"metadata":@{@"title":@"Fixture", @"artist_name":@"Artist"}};
+    NSArray *metadata = @[@200, context(@[named, song(8)], nil)];
+    NSArray *lyrics = @[@200, context(@[song(2), song(8)], nil)];
+    NSArray *success = @[@200, @{}];
+    for (NSNumber *status in @[@401, @403, @0]) {
+        NSArray *failure = status.integerValue ? @[@[status, @{}]] : @[];
+        for (NSNumber *page in @[@0, @1]) {
+            missingHeadersAfter = failure.count ? nil : page;
+            NSArray *pages = page.integerValue ? @[@[@200, context(@[song(7), song(8)], nextPage)]] : @[];
+            s = start([pages arrayByAddingObjectsFromArray:failure], @[], YES);
+            check(s.stage == SGRBulkFinished && s.message.length && !s.remaining && !started.count,
+                  @"required page failure never offers a partial queue");
+        }
+        missingHeadersAfter = failure.count ? nil : @1;
+        s = start([@[metadata] arrayByAddingObjectsFromArray:[failure arrayByAddingObjectsFromArray:@[success, success]]], @[], YES);
+        [s confirm];
+        until(^BOOL { return !s.active; });
+        check(!s.message && !s.failed && s.translated == 2 && [started isEqual:@[identifier(7), identifier(8)]] &&
+              !responses.count && !pauses.count, @"optional metadata failure keeps usable titles for configured sources");
+        s = start([@[lyrics] arrayByAddingObjectsFromArray:[failure arrayByAddingObject:success]], @[], YES);
+        [s confirm];
+        until(^BOOL { return !s.active; });
+        check(!s.message && s.failed == 1 && s.translated == 1 && [started isEqual:@[identifier(8)]] && !pauses.count,
+              @"missing fallback lyrics fail only the exhausted song");
+        missingHeadersAfter = nil;
+    }
+    s = start(@[lyrics, @[@200, @{@"hold":@YES}]], @[], YES);
+    [s confirm];
+    cancelWithLateReply(s);
+    check(cancelled && s.stage == SGRBulkCancelled && !saved.count && !started.count && !s.failed && s.current == 1,
+          @"cancelled Spotify fallback cannot save or advance");
+    for (NSArray *failure in @[@[@401, @{}], @[@403, @{}], @[@456, @{}], @[@429, @{@"error":@{@"code":@"insufficient_quota"}}]]) {
         s = start(@[two, failure], @[], YES);
         [s confirm];
         until(^BOOL { return !s.active; });
@@ -347,12 +392,7 @@ static void sessions(void) {
     check(s.message.length && !s.failed && !saved.count, @"settings change does not fail the in-flight song");
     s = start(@[two, @[@200, @{}], @[@200, @{@"hold":@YES}]], @[], YES);
     [s confirm];
-    until(^BOOL { return late != nil; });
-    [s cancel];
-    late();
-    __block BOOL drained = NO;
-    dispatch_async(dispatch_get_main_queue(), ^{ drained = YES; });
-    until(^BOOL { return drained; });
+    cancelWithLateReply(s);
     check(cancelled && s.stage == SGRBulkCancelled && s.translated == 1 && [saved isEqual:[NSSet setWithObject:identifier(7)]],
           @"late result after cancellation cannot alter prior saves");
     s = start(@[two], @[], YES);

@@ -17,8 +17,8 @@
 //
 // It moves only while it is in a window, Spotify is in front, the player is not opening or closing, Low Power
 // Mode is off and the song plays; a pause lets the hills settle and the link stops, and nothing is read from
-// the sound while it is stopped. The link asks for the rate the view draws at (-drawRate): 60 frames a second
-// (Bars and Halo 120 on a ProMotion screen), 30 while the lyrics, which have a link of their own, are open and
+// the sound while it is stopped. The link asks for the rate the view draws at (-drawRate): 60 frames a second,
+// 30 while the lyrics, which have a link of their own, are open and
 // the hills are blurred behind them, and with Reduce Motion 15, with every band easing over seconds. Its range
 // reaches up to the screen's rate, so the system may run it faster for another request, and the ticks between
 // draws are then skipped. While the player opens or closes the link is down, and comes back only once the
@@ -218,6 +218,7 @@ static NSDictionary *noActions(void) {
     float _front[kBands], _back[kBands], _peak, _pulse;
     uint64_t _generation;
     CFTimeInterval _fresh, _last;
+    CGRect _idleBounds;
     NSUInteger _palette;
     SGRVisualiserStyleKind _style;
     CALayer *_styleLayer, *_record;
@@ -971,12 +972,11 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
 - (BOOL)inkMoving { return _link != nil; }
 
 // How many times a second the hills draw: calmer behind the lyrics, whose own link runs at the display's rate,
-// and calmest with Reduce Motion. Bars and Halo may use ProMotion, a target ceiling rather than a measured
-// throughput claim.
+// and calmest with Reduce Motion.
 - (float)drawRate {
     if (SGRReduceMotion()) return kStillRate;
     if (_lyricsBlur.effect) return kBehindLyricsRate;
-    return (_style == SGRBars || _style == SGRHalo) && self.window.screen.maximumFramesPerSecond >= 120 ? 120 : 60;
+    return 60;
 }
 
 static float ease(float value, float target, double dt, double up, double down) {
@@ -1013,6 +1013,9 @@ static float ease(float value, float target, double dt, double up, double down) 
         loudest = fmaxf(loudest, levels[band]);
     }
     silent = silent || !hasSignal;
+    if (_style == SGRLyricsStyle) [self readLine];
+    if (silent && _idle && readsLyrics(_style) && !CGRectIsEmpty(_idleBounds) &&
+        CGRectEqualToRect(_idleBounds, self.bounds)) return;
     if (!silent) _peak = fmaxf(fmaxf(loudest, _peak - kPeakFall * (float)dt), kPeakFloor);
     BOOL still = SGRReduceMotion();
     float targets[kBands], kick = kPeakFloor;
@@ -1038,7 +1041,6 @@ static float ease(float value, float target, double dt, double up, double down) 
     }
     float beat = silent ? 0 : fminf(1, fmaxf(0, (kick - (_peak - kPulseRange)) / kPulseRange));
     _pulse = ease(_pulse, beat, dt, still ? kStillEase : kPulseUp, still ? kStillEase : kPulseDown);
-    if (_style == SGRLyricsStyle) [self readLine];
     if (_style == SGRBars) {
         float samples[SGRSpectrumWaveformSamples];
         uint64_t waveGeneration = silent ? 0 : SGRSpectrumReadWaveform(samples);
@@ -1053,7 +1055,6 @@ static float ease(float value, float target, double dt, double up, double down) 
         for (int i = 0; i < kBands; i++) energy = fmaxf(energy, _front[i]);
         _phase = fmod(_phase + dt * (0.08 * energy + 0.07 * _pulse), 2 * M_PI);
     }
-    [self draw];
     BOOL idle = silent && self.settled;
     if (idle && !_idle) {
         // The last step down to rest, too small to see, so a settled hill is drawn exactly at rest.
@@ -1061,12 +1062,11 @@ static float ease(float value, float target, double dt, double up, double down) 
         memset(_back, 0, sizeof _back);
         memset(_wave, 0, sizeof _wave);
         _pulse = 0;
-        [self draw];
     }
-    if (idle != _idle) {
-        _idle = idle;
-        [self updateMotion];
-    }
+    BOOL changed = idle != _idle;
+    _idle = idle;
+    [self draw];
+    if (changed) [self updateMotion];
 }
 
 #pragma mark - drawing
@@ -1102,6 +1102,7 @@ static void shape(CAShapeLayer *layer, const float *bands, CGFloat width, CGFloa
 
 - (void)draw {
     CGRect bounds = self.bounds;
+    if (_idle && readsLyrics(_style)) _idleBounds = bounds;
     if (bounds.size.width <= 0 || bounds.size.height <= 0) return;
     CGFloat baseline = _baseline > 0 ? _baseline : bounds.size.height;
     CGFloat screen = _screenHeight > 0 ? _screenHeight : bounds.size.height;

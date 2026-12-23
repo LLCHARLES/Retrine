@@ -19,6 +19,7 @@
 #import "Shared/Player/PlayerSettings.h"
 #import "Shared/Player/QueueToast.h"
 #import "Shared/Player/SongMenu.h"
+#import "Shared/TrackColors/TrackColorSettings.h"
 #import "Shared/Player/AudioQuality.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/Sing/Sing.h"
@@ -30,6 +31,7 @@
 #import "Shared/LiveActivity/LiveActivity.h"
 #import "Shared/Lossless/SGLossless.h"
 #import "Shared/LocalFiles/LocalAudioImport.h"
+#import "Shared/LocalFiles/LocalMusicStore.h"
 #import "Redesigned/Lyrics/LyricsText.h"
 #import "Redesigned/Lyrics/LyricsLook.h"
 #import "Redesigned/Lyrics/LyricsTools.h"
@@ -171,7 +173,7 @@ UIViewController *SGAppearancePage(void) {
     studio.value = ^NSString *{ return SGArtworkCount(); };
     SGSearchKeywords(studio, SGL(@"studio.keywords", @"custom album covers artist logos artwork photos design effects focus scale"));
     [sections addObject:SGSection(nil, @[SGWithSymbol(studio, @"photo.stack")])];
-    return [[SGModPage alloc] initWithTitle:SGL(@"settings.appearance.title", @"Appearance")
+    return [[SGTrackColorPage alloc] initWithTitle:SGL(@"settings.appearance.title", @"Appearance")
         intro:SGRedesignedUIStored()
             ? SGL(@"settings.appearance.intro", @"Explicit badge applies immediately. Restart Spotify to apply Saved mark and some color and layout changes.")
             : SGL(@"settings.appearance.native.intro", @"Hide explicit badge applies immediately. Some color and layout changes require restarting Spotify.")
@@ -237,14 +239,21 @@ static UIViewController *lyricsPage(void) {
         SGModRow *backing = SGOptionRow(SGL(@"settings.lyrics.progressive_backing.title", @"Show backing vocals on cue"),
                                         SGL(@"settings.lyrics.progressive_backing.subtitle", @"Keep sub-lyrics hidden until they are sung"), SGRKeyLyricsProgressiveBacking);
         backing.changed = ^(BOOL on) { [NSNotificationCenter.defaultCenter postNotificationName:SGRLyricsTextDidChangeNotification object:nil]; };
+        SGModRow *highlight = SGSwitchRow(SGL(@"settings.lyrics.tap_highlight.title", @"Highlight on tap"),
+                                          SGL(@"settings.lyrics.tap_highlight.subtitle", @"Show a background behind the line you press or tap"), SGRKeyLyricsTapHighlight);
+        highlight.changed = ^(BOOL on) {
+            if (!on) [NSNotificationCenter.defaultCenter postNotificationName:SGRKeyLyricsTapHighlight object:nil];
+        };
         [sections addObject:SGNotedSection(SGL(@"settings.lyrics.display.header", @"Display"), @[
                 SGWithNew(named(SGPageRow(SGL(@"settings.lyricsstyle.title", @"Lyrics styles"), ^UIViewController *{ return SGRLyricsStylesSettingsPage(); }), @"lyricsstyles"), @"lyricsStyles"),
                 SGRLyricsTextSizesRow(), SGLyricsWordTimingRow(), SGLyricsRomanisedRow(),
                 SGLyricsAlphabetRow(), SGLyricsJapaneseReadingRow(), SGLyricsFuriganaRow(), SGRLyricsKeepAwakeRow(), SGRLyricsFullRateRow(),
                 SGOptionRow(SGL(@"settings.lyrics.break_labels.title", @"Name the breaks"), SGL(@"settings.lyrics.break_labels.subtitle", @"Intro, Interlude or Outro beside the dots"), SGRKeyLyricsBreakLabels),
                 backing,
+                highlight,
                 SGRLyricsHideRow(),
                 SGRLyricsKeepMicRow(),
+                SGRLyricsBehindMicRow(),
                 SGSwitchRow(SGL(@"settings.lyrics.landscape.title", @"Landscape lyrics"), SGL(@"settings.lyrics.landscape.subtitle", @"Turn the phone with the lyrics open"), SGRKeyLyricsLandscape)],
                 SGL(@"settings.lyrics.pronunciation.alphabet.footer", @"Hangul reads Japanese and Chinese offline, replacing the Japanese reading choice. Other languages keep their usual readings. Applies at once."))];
     } else {
@@ -265,6 +274,50 @@ UIViewController *SGLyricsSettingsPage(void) {
     return lyricsPage();
 }
 
+@interface SGPlaybackPage : SGModPage
+@property (nonatomic, copy) NSString *importCount;
+@end
+
+@implementation SGPlaybackPage {
+    NSUInteger _generation;
+    BOOL _visible;
+}
+
+- (void)refreshImports {
+    if (!_visible) return;
+    NSUInteger generation = ++_generation;
+    __weak SGPlaybackPage *weakPage = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSUInteger count = SGLocalAudioImportedNames(SGLocalAudioFolder(), NSUserDefaults.standardUserDefaults).count;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            SGPlaybackPage *page = weakPage;
+            if (!page || page->_generation != generation) return;
+            page.importCount = @(count).stringValue;
+            [page tick];
+        });
+    });
+}
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    [center addObserver:self selector:@selector(refreshImports) name:UIApplicationDidBecomeActiveNotification object:nil];
+    [center addObserver:self selector:@selector(refreshImports) name:SGLocalMusicFilesDidChangeNotification object:nil];
+}
+
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    _visible = YES;
+    [self refreshImports];
+}
+
+- (void)viewDidDisappear:(BOOL)animated {
+    [super viewDidDisappear:animated];
+    _visible = NO;
+    _generation++;
+}
+@end
+
 UIViewController *SGPlaybackSettingsPage(void) {
     SGModRow *blocked = named(SGPageRow(SGL(@"settings.player.blocked_artists.title", @"Blocked artists"), ^UIViewController *{ return SGArtistBlockSettingsPage(); }), @"player.blockedartists");
     blocked.value = ^NSString *{
@@ -274,8 +327,7 @@ UIViewController *SGPlaybackSettingsPage(void) {
     songs.value = ^NSString *{ return @(SGBlockedSongs().count).stringValue; };
 
     SGModRow *local = named(SGPageRow(SGL(@"settings.localfiles.title", @"Local files"), ^UIViewController *{ return SGLocalFilesSettingsPage(); }), @"player.localfiles");
-    local.value = ^NSString *{ return @(SGLocalAudioImportedNames(SGLocalAudioFolder(), NSUserDefaults.standardUserDefaults).count).stringValue; };
-    return [[SGModPage alloc] initWithTitle:SGL(@"settings.playback.title", @"Playback & local files") intro:nil sections:@[
+    SGPlaybackPage *page = [[SGPlaybackPage alloc] initWithTitle:SGL(@"settings.playback.title", @"Playback & local files") intro:nil sections:@[
         SGPlaybackRulesSection(blocked, songs),
         SGNotedSection(SGL(@"settings.playback.local", @"Local audio & lossless"), @[
             SGOptionRow(SGL(@"settings.lossless.files.title", @"Lossless files"), SGL(@"settings.lossless.files.subtitle", @"Your own FLACs in place of Spotify's stream"), SGKeyLossless),
@@ -289,6 +341,9 @@ UIViewController *SGPlaybackSettingsPage(void) {
                 SGL(@"settings.player.motion_low_data.subtitle", @"Up to about 7 MB a song. Applies to animated artwork throughout Retrine."), SGKeyMotionLowData),
             SGSearchIdentified(SGMotionSourcesRow(), SGKeyMotionSources)]),
     ] footer:nil];
+    __weak SGPlaybackPage *weakPage = page;
+    local.value = ^NSString *{ return weakPage.importCount ?: @"…"; };
+    return page;
 }
 
 static SGModSection *queueToastSection(void) {

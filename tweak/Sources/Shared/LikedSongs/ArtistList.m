@@ -53,6 +53,11 @@ NSString *SGLikedNormalized(NSString *text) {
         NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch locale:nil];
 }
 
+NSComparisonResult SGCompareSongNames(NSString *left, NSString *right) {
+    if (!left.length || !right.length) return [@(!left.length) compare:@(!right.length)];
+    return [left localizedStandardCompare:right];
+}
+
 static NSString *nameOf(id<SGArtistTrack> item) {
     NSString *name = [item respondsToSelector:@selector(name)] ? SGLikedNormalized(item.name) : @"";
     if (!name.length && [item respondsToSelector:@selector(title)]) return SGLikedNormalized(item.title);
@@ -80,11 +85,15 @@ static NSString *nameOf(id<SGArtistTrack> item) {
 }
 
 - (NSArray<id<SGArtistTrack>> *)displayed {
-    NSString *needle = SGLikedNormalized(self.query);
-    if (!needle.length && self.order == SGArtistRecent) return self.source;
+    return [SGArtistList displayedFrom:self.source query:self.query order:self.order];
+}
+
++ (NSArray<id<SGArtistTrack>> *)displayedFrom:(NSArray<id<SGArtistTrack>> *)source query:(NSString *)query order:(SGArtistOrder)order {
+    NSString *needle = SGLikedNormalized(query);
+    if (!needle.length && order == SGArtistRecent) return source;
     NSMutableArray *tracks = [NSMutableArray array];
     NSMutableArray<NSArray *> *rows = [NSMutableArray array];
-    for (id<SGArtistTrack> track in self.source) {
+    for (id<SGArtistTrack> track in source) {
         NSString *title = nameOf(track);
         NSString *album = [track respondsToSelector:@selector(albumName)] ? SGLikedNormalized(track.albumName) : @"";
         NSMutableArray *artists = [NSMutableArray array];
@@ -95,15 +104,13 @@ static NSString *nameOf(id<SGArtistTrack> item) {
         NSString *artist = [artists componentsJoinedByString:@" "];
         if (needle.length && ![title containsString:needle] && ![album containsString:needle] &&
             ![artist containsString:needle]) continue;
-        if (self.order == SGArtistRecent) [tracks addObject:track];
-        else [rows addObject:@[self.order == SGArtistAlbum ? album : self.order == SGArtistName ? artist : title, track]];
+        if (order == SGArtistRecent) [tracks addObject:track];
+        else [rows addObject:@[order == SGArtistAlbum ? album : order == SGArtistName ? artist : title, track]];
     }
-    if (self.order == SGArtistRecent) return tracks;
+    if (order == SGArtistRecent) return tracks;
     // Keep the feed order for equal keys, including unavailable fields.
     [rows sortWithOptions:NSSortStable usingComparator:^NSComparisonResult(NSArray *a, NSArray *b) {
-        NSString *left = a[0], *right = b[0];
-        if (!left.length || !right.length) return [@(!left.length) compare:@(!right.length)];
-        return [left localizedStandardCompare:right];
+        return SGCompareSongNames(a[0], b[0]);
     }];
     for (NSArray *row in rows) [tracks addObject:row[1]];
     return tracks;

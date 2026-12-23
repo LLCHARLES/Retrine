@@ -78,12 +78,45 @@ static UIButton *lyricsMenuIn(UIView *stage) {
     [link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
 }
 
+static void checkMicFade(SGRKaraokeView *lyrics) {
+    UIView *mic = [lyrics valueForKey:@"sing"];
+    UIScrollView *scroll = [lyrics valueForKey:@"scroll"];
+    UILabel *credit = [lyrics valueForKey:@"credit"];
+    CAGradientLayer *fade = (id)scroll.layer.mask;
+    BOOL hidden = mic.hidden;
+    NSString *text = credit.text;
+    CGRect frame = credit.frame;
+    NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
+    id previous = [store objectForKey:SGRKeyLyricsBehindMic];
+    [store removeObjectForKey:SGRKeyLyricsBehindMic];
+    SGPrefsChanged();
+    mic.hidden = NO;
+    lyrics.extrasHidden = YES;
+    CGFloat height = lyrics.bounds.size.height;
+    HARNESS_CHECK(fade.locations.count == 5 && [fade.locations[3] doubleValue] * height < CGRectGetMinY(mic.frame));
+    credit.text = @"Lyrics from fixture";
+    credit.frame = CGRectMake(0, scroll.contentInset.bottom + height, 100, 24);
+    SGModRow *row = SGRLyricsBehindMicRow();
+    SGSetEnabled(row.key, YES);
+    row.changed(YES);
+    HARNESS_CHECK(fade.locations.count == 5 && [fade.locations[2] doubleValue] == .9 && [fade.locations[3] doubleValue] == 1);
+    CGFloat end = scroll.contentSize.height - scroll.bounds.size.height + scroll.contentInset.bottom;
+    HARNESS_CHECK(CGRectGetMaxY(credit.frame) - end < CGRectGetMinY(mic.frame));
+    credit.frame = frame;
+    credit.text = text;
+    mic.hidden = hidden;
+    lyrics.extrasHidden = NO;
+    [store setObject:previous forKey:row.key];
+    SGPrefsChanged();
+}
+
 - (void)runAdaptiveChecks {
     BOOL checkCompactHeader = !getenv("HARNESS_NO_LYRICS");
     BOOL checkLandscapeBadge = getenv("HARNESS_LANDSCAPE") != NULL;
     __block CGRect originalHost, originalBand;
     __block UIUserInterfaceSizeClass originalWidthClass;
     __block UIView *compactOverlay;
+    __block id previousHide;
     __block UIView *expandHolder;
     runScript(@[
         @[^BOOL {
@@ -177,6 +210,57 @@ static UIButton *lyricsMenuIn(UIView *stage) {
                     [self layOut];
                     HARNESS_CHECK(SGRPlayerTwoColumns());
                     NSLog(@"[harness] regular-width shrink restores single-column frames: PASS");
+                    UIView *host = self->_host;
+                    NSString *identifier = bottom.accessibilityIdentifier;
+                    bottom.accessibilityIdentifier = nil;
+                    UIView *pinned = box(host, UIStackView.class, singleControls, identifier);
+                    pinned.translatesAutoresizingMaskIntoConstraints = NO;
+                    NSLayoutConstraint *left = [pinned.leftAnchor constraintEqualToAnchor:host.leftAnchor];
+                    NSLayoutConstraint *right = [pinned.rightAnchor constraintEqualToAnchor:host.rightAnchor];
+                    [NSLayoutConstraint activateConstraints:@[
+                        left, right, [pinned.topAnchor constraintEqualToAnchor:host.topAnchor constant:singleControls.origin.y],
+                        [pinned.heightAnchor constraintEqualToConstant:singleControls.size.height]
+                    ]];
+                    [self layOut];
+                    HARNESS_CHECK(!left.active && !right.active && pinned.bounds.size.width < singleControls.size.width);
+                    self.window.traitOverrides.horizontalSizeClass = UIUserInterfaceSizeClassCompact;
+                    [self layOut];
+                    HARNESS_CHECK(left.active && right.active && fabs(pinned.bounds.size.width - singleControls.size.width) < 1);
+                    self.window.traitOverrides.horizontalSizeClass = UIUserInterfaceSizeClassRegular;
+                    [self layOut];
+                    HARNESS_CHECK(!left.active && !right.active);
+                    NSLayoutConstraint *width = nil;
+                    for (NSLayoutConstraint *constraint in pinned.constraints)
+                        if (constraint.firstAttribute == NSLayoutAttributeWidth) width = constraint;
+                    HARNESS_CHECK(width.active);
+                    [pinned removeFromSuperview];
+                    __weak UIView *missing;
+                    __weak NSLayoutConstraint *saved;
+                    @autoreleasepool {
+                        UIView *replacement = box(host, UIStackView.class, singleControls, identifier);
+                        missing = replacement;
+                        replacement.translatesAutoresizingMaskIntoConstraints = NO;
+                        NSLayoutConstraint *original = [replacement.widthAnchor constraintEqualToAnchor:host.widthAnchor];
+                        saved = original;
+                        [NSLayoutConstraint activateConstraints:@[
+                            original, [replacement.leftAnchor constraintEqualToAnchor:host.leftAnchor],
+                            [replacement.topAnchor constraintEqualToAnchor:host.topAnchor constant:singleControls.origin.y],
+                            [replacement.heightAnchor constraintEqualToConstant:singleControls.size.height]
+                        ]];
+                        [self layOut];
+                        HARNESS_CHECK(!left.active && !right.active && !width.active);
+                        HARNESS_CHECK(replacement.bounds.size.width < singleControls.size.width);
+                        host.accessibilityElements = nil;
+                        [replacement removeFromSuperview];
+                    }
+                    HARNESS_CHECK(!missing && saved);
+                    self.window.traitOverrides.horizontalSizeClass = UIUserInterfaceSizeClassCompact;
+                    [self layOut];
+                    HARNESS_CHECK(!SGRPlayerTwoColumns() && !saved);
+                    bottom.accessibilityIdentifier = identifier;
+                    self.window.traitOverrides.horizontalSizeClass = UIUserInterfaceSizeClassRegular;
+                    [self layOut];
+                    HARNESS_CHECK(SGRPlayerTwoColumns() && bottom.bounds.size.width < singleControls.size.width);
                 }
                 NSLog(@"[harness] adaptive frames: artwork %@ controls %@ side %@", NSStringFromCGRect(art),
                       NSStringFromCGRect(controls), NSStringFromCGRect(side));
@@ -257,6 +341,9 @@ static UIButton *lyricsMenuIn(UIView *stage) {
             }
             [self layOut];
             HARNESS_CHECK(!SGRPlayerTwoColumns() && !SGRPlayerLyricsOpen());
+            // A slow first frame can outlast the idle fade; measure the header with controls visible.
+            previousHide = [NSUserDefaults.standardUserDefaults objectForKey:SGRKeyLyricsAutoHide];
+            SGSetInt(SGRKeyLyricsAutoHide, SGRLyricsHideOff);
             SGRPlayerToggleLyrics();
             compactOverlay = firstOfClass(self->_host, @"SGRPlayerLyricsOverlay");
             HARNESS_CHECK(SGRPlayerLyricsOpen() && compactOverlay.superview == self->_host);
@@ -286,6 +373,7 @@ static UIButton *lyricsMenuIn(UIView *stage) {
                                  CGRectGetMinY(thumbnail) - CGRectGetMaxY(grabber), NSStringFromCGRect(grabber));
                 NSLog(@"[harness] rendered compact lyrics thumbnail %@ 22 pt under the grabber %@", NSStringFromCGRect(thumbnail),
                       NSStringFromCGRect(grabber));
+                checkMicFade([compactOverlay valueForKey:@"madeLyrics"]);
             } else {
                 if (CGRectGetMinY(thumbnail) < CGRectGetMaxY(headerFrame))
                     HARNESS_FAIL(@"compact lyrics thumbnail %@ overlaps header %@", NSStringFromCGRect(thumbnail), NSStringFromCGRect(headerFrame));
@@ -310,6 +398,8 @@ static UIButton *lyricsMenuIn(UIView *stage) {
             return !checkCompactHeader || !compactOverlay.superview;
         }, ^{
             if (!checkCompactHeader) return;
+            [NSUserDefaults.standardUserDefaults setObject:previousHide forKey:SGRKeyLyricsAutoHide];
+            SGPrefsChanged();
             [expandHolder removeFromSuperview];
             self->_host.frame = originalHost;
             self->_tilt.superview.superview.frame = originalBand;

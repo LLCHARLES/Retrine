@@ -302,15 +302,18 @@ static NSString *videoTime(double seconds) {
     return [NSString stringWithFormat:@"%ld:%02ld", (long)(time / 60), (long)(time % 60)];
 }
 
+static const NSTimeInterval restartThresholdSeconds = 3;
+
 @implementation SGCustomVideoPlayerController {
     UIView *_canvas, *_chrome;
-    UIButton *_play, *_resize, *_close;
+    UIButton *_previous, *_play, *_next, *_rotate, *_resize, *_close;
     SGVideoMenuButton *_more;
     UILabel *_error, *_track, *_artist, *_elapsed, *_duration;
     UISlider *_progress;
     NSTimer *_hide;
-    UIDeviceOrientation _direction;
-    BOOL _watchRotation, _scrubbing, _playing, _menuOpen;
+    UIDeviceOrientation _direction, _physicalDirection;
+    BOOL _watchRotation, _manualRotation, _scrubbing, _playing, _menuOpen;
+    CFTimeInterval _restartPendingUntil;
     UIPercentDrivenInteractiveTransition *_swipe;
 }
 
@@ -365,7 +368,10 @@ static NSString *videoTime(double seconds) {
     _chrome.backgroundColor = [UIColor colorWithWhite:0 alpha:0.32];
     [_canvas addSubview:_chrome];
     _close = [self button:@"xmark" label:SGL(@"settings.cover_viewer.close", @"Close") action:@selector(close)];
+    _previous = [self button:@"backward.fill" label:SGL(@"settings.gestures.action.previous", @"Previous track") action:@selector(previous)];
     _play = [self button:@"play.fill" label:nil action:@selector(togglePlay)];
+    _next = [self button:@"forward.fill" label:SGL(@"settings.gestures.action.next", @"Next track") action:@selector(next)];
+    _rotate = [self button:@"rotate.right" label:nil action:@selector(toggleRotation)];
     _resize = [self button:@"arrow.up.left.and.arrow.down.right" label:SGL(@"player.video.fill", @"Fill Screen") action:@selector(resize)];
     _more = (id)[self button:@"ellipsis" label:SGL(@"menu.more", @"More") action:NULL];
     _more.showsMenuAsPrimaryAction = YES;
@@ -396,7 +402,7 @@ static NSString *videoTime(double seconds) {
     _watchRotation = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone;
     if (_watchRotation) {
         [UIDevice.currentDevice beginGeneratingDeviceOrientationNotifications];
-        _direction = UIDevice.currentDevice.orientation;
+        _direction = _physicalDirection = UIDevice.currentDevice.orientation;
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(rotate:) name:UIDeviceOrientationDidChangeNotification object:nil];
     }
 }
@@ -413,7 +419,23 @@ static NSString *videoTime(double seconds) {
 
 - (void)orient:(UIDeviceOrientation)direction {
     if (direction != UIDeviceOrientationPortrait && !UIDeviceOrientationIsLandscape(direction)) return;
+    _physicalDirection = direction;
+    // Resume sensor control only once the phone catches up with the chosen orientation.
+    if (_manualRotation && UIDeviceOrientationIsLandscape(direction) != UIDeviceOrientationIsLandscape(_direction)) return;
+    _manualRotation = NO;
     _direction = direction;
+    [self turnCanvas];
+}
+
+- (void)toggleRotation {
+    if (_canvas.bounds.size.width > _canvas.bounds.size.height) _direction = UIDeviceOrientationPortrait;
+    else _direction = UIDeviceOrientationIsLandscape(_physicalDirection) ? _physicalDirection : UIDeviceOrientationLandscapeLeft;
+    _manualRotation = _direction != _physicalDirection;
+    [self turnCanvas];
+    [self scheduleHide];
+}
+
+- (void)turnCanvas {
     [UIView animateWithDuration:0.25 animations:^{
         [self.view setNeedsLayout];
         [self.view layoutIfNeeded];
@@ -425,8 +447,11 @@ static NSString *videoTime(double seconds) {
     // Spotify's iPhone window can be locked to portrait. Rotate just this surface and its controls.
     if (_swipe) return;
     CGRect bounds = self.view.bounds;
-    BOOL sideways = bounds.size.height > bounds.size.width && UIDeviceOrientationIsLandscape(_direction);
-    CGAffineTransform transform = sideways ? CGAffineTransformMakeRotation(_direction == UIDeviceOrientationLandscapeLeft ? M_PI_2 : -M_PI_2)
+    BOOL wide = bounds.size.width > bounds.size.height;
+    BOOL landscape = _direction == UIDeviceOrientationUnknown ? wide : UIDeviceOrientationIsLandscape(_direction);
+    BOOL sideways = wide != landscape;
+    if (!_watchRotation && !sideways) _direction = UIDeviceOrientationUnknown;
+    CGAffineTransform transform = sideways ? CGAffineTransformMakeRotation(_direction == UIDeviceOrientationLandscapeRight || wide ? -M_PI_2 : M_PI_2)
                                           : CGAffineTransformIdentity;
     _canvas.bounds = (CGRect){CGPointZero, CGRectApplyAffineTransform(bounds, transform).size};
     _canvas.center = CGPointMake(CGRectGetMidX(bounds), CGRectGetMidY(bounds));
@@ -439,15 +464,20 @@ static NSString *videoTime(double seconds) {
     _close.frame = CGRectMake(x, y, side, side);
     _more.frame = CGRectMake(right - side, y, side, side);
     _resize.frame = CGRectMake(right - side, bottom, side, side);
+    _rotate.frame = CGRectMake(CGRectGetMinX(_resize.frame) - gap - side, bottom, side, side);
+    [_rotate setImage:[UIImage systemImageNamed:landscape ? @"rotate.left" : @"rotate.right"] forState:UIControlStateNormal];
+    _rotate.accessibilityLabel = landscape ? SGL(@"player.video.rotate_portrait", @"Rotate to portrait")
+                                           : SGL(@"player.video.rotate_landscape", @"Rotate to landscape");
     _play.frame = CGRectMake(CGRectGetMidX(safe) - play / 2, CGRectGetMidY(safe) - play / 2, play, play);
-    _play.hidden = !_error.hidden;
-    for (UIButton *button in @[_close, _more, _resize, _play]) button.layer.cornerRadius = button.bounds.size.height / 2;
+    _previous.frame = CGRectMake(CGRectGetMinX(_play.frame) - 2 * gap - side, _play.center.y - side / 2, side, side);
+    _next.frame = CGRectMake(CGRectGetMaxX(_play.frame) + 2 * gap, _play.center.y - side / 2, side, side);
+    for (UIButton *button in @[_close, _more, _rotate, _resize, _previous, _play, _next]) button.layer.cornerRadius = button.bounds.size.height / 2;
     CGFloat textWidth = safe.size.width - 2 * (side + gap);
     _track.frame = CGRectMake(x + side + gap, y, textWidth, 24);
     _artist.frame = CGRectMake(x + side + gap, y + 24, textWidth, 18);
     _elapsed.frame = CGRectMake(x, bottom, stamp, side);
-    _duration.frame = CGRectMake(right - side - gap - stamp, bottom, stamp, side);
-    _progress.frame = CGRectMake(x + stamp, bottom, safe.size.width - 2 * stamp - side - gap, side);
+    _duration.frame = CGRectMake(CGRectGetMinX(_rotate.frame) - gap - stamp, bottom, stamp, side);
+    _progress.frame = CGRectMake(x + stamp, bottom, CGRectGetMinX(_duration.frame) - x - stamp, side);
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -491,6 +521,7 @@ static NSString *videoTime(double seconds) {
         if (_menuOpen) [_more.contextMenuInteraction dismissMenu];
         [_progress cancelTrackingWithEvent:nil];
         _scrubbing = NO;
+        _restartPendingUntil = 0;
         _key = key;
     }
     _track.text = state.track.trackTitle;
@@ -509,11 +540,12 @@ static NSString *videoTime(double seconds) {
 
 - (void)failed:(BOOL)failed {
     _error.hidden = !failed;
-    _play.hidden = failed;
+    _previous.hidden = _play.hidden = _next.hidden = failed;
     if (failed) [self setChromeHidden:NO];
 }
 
 - (void)progress:(double)position duration:(double)duration playing:(BOOL)playing {
+    if (position <= restartThresholdSeconds) _restartPendingUntil = 0;
     if (_playing != playing) {
         _playing = playing;
         [self scheduleHide];
@@ -535,7 +567,10 @@ static NSString *videoTime(double seconds) {
 - (void)previewSeek {
     _elapsed.text = videoTime(_progress.value);
     _progress.accessibilityValue = _elapsed.text;
-    if (!_scrubbing) [(id<SPTPlayer>)SGPlayerInstance() seekTo:_progress.value];
+    if (!_scrubbing) {
+        _restartPendingUntil = 0;
+        [(id<SPTPlayer>)SGPlayerInstance() seekTo:_progress.value];
+    }
 }
 
 - (void)commitSeek {
@@ -551,7 +586,33 @@ static NSString *videoTime(double seconds) {
     [self scheduleHide];
 }
 
+- (void)previous {
+    if (_scrubbing) return;
+    [self scheduleHide];
+    id<SPTPlayer> player = SGPlayerInstance();
+    SPTPlayerState *state = SGPlayerState();
+    if (!state) return;
+    double position = state.isPlaying && !state.isPaused ? state.position : state.positionAsOfTimestamp;
+    CFTimeInterval now = CACurrentMediaTime();
+    if (position > restartThresholdSeconds && now >= _restartPendingUntil) {
+        if (![player respondsToSelector:@selector(seekTo:)]) return;
+        // A second tap can arrive before Spotify reports the seek.
+        _restartPendingUntil = now + restartThresholdSeconds;
+        [player seekTo:0];
+    } else if ([player respondsToSelector:@selector(skipToPreviousTrackWithOptions:)]) {
+        [player skipToPreviousTrackWithOptions:nil];
+    }
+}
+
+- (void)next {
+    if (_scrubbing) return;
+    [self scheduleHide];
+    id<SPTPlayer> player = SGPlayerInstance();
+    if ([player respondsToSelector:@selector(skipToNextTrackWithOptions:)]) [player skipToNextTrackWithOptions:nil];
+}
+
 - (void)togglePlay {
+    [self scheduleHide];
     id<SPTPlayer> player = SGPlayerInstance();
     if (SGPlayerState().isPaused) [player resume:nil];
     else [player pause:nil];
@@ -636,6 +697,7 @@ static NSString *videoTime(double seconds) {
 }
 
 - (void)resize {
+    [self scheduleHide];
     _fill = !_fill;
     [_resize setImage:[UIImage systemImageNamed:_fill ? @"arrow.down.right.and.arrow.up.left" : @"arrow.up.left.and.arrow.down.right"]
              forState:UIControlStateNormal];

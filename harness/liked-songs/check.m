@@ -9,6 +9,7 @@
 #import "../harness-fail.h"
 #import "Shared/SpotifyMetadata/SGSpotifyMetadata.h"
 #import "LikedSelection.inc"
+#import "BulkLike.inc"
 
 @interface LikedFixture : NSObject
 - (instancetype)initWithURLs:(NSArray *)urls;
@@ -21,24 +22,38 @@
 - (NSObject *)dataSourceFor:(UICollectionView *)list;
 @end
 @interface SGLikedTracks (Playback)
++ (NSURL *)artistContextIn:(id)binder;
 + (NSURL *)playbackContextIn:(id)binder shuffling:(BOOL *)shuffle;
 @end
+#import "ArtistTracks.inc"
 
 @implementation SPTLikedSongsPlaylistValidator
 + (BOOL)isLikedSongsPlaylistWithUrl:(NSURL *)url formatListType:(NSString *)type {
     return [url.absoluteString isEqual:@"spotify:collection:tracks"] && [type isEqual:@"liked"];
 }
 @end
+static NSString *notice;
 @implementation SGGlassNotice
 + (void)showIn:(UIWindow *)window title:(NSString *)title detail:(NSString *)detail symbol:(NSString *)symbol {
-    HARNESS_FAIL(@"unexpected notice");
+    HARNESS_CHECK(!notice && window);
+    notice = title;
+}
+@end
+@interface CollectionFixture : NSObject
+@property (nonatomic, copy) NSArray *added;
+@property (nonatomic) BOOL succeed;
+@end
+@implementation CollectionFixture
+- (void)addURLs:(NSArray *)urls showUIConfirmation:(BOOL)show completion:(void (^)(BOOL))completion {
+    HARNESS_CHECK(!self.added && !show);
+    self.added = urls;
+    completion(self.succeed);
 }
 @end
 void SGShowQueueConfirmation(UIWindow *window, NSString *detail) { HARNESS_FAIL(@"unexpected queue"); }
 void SGQueueTrackURIs(NSArray *uris, void (^done)(BOOL)) { HARNESS_FAIL(@"unexpected queue"); }
 void SGPresentDark(UIViewController *page) { HARNESS_FAIL(@"unexpected sheet"); }
 BOOL SGRemoveLikedTracks(NSArray *urls, void (^done)(BOOL)) { HARNESS_FAIL(@"unexpected removal"); }
-SGArtistControls *SGArtistSearch(UITableView *table) { HARNESS_FAIL(@"unexpected Artist binding"); }
 static BOOL pullEnabled = YES;
 BOOL SGEnabled(NSString *key) { return [key isEqual:@"spotifyglass.likedSongs.pullSearch"] && pullEnabled; }
 static NSURL *opened;
@@ -133,8 +148,8 @@ static void checkList(void) {
     BOOL shuffle = YES;
     expect([[[SGLikedTracks playbackContextIn:binder shuffling:&shuffle] absoluteString] isEqual:@"spotify:artist:fixture"] &&
            !shuffle, @"header playback context");
-    expect([[SGLikedTracks artistTrackIn:binder row:0] isEqual:b.URL] &&
-           [SGLikedTracks artistTrackIn:binder row:2] == nil, @"row playback follows filtered order");
+    expect([[SGLikedTracks artistTrackIn:binder row:0 disabled:NULL] isEqual:b.URL] &&
+           [SGLikedTracks artistTrackIn:binder row:2 disabled:NULL] == nil, @"row playback follows filtered order");
     expect([[SGLikedTracks artistRowsIn:binder] isEqual:@[b.URL, a.URL]], @"selection in displayed order");
     list.source = @[a, c, b];
     expect([list.displayed isEqual:@[b, a]] && list.source.count == 3, @"snapshot preserves query and order");
@@ -249,9 +264,174 @@ static void checkPlaylist(void) {
     [super layoutSubviews];
     if (!UIEdgeInsetsEqualToEdgeInsets(self.contentInset, self.hostInset)) self.contentInset = self.hostInset;
     [self.controls position];
+    [(SGLikedSelection *)objc_getAssociatedObject(self, &pageKey) layoutArtistControls];
     self.layingOut = NO;
 }
 @end
+
+@interface ArtistNavigation : UINavigationController
+@property (nonatomic) BOOL switchingTabs, dismissing;
+@end
+@implementation ArtistNavigation
+- (BOOL)isMovingFromParentViewController { return self.switchingTabs; }
+- (BOOL)isBeingDismissed { return self.dismissing; }
+@end
+
+@interface ArtistController : UIViewController
+@end
+@implementation ArtistController
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    prepareSelection(self, YES);
+}
+@end
+
+static void waitFor(BOOL (^condition)(void), NSString *reason);
+static void checkArtistResubscribe(UIViewController *page, ArtistTable *table, SGArtistControls *controls);
+
+static void checkArtistTransition(UIWindowScene *scene, BOOL pinned) {
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyArtistOrder];
+    [NSUserDefaults.standardUserDefaults setBool:pinned forKey:SGKeyArtistSearchPinned];
+    UIWindow *window = [[UIWindow alloc] initWithWindowScene:scene];
+    window.traitOverrides.displayScale = 2;
+    UIViewController *tabs = [UIViewController new], *entry = [UIViewController new], *page = [ArtistController new];
+    ArtistNavigation *nav = [[ArtistNavigation alloc] initWithRootViewController:[UIViewController new]];
+    [entry addChildViewController:page];
+    [entry.view addSubview:page.view];
+    [page didMoveToParentViewController:entry];
+    window.rootViewController = tabs;
+    [tabs addChildViewController:nav];
+    [tabs.view addSubview:nav.view];
+    [nav didMoveToParentViewController:tabs];
+    [window makeKeyAndVisible];
+    [window layoutIfNeeded];
+    ArtistTable *table = [[ArtistTable alloc] initWithFrame:page.view.bounds];
+    table.accessibilityIdentifier = @"CollectionArtistView.tableView";
+    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, table.bounds.size.width, 100)];
+    table.tableHeaderView = header;
+    [page.view addSubview:table];
+    activePages = [NSHashTable weakObjectsHashTable];
+    [nav pushViewController:entry animated:NO];
+    [window layoutIfNeeded];
+    SGLikedSelection *selection = objc_getAssociatedObject(page, &pageKey);
+    SGArtistControls *controls = selection.controls;
+    UIView *slot = table.tableHeaderView;
+    expect(controls.field.window == window && controls.sort.window == window && !controls.hidden &&
+           !CGRectIsEmpty(controls.field.frame) && !CGRectIsEmpty(controls.sort.frame) &&
+           [header isDescendantOfView:slot] && (pinned ? controls.superview == page.view : controls.superview == slot),
+           @"push mounts search and sort before viewDidAppear binding or artist data");
+    expect(!nav.viewControllers.firstObject.navigationItem.leftBarButtonItems.count &&
+           !entry.navigationItem.leftBarButtonItems.count, @"early mounting leaves both navigation items alone");
+    SGArtistScope *scope __attribute__((objc_precise_lifetime)) = [SGArtistScope new];
+    SGArtistToken *token = [SGArtistToken new];
+    token.cleanup = ^{};
+    scope.tracksToken = token;
+    scope.context = [NSURL URLWithString:@"spotify:artist:fixture"];
+    scope.list = [SGArtistList new];
+    [controls.sort sendAction:(UIAction *)controls.sort.menu.children[SGArtistTitle]];
+    expect([controls.field becomeFirstResponder], @"artist search takes focus before the first snapshot");
+    controls.field.text = @"Girl";
+    [controls.field sendActionsForControlEvents:UIControlEventEditingChanged];
+    Track *girl = song(@"spotify:track:g", @"Lonely Girls", @"Artist", @"Album");
+    Track *first = song(@"spotify:track:a", @"Another Girl", @"Artist", @"Album");
+    scope.list.source = @[girl, song(@"spotify:track:d", @"Drift Down", @"Artist", @"Album"), first];
+    __block NSArray *shown;
+    scope.update = ^(id<SGArtistResponse> response) { shown = response.items; };
+    [activePages addObject:scope];
+    LikedFixture *binder __attribute__((objc_precise_lifetime)) =
+        [[LikedFixture alloc] initWithURLs:[scope.list.source valueForKey:@"URL"]];
+    table.dataSource = (id)binder;
+    [table setNeedsLayout];
+    [table layoutIfNeeded];
+    waitFor(^BOOL { return [shown isEqual:@[first, girl]]; }, @"first artist rows apply the entry query and title order");
+    expect(selection.controls == controls && controls.field.isFirstResponder,
+           @"binding an older snapshot preserves the focused artist search");
+    attach(page, YES);
+    [selection begin];
+    [page beginAppearanceTransition:NO animated:YES];
+    [page beginAppearanceTransition:YES animated:YES];
+    [page endAppearanceTransition];
+    attach(page, YES);
+    expect(selection.selected && table.tableHeaderView == slot && selection.controls == controls &&
+           [entry.navigationItem.leftBarButtonItems isEqual:@[selection.cancelButton, selection.actions]],
+           @"cancelled pop keeps selection and the original artist bar");
+    artistDidDisappear(page);
+    prepareSelection(page, YES);
+    attach(page, YES);
+    expect(!selection.selected && selection.controls == controls && [controls.field.text isEqual:@"Girl"] &&
+           [entry.navigationItem.leftBarButtonItems isEqual:@[selection.selectButton]],
+           @"return from a covering modal retains search and one Select button");
+    [controls.field becomeFirstResponder];
+    [selection begin];
+    [nav willMoveToParentViewController:nil];
+    [nav.view removeFromSuperview];
+    [nav removeFromParentViewController];
+    nav.switchingTabs = YES;
+    artistDidDisappear(page);
+    nav.switchingTabs = NO;
+    [tabs addChildViewController:nav];
+    [tabs.view addSubview:nav.view];
+    [nav didMoveToParentViewController:tabs];
+    [window layoutIfNeeded];
+    expect(controls.field.window == window && controls.sort.window == window && !controls.hidden &&
+           table.tableHeaderView == slot && [header isDescendantOfView:slot] &&
+           (pinned ? controls.superview == page.view : [controls isDescendantOfView:slot]),
+           @"artist search and sort stay mounted before the return transition finishes");
+    expect(!selection.selected && [entry.navigationItem.leftBarButtonItems isEqual:@[selection.selectButton]],
+           @"leaving clears artist selection and restores the page's Select button");
+    [table removeFromSuperview];
+    attach(page, YES);
+    [page.view insertSubview:table atIndex:0];
+    attach(page, YES);
+    expect(controls.field.window == window && controls.list == scope.list && [controls.field.text isEqual:@"Girl"] &&
+           table.tableHeaderView == slot && table.keyboardDismissMode == UIScrollViewKeyboardDismissModeOnDrag,
+           @"return keeps the same artist field, header and drag dismissal");
+    for (NSNumber *departing in @[@NO, @YES]) {
+        SGArtistControls *stale = controls;
+        header = [[UIView alloc] initWithFrame:header.frame];
+        table.tableHeaderView = header;
+        if (departing.boolValue) artistDidDisappear(page);
+        else {
+            [table layoutIfNeeded];
+            waitFor(^BOOL { return !stale.superview; }, @"layout retires controls from a replaced header");
+        }
+        [window layoutIfNeeded];
+        controls = selection.controls;
+        slot = table.tableHeaderView;
+        UIView *parent = pinned ? page.view : slot;
+        NSUInteger mounted = 0;
+        for (UIView *view in parent.subviews)
+            if ([view isKindOfClass:SGArtistControls.class]) mounted++;
+        expect(!stale.superview && header.superview == slot && mounted == 1 && controls.superview == parent &&
+               controls.field.window == window && [controls.field.text isEqual:@"Girl"] && !controls.hidden,
+               @"replacement header hosts one working artist bar before reappearance");
+        if (departing.boolValue) attach(page, YES);
+    }
+    artistDidDisappear(page);
+    [token cancel];
+    checkArtistResubscribe(page, table, controls);
+    if (pinned) nav.dismissing = YES;
+    else {
+        [nav popViewControllerAnimated:NO];
+        [window layoutIfNeeded];
+    }
+    artistDidDisappear(page);
+    expect(!controls.superview && table.tableHeaderView == header && !entry.navigationItem.leftBarButtonItems.count &&
+           table.keyboardDismissMode == UIScrollViewKeyboardDismissModeNone, @"pop or dismissal restores native artist UI");
+    nav.dismissing = NO;
+    if (!pinned) [nav pushViewController:entry animated:NO];
+    else prepareSelection(page, YES);
+    [window layoutIfNeeded];
+    SGLikedSelection *fresh = objc_getAssociatedObject(page, &pageKey);
+    expect(fresh.controls.window == window, @"re-entry shows artist search on the incoming page");
+    expect(!fresh.controls.field.text.length && [header isDescendantOfView:table.tableHeaderView],
+           @"re-entry starts with a fresh artist search");
+    nav.dismissing = YES;
+    artistDidDisappear(page);
+    expect(!fresh.controls.superview && table.tableHeaderView == header, @"exit during entry restores the native header");
+    activePages = nil;
+    window.hidden = YES;
+}
 
 static void checkArtistEmpty(UIWindowScene *scene, BOOL pinned) {
     [NSUserDefaults.standardUserDefaults setBool:pinned forKey:SGKeyArtistSearchPinned];
@@ -614,6 +794,87 @@ static void checkSelection(void) {
     expect([normal isEqual:table.gestureRecognizers], @"exit removes only the hold gesture");
 }
 
+@interface CountingMark : SGLikedMark
+@property (nonatomic) NSUInteger binds;
+@end
+@implementation CountingMark
+- (void)bind:(NSString *)uri selected:(BOOL)selected {
+    self.binds++;
+    [super bind:uri selected:selected];
+}
+@end
+
+@interface SelectionTable : Table
+@property (nonatomic, strong) UITableViewCell *fixtureCell;
+@property (nonatomic, strong) LikedFixture *binder;
+@property (nonatomic) NSUInteger resolutions, section;
+@end
+@implementation SelectionTable
+- (NSArray *)visibleCells { return self.fixtureCell ? @[self.fixtureCell] : @[]; }
+- (id<UITableViewDataSource>)dataSource { return (id)self.binder; }
+- (NSIndexPath *)indexPathForCell:(UITableViewCell *)cell {
+    self.resolutions++;
+    return [NSIndexPath indexPathForRow:0 inSection:self.section];
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    [(SGLikedSelection *)objc_getAssociatedObject(self, &selectionKey) refresh];
+}
+@end
+
+static void checkLayoutBinding(void) {
+    NSURL *a = [NSURL URLWithString:@"spotify:track:1111111111111111111111"];
+    NSURL *b = [NSURL URLWithString:@"spotify:track:2222222222222222222222"];
+    SelectionTable *table = [SelectionTable new];
+    table.traitOverrides.displayScale = 2;
+    table.fixtureCell = [UITableViewCell new];
+    table.binder = [[LikedFixture alloc] initWithURLs:@[]];
+    SGLikedSelection *selection = [SGLikedSelection new];
+    selection.list = table;
+    [selection begin];
+    CountingMark *mark = [[CountingMark alloc] initWithFrame:table.fixtureCell.bounds];
+    [table.fixtureCell addSubview:mark];
+    [selection.marks addObject:mark];
+    objc_setAssociatedObject(table.fixtureCell, &markKey, mark, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    table.binder = [[LikedFixture alloc] initWithURLs:@[a, b]];
+    [table layoutSubviews];
+    expect([mark.uri isEqual:a.absoluteString], @"late artist model populates existing cell");
+    NSUInteger reads = table.resolutions, binds = mark.binds;
+    for (int i = 0; i < 5; i++) [table layoutSubviews];
+    expect(table.resolutions >= reads + 5 && mark.binds == binds, @"layouts resolve rows without rebinding unchanged marks");
+    table.binder = [[LikedFixture alloc] initWithURLs:@[b, a]];
+    [selection toggle:mark];
+    expect(!selection.selected.count && [mark.uri isEqual:b.absoluteString], @"tap verifies reordered model at same index");
+    Press *press = [Press new];
+    [table addGestureRecognizer:press];
+    press.phase = UIGestureRecognizerStateBegan;
+    [selection.choices drag:press];
+    expect(mark.selected && [mark.indicator.tintColor isEqual:SGColorRGB(0x00FFFF)], @"drag selects reordered row with page accent");
+    press.phase = UIGestureRecognizerStateEnded;
+    [selection.choices drag:press];
+    SGRAccentPublishPageColor(front.view, UIColor.yellowColor);
+    expect([mark.indicator.tintColor isEqual:SGColorRGB(0xFFFF00)], @"explicit accent update still rebinds");
+    binds = mark.binds;
+    [table layoutSubviews];
+    expect(mark.binds == binds, @"layout does not repeat explicit accent binding");
+    custom = 0x00FF00;
+    [table layoutSubviews];
+    expect([mark.indicator.tintColor isEqual:SGColorRGB(0x00FF00)], @"changed custom selection color applies on layout");
+    custom = -1;
+    [table layoutSubviews];
+    expect([mark.indicator.tintColor isEqual:SGColorRGB(0xFFFF00)], @"clearing custom color restores live accent");
+    table.section = 1;
+    binds = mark.binds;
+    [table layoutSubviews];
+    [table layoutSubviews];
+    expect(mark.hidden && !mark.uri && !mark.selected && mark.binds == binds + 1, @"non-track transition clears only once");
+    table.section = 0;
+    table.binder = [[LikedFixture alloc] initWithURLs:@[a]];
+    [table layoutSubviews];
+    expect(!mark.hidden && !mark.selected && [mark.uri isEqual:a.absoluteString], @"filtered model restores current row");
+    [selection end];
+}
+
 static void checkMark(void) {
     SGArtistControls *native = [[SGArtistControls alloc] initWithList:[SGArtistList new] changed:^{}];
     expect([native.field.tintColor isEqual:native.tintColor], @"native field retains inherited tint");
@@ -655,6 +916,8 @@ static void checkMark(void) {
            CGColorGetAlpha(mark.backgroundColor.CGColor) == 0, @"reuse resets selection and overlay");
     [mark bind:nil selected:NO];
     expect(mark.hidden && !mark.uri, @"non-track reuse hides mark");
+    custom = -1;
+    checkLayoutBinding();
 }
 
 @interface Pull : UIPanGestureRecognizer
@@ -703,8 +966,260 @@ static void waitFor(BOOL (^condition)(void), NSString *reason) {
     expect(condition(), reason);
 }
 
+@interface FeedResponse : NSObject <SGArtistResponse>
+@property (nonatomic, copy) NSArray<id<SGArtistTrack>> *items;
+@property (nonatomic) NSUInteger unfilteredLength, unrangedLength, length, availableOfflineStatus;
+@end
+@implementation FeedResponse
+@end
+
+@interface LibrarySnapshot : FeedResponse
+@property (nonatomic, copy) dispatch_block_t onRelease;
+@end
+@implementation LibrarySnapshot
+- (void)dealloc {
+    if (NSThread.isMainThread) HARNESS_FAIL(@"full library released on main");
+    if (_onRelease) dispatch_async(dispatch_get_main_queue(), _onRelease);
+}
+@end
+
+@interface LibraryTrack : Track
+@end
+@implementation LibraryTrack
+- (NSString *)name {
+    if (NSThread.isMainThread) HARNESS_FAIL(@"library sort read title on main");
+    return super.name;
+}
+@end
+
+@interface LibraryLoader : NSObject <SGArtistLoader, SGArtistCancellation, SGArtistFetchOptions>
+@property (nonatomic) NSTimeInterval minimumUpdateInterval;
+@property (nonatomic, copy) SGTracksUpdate update;
+@end
+@implementation LibraryLoader
+- (id<SGArtistCancellation>)subscribeAllTracksWithPolicyProtocols:(NSArray *)fields
+    options:(id<SGArtistFetchOptions>)options completion:(SGTracksUpdate)update onError:(SGArtistError)error {
+    self.update = update;
+    return self;
+}
+- (void)cancel { self.update = nil; }
+@end
+
+@implementation LikedFixture (ArtistRows)
+- (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section { return 0; }
+@end
+
+static void checkArtistResubscribe(UIViewController *page, ArtistTable *table, SGArtistControls *controls) {
+    Track *girl = song(@"spotify:track:g", @"Lonely Girls", @"Artist", @"Album");
+    Track *drift = song(@"spotify:track:d", @"Drift Down", @"Artist", @"Album");
+    NSURL *context = [NSURL URLWithString:@"spotify:artist:fixture"];
+    for (Track *track in @[girl, drift]) [(Track *)track.artists.firstObject setURL:context];
+    LikedFixture *binder __attribute__((objc_precise_lifetime)) = [[LikedFixture alloc] initWithURLs:@[girl.URL, drift.URL]];
+    table.dataSource = (id)binder;
+    LibraryLoader *loader = [LibraryLoader new];
+    FeedResponse *snapshot = [FeedResponse new];
+    snapshot.items = @[girl, drift];
+    for (NSNumber *late in @[@NO, @YES]) {
+        if (late.boolValue) {
+            attach(page, YES);
+            expect(controls.window && [controls.field.text isEqual:@"Girl"], @"query stays mounted while awaiting subscription");
+        }
+        SGArtistScope *scope = [SGArtistScope new];
+        scope.artist = context.absoluteString;
+        scope.context = context;
+        __block NSArray *displayed;
+        scope.update = ^(id<SGArtistResponse> response) {
+            displayed = response.items;
+            [table reloadData];
+        };
+        SGArtistToken *token = [SGArtistFeed subscribe:scope loader:loader policy:@[] options:loader];
+        waitFor(^BOOL { return loader.update != nil; }, @"replacement artist feed subscribed");
+        loader.update(snapshot);
+        waitFor(^BOOL { return displayed != nil; }, @"replacement artist tracks delivered");
+        if (!late.boolValue) attach(page, YES);
+        waitFor(^BOOL { return [displayed isEqual:@[girl]]; }, @"replacement feed applies page query");
+        expect(controls.window && [controls.field.text isEqual:@"Girl"], @"same field retains the query across resubscription");
+        controls.field.text = @"Drift";
+        [controls.field sendActionsForControlEvents:UIControlEventEditingChanged];
+        expect([displayed isEqual:@[drift]], @"edits publish to the current artist feed");
+        controls.field.text = @"Girl";
+        [controls.field sendActionsForControlEvents:UIControlEventEditingChanged];
+        ArtistNavigation *nav = (ArtistNavigation *)page.navigationController;
+        nav.switchingTabs = YES;
+        artistDidDisappear(page);
+        nav.switchingTabs = NO;
+        [token cancel];
+    }
+}
+
+static void checkLibraryChanges(void) {
+    responseClass = FeedResponse.class;
+    LibraryLoader *loader = [LibraryLoader new];
+    SGArtistScope *scope = [SGArtistScope new];
+    scope.artist = @"spotify:artist:artist";
+    scope.context = [NSURL URLWithString:@"spotify:collection:artist:artist"];
+    scope.list = [SGArtistList new];
+    scope.list.order = SGArtistTitle;
+    __block NSArray *published;
+    scope.update = ^(id<SGArtistResponse> result) {
+        expect(NSThread.isMainThread, @"artist observer updates on main");
+        published = result.items;
+    };
+    SGArtistToken *token = [SGArtistFeed subscribe:scope loader:loader policy:@[] options:loader];
+    waitFor(^BOOL { return loader.update != nil; }, @"artist subscribed");
+    Track *artist = [Track new];
+    artist.URL = [NSURL URLWithString:scope.artist];
+    for (NSNumber *size in @[@10000, @10001, @10000]) {
+        published = nil;
+        @autoreleasepool {
+            NSMutableArray *tracks = [NSMutableArray array];
+            for (NSUInteger i = 0; i < size.unsignedIntegerValue; i++) {
+                Track *track = [LibraryTrack new];
+                track.URL = [NSURL URLWithString:[NSString stringWithFormat:@"spotify:track:%lu", (unsigned long)i]];
+                track.artists = @[artist];
+                track.name = [NSString stringWithFormat:@"Song %lu", (unsigned long)(10000 - i)];
+                [tracks addObject:track];
+            }
+            LibrarySnapshot *snapshot = [LibrarySnapshot new];
+            snapshot.items = tracks;
+            loader.update(snapshot);
+        }
+        waitFor(^BOOL { return published != nil; }, @"large library published");
+        NSString *first = size.integerValue == 10001 ? @"spotify:track:10000" : @"spotify:track:9999";
+        expect(published.count == size.integerValue && [[(Track *)published.firstObject URL].absoluteString isEqual:first],
+               @"artist title order follows like and unlike");
+    }
+    __block BOOL released = NO;
+    @autoreleasepool {
+        LibrarySnapshot *snapshot = [LibrarySnapshot new];
+        snapshot.items = published;
+        snapshot.onRelease = ^{ released = YES; };
+        published = nil;
+        loader.update(snapshot);
+        [token cancel];
+    }
+    waitFor(^BOOL { return released; }, @"cancelled library snapshot released");
+    expect(!published, @"cancellation before delivery suppresses publication");
+}
+
 static void waitDismissed(UIView *view) {
     waitFor(^BOOL { return view && !view.window; }, @"search left the window");
+}
+
+@interface PlaylistModel : NSObject <UICollectionViewDataSource>
+@property (nonatomic, strong) NSURL *playlistURL;
+@end
+@implementation PlaylistModel
+- (NSInteger)collectionView:(UICollectionView *)list numberOfItemsInSection:(NSInteger)section { return 2; }
+- (UICollectionViewCell *)collectionView:(UICollectionView *)list cellForItemAtIndexPath:(NSIndexPath *)path {
+    UICollectionViewCell *cell = [list dequeueReusableCellWithReuseIdentifier:@"item" forIndexPath:path];
+    cell.accessibilityIdentifier = path.item == 0 ? @"Playlist.ItemCell" : @"Playlist.Recommendation";
+    cell.contentView.accessibilityIdentifier = path.item == 0 ? @"Components.UI.ContextMenuButton-1111111111111111111111"
+        : @"Components.UI.ContextMenuButton-9999999999999999999999";
+    return cell;
+}
+@end
+
+static UIAction *menuAction(SGLikedSelection *selection, NSString *name) {
+    for (UIAction *item in [selection menuActions]) if ([item.title isEqual:name]) return item;
+    return nil;
+}
+
+@interface PlaylistNavigation : UINavigationController
+@property (nonatomic) BOOL appeared;
+@end
+@implementation PlaylistNavigation
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    self.appeared = YES;
+}
+@end
+
+static void checkOrdinaryPlaylist(UIWindowScene *scene) {
+    PlaylistModel *model = [PlaylistModel new];
+    NSArray *urls = @[[NSURL URLWithString:@"spotify:track:1111111111111111111111"],
+                      [NSURL URLWithString:@"spotify:track:2222222222222222222222"]];
+    UIWindow *window = [[UIWindow alloc] initWithWindowScene:scene];
+    window.traitOverrides.displayScale = 2;
+    UICollectionViewFlowLayout *layout = [UICollectionViewFlowLayout new];
+    layout.itemSize = CGSizeMake(300, 56);
+    PullList *list = [[PullList alloc] initWithFrame:CGRectMake(0, 0, 320, 120) collectionViewLayout:layout];
+    list.accessibilityIdentifier = @"SPTFreeTierPlaylistTableView";
+    list.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    list.pull = [Pull new];
+    PlaylistPageFixture *page = [[PlaylistPageFixture alloc] initWithModel:model urls:urls];
+    [page.view addSubview:list];
+    UIBarButtonItem *original = [[UIBarButtonItem alloc] initWithTitle:@"Existing" style:UIBarButtonItemStylePlain target:nil action:nil];
+    page.navigationItem.leftBarButtonItems = @[original];
+    PlaylistNavigation *navigation = [[PlaylistNavigation alloc] initWithRootViewController:page];
+    window.rootViewController = navigation;
+    [window makeKeyAndVisible];
+    waitFor(^BOOL{ return navigation.appeared; }, @"playlist navigation appeared");
+    NSObject *source __attribute__((objc_precise_lifetime)) = [page dataSourceFor:list];
+    HARNESS_CHECK(source);
+    [window layoutIfNeeded];
+    model.playlistURL = [NSURL URLWithString:@"spotify:artist:1111111111111111111111"];
+    attach(page, NO);
+    expect(!objc_getAssociatedObject(page, &pageKey), @"FTP non-playlist ignored");
+    model.playlistURL = [NSURL URLWithString:@"spotify:playlist:1111111111111111111111"];
+    attach(page, NO);
+    SGLikedSelection *selection = objc_getAssociatedObject(page, &pageKey);
+    expect(!list.pull.receiver && selection.selectButton && page.navigationItem.leftBarButtonItems.firstObject == original,
+           @"playlist without ownership gate preserves native button and has no Liked Songs search");
+    [selection begin];
+    UIControl *sender = [UIControl new];
+    list.frame = CGRectMake(0, 0, 320, 420);
+    [list layoutIfNeeded];
+    UICollectionViewCell *suggestion = [list cellForItemAtIndexPath:[NSIndexPath indexPathForItem:0 inSection:1]];
+    expect(suggestion && !objc_getAssociatedObject(suggestion, &markKey), @"extender reuses playlist cells but never receives a mark");
+    [sender sendAction:menuAction(selection, @"Select All")];
+    expect([selection.actions.accessibilityLabel isEqual:@"Selected: 2"] && !menuAction(selection, @"Remove from Liked Songs"),
+           @"Select All excludes section elements; playlist cannot remove likes");
+    UIViewController *sheet = [UIViewController new];
+    sheet.modalPresentationStyle = UIModalPresentationFullScreen;
+    __block BOOL presented = NO;
+    [page presentViewController:sheet animated:NO completion:^{ presented = YES; }];
+    waitFor(^BOOL{ return presented && sheet.view.window && !page.view.window; }, @"covered playlist");
+    expect(coveredBySheet(page), @"a covering sheet is not a departure");
+    [sheet dismissViewControllerAnimated:NO completion:^{ presented = NO; }];
+    waitFor(^BOOL{ return !presented && page.view.window && !page.presentedViewController; }, @"playlist uncovered");
+    attach(page, NO);
+    CollectionFixture *collection = [CollectionFixture new];
+    sg_platform = collection;
+    [sender sendAction:menuAction(selection, @"Add to Liked Songs")];
+    waitFor(^BOOL{ return notice != nil; }, @"one bulk failure");
+    expect([collection.added isEqual:urls] && [notice isEqual:@"Couldn’t update the selected songs."] && selection.selecting,
+           @"failed bulk like keeps selection");
+    collection.added = nil;
+    collection.succeed = YES;
+    notice = nil;
+    [sender sendAction:menuAction(selection, @"Add to Liked Songs")];
+    waitFor(^BOOL{ return notice != nil; }, @"one bulk confirmation");
+    expect([collection.added isEqual:urls] && [notice isEqual:@"Added to Liked Songs"] && !selection.selecting,
+           @"successful bulk like exits selection");
+    notice = nil;
+    detach(page);
+    expect([page.navigationItem.leftBarButtonItems isEqual:@[original]], @"restored leading items");
+    PlaylistPageFixture *partial = [[PlaylistPageFixture alloc] initWithModel:model urls:@[]];
+    [list removeFromSuperview];
+    list.dataSource = nil;
+    [list registerClass:UICollectionViewCell.class forCellWithReuseIdentifier:@"item"];
+    list.dataSource = model;
+    [list reloadData];
+    [partial.view addSubview:list];
+    [page.navigationController setViewControllers:@[partial] animated:NO];
+    [window layoutIfNeeded];
+    [list layoutIfNeeded];
+    attach(partial, NO);
+    SGLikedSelection *visible = objc_getAssociatedObject(partial, &pageKey);
+    [visible begin];
+    UIAction *fallback = menuAction(visible, @"Select Visible Songs");
+    expect(fallback && !menuAction(visible, @"Select All"), @"unreadable playlist only selects visible songs");
+    [sender sendAction:fallback];
+    expect([visible.selected.array isEqual:@[@"spotify:track:1111111111111111111111"]], @"recommendation excluded from visible songs");
+    detach(partial);
+    expect(!visible.selecting && !partial.navigationItem.leftBarButtonItems.count, @"departure clears playlist selection");
+    window.hidden = YES;
 }
 
 static void checkPull(UIWindowScene *scene) {
@@ -792,10 +1307,19 @@ static void checkPull(UIWindowScene *scene) {
     waitDismissed(field);
     BOOL complete;
     [selection.choices selectAll:[selection bulkTracks:&complete]];
+    expect(menuAction(selection, @"Remove from Liked Songs") && !menuAction(selection, @"Add to Liked Songs"),
+           @"destructive removal only in Liked Songs");
     [list setNeedsLayout];
     [list layoutIfNeeded];
     SGLikedMark *mark = (id)SGFirstView(list, ^BOOL(UIView *v) { return [v isKindOfClass:SGLikedMark.class]; });
     expect(mark.selected, @"visible mark selected after filtering");
+    UIView *cell = mark.superview;
+    cell.accessibilityIdentifier = @"Playlist.Recommendation";
+    [selection refresh];
+    expect(mark.hidden && !mark.uri, @"recommendation reuse clears track");
+    cell.accessibilityIdentifier = @"Playlist.ItemCell";
+    [selection refresh];
+    expect(mark.selected && !mark.hidden, @"return to playlist restores selected track");
     expect(!pull(80) && complete && [selection.selected.array isEqual:[urls valueForKey:@"absoluteString"]],
            @"selection replaces search, blocks pulls and retains full select-all");
     [selection cancel];
@@ -833,9 +1357,13 @@ static void checkPull(UIWindowScene *scene) {
     id pinned = [defaults objectForKey:SGKeyArtistSearchPinned];
     [defaults removeObjectForKey:SGKeyArtistSearchPinned];
     [defaults removeObjectForKey:SGKeyArtistOrder];
+    checkLibraryChanges();
+    [defaults removeObjectForKey:SGKeyArtistOrder];
     checkList();
     checkPlayback();
     checkArtistControls();
+    checkArtistTransition((UIWindowScene *)scene, NO);
+    checkArtistTransition((UIWindowScene *)scene, YES);
     checkArtistEmpty((UIWindowScene *)scene, NO);
     checkArtistEmpty((UIWindowScene *)scene, YES);
     [defaults setObject:saved forKey:SGKeyArtistOrder];
@@ -843,9 +1371,11 @@ static void checkPull(UIWindowScene *scene) {
     checkPlaylist();
     checkSelection();
     checkPull((UIWindowScene *)scene);
+    checkOrdinaryPlaylist((UIWindowScene *)scene);
     checkMark();
     checkSongStats((UIWindowScene *)scene);
     printf("Liked Songs: %d checks passed\n", checks);
+    puts("PASS Liked Songs");
     exit(0);
 }
 @end

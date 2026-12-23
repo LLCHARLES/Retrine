@@ -47,6 +47,13 @@ static BOOL adopt(UIView *view, const char *prefix, void (^install)(Class subcla
     return YES;
 }
 
+static BOOL adoptObserver(UIView *view, const char *prefix, void (^install)(Class subclass, Class original)) {
+    for (Class cls = class_getSuperclass(object_getClass(view)); cls; cls = class_getSuperclass(cls)) {
+        if (strncmp(class_getName(cls), prefix, strlen(prefix)) == 0) return YES;
+    }
+    return adopt(view, prefix, install);
+}
+
 static void addOverride(Class subclass, Class original, SEL selector, id block) {
     Method method = class_getInstanceMethod(original, selector);
     if (method) class_addMethod(subclass, selector, imp_implementationWithBlock(block), method_getTypeEncoding(method));
@@ -580,7 +587,7 @@ BOOL SGRObserveImageForKey(UIImageView *view, const void *key, void (^changed)(U
         objc_setAssociatedObject(view, &kImageObserverKey, blocks, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     blocks[slot] = [changed copy];
-    BOOL kept = adopt(view, "SGRImageObserved_", ^(Class subclass, Class original) {
+    BOOL kept = adoptObserver(view, "SGRImageObserved_", ^(Class subclass, Class original) {
         addOverride(subclass, original, @selector(setImage:), ^(UIImageView *self, UIImage *image) {
             struct objc_super parent = {self, original};
             ((void (*)(struct objc_super *, SEL, id))objc_msgSendSuper)(&parent, @selector(setImage:), image);
@@ -602,7 +609,7 @@ BOOL SGRObserveImageForKey(UIImageView *view, const void *key, void (^changed)(U
 BOOL SGRObserveText(UILabel *label, void (^changed)(UILabel *label)) {
     if (![label isKindOfClass:UILabel.class]) return NO;
     objc_setAssociatedObject(label, &kTextObserverKey, changed, OBJC_ASSOCIATION_COPY_NONATOMIC);
-    BOOL kept = adopt(label, "SGRTextObserved_", ^(Class subclass, Class original) {
+    BOOL kept = adoptObserver(label, "SGRTextObserved_", ^(Class subclass, Class original) {
         for (NSString *name in @[@"setText:", @"setAttributedText:"]) {
             SEL selector = NSSelectorFromString(name);
             addOverride(subclass, original, selector, ^(UILabel *self, id value) {
@@ -624,7 +631,7 @@ static BOOL sg_reportingLayout = NO;
 BOOL SGRObserveLayout(UIView *view, void (^laidOut)(UIView *view)) {
     if (![view isKindOfClass:UIView.class]) return NO;
     objc_setAssociatedObject(view, &kLayoutObserverKey, laidOut, OBJC_ASSOCIATION_COPY_NONATOMIC);
-    BOOL kept = adopt(view, "SGRLayoutObserved_", ^(Class subclass, Class original) {
+    BOOL kept = adoptObserver(view, "SGRLayoutObserved_", ^(Class subclass, Class original) {
         addOverride(subclass, original, @selector(layoutSubviews), ^(UIView *self) {
             struct objc_super parent = {self, original};
             ((void (*)(struct objc_super *, SEL))objc_msgSendSuper)(&parent, @selector(layoutSubviews));
@@ -791,56 +798,6 @@ static void clearPaint(UIView *view, UIView *cell, CGFloat wide) {
 void SGRClearCellPaint(UIView *cell) {
     if (!cell) return;
     clearPaint(cell, cell, cell.bounds.size.width * kPaintedShare);
-}
-
-// The way a tap on Spotify's own button would fire it: the first control under it, through the actions
-// it registered, and through accessibility for an Encore control that reads its touches from a gesture
-// recognizer instead -- which is every one of Spotify's own Swift controls.
-static UIControl *firstControlIn(UIView *source) {
-    UIControl *control = (UIControl *)SGFirstView(source, ^BOOL(UIView *v) {
-        return [v isKindOfClass:UIControl.class];
-    });
-    return control;
-}
-
-// UIKit can synthesize NotEnabled on a UIControl when concealment turns off touches.
-// Its enabled flag remains authoritative then; a wrapper's own trait still applies.
-BOOL SGRSourceEnabled(UIView *source) {
-    if (!source) return NO;
-    UIControl *control = firstControlIn(source);
-    if (source != control && (source.accessibilityTraits & UIAccessibilityTraitNotEnabled)) return NO;
-    if (!control) return YES;
-    return control.enabled && (!control.userInteractionEnabled || !(control.accessibilityTraits & UIAccessibilityTraitNotEnabled));
-}
-
-BOOL SGRActivate(UIView *source) {
-    if (!SGRSourceEnabled(source)) return NO;
-    UIControl *control = firstControlIn(source);
-    if (control && SGRFire(control)) return YES;
-    id target = control ?: source;
-    static NSMutableSet<NSString *> *logged;
-    NSString *name = NSStringFromClass([target class]);
-    SGLogOnce(&logged, name, @"redesign kit: %@ fired through accessibility");
-    [target accessibilityActivate];
-    return YES;
-}
-
-BOOL SGRFire(UIControl *control) {
-    if (![control isKindOfClass:UIControl.class]) return NO;
-    __block UIControlEvents registered = control.allControlEvents;
-    [control enumerateEventHandlers:^(UIAction *action, id target, SEL selector, UIControlEvents events, BOOL *stop) {
-        registered |= events;
-    }];
-    UIControlEvents fire = (registered & UIControlEventPrimaryActionTriggered) ? UIControlEventPrimaryActionTriggered
-                         : (registered & UIControlEventTouchUpInside) ? UIControlEventTouchUpInside : 0;
-    static NSMutableSet<NSString *> *logged;
-    NSString *name = NSStringFromClass(control.class);
-    if (SGLogFirst(&logged, name)) {
-        SGLog(@"redesign kit: %@ fires %@ (events 0x%lx)", name, fire == UIControlEventPrimaryActionTriggered ? @"its primary action" : fire ? @"touch up inside" : @"nothing", (unsigned long)registered);
-    }
-    if (!fire) return NO;
-    [control sendActionsForControlEvents:fire];
-    return YES;
 }
 
 #pragma mark - the ink over a light backdrop (SGRBackdropInk.h)

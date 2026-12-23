@@ -173,6 +173,42 @@ class CrashDiagnostics(unittest.TestCase):
             self.assertEqual(len(list(reports.glob("*.ips"))), 4)
 
 
+class IndexSnapshots(unittest.TestCase):
+    def repository(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        (root / "tweak/Sources").mkdir(parents=True)
+        (root / "harness/demo").mkdir(parents=True)
+        return root
+
+    def deps(self, root, imports):
+        (root / "harness/demo/main.m").write_text("".join(f'#import "{name}"\n' for name in imports))
+        harness = {"dir": "demo", "run": "true"}
+        with patch.multiple(planner, REPO=root, HARNESSES=[harness]):
+            return planner.build_index()[0]["deps"]
+
+    def test_changed_import_and_new_header_between_builds(self):
+        root = self.repository()
+        (root / "tweak/Sources/Old.h").touch()
+        self.assertEqual(self.deps(root, ["Old.h", "New.h"]), ["tweak/Sources/Old.h"])
+        (root / "tweak/Sources/New.h").touch()
+        self.assertEqual(self.deps(root, ["New.h"]), ["tweak/Sources/New.h"])
+
+    def test_imports_follow_repository_root(self):
+        for header in ("First.h", "Second.h"):
+            root = self.repository()
+            (root / "tweak/Sources" / header).touch()
+            self.assertEqual(self.deps(root, [header]), ["tweak/Sources/" + header])
+
+    def test_symlink_keeps_lexical_path_and_exact_case(self):
+        root = self.repository()
+        (root / "Header.h").touch()
+        (root / "tweak/Sources/Link").symlink_to(root, target_is_directory=True)
+        self.assertEqual(self.deps(root, ["Link/Header.h", "link/Header.h", "Link/header.h"]),
+                         ["tweak/Sources/Link/Header.h"])
+
+
 class BuildInputSelection(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -209,8 +245,8 @@ class BuildInputSelection(unittest.TestCase):
         ])
 
     def test_tier_manifest_matches_selected_matrix(self):
-        registered = 144
-        for tier, count in (("full", 136), ("weekly", registered)):
+        registered = 149
+        for tier, count in (("full", 141), ("weekly", registered)):
             with self.subTest(tier=tier), TemporaryDirectory() as tmp, \
                     patch.object(planner, "build_index", return_value=self.index), redirect_stdout(io.StringIO()) as out:
                 path = Path(tmp) / "output"
@@ -314,6 +350,19 @@ class BuildInputSelection(unittest.TestCase):
                     {"Player settings", "Player background sheet", "Player AutoMix UI", "Player CD cover"},
                     {entry["name"] for entry in selected},
                 )
+
+    def test_player_catalyst_checks_follow_their_build_inputs(self):
+        checks = {
+            "Player fluid fragment": ("Kit/SGRFluidGPU.m", "Kit/SGRFluid.m"),
+            "Player lyrics scene gate": ("Player/PlayerLyrics.x", "Player/PlayerLyricLine.x",
+                                         "Lyrics/LyricsPage.x", "Lyrics/SGRKaraokeView.m"),
+            "Player speed label": ("Player/PlayerSpeedLabel.m",),
+        }
+        for name, sources in checks.items():
+            for source in sources:
+                with self.subTest(source=source):
+                    selected, _, _ = planner.plan(self.index, ["tweak/Sources/Redesigned/" + source], False)
+                    self.assertEqual(checks.keys() & {h["name"] for h in selected}, {name})
 
     def test_include_dir_does_not_pull_unrelated_siblings(self):
         selected, _, _ = planner.plan(self.index, ["tweak/Sources/Redesigned/Kit/SGRBridges.x"], False)

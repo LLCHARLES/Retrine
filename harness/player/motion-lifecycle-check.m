@@ -108,9 +108,11 @@ static BOOL beginTrack(NSString *track);
 @property (nonatomic) int restarts;
 @property (nonatomic) BOOL walks;
 @property (nonatomic) BOOL lookup;
+- (void)suspend;
 - (void)restart;
 @end
 @implementation FollowerDouble
+- (void)suspend { self.lookup = NO; }
 - (void)restart {
     self.restarts++;
     if (self.walks && harnessPlayingURI) self.lookup = beginTrack(harnessPlayingURI);
@@ -118,6 +120,16 @@ static BOOL beginTrack(NSString *track);
 @end
 
 static SGRPlayerMotionView *sg_motion, *sg_coverClip;
+@interface MotionMixDouble : NSObject
+@property(nonatomic) SGRPlayerMotionView *picture;
+@property(nonatomic) BOOL superseded;
+@end
+static MotionMixDouble *sg_mix;
+static id sg_ahead;
+static NSString *sg_shownUID;
+static BOOL reserveMix(NSString *track) { return NO; }
+static BOOL mixOwnsAnswer(NSURL *file) { return NO; }
+static void SGRPlayerMixStageLostCover(void) {}
 static NSString *sg_track, *sg_shown, *sg_stillOf;
 static NSURL *sg_motionFile;
 static UIImage *sg_motionPoster;
@@ -161,6 +173,7 @@ static NSString *harnessArtworkURI, *harnessArtworkIdentity;
 static BOOL motionAllowed(void) { return harnessMotionAllowed; }
 static BOOL clipWanted(void) { return harnessAnimated && harnessMotionAllowed; }
 static BOOL stillWanted(void) { return harnessAnimated && stillOn; }
+static NSURL *SGRPlayerTrackCoverURL(SPTPlayerTrack *track, NSString *album, BOOL small) { return nil; }
 static UIImage *SGRNowPlayingArtwork(NSString **uri, NSString **identity) {
     if (uri) *uri = harnessArtworkURI;
     if (identity) *identity = harnessArtworkIdentity;

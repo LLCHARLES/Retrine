@@ -66,8 +66,15 @@ static const CGFloat kTintHeight = 480;
 // outside a button goes through to the avatar under them.
 @interface SGRHomePillButtons : UIView
 @property (nonatomic, strong) SGRHomeFilterButton *filter;
+@property (nonatomic, strong) UIButton *following;
+@property (nonatomic, weak) UIStackView *pendingStack;
+@property (nonatomic) CFTimeInterval followingDeadline;
 @end
 @implementation SGRHomePillButtons
+- (void)didMoveToWindow {
+    [super didMoveToWindow];
+    if (!self.window) self.pendingStack = nil;
+}
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     UIView *hit = [super hitTest:point withEvent:event];
     return hit == self ? nil : hit;
@@ -113,12 +120,19 @@ static UIView *homeRoot(UIView *view);
 
 #pragma mark - the pill
 
+static NSString *const kMusicChip = @"home-feed-music-chip";
+static NSString *const kFollowingChip = @"home-feed-music-following-chip";
+static NSString *sg_followingLabel;
+
 // Spotify's filter chips (All, Music, Podcasts, Audiobooks), controls in the stack's hidden pill scroller, in
 // their order there.
 static NSArray<UIControl *> *chips(UIStackView *stack) {
     NSMutableArray<UIControl *> *found = [NSMutableArray array];
     SGForEachView(stack, ^(UIView *v) {
-        if ([v.accessibilityIdentifier hasPrefix:@"home-feed-"] && [v isKindOfClass:UIControl.class]) [found addObject:(UIControl *)v];
+        if (![v.accessibilityIdentifier hasPrefix:@"home-feed-"] || ![v isKindOfClass:UIControl.class]) return;
+        if ([v.accessibilityIdentifier isEqual:kFollowingChip] && v.accessibilityLabel.length)
+            sg_followingLabel = [v.accessibilityLabel copy];
+        [found addObject:(UIControl *)v];
     });
     return [found sortedArrayUsingComparator:^NSComparisonResult(UIView *a, UIView *b) {
         CGFloat xa = [a convertRect:a.bounds toView:stack].origin.x, xb = [b convertRect:b.bounds toView:stack].origin.x;
@@ -149,8 +163,8 @@ static BOOL followingChosen(UIStackView *stack) {
     __block BOOL music = NO, following = NO;
     BOOL legacy = SGBelowiOS26();
     SGForEachView(stack, ^(UIView *v) {
-        BOOL parent = [v.accessibilityIdentifier isEqual:@"home-feed-music-chip"];
-        if (!parent && ![v.accessibilityIdentifier isEqual:@"home-feed-music-following-chip"]) return;
+        BOOL parent = [v.accessibilityIdentifier isEqual:kMusicChip];
+        if (!parent && ![v.accessibilityIdentifier isEqual:kFollowingChip]) return;
         if (!(legacy && paintedPill(v)) && !([v isKindOfClass:UIControl.class] && chosen((UIControl *)v))) return;
         if (parent) music = YES;
         else following = YES;
@@ -184,9 +198,70 @@ static UIControl *selectedChip(UIStackView *stack, NSArray<UIControl *> *availab
     return nil;
 }
 
+static NSString *const kDefaultChip = @"home-feed-default";
+
+static NSString *followingLabel(void) {
+    return sg_followingLabel ?: SGL(@"settings.home.following", @"Following");
+}
+
+static UIControl *chipNamed(NSArray<UIControl *> *available, NSString *identifier) {
+    for (UIControl *chip in available) if ([chip.accessibilityIdentifier isEqual:identifier]) return chip;
+    return nil;
+}
+
+static void activateChip(UIControl *chip) {
+    SGRHomePillButtons *buttons = objc_getAssociatedObject(sg_header, &kButtonsKey);
+    buttons.pendingStack = nil;
+    if (!chip) return;
+    UIView *root = homeRoot(chip);
+    SGRActivate(chip);
+    [root setNeedsLayout];
+}
+
+static const NSTimeInterval kFollowingWait = 3;
+static BOOL awaitingFollowing(SGRHomePillButtons *buttons, UIStackView *stack) {
+    if (!buttons.pendingStack) return NO;
+    if (buttons.pendingStack != stack || stack != sg_stack || stack.superview != sg_header || !stack.window ||
+        CACurrentMediaTime() >= buttons.followingDeadline || followingChosen(stack)) buttons.pendingStack = nil;
+    return buttons.pendingStack != nil;
+}
+
+static void requestFollowing(UIStackView *stack, BOOL toggle) {
+    if (!stack.window || stack != sg_stack || stack.superview != sg_header) return;
+    SGRHomePillButtons *buttons = objc_getAssociatedObject(sg_header, &kButtonsKey);
+    if (awaitingFollowing(buttons, stack)) return;
+    NSArray *available = chips(stack);
+    if (followingChosen(stack)) {
+        if (toggle) activateChip(chipNamed(available, kDefaultChip));
+        return;
+    }
+    UIControl *following = chipNamed(available, kFollowingChip);
+    if (following) {
+        activateChip(following);
+        return;
+    }
+    UIControl *music = chipNamed(available, kMusicChip);
+    if (!music) return;
+    buttons.pendingStack = stack;
+    buttons.followingDeadline = CACurrentMediaTime() + kFollowingWait;
+    if (!SGRActivate(music)) buttons.pendingStack = nil;
+    [homeRoot(stack) setNeedsLayout];
+}
+
+// Spotify mounts the subfilters in a later layout. Fire outside that pass, after rechecking the live stack.
+static void finishFollowing(SGRHomePillButtons *buttons, UIStackView *stack) {
+    if (!awaitingFollowing(buttons, stack)) return;
+    if (!chipNamed(chips(stack), kFollowingChip)) return;
+    CFTimeInterval deadline = buttons.followingDeadline;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (deadline != buttons.followingDeadline || !awaitingFollowing(buttons, stack)) return;
+        UIControl *following = chipNamed(chips(stack), kFollowingChip);
+        if (following) activateChip(following);
+    });
+}
+
 #pragma mark - podcasts and audiobooks
 
-static NSString *const kDefaultChip = @"home-feed-default";
 static NSString *const kPodcastsChip = @"home-feed-podcasts-chip";
 
 static BOOL isPodcastChip(UIView *chip) {
@@ -223,7 +298,7 @@ static void syncPodcastChips(UIStackView *stack) {
                 SGLog(@"redesign home: the default chip not found, Home stays on a hidden filter");
                 return;
             }
-            SGRActivate(strongFallback);
+            activateChip(strongFallback);
         });
     }
 }
@@ -233,19 +308,29 @@ static NSArray<UIMenuElement *> *menuElements(void) {
     NSMutableArray<UIMenuElement *> *filters = [NSMutableArray array];
     BOOL hidePodcasts = SGHidden(SGRKeyHomeHidePodcasts);
     NSArray *available = chips(sg_stack);
+    __weak UIStackView *weakStack = sg_stack;
+    UIControl *following = chipNamed(available, kFollowingChip);
+    BOOL offeredFollowing = NO;
     UIControl *selected = SGBelowiOS26() ? selectedChip(sg_stack, available, NULL) : nil;
     for (UIControl *chip in available) {
         if (hidePodcasts && isPodcastChip(chip)) continue;
+        BOOL isFollowing = [chip.accessibilityIdentifier isEqual:kFollowingChip];
+        if (isFollowing && offeredFollowing) continue;
         __weak UIControl *weakChip = chip;
-        UIAction *action = [UIAction actionWithTitle:chip.accessibilityLabel ?: @"" image:nil identifier:nil handler:^(UIAction *a) {
-            UIControl *control = weakChip;
-            if (!control) return;
-            UIView *root = homeRoot(control);
-            SGRActivate(control);
-            [root setNeedsLayout];
+        UIAction *action = [UIAction actionWithTitle:isFollowing ? followingLabel() : chip.accessibilityLabel ?: @"" image:nil identifier:nil handler:^(UIAction *a) {
+            if (isFollowing) requestFollowing(weakStack, NO);
+            else activateChip(weakChip);
         }];
-        action.state = (SGBelowiOS26() ? chip == selected : chosen(chip)) ? UIMenuElementStateOn : UIMenuElementStateOff;
+        BOOL active = isFollowing ? followingChosen(sg_stack) : SGBelowiOS26() ? chip == selected : chosen(chip);
+        action.state = active ? UIMenuElementStateOn : UIMenuElementStateOff;
         [filters addObject:action];
+        if (isFollowing) offeredFollowing = YES;
+        if (!following && !offeredFollowing && [chip.accessibilityIdentifier isEqual:kMusicChip]) {
+            [filters addObject:[UIAction actionWithTitle:followingLabel() image:nil identifier:nil handler:^(UIAction *a) {
+                requestFollowing(weakStack, NO);
+            }]];
+            offeredFollowing = YES;
+        }
     }
     if (filters.count) [elements addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:filters]];
     NSMutableArray<UIMenuElement *> *more = [NSMutableArray array];
@@ -441,9 +526,6 @@ static const CGFloat kFridayDeepBrightnessShare = 0.74, kFridayDeepMinBrightness
 @end
 @implementation SGRHomeFridayPage
 @end
-
-// Whether the pill's glass material is shown (riseGlass).
-static BOOL sg_glassShown = YES;
 
 static BOOL isFriday(void) {
     return [NSCalendar.currentCalendar component:NSCalendarUnitWeekday fromDate:NSDate.date] == kFriday;
@@ -1068,10 +1150,39 @@ static void probeFriday(UIView *page, UICollectionView *list) {
     takeFridayArtwork(page, art);
 }
 
+// The menu owns holder.hidden. Hide the pane itself when the row is gone, even if its effect is still fading.
+static const NSTimeInterval kGlassFade = 0.15;
+static void showPill(UIView *shape, CGFloat alpha, CGFloat previousAlpha, BOOL animate) {
+    if (shape.hidden != (alpha == 0)) shape.hidden = alpha == 0;
+    BOOL shown = alpha > 0.5;
+    if (shown == (previousAlpha > 0.5)) return;
+    if (animate) [UIView animateWithDuration:kGlassFade animations:^{ SGRShowGlass(shape, shown); }];
+    else SGRShowGlass(shape, shown);
+}
+
 static CGRect layoutPill(UIView *header, UIStackView *stack, UIView *face, CGRect faceFrame, CGRect safe, BOOL rtl) {
     SGRHomePillButtons *buttons = buttonsIn(header);
+    finishFollowing(buttons, stack);
+    if (SGHidden(SGRKeyHomeFollowingButton)) {
+        if (!buttons.following) {
+            buttons.following = pillButton(@"person.2", followingLabel());
+            UIImageConfiguration *config = buttons.following.currentImage.configuration;
+            [buttons.following setImage:[UIImage systemImageNamed:@"person.2.fill" withConfiguration:config] forState:UIControlStateSelected];
+            __weak UIView *weakHeader = header;
+            [buttons.following addAction:[UIAction actionWithHandler:^(UIAction *action) {
+                if (weakHeader == sg_header) requestFollowing(sg_stack, YES);
+            }] forControlEvents:UIControlEventPrimaryActionTriggered];
+            [buttons addSubview:buttons.following];
+        }
+        buttons.following.accessibilityLabel = followingLabel();
+        buttons.following.selected = followingChosen(stack);
+    } else if (buttons.following) {
+        [buttons.following removeFromSuperview];
+        buttons.following = nil;
+    }
     UIView *glass = glassIn(header);
     CGFloat width = kPillPad + kPillButton + (face ? faceFrame.size.width + kPillPad * 2 : kPillPad);
+    if (buttons.following) width += kPillButton;
     CGFloat x = face ? (rtl ? CGRectGetMinX(faceFrame) - kPillPad : CGRectGetMaxX(faceFrame) + kPillPad - width)
                      : SGRHeaderX(safe, !rtl, SGRSideMargin, width);
     CGFloat midY = face ? CGRectGetMidY(faceFrame) : CGRectGetMidY(untransformed(stack));
@@ -1080,9 +1191,15 @@ static CGRect layoutPill(UIView *header, UIStackView *stack, UIView *face, CGRec
     place(buttons, pill);
     CGRect filter = CGRectMake(rtl ? width - kPillPad - kPillButton : kPillPad, 0, kPillButton, kPillHeight);
     if (!CGRectEqualToRect(buttons.filter.frame, filter)) buttons.filter.frame = filter;
-    // The glass sits in its holder beside the buttons, so it is told the Filter button it backs (touch response). The
-    // button and the avatar are one group, which the Filter menu takes away while it is up.
-    UIView *shape = SGRGlassGroupPillInside(glass, face ? @[buttons.filter, face] : @[buttons.filter], &kPillGlassKey, pill.size);
+    NSMutableArray *group = [NSMutableArray arrayWithObject:buttons.filter];
+    if (buttons.following) {
+        CGRect frame = CGRectOffset(filter, rtl ? -kPillButton : kPillButton, 0);
+        if (!CGRectEqualToRect(buttons.following.frame, frame)) buttons.following.frame = frame;
+        [group addObject:buttons.following];
+    }
+    if (face) [group addObject:face];
+    UIView *shape = SGRGlassGroupPillInside(glass, group, &kPillGlassKey, pill.size);
+    showPill(shape, buttons.alpha, 1, NO);
     SGRGlassBacks(shape, buttons.filter);
     layoutFriday(glass, pill.size);
     return pill;
@@ -1184,6 +1301,8 @@ static void observeHeaderLayout(Class cls);
 // one page's header with another page's stack.
 static BOOL findHeader(UIView *view) {
     if (sg_stack && sg_stack.superview == sg_header && [sg_stack isDescendantOfView:view]) return YES;
+    SGRHomePillButtons *previous = objc_getAssociatedObject(sg_header, &kButtonsKey);
+    previous.pendingStack = nil;
     UIView *scrim = nil, *header = nil;
     UIStackView *stack = nil;
     for (UIView *wrapper in view.subviews) {
@@ -1220,22 +1339,6 @@ static __weak UIView *sg_face;
 static void rise(UIView *part, CGAffineTransform transform, CGFloat alpha) {
     if (!CGAffineTransformEqualToTransform(part.transform, transform)) part.transform = transform;
     if (part.alpha != alpha) part.alpha = alpha;
-}
-
-// The pill's glass takes no alpha (SGRGlass.h): it rises with the row, and its material goes off once the row is
-// half faded and comes back with it.
-static const NSTimeInterval kGlassFade = 0.15;
-// When the material's last change ends: until then the glass keeps rising after the row has faded.
-static CFTimeInterval sg_glassFadeEnds;
-static void riseGlass(UIView *glass, CGAffineTransform transform, CGFloat alpha) {
-    if (!glass) return;
-    if (!CGAffineTransformEqualToTransform(glass.transform, transform)) glass.transform = transform;
-    BOOL shown = alpha > 0.5;
-    UIView *shape = objc_getAssociatedObject(glass, &kPillGlassKey);
-    if (!shape || shown == sg_glassShown) return;
-    sg_glassShown = shown;
-    sg_glassFadeEnds = CACurrentMediaTime() + kGlassFade;
-    [UIView animateWithDuration:kGlassFade animations:^{ SGRShowGlass(shape, shown); }];
 }
 
 // The Friday ring fades with the title, frame by frame as the page scrolls, with no animation of its own to lag behind.
@@ -1333,16 +1436,18 @@ static void followScroll(UIScrollView *scroll) {
     if (!title || !scroll) return;
     CGFloat scrolled = MAX(0, scroll.contentOffset.y + scroll.adjustedContentInset.top), faded = MAX(1, title.bounds.size.height);
     CGFloat alpha = 1 - MIN(1, scrolled / faded);
-    // Past the title's height the row has faded out, so it stops rising there and nothing is written again until it
-    // comes back; the glass keeps rising while its material is still going off.
+    // Past the title's height the whole row has faded out and stops rising.
     CGAffineTransform up = CGAffineTransformMakeTranslation(0, -MIN(scrolled, faded));
-    BOOL glassFading = CACurrentMediaTime() < sg_glassFadeEnds || (alpha > 0.5) != sg_glassShown;
     rise(title, up, alpha);
     revealCompactTitle(title);
     UIView *glass = objc_getAssociatedObject(sg_header, &kGlassKey);
-    riseGlass(glass, glassFading ? CGAffineTransformMakeTranslation(0, -scrolled) : up, alpha);
-    fadeRing(glass, alpha);
-    rise(objc_getAssociatedObject(sg_header, &kButtonsKey), up, alpha);
+    if (glass) {
+        UIView *buttons = objc_getAssociatedObject(sg_header, &kButtonsKey);
+        if (!CGAffineTransformEqualToTransform(glass.transform, up)) glass.transform = up;
+        if (buttons.alpha != alpha) showPill(objc_getAssociatedObject(glass, &kPillGlassKey), alpha, buttons.alpha, YES);
+        fadeRing(glass, alpha);
+        rise(buttons, up, alpha);
+    }
     UIView *face = sg_face;
     if ([face isDescendantOfView:sg_header]) {
         up.tx = face.transform.tx;
@@ -1600,7 +1705,8 @@ static void layoutHeader(UIViewController *page) {
     }
     sg_pageView = view;
     UIView *header = sg_header;
-    if (objc_getAssociatedObject(view, &kHomeRootKey) != header) objc_setAssociatedObject(view, &kHomeRootKey, header, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    BOOL newHeader = objc_getAssociatedObject(view, &kHomeRootKey) != header;
+    if (newHeader) objc_setAssociatedObject(view, &kHomeRootKey, header, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     UIStackView *stack = sg_stack;
     SGRVanish(sg_scrim);
     syncPodcastChips(stack);
@@ -1634,7 +1740,9 @@ static void layoutHeader(UIViewController *page) {
     if (![title.font isEqual:font]) title.font = font;
     placeRow(header, stack, face, title);
     revealCompactTitle(title);
+    UIScrollView *previousFeed = sg_feed;
     reconcileHome(view);
+    if (newHeader && sg_feed && sg_feed == previousFeed && !keepTitle()) followScroll(sg_feed);
 
     static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -1777,11 +1885,17 @@ void SGRInstallHomeThemeAppearance(void) {
     ]);
     // The switch applies live: a flip to hidden takes Home off a hidden filter at once. Posted on the writing thread, which
     // a main-queue observer would leave waiting on main.
-    static BOOL hidingPodcasts;
+    static BOOL hidingPodcasts, showingFollowing;
+    showingFollowing = SGHidden(SGRKeyHomeFollowingButton);
     hidingPodcasts = SGHidden(SGRKeyHomeHidePodcasts);
     [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         dispatch_async(dispatch_get_main_queue(), ^{
             SGPrefsChanged();
+            BOOL show = SGHidden(SGRKeyHomeFollowingButton);
+            if (show != showingFollowing) {
+                showingFollowing = show;
+                [sg_header setNeedsLayout];
+            }
             BOOL hidden = SGHidden(SGRKeyHomeHidePodcasts);
             if (hidden == hidingPodcasts) return;
             hidingPodcasts = hidden;

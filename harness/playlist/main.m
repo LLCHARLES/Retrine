@@ -1433,6 +1433,10 @@ static void buildLikedSongs(UIViewController *page, UIScrollView *list, CGFloat 
                 SGRHeaderInfo *info = (id)besideFind(header, @"SGRHeaderInfo");
                 UIView *hero = besideFind(header, @"SGRPlaylistHero");
                 HARNESS_CHECK(info.sgr_coverBeside && hero);
+                if (entry) {
+                    UIView *veil = veilFind(page.view, @"SGRFieldVeil");
+                    if (veil) HARNESS_CHECK(page.view.subviews.lastObject == veil);
+                }
                 [info layoutIfNeeded];
                 if (entry) {
                     HARNESS_CHECK(!lateModel.playlistDescription);

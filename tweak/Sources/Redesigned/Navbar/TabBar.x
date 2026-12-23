@@ -619,10 +619,7 @@ static UITabBarItem *itemOfButton(UITabBar *bar, UIView *button) {
 }
 
 - (void)refreshTint:(NSNotification *)note {
-    if ([note.name isEqual:SGPageThemeDidChange]) {
-        self.tintColor = SGRBarSelectedInk();
-        self.unselectedItemTintColor = SGRThemeEnabled() ? SGRBarTextInk(NO) : nil;
-    }
+    if ([note.name isEqual:SGPageThemeDidChange]) SGRStyleTabBar(self);
     [self setNeedsLayout];
 }
 
@@ -907,13 +904,8 @@ static UIViewController *containerOf(UIView *stockBar) {
 
 static SGRSystemTabBar *makeBar(UIView *stockBar) {
     SGRSystemTabBar *bar = [[SGRSystemTabBar alloc] initWithFrame:stockBar.bounds];
-    // UIKit draws the glass in the appearance the bar inherits, and the bar is outside the navigation
-    // stacks Spotify makes dark itself (-[SPNavigationController viewDidLoad] while +[SPTLiquidGlass
-    // isEnabled]), so a phone in light mode had it light over Spotify's black. Spotify is dark whatever
-    // the system is, and so is the bar.
-    bar.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    SGRStyleTabBar(bar);
     bar.delegate = bar;
-    if (SGRThemeEnabled()) bar.unselectedItemTintColor = SGRBarTextInk(NO);
     for (NSString *name in @[SGRKeyTabTint, UIAccessibilityReduceTransparencyStatusDidChangeNotification, SGPageThemeDidChange])
         [NSNotificationCenter.defaultCenter addObserver:bar selector:@selector(refreshTint:) name:name object:nil];
     bar.stockBar = stockBar;
@@ -1511,13 +1503,13 @@ static void moveFrom(UIView *host, SGRBarState before, void (^along)(void), void
     }];
     SGRAnimate(SGRMotionBar, ^{
         for (NSUInteger i = 0; i < moved.count; i++) moved[i].frame = targets[i].CGRectValue;
+        for (UIView *v in faded) v.alpha = 1;
         if (along) along();
     }, completion);
-    // The buttons that went leave quickly, and those that came arrive as the platter reaches them.
+    // The buttons that went leave quickly.
     SGRAnimate(SGRMotionExit, ^{ for (UIView *picture in gone) picture.alpha = 0; }, ^(BOOL finished) {
         for (UIView *picture in gone) [picture removeFromSuperview];
     });
-    SGRAnimate(SGRMotionFade, ^{ for (UIView *v in faded) v.alpha = 1; }, nil);
 }
 
 // How far apart two of UIKit's glass platters are, both capsules lying along x (a circle is one too), as `a` and `b` give
@@ -1682,10 +1674,14 @@ static void holdCircle(SGRHandOver *pending, CGFloat share) {
 static void setMinimized(BOOL minimized, BOOL animated) {
     UIView *stockBar = sg_stockBar;
     if (minimized && !objc_getAssociatedObject(stockBar, &kStockAppearanceKey)) return;
-    if (minimized && tabItems(stockBar).count < kMinimumMinimizedTabs) minimized = NO;
+    NSArray<UIView *> *sources = minimized ? tabItems(stockBar) : nil;
+    if (minimized && sources.count < kMinimumMinimizedTabs) minimized = NO;
     if (minimized == SGRTabBarMinimized() || (minimized && SGRBarCovered(sg_visual))) return;
     // Spotify's regular width bar is not the glass one's row of tabs; it stays as it is.
     if (minimized && (!stockBar.window || stockBar.traitCollection.horizontalSizeClass != UIUserInterfaceSizeClassCompact)) return;
+    UIView *host = objc_getAssociatedObject(stockBar, &kHostKey);
+    // A rejected slot must not start a move: syncBar would otherwise expand from circles never drawn.
+    if (minimized && CGRectIsNull(inlineSlot(stockBar, host, sg_rowApartCount || trailingTab(sources, nil, nil)))) return;
     SGRBarPlace(&sg_visual, minimized ? SGRBarInline : SGRBarExpanded);
     sg_keepApart = !minimized;
     NSUInteger change = ++sg_barChange;
@@ -1693,7 +1689,6 @@ static void setMinimized(BOOL minimized, BOOL animated) {
     // An expand turned back hands its tab over to the row first, so the minimize takes it from the row's button.
     handOver();
     if (!stockBar) return;
-    UIView *host = objc_getAssociatedObject(stockBar, &kHostKey);
     SGRSystemTabBar *bar = objc_getAssociatedObject(stockBar, &kBarKey);
     // A spring a later change has turned back still ends on its own time, inside the later one's: an expand, a minimize
     // and an expand again, the first expand's end would take the second one's hand over half way.

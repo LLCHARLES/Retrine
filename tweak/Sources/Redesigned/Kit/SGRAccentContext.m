@@ -7,6 +7,7 @@
 #import "Core/SGPrefs.h"
 #import "Core/SGTopController.h"
 #import "Settings/SGEffectiveAccent.h"
+#import "Shared/AppBackground/SGBackgroundContrast.h"
 #import "Redesigned/Theme/SGRTheme.h"
 #import <objc/runtime.h>
 #import <stdatomic.h>
@@ -64,24 +65,24 @@ UIColor *SGRAccentTokenColor(CGFloat alpha, CGFloat shade) {
 SGRAccentToken *SGRAccentSource(UIColor *color) { return objc_getAssociatedObject(color, &tokenKey); }
 SGRAccentToken *SGRAccentMarkedCGSource(CGColorRef color) { return objc_getAssociatedObject((__bridge id)color, &cgTokenKey); }
 BOOL SGRAccentIsToken(UIColor *color) { return SGRAccentSource(color) != nil; }
-UIColor *SGRAccentColor(void) { return SGRAccentSubstitutionEnabled() ? SGRAccentTokenColor(1, 1) : nil; }
-
-static double linear(double component) {
-    return component <= 0.04045 ? component / 12.92 : pow((component + 0.055) / 1.055, 2.4);
+UIColor *SGRAccentColor(void) {
+    if (!SGRAccentSubstitutionEnabled()) return nil;
+    static UIColor *live;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ live = SGRAccentTokenColor(1, 1); });
+    return live;
 }
 
-// Fields are bounded to relative luminance 0.07 (SGRPalette). 0.50 leaves a quantization margin
-// above 4.5:1 on those fields, and > 10:1 for black glyphs on accent-filled controls.
-static NSInteger readable(UIColor *color) {
-    CGFloat r, g, b, a;
-    if (!color || ![color getRed:&r green:&g blue:&b alpha:&a] || a == 0) return -1;
-    double low = 0, high = 1;
-    for (NSUInteger i = 0; i < 24; i++) {
-        double mix = (low + high) / 2;
-        double luminance = 0.2126 * linear(r + (1-r)*mix) + 0.7152 * linear(g + (1-g)*mix) + 0.0722 * linear(b + (1-b)*mix);
-        if (luminance < 0.50) low = mix; else high = mix;
-    }
-    return (lround((r + (1-r)*high)*255) << 16) | (lround((g + (1-g)*high)*255) << 8) | lround((b + (1-b)*high)*255);
+// Resolve the vivid hue before the destination surface decides whether to lighten or darken it.
+static NSInteger vivid(UIColor *color) {
+    CGFloat h, s, a, r, g, b;
+    if (![color getHue:&h saturation:&s brightness:NULL alpha:&a] || a == 0 || s < SGRCoverMinimumSaturation) return -1;
+    UIColor *ink = [UIColor colorWithHue:h saturation:MIN(1, MAX(0.45, s)) brightness:1 alpha:1];
+    [ink getRed:&r green:&g blue:&b alpha:NULL];
+    r = MIN(1, MAX(0, r));
+    g = MIN(1, MAX(0, g));
+    b = MIN(1, MAX(0, b));
+    return (lround(r*255) << 16) | (lround(g*255) << 8) | lround(b*255);
 }
 
 @interface SGRAccentContext : NSObject
@@ -124,21 +125,24 @@ static SGRAccentContext *owner(void) {
     BOOL enabled = availableAtLaunch && (requested || self.themeAccent != nil);
     BOOL wasEnabled = atomic_exchange(&substituting, enabled);
     NSInteger rgb = enabled ? SGRPickedAccentRGB() : SGSpotifyGreen;
+    NSInteger automatic = -1;
     if (enabled && SGFlag(SGRKeyAccentAuto, NO)) {
         NSInteger page = -1;
         // The closest registered ancestor owns the front, not whichever field most recently laid out.
         for (UIView *view = self.front; view; view = view.superview) {
             id color = [self.pages objectForKey:view];
             if (!color) continue;
-            page = color == NSNull.null ? -1 : readable(color);
+            page = color == NSNull.null ? -1 : vivid(color);
             break;
         }
-        if (page >= 0) rgb = page;
-        else if (self.cover >= 0) rgb = self.cover;
+        automatic = page >= 0 ? page : self.cover;
+        if (automatic >= 0) rgb = automatic;
     }
     BOOL inheritedChanged = self.inheritedAccent != rgb;
     self.inheritedAccent = rgb;
     if (enabled && self.themeAccent) rgb = self.themeAccent.integerValue;
+    // Stock Dark needs >4.5:1 against fields bounded to 0.07. Themes constrain against their own surfaces.
+    else if (automatic >= 0) rgb = SGConstrainRGB(rgb, YES, 0.50);
     NSInteger before = atomic_exchange(&effective, rgb);
     if (before != rgb || wasEnabled != enabled) [NSNotificationCenter.defaultCenter postNotificationName:SGRAccentDidChangeNotification object:nil];
     if (inheritedChanged && self.themeAccent)
@@ -170,7 +174,7 @@ static SGRAccentContext *owner(void) {
     NSUInteger generation = ++self.generation;
     [SGRPalette paletteForImage:image request:(SGRPaletteRequest){.mainColor = YES} completion:^(SGRPalette *palette) {
         if (generation != self.generation) return;
-        self.cover = readable(palette.fieldColor);
+        self.cover = vivid(palette.fieldColor);
         [self apply];
     }];
 }
