@@ -985,7 +985,12 @@ static void waitFor(BOOL (^condition)(void), NSString *reason) {
 
 @interface LibraryTrack : Track
 @end
+static NSUInteger libraryURLsOnMain;
 @implementation LibraryTrack
+- (NSURL *)URL {
+    if (NSThread.isMainThread) libraryURLsOnMain++;
+    return super.URL;
+}
 - (NSString *)name {
     if (NSThread.isMainThread) HARNESS_FAIL(@"library sort read title on main");
     return super.name;
@@ -1060,7 +1065,12 @@ static void checkLibraryChanges(void) {
     scope.context = [NSURL URLWithString:@"spotify:collection:artist:artist"];
     scope.list = [SGArtistList new];
     scope.list.order = SGArtistTitle;
+    UITableView *table = [UITableView new];
+    scope.table = table;
+    SGLikedSelection *selection = [SGLikedSelection new];
+    selection.list = table;
     __block NSArray *published;
+    uint64_t start;
     scope.update = ^(id<SGArtistResponse> result) {
         expect(NSThread.isMainThread, @"artist observer updates on main");
         published = result.items;
@@ -1071,24 +1081,41 @@ static void checkLibraryChanges(void) {
     artist.URL = [NSURL URLWithString:scope.artist];
     for (NSNumber *size in @[@10000, @10001, @10000]) {
         published = nil;
+        libraryURLsOnMain = 0;
         @autoreleasepool {
             NSMutableArray *tracks = [NSMutableArray array];
             for (NSUInteger i = 0; i < size.unsignedIntegerValue; i++) {
                 Track *track = [LibraryTrack new];
-                track.URL = [NSURL URLWithString:[NSString stringWithFormat:@"spotify:track:%lu", (unsigned long)i]];
+                track.URL = [NSURL URLWithString:[NSString stringWithFormat:@"spotify:track:%022lu", (unsigned long)i]];
                 track.artists = @[artist];
                 track.name = [NSString stringWithFormat:@"Song %lu", (unsigned long)(10000 - i)];
                 [tracks addObject:track];
             }
             LibrarySnapshot *snapshot = [LibrarySnapshot new];
             snapshot.items = tracks;
+            start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID);
             loader.update(snapshot);
         }
         waitFor(^BOOL { return published != nil; }, @"large library published");
-        NSString *first = size.integerValue == 10001 ? @"spotify:track:10000" : @"spotify:track:9999";
+        uint64_t elapsed = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start;
+        printf("%ld tracks: artist page main CPU %.3f ms, %lu URL reads on main\n",
+               (long)size.integerValue, elapsed / 1e6, (unsigned long)libraryURLsOnMain);
+        expect(elapsed < NSEC_PER_SEC / 60 && !libraryURLsOnMain, @"artist publication fits one frame without scanning tracks on main");
+        NSString *first = size.integerValue == 10001 ? @"spotify:track:0000000000000000010000" : @"spotify:track:0000000000000000009999";
         expect(published.count == size.integerValue && [[(Track *)published.firstObject URL].absoluteString isEqual:first],
                @"artist title order follows like and unlike");
+        if (!selection.selecting) {
+            [selection begin];
+            [selection.selected addObject:first];
+        } else if (size.integerValue == 10001) {
+            expect(selection.selected.count == 1, @"like preserves existing selection");
+            [selection.selected addObject:first];
+        } else {
+            expect([selection.selected.array isEqual:@[first]], @"unlike drops only the removed selection");
+        }
     }
+    [selection end];
+    NSArray *profileTracks = published;
     __block BOOL released = NO;
     @autoreleasepool {
         LibrarySnapshot *snapshot = [LibrarySnapshot new];
@@ -1099,7 +1126,25 @@ static void checkLibraryChanges(void) {
         [token cancel];
     }
     waitFor(^BOOL { return released; }, @"cancelled library snapshot released");
-    expect(!published, @"cancellation before delivery suppresses publication");
+    expect(!published && !loader.update, @"cancellation before delivery suppresses publication and disconnects the idle feed");
+    SGArtistScope *profile = [SGArtistScope new];
+    profile.artist = scope.artist;
+    profile.update = scope.update;
+    SGArtistToken *profileToken = [SGArtistFeed subscribe:profile loader:loader policy:@[] options:loader];
+    waitFor(^BOOL { return loader.update != nil; }, @"artist profile subscribed");
+    @autoreleasepool {
+        LibrarySnapshot *snapshot = [LibrarySnapshot new];
+        snapshot.items = profileTracks;
+        libraryURLsOnMain = 0;
+        start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID);
+        loader.update(snapshot);
+    }
+    waitFor(^BOOL { return published != nil; }, @"artist profile published");
+    uint64_t elapsed = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start;
+    printf("10000 tracks: artist profile main CPU %.3f ms\n", elapsed / 1e6);
+    expect(elapsed < NSEC_PER_SEC / 60 && !libraryURLsOnMain && published.count == 10000,
+           @"artist profile publishes matching tracks within a frame");
+    [profileToken cancel];
 }
 
 static void waitDismissed(UIView *view) {

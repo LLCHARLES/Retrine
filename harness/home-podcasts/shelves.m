@@ -480,7 +480,7 @@ static void waitUntil(BOOL (^condition)(void), NSString *event) {
     dispatch_block_t completion = ^{
         HARNESS_CHECK(NSThread.isMainThread);
         // Deferred refits can need a display tick and main-queue work after this completion returns.
-        if (self.phase == 2)
+        if (self.phase == 2 || self.phase == 4)
             CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{ [self settle:0]; });
         else [self settle:24];
     };
@@ -502,7 +502,12 @@ static void waitUntil(BOOL (^condition)(void), NSString *event) {
         dispatch_async(dispatch_get_main_queue(), ^{ [self settle:passes - 1]; });
         return;
     }
-    if (self.phase == 2) {
+    if (self.phase == 4) {
+        waitUntil(^BOOL{
+            [self.list layoutIfNeeded];
+            return !self.list.visibleCells.count && self.list.collectionViewLayout.collectionViewContentSize.height == 0;
+        }, @"outgoing visible cells to leave the collapsed feed");
+    } else if (self.phase == 2) {
         // Odd identifiers occupy even sections after reversal. Six visible shelves
         // include 24 points of spacing each; hidden shelves must cost nothing even offscreen.
         waitUntil(^BOOL{

@@ -168,16 +168,37 @@ static void checkFeatured(UIViewController *home, UICollectionView *list) {
         return list.contentInset.top > initial && rail.window && [rail numberOfItemsInSection:0] == 3;
     });
     NSArray *expected = @[@"Album", @"Guest", @"Single"];
+    CGRect viewport = list.frame;
+    list.frame = CGRectMake(0, 0, 320, 180);
+    [list layoutIfNeeded];
+    list.contentOffset = CGPointMake(0, 36 - list.adjustedContentInset.top);
+    CGFloat feedY = list.contentOffset.y;
     for (NSUInteger i = 0; i < expected.count; i++) {
         NSIndexPath *path = [NSIndexPath indexPathForItem:i inSection:0];
         UICollectionViewCell *card = followingCard(rail, path, expected[i]);
         if (i == 1) {
             HARNESS_CHECK([card.accessibilityValue containsString:@"2024-02-29"]);
+            CGFloat railX = rail.contentOffset.x;
+            HARNESS_CHECK(railX > 0 && feedY > -list.adjustedContentInset.top);
             [rail.delegate collectionView:rail didSelectItemAtIndexPath:path];
             HARNESS_CHECK([opened.absoluteString isEqual:@"spotify:album:0000000000000000000003"]);
+            UIView *parent = home.view.superview;
+            home.view.hidden = YES;
+            [home viewDidLayoutSubviews];
+            HARNESS_CHECK(rail.window && rail.contentOffset.x == railX && list.contentOffset.y == feedY);
+            [home.view removeFromSuperview];
+            [home viewDidLayoutSubviews];
+            [NSNotificationCenter.defaultCenter postNotificationName:SGScopedHeadersDidChange object:account];
+            home.view.hidden = NO;
+            [parent addSubview:home.view];
+            [home viewDidLayoutSubviews];
+            [list layoutIfNeeded];
+            HARNESS_CHECK(rail.window && rail.contentOffset.x == railX && list.contentOffset.y == feedY);
         }
     }
     checkMore(list, rail, YES);
+    HARNESS_CHECK(list.contentOffset.y == feedY);
+    list.frame = viewport;
     account = [SGAccountScope new];
     [NSNotificationCenter.defaultCenter postNotificationName:SGAccountDidChange object:nil];
     waitFor(@"fresh first page after switching accounts", ^BOOL {

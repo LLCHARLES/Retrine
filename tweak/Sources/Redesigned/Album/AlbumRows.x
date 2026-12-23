@@ -1543,16 +1543,20 @@ static void shiftTrackPart(SGRAlbumTrackFit *fit, UIView *view, CGFloat dy) {
     view.transform = shift;
 }
 
-// Only a settled row knows about the final title width, moved badges and late metadata.
-// Ask the collection to refit on a transition, never from inside the fitting pass.
+static UICollectionView *trackList(UICollectionViewCell *cell) {
+    UICollectionView *list = (id)cell.superview;
+    if (![list isKindOfClass:UICollectionView.class] ||
+        ![list.collectionViewLayout isKindOfClass:UICollectionViewCompositionalLayout.class] ||
+        ![list.superview isKindOfClass:%c(_TtC32CreativeWorkPlatform_TemplateKit28CreativeWorkTemplateListView)]) return nil;
+    return list;
+}
+
 static CGFloat fitTrack(UICollectionViewCell *cell, UIView *row, SGRCreditChange *credit, UILabel *title,
                         UILabel *artist, NSArray<UIView *> *line, UIView *indicator, SGRAlbumFrames *frames) {
     SGRAlbumTrackFit *fit = objc_getAssociatedObject(cell, &kTrackFitKey);
     CGFloat bottom = CGRectGetMaxY(row.bounds);
-    UICollectionView *list = (id)cell.superview;
-    if (![list isKindOfClass:UICollectionView.class] ||
-        ![list.collectionViewLayout isKindOfClass:UICollectionViewCompositionalLayout.class] ||
-        ![list.superview isKindOfClass:%c(_TtC32CreativeWorkPlatform_TemplateKit28CreativeWorkTemplateListView)]) {
+    UICollectionView *list = trackList(cell);
+    if (!list) {
         restoreTrackFit(cell);
         return bottom;
     }
@@ -1594,14 +1598,18 @@ static CGFloat fitTrack(UICollectionViewCell *cell, UIView *row, SGRCreditChange
     CGFloat height = (compact ? kSingleLineHeight : fit.natural.height) + ceil(extra);
     if (fit.height != height) {
         fit.height = height;
-        __weak UICollectionViewCell *weakCell = cell;
-        dispatch_async(dispatch_get_main_queue(), ^{
-            UICollectionViewCell *current = weakCell;
-            if (current.superview != list || objc_getAssociatedObject(current, &kTrackFitKey) != fit ||
-                fit.height != height || current.contentView.subviews.firstObject != fit.content) return;
-            NSIndexPath *path = [list indexPathForCell:current];
-            if (path) SGRFitHeight(list.collectionViewLayout, path, height);
-        });
+        if (list.selfSizingInvalidation != UICollectionViewSelfSizingInvalidationDisabled) {
+            [cell invalidateIntrinsicContentSize];
+        } else {
+            __weak UICollectionViewCell *weakCell = cell;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                UICollectionViewCell *current = weakCell;
+                if (current.superview != list || objc_getAssociatedObject(current, &kTrackFitKey) != fit ||
+                    fit.height != height || current.contentView.subviews.firstObject != fit.content) return;
+                NSIndexPath *path = [list indexPathForCell:current];
+                if (path) SGRFitHeight(list.collectionViewLayout, path, height);
+            });
+        }
     }
     if (!compact && !extra && cell.bounds.size.height == fit.natural.height) restoreTrackFit(cell);
     else placeTrack(cell, fit);
@@ -1834,19 +1842,22 @@ static void motionBatch(UICollectionView *list, NSInteger delta) {
     UICollectionViewCell *cell = (id)self;
     SGRAlbumTrackFit *fit = objc_getAssociatedObject(cell, &kTrackFitKey);
     if (!fit) {
-        // A returning row has a new cell, not a new height. Preserve the page's
-        // measurement across Spotify's native fit until the labels settle again.
-        if (!trackPage(cell) || ![cell.superview isKindOfClass:UICollectionView.class]) return %orig;
-        UICollectionView *list = (id)cell.superview;
+        UICollectionView *list = trackList(cell);
+        if (!list || !trackPage(cell)) return %orig;
         SGRPageRowSizes *rows = SGRPageMeasurements(list.collectionViewLayout);
         NSNumber *height = rows.sgr_pageRowHeights[attributes.indexPath];
-        if (!height || rows.width != attributes.size.width ||
-            ![rows.category isEqual:cell.traitCollection.preferredContentSizeCategory]) return %orig;
         UICollectionViewLayoutAttributes *natural = %orig;
-        if (natural.size.height == height.doubleValue) return natural;
-        fit = startTrackFit(cell, natural.size);
-        fit.height = height.doubleValue;
-        rows.sgr_pageRowHeights[attributes.indexPath] = height;
+        // Resolve the same badge, count and text reservations before UIKit commits the first height.
+        [cell layoutIfNeeded];
+        fit = objc_getAssociatedObject(cell, &kTrackFitKey);
+        if (!fit) {
+            // A returning row may still be waiting for its labels.
+            if (!height || rows.width != attributes.size.width ||
+                ![rows.category isEqual:cell.traitCollection.preferredContentSizeCategory] ||
+                natural.size.height == height.doubleValue) return natural;
+            fit = startTrackFit(cell, natural.size);
+            fit.height = height.doubleValue;
+        }
     }
     if (fit.content != cell.contentView.subviews.firstObject || !trackPage(cell) ||
         fit.natural.width != attributes.size.width || ![fit.category isEqual:cell.traitCollection.preferredContentSizeCategory]) {
@@ -1862,6 +1873,8 @@ static void motionBatch(UICollectionView *list, NSInteger delta) {
     }
     UICollectionViewLayoutAttributes *result = [attributes copy];
     result.size = CGSizeMake(result.size.width, fit.height);
+    SGRPageRowSizes *rows = SGRPageMeasurements(trackList(cell).collectionViewLayout);
+    if (!rows.preparing) rows.sgr_pageRowHeights[attributes.indexPath] = @(fit.height);
     return result;
 }
 

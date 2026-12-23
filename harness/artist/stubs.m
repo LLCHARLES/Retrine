@@ -4,6 +4,8 @@
 
 #import "../album/motion-player-double.h"
 #import "Shared/Haptics/Haptics.h"
+#import "Shared/AlbumQueue/AlbumQueue.h"
+#import "Shared/GlassNotice/SGGlassNotice.h"
 #import "Shared/LocalFiles/LocalMusicPages.h"
 #import "Shared/LocalFiles/LocalMusicStore.h"
 #import "Redesigned/Home/Home.h"
@@ -35,6 +37,17 @@ BOOL SGRAccentIsToken(UIColor *color) { return color && color == SGRAccentColor(
 void SGPlayFeedback(SGFeedback feedback) {}
 NSURL *artistHarnessRoute;
 BOOL SGOpenSpotifyURI(NSURL *uri) { artistHarnessRoute = uri; return YES; }
+NSArray *artistHarnessQueue;
+void SGQueueTrackURIs(NSArray *uris, void (^done)(BOOL)) {
+    artistHarnessQueue = uris;
+    done(YES);
+}
+void SGShowQueueConfirmation(UIWindow *window, NSString *detail) {}
+@implementation SGGlassNotice
++ (void)showIn:(UIWindow *)window title:(NSString *)title detail:(NSString *)detail symbol:(NSString *)symbol {
+    [NSException raise:@"Unexpected artist notice" format:@"%@", title];
+}
+@end
 
 NSDictionary *SGLocalFileTags(NSString *uri) { return nil; }
 NSNotificationName const SGLocalMusicIndexDidChangeNotification = @"ArtistHarnessIndex";

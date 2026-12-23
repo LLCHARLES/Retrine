@@ -26,7 +26,8 @@ static inline BOOL SGArtistOrderValid(id value) {
 @property (nonatomic, readonly) NSString *name, *title, *albumName;
 @end
 
-void SGArtistSelectionChanged(UITableView *table, NSArray<id<SGArtistTrack>> *tracks);
+@class SGLikedMarks;
+SGLikedMarks *SGArtistSelection(UITableView *table);
 
 @class SPTPlayerState;
 typedef NS_ENUM(NSInteger, SGArtistCommand) { SGArtistPlay, SGArtistPause, SGArtistResume };

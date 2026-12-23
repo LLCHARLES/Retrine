@@ -134,6 +134,7 @@ static UILabel *labelTitled(UIView *root, NSString *text) {
 }
 
 static void verifyHeldRelease(UINavigationController *navigation, UICollectionView *list, SGRListSource *source);
+static void verifyNativeEditor(UICollectionViewCell *wonder, dispatch_block_t done);
 static void verifyDroppedRelease(UINavigationController *navigation, UICollectionView *list, SGRListSource *source);
 
 static void verifyFullDiscography(UICollectionView *list, NSArray *albums, NSMutableArray *heights) {
@@ -354,7 +355,9 @@ static void verifyHiddenReleases(UINavigationController *navigation, UIView *hea
         expectOnlyWonderDropped(list, items, YES);
         SGRArtistSetReleaseHidden(kHiddenArtist, kAlbumWonder, nil, nil, NO);
         HarnessWhen(@"the Music list showed the release again", ^BOOL { return wonderHeight(list, items, 64); }, ^{
-            verifyHeldRelease(navigation, list, source);
+            verifyNativeEditor([list cellForItemAtIndexPath:[NSIndexPath indexPathForItem:2 inSection:0]], ^{
+                verifyHeldRelease(navigation, list, source);
+            });
         });
     });
 }
@@ -437,10 +440,12 @@ static void verifyDroppedRelease(UINavigationController *navigation, UICollectio
                 HARNESS_CHECK(![defaults objectForKey:SGRKeyArtistHiddenReleases]);
                 HarnessWhen(@"Show all brought the release back", ^BOOL { return wonderHeight(showAll, showAllSource.items, 72); }, ^{
                     expectOnlyWonderDropped(showAll, showAllSource.items, NO);
+                    verifyNativeEditor([showAll cellForItemAtIndexPath:[NSIndexPath indexPathForItem:2 inSection:0]], ^{
                     [navigation popViewControllerAnimated:NO];
                     HarnessWhen(@"the Music list brought the release back", ^BOOL { return wonderHeight(list, source.items, 64); }, ^{
                         expectOnlyWonderDropped(list, source.items, NO);
                         verifyMusicScroll(navigation, list, source);
+                    });
                     });
                 });
             });

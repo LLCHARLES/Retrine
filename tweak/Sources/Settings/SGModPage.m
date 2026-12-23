@@ -780,7 +780,7 @@ static void light(UITableViewCell *cell, NSTimeInterval hold, NSTimeInterval fad
 // they come back with its first row, so the whole section is faded rather than its rows. Answers whether
 // anything moved; `done` runs once it has, and only then. Scrolling happens only when `scroll`: rows that
 // come by themselves do not move the page under the eye.
-- (BOOL)showRows:(BOOL)scroll then:(void (^)(void))done {
+- (BOOL)showRows:(BOOL)scroll waiting:(NSArray<NSIndexPath *> *)waiting then:(void (^)(void))done {
     NSArray<NSArray<SGModRow *> *> *next = [self rowsToShow];
     if ([next isEqualToArray:_shown]) return NO;
     NSMutableArray<NSIndexPath *> *gone = [NSMutableArray array], *coming = [NSMutableArray array];
@@ -807,6 +807,10 @@ static void light(UITableViewCell *cell, NSTimeInterval hold, NSTimeInterval fad
         self->_shown = next;
         // A section is reloaded whole, or its rows moved, never both in one batch.
         [table reloadSections:flipped withRowAnimation:UITableViewRowAnimationFade];
+        // Reload surviving dependents in the same pre-update coordinates as the deletions.
+        NSMutableArray *survivors = [waiting mutableCopy];
+        [survivors removeObjectsInArray:gone];
+        if (survivors.count) [table reloadRowsAtIndexPaths:[survivors filteredArrayUsingPredicate:notFlipped] withRowAnimation:UITableViewRowAnimationFade];
         [table deleteRowsAtIndexPaths:[gone filteredArrayUsingPredicate:notFlipped] withRowAnimation:UITableViewRowAnimationFade];
         [table insertRowsAtIndexPaths:[coming filteredArrayUsingPredicate:notFlipped] withRowAnimation:UITableViewRowAnimationFade];
     } completion:^(BOOL finished) {
@@ -835,7 +839,7 @@ static void light(UITableViewCell *cell, NSTimeInterval hold, NSTimeInterval fad
 }
 
 - (void)refreshVisibility {
-    [self showRows:YES then:nil];
+    [self showRows:YES waiting:nil then:nil];
 }
 
 // The switch row a row waits on, among this page's rows.
@@ -1038,7 +1042,7 @@ static void light(UITableViewCell *cell, NSTimeInterval hold, NSTimeInterval fad
 
 // Each second: the rows that come and go by themselves, then every value, slider and menu in view.
 - (void)tick {
-    [self showRows:NO then:nil];
+    [self showRows:NO waiting:nil then:nil];
     [self readValues];
     for (UITableViewCell *cell in self.tableView.visibleCells) {
         NSIndexPath *path = [self.tableView indexPathForCell:cell];
@@ -1312,14 +1316,14 @@ static BOOL sameText(NSString *a, NSString *b) {
     void (^reload)(void) = ^{
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self.tableView reloadData]; });
     };
-    BOOL moved = [self showRows:YES then:row.changed ? reload : nil];
-    // The rows waiting on this switch, directly or through another, stay where they are and fade to their new state.
     NSMutableArray<NSIndexPath *> *waiting = [NSMutableArray array];
     for (NSIndexPath *visible in self.tableView.indexPathsForVisibleRows) {
         if ([self row:[self rowAt:visible] waitsOnKey:row.key]) [waiting addObject:visible];
     }
-    if (waiting.count) [self.tableView reloadRowsAtIndexPaths:waiting withRowAnimation:UITableViewRowAnimationFade];
-    if (row.changed && !moved) reload();
+    if (![self showRows:YES waiting:waiting then:row.changed ? reload : nil]) {
+        if (waiting.count) [self.tableView reloadRowsAtIndexPaths:waiting withRowAnimation:UITableViewRowAnimationFade];
+        if (row.changed) reload();
+    }
     if (on && row.warning) [self warn:row];
 }
 

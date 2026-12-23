@@ -119,9 +119,12 @@ static void readTracks(NSString *uri, void (^done)(NSArray *tracks)) {
 
 static void post(NSNotificationName name, NSArray *tracks) {
     if (!tracks.count) return;
-    NSArray *snapshot = [tracks copy];
+    // All three sources have already passed entityURI on the membership queue.
+    NSMutableSet *ids = [NSMutableSet setWithCapacity:tracks.count];
+    for (NSString *track in tracks) [ids addObject:[track substringFromIndex:@"spotify:track:".length]];
+    NSDictionary *info = @{@"tracks": [tracks copy], @"trackIDs": ids.copy};
     dispatch_async(dispatch_get_main_queue(), ^{
-        [NSNotificationCenter.defaultCenter postNotificationName:name object:nil userInfo:@{@"tracks": snapshot}];
+        [NSNotificationCenter.defaultCenter postNotificationName:name object:nil userInfo:info];
     });
 }
 

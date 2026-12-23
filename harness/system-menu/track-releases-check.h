@@ -2,6 +2,36 @@
 #import "Shared/SpotifyMetadata/SGSpotifyMetadata.h"
 #import "Shared/SpotifyMetadata/SGSpotifyAlbumIdentity.h"
 
+// Catalyst fixes preferred fonts at Large. Supply phone AX Large metrics at the two UIKit factories.
+@interface ReleasePhoneFont : UIFont
+@end
+@implementation ReleasePhoneFont
++ (UIFont *)preferredFontForTextStyle:(UIFontTextStyle)style compatibleWithTraitCollection:(UITraitCollection *)traits {
+    if ([traits.preferredContentSizeCategory isEqual:UIContentSizeCategoryAccessibilityLarge]) {
+        if ([style isEqual:UIFontTextStyleHeadline]) return [UIFont boldSystemFontOfSize:33];
+        if ([style isEqual:UIFontTextStyleFootnote]) return [UIFont systemFontOfSize:27];
+    }
+    return [UIFont preferredFontForTextStyle:style compatibleWithTraitCollection:traits];
+}
+@end
+
+@implementation UIListContentConfiguration (ReleasePhoneMetrics)
++ (instancetype)releasePhoneSubtitleConfiguration {
+    UIListContentConfiguration *content = [self subtitleCellConfiguration];
+    if ([UITraitCollection.currentTraitCollection.preferredContentSizeCategory isEqual:UIContentSizeCategoryAccessibilityLarge]) {
+        content.textProperties.font = [UIFont systemFontOfSize:33];
+        content.secondaryTextProperties.font = [UIFont systemFontOfSize:30];
+    }
+    return content;
+}
+@end
+
+#define UIFont ReleasePhoneFont
+#define subtitleCellConfiguration releasePhoneSubtitleConfiguration
+#import "Shared/Player/TrackReleasesSheet.m"
+#undef subtitleCellConfiguration
+#undef UIFont
+
 static NSString *const releaseTrack = @"spotify:track:0000000000000000000001";
 static NSString *const releaseArtist = @"spotify:artist:0000000000000000000002";
 static NSDictionary *catalog;
@@ -107,9 +137,39 @@ static void checkFailedPages(dispatch_block_t done) {
     });
 }
 
+static void checkReleaseText(UITableView *table, UIView *container, NSString *text, CGFloat pointSize, BOOL multiline) {
+    UILabel *label = (id)SGFirstView(container, ^BOOL(UIView *view) {
+        return [view isKindOfClass:UILabel.class] && [((UILabel *)view).text isEqual:text];
+    });
+    CGRect frame = [label convertRect:label.bounds toView:table];
+    CGRect area = [container convertRect:container.bounds toView:table];
+    UILabel *measure = [UILabel new];
+    measure.font = label.font;
+    measure.text = text;
+    measure.numberOfLines = 0;
+    measure.lineBreakMode = NSLineBreakByWordWrapping;
+    CGSize needed = [measure sizeThatFits:CGSizeMake(frame.size.width, CGFLOAT_MAX)];
+    CGFloat pixel = 1 / table.traitCollection.displayScale;
+    check(label && !label.hidden && label.font.pointSize == pointSize && label.adjustsFontForContentSizeCategory &&
+          CGRectContainsRect(table.bounds, frame) && CGRectContainsRect(area, frame) &&
+          needed.width <= frame.size.width + pixel && needed.height <= frame.size.height + pixel &&
+          (!multiline || needed.height >= 2 * label.font.lineHeight - pixel),
+          [NSString stringWithFormat:@"release text fits: %@ %.1fpt adjusts %d frame %@ in %@ needs %@", text,
+           label.font.pointSize, label.adjustsFontForContentSizeCategory,
+           NSStringFromCGRect(frame), NSStringFromCGRect(area), NSStringFromCGSize(needed)]);
+}
+
+static void checkReleaseNotes(UITableView *table, NSString *status, BOOL multiline) {
+    [table layoutIfNeeded];
+    checkReleaseText(table, [table headerViewForSection:0], status, 33, multiline);
+    checkReleaseText(table, [table footerViewForSection:0],
+                     @"Checks part of the first artist’s Spotify catalog. If a recording code is missing, matches are based on title and artist.", 27, YES);
+}
+
 static void checkReleaseGroups(dispatch_block_t done) {
     SGPBField *code = msg(10, @[SGPBString(1, @"isrc"), SGPBString(2, @"USRC17607839")]);
-    NSArray *hits = @[gid(3), SGPBString(2, @"Hits"), SGPBVarint(4, 3)];
+    NSString *title = @"The Greatest Hits and Other Recordings from the Anniversary Edition";
+    NSArray *hits = @[gid(3), SGPBString(2, title), SGPBVarint(4, 3), msg(6, @[SGPBVarint(1, 4048)])];
     NSString *other = @"spotify:track:0000000000000000000002";
     NSMutableDictionary *entries = [@{
         releaseTrack:@[gid(1), msg(4, @[gid(2)]), code, msg(3, hits)],
@@ -132,6 +192,14 @@ static void checkReleaseGroups(dispatch_block_t done) {
         @[gid(52), SGPBString(2, @"Older album"), msg(11, @[msg(3, @[code])])];
     catalog = entries;
     ReleaseFixture *deep = releaseSheet(releaseTrack), *limited = releaseSheet(other);
+    UIWindow *window = [UIWindow new];
+    window.traitOverrides.displayScale = 2;
+    window.traitOverrides.userInterfaceIdiom = UIUserInterfaceIdiomPhone;
+    limited.view.traitOverrides.preferredContentSizeCategory = UIContentSizeCategoryAccessibilityLarge;
+    [window addSubview:limited.view];
+    limited.view.frame = CGRectMake(0, 0, 300, 2000);
+    [limited.view updateTraitsIfNeeded];
+    checkReleaseNotes(limited.tableView, @"Searching…", NO);
     HarnessWhen(@"group-first and truncated release shelves", ^BOOL{
         return ![statusFor(deep) isEqual:@"Searching…"] && ![statusFor(limited) isEqual:@"Searching…"];
     }, ^{
@@ -140,9 +208,16 @@ static void checkReleaseGroups(dispatch_block_t done) {
             (id)[deep tableView:table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:0]].contentConfiguration : nil;
         check([row.text isEqual:@"Older album"] && !statusFor(deep) && !deep.navigationItem.rightBarButtonItem,
               @"an older primary album is found past 30 editions of a newer group");
+        NSString *partial = @"No other matches found. Only part of the catalog was checked.";
         check([limited.tableView numberOfRowsInSection:0] == 1 && !limited.navigationItem.rightBarButtonItem &&
-              [statusFor(limited) isEqual:@"No other matches found. Only part of the catalog was checked."],
+              [statusFor(limited) isEqual:partial],
               @"truncated current-only shelf reports partial coverage without Retry");
+        checkReleaseNotes(limited.tableView, partial, YES);
+        UITableViewCell *cell = [limited.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]];
+        checkReleaseText(limited.tableView, cell, title, 33, YES);
+        checkReleaseText(limited.tableView, cell, @"Current release · Compilation · 2024", 30, YES);
+        [limited.view removeFromSuperview];
+        window.hidden = YES;
         checkFailedPages(done);
     });
 }

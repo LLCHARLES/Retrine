@@ -4,6 +4,7 @@
 #import "Shared/Player/TrackPlayback.h"
 #import "Shared/SpotifyMetadata/SGSpotifyAlbumIdentity.h"
 #import "ArtistControls.h"
+#import "LikedMarks.h"
 
 @protocol SGArtistFetchOptions <NSObject>
 @property (nonatomic) NSTimeInterval minimumUpdateInterval;
@@ -95,6 +96,16 @@ static NSString *artistURI(NSURL *url) {
 - (void)dealloc { [self cancel]; }
 @end
 
+static NSSet *availableTracks(NSArray<id<SGArtistTrack>> *tracks, NSArray *previous) {
+    if ([tracks isEqualToArray:previous]) return nil;
+    NSMutableSet *available = [NSMutableSet set];
+    for (id<SGArtistTrack> track in tracks) {
+        NSString *uri = SGLikedValidTrack(track.URL.absoluteString);
+        if (uri) [available addObject:uri];
+    }
+    return available;
+}
+
 @interface SGArtistScope : NSObject
 @property (nonatomic, copy) NSString *artist;
 @property (nonatomic, weak) SGArtistToken *tracksToken;
@@ -110,14 +121,19 @@ static NSString *artistURI(NSURL *url) {
 @property (nonatomic, strong) SGArtistList *list;
 @property (nonatomic) NSUInteger offlineStatus;
 @property (nonatomic, weak) UITableView *table;
-- (void)publishTracks:(NSArray *)displayed;
+- (void)publishTracks:(NSArray *)displayed available:(NSSet *)available;
+- (void)publishList;
 - (void)publishMetadata;
 @end
 
 @implementation SGArtistScope
-- (void)publishTracks:(NSArray *)displayed {
+- (void)publishList {
+    NSArray *displayed = self.list.displayed;
+    [self publishTracks:displayed available:SGArtistSelection(self.table) ? availableTracks(displayed, self.pageTracks) : nil];
+}
+- (void)publishTracks:(NSArray *)displayed available:(NSSet *)available {
     if (!self.tracksToken.cleanup || !self.list.source) return;
-    if (self.table && ![displayed isEqualToArray:self.pageTracks]) SGArtistSelectionChanged(self.table, displayed);
+    if (available) [SGArtistSelection(self.table) restrictTo:available];
     self.pageTracks = displayed;
     id<SGArtistResponse> result = [responseClass new];
     result.items = displayed;
@@ -188,6 +204,8 @@ static SGArtistScope *takePage(id loader, NSString *uri) {
     NSString *query = scope.list.query;
     SGArtistOrder order = scope.list.order;
     BOOL page = scope.context != nil;
+    BOOL selecting = page && SGArtistSelection(scope.table);
+    NSArray *previous = selecting ? scope.pageTracks : nil;
     dispatch_async(self.filterQueue, ^{
         if (generation != self.generation || !scope.tracksToken.cleanup) return;
         id<SGArtistResponse> snapshot = self.latest;
@@ -204,9 +222,11 @@ static SGArtistScope *takePage(id loader, NSString *uri) {
         NSUInteger status = snapshot.availableOfflineStatus;
         NSArray *source = matches.copy;
         NSArray *displayed = page ? [[SGArtistList displayedFrom:source query:query order:order] copy] : nil;
+        NSSet *available = selecting ? availableTracks(displayed, previous) : nil;
         dispatch_async(dispatch_get_main_queue(), ^{
             if (generation != self.generation || !scope.tracksToken.cleanup) return;
-            if (page && (order != scope.list.order || (query != scope.list.query && ![query isEqual:scope.list.query]))) {
+            if (page && (order != scope.list.order || (query != scope.list.query && ![query isEqual:scope.list.query]) ||
+                         (SGArtistSelection(scope.table) && (!selecting || previous != scope.pageTracks)))) {
                 [self filterGeneration:generation for:scope];
                 return;
             }
@@ -215,7 +235,7 @@ static SGArtistScope *takePage(id loader, NSString *uri) {
             if (page) {
                 scope.list.source = source;
                 scope.offlineStatus = status;
-                [scope publishTracks:displayed];
+                [scope publishTracks:displayed available:available];
             } else {
                 id<SGArtistResponse> result = [responseClass new];
                 result.items = source;
@@ -412,14 +432,14 @@ SGArtistControls *SGArtistSearch(UITableView *table, SGArtistControls *existing)
         list.source = scope.list.source;
         scope.list = list;
     }
-    if (publish) [scope publishTracks:list.displayed];
+    if (publish) [scope publishList];
     if (!reordered && [existing matchesTable:table]) return existing;
     __weak UITableView *weakTable = table;
     return [[SGArtistControls alloc] initWithList:list changed:^{
         UITableView *table = weakTable;
         if (!table) return;
         SGArtistScope *current = artistScope(table, nil);
-        [current publishTracks:current.list.displayed];
+        [current publishList];
     }];
 }
 

@@ -530,15 +530,9 @@ static void artistDidDisappear(UIViewController *page) {
     }
 }
 
-void SGArtistSelectionChanged(UITableView *table, NSArray<id<SGArtistTrack>> *tracks) {
+SGLikedMarks *SGArtistSelection(UITableView *table) {
     SGLikedSelection *selection = objc_getAssociatedObject(table, &selectionKey);
-    if (!selection) return;
-    NSMutableSet *available = [NSMutableSet set];
-    for (id<SGArtistTrack> track in tracks) {
-        NSString *uri = SGLikedValidTrack(track.URL.absoluteString);
-        if (uri) [available addObject:uri];
-    }
-    [selection.choices restrictTo:available];
+    return selection.choices;
 }
 
 %hook _TtC35ListUXPlatform_FreeTierPlaylistImpl17FTPViewController

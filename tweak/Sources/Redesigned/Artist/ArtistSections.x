@@ -22,7 +22,7 @@
 // A release the user hid from an artist (ArtistHiddenReleases.h) drops with its section if it's the last one in the
 // Music list and from the Show all page opened from it. Which release a cell is comes from the model it renders
 // (ArtistReleaseRow.swift), read again on every pass, so a reused or reloaded cell answers for what it shows now.
-// Holding a release row offers to hide it (SGRArtistAddReleaseHold).
+// Holding a release row offers to hide or edit it (SGRArtistAddReleaseHold).
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRAnimatedCovers.h"
 #import "Redesigned/Kit/SGRKit.h"
@@ -609,6 +609,8 @@ static void fitDiscography(UICollectionView *list, SGRReleaseSizes *sizes, NSDic
             sizes.nativeLatest = latest;
             [owned addObject:latest];
         }
+        sizes.shelves.belowNativeLatest = latest && !sizes.nativeLatest &&
+            !(rows[latest] && hiddenAlbums[rows[latest]]) && ![droppedOf(list) containsObject:latest];
     }
     for (NSIndexPath *title in kinds) {
         if ([kinds[title] integerValue] != SGRArtistCellHeading) continue;
@@ -785,9 +787,17 @@ static void watchReleaseHold(UICollectionViewCell *cell, BOOL onPage) {
     if (objc_getAssociatedObject(cell, &kHoldKey)) return;
     UICollectionView *list = listOf(cell);
     if (!onPage && !showAllOrigin(list)) return;
+    __weak UICollectionViewCell *weakCell = cell;
     SGRArtistAddReleaseHold(cell, ^NSString *(UICollectionViewCell *held, NSString **artist, NSString **title, NSString **name) {
         return heldRelease(held, artist, title, name);
-    }, nil, nil);
+    }, nil, ^(NSString *artist, NSString *album) {
+        UICollectionViewCell *held = weakCell;
+        NSString *owner, *title;
+        if (!held.window || ![heldRelease(held, &owner, &title, NULL) isEqual:album] || ![owner isEqual:artist]) return;
+        BOOL music = onPageList(held);
+        [SGRArtistDiscography editNativeRelease:album title:title artist:artist
+                                        onPage:releasesPage(held, music) allowMoves:music anchor:held];
+    });
     objc_setAssociatedObject(cell, &kHoldKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
