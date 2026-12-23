@@ -141,72 +141,32 @@ jobs:
 
   build:
     runs-on: ${{ inputs.runner || 'macos-latest' }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
         with:
           ref: ${{ inputs.sha || github.sha }}
 
-      - uses: maxim-lobanov/setup-xcode@v1
-        with:
-          xcode-version: latest-stable
+      # Upstream's setup (build-ipa.yml/release.yml): Xcode, pinned Theos, bottle-only make,
+      # ldid and ccache, plus the Rust target Clover needs. No plain `brew install`: that hung
+      # in Install tools for 20+ minutes twice on 2026-12-23. rust-src is not needed:
+      # vendor/clover-wgsl/build-ios.sh only falls back to -Zbuild-std when the target's
+      # libstd is missing, and setup-clover's `rustup target add` installs it. The old
+      # UITab.selectedImage SDK shim is gone too: nothing in tweak/ uses UITab any more and
+      # upstream builds without it; the SDK check below is upstream's.
+      - uses: ./.github/actions/setup-theos
+      - uses: ./.github/actions/setup-clover
 
-      - uses: actions/checkout@v5
-        with:
-          repository: theos/theos
-          path: theos
-          submodules: recursive
-
-      - name: Install tools
+      - name: Check the iOS SDK
+        env:
+          MIN_IOS_SDK: "26.5"
         run: |
-          brew install make dpkg ldid
-          echo "$(brew --prefix make)/libexec/gnubin" >> "$GITHUB_PATH"
-          rustup target add aarch64-apple-ios
-          rustup component add rust-src
-
-      - name: Pin the iOS SDK to the selected Xcode
-        # SystemTabs.x uses UITab.selectedImage (iOS 26.1+). Theos resolves its own
-        # -isysroot from `xcode-select -print-path`, which on the runner can point at
-        # a different, older Xcode than the one setup-xcode selected — that older SDK
-        # declares UITab but not its 26.1 selectedImage property. Pin every path to the
-        # full iPhoneOS SDK shipped by the Xcode chosen above so the compiler sees the
-        # 26.1 headers. No source file is changed.
-        run: |
-          XCODE_APP="${MD_APPLE_SDK_ROOT:-}"
-          if [ -z "$XCODE_APP" ]; then
-            XCODE_APP="$(dirname "$(dirname "$(xcode-select -p)")")"
+          sdk="$(xcrun --sdk iphoneos --show-sdk-version)"
+          echo "runner ${{ inputs.runner || 'macos-latest' }} ($(uname -m)), $(xcodebuild -version | head -1), iOS SDK $sdk"
+          if [ "$(printf '%s\n%s\n' "$MIN_IOS_SDK" "$sdk" | sort -V | head -1)" != "$MIN_IOS_SDK" ]; then
+            echo "::error::this runner's newest Xcode has the iOS $sdk SDK; Retrine is built against iOS $MIN_IOS_SDK or newer. Pick another runner."
+            exit 1
           fi
-          case "$XCODE_APP" in
-            */Contents/Developer) DEV_DIR="$XCODE_APP" ;;
-            *)                   DEV_DIR="$XCODE_APP/Contents/Developer" ;;
-          esac
-          export DEVELOPER_DIR="$DEV_DIR"
-          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
-          echo "Xcode app       = $XCODE_APP"
-          echo "DEVELOPER_DIR   = $DEV_DIR"
-          echo "iOS SDK path    = $SDK"
-          echo "iOS SDK version = $(xcrun --sdk iphoneos --show-sdk-version)"
-          UITAB="$SDK/System/Library/Frameworks/UIKit.framework/Headers/UITab.h"
-          if [ -f "$UITAB" ]; then
-            echo "--- UITab.h: selectedImage declarations ---"
-            grep -n "selectedImage" "$UITAB" || echo "WARNING: none found in UITab.h"
-          else
-            echo "WARNING: UITab.h not found at $UITAB"
-          fi
-          {
-            echo "DEVELOPER_DIR=$DEV_DIR"
-            echo "THEOS_PLATFORM_SDK_ROOT=$DEV_DIR"
-            echo "SYSROOT=$SDK"
-            echo "ISYSROOT=$SDK"
-          } >> "$GITHUB_ENV"
-
-          # Declare UITab.selectedImage for the compiler (iOS 26.1+ public API that
-          # the iOS 26.5 SDK headers omit). The shim lives in RUNNER_TEMP and is
-          # force-included into every translation unit; no repo source is modified.
-          SHIM="$RUNNER_TEMP/VitrineSDKSelectedImage.h"
-          printf '%s' "Ly8gQnVpbGQtdGltZSBTREsgc2hpbS4gR2VuZXJhdGVkIGJ5IC5naXRodWIvd29ya2Zsb3dzL2J1aWxkZGViLnltbC4KLy8gVUlUYWIuc2VsZWN0ZWRJbWFnZSBpcyBwdWJsaWMgc2luY2UgaU9TIDI2LjEgYnV0IHRoZSBVSUtpdCBoZWFkZXJzIHNoaXBwZWQKLy8gaW4gdGhlIHJ1bm5lcidzIGlPUyAyNi41IFNESyBkbyBub3QgZGVjbGFyZSBpdCB5ZXQuIFRoaXMgZGVjbGFyZXMgdGhlCi8vIGFjY2Vzc29yIGZvciB0aGUgY29tcGlsZXIgb25seTsgVUlLaXQgaW1wbGVtZW50cyBpdCBvbiAyNi4xKyBhbmQgZXZlcnkgY2FsbAovLyBzaXRlIGluIFN5c3RlbVRhYnMueCBpcyBndWFyZGVkIGJ5IEBhdmFpbGFibGUoaU9TIDI2LjEsICopLgojaWYgZGVmaW5lZChfX09CSkNfXykKI2ltcG9ydCA8VUlLaXQvVUlLaXQuaD4KQGludGVyZmFjZSBVSVRhYiAoVml0cmluZVNES1NlbGVjdGVkSW1hZ2UpCkBwcm9wZXJ0eSAobm9uYXRvbWljLCBzdHJvbmcsIG51bGxhYmxlKSBVSUltYWdlICpzZWxlY3RlZEltYWdlOwpAZW5kCiNlbmRpZgo=" | base64 -D > "$SHIM"
-          echo "--- SDK shim at $SHIM ---"
-          cat "$SHIM"
-          echo "ADDITIONAL_CFLAGS=-include $SHIM" >> "$GITHUB_ENV"
 
       - name: Generate the flags table
         # SGFlagList.m is gitignored and generated from an IPA (scripts/extract-flags.py); the link fails
@@ -268,8 +228,27 @@ jobs:
           ls out/*.deb >/dev/null 2>&1 || { echo "::error::No .deb produced"; exit 1; }
           for DEB in out/*.deb; do
             echo "--- $DEB ---"
-            dpkg-deb --info "$DEB" | sed -n '1,12p'
-            dpkg-deb --contents "$DEB" | grep -E "dylib|plist" || true
+            python3 -B - "$DEB" <<'PYEOF'
+          import io, sys, tarfile
+          data = open(sys.argv[1], "rb").read()
+          assert data[:8] == b"!<arch>\n", "not a .deb (ar) archive"
+          off = 8
+          while off + 60 <= len(data):
+              header = data[off:off+60]
+              name = header[0:16].decode().strip().rstrip("/")
+              size = int(header[48:58].decode().strip())
+              body = data[off+60:off+60+size]
+              if name.startswith("control.tar"):
+                  with tarfile.open(fileobj=io.BytesIO(body)) as tar:
+                      control = tar.extractfile("./control").read().decode()
+                  print("\n".join(control.splitlines()[:12]))
+              elif name.startswith("data.tar"):
+                  with tarfile.open(fileobj=io.BytesIO(body)) as tar:
+                      for member in tar.getnames():
+                          if "dylib" in member or "plist" in member:
+                              print(member)
+              off += 60 + size + (size % 2)
+          PYEOF
           done
           echo "--- the dylib on its own ---"
           file out/spotifyglass.dylib
