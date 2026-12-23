@@ -4,6 +4,7 @@
 // constructor runs before their %ctors), and Karaoke is a stub with two lines. Run with LSL=1 for lock
 // screen lyrics on, without it for off; it exits non-zero on the first check that fails.
 #import <MediaPlayer/MediaPlayer.h>
+#import <AVFoundation/AVPlayer.h>
 #import <objc/runtime.h>
 #include <stdlib.h>
 #import "Shared/Lyrics/Lyrics.h"
@@ -26,8 +27,13 @@ void cloverChecks(void);
 static NSDictionary *sg_system;   // what the system was last given
 static NSUInteger sg_sets;
 static BOOL sg_drainBeforeWrite;
+static char sessionInfoKey;
 
 static void systemSet(id self, SEL _cmd, NSDictionary *info) {
+    if (self != MPNowPlayingInfoCenter.defaultCenter) {
+        objc_setAssociatedObject(self, &sessionInfoKey, info, OBJC_ASSOCIATION_COPY_NONATOMIC);
+        return;
+    }
     if (sg_drainBeforeWrite && !NSThread.isMainThread) dispatch_sync(dispatch_get_main_queue(), ^{});
     extern void harnessRecordPublished(NSDictionary *);
     harnessRecordPublished(info);
@@ -36,6 +42,7 @@ static void systemSet(id self, SEL _cmd, NSDictionary *info) {
 }
 
 static NSDictionary *systemGet(id self, SEL _cmd) {
+    if (self != MPNowPlayingInfoCenter.defaultCenter) return objc_getAssociatedObject(self, &sessionInfoKey);
     return sg_system;
 }
 
@@ -579,6 +586,30 @@ extern CFAbsoluteTime harnessExtrasNow;
 extern int64_t harnessRowDelay;
 BOOL HarnessFireRow(void);
 BOOL HarnessRowArmed(void);
+static void isolatedSession(void) {
+    MPNowPlayingInfoCenter *center = MPNowPlayingInfoCenter.defaultCenter;
+    MPNowPlayingSession *session = [[MPNowPlayingSession alloc] initWithPlayers:@[[AVPlayer new]]];
+    MPNowPlayingInfoCenter *radio = session.nowPlayingInfoCenter;
+    check(radio && radio != center, @"radio uses its own Now Playing center");
+    NSDictionary *spotify = spotifyInfo(@"Song", 17, 0);
+    center.nowPlayingInfo = spotify;
+    drainMain();
+    NSDictionary *shown = sg_system;
+    NSDictionary *live = @{MPMediaItemPropertyTitle: @"Radio", MPNowPlayingInfoPropertyIsLiveStream: @YES,
+                           MPNowPlayingInfoPropertyElapsedPlaybackTime: @99, MPNowPlayingInfoPropertyPlaybackRate: @1};
+    radio.nowPlayingInfo = live;
+    drainMain();
+    check([radio.nowPlayingInfo isEqual:live], @"radio publication is unmodified");
+    check([sg_system isEqual:shown] && [center.nowPlayingInfo isEqual:spotify], @"radio leaves Spotify display and getter intact");
+    radio.nowPlayingInfo = nil;
+    drainMain();
+    check(!radio.nowPlayingInfo && [sg_system isEqual:shown] && [center.nowPlayingInfo isEqual:spotify],
+          @"closing the radio session clears only its own center");
+    SGNowPlayingResend(@[], nil);
+    check(systemElapsed() == 17 && [sg_system[MPNowPlayingInfoPropertyPlaybackRate] isEqual:@0],
+          @"Spotify retains its paused clock after the radio session");
+}
+
 static void progressBar(void) {
     MPNowPlayingInfoCenter *center = MPNowPlayingInfoCenter.defaultCenter;
     // Rate 4, so the 4 s break after the line's end comes in about a second of wall time.
@@ -928,6 +959,7 @@ int main(void) {
         return failures != 0;
 #endif
         if (getenv("ARTIST_SKIP")) { songBlockOccurrence(); return failures != 0; }
+        isolatedSession();
         if (lyrics) progressBar();
         if (lyrics) translation();
         if (lyrics) rowDeadlines();

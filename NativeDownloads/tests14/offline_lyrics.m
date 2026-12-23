@@ -17,6 +17,22 @@ static NSMutableArray<dispatch_block_t> *heldGetItems;
 static void (^albumReply)(NSArray *, NSString *);
 static void (^playlistReply)(id, NSString *);
 
+@interface OfflineTrackURLs : NSArray
+@end
+@implementation OfflineTrackURLs
+- (NSUInteger)count { return 10000; }
+- (id)objectAtIndex:(NSUInteger)index {
+    if (!index) {
+        NSCAssert(!NSThread.isMainThread, @"Downloaded collection enumerated on the UI thread");
+        dispatch_semaphore_t turn = dispatch_semaphore_create(0);
+        dispatch_async(dispatch_get_main_queue(), ^{ dispatch_semaphore_signal(turn); });
+        NSCAssert(!dispatch_semaphore_wait(turn, dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC)),
+                  @"UI blocked waiting for downloaded collection enumeration");
+    }
+    return [NSURL URLWithString:index == self.count - 1 ? track2 : track];
+}
+@end
+
 dispatch_block_t SAPCallReadOnlyServiceCancellable(NSString *service, NSString *method, NSData *payload, void (^reply)(NSData *, NSString *)) {
     if ([service isEqual:SAPOfflineService] && [method isEqual:@"GetItems"]) {
         getItemsCalls++;
@@ -435,6 +451,12 @@ int main(int argc, char **argv) {
                   @"Batch-1 track re-downloaded before batch 2 completes must not be removed");
         holdGetItems = NO;
         holdPlaylist = NO;
+
+        receivedBefore = received;
+        SAPRequestOfflineLyrics(@"spotify:collection:tracks", [OfflineTrackURLs new]);
+        runUntil(^BOOL { return received == receivedBefore + 1; });
+        NSCAssert((received == receivedBefore + 1 && [lastRequested isEqual:@[track, track2]]),
+                  @"Liked Songs must deliver the complete, ordered, deduplicated download on main");
 
         [NSNotificationCenter.defaultCenter removeObserver:removal];
         [NSNotificationCenter.defaultCenter removeObserver:requested];

@@ -4,6 +4,7 @@
 #import "Shared/Fonts/Fonts.h"
 #import "Shared/Haptics/Haptics.h"
 #import "Shared/Player/SGLastTrack.h"
+#import "Redesigned/Radio/RadioStream.h"
 
 SGAppFont SGAppFontDrawn(void) { return SGAppFontSystem; }
 
@@ -79,6 +80,18 @@ NSString *SGRShownTitle(NSString *trackID, NSString *title, NSString *artist, NS
 // card's text is split by its line alone.
 @class SPTPlayerState;
 SPTPlayerState *SGPlayerState(void) { return nil; }
+id SGPublishedPlayer(void) { return nil; }
+id SGPlayerInstance(void) { return nil; }
+@implementation SGRRadioStream
+- (void)start:(NSURL *)url station:(NSString *)name {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [SGRRadioPlayer.shared stream:self changed:SGRRadioPlaying];
+        [SGRRadioPlayer.shared stream:self metadata:@"Quartet"];
+    });
+}
+- (void)pause {}
+- (void)closeRestoringAudioCategory:(BOOL)restore {}
+@end
 void SGRProgressVisibilityChanged(void) {}
 NSString *SGURIString(id uri) { return [uri description]; }
 // The player the card's next button skips on (NowPlayingBar.x): none here, so a tap on it does nothing.

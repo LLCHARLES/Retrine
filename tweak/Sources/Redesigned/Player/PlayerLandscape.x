@@ -26,6 +26,7 @@
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/CustomVideo/CustomVideo.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/TrackArtists.h"
 #import "Player.h"
 #import "PlayerCoverCD.h"
 #import "PlayerQueue.h"
@@ -526,7 +527,8 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     // The title and artist as the player shows them, simplified or translated (PlayerTitle.x).
     NSString *artist = nil, *uri = SGURIString(state.track.URI);
     NSString *track = [uri hasPrefix:@"spotify:track:"] ? [uri substringFromIndex:@"spotify:track:".length] : nil;
-    _title.text = SGRShownTitle(track, state.track.trackTitle, state.track.artistName, &artist);
+    NSString *credits = SGTrackArtists(state.track, state.track.metadata);
+    _title.text = SGRShownTitle(track, state.track.trackTitle, credits, &artist);
     _artist.text = artist;
 }
 - (void)translatedTitleChanged:(NSNotification *)note {

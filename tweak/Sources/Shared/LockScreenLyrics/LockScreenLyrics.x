@@ -426,7 +426,7 @@ static void lookNow(void) {
 
 %hook MPNowPlayingInfoCenter
 - (void)setNowPlayingInfo:(NSDictionary *)info {
-    if (sg_resending) {
+    if (sg_resending || self != MPNowPlayingInfoCenter.defaultCenter) {
         %orig;
         return;
     }
@@ -464,6 +464,7 @@ static void lookNow(void) {
 }
 
 - (NSDictionary *)nowPlayingInfo {
+    if (self != MPNowPlayingInfoCenter.defaultCenter) return %orig;
     NSDictionary *info;
     @synchronized (sg_lock) {
         info = sg_spotifyInfo;

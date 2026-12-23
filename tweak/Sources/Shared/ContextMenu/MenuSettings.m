@@ -39,6 +39,7 @@
         @"sound": SGL(@"settings.player.sound_menu", @"Speed, Pitch & Reverb"),
         @"audioEffects": SGL(@"settings.main.audio_effects.title", @"Audio effects"),
         @"songCard": SGL(@"settings.player.song_card.menu", @"Share Song Card"),
+        SGMenuTrackReleases: SGL(@"menu.releases", @"View Track Releases"),
         @"blockSong": SGL(@"settings.songblock.block", @"Block This Song"),
         @"lyricsPiP": SGL(@"menu.lyrics_pip", @"Lyrics Picture in Picture"),
         @"queue": SGL(@"settings.player.queue.menu", @"Playing Next"),

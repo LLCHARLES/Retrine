@@ -278,6 +278,7 @@ void SGDSPShowSettingsSheet(UIView *from) { sg_effectsSheets++; sg_effectsFrom =
 UIAction *SGRLyricsSearchAction(NSString *trackID) { return nil; }
 // ShareCards.m is not built; with no track playing, the menu offers no song card.
 void SGRShareSongCard(UIView *source) {}
+void SGShowTrackReleases(NSString *track, UIViewController *menu) {}
 NSString *SGLyricsPiPMenuTitle(void) { return @"Open lyrics Picture in Picture"; }
 void SGLyricsPiPToggle(UIView *from) { NSLog(@"[harness] lyrics PiP"); }
 // LyricsStyle.m and PlayerQueue.m are not built. Playing Next presents a real navigation panel, after the
@@ -2444,14 +2445,14 @@ static BOOL noIcons(UIMenuElement *item) {
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
     if (is(@"normalize")) {
         NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
-        NSArray *all = @[@"save", @"hide", @"chapters", @"spotify", @"sound", @"audioEffects", @"songCard", @"blockSong",
+        NSArray *all = @[@"save", @"hide", @"chapters", @"spotify", @"sound", @"audioEffects", @"songCard", @"trackReleases", @"blockSong",
                          @"lyricsPiP", @"queue", @"lyricsSearch", @"lyricsStyle", @"customVideo", @"background", @"lyricsSource", @"trackColors"];
         for (id corrupt in @[@"not a dictionary", @{@"main": @1, @"more": @{}}]) {
             [defaults setObject:corrupt forKey:SGRKeyPlayerMenuLayout];
             check([SGRMenuLayoutForKey(SGRKeyPlayerMenuLayout) isEqual:@{@"main":all, @"more":@[], @"hidden":@[]}], @"malformed layout restores default order");
         }
         [defaults setObject:@{@"main":@[@"queue", @17, @"invalid", @"queue"], @"more":@[@"queue", @"sound", @"sound", @{}]} forKey:SGRKeyPlayerMenuLayout];
-        check([SGRMenuLayoutForKey(SGRKeyPlayerMenuLayout) isEqual:@{@"main":@[@"queue", @"save", @"hide", @"chapters", @"spotify", @"audioEffects", @"songCard", @"blockSong",
+        check([SGRMenuLayoutForKey(SGRKeyPlayerMenuLayout) isEqual:@{@"main":@[@"queue", @"save", @"hide", @"chapters", @"spotify", @"audioEffects", @"songCard", @"trackReleases", @"blockSong",
              @"lyricsPiP", @"lyricsSearch", @"lyricsStyle", @"customVideo", @"background", @"lyricsSource", @"trackColors"], @"more":@[@"sound"], @"hidden":@[]}], @"main wins duplicates and missing known items return in default order");
         exit(0);
     }

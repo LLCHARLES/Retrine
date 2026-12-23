@@ -975,9 +975,57 @@ static void compactTransition(id transition, id<UIViewControllerContextTransitio
     }
 }
 
+// Present and both dismiss actions write the same activeTransition. A competing
+// pan can replace the paused opener, leaving its release with nothing to resume.
+@interface SGRCompactPull : NSObject
+@property(nonatomic, weak) UIPanGestureRecognizer *owner;
+@property(nonatomic, weak) UIViewPropertyAnimator *settling;
+@end
+@implementation SGRCompactPull
+@end
+
+static char kCompactPull;
+static BOOL competingPan(id coordinator, UIPanGestureRecognizer *pan) {
+    static char ignored;
+    UIGestureRecognizerState state = pan.state;
+    BOOL began = state == UIGestureRecognizerStateBegan;
+    BOOL blocked = !began && objc_getAssociatedObject(pan, &ignored);
+    SGRCompactPull *pull = objc_getAssociatedObject(coordinator, &kCompactPull);
+    if (pull && (pull.owner || pull.settling.state == UIViewAnimatingStateActive)) blocked = YES;
+    // A rejected stream's terminal action could cancel a later pull.
+    if (began || blocked)
+        objc_setAssociatedObject(pan, &ignored, blocked && state <= UIGestureRecognizerStateChanged ? @YES : nil,
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return blocked;
+}
+
+%group SGRCompactPresent
+%hook _TtC19MainUI_TabBarUIImpl25CompactGestureCoordinator
+- (void)handlePresentPan:(UIPanGestureRecognizer *)pan {
+    SGRCompactPull *pull = objc_getAssociatedObject(self, &kCompactPull);
+    UIGestureRecognizerState state = pan.state;
+    if (state == UIGestureRecognizerStateBegan) {
+        if (competingPan(self, pan)) return;
+        pull = [SGRCompactPull new];
+        pull.owner = pan;
+        objc_setAssociatedObject(self, &kCompactPull, pull, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    } else if (pull.owner != pan) return;
+    BOOL terminal = state >= UIGestureRecognizerStateEnded;
+    if (terminal) {
+        id delegate = [SGStoredField field:@"transitioningDelegate" on:self ofClass:NSObject.class];
+        id transition = delegate ? [SGStoredField field:@"activeTransition" on:delegate ofClass:NSObject.class] : nil;
+        if (transition) pull.settling = [SGStoredField field:@"animator" on:transition ofClass:UIViewPropertyAnimator.class];
+    }
+    %orig;
+    if (terminal) pull.owner = nil;
+}
+%end
+%end
+
 %group SGRCompactDismiss
 %hook _TtC19MainUI_TabBarUIImpl25CompactGestureCoordinator
 - (void)handleDismissPan:(UIPanGestureRecognizer *)pan {
+    if (competingPan(self, pan)) return;
     %orig(dismissPan(pan, 0));
 }
 %end
@@ -990,6 +1038,10 @@ static void compactTransition(id transition, id<UIViewControllerContextTransitio
     static char originKey;
     UIGestureRecognizerState state = pan.state;
     NSNumber *origin = objc_getAssociatedObject(pan, &originKey);
+    if (competingPan(self, pan)) {
+        if (origin) objc_setAssociatedObject(pan, &originKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        return;
+    }
     if (state == UIGestureRecognizerStateChanged) {
         %orig;
         BOOL dismissing = [[SGStoredField field:@"isDismissing" on:self ofClass:NSNumber.class] boolValue];
@@ -1007,6 +1059,9 @@ static void compactTransition(id transition, id<UIViewControllerContextTransitio
 
 static void installCompactDismiss(void) {
     Class gestures = NSClassFromString(@"_TtC19MainUI_TabBarUIImpl25CompactGestureCoordinator");
+    if (SGWGMethodMatches(class_getInstanceMethod(gestures, @selector(handlePresentPan:)), "v", @[@"@"])) {
+        %init(SGRCompactPresent);
+    }
     if (SGWGMethodMatches(class_getInstanceMethod(gestures, @selector(handleDismissPan:)), "v", @[@"@"])) {
         %init(SGRCompactDismiss);
     }

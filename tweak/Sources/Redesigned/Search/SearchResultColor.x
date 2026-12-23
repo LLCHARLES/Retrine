@@ -439,6 +439,8 @@ static BOOL inResultRow(UIView *view, UICollectionViewCell *cell) {
     return [list isKindOfClass:sg_listClass] && resultList(list) && resultRow(cell) && [view isDescendantOfView:cell.contentView];
 }
 
+static void alignSave(UIView *row, UIView *card);
+
 static void fitCard(SGRSearchCard *card) {
     UIView *row = card.superview, *cover = card.cover;
     if (!row || ![cover isDescendantOfView:row]) return;
@@ -447,6 +449,7 @@ static void fitCard(SGRSearchCard *card) {
     CGFloat inset = MIN(CGRectGetMinX(art) - CGRectGetMinX(bounds), CGRectGetMaxX(bounds) - CGRectGetMaxX(art)) - kCardPadding;
     CGRect frame = CGRectInset(bounds, inset, 0);
     if (!CGRectEqualToRect(card.frame, frame)) card.frame = frame;
+    alignSave(row, card);
 }
 
 // Neither a child settling its bounds nor Spotify resetting a radius after setImage: needs another cell layout.
@@ -605,6 +608,7 @@ static void unstyleCard(SGRSearchWash *wash) {
     if (!card) return;
     restoreTitle(card);
     restoreInks(card);
+    if (card.superview) alignSave(card.superview, nil);
     [card removeFromSuperview];
 }
 

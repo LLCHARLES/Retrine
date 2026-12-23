@@ -11,6 +11,17 @@ static inline void SGTranslationSend(SGTranslationTransport transport, NSURLRequ
     if (transport) transport(request, allowed, done);
     else SGLyricsTranslationSendRequest(request, retryServer, allowed, nil, done);
 }
+// A copy of a request with its provider-specific thinking field removed, for a model that rejects it; nil when
+// the request has none. Send through this helper to retry that refusal once without the optional setting.
+NSURLRequest *SGLyricsAIPlainRequest(NSURLRequest *request, SGLyricsAI service);
+void SGLyricsAISendPreferringThinking(NSURLRequest *request, SGLyricsAI service, SGTranslationTransport transport,
+                                      BOOL retryServer, BOOL (^allowed)(void), SGTranslationReply done);
+// Levels for the selected model, from its fetched model metadata when available; nil in *InModel means the
+// provider omitted capabilities, while an empty list means it explicitly allows no effort selection.
+NSArray<NSString *> *SGLyricsAIThinkingLevels(SGLyricsAI service);
+NSArray<NSString *> *SGLyricsAIThinkingLevelsInModel(SGLyricsAI service, NSDictionary *model);
+// Drop the service's fetched model lists and derived thinking choices after a successful credential change.
+void SGLyricsAIForgetRecentModels(SGLyricsAI service);
 NSUInteger SGDeepLCredentialGeneration(void);
 void SGGoogleTranslateLyrics(NSString *, NSArray *, NSString *, SGTranslationTransport, SGLyricsTranslated);
 void SGBingTranslateLyrics(NSString *, NSArray *, NSString *, SGTranslationTransport, SGLyricsTranslated);

@@ -216,6 +216,10 @@ void SGNowPlayingSetHideExplicit(BOOL hide) {
 
 %hook MPNowPlayingInfoCenter
 - (void)setNowPlayingInfo:(NSDictionary *)info {
+    if (self != MPNowPlayingInfoCenter.defaultCenter) {
+        %orig;
+        return;
+    }
     ensureInit();
     NSMutableDictionary *added = nil;
     NSMutableArray *removed = nil;

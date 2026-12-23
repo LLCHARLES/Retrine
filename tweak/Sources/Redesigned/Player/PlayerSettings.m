@@ -60,6 +60,8 @@
 #import "PlayerLyricLine.h"
 
 extern NSString *const SGRKeyPlayerMusicClose;
+extern NSString *const SGRKeyPlayerShrinkOnPause;
+extern void SGRPlayerRefreshCoverScale(void);
 
 // The card's height at the top of the page and once the rows have scrolled up, each capped by the room between the
 // bars: expanded it takes at most kPreviewExpandedShare of it, compact kPreviewCompactShare, so the settings always
@@ -1413,6 +1415,8 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
         }), @"playerAddButton");
     SGSearchIdentified(addButton, SGRKeyPlayerAddStyle);
     addButton.subtitle = SGL(@"settings.player.add_button.subtitle", @"The player's add button beside the song title, next to the ⋯, as a star, Spotify's checkmark or a heart. The ⋯ menu then leaves out its add item. Applies after you restart Spotify.");
+    SGModRow *shrink = SGSwitchRow(SGL(@"settings.player.shrink_on_pause.title", @"Shrink cover when paused"), nil, SGRKeyPlayerShrinkOnPause);
+    shrink.changed = ^(BOOL on) { SGRPlayerRefreshCoverScale(); };
     SGModRow *coverCD = SGOptionRow(SGL(@"settings.player.cover_cd.title", @"With CD"),
                                    SGL(@"settings.player.cover_cd.subtitle", @"Spinning CD beside the album cover"), SGRKeyPlayerCoverCD);
     coverCD.changed = ^(BOOL on) {
@@ -1435,7 +1439,7 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
                                       SGWithNew(SGOptionRow(SGL(@"settings.player.lyric_line.title", @"Lyrics Line"),
                                                   SGL(@"settings.player.lyric_line.subtitle", @"The line being sung, under the cover. Tap it to open the lyrics."),
                                                   SGRKeyPlayerLyricLine), @"playerLyricLine"),
-                                      size, coverCD, SGSimplifyTitlesRow(), SGSimplifyChineseTitlesRow(),
+                                      size, shrink, coverCD, SGSimplifyTitlesRow(), SGSimplifyChineseTitlesRow(),
                                       SGWithNew(SGSwitchRow(SGL(@"settings.player.rolling_digits.title", @"Rolling time digits"),
                                                   SGL(@"settings.player.rolling_digits.subtitle", @"The digits that change under the progress bar roll into place."),
                                                   SGRKeyPlayerRollingDigits), @"playerRollingDigits"),

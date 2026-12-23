@@ -358,7 +358,7 @@ static void checkOrganizer(UIViewController *owner) {
     exit(0);
 }
 
-static void runOrganizer(UIWindow *window) {
+static void withNowPlayingCard(UIWindow *window, void (^ready)(UIViewController *)) {
     SGSetEnabled(SGRKeyNavbar, YES);
     SGSetEnabled(SGRKeyNavbarSymbols, YES);
     SGSetEnabled(SGRKeyNavbarHideLabels, NO);
@@ -370,10 +370,14 @@ static void runOrganizer(UIWindow *window) {
     content.view.frame = CGRectMake(0, 350, owner.view.bounds.size.width, 56);
     [owner.view addSubview:content.view];
     [content didMoveToParentViewController:owner];
-    HarnessWhen(@"organizer active with card ready", ^BOOL {
+    HarnessWhen(@"window active with card ready", ^BOOL {
         return window.isKeyWindow && window.windowScene.activationState == UISceneActivationStateForegroundActive &&
                SGRNowPlayingInlineHeight(window) > 0;
-    }, ^{ checkOrganizer(owner); });
+    }, ^{ ready(owner); });
+}
+
+static void runOrganizer(UIWindow *window) {
+    withNowPlayingCard(window, ^(UIViewController *owner) { checkOrganizer(owner); });
 }
 
 // Unrecognized stock labels need Spotify's live URIs or painted glyphs even with Apple symbols on.

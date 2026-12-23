@@ -527,11 +527,8 @@ static void collapseBadgeGap(SGRCreditChange *change, UIView *row, UIView *subti
     subtitle.transform = change.subtitleShiftAfter;
 }
 
-static void applyCredit(UIView *cell, UIView *row, UIView *page, UIView *container, UIView *subtitle, UILabel *title, UIView *indicator, SGRAlbumFrames *frames) {
+static void applyCredit(UIView *cell, UIView *row, BOOL hideArtistLine, UIView *container, UIView *subtitle, UILabel *title, UIView *indicator, SGRAlbumFrames *frames) {
     if (!title) return;
-    NSString *album = hidesCredits() ? objc_getAssociatedObject(page, &kArtistKey) : nil;
-    UILabel *artist = onlyLabel(subtitle);
-    BOOL hideArtistLine = album && artist && SGRCreditRepeatsAlbum(album, artist.text, title.text);
     UIView *loadedContainer = container == subtitle ? nil : container;
     SGRExplicitBadgeStyle style = SGRExplicitBadgeStyleNow();
     UIView *badge = nil, *other = nil;
@@ -793,21 +790,45 @@ static CGRect trailingFrameOf(UIView *menu, UIView *row) {
     return frame;
 }
 
-static void applyCount(UIView *cell, UIView *row, UIView *page, NSArray<UIView *> *line, UILabel *title, SGRAlbumFrames *frames) {
+static CGRect countControls(UIView *menu, UIView *row) {
+    return menu && shownUnder(menu, row) && !CGRectIsEmpty(menu.bounds) ? trailingFrameOf(menu, row) : CGRectNull;
+}
+
+static void resetCountLayout(UILabel *count) {
+    count.numberOfLines = 1;
+    count.lineBreakMode = NSLineBreakByTruncatingTail;
+    count.textAlignment = NSTextAlignmentNatural;
+    count.preferredMaxLayoutWidth = 0;
+}
+
+static UIView *applyCount(UIView *cell, UIView *row, UIView *page, NSArray<UIView *> *line, UILabel *title, UILabel *hiddenArtist,
+                          SGRAlbumFrames *frames, NSMutableArray<dispatch_block_t> *checks) {
     NSString *album = objc_getAssociatedObject(page, &kAlbumKey);
     BOOL spotify = SGRAlbumUsesSpotifyCounts();
-    if (!album && !spotify) return;
-    if (!title) return;
+    if (!album && !spotify) return nil;
     UIView *menu = SGRFindByIdentifier(row, @"Components.UI.ContextMenuButton*", &kMenuKey);
-    if (!menu || !shownUnder(menu, row) || CGRectIsEmpty(menu.bounds)) return;
+    CGRect trailing = countControls(menu, row);
+    NSString *identifier = [menu.accessibilityIdentifier copy];
+    BOOL hadTitle = title != nil;
+    __weak UIView *weakCell = cell, *weakRow = row;
+    // Encore can finish binding the track and its controls without another cell pass.
+    [checks addObject:^{
+        UIView *row = weakRow;
+        UIView *current = SGRFindByIdentifier(row, @"Components.UI.ContextMenuButton*", &kMenuKey);
+        NSString *now = current.accessibilityIdentifier;
+        if (!CGRectEqualToRect(trailing, countControls(current, row)) ||
+            (spotify && identifier != now && ![identifier isEqual:now]) ||
+            (!hadTitle && titleOf(row))) [weakCell setNeedsLayout];
+    }];
+    if (!title || CGRectIsNull(trailing)) return nil;
     NSString *text;
     if (spotify) {
         SGRAlbumCountPage *state = spotifyCountsForPage(page);
-        NSString *uri = SGSpotifyTrackFromMenu(menu.accessibilityIdentifier);
+        NSString *uri = SGSpotifyTrackFromMenu(identifier);
         text = SGRAlbumSpotifyPlaysText(uri ? state.counts[uri] : nil);
     } else text = SGRAlbumPlaysText(SGRAlbumPlayCount(album, title.text));
-    if (!text) return;
-    if (!CGAffineTransformIsIdentity(title.transform)) return;
+    if (!text) return nil;
+    if (!CGAffineTransformIsIdentity(title.transform)) return title;
 
     UILabel *count = objc_getAssociatedObject(cell, &kCountKey);
     if (!count) {
@@ -820,43 +841,74 @@ static void applyCount(UIView *cell, UIView *row, UIView *page, NSArray<UIView *
     count.font = SGMonospacedDigitsFont(SGCategoryCappedFont(UIFontTextStyleCaption1, UIFontWeightRegular, UIContentSizeCategoryLarge));
     count.textColor = SGRSecondary();
     count.text = text;
+    if (count.numberOfLines != 1) resetCountLayout(count);
     CGSize size = [count sizeThatFits:CGSizeMake(CGFLOAT_MAX, CGFLOAT_MAX)];
     size = CGSizeMake(ceil(size.width), ceil(size.height));
 
     BOOL rtl = row.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-    CGRect trailing = trailingFrameOf(menu, row);
-    CGFloat x = rtl ? CGRectGetMaxX(trailing) + kCountGap : CGRectGetMinX(trailing) - kCountGap - size.width;
+    CGFloat edge = rtl ? CGRectGetMaxX(trailing) + kCountGap : CGRectGetMinX(trailing) - kCountGap;
     CGFloat scale = row.window.screen.scale ?: UIScreen.mainScreen.scale;
-    CGFloat y = round((CGRectGetMidY(row.bounds) - size.height / 2) * scale) / scale;
-    CGRect frame = CGRectMake(x, y, size.width, size.height);
-    CGFloat limit = rtl ? CGRectGetMaxX(frame) + kCountTextGap : CGRectGetMinX(frame) - kCountTextGap;
-
-    // The title and every label of the artist line kept clear of the count; a row with no room for the title
-    // goes without it.
+    CGRect (^placement)(CGSize) = ^CGRect(CGSize measured) {
+        CGFloat y = round((CGRectGetMidY(row.bounds) - measured.height / 2) * scale) / scale;
+        return CGRectMake(rtl ? edge : edge - measured.width, y, measured.width, measured.height);
+    };
+    CGRect frame = placement(size);
     NSMutableArray<UILabel *> *labels = [NSMutableArray arrayWithObject:title];
-    __block BOOL fits = YES;
+    NSMutableArray<UIView *> *icons = [NSMutableArray array];
     for (UIView *part in line) {
-        subtitleContent(part, nil, nil, nil, ^(UIView *item) {
+        subtitleContent(part, hiddenArtist, nil, nil, ^(UIView *item) {
             if ([item isKindOfClass:UILabel.class]) [labels addObject:(UILabel *)item];
-            else if (CGRectIntersectsRect([item convertRect:item.bounds toView:row], frame)) fits = NO;
+            else [icons addObject:item];
         });
     }
-    if (!fits) return;
-    NSMapTable<UILabel *, NSValue *> *narrowed = [NSMapTable weakToStrongObjectsMapTable];
+    CGFloat available = size.width;
+    UIView *obstacle = nil;
+    for (UILabel *label in labels) {
+        CGRect box = [label.superview convertRect:labelFrame(frames, label) toView:row];
+        CGFloat keep = MIN(box.size.width, label.font.lineHeight * (label == title ? 3 : 1));
+        CGFloat room = (rtl ? CGRectGetMaxX(box) - edge : edge - CGRectGetMinX(box)) - keep - kCountTextGap;
+        if (room < available) { available = room; obstacle = label; }
+    }
+    for (UIView *icon in icons) {
+        if (CGRectIntersectsRect([icon convertRect:icon.bounds toView:row], frame)) obstacle = icon;
+    }
+    if (obstacle) {
+        // Measure the complete string, not UILabel's truncated two-line result.
+        CGRect band = placement(CGSizeMake(size.width, 2 * size.height));
+        for (UIView *icon in icons) {
+            CGRect box = [icon convertRect:icon.bounds toView:row];
+            if (!CGRectIntersectsRect(box, band)) continue;
+            CGFloat room = rtl ? CGRectGetMinX(box) - edge : edge - CGRectGetMaxX(box);
+            if (room < available) { available = room; obstacle = icon; }
+        }
+        available = floor(available);
+        if (available <= 0) return obstacle;
+        count.numberOfLines = 0;
+        count.lineBreakMode = NSLineBreakByWordWrapping;
+        CGSize full = [count sizeThatFits:CGSizeMake(available, CGFLOAT_MAX)];
+        CGFloat width = ceil(full.width);
+        if (width > available) return obstacle;
+        CGSize constraint = CGSizeMake(width, CGFLOAT_MAX);
+        full = [count sizeThatFits:constraint];
+        count.numberOfLines = 2;
+        if (full.height > [count sizeThatFits:constraint].height || ceil(full.height) > band.size.height) return obstacle;
+        count.textAlignment = rtl ? NSTextAlignmentLeft : NSTextAlignmentRight;
+        count.preferredMaxLayoutWidth = width;
+        frame = placement(CGSizeMake(width, ceil(full.height)));
+    }
+    if (!CGRectContainsRect(row.bounds, frame)) return obstacle ?: menu;
+    CGFloat limit = rtl ? CGRectGetMaxX(frame) + kCountTextGap : CGRectGetMinX(frame) - kCountTextGap;
+    NSUInteger narrowed = 0;
     for (UILabel *label in labels) {
         CGRect narrow = labelFrame(frames, label);
         CGRect inRow = [label.superview convertRect:narrow toView:row];
         CGFloat over = rtl ? limit - CGRectGetMinX(inRow) : CGRectGetMaxX(inRow) - limit;
         if (over <= 0) continue;
-        if (narrow.size.width - over < label.font.lineHeight * (label == title ? 3 : 1)) return;
         narrow.size.width -= over;
         if (rtl) narrow.origin.x += over;
-        [narrowed setObject:[NSValue valueWithCGRect:narrow] forKey:label];
-    }
-
-    for (UILabel *label in narrowed) {
         if (label.lineBreakMode != NSLineBreakByTruncatingTail) label.lineBreakMode = NSLineBreakByTruncatingTail;
-        reserveLabel(frames, label, [narrowed objectForKey:label].CGRectValue);
+        reserveLabel(frames, label, narrow);
+        narrowed++;
     }
     if (!CGRectEqualToRect(count.frame, frame)) count.frame = frame;
     if (count.superview != row) [row addSubview:count];
@@ -865,8 +917,9 @@ static void applyCount(UIView *cell, UIView *row, UIView *page, NSArray<UIView *
     static BOOL logged;
     if (!logged) {
         logged = YES;
-        SGLog(@"redesign album: a track's plays shown, %@, %lu label(s) narrowed", text, (unsigned long)narrowed.count);
+        SGLog(@"redesign album: a track's plays shown, %@, %lu label(s) narrowed", text, (unsigned long)narrowed);
     }
+    return obstacle;
 }
 
 #pragma mark - the ⋯
@@ -1116,7 +1169,9 @@ static void keepLabelLayout(UIView *cell, UILabel *title, SGRAlbumLabelFrame *pl
     // A shared owner has one observer even when it lays out several labels.
     __weak NSArray *active = checks;
     void (^layout)(UIView *) = ^(UIView *view) {
-        for (dispatch_block_t check in active) check();
+        NSArray *current = active;
+        if (current != objc_getAssociatedObject(weakCell, &kTitleLayout)) return;
+        for (dispatch_block_t check in current) check();
     };
     // Encore.StackView observes its arranged labels' hidden state through KVO,
     // so the Kit can't subclass those owners. Observe their class pass instead.
@@ -1553,6 +1608,17 @@ static CGFloat fitTrack(UICollectionViewCell *cell, UIView *row, SGRCreditChange
     return CGRectGetMaxY([cell convertRect:cell.bounds toView:row]);
 }
 
+static void checkCountGeometry(NSMutableArray<dispatch_block_t> *checks, UIView *cell, UIView *row, UIView *view) {
+    __weak UIView *weakCell = cell, *weakRow = row, *weakView = view;
+    CGRect box = [view convertRect:view.bounds toView:row];
+    BOOL shown = shownUnder(view, row);
+    [checks addObject:^{
+        UIView *item = weakView, *row = weakRow;
+        if (![item isDescendantOfView:row] || shown != shownUnder(item, row) ||
+            !CGRectEqualToRect(box, [item convertRect:item.bounds toView:row])) [weakCell setNeedsLayout];
+    }];
+}
+
 static void applyRow(UIView *cell, UIView *page) {
     clearSurface(cell);
     UIView *row = SGRFindByIdentifier(cell, @"Components.UI.RetrievalRow*", &kRowKey);
@@ -1611,13 +1677,17 @@ static void applyRow(UIView *cell, UIView *page) {
     SGRAlbumFrames *frames = beginLabelLayout(cell);
     SGROrdinal *number = sg_trackNumbers || bars ? applyOrdinal(cell, row, page, bars, indicator, gutter, line, &mark, frames) : nil;
     if (!number) restoreOrdinal(cell);
-    if (inRow) applyCount(cell, row, page, line, title, frames);
-    applyCredit(cell, row, page, container, subtitle, title, wrapper, frames);
+    NSMutableArray *checks = inRow ? [NSMutableArray array] : nil;
+    UILabel *artist = onlyLabel(subtitle);
+    NSString *albumArtist = hidesCredits() ? objc_getAssociatedObject(page, &kArtistKey) : nil;
+    BOOL hideArtist = title && albumArtist && artist && SGRCreditRepeatsAlbum(albumArtist, artist.text, title.text);
+    UIView *obstacle = inRow ? applyCount(cell, row, page, line, title, hideArtist ? artist : nil, frames, checks) : nil;
+    applyCredit(cell, row, hideArtist, container, subtitle, title, wrapper, frames);
     SGRCreditChange *credit = objc_getAssociatedObject(cell, &kChangeKey);
-    CGFloat bottom = fitTrack((id)cell, row, credit, title, onlyLabel(subtitle), line, indicator, frames);
+    CGFloat bottom = fitTrack((id)cell, row, credit, title, artist, line, indicator, frames);
     SGRAlbumTrackFit *fit = objc_getAssociatedObject(cell, &kTrackFitKey);
     if (frames.count) {
-        NSMutableArray *checks = [NSMutableArray array];
+        if (!checks) checks = [NSMutableArray array];
         for (UILabel *label in frames.keyEnumerator.allObjects) {
             SGRAlbumLabelFrame *frame = [frames objectForKey:label];
             BOOL wrapped = frame.settled.size.height > frame.natural.size.height;
@@ -1629,8 +1699,17 @@ static void applyRow(UIView *cell, UIView *page) {
             if (restored) [frames removeObjectForKey:label];
         }
         objc_setAssociatedObject(cell, &kLabelFrames, frames, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        objc_setAssociatedObject(cell, &kTitleLayout, checks, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
+    if (obstacle) checkCountGeometry(checks, cell, row, obstacle);
+    // A zero-width label has no reserved frame yet. Check after Encore's frame repairs.
+    if (objc_getAssociatedObject(cell, &kCountChangeKey)) {
+        if (title != obstacle) checkCountGeometry(checks, cell, row, title);
+        for (UIView *part in line) SGForEachView(part, ^(UIView *item) {
+            if (item != obstacle && [item isKindOfClass:UILabel.class] && shownUnder(item, row))
+                checkCountGeometry(checks, cell, row, item);
+        });
+    }
+    if (checks.count) objc_setAssociatedObject(cell, &kTitleLayout, checks, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(row, &kRowSizeKey, [NSValue valueWithCGSize:row.bounds.size], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     // Under the text where it is drawn: after the numbers' column where the text was moved past it, else at the margin.
     CGFloat column = columnOf(gutter, rtl);
@@ -1672,10 +1751,6 @@ static void rowLaidOut(UIView *view) {
     }
     for (dispatch_block_t check in objc_getAssociatedObject(cell, &kTitleLayout)) check();
     UILabel *counted = objc_getAssociatedObject(cell, &kCountChangeKey);
-    if (counted) {
-        UIView *menu = SGRFindByIdentifier(row, @"Components.UI.ContextMenuButton*", &kMenuKey);
-        if (!menu || CGRectIntersectsRect(trailingFrameOf(menu, row), counted.frame)) [cell setNeedsLayout];
-    }
     SGRCreditChange *applied = objc_getAssociatedObject(cell, &kChangeKey);
     UIView *container = applied.container ?: subtitleOf(row);
     if (!container || ![container isDescendantOfView:row]) return;
@@ -1852,6 +1927,7 @@ static void motionBatch(UICollectionView *list, NSInteger delta) {
         restoreSignal(cell);
         restoreCredit(cell);
         [objc_getAssociatedObject(cell, &kCountChangeKey) removeFromSuperview];
+        resetCountLayout(objc_getAssociatedObject(cell, &kCountKey));
         objc_setAssociatedObject(cell, &kCountChangeKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         restoreOrdinal(cell);
         restoreLabels(cell);

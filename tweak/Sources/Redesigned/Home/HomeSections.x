@@ -675,6 +675,14 @@ void SGRHomeMeasureAgain(UIView *view) {
     [state requestDrain];
 }
 
+static void restoreFollowingCell(UICollectionViewCell *cell) {
+    if (SGRHomeSectionCollapsed(cell)) {
+        SGRRestoreCell(cell, &kCollapsedKey);
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRHomeHeadingVisibilityChanged object:cell];
+    }
+    restoreDJHeading(cell.contentView);
+}
+
 // A dropped section's cell is 0 tall, but what it holds keeps the height it measured at, hidden and cut off
 // by the cell. Spotify's content squeezed to 0 with the cell (trees/continuous/1.txt:375-381, every stack,
 // heading and card at {402, 0}) breaks its required constraints on every layout pass of the cell, which
@@ -687,11 +695,7 @@ void SGRHomeMeasureAgain(UIView *view) {
     CFTimeInterval began = SGRHomeProbeBegin();
     UICollectionView *list = listAround(cell);
     if (isFollowingList(list)) {
-        if (SGRHomeSectionCollapsed(cell)) {
-            SGRRestoreCell(cell, &kCollapsedKey);
-            [NSNotificationCenter.defaultCenter postNotificationName:SGRHomeHeadingVisibilityChanged object:cell];
-        }
-        restoreDJHeading(content);
+        restoreFollowingCell(cell);
         UICollectionViewLayoutAttributes *result = %orig;
         SGRHomeProbeEnd(SGRHomeProbeSections, began);
         return result;
@@ -746,9 +750,8 @@ void SGRHomeMeasureAgain(UIView *view) {
     } else if (kind == SGRHomeKindKeep) {
         // Cells are reused across kinds: one collapsed before holds a section to keep now.
         if (collapsed) SGRRestoreCell(cell, &kCollapsedKey);
-        // The page's color (HomeHeader.x) shows through a kept section; Spotify paints a shelf black on each configure.
         UIView *root = content.subviews.firstObject.subviews.firstObject;
-        if (state && SGRHomeLook() && result.size.height > 0 && [root isKindOfClass:UICollectionView.class]) {
+        if (state && result.size.height > 0 && [root isKindOfClass:UICollectionView.class]) {
             if ([root isKindOfClass:NSClassFromString(@"_TtC16Home_CarouselKit29TouchCancellingCollectionView")]) {
                 state.shelfHeights[@(section)] = @(result.size.height);
                 if (!state.shelfEstimate && !SGRHomeTopPicksHeight(state.layout, state.receipt, section)) {
@@ -762,6 +765,7 @@ void SGRHomeMeasureAgain(UIView *view) {
                 state.gridHeight = result.size.height;
             }
         }
+        // The page's color (HomeHeader.x) shows through a kept section; Spotify paints a shelf black on each configure.
         if (SGRHomeLook() && [root isKindOfClass:UICollectionView.class] && ![root.backgroundColor isEqual:UIColor.clearColor]) root.backgroundColor = UIColor.clearColor;
         if (log) SGLog(@"redesign home: kept a section of %@", rootName);
     } else if (log) {
@@ -778,7 +782,8 @@ void SGRHomeMeasureAgain(UIView *view) {
 - (void)layoutSubviews {
     %orig;
     NSNumber *natural = objc_getAssociatedObject(self, &kCollapsedKey);
-    if (natural) SGRCollapseCell((UICollectionViewCell *)self, natural.doubleValue, &kCollapsedKey);
+    if (natural && isFollowingList(listAround((UIView *)self))) restoreFollowingCell((UICollectionViewCell *)self);
+    else if (natural) SGRCollapseCell((UICollectionViewCell *)self, natural.doubleValue, &kCollapsedKey);
     else SGRHomeContentChanged((UIView *)self);
 }
 

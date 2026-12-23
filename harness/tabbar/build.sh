@@ -40,6 +40,8 @@ xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fo
     "$SRC"/Redesigned/Navbar/NavbarLayout.m "$SRC"/Redesigned/Navbar/TabBarRoom.m "$SRC"/Redesigned/Navbar/TabBarLens.m "$SRC"/Shared/Navigation/TabIcons.m \
     "$SRC"/Shared/Navigation/StockNavbar.m \
     "$SRC"/Redesigned/Kit/SGRMotionPolicy.m \
+    "$SRC"/Redesigned/Radio/RadioBrowser.m "$SRC"/Redesigned/Radio/RadioPlayer.m "$SRC"/Redesigned/Radio/RadioCatalog.m \
+    "$SRC"/Core/SGTopController.m \
     -framework UIKit -framework IOKit -framework QuartzCore -framework CoreGraphics -framework CoreImage -framework Foundation \
     -o "$OUT/TabBarHarness.app/TabBarHarness"
 

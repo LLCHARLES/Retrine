@@ -2,6 +2,7 @@
 #import <OSLog/OSLog.h>
 #import <sys/stat.h>
 #import "../harness-fail.h"
+#import "Shared/LyricsTranslation/LyricsTranslation.h"
 
 // Simulator log enumeration can outlast an export's deadline even for a short launch.
 @interface BackupLogEntry : NSObject
@@ -444,6 +445,10 @@ static void checkHiddenReleaseBackups(NSUserDefaults *store, NSString *suite) {
 }
 
 static void checkReleaseOverrides(NSUserDefaults *store, NSString *suite) {
+    NSDictionary *featured = @{@"spotifyglass.redesign.artist.featuredReleases":@YES};
+    importSettings(exportSettings(featured), store, @{});
+    HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:featured]);
+    [store removePersistentDomainForName:suite];
     NSString *key = @"spotifyglass.redesign.artist.releaseOverrides";
     NSString *artist = @"spotify:artist:1dfeR4HaWDbWqFHLkxsg1d", *album = @"spotify:album:6i6folBtxKV28WX3msQ4FE";
     NSDictionary *edit = @{@"date":@"2000-02-29", @"type":@"mixtape"};
@@ -452,11 +457,24 @@ static void checkReleaseOverrides(NSUserDefaults *store, NSString *suite) {
     NSData *data = [NSJSONSerialization dataWithJSONObject:exportSettings(snapshot) options:0 error:nil];
     importSettings([NSJSONSerialization JSONObjectWithData:data options:0 error:nil], store, @{});
     HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:snapshot]);
+    NSString *local = @"local:archives\nsolo";
+    NSDictionary *mixed = @{@"local":@[local], @"order":@[local, album],
+                            @"releases":@{album:edit, local:@{@"date":@"1999", @"type":@"ep"}}};
+    snapshot = @{key:@{artist:mixed}};
+    data = [NSJSONSerialization dataWithJSONObject:exportSettings(snapshot) options:0 error:nil];
+    importSettings([NSJSONSerialization JSONObjectWithData:data options:0 error:nil], store, [store persistentDomainForName:suite]);
+    HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:snapshot]);
     importSettings(@{}, store, snapshot);
     HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:snapshot]);
     NSMutableArray *bad = [@[@[], @{}, @{album:page}, @{artist:@{}}, @{artist:@{@"order":@[album, album]}},
         @{artist:@{@"order":@[artist]}}, @{artist:@{@"order":@[]}}, @{artist:@{@"order":@YES}},
         @{artist:@{@"releases":@{artist:edit}}}, @{artist:@{@"releases":@{}}}] mutableCopy];
+    for (id invalid in @[@[], @YES, @[local, local], @[album], @[@1], @[@"local:a"], @[@"local:a\nb\nc"],
+                         @[@"local:Title\nartist"], @[[@"local:" stringByAppendingFormat:@"%@\nb",
+                           [@"" stringByPaddingToLength:513 withString:@"a" startingAtIndex:0]]]])
+        [bad addObject:@{artist:@{@"local":invalid}}];
+    [bad addObject:@{artist:@{@"order":@[local]}}];
+    [bad addObject:@{artist:@{@"local":@[local], @"releases":@{@"local:other\nsolo":edit}}}];
     for (id invalid in @[@{}, @YES, @{@"type":@"EP"}, @{@"type":@YES}, @{@"date":@2024},
                           @{@"date":@"0000"}, @{@"date":@"1900-02-29"}, @{@"date":@"2024-04-31"},
                           @{@"date":@"2024-13-01"}, @{@"date":@"2024-1-01"}, @{@"type":@"album", @"extra":@1}])
@@ -675,6 +693,26 @@ static void checkSongBackups(NSUserDefaults *store, NSString *suite) {
     [store removePersistentDomainForName:suite];
 }
 
+static void checkAIBackups(NSUserDefaults *store, NSString *suite) {
+    NSDictionary *saved = @{SGKeyAIThinking:@"high", SGKeyAIClaudeThinking:@"medium",
+        SGKeyAIOpenAIThinking:@"minimal", SGKeyAITimeout:@90};
+    NSDictionary *existing = @{SGKeyAIThinking:@"medium", SGKeyAIClaudeThinking:@"max",
+        SGKeyAIOpenAIThinking:@"high", SGKeyAITimeout:@0};
+    [store setPersistentDomain:existing forName:suite];
+    NSDictionary *backup = exportSettings(saved);
+    HARNESS_CHECK([backup isEqual:saved]);
+    importSettings(backup, store, existing);
+    HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:saved]);
+
+    NSDictionary *invalid = @{SGKeyAIThinking:@1, SGKeyAIClaudeThinking:@2,
+        SGKeyAIOpenAIThinking:@3, SGKeyAITimeout:@"60"};
+    HARNESS_CHECK(!exportSettings(invalid).count);
+    importSettings(invalid, store, saved);
+    HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:saved]);
+    importSettings(@{}, store, saved);
+    HARNESS_CHECK(![store persistentDomainForName:suite].count);
+}
+
 #import "theme-check.inc"
 
 static void checkPlayerPreferenceBackups(NSUserDefaults *store, NSString *suite) {
@@ -804,6 +842,18 @@ static void runChecks(UIWindowScene *scene) {
         }
         NSString *suite = [@"retrine.backup.check." stringByAppendingString:NSUUID.UUID.UUIDString];
         NSUserDefaults *store = [[NSUserDefaults alloc] initWithSuiteName:suite];
+        NSString *radio = @"spotifyglass.redesign.radio.placement";
+        for (NSNumber *choice in @[@0, @1, @2]) {
+            NSDictionary *backup = exportSettings(@{radio:choice});
+            [store removePersistentDomainForName:suite];
+            importSettings(backup, store, @{});
+            HARNESS_CHECK([[store objectForKey:radio] isEqual:choice]);
+        }
+        for (id invalid in @[@YES, @(-1), @3, @0.5, @"1"]) {
+            importSettings(@{radio:invalid}, store, @{radio:@2});
+            HARNESS_CHECK([[store objectForKey:radio] isEqual:@2]);
+        }
+        [store removePersistentDomainForName:suite];
         NSDictionary *optedIn = @{SGKeyRedesign:@YES, SGKeyRedesignUntested:@YES, SGKeyRedesignStarting:@"active", SGKeyLegacyGlass:@YES};
         NSDictionary *portableGlass = exportSettings(optedIn);
         HARNESS_CHECK(([portableGlass isEqual:@{SGKeyRedesign:@YES, SGKeyLegacyGlass:@YES}]));
@@ -839,6 +889,7 @@ static void runChecks(UIWindowScene *scene) {
         checkSourceBackups(store, suite);
         checkCoverBackups(store, suite);
         checkSongBackups(store, suite);
+        checkAIBackups(store, suite);
         checkTrackColors();
         checkAppearanceBackups(store, suite);
         checkPlayerPreferenceBackups(store, suite);

@@ -1,0 +1,294 @@
+#import "Shared/Player/TrackReleasesSheet.h"
+#import "Shared/SpotifyMetadata/SGSpotifyMetadata.h"
+#import "Shared/SpotifyMetadata/SGSpotifyAlbumIdentity.h"
+
+static NSString *const releaseTrack = @"spotify:track:0000000000000000000001";
+static NSString *const releaseArtist = @"spotify:artist:0000000000000000000002";
+static NSDictionary *catalog;
+static NSURL *openedAlbum;
+static BOOL cancelledRelease;
+
+BOOL SGOpenSpotifyURI(NSURL *uri) {
+    openedAlbum = uri;
+    return YES;
+}
+
+static SGPBField *msg(uint32_t number, NSArray *fields) {
+    return SGPBBytes(number, SGPBSerialize(fields));
+}
+
+static SGPBField *gid(uint8_t last) {
+    uint8_t bytes[16] = {};
+    bytes[15] = last;
+    return SGPBBytes(1, [NSData dataWithBytes:bytes length:sizeof(bytes)]);
+}
+
+dispatch_block_t SGSpotifyMetadataRequest(NSString *path, NSData *body, SGSpotifyMetadataReply done) {
+    NSMutableArray *response = [NSMutableArray array];
+    NSDictionary *types = @{@8:@"Artist", @9:@"Album", @10:@"Track"};
+    NSArray *request = SGPBParse(body);
+    for (SGPBField *entity in request) {
+        NSArray *ask = SGPBParse(entity.payload);
+        NSString *uri = SGPBText(SGPBFirst(ask, 1));
+        uint64_t kind = SGPBFirst(SGPBParse(SGPBFirst(ask, 2).payload), 1).varint;
+        NSString *type = types[@(kind)];
+        if (!type || !uri || !catalog[uri]) continue;
+        if ([catalog[uri] isKindOfClass:NSData.class]) {
+            NSData *reply = catalog[uri];
+            dispatch_async(dispatch_get_main_queue(), ^{ done(reply, 200, nil); });
+            return ^{ cancelledRelease = YES; };
+        }
+        if (!response.count) [response addObject:SGPBVarint(2, kind)];
+        if (catalog[uri] == NSNull.null) {
+            [response addObject:msg(3, @[msg(1, @[SGPBVarint(1, 404)]), SGPBString(2, uri)])];
+            continue;
+        }
+        NSString *full = [@"type.googleapis.com/spotify.metadata." stringByAppendingString:type];
+        [response addObject:msg(3, @[msg(1, @[SGPBVarint(1, 200)]), SGPBString(2, uri),
+                                     msg(3, @[SGPBString(1, full), msg(2, catalog[uri])])])];
+    }
+    NSData *data = SGPBSerialize(@[msg(2, response)]);
+    NSInteger status = request.count > 100 ? 413 : response.count ? 200 : 503;
+    dispatch_async(dispatch_get_main_queue(), ^{ done(data, status, nil); });
+    return ^{ cancelledRelease = YES; };
+}
+
+@interface ReleaseFixture : SGTrackReleasesSheet
+@property (nonatomic, copy) dispatch_block_t dismissed;
+@end
+@implementation ReleaseFixture
+- (void)dismissViewControllerAnimated:(BOOL)animated completion:(dispatch_block_t)completion {
+    self.dismissed = completion;
+}
+@end
+
+static NSString *statusFor(ReleaseFixture *sheet) {
+    return [sheet tableView:sheet.tableView titleForHeaderInSection:0];
+}
+
+static ReleaseFixture *releaseSheet(NSString *uri) {
+    ReleaseFixture *sheet = [[ReleaseFixture alloc] initWithTrack:uri];
+    [sheet loadViewIfNeeded];
+    sheet.view.traitOverrides.displayScale = 2;
+    return sheet;
+}
+
+static void checkFailedPages(dispatch_block_t done) {
+    NSArray *single = @[gid(3), SGPBString(2, @"Single")];
+    SGPBField *code = msg(10, @[SGPBString(1, @"isrc"), SGPBString(2, @"USRC17607839")]);
+    NSArray *source = @[gid(1), msg(4, @[gid(2)]), code, msg(3, single)];
+    NSArray *artist = @[gid(2), msg(5, @[msg(1, @[gid(4)]), msg(1, @[gid(5)])])];
+    NSString *album = @"spotify:album:0000000000000000000004";
+    NSString *candidate = @"spotify:track:0000000000000000000009";
+    SGPBField *unavailable = msg(1, @[SGPBVarint(1, 500)]);
+    catalog = @{releaseTrack:source, releaseArtist:artist,
+                album:SGPBSerialize(@[msg(2, @[SGPBVarint(2, 9), unavailable])])};
+    ReleaseFixture *albums = releaseSheet(releaseTrack);
+    HarnessWhen(@"album provider failure", ^BOOL{ return ![statusFor(albums) isEqual:@"Searching…"]; }, ^{
+        check([albums.tableView numberOfRowsInSection:0] == 1 && albums.navigationItem.rightBarButtonItem,
+              @"AlbumV4 provider 500 retains current release and offers Retry");
+        catalog = @{releaseTrack:source, releaseArtist:artist,
+                    album:@[gid(4), SGPBString(2, @"Album"), msg(11, @[msg(3, @[code])])],
+                    @"spotify:album:0000000000000000000005":@[gid(5), SGPBString(2, @"Hits"), msg(11, @[msg(3, @[gid(9)])])],
+                    candidate:SGPBSerialize(@[msg(2, @[SGPBVarint(2, 10), unavailable])])};
+        ReleaseFixture *tracks = releaseSheet(releaseTrack);
+        HarnessWhen(@"track provider failure", ^BOOL{ return ![statusFor(tracks) isEqual:@"Searching…"]; }, ^{
+            check([tracks.tableView numberOfRowsInSection:0] == 2 && tracks.navigationItem.rightBarButtonItem,
+                  @"TrackV4 provider 500 retains current and confirmed releases and offers Retry");
+            catalog = @{releaseTrack:source, releaseArtist:artist, album:[NSData dataWithBytes:"\x12\x01\x80" length:3]};
+            ReleaseFixture *malformed = releaseSheet(releaseTrack);
+            HarnessWhen(@"malformed provider array", ^BOOL{ return ![statusFor(malformed) isEqual:@"Searching…"]; }, ^{
+                check([statusFor(malformed) isEqual:@"Couldn’t finish checking releases."] && malformed.navigationItem.rightBarButtonItem,
+                      @"malformed AlbumV4 reply offers Retry instead of an empty result");
+                catalog = nil;
+                done();
+            });
+        });
+    });
+}
+
+static void checkReleaseGroups(dispatch_block_t done) {
+    SGPBField *code = msg(10, @[SGPBString(1, @"isrc"), SGPBString(2, @"USRC17607839")]);
+    NSArray *hits = @[gid(3), SGPBString(2, @"Hits"), SGPBVarint(4, 3)];
+    NSString *other = @"spotify:track:0000000000000000000002";
+    NSMutableDictionary *entries = [@{
+        releaseTrack:@[gid(1), msg(4, @[gid(2)]), code, msg(3, hits)],
+        other:@[gid(2), msg(4, @[gid(8)]), code, msg(3, hits)],
+        @"spotify:album:0000000000000000000003":hits
+    } mutableCopy];
+    NSMutableArray *editions = [NSMutableArray array], *groups = [NSMutableArray array];
+    for (unsigned index = 10; index < 52; index++) {
+        NSString *uri = SGSpotifyURIFromGID([NSString stringWithFormat:@"%032x", index], @"album");
+        entries[uri] = @[gid(index), SGPBString(2, @"Other")];
+        SGPBField *item = msg(1, @[gid(index)]);
+        if (index < 40) [editions addObject:item];
+        else [groups addObject:msg(5, @[item])];
+    }
+    [groups insertObject:msg(5, editions) atIndex:0];
+    entries[@"spotify:artist:0000000000000000000008"] = [@[gid(8)] arrayByAddingObjectsFromArray:groups];
+    [groups addObject:msg(5, @[msg(1, @[gid(52)])])];
+    entries[releaseArtist] = [@[gid(2)] arrayByAddingObjectsFromArray:groups];
+    entries[@"spotify:album:000000000000000000000Q"] =
+        @[gid(52), SGPBString(2, @"Older album"), msg(11, @[msg(3, @[code])])];
+    catalog = entries;
+    ReleaseFixture *deep = releaseSheet(releaseTrack), *limited = releaseSheet(other);
+    HarnessWhen(@"group-first and truncated release shelves", ^BOOL{
+        return ![statusFor(deep) isEqual:@"Searching…"] && ![statusFor(limited) isEqual:@"Searching…"];
+    }, ^{
+        UITableView *table = deep.tableView;
+        UIListContentConfiguration *row = [table numberOfRowsInSection:0] == 2 ?
+            (id)[deep tableView:table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:0]].contentConfiguration : nil;
+        check([row.text isEqual:@"Older album"] && !statusFor(deep) && !deep.navigationItem.rightBarButtonItem,
+              @"an older primary album is found past 30 editions of a newer group");
+        check([limited.tableView numberOfRowsInSection:0] == 1 && !limited.navigationItem.rightBarButtonItem &&
+              [statusFor(limited) isEqual:@"No other matches found. Only part of the catalog was checked."],
+              @"truncated current-only shelf reports partial coverage without Retry");
+        checkFailedPages(done);
+    });
+}
+
+static void checkRecordingLinks(dispatch_block_t done) {
+    SGPBField *artist = msg(4, @[gid(2), SGPBString(2, @"Artist")]);
+    SGPBField *code = msg(10, @[SGPBString(1, @"isrc"), SGPBString(2, @"USRC17607839")]);
+    NSString *canonical = @"spotify:track:0000000000000000000009";
+    NSArray *album = @[gid(3), SGPBString(2, @"Hits")];
+    catalog = @{
+        releaseTrack:@[gid(1), SGPBString(2, @"Song"), artist, code, msg(3, album),
+                       msg(13, @[gid(10)]), msg(13, @[gid(10)]), msg(13, @[gid(11)]), msg(13, @[gid(1)]), SGPBString(36, canonical)],
+        releaseArtist:@[gid(2)],
+        canonical:@[gid(9), code, msg(3, @[gid(4)]), msg(13, @[gid(12)])],
+        @"spotify:track:000000000000000000000a":@[gid(10), SGPBString(2, @" SONG "), artist, msg(3, @[gid(5), SGPBString(2, @"Single")])],
+        @"spotify:track:000000000000000000000b":@[gid(11), SGPBString(2, @"Song"), artist, msg(3, @[gid(6)]),
+            msg(10, @[SGPBString(1, @"isrc"), SGPBString(2, @"USRC17607838")])],
+        @"spotify:track:000000000000000000000c":@[gid(12), code, msg(3, @[gid(7)])],
+        @"spotify:album:0000000000000000000003":album,
+        @"spotify:album:0000000000000000000004":@[gid(4), SGPBString(2, @"Off-shelf album"), SGPBVarint(4, 1), msg(6, @[SGPBVarint(1, 4024)])],
+        @"spotify:album:0000000000000000000005":@[gid(5), SGPBString(2, @"Single"), SGPBVarint(4, 2), msg(6, @[SGPBVarint(1, 4026)])],
+        @"spotify:album:0000000000000000000006":@[gid(6), SGPBString(2, @"Conflicting recording")],
+        @"spotify:album:0000000000000000000007":@[gid(7), SGPBString(2, @"Second hop")]
+    };
+    ReleaseFixture *sheet = releaseSheet(releaseTrack);
+    HarnessWhen(@"recording-linked releases", ^BOOL{ return ![statusFor(sheet) isEqual:@"Searching…"]; }, ^{
+        NSMutableDictionary *visible = [NSMutableDictionary dictionary];
+        UITableView *table = sheet.tableView;
+        for (NSInteger i = 0; i < [table numberOfRowsInSection:0]; i++) {
+            NSIndexPath *path = [NSIndexPath indexPathForRow:i inSection:0];
+            UIListContentConfiguration *row = (id)[sheet tableView:table cellForRowAtIndexPath:path].contentConfiguration;
+            visible[row.text ?: @""] = row.secondaryText ?: @"";
+        }
+        check([table numberOfRowsInSection:0] == 3 && !statusFor(sheet) && !sheet.navigationItem.rightBarButtonItem &&
+              [visible isEqual:@{@"Hits":@"Current release", @"Off-shelf album":@"Album · 2012", @"Single":@"Single · 2013"}],
+              [NSString stringWithFormat:@"verified canonical and alternate releases hydrate off-shelf without conflicts or recursion: %@", visible]);
+        checkReleaseGroups(done);
+    });
+}
+
+static void checkSparseReleases(dispatch_block_t done) {
+    NSString *original = @"spotify:track:0000000000000000000040";
+    NSString *compilation = @"spotify:track:0000000000000000000041";
+    SGPBField *artist = msg(4, @[gid(2), SGPBString(2, @"Artist")]);
+    SGPBField *code = msg(10, @[SGPBString(1, @"isrc"), SGPBString(2, @"USRC17607839")]);
+    NSArray *album = @[gid(3), SGPBString(2, @"Original"), SGPBVarint(4, 1)];
+    NSArray *hits = @[gid(4), SGPBString(2, @"Hits"), SGPBVarint(4, 3)];
+    NSMutableDictionary *entries = [@{
+        original:@[gid(248), SGPBString(2, @"Song (feat. Guest)"), artist, code, msg(3, album)],
+        compilation:@[gid(249), SGPBString(2, @"Song"), artist, code, msg(3, hits)],
+        releaseArtist:@[gid(2), msg(5, @[msg(1, album)]), msg(7, @[msg(1, hits)]),
+            msg(8, @[msg(1, @[gid(5)]), msg(1, @[gid(6)]), msg(1, @[gid(7)]), msg(1, @[gid(8)])])],
+        @"spotify:album:0000000000000000000003":[album arrayByAddingObject:msg(11, @[msg(3, @[gid(248)])])],
+        @"spotify:album:0000000000000000000004":[hits arrayByAddingObject:msg(11, @[msg(3, @[gid(249)])])],
+        @"spotify:album:0000000000000000000006":NSNull.null,
+        @"spotify:album:0000000000000000000007":@[gid(7), SGPBString(2, @"Empty"), msg(11, @[])]
+    } mutableCopy];
+    NSMutableArray *tracks = [NSMutableArray array];
+    for (unsigned index = 1; index <= 210; index++) {
+        [tracks addObject:msg(3, @[gid(index)])];
+        NSString *uri = SGSpotifyTrackURIFromGID([NSString stringWithFormat:@"%032x", index]);
+        if (index != 10) entries[uri] = @[gid(index), SGPBString(2, @"Other")];
+    }
+    entries[@"spotify:album:0000000000000000000005"] = @[gid(5), SGPBString(2, @"Anthology"), msg(11, tracks)];
+    catalog = entries;
+    ReleaseFixture *fromAlbum = releaseSheet(original);
+    ReleaseFixture *fromHits = releaseSheet(compilation);
+    HarnessWhen(@"sparse discography in both directions", ^BOOL{
+        return ![statusFor(fromAlbum) isEqual:@"Searching…"] && ![statusFor(fromHits) isEqual:@"Searching…"];
+    }, ^{
+        for (ReleaseFixture *sheet in @[fromAlbum, fromHits]) {
+            NSMutableArray *titles = [NSMutableArray array];
+            for (NSInteger row = 0; row < [sheet.tableView numberOfRowsInSection:0]; row++) {
+                NSIndexPath *path = [NSIndexPath indexPathForRow:row inSection:0];
+                UIListContentConfiguration *content = (id)[sheet tableView:sheet.tableView cellForRowAtIndexPath:path].contentConfiguration;
+                [titles addObject:content.text ?: @""];
+            }
+            NSArray *expected = sheet == fromAlbum ? @[@"Original", @"Hits"] : @[@"Hits", @"Original"];
+            check([titles isEqual:expected], [NSString stringWithFormat:@"GID-only matches past two full pages from %@: %@", expected.firstObject, titles]);
+            check(!statusFor(sheet) && !sheet.navigationItem.rightBarButtonItem,
+                  @"unavailable catalog entries and empty discs do not trigger Retry");
+        }
+        checkRecordingLinks(done);
+    });
+}
+
+static void checkReleases(dispatch_block_t done) {
+    SGPBField *artist = msg(4, @[gid(2), SGPBString(2, @"Artist")]);
+    SGPBField *code = msg(10, @[SGPBString(1, @"ISRC"), SGPBString(2, @"USRC17607839")]);
+    NSArray *single = @[gid(3), SGPBString(2, @"Single edition"), SGPBVarint(4, 2), msg(6, @[SGPBVarint(1, 4048)])];
+    NSArray *source = @[gid(1), SGPBString(2, @"Café"), artist, code, msg(3, single)];
+    NSArray *sparse = @[gid(9), SGPBString(2, @" CAFE ")];
+    NSArray *album = @[gid(4), SGPBString(2, @"Deluxe"), SGPBVarint(4, 1),
+                       msg(11, @[msg(3, @[gid(8), SGPBString(2, @"Other"), code])])];
+    NSArray *compilation = @[gid(5), SGPBString(2, @"Hits"), SGPBVarint(4, 3), msg(11, @[msg(3, sparse)])];
+    NSArray *wrong = @[gid(6), SGPBString(2, @"Different recording"), msg(11, @[msg(3, @[gid(7), SGPBString(2, @"Café"), artist,
+        msg(10, @[SGPBString(1, @"isrc"), SGPBString(2, @"USRC17607838")])])])];
+    NSArray *cover = @[gid(10), SGPBString(2, @"Cover"), msg(11, @[msg(3, @[SGPBString(2, @"Café"), gid(11)])])];
+    NSArray *group = @[msg(1, @[gid(3)]), msg(1, @[gid(4)]), msg(1, @[gid(6)])];
+    catalog = @{releaseTrack:source,
+        releaseArtist:@[gid(2), msg(5, group), msg(6, group), msg(7, @[msg(1, @[gid(5)])]), msg(8, @[msg(1, @[gid(10)])])],
+        @"spotify:album:0000000000000000000003":single, @"spotify:album:0000000000000000000004":album,
+        @"spotify:album:0000000000000000000005":compilation, @"spotify:album:0000000000000000000006":wrong,
+        @"spotify:album:000000000000000000000a":cover, @"spotify:track:0000000000000000000009":[sparse arrayByAddingObject:artist],
+        @"spotify:track:000000000000000000000b":@[gid(11), SGPBString(2, @"Café"), msg(4, @[gid(12), SGPBString(2, @"Other artist")])]};
+    ReleaseFixture *sheet = releaseSheet(releaseTrack);
+    check([statusFor(sheet) isEqual:@"Searching…"], @"release list starts loading");
+    HarnessWhen(@"release results", ^BOOL{ return ![statusFor(sheet) isEqual:@"Searching…"]; }, ^{
+        UITableView *table = sheet.tableView;
+        NSMutableArray *titles = [NSMutableArray array], *details = [NSMutableArray array];
+        for (NSInteger i = 0; i < [table numberOfRowsInSection:0]; i++) {
+            NSIndexPath *path = [NSIndexPath indexPathForRow:i inSection:0];
+            UIListContentConfiguration *row = (id)[sheet tableView:table cellForRowAtIndexPath:path].contentConfiguration;
+            [titles addObject:row.text ?: @""];
+            [details addObject:row.secondaryText ?: @""];
+        }
+        check([titles isEqual:@[@"Single edition", @"Deluxe", @"Hits"]] && !statusFor(sheet),
+              [NSString stringWithFormat:@"unique albums, ISRC first, normalized fallback without covers or conflicting ISRCs: %@", titles]);
+        check([details isEqual:@[@"Current release · Single · 2024", @"Album", @"Compilation"]], @"current release, type and year");
+        if (titles.count > 1) {
+            [sheet tableView:table didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:0]];
+            check(!openedAlbum && sheet.dismissed, @"wait for release sheet dismissal");
+            if (sheet.dismissed) sheet.dismissed();
+            check([openedAlbum.absoluteString isEqual:@"spotify:album:0000000000000000000004"], @"dispatch selected album URI");
+        }
+        catalog = @{};
+        ReleaseFixture *failedSheet = releaseSheet(releaseTrack);
+        HarnessWhen(@"release request error", ^BOOL{ return failedSheet.navigationItem.rightBarButtonItem != nil; }, ^{
+            check([statusFor(failedSheet) isEqual:@"Couldn’t finish checking releases."], @"failure offers retry, not empty state");
+            catalog = @{releaseTrack:source, releaseArtist:@[gid(2)], @"spotify:album:0000000000000000000003":single};
+            UIBarButtonItem *retry = failedSheet.navigationItem.rightBarButtonItem;
+            [UIApplication.sharedApplication sendAction:retry.action to:retry.target from:retry forEvent:nil];
+            HarnessWhen(@"single release after retry", ^BOOL{ return [statusFor(failedSheet) isEqual:@"No other releases found."]; }, ^{
+                check([failedSheet.tableView numberOfRowsInSection:0] == 1 && !failedSheet.navigationItem.rightBarButtonItem,
+                      @"untruncated current-only release has no Retry");
+                catalog = @{releaseTrack:@[gid(1), artist, code], releaseArtist:@[gid(2)]};
+                ReleaseFixture *empty = releaseSheet(releaseTrack);
+                HarnessWhen(@"empty release list", ^BOOL{ return [statusFor(empty) isEqual:@"No matching releases found."]; }, ^{
+                    check([empty.tableView numberOfRowsInSection:0] == 0, @"no fabricated result without an album");
+                    ReleaseFixture *cancel = releaseSheet(releaseTrack);
+                    cancelledRelease = NO;
+                    [cancel viewDidDisappear:NO];
+                    check(cancelledRelease, @"closing the sheet cancels the active request");
+                    checkSparseReleases(done);
+                });
+            });
+        });
+    });
+}

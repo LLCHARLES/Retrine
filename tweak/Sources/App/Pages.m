@@ -213,7 +213,7 @@ static UIViewController *translationPage(BOOL redesigned) {
         @[SGLyricsAIServiceRow(SGLyricsAIGemini), SGLyricsAIServiceRow(SGLyricsAIClaude), SGLyricsAIServiceRow(SGLyricsAIOpenAI),
           SGDeepLKeyRow(), SGBingTranslateRow(), SGGoogleTranslateRow()]];
     NSMutableArray *language = [NSMutableArray arrayWithObjects:SGLyricsTranslationLanguageRow(), SGRAutoTranslationRow(), SGRAutoTranslationOrderRow(), nil];
-    NSMutableArray *options = [NSMutableArray array];
+    NSMutableArray *options = [NSMutableArray arrayWithObject:SGLyricsAITimeoutRow()];
     if (redesigned) {
         [language addObjectsFromArray:@[SGTranslateEverySongRow(), SGLyricsLanguageRulesRow(), SGTranslateTitlesRow()]];
         [options addObjectsFromArray:@[SGLyricsPronunciationNotationRow(), SGLyricsCulturalNotesRow()]];

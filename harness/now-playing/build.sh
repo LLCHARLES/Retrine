@@ -38,7 +38,7 @@ xcrun clang -target $(uname -m)-apple-ios26.0-macabi -isysroot "$SDK" -iframewor
     "$SRC/Shared/Player/SGLastTrack.m" "$SRC/Core/SGFileHash.m" "$SRC/Shared/ArtistBlock/ArtistBlock.m" \
     "$SRC/Shared/LyricsBackground/LyricsBackground.m" \
     "$SRC/Shared/ChineseText/ChineseText.m" "$SRC/Shared/Lyrics/KaraokeTiming.m" "$SRC/Shared/Lyrics/Romanise.m" "$SRC/Shared/AdBlock/Protobuf.m" \
-    -framework UIKit -framework MediaPlayer -framework CoreGraphics -framework Accelerate -framework Network "$SRC/Core/SGDataRoot.m" "$@" -o "$OUT/now-playing"
+    -framework UIKit -framework MediaPlayer -framework AVFoundation -framework CoreGraphics -framework Accelerate -framework Network "$SRC/Core/SGDataRoot.m" "$@" -o "$OUT/now-playing"
 
 skipHome=$(mktemp -d)
 trap 'rm -rf "$skipHome"' EXIT

@@ -301,6 +301,20 @@
 
 "menu.playlist_discover_hint" = "Open the ⋯ menu on a playlist to list its Spotify options here.";
 
+"menu.releases" = "View Track Releases";
+
+"menu.releases.current" = "Current release";
+
+"menu.releases.empty" = "No matching releases found.";
+
+"menu.releases.failed" = "Couldn’t finish checking releases.";
+
+"menu.releases.only" = "No other releases found.";
+
+"menu.releases.partial" = "No other matches found. Only part of the catalog was checked.";
+
+"menu.releases.scope" = "Checks part of the first artist’s Spotify catalog. If a recording code is missing, matches are based on title and artist.";
+
 "menu.reset" = "Reset to default";
 
 "menu.section" = "Menus";
@@ -423,6 +437,35 @@
 "podcast.speed" = "Playback speed";
 
 "podcast.unavailable" = "No transcript is available for this episode.";
+
+"radio.all" = "All";
+"radio.ambient" = "Ambient";
+"radio.buffer" = "Connecting…";
+"radio.chill" = "Chill";
+"radio.classical" = "Classical";
+"radio.electronic" = "Electronic";
+"radio.energy" = "Energy";
+"radio.failed" = "Unable to play. Tap to retry.";
+"radio.focus" = "Focus";
+"radio.hiphop" = "Hip-hop";
+"radio.indie" = "Indie";
+"radio.jazz" = "Jazz";
+"radio.live" = "Live";
+"radio.lofi" = "Lo-fi";
+"radio.pause" = "Pause";
+"radio.paused" = "Paused";
+"radio.placement" = "Choose where to browse live stations by genre and mood.";
+"radio.play" = "Play";
+"radio.pop" = "Pop";
+"radio.retry" = "Retry";
+"radio.rock" = "Rock";
+"radio.shelf" = "Home shelf";
+"radio.sleep" = "Sleep";
+"radio.stop" = "Stop";
+"radio.tab" = "Dedicated tab";
+"radio.title" = "Radio";
+"radio.wait" = "Pausing Spotify…";
+"radio.world" = "World";
 
 "settings.addtab.action.use_link" = "Use Link";
 "settings.addtab.add_tab.title" = "Add a Tab";
@@ -650,13 +693,19 @@
 "settings.artist.disc.earlier" = "Move earlier";
 "settings.artist.disc.edit" = "Edit release";
 "settings.artist.disc.ep" = "EP";
-"settings.artist.disc.format" = "YYYY or YYYY-MM-DD. Leave blank to use Spotify’s date.";
+"settings.artist.disc.format" = "YYYY or YYYY-MM-DD. Leave blank to reset.";
+"settings.artist.disc.hide_local" = "Spotify releases will be hidden on this page. Local albums will be unlinked without deleting files.";
 "settings.artist.disc.later" = "Move later";
+"settings.artist.disc.link" = "Link local albums";
+"settings.artist.disc.loading" = "Searching songs and collaborations…";
+"settings.artist.disc.missing" = "Files unavailable";
 "settings.artist.disc.mixtape" = "Mixtape";
 "settings.artist.disc.mixtapes" = "Mixtapes";
+"settings.artist.disc.partial" = "Only some songs and collaborations were searched.";
 "settings.artist.disc.reset" = "Reset release details";
 "settings.artist.disc.reset_order" = "Reset artist’s release order";
 "settings.artist.disc.type" = "Release type";
+"settings.artist.disc.unlink" = "Unlink album";
 "settings.artist.follow_heart.title" = "Heart icon for Follow";
 "settings.artist.header.header" = "Header";
 "settings.artist.hidden_releases.empty" = "No hidden releases";
@@ -665,7 +714,7 @@
 "settings.artist.hidden_releases.hide.message" = "Only on this artist’s page and its Show all list. Bring it back in Screens › Artists › Hidden releases.";
 "settings.artist.hidden_releases.hide.selected" = "Hide selected";
 "settings.artist.hidden_releases.note" = "Touch and hold a release on an artist’s page to hide it from that artist’s page and Show all list. Spotify itself is not changed.";
-"settings.artist.hidden_releases.search" = "Title, year or type";
+"settings.artist.hidden_releases.search" = "Release, song, artist, year or type";
 "settings.artist.hidden_releases.selected_one" = "1 release selected";
 "settings.artist.hidden_releases.show" = "Show";
 "settings.artist.hidden_releases.title" = "Hidden releases";
@@ -738,7 +787,10 @@
 "settings.artist.profile.edit" = "Edit artist photo or video";
 "settings.artist.profile.error" = "Couldn’t update artist artwork. Check the file and available storage.";
 "settings.artist.profile.hint" = "Only for this account on this device. Videos loop silently for up to 30 seconds.";
+"settings.artist.releases.featured.subtitle" = "Show guest appearances in Latest releases on artist pages and in Home › Following.";
+"settings.artist.releases.featured.title" = "Include featured releases";
 "settings.artist.releases.header" = "Releases";
+"settings.artist.releases.latest" = "Latest releases";
 "settings.artist.share_in_header.title" = "Share button in the header";
 "settings.artist.spotify_own.header" = "Spotify's own";
 "settings.artist.tabs.header" = "Tabs";
@@ -3484,6 +3536,7 @@
 "settings.player.rolling_digits.subtitle" = "The digits that change under the progress bar roll into place.";
 "settings.player.rolling_digits.title" = "Rolling time digits";
 "settings.player.sheet_style.title" = "Sheet style player";
+"settings.player.shrink_on_pause.title" = "Shrink cover when paused";
 "settings.player.simplify_chinese.subtitle" = "Song and artist names in the redesign player, mini player and lock screen";
 "settings.player.simplify_chinese.title" = "Traditional Chinese titles in Simplified";
 "settings.player.sleep_fade.subtitle" = "While Labs' Fade out is forced on, Spotify's own timer fades its own way.";
@@ -4264,12 +4317,22 @@
 "settings.translation.text.error.toolong" = "This explanation is too long to translate with this service.";
 "settings.translation.text.error.unreadable" = "The translation's answer could not be read. Try again.";
 "settings.translation.text.noservice" = "Set up a translation service in Lyrics › Translation & AI first.";
+"settings.translation.thinking.auto" = "Automatic";
 "settings.translation.thinking.high" = "High";
 "settings.translation.thinking.low" = "Low";
+"settings.translation.thinking.max" = "Max";
 "settings.translation.thinking.medium" = "Medium";
+"settings.translation.thinking.minimal" = "Minimal";
+"settings.translation.thinking.none" = "Off";
+"settings.translation.thinking.subtitle" = "Levels follow this provider's API. Automatic uses its usual default; a level the selected model rejects is retried without it.";
 "settings.translation.thinking.title" = "Thinking";
+"settings.translation.thinking.xhigh" = "Extra high";
+"settings.translation.timeout.hours" = "%ld hr";
+"settings.translation.timeout.minutes" = "%ld min";
 "settings.translation.timeout.seconds" = "%ld s";
+"settings.translation.timeout.subtitle" = "How long to wait for each AI reply. Unlimited waits until the service answers or the request is cancelled.";
 "settings.translation.timeout.title" = "Timeout";
+"settings.translation.timeout.unlimited" = "Unlimited";
 "settings.translation.titles.subtitle" = "The title and artist go to the first translator that is on";
 "settings.translation.titles.title" = "Translate song titles";
 "settings.translation.translateanysong.subtitle" = "The lyrics' translate menu for songs that already read as your language";

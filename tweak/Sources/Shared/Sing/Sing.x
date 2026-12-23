@@ -1377,6 +1377,10 @@ static void readHeat(void) {
 // is nearer Spotify's own count than the heard one: one already taken through the hook above is left as it is.
 %hook MPNowPlayingInfoCenter
 - (void)setNowPlayingInfo:(NSDictionary *)info {
+    if (self != MPNowPlayingInfoCenter.defaultCenter) {
+        %orig;
+        return;
+    }
     SPTPlayerState *state = SGPlayerState();
     double lead = state ? SGSingLeadOf(state) : 0;
     NSNumber *elapsed = info[MPNowPlayingInfoPropertyElapsedPlaybackTime];

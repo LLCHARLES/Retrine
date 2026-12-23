@@ -4,6 +4,7 @@ import json
 import os
 import plistlib
 import signal
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -245,8 +246,8 @@ class BuildInputSelection(unittest.TestCase):
         ])
 
     def test_tier_manifest_matches_selected_matrix(self):
-        registered = 149
-        for tier, count in (("full", 141), ("weekly", registered)):
+        registered = 151
+        for tier, count in (("full", 143), ("weekly", registered)):
             with self.subTest(tier=tier), TemporaryDirectory() as tmp, \
                     patch.object(planner, "build_index", return_value=self.index), redirect_stdout(io.StringIO()) as out:
                 path = Path(tmp) / "output"
@@ -451,7 +452,7 @@ fi
             executable.write_text("#!/bin/sh\nset -eu\n" + body)
             executable.chmod(0o700)
         env = patch.dict(os.environ, HOME=tmp.name, PATH=tmp.name + os.pathsep + os.environ["PATH"],
-                         GITHUB_STEP_SUMMARY="", HARNESS_SIM_POOL="")
+                         GITHUB_STEP_SUMMARY="", HARNESS_SIM_POOL="", RETRINE_SIM_CLONE_TEMPLATE="")
         env.start()
         self.addCleanup(env.stop)
 
@@ -585,6 +586,265 @@ fi
             ["harness/page-zoom/check.py"],
             ["harness/player/ipad-check.py", "--screenshots", str(self.home / "frames")],
         ])
+
+
+class SimulatorTemplates(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.registry = self.root / "templates"
+        self.inventory = {}
+        self.runtime_build = "23A1"
+        self.xcode_build = "17A1"
+        self.failure = self.interrupt = None
+        self.fail_deletes = False
+        self.sequence = 0
+        self.log = io.StringIO()
+        for mock in (patch.dict(os.environ, HOME=tmp.name, RETRINE_SIM_TEMPLATE_DIR=str(self.registry),
+                                RETRINE_SIM_CLONE_TEMPLATE="1", GITHUB_ACTIONS=""),
+                     patch.object(subprocess, "run", self.command),
+                     patch.multiple(planner, TEMPLATE_MIN_SECONDS=0, TEMPLATE_IDLE_SECONDS=0)):
+            mock.start()
+            self.addCleanup(mock.stop)
+        self.pool = planner.SimulatorPool(None)
+        self.addCleanup(self.pool.clear)
+
+    def command(self, args, **kwargs):
+        result = ""
+        if args == ["xcodebuild", "-version"]:
+            result = f"Xcode 26.0\nBuild version {self.xcode_build}\n"
+        elif args == ["ps", "-A", "-o", "pid=,ppid=,%cpu="]:
+            result = "12 11 4.0\n13 12 2.0\n14 1 99.0"
+        else:
+            self.assertEqual(args[:2], ["xcrun", "simctl"])
+            op, *params = args[2:]
+            if op == "list":
+                if params == ["runtimes", "-j"]:
+                    result = json.dumps({"runtimes": [{"identifier": "ios", "buildversion": self.runtime_build}]})
+                else:
+                    self.assertEqual(params, ["devices", "-j"])
+                    result = json.dumps({"devices": {"ios": list(self.inventory.values())}})
+            elif op in ("create", "clone"):
+                self.sequence += 1
+                if op == "create":
+                    name, model, runtime = params
+                    self.assertEqual(runtime, "ios")
+                else:
+                    source, name = params
+                    device = self.inventory[source]
+                    self.assertEqual(device["state"], "Shutdown")
+                    model = device["deviceTypeIdentifier"]
+                result = f"ABCDEFAB-1234-5678-90AB-{self.sequence:012d}"
+                data = self.root / "devices" / result / "data"
+                data.mkdir(parents=True)
+                self.inventory[result] = dict(name=name, deviceTypeIdentifier=model, state="Shutdown",
+                                              dataPath=str(data), udid=result)
+                if op == "clone":
+                    (data / "sub").mkdir()
+                    (data / "sub/file").write_bytes(self.payload(source))
+                    (data / "upper").symlink_to("/external/" + source)
+                    (data / "lower").symlink_to("../" + source.lower())
+                    if self.failure == "rewrite":
+                        self.inventory[result]["dataPath"] = str(data / "missing")
+            elif op == "bootstatus":
+                udid, flag = params
+                self.assertEqual(flag, "-b")
+                device = self.inventory[udid]
+                self.assertTrue(device["name"].startswith("HarnessTemplate-"))
+                device["state"] = "Booted"
+                database = Path(device["dataPath"]) / "test.sqlite"
+                connection = sqlite3.connect(database)
+                self.addCleanup(connection.close)
+                connection.execute("PRAGMA journal_mode=WAL")
+                connection.execute("CREATE TABLE fixture (value)")
+                self.assertGreater(Path(str(database) + "-wal").stat().st_size, 0)
+            elif op == "spawn":
+                self.assertEqual(self.inventory[params[0]]["state"], "Booted")
+                result = "PID Status Label\n12 0 service"
+            elif op == "shutdown":
+                self.inventory[params[0]]["state"] = "Shutdown"
+            elif op == "delete":
+                if self.fail_deletes:
+                    raise subprocess.CalledProcessError(1, args)
+                del self.inventory[params[0]]
+            else:
+                self.fail(f"unexpected command {args}")
+            if self.interrupt == op:
+                os.kill(os.getpid(), signal.SIGTERM if op == "clone" else signal.SIGINT)
+            if self.failure == op:
+                if kwargs.get("check"):
+                    raise subprocess.CalledProcessError(1, args)
+                return subprocess.CompletedProcess(args, 1, stdout=result)
+        return subprocess.CompletedProcess(args, 0, stdout=result)
+
+    @staticmethod
+    def payload(udid):
+        return (b"\xff" + udid.encode() + udid.lower().encode() + b"\x00\xff" +
+                udid.encode("utf-16le") + udid.lower().encode("utf-16le") + b"\x00")
+
+    def acquire(self, model="phone"):
+        with redirect_stdout(io.StringIO()), redirect_stderr(self.log):
+            udid, fresh, retained = self.pool.acquire(model, "ios")
+        self.assertEqual((fresh, retained), (True, False))
+        return udid
+
+    def test_disabled_and_github_actions_create_without_template_access(self):
+        for flag, actions in [(None, ""), ("true", ""), ("1", "true")]:
+            with self.subTest(flag=flag, actions=actions), patch.dict(os.environ, GITHUB_ACTIONS=actions):
+                if flag is None:
+                    del os.environ["RETRINE_SIM_CLONE_TEMPLATE"]
+                else:
+                    os.environ["RETRINE_SIM_CLONE_TEMPLATE"] = flag
+                udid = self.acquire()
+                self.assertEqual(self.inventory[udid]["name"], f"Harness-{os.getpid()}")
+                self.assertFalse(self.registry.exists())
+                self.pool.clear()
+                self.assertFalse(self.inventory)
+
+    def test_clone_rewrites_every_encoding_and_only_template_survives_clear(self):
+        clone = self.acquire()
+        data = Path(self.inventory[clone]["dataPath"])
+        self.assertEqual((data / "sub/file").read_bytes(), self.payload(clone))
+        self.assertEqual(os.readlink(data / "upper"), "/external/" + clone)
+        self.assertEqual(os.readlink(data / "lower"), "../" + clone.lower())
+        self.pool.clear()
+        template, = self.inventory.values()
+        self.assertEqual(template["state"], "Shutdown")
+        self.assertEqual((Path(template["dataPath"]) / "test.sqlite-wal").stat().st_size, 0)
+        self.assertNotEqual(self.acquire(), clone)
+        self.pool.clear()
+        self.assertEqual(list(self.inventory.values()), [template])
+
+    def test_fallback_discards_failed_partial_devices(self):
+        for failure in ("bootstatus", "clone", "rewrite"):
+            with self.subTest(failure=failure):
+                self.failure = failure
+                self.log.truncate(0)
+                self.log.seek(0)
+                stock = self.acquire()
+                self.assertIn("falling back to simctl create", self.log.getvalue())
+                self.assertFalse((Path(self.inventory[stock]["dataPath"]) / "sub").exists())
+                self.pool.clear()
+                self.assertEqual(len(self.inventory), int(failure != "bootstatus"))
+
+    def test_verification_rejects_silently_lost_writes(self):
+        original = Path.open
+
+        def lose_write(path, mode="r", *args, **kwargs):
+            if mode == "r+b":
+                return io.BytesIO()
+            return original(path, mode, *args, **kwargs)
+
+        with patch.object(Path, "open", lose_write):
+            self.acquire()
+        self.assertIn("remaining template UDID", self.log.getvalue())
+        self.assertIn("falling back to simctl create", self.log.getvalue())
+        self.pool.clear()
+        template, = self.inventory.values()
+        self.assertTrue(template["name"].startswith("HarnessTemplate-"))
+
+    def test_build_changes_replace_only_matching_profile(self):
+        self.acquire("tablet")
+        self.pool.clear()
+        tablet, = self.inventory
+        self.acquire()
+        self.pool.clear()
+        for field, updated in (("runtime_build", "23A2"), ("xcode_build", "17B1")):
+            old, = self.inventory.keys() - {tablet}
+            setattr(self, field, updated)
+            self.acquire()
+            self.pool.clear()
+            self.assertNotIn(old, self.inventory)
+            self.assertIn(tablet, self.inventory)
+            self.assertEqual(len(self.inventory), 2)
+
+    def test_invalid_cached_template_falls_back_then_allows_fresh_template(self):
+        for fault in ("missing", "unavailable", "booted", "missing data"):
+            with self.subTest(fault=fault):
+                self.acquire()
+                self.pool.clear()
+                template, = self.inventory.values()
+                if fault == "missing":
+                    del self.inventory[template["udid"]]
+                elif fault == "unavailable":
+                    template["isAvailable"] = False
+                elif fault == "booted":
+                    template["state"] = "Booted"
+                else:
+                    template["dataPath"] = str(self.root / "missing")
+                self.log = io.StringIO()
+                stock = self.acquire()
+                self.assertIn(template["udid"], self.log.getvalue())
+                self.assertIn("falling back to simctl create", self.log.getvalue())
+                self.assertEqual(list(self.inventory), [stock])
+                self.assertFalse((Path(self.inventory[stock]["dataPath"]) / "sub").exists())
+                self.pool.clear()
+        clone = self.acquire()
+        self.assertTrue((Path(self.inventory[clone]["dataPath"]) / "sub/file").is_file())
+
+    def test_stale_delete_failure_keeps_registry_for_next_replacement(self):
+        self.acquire()
+        self.pool.clear()
+        stale, = self.inventory
+        self.runtime_build = "23A2"
+        self.fail_deletes = True
+        stock = self.acquire()
+        self.fail_deletes = False
+        self.assertIn(stale, self.log.getvalue())
+        self.assertIn("falling back to simctl create", self.log.getvalue())
+        self.assertEqual(set(self.inventory), {stale, stock})
+        self.pool.clear()
+        self.acquire()
+        self.pool.clear()
+        replacement, = self.inventory
+        self.assertNotEqual(replacement, stale)
+
+    def test_partial_delete_failure_is_reported_and_retained_until_clear_succeeds(self):
+        for failure in ("bootstatus", "rewrite"):
+            with self.subTest(failure=failure):
+                self.failure = failure
+                self.fail_deletes = True
+                stock = self.acquire()
+                partial, = (udid for udid, device in self.inventory.items()
+                            if udid != stock and (failure == "bootstatus" or device["name"].startswith("Harness-")))
+                self.assertIn(f"Cannot delete simulator {partial}", self.log.getvalue())
+                with self.assertRaises(subprocess.CalledProcessError) as caught:
+                    self.pool.clear()
+                self.assertIn(partial, caught.exception.cmd)
+                self.fail_deletes = False
+                self.pool.clear()
+                self.assertNotIn(partial, self.inventory)
+                self.assertNotIn(stock, self.inventory)
+
+    def test_interrupt_during_creation_or_clone_cleans_partial_device_without_fallback(self):
+        for op in ("create", "bootstatus", "shutdown", "clone"):
+            with self.subTest(op=op):
+                self.interrupt = op
+                with self.assertRaises(planner.HarnessInterrupted) as caught:
+                    self.acquire()
+                self.assertEqual(caught.exception.signum, signal.SIGTERM if op == "clone" else signal.SIGINT)
+                self.assertEqual(len(self.inventory), int(op == "clone"))
+                self.assertNotIn("falling back", self.log.getvalue())
+
+    def test_settle_waits_for_minimum_and_restarts_idle_interval_at_threshold(self):
+        self.inventory["test"] = {"state": "Booted"}
+        clock = SimpleNamespace(seconds=0)
+
+        def advance(seconds):
+            clock.seconds += seconds
+
+        def command(args, **kwargs):
+            result = self.command(args, **kwargs)
+            if args[0] == "ps" and clock.seconds == 55:
+                result.stdout = "12 11 4.0\n13 12 16.0"
+            return result
+
+        with patch.multiple(planner, TEMPLATE_MIN_SECONDS=60, TEMPLATE_IDLE_SECONDS=15), \
+                patch.object(subprocess, "run", command), \
+                patch.object(planner, "time", SimpleNamespace(monotonic=lambda: clock.seconds, sleep=advance)):
+            planner.settle_template("test")
+        self.assertEqual(clock.seconds, 71)
 
 
 class ShardMatrix(unittest.TestCase):

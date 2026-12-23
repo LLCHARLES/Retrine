@@ -20,20 +20,23 @@ def main():
     with ExitStack() as stack:
         workspace = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="artist-hidden-releases-")))
         run("sh", str(ROOT / "harness/artist/build.sh"), env=dict(os.environ, HARNESS_BUILD_DIR=str(workspace)), cwd=ROOT)
-        shutil.copytree(ROOT / "tweak/layout/Library/Application Support/Retrine.bundle/uk.lproj",
-                        workspace / "ArtistHarness.app/Retrine.bundle/uk.lproj")
+        for locale in ("uk", "ko"):
+            shutil.copytree(ROOT / f"tweak/layout/Library/Application Support/Retrine.bundle/{locale}.lproj",
+                            workspace / f"ArtistHarness.app/Retrine.bundle/{locale}.lproj")
         runtimes = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "runtimes", "available", "-j"], text=True))
         runtime = next(r["identifier"] for r in runtimes["runtimes"] if r["platform"] == "iOS")
         simulator = runpy.run_path(str(ROOT / "harness/sim-pool.py"))["simulator"]
         device = stack.enter_context(simulator("create", "Artist hidden releases check",
                                               "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro", runtime))
         run("xcrun", "simctl", "install", device, str(workspace / "ArtistHarness.app"))
-        for mode in ("sections", "play", "hidden-releases", "discography", "discography-uk"):
-            localized = mode == "discography-uk"
+        for mode in ("sections", "play", "hidden-releases", "discography", "discography-uk", "discography-ko", "discography-featured"):
+            localized = {"discography-uk": "8", "discography-ko": "2"}.get(mode)
+            featured = mode == "discography-featured"
             result = subprocess.run([
                 "xcrun", "simctl", "launch", "--console", "--terminate-running-process", device, "com.vojta.artistharness",
-                "verify-discography" if localized else f"verify-{mode}", "-AppleLanguages", "(en)",
-                "-spotifyglass.language", "8" if localized else "1",
+                "verify-discography" if localized or featured else f"verify-{mode}", "-AppleLanguages", "(en)",
+                "-spotifyglass.redesign.artist.featuredReleases", "YES" if featured else "NO",
+                "-spotifyglass.language", localized or "1",
                 "-spotifyglass.redesign.artist.logo", "NO", "-spotifyglass.redesign.artist.motion", "NO"],
                 capture_output=True, text=True, timeout=120)
             log = result.stdout + result.stderr

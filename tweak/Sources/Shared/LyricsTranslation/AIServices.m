@@ -4,6 +4,153 @@
 #import "AIServicesInternal.h"
 #import "TranslationMemo.h"
 
+const NSTimeInterval SGLyricsAIUnlimitedTimeout = 10 * 365 * 24 * 60 * 60;
+static const NSInteger kDefaultAITimeout = 120;
+static NSMutableDictionary<NSNumber *, NSArray<NSDictionary *> *> *sg_recentModels;
+static NSMutableDictionary<NSString *, NSArray *> *sg_modelLists;   // for the launch, by service, address and key
+static SGLyricsRecency sg_modelOrder = {.limit = 16};
+
+static NSArray<NSString *> *aiFallbackThinkingLevels(SGLyricsAI service) {
+    switch (service) {
+        case SGLyricsAIGemini: return @[@"minimal", @"low", @"medium", @"high", @"xhigh"];
+        case SGLyricsAIClaude: return @[@"low", @"medium", @"high", @"xhigh", @"max"];
+        case SGLyricsAIOpenAI: return @[@"none", @"minimal", @"low", @"medium", @"high", @"xhigh", @"max"];
+    }
+    return @[];
+}
+
+static NSArray<NSString *> *aiOrderedThinkingLevels(NSArray *values) {
+    NSArray<NSString *> *known = @[@"none", @"minimal", @"low", @"medium", @"high", @"xhigh", @"max"];
+    NSMutableArray<NSString *> *normalized = [NSMutableArray array];
+    for (id value in values) {
+        if (![value isKindOfClass:NSString.class]) continue;
+        NSString *level = [(NSString *)value lowercaseString];
+        if (!level.length || level.length > 64 || [normalized containsObject:level] ||
+            [level rangeOfCharacterFromSet:NSCharacterSet.controlCharacterSet].location != NSNotFound) continue;
+        [normalized addObject:level];
+    }
+    NSMutableArray<NSString *> *levels = [NSMutableArray array];
+    for (NSString *level in known) if ([normalized containsObject:level]) [levels addObject:level];
+    NSMutableArray<NSString *> *extra = [NSMutableArray array];
+    for (NSString *level in normalized) if (![known containsObject:level] && ![extra containsObject:level]) {
+        [extra addObject:level];
+    }
+    [extra sortUsingSelector:@selector(localizedCaseInsensitiveCompare:)];
+    [levels addObjectsFromArray:extra];
+    return [levels copy];
+}
+
+// nil means the provider omitted effort capabilities; an empty list means it explicitly offers no selector.
+NSArray<NSString *> *SGLyricsAIThinkingLevelsInModel(SGLyricsAI service, NSDictionary *model) {
+    if (![model isKindOfClass:NSDictionary.class]) return nil;
+    if (service == SGLyricsAIGemini) {
+        id thinking = model[@"thinking"];
+        return [thinking isKindOfClass:NSNumber.class] && ![(NSNumber *)thinking boolValue] ? @[] : nil;
+    }
+    if (service == SGLyricsAIClaude) {
+        id capabilities = model[@"capabilities"];
+        if (![capabilities isKindOfClass:NSDictionary.class]) return nil;
+        id effort = capabilities[@"effort"];
+        if ([effort isKindOfClass:NSDictionary.class]) {
+            NSMutableArray<NSString *> *levels = [NSMutableArray array];
+            for (id name in effort) {
+                id detail = effort[name];
+                if ([name isKindOfClass:NSString.class] && [detail isKindOfClass:NSDictionary.class] &&
+                    [detail[@"supported"] isEqual:@YES]) [levels addObject:name];
+            }
+            return aiOrderedThinkingLevels(levels);
+        }
+        id thinking = capabilities[@"thinking"];
+        if ([thinking isKindOfClass:NSDictionary.class] && [thinking[@"supported"] isKindOfClass:NSNumber.class] &&
+            ![thinking[@"supported"] boolValue]) return @[];
+        return nil;
+    }
+    if (service == SGLyricsAIOpenAI) {
+        id reasoning = model[@"reasoning"];
+        if (reasoning == NSNull.null) return aiOrderedThinkingLevels(aiFallbackThinkingLevels(service));
+        if ([reasoning isKindOfClass:NSDictionary.class]) {
+            id efforts = reasoning[@"supported_efforts"];
+            if (efforts == NSNull.null) return aiOrderedThinkingLevels(aiFallbackThinkingLevels(service));
+            return [efforts isKindOfClass:NSArray.class] ? aiOrderedThinkingLevels(efforts) : @[];
+        }
+        if (reasoning) return nil;
+        id parameters = model[@"supported_parameters"];
+        if ([parameters isKindOfClass:NSArray.class]) {
+            for (id name in parameters) {
+                if ([name isKindOfClass:NSString.class] &&
+                    ([name isEqual:@"reasoning"] || [name isEqual:@"reasoning_effort"] || [name isEqual:@"include_reasoning"]))
+                    return nil;   // the gateway lists reasoning support but not its selectable values
+            }
+            return @[];
+        }
+        return nil;
+    }
+    return nil;
+}
+
+static BOOL aiOpenAIUsesOpenRouter(void) {
+    NSString *base = [NSUserDefaults.standardUserDefaults stringForKey:SGKeyLyricsOpenAIBaseURL];
+    if (![base isKindOfClass:NSString.class] || !base.length) base = @"https://api.openai.com/v1";
+    return [[[SGOpenAICompletionURL(base) host] lowercaseString] isEqualToString:@"openrouter.ai"];
+}
+
+static NSDictionary *aiRecentModel(SGLyricsAI service) {
+    NSArray<NSDictionary *> *models = sg_recentModels[@(service)];
+    NSString *selected = SGLyricsAIModel(service);
+    for (NSDictionary *model in models) if ([model[@"id"] isEqual:selected]) return model;
+    return nil;
+}
+
+NSArray<NSString *> *SGLyricsAIThinkingLevels(SGLyricsAI service) {
+    NSDictionary *model = aiRecentModel(service);
+    NSArray<NSString *> *levels = SGLyricsAIThinkingLevelsInModel(service, model);
+    if (levels) return levels;
+    // OpenRouter documents an omitted reasoning object as "no effort selector", not as unknown capabilities.
+    if (service == SGLyricsAIOpenAI && model && aiOpenAIUsesOpenRouter() && !model[@"reasoning"]) return @[];
+    return aiFallbackThinkingLevels(service);
+}
+
+static NSString *aiThinkingKey(SGLyricsAI service) {
+    switch (service) {
+        case SGLyricsAIGemini: return SGKeyAIThinking;
+        case SGLyricsAIClaude: return SGKeyAIClaudeThinking;
+        case SGLyricsAIOpenAI: return SGKeyAIOpenAIThinking;
+    }
+    return nil;
+}
+
+NSString *SGLyricsAIThinkingLevel(SGLyricsAI service) {
+    NSString *key = aiThinkingKey(service);
+    NSString *level = key ? [NSUserDefaults.standardUserDefaults stringForKey:key] : nil;
+    return level && [SGLyricsAIThinkingLevels(service) containsObject:level] ? level : nil;
+}
+
+static void rememberAIModels(SGLyricsAI service, NSArray *models) {
+    if (![models isKindOfClass:NSArray.class]) return;
+    if (!sg_recentModels) sg_recentModels = [NSMutableDictionary dictionary];
+    sg_recentModels[@(service)] = models;
+}
+
+void SGLyricsAIForgetRecentModels(SGLyricsAI service) {
+    [sg_recentModels removeObjectForKey:@(service)];
+    NSString *prefix = [NSString stringWithFormat:@"%ld|", (long)service];
+    for (NSString *identity in sg_modelLists.allKeys)
+        if ([identity hasPrefix:prefix]) SGLyricsCacheRemove(sg_modelLists, &sg_modelOrder, identity);
+}
+
+static NSInteger aiTimeoutSeconds(void) {
+    id stored = [NSUserDefaults.standardUserDefaults objectForKey:SGKeyAITimeout];
+    if (![stored isKindOfClass:NSNumber.class]) return kDefaultAITimeout;
+    NSInteger seconds = [stored integerValue];
+    return seconds >= 0 ? seconds : kDefaultAITimeout;
+}
+
+NSTimeInterval SGLyricsAIRequestTimeout(void) {
+    NSInteger seconds = aiTimeoutSeconds();
+    // URLSession cannot disable its timers: a decade is an unbounded wait in practice, and cancellation still works.
+    return seconds > 0 ? (NSTimeInterval)seconds : SGLyricsAIUnlimitedTimeout;
+}
+
 NSUInteger SGLyricsAIProseOutputTokens(SGLyricsAI service) {
     switch (service) {
         case SGLyricsAIClaude: return SGClaudeMaxOutputTokens;
@@ -98,9 +245,11 @@ static NSArray<NSDictionary<NSString *, id> *> *SGLyricsAIModelsCappedIn(SGLyric
         if (label && ![label isEqualToString:model]) row[@"name"] = label;
         for (NSString *key in @[@"architecture", @"input_modalities", @"output_modalities", @"modalities", @"capabilities",
                                 @"supportedGenerationMethods", @"supported_parameters", @"description", @"context_length",
-                                @"inputTokenLimit", @"outputTokenLimit", @"thinking"]) {
+                                @"inputTokenLimit", @"outputTokenLimit", @"thinking", @"reasoning"]) {
             id value = entry[key];
             if (value && value != NSNull.null) row[key] = value;
+            // OpenRouter's reasoning:null means every effort value is accepted; absence has different meaning.
+            else if ([key isEqualToString:@"reasoning"] && value == NSNull.null) row[key] = NSNull.null;
         }
         [models addObject:[row copy]];
     }
@@ -166,9 +315,6 @@ SGModelFit SGLyricsModelFit(NSDictionary *model) {
         [description containsString:@"text generation"] || [description containsString:@"translation"]) return SGModelText;
     return SGModelUnknown;
 }
-
-static NSMutableDictionary<NSString *, NSArray *> *sg_modelLists;   // for the launch, by service, address and key
-static SGLyricsRecency sg_modelOrder = {.limit = 16};
 
 // A request that never reached the service says why in its NSError: an ATS refusal (the address is
 // plain HTTP and the app carries no exception for it), a host that does not resolve, no network, or
@@ -267,7 +413,7 @@ SGLyricsAIModelLoad *SGLyricsAIFetchModels(SGLyricsAI service, BOOL fresh,
         [request valueForHTTPHeaderField:@"x-goog-api-key"] ?: @""];
     if (!sg_modelLists) sg_modelLists = [NSMutableDictionary dictionary];
     NSArray *kept = fresh ? nil : SGLyricsCacheGet(sg_modelLists, &sg_modelOrder, identity);
-    if (kept) { done(kept, nil); return nil; }
+    if (kept) { rememberAIModels(service, kept); done(kept, nil); return nil; }
 
     SGLyricsAIModelLoad *load = [SGLyricsAIModelLoad new];
     NSMutableArray *entries = [NSMutableArray array];
@@ -284,7 +430,10 @@ SGLyricsAIModelLoad *SGLyricsAIFetchModels(SGLyricsAI service, BOOL fresh,
         if (!models && !failure) failure = unreadableModels();
         SGLog(@"ai models: %@ %ld pages=%lu, %@", SGLyricsAIName(service), (long)status, (unsigned long)pages,
               models ? (id)@(models.count) : failure);
-        if (models) SGLyricsCachePut(sg_modelLists, &sg_modelOrder, identity, models);
+        if (models) {
+            SGLyricsCachePut(sg_modelLists, &sg_modelOrder, identity, models);
+            rememberAIModels(service, models);
+        }
         done(models, failure);
     };
     received = ^(NSData *data, NSInteger status, NSError *error) {
@@ -536,6 +685,60 @@ NSArray<NSString *> *SGLyricsAIJobReply(NSString *kind, NSArray<NSString *> *tex
     return [out copy];
 }
 
+NSURLRequest *SGLyricsAIPlainRequest(NSURLRequest *request, SGLyricsAI service) {
+    NSData *body = request.HTTPBody;
+    if (!body.length || body.length > 1024 * 1024) return nil;
+    id parsed = [NSJSONSerialization JSONObjectWithData:body options:0 error:nil];
+    if (![parsed isKindOfClass:NSDictionary.class]) return nil;
+    NSMutableDictionary *root = [parsed mutableCopy];
+    BOOL changed = NO;
+    if (service == SGLyricsAIGemini) {
+        id config = root[@"generationConfig"];
+        if ([config isKindOfClass:NSDictionary.class] && config[@"thinkingConfig"]) {
+            NSMutableDictionary *plain = [config mutableCopy];
+            [plain removeObjectForKey:@"thinkingConfig"];
+            root[@"generationConfig"] = plain;
+            changed = YES;
+        }
+    } else if (service == SGLyricsAIClaude) {
+        if (root[@"output_config"]) {
+            [root removeObjectForKey:@"output_config"];
+            changed = YES;
+        }
+    } else if (service == SGLyricsAIOpenAI) {
+        if (root[@"reasoning_effort"]) {
+            [root removeObjectForKey:@"reasoning_effort"];
+            changed = YES;
+        }
+    }
+    if (!changed) return nil;
+    NSData *plainBody = [NSJSONSerialization dataWithJSONObject:root options:0 error:nil];
+    if (!plainBody) return nil;
+    NSMutableURLRequest *plain = [request mutableCopy];
+    plain.HTTPBody = plainBody;
+    return plain;
+}
+
+void SGLyricsAISendPreferringThinking(NSURLRequest *request, SGLyricsAI service, SGTranslationTransport transport,
+                                      BOOL retryServer, BOOL (^allowed)(void), SGTranslationReply done) {
+    NSURLRequest *plain = SGLyricsAIPlainRequest(request, service);
+    __block BOOL answered = NO;
+    SGTranslationSend(transport, request, retryServer, allowed, ^(NSData *data, NSInteger status, NSError *error) {
+        if (answered) return;
+        if (plain && !error && status == 400 && (!allowed || allowed())) {
+            SGLog(@"ai: %@ rejected the thinking setting; asking without it", SGLyricsAIName(service));
+            SGTranslationSend(transport, plain, retryServer, allowed, ^(NSData *plainData, NSInteger plainStatus, NSError *plainError) {
+                if (answered) return;
+                answered = YES;
+                done(plainData, plainStatus, plainError);
+            });
+            return;
+        }
+        answered = YES;
+        done(data, status, error);
+    });
+}
+
 void SGLyricsAIAsk(SGLyricsAI service, NSString *system, NSString *prompt, NSUInteger count, void (^done)(NSArray *, NSString *)) {
     SGLyricsAIAskWithFormat(service, system, prompt, count, SGLyricsReplyJSON, done);
 }
@@ -555,7 +758,7 @@ void SGLyricsAIAskUsing(SGLyricsAI service, NSString *system, NSString *prompt, 
     if (!request || !request.HTTPBody || request.HTTPBody.length > 1024 * 1024) { done(nil, problem ?: unreadable()); return; }
     __block BOOL finished = NO;
     NSUInteger generation = SGLyricsCredentialGeneration(service);   // the request above carries this credential
-    SGTranslationSend(transport, request, YES, ^BOOL { return generation == SGLyricsCredentialGeneration(service); }, ^(NSData *data, NSInteger status, NSError *error) {
+    SGLyricsAISendPreferringThinking(request, service, transport, YES, ^BOOL { return generation == SGLyricsCredentialGeneration(service); }, ^(NSData *data, NSInteger status, NSError *error) {
         if (finished) return;
         finished = YES;
         if (generation != SGLyricsCredentialGeneration(service)) { done(nil, SGLyricsKeyChangedProblem()); return; }
@@ -750,6 +953,33 @@ void SGLyricsAIPronounce(SGLyricsAI service, NSString *trackID, NSArray<SGKaraok
 void SGLyricsAINotes(SGLyricsAI service, NSString *trackID, NSArray<SGKaraokeLine *> *lines, NSString *languageTag, void (^done)(NSArray<NSString *> *, NSString *)) {
     job(service, trackID, lines, @"notes", languageTag, 0, done);
 }
+
+static NSString *aiTimeoutLabel(NSInteger seconds) {
+    if (seconds == 0) return SGL(@"settings.translation.timeout.unlimited", @"Unlimited");
+    if (seconds >= 3600 && seconds % 3600 == 0)
+        return [NSString stringWithFormat:SGL(@"settings.translation.timeout.hours", @"%ld hr"), (long)(seconds / 3600)];
+    if (seconds >= 60 && seconds % 60 == 0)
+        return [NSString stringWithFormat:SGL(@"settings.translation.timeout.minutes", @"%ld min"), (long)(seconds / 60)];
+    return [NSString stringWithFormat:SGL(@"settings.translation.timeout.seconds", @"%ld s"), (long)seconds];
+}
+
+SGModRow *SGLyricsAITimeoutRow(void) {
+    NSArray<NSNumber *> *timeoutSeconds = @[@30, @60, @90, @120, @180, @240, @300, @600, @900, @1200, @1800, @3600, @0];
+    NSMutableArray<NSString *> *timeouts = [NSMutableArray array];
+    for (NSNumber *seconds in timeoutSeconds) [timeouts addObject:aiTimeoutLabel(seconds.integerValue)];
+    SGModRow *timeout = SGMenuRow(SGL(@"settings.translation.timeout.title", @"Timeout"), timeouts, ^NSString *{
+        return aiTimeoutLabel(aiTimeoutSeconds());
+    }, ^(NSInteger index) {
+        if (index < 0 || (NSUInteger)index >= timeoutSeconds.count) return;
+        NSInteger seconds = timeoutSeconds[(NSUInteger)index].integerValue;
+        if (seconds == kDefaultAITimeout) [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyAITimeout];
+        else [NSUserDefaults.standardUserDefaults setInteger:seconds forKey:SGKeyAITimeout];
+    });
+    timeout.subtitle = SGL(@"settings.translation.timeout.subtitle",
+        @"How long to wait for each AI reply. Unlimited waits until the service answers or the request is cancelled.");
+    return timeout;
+}
+
 SGModRow *SGLyricsPronunciationNotationRow(void) {
     return SGChoiceRow(SGL(@"settings.translation.pronunciation.title", @"Pronunciation by AI"), nil, SGKeyLyricsPronunciationNotation,
         @[SGL(@"settings.translation.pronunciation.native", @"In my language's letters"), SGL(@"settings.translation.pronunciation.latin", @"Latin letters"), SGL(@"settings.translation.pronunciation.ipa", @"IPA")], 0);

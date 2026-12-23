@@ -3,7 +3,8 @@
 NSNotificationName const SGRArtistReleaseOverridesDidChange = @"SGRArtistReleaseOverridesDidChange";
 
 NSDictionary *SGRArtistReleaseOverrides(NSString *artist) {
-    return [NSUserDefaults.standardUserDefaults dictionaryForKey:SGRKeyArtistReleaseOverrides][artist];
+    NSDictionary *page = [NSUserDefaults.standardUserDefaults dictionaryForKey:SGRKeyArtistReleaseOverrides][artist];
+    return page && SGRArtistReleaseOverridesValid(@{artist:page}) ? page : nil;
 }
 
 static void update(NSString *artist, void (^change)(NSMutableDictionary *)) {
@@ -15,6 +16,7 @@ static void update(NSString *artist, void (^change)(NSMutableDictionary *)) {
     }
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     NSMutableDictionary *all = [[defaults dictionaryForKey:SGRKeyArtistReleaseOverrides] mutableCopy] ?: [NSMutableDictionary dictionary];
+    if (all.count && !SGRArtistReleaseOverridesValid(all)) return;
     NSMutableDictionary *page = [all[artist] mutableCopy] ?: [NSMutableDictionary dictionary];
     change(page);
     if ([page isEqual:all[artist] ?: @{}]) return;
@@ -26,8 +28,27 @@ static void update(NSString *artist, void (^change)(NSMutableDictionary *)) {
     [NSNotificationCenter.defaultCenter postNotificationName:SGRArtistReleaseOverridesDidChange object:artist];
 }
 
+void SGRArtistSetLocalAlbums(NSString *artist, NSArray<NSString *> *albums, BOOL linked) {
+    for (NSString *uri in albums) if (!SGRLocalAlbumKey(uri)) return;
+    NSArray *ids = [albums copy];
+    update(artist, ^(NSMutableDictionary *page) {
+        NSMutableOrderedSet *local = [NSMutableOrderedSet orderedSetWithArray:page[@"local"] ?: @[]];
+        if (linked) [local addObjectsFromArray:ids];
+        else {
+            NSMutableArray *order = [page[@"order"] mutableCopy];
+            NSMutableDictionary *releases = [page[@"releases"] mutableCopy];
+            [local removeObjectsInArray:ids];
+            [order removeObjectsInArray:ids];
+            [releases removeObjectsForKeys:ids];
+            page[@"order"] = order.count ? order : nil;
+            page[@"releases"] = releases.count ? releases : nil;
+        }
+        page[@"local"] = local.count ? local.array : nil;
+    });
+}
+
 void SGRArtistSetRelease(NSString *artist, NSString *album, NSString *date, NSString *type) {
-    if (!SGSpotifyValidURI(album, @"album") || (date && ![date isKindOfClass:NSString.class])) return;
+    if (![album isKindOfClass:NSString.class] || (date && ![date isKindOfClass:NSString.class])) return;
     NSString *uri = [album copy];
     NSMutableDictionary *edit = [NSMutableDictionary dictionary];
     edit[@"date"] = [date stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
@@ -42,7 +63,7 @@ void SGRArtistSetRelease(NSString *artist, NSString *album, NSString *date, NSSt
 void SGRArtistSetReleaseOrder(NSString *artist, NSArray<NSString *> *order) {
     NSMutableOrderedSet *unique = [NSMutableOrderedSet orderedSet];
     for (NSString *uri in order) {
-        if (!SGSpotifyValidURI(uri, @"album")) return;
+        if (![uri isKindOfClass:NSString.class]) return;
         [unique addObject:[uri copy]];
     }
     update(artist, ^(NSMutableDictionary *page) {

@@ -5,6 +5,7 @@
 #import "Core/SGCore.h"
 #import "Core/SGOptionalWork.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/TrackArtists.h"
 #import "AnimatedArtwork.h"
 #import "SGMotionClip.h"
 #import "SGAlbumCovers.h"
@@ -12,19 +13,6 @@
 
 @interface SGMotionFollower () <SGPlayerStateObserver>
 @end
-
-// artistName can be only the lead. Use the structured credits when Spotify supplied them.
-static NSString *songArtists(SPTPlayerTrack *track, NSDictionary *metadata) {
-    NSString *lead = metadata[@"artist_name"];
-    if (![lead isKindOfClass:NSString.class] || !lead.length || !metadata[@"artist_name:1"]) return track.artistName;
-    NSMutableArray *names = [NSMutableArray arrayWithObject:lead];
-    for (NSUInteger i = 1; ; i++) {
-        NSString *name = metadata[[NSString stringWithFormat:@"artist_name:%lu", (unsigned long)i]];
-        if (![name isKindOfClass:NSString.class] || !name.length) break;
-        [names addObject:name];
-    }
-    return [names componentsJoinedByString:@", "];
-}
 
 @implementation SGMotionFollower {
     BOOL (^_begin)(NSString *, SPTPlayerState *);
@@ -147,7 +135,7 @@ static BOOL loadAheadStored(void) {
     NSDictionary *metadata = [state.track.metadata isKindOfClass:NSDictionary.class] ? state.track.metadata : nil;
     _album = metadata[@"album_uri"];
     __weak SGMotionFollower *weakSelf = self;
-    _currentTicket = SGMotionRequestAlbumSongClip(uri, canvas, songArtists(state.track, metadata), metadata[@"album_title"], state.track.trackTitle, metadata[@"album_uri"], SGMotionPixels(), ^(NSURL *file, NSString *source) {
+    _currentTicket = SGMotionRequestAlbumSongClip(uri, canvas, SGTrackArtists(state.track, metadata), metadata[@"album_title"], state.track.trackTitle, metadata[@"album_uri"], SGMotionPixels(), ^(NSURL *file, NSString *source) {
         SGMotionFollower *follower = weakSelf;
         if (!follower || walk != follower->_walk) return;
         follower->_source = source;
@@ -190,7 +178,7 @@ static BOOL loadAheadStored(void) {
     _aheadUID = uid;
     __weak SGMotionFollower *weakSelf = self;
     NSDictionary *metadata = [track.metadata isKindOfClass:NSDictionary.class] ? track.metadata : nil;
-    _aheadTicket = SGMotionRequestAlbumSongClip(uri, SGMotionCanvasIn(metadata), songArtists(track, metadata), metadata[@"album_title"], track.trackTitle, metadata[@"album_uri"], SGMotionPixels(),
+    _aheadTicket = SGMotionRequestAlbumSongClip(uri, SGMotionCanvasIn(metadata), SGTrackArtists(track, metadata), metadata[@"album_title"], track.trackTitle, metadata[@"album_uri"], SGMotionPixels(),
                     ^(NSURL *file, NSString *source) {
         SGMotionFollower *follower = weakSelf;
         if (!follower || generation != follower->_aheadGeneration) return;

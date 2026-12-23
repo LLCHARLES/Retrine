@@ -296,7 +296,7 @@ static void requestRoute(BOOL resolveProduct) {
         ((sg_portSource == BLESource || sg_portSource == StoredSource) &&
          (quickSource != sg_portSource || ![specific isEqual:sg_portSymbol])) ||
         // The first sight's neutral glyph is never kept: past its hold the port's glyph replaces it.
-        [sg_portSymbol isEqual:kConnectSymbol]) {
+        (bluetooth && [sg_portSymbol isEqual:kConnectSymbol])) {
         sg_portSource = quickSource;
         sg_portSymbol = specific ?: (resolveProduct && holdFirstSight(device) ? kConnectSymbol : portSymbol(port));
     }

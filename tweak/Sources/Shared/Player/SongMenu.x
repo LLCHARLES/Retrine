@@ -8,6 +8,7 @@
 #import "PlayerState.h"
 #import "SongMenuHeader.h"
 #import "SongMenuAlbum.h"
+#import "TrackReleasesSheet.h"
 
 @interface SGSongMenuModel : NSObject
 @property(nonatomic, readonly) NSString *uri, *album;
@@ -66,11 +67,11 @@ static BOOL needsDiscovery(UIViewController *sheet, UITableView *table) {
 static void discoverRows(UIViewController *sheet, UITableView *table, SGSongMenuModel *model) {
     NSString *key = sheetKey(model.uri);
     if (!key) return;
+    NSMutableDictionary<NSString *, dispatch_block_t> *actions = [NSMutableDictionary dictionary];
+    __weak UIViewController *weakSheet = sheet;
     NSString *subject = SGTrackColorSubject(model.uri);
-    dispatch_block_t open = nil;
     if (subject && SGTrackColorMenuEnabled()) {
-        __weak UIViewController *weakSheet = sheet;
-        open = ^{
+        actions[SGMenuTrackColors] = ^{
             UIViewController *live = weakSheet;
             UIViewController *presenter = live.presentingViewController;
             if (!presenter || live.isBeingDismissed || ![subject isEqual:[SGSongMenuModel model:live].uri]) return;
@@ -79,7 +80,15 @@ static void discoverRows(UIViewController *sheet, UITableView *table, SGSongMenu
             }];
         };
     }
-    SGSheetMenuUpdate(table, key, open);
+    NSString *uri = model.uri;
+    if (SGSpotifyValidURI(uri, @"track")) {
+        actions[SGMenuTrackReleases] = ^{
+            UIViewController *live = weakSheet;
+            if (live.viewIfLoaded.window && !live.isBeingDismissed && [[SGSongMenuModel model:live].uri isEqual:uri])
+                SGShowTrackReleases(uri, live);
+        };
+    }
+    SGSheetMenuUpdate(table, key, actions);
 }
 
 static void update(UIViewController *sheet) {

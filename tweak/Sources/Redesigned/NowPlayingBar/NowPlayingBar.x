@@ -1756,6 +1756,7 @@ static void placeText(UIView *page) {
         [text applyFonts];
     }
     BOOL inRow = sg_inline != nil;
+    BOOL moving = text.superview == unit && text.inRow != inRow;
     [UIView performWithoutAnimation:^{
         if (text.superview != unit) [unit addSubview:text];
         else if (unit.subviews.lastObject != text) [unit bringSubviewToFront:text];
@@ -1768,8 +1769,10 @@ static void placeText(UIView *page) {
             text.artistInRow = inlineArtist;
             [text setNeedsLayout];
         }
-        layoutBarText(text, frame);
+        if (!moving) layoutBarText(text, frame);
     }];
+    // Only a change of row inherits the card's spring, not a marquee or metadata refresh.
+    if (moving) layoutBarText(text, frame);
 }
 
 UIView *SGRBarPreviewText(SPTPlayerTrack *track, UIScrollView *pager, CGFloat pageX) {

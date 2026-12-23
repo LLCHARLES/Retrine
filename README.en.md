@@ -28,6 +28,8 @@
   <a href="#player-and-lyrics">Player &amp; lyrics</a> ·
   <a href="#build-it-yourself">Build</a> ·
   <a href="#signing-and-bundle-id">Signing</a> ·
+  <a href="docs/user-guide.en.md">User guide</a> ·
+  <a href="docs/faq.en.md">FAQ</a> ·
   <a href="#updates-and-troubleshooting">Troubleshooting</a> ·
   <a href="AGENTS.md">Developer guide</a> ·
   <a href="https://github.com/oneulddu/Retrine/issues/new/choose">Report a bug</a>
@@ -145,7 +147,7 @@ Imported lyrics (LRC, TTML, XML, TXT), BiniLyrics, Open Lyrics, LyricsPlus, Musi
 | **Audio effects & playback** | Adjust the graphic EQ and shareable presets, AutoEq headphone corrections, Convolver (IR), reverb, crossfeed, Liveprog (EEL2 scripts), speed, and pitch. Configure Spotify’s Automix and Crossfade on one page. |
 | **Gestures & vibrations** | Use player double-tap zones, AirPods head gestures, control haptics, and background-capable iOS Music Haptics. |
 | **Blocking & privacy** | Skip blocked artists and songs. SponsorBlock for podcasts is off by default. Listening stats stay on device, with controls to block telemetry and strip tracking parameters from shared links. |
-| **Ads & Premium state** | The **No ads** switch in the first-launch tour enables Hide ads, Hide upsells, and Spoof Premium together. Hide upsells filters in-app Premium offers; Spoof Premium enables DJ, SongDNA cards, music video options, and **Add to Queue** on album pages. |
+| **Ads & Premium state** | The **No ads** switch in the first-launch tour enables Hide ads, Hide upsells, and Spoof Premium together. Hide upsells filters in-app Premium offers; Spoof Premium enables SongDNA cards, music video options, and **Add to Queue** on album pages (DJ is server-enforced and requires a real Premium account). |
 | **Network** | Route Spotify through app-local WireGuard or a proxy after configuring and enabling it. [Coverage and limitations](#wireguard-and-proxy) |
 
 ## Supported languages
@@ -295,6 +297,8 @@ Supported builds and limitations: [docs/pixie.md](docs/pixie.md)
 Releases do not attach an IPA. To update, sync your fork (**Sync fork**) and re-run the workflow, or pull the latest source and run `make release` on your Mac.
 
 ### Quick troubleshooting
+
+See the [User Guide](docs/user-guide.en.md) for the complete menu hierarchy and defaults, and the [FAQ & Troubleshooting Guide](docs/faq.en.md) for additional answers.
 
 | Symptom | What to check |
 |---|---|

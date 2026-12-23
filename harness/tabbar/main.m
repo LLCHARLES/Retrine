@@ -15,6 +15,8 @@
 #import "Core/SGPrefs.h"
 #import "Redesigned/Navbar/Navbar.h"
 #import "Redesigned/Navbar/TabBarLegacy.h"
+#import "Redesigned/Radio/RadioBrowser.h"
+#import "Redesigned/Radio/RadioPlayer.h"
 #import "Shared/Navigation/TabIcons.h"
 
 #pragma mark - Spotify's classes, by the names the hooks look for
@@ -1748,6 +1750,7 @@ static void samplePanel(SGHarnessChrome *chrome, UIViewPropertyAnimator *animati
 
 #ifdef HARNESS_COMPOSED
 #include "launch-check.inc"
+#include "radio-check.inc"
 #include "legacy-check.inc"
 #endif
 
@@ -1756,7 +1759,8 @@ static void samplePanel(SGHarnessChrome *chrome, UIViewPropertyAnimator *animati
     self.window.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     self.window.traitOverrides.displayScale = 3;
 #ifdef HARNESS_COMPOSED
-    if ([NSProcessInfo.processInfo.arguments containsObject:@"legacy"]) runLegacy(self.window);
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"radio"]) runRadio(self.window);
+    else if ([NSProcessInfo.processInfo.arguments containsObject:@"legacy"]) runLegacy(self.window);
     else if ([NSProcessInfo.processInfo.arguments containsObject:@"observation"]) runStockObservation(self.window);
     else if ([NSProcessInfo.processInfo.arguments containsObject:@"organizer"]) runOrganizer(self.window);
     else runLaunch(self.window);

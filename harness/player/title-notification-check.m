@@ -138,6 +138,14 @@ static void finish(void) {
     });
 }
 static void edgeCases(void) {
+    SGTitleHarnessState(@"spotify:track:C", @"Song C", @"Lead", NO);
+    [SGPlayerState().track setValue:@{@"artist_name":@"Lead", @"artist_name:1":@"Guest", @"artist_name:2":@"Duo"}
+                            forKey:@"metadata"];
+    post(SGTitleTranslationSettingsDidChangeNotification, nil);
+    textIs(@"Song C", @"Lead, Guest, Duo", @"landscape shows all credited artists in order");
+    SGTitleHarnessAnswer(@"C", @"번역 C", @"리드, 게스트, 듀오");
+    post(SGTranslatedTitleDidChangeNotification, @"C");
+    textIs(@"번역 C", @"리드, 게스트, 듀오", @"late translation replaces the complete credit line");
     for (id uri in @[@"spotify:local:artist:album:song:123", @"spotify:episode:E", @42, NSNull.null]) {
         SGTitleHarnessState(uri == NSNull.null ? nil : uri, @"Local title", @"Local artist", NO);
         post(SGTranslatedTitleDidChangeNotification, @"B");

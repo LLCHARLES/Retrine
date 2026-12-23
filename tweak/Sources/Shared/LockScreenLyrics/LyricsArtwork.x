@@ -532,6 +532,7 @@ static MPMediaItemAnimatedArtwork *artworkFor(NSString *artworkID, SGLockLine *l
 %hook MPNowPlayingInfoCenter
 - (NSDictionary *)nowPlayingInfo {
     NSDictionary *info = %orig;
+    if (self != MPNowPlayingInfoCenter.defaultCenter) return info;
     id shown = info[MPMediaItemPropertyArtwork];
     id native = nativeArtwork(shown);
     if (native == shown) return info;
@@ -541,6 +542,10 @@ static MPMediaItemAnimatedArtwork *artworkFor(NSString *artworkID, SGLockLine *l
     return source;
 }
 - (void)setNowPlayingInfo:(NSDictionary *)info {
+    if (self != MPNowPlayingInfoCenter.defaultCenter) {
+        %orig;
+        return;
+    }
     if (@available(iOS 26.0, *)) {
     id supplied = info[MPMediaItemPropertyArtwork], native = nativeArtwork(supplied);
     id animated = info[MPNowPlayingInfoProperty3x4AnimatedArtwork];

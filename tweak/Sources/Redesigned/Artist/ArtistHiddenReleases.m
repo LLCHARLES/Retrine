@@ -65,6 +65,10 @@ void SGRArtistSetReleasesHidden(NSString *artistURI, NSDictionary<NSString *, NS
     NSString *album = self.held(cell, &artist, &title, &name);
     UIViewController *top = SGTopController();
     if (!album || !top) return;
+    if (self.editRelease && !SGSpotifyValidURI(album, @"album")) {
+        self.editRelease(album);
+        return;
+    }
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:title
         message:SGL(@"settings.artist.hidden_releases.hide.message", @"Only on this artist’s page and its Show all list. Bring it back in Screens › Artists › Hidden releases.")
         preferredStyle:UIAlertControllerStyleActionSheet];

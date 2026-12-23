@@ -1,4 +1,5 @@
 #import <objc/runtime.h>
+#import "Core/SGLocalize.h"
 #import "Core/SGViewTree.h"
 #import "SheetMenu.h"
 #import "MenuLayout.h"
@@ -11,7 +12,7 @@ enum { Priority, Signalling, List, SectionCount };
 @interface SGSheetMenu : NSObject
 @property (nonatomic, weak) id binder;
 @property (nonatomic, copy) NSArray<NSArray *> *paths;
-@property (nonatomic, copy) dispatch_block_t openColors;
+@property (nonatomic, copy) NSDictionary<NSString *, dispatch_block_t> *actions;
 @property (nonatomic, strong) UIFont *font;
 @property (nonatomic, strong) UIColor *ink;
 @property (nonatomic) CGFloat height, titleStart;
@@ -50,10 +51,10 @@ void SGSheetMenuDidDisappear(UITableView *table) {
     objc_setAssociatedObject(table, &kMenu, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
-static NSArray *orderedPaths(NSString *layoutKey, NSArray<NSDictionary *> *items, NSArray<NSIndexPath *> *paths, BOOL colors) {
+static NSArray *orderedPaths(NSString *layoutKey, NSArray<NSDictionary *> *items, NSArray<NSIndexPath *> *paths, NSDictionary *actions) {
     SGRRecordMenuRows(layoutKey, @[items]);
     SGRMenuLayout *layout = SGRMenuLayoutForKey(layoutKey);
-    if (!colors && SGRMenuLayoutIsDefault(layoutKey, layout)) return nil;
+    if (!actions.count && SGRMenuLayoutIsDefault(layoutKey, layout)) return nil;
     NSCountedSet *ids = SGRStoredMenuIdentifiers(layoutKey, @[items], nil);
     NSMutableDictionary *slots = [NSMutableDictionary dictionary];
     NSMutableArray *others = [NSMutableArray array];
@@ -68,7 +69,7 @@ static NSArray *orderedPaths(NSString *layoutKey, NSArray<NSDictionary *> *items
         }
     }
     slots[@"spotify"] = others;
-    if (colors) slots[SGMenuTrackColors] = @[NSNull.null];
+    for (NSString *key in actions) slots[key] = @[key];
     NSMutableArray *ordered = [NSMutableArray array];
     for (NSString *key in layout[@"main"]) if (slots[key]) [ordered addObjectsFromArray:slots[key]];
     return ordered.count && ![ordered isEqual:paths] ? ordered : nil;
@@ -82,7 +83,8 @@ static CGRect leadingFrame(UIView *view, UIView *content) {
 }
 
 static void measureNeighbor(SGSheetMenu *menu, UITableView *table, NSArray *ordered, NSArray *paths, NSArray *items) {
-    NSUInteger slot = [ordered indexOfObject:NSNull.null];
+    NSUInteger slot = [ordered indexOfObject:SGMenuTrackColors];
+    if (slot == NSNotFound) slot = [ordered indexOfObject:SGMenuTrackReleases];
     if (slot == NSNotFound) return;
     NSUInteger nearest = NSNotFound;
     for (UITableViewCell *cell in table.visibleCells) {
@@ -117,7 +119,7 @@ static void measureNeighbor(SGSheetMenu *menu, UITableView *table, NSArray *orde
     }
 }
 
-void SGSheetMenuUpdate(UITableView *table, NSString *layoutKey, dispatch_block_t openColors) {
+void SGSheetMenuUpdate(UITableView *table, NSString *layoutKey, NSDictionary<NSString *, dispatch_block_t> *actions) {
     id binder = table.dataSource;
     if (![binder isMemberOfClass:%c(_TtCE24ContextMenu_InternalImplO23ContextMenu_InternalAPI15ContextMenuItem11TableBinder)]
         || table.delegate != binder || table.numberOfSections != SectionCount || SGSheetMenuRead(table)) return;
@@ -143,9 +145,9 @@ void SGSheetMenuUpdate(UITableView *table, NSString *layoutKey, dispatch_block_t
         SGSheetMenuWillReload(table);
         return;
     }
-    NSArray *ordered = orderedPaths(layoutKey, items, paths, openColors != nil);
+    NSArray *ordered = orderedPaths(layoutKey, items, paths, actions);
     if (!ordered || objc_getAssociatedObject(table, &kMenu) != menu) return;
-    menu.openColors = openColors;
+    menu.actions = actions;
     measureNeighbor(menu, table, ordered, paths, items);
     if (objc_getAssociatedObject(table, &kMenu) != menu) return;
     NSUInteger first = MIN((NSUInteger)priority, ordered.count);
@@ -154,7 +156,7 @@ void SGSheetMenuUpdate(UITableView *table, NSString *layoutKey, dispatch_block_t
     [table invalidateIntrinsicContentSize];
 }
 
-static UITableViewCell *colorCell(UITableView *table) {
+static UITableViewCell *actionCell(UITableView *table, NSString *identifier) {
     UITableViewCell *cell = [UITableViewCell new];
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
     cell.backgroundColor = UIColor.clearColor;
@@ -166,19 +168,20 @@ static UITableViewCell *colorCell(UITableView *table) {
         SGSheetMenu *menu = weakMenu;
         UITableView *live = weakTable;
         if (menu && live.window && menu == objc_getAssociatedObject(live, &kMenu) && menu.binder == live.dataSource)
-            menu.openColors();
+            menu.actions[identifier]();
     }] forControlEvents:UIControlEventPrimaryActionTriggered];
     UILabel *word = [UILabel new];
-    word.text = SGTrackColorsTitle();
+    BOOL colors = [identifier isEqual:SGMenuTrackColors];
+    word.text = colors ? SGTrackColorsTitle() : SGL(@"menu.releases", @"View Track Releases");
     word.font = style.font ?: [UIFont preferredFontForTextStyle:UIFontTextStyleBody compatibleWithTraitCollection:table.traitCollection];
     word.textColor = style.ink ?: UIColor.labelColor;
-    UIImageView *glyph = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"paintpalette"]];
+    UIImageView *glyph = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:colors ? @"paintpalette" : @"square.stack"]];
     glyph.contentMode = UIViewContentModeScaleAspectFit;
     glyph.tintColor = word.textColor;
     [button addSubview:glyph];
     [button addSubview:word];
     button.accessibilityLabel = word.text;
-    button.accessibilityIdentifier = SGMenuTrackColors;
+    button.accessibilityIdentifier = identifier;
     button.translatesAutoresizingMaskIntoConstraints = NO;
     glyph.translatesAutoresizingMaskIntoConstraints = word.translatesAutoresizingMaskIntoConstraints = NO;
     UIView *content = cell.contentView;
@@ -222,11 +225,13 @@ static NSArray *sourcePaths(id binder, UITableView *table, NSInteger section) {
 }
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
     NSArray *paths = sourcePaths(self, table, path.section);
-    if (paths[path.row] == NSNull.null) return colorCell(table);
-    return %orig(table, paths ? paths[path.row] : path);
+    id source = paths ? paths[path.row] : path;
+    if ([source isKindOfClass:NSString.class]) return actionCell(table, source);
+    return %orig(table, source);
 }
 - (void)tableView:(UITableView *)table willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)path {
     NSArray *paths = sourcePaths(self, table, path.section);
-    if (paths[path.row] != NSNull.null) %orig(table, cell, paths ? paths[path.row] : path);
+    id source = paths ? paths[path.row] : path;
+    if ([source isKindOfClass:NSIndexPath.class]) %orig(table, cell, source);
 }
 %end

@@ -29,6 +29,8 @@
 #import "Redesigned/Theme/SGRTheme.h"
 #import "Redesigned/Player/Player.h"
 #import "Home.h"
+#import "HomeFollowing.h"
+#import "Redesigned/Radio/RadioBrowser.h"
 #import "SGRPageAmbient.h"
 #import "Redesigned/ContextMenu/SGRDropdownController.h"
 
@@ -1352,7 +1354,7 @@ static void fadeRing(UIView *glass, CGFloat alpha) {
     turnRing(ring, YES);
 }
 
-static char kFirstTop, kWrittenInset, kExtraInset, kWritingInset, kLift;
+static char kFirstTop, kWrittenInset, kExtraInset, kWritingInset, kLift, kFollowingShelf, kRadioShelf;
 static const CGFloat kLegacyFeedGap = 12;
 
 static CGFloat feedAutoTopInset(UIScrollView *feed) {
@@ -1361,12 +1363,13 @@ static CGFloat feedAutoTopInset(UIScrollView *feed) {
 
 static void insetFeed(UIScrollView *feed) {
     if (objc_getAssociatedObject(feed, &kWritingInset)) return;
-    CGFloat extra = SGRGrid;
+    CGFloat extra = SGRHomeLook() ? SGRGrid : 0;
     if (SGBelowiOS26()) {
         NSNumber *first = objc_getAssociatedObject(feed, &kFirstTop);
-        if (!first) return;
-        extra = MAX(0, first.doubleValue - feedAutoTopInset(feed)) + kLegacyFeedGap;
+        extra = first ? MAX(0, first.doubleValue - feedAutoTopInset(feed)) + kLegacyFeedGap : 0;
     }
+    UIView *shelf = objc_getAssociatedObject(feed, &kFollowingShelf) ?: objc_getAssociatedObject(feed, &kRadioShelf);
+    extra += shelf.bounds.size.height;
     UIEdgeInsets inset = feed.contentInset;
     NSNumber *written = objc_getAssociatedObject(feed, &kWrittenInset);
     CGFloat prior = written && fabs(written.doubleValue - inset.top) < 0.5 ?
@@ -1380,6 +1383,45 @@ static void insetFeed(UIScrollView *feed) {
     feed.contentInset = inset;
     if (rest) feed.contentOffset = CGPointMake(feed.contentOffset.x, -feed.adjustedContentInset.top);
     objc_setAssociatedObject(feed, &kWritingInset, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+static void setFeedShelf(UICollectionView *list, UIView *shelf, const void *key) {
+    UIView *old = objc_getAssociatedObject(list, key);
+    if (old != shelf) {
+        [old removeFromSuperview];
+        objc_setAssociatedObject(list, key, shelf, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (shelf) [list addSubview:shelf];
+    }
+    if (shelf) {
+        CGFloat height = shelf.bounds.size.height;
+        shelf.frame = CGRectMake(0, -height, list.bounds.size.width, height);
+        shelf.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    }
+    insetFeed(list);
+}
+
+void SGRHomeSetFollowingShelf(UICollectionView *list, UIView *shelf) {
+    setFeedShelf(list, shelf, &kFollowingShelf);
+}
+
+static void syncRadioShelf(UIView *root, UIStackView *stack, UICollectionView *list) {
+    UIView *shelf = objc_getAssociatedObject(root, &kRadioShelf);
+    if (SGRRadioLocation() != SGRRadioHome) list = nil;
+    if (list && stack) {
+        NSString *filter = selectedChip(stack, chips(stack), NULL).accessibilityIdentifier ?: kDefaultChip;
+        if (followingChosen(stack) || ![filter isEqual:kDefaultChip]) list = nil;
+    }
+    UICollectionView *previous = (id)shelf.superview;
+    if (previous && previous != list) setFeedShelf(previous, nil, &kRadioShelf);
+    if (!list) {
+        if (shelf) objc_setAssociatedObject(root, &kRadioShelf, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        return;
+    }
+    if (!shelf) {
+        shelf = SGRRadioHomeShelf();
+        objc_setAssociatedObject(root, &kRadioShelf, shelf, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    setFeedShelf(list, shelf, &kRadioShelf);
 }
 
 static void liftFeed(UIView *page, UIView *element, UIScrollView *feed) {
@@ -1547,6 +1589,7 @@ static void followFeed(UIScrollView *feed) {
 %end
 
 static void publishFilter(UIView *root, UIStackView *stack, UICollectionView *list) {
+    syncRadioShelf(root, stack, list);
     if (!SGRHomeLook()) return;
     NSDictionary *selection = list && followingChosen(stack) ? @{SGRHomeFollowingListKey: list} : nil;
     if (list && stack) {
@@ -1665,7 +1708,7 @@ static void followStack(UIView *header, UIStackView *stack) {
     if (title) {
         placeRow(header, stack, faceIn(stack), title);
         UIView *root = homeRoot(header);
-        if (SGRHomeLook() && root && objc_getAssociatedObject(root, &kHomeRootKey) == header) {
+        if ((SGRHomeLook() || SGRRadioLocation() == SGRRadioHome) && root && objc_getAssociatedObject(root, &kHomeRootKey) == header) {
             UIView *unshown = nil;
             publishFilter(root, stack, feedListIn(shownPage(root, &unshown)));
         }
@@ -1850,6 +1893,9 @@ void SGRInstallHomeThemeAppearance(void) {
 
 %ctor {
     if (!SGRedesignedUI()) return;
+    [NSNotificationCenter.defaultCenter addObserverForName:SGRRadioPlacementChanged object:nil queue:nil usingBlock:^(NSNotification *note) {
+        reconcileHome(sg_pageView);
+    }];
     sg_followsPlayer = SGHidden(SGRKeyHomePlayingColour) && SGRHomeLook();
     if (SGRedesignAvailable() && SGRHomeLook() && !keepTitle()) {
         [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {

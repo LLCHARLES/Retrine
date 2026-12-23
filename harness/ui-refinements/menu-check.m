@@ -27,8 +27,9 @@ dispatch_block_t SGSpotifyMetadataRequest(NSString *path, NSData *body, SGSpotif
     if (body) {
         dispatch_async(dispatch_get_main_queue(), ^{ sg_pendingMetadataReply = done; });
     } else {
-        NSData *json = [NSJSONSerialization dataWithJSONObject:@{@"disc": @[@{@"track":
-            @[@{@"uri": sg_trackURI}, @{@"uri": @"spotify:track:0000000000000000000002"}]}]} options:0 error:nil];
+        NSMutableArray *tracks = [NSMutableArray array];
+        for (int i = 1; i <= 14; i++) [tracks addObject:@{@"uri": [NSString stringWithFormat:@"spotify:track:%022d", i]}];
+        NSData *json = [NSJSONSerialization dataWithJSONObject:@{@"disc": @[@{@"track": tracks}]} options:0 error:nil];
         done(json, 200, nil);
     }
     return ^{ sg_pendingMetadataReply = nil; };
@@ -83,9 +84,11 @@ UIColor *SGRAccent(void) { return UIColor.greenColor; }
 CGRect SGRSettledPlayerRect(UIWindow *window) { return CGRectNull; }
 NSNotificationName const SGRPlayerVisibilityDidChangeNotification = @"FixturePlayerVisibility";
 BOOL SGRReduceMotion(void) { return NO; }
-BOOL SGRCreditRepeatsAlbum(NSString *albumArtist, NSString *rowArtist, NSString *title) { return NO; }
-UIFont *SGCategoryCappedFont(UIFontTextStyle style, UIFontWeight weight, UIContentSizeCategory largest) { return [UIFont preferredFontForTextStyle:style]; }
-UIFont *SGMonospacedDigitsFont(UIFont *font) { return font; }
+BOOL SGRCreditRepeatsAlbum(NSString *albumArtist, NSString *rowArtist, NSString *title) { return [albumArtist isEqual:rowArtist]; }
+UIFont *SGCategoryCappedFont(UIFontTextStyle style, UIFontWeight weight, UIContentSizeCategory largest) {
+    return [style isEqual:UIFontTextStyleCaption1] ? [UIFont systemFontOfSize:12 weight:weight] : [UIFont preferredFontForTextStyle:style];
+}
+UIFont *SGMonospacedDigitsFont(UIFont *font) { return [UIFont monospacedDigitSystemFontOfSize:font.pointSize weight:UIFontWeightRegular]; }
 // AlbumRows.x's ⋯ in the page's colour: the mock page has no field, and nothing watches its glyphs.
 UIColor *SGRAlbumFieldColor(UIView *view) { return nil; }
 UIColor *SGRAlbumResolvedColor(UIView *view) { return nil; }
@@ -203,7 +206,7 @@ static void waitFor(BOOL (^ready)(void)) {
 }
 static NSString *spotifyLine(void) {
     if (SGRAlbumPlayCountsWhere() != SGRAlbumPlayCountsInRow) return @"Spotify plays: 12,345";
-    return SGFlag(SGRKeyAlbumTrackNumbers, NO) ? @"Spotify plays: 5,729,067,795" : @"Spotify 재생 횟수: 5,729,067,795";
+    return SGInt(@"spotifyglass.language", 0) == 2 ? @"Spotify 재생 횟수: 5,729,067,795" : @"Spotify plays: 5,729,067,795";
 }
 static BOOL showsSpotifyCount(UIView *view) {
     if ([view isKindOfClass:UILabel.class] && [((UILabel *)view).text isEqual:spotifyLine()]) return YES;
@@ -237,7 +240,7 @@ static void runSpotifyChecks(UIWindow *window, UIViewController *host, UIView *p
     }
     deliverSpotifyCount();
     waitFor(^BOOL{
-        if (inRow) { layoutCell(); return showsSpotifyCount(cell); }
+        if (inRow) { [cell layoutIfNeeded]; return showsSpotifyCount(cell); }
         return [header(sheet).accessibilityLabel isEqual:@"Spotify plays: 12,345"];
     });
     expect(inRow || !showsSpotifyCount(cell), @"menu placement does not also put counts on the row");
@@ -310,7 +313,8 @@ static void runActionChecks(UIWindow *window) {
     [other addTarget:spotify action:@selector(fire) forControlEvents:UIControlEventTouchUpInside];
     [host.view addSubview:other];
     window.rootViewController = host;
-    SGRAlbumSetTitle(page, @"Hurry Up Tomorrow");
+    if (!SGRAlbumUsesSpotifyCounts() || SGRAlbumPlayCountsWhere() != SGRAlbumPlayCountsInRow)
+        SGRAlbumSetTitle(page, @"Hurry Up Tomorrow");
     void (^layOutCell)(void) = ^{
         [cell setNeedsLayout];
         [cell layoutIfNeeded];

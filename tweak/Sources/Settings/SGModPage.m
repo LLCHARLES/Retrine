@@ -233,25 +233,42 @@ SGModRow *SGMenuRow(NSString *title, NSArray<NSString *> *choices, NSString *(^v
 
 #pragma mark - the color sheet
 
-// Holds the picker's callback for as long as the sheet is up: the checkmark is the one way a color is stored.
-@interface SGColorSheet : NSObject
+static char colorSheetKey;
+
+@interface SGColorSheet : UINavigationController <UIAdaptivePresentationControllerDelegate>
+@property (nonatomic, weak) UIViewController *owner;
 @property (nonatomic, weak) UIColorPickerViewController *picker;
 @property (nonatomic, copy) void (^picked)(NSInteger rgb);
 @end
 
 @implementation SGColorSheet
 
+- (void)detach {
+    UIViewController *owner = self.owner;
+    if (objc_getAssociatedObject(owner, &colorSheetKey) == self)
+        objc_setAssociatedObject(owner, &colorSheetKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+- (void)presentationControllerDidDismiss:(UIPresentationController *)presentationController {
+    [self detach];
+}
+
+- (void)cancel {
+    [self dismissViewControllerAnimated:YES completion:nil];
+    [self detach];
+}
+
+- (void)choose:(NSInteger)rgb {
+    void (^picked)(NSInteger rgb) = self.picked;
+    [self cancel];
+    if (picked) picked(rgb);
+}
+
 - (void)confirm {
     CGFloat r = 0, g = 0, b = 0, a = 0;
     [self.picker.selectedColor getRed:&r green:&g blue:&b alpha:&a];
     NSInteger rgb = (lround(MIN(1, MAX(0, r)) * 255) << 16) | (lround(MIN(1, MAX(0, g)) * 255) << 8) | lround(MIN(1, MAX(0, b)) * 255);
-    void (^picked)(NSInteger rgb) = self.picked;
-    [self.picker.navigationController dismissViewControllerAnimated:YES completion:nil];
-    if (picked) picked(rgb);
-}
-
-- (void)cancel {
-    [self.picker.navigationController dismissViewControllerAnimated:YES completion:nil];
+    [self choose:rgb];
 }
 
 @end
@@ -270,19 +287,31 @@ void SGPickColor(NSString *title, NSInteger initial, void (^picked)(NSInteger rg
     picker.navigationItem.title = title;
     picker.supportsAlpha = NO;
     picker.selectedColor = SGColorRGB(initial);
-    SGColorSheet *sheet = [SGColorSheet new];
+    SGPresentColorSheet(picker, picker, picked);
+}
+
+void SGChooseSheetColor(UIViewController *content, NSInteger rgb) {
+    [(SGColorSheet *)content.navigationController choose:rgb];
+}
+
+void SGPresentColorSheet(UIViewController *content, UIColorPickerViewController *picker, void (^picked)(NSInteger rgb)) {
+    SGColorSheet *sheet = [[SGColorSheet alloc] initWithRootViewController:content];
     sheet.picker = picker;
     sheet.picked = picked;
     UIBarButtonItem *done = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"checkmark"] style:UIBarButtonItemStyleDone target:sheet action:@selector(confirm)];
     done.accessibilityLabel = SGL(@"common.done", @"Done");
-    picker.navigationItem.rightBarButtonItem = done;
+    content.navigationItem.rightBarButtonItem = done;
     // Inside a navigation controller the picker drops its own close button, so the bar carries one.
-    picker.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemClose target:sheet action:@selector(cancel)];
-    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:picker];
-    nav.modalPresentationStyle = UIModalPresentationPageSheet;
-    SGPresentDark(nav);
-    objc_setAssociatedObject(nav, @selector(confirm), sheet, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    [SGTopController() presentViewController:nav animated:YES completion:nil];
+    content.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemClose target:sheet action:@selector(cancel)];
+    sheet.modalPresentationStyle = UIModalPresentationPageSheet;
+    SGPresentDark(sheet);
+    sheet.presentationController.delegate = sheet;
+    UIViewController *owner = SGTopController();
+    sheet.owner = owner;
+    // UIKit dismisses the whole sheet while sampling, but keeps only the picker alive for re-presentation.
+    [owner presentViewController:sheet animated:YES completion:^{
+        objc_setAssociatedObject(owner, &colorSheetKey, sheet, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }];
 }
 
 SGModRow *SGLinkRow(NSString *title, NSString *subtitle, NSString *url) {

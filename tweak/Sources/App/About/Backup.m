@@ -23,6 +23,7 @@
 #import "Redesigned/Kit/SGRHeaderInfo.h"
 #import "Redesigned/Kit/SGRMotionPolicy.h"
 #import "Redesigned/Navbar/BarTint.h"
+#import "Redesigned/Radio/RadioPlacement.h"
 #import "Redesigned/Lyrics/LyricsLook.h"
 #import "Redesigned/Theme/SGRThemeStore.h"
 #import "Redesigned/Player/Player.h"
@@ -306,7 +307,7 @@ static Class settingClass(NSString *key, NSDictionary *registered) {
             "redesign.album.adaptiveCover redesign.album.artistPicture redesign.album.compactMetadata redesign.album.countdown redesign.album.genre "
             "redesign.album.fullCover redesign.album.motion redesign.album.notesPlace redesign.album.playCounts "
             "redesign.album.playCounts.place redesign.album.playCounts.source redesign.album.trackNumbers redesign.artist.adaptivePhoto redesign.artist.applePhoto "
-            "redesign.artist.cutOutPlay redesign.artist.listenersInAbout redesign.artist.logo redesign.artist.motion redesign.artist.roundPlay redesign.glass.interactive "
+            "redesign.artist.cutOutPlay redesign.artist.featuredReleases redesign.artist.listenersInAbout redesign.artist.logo redesign.artist.motion redesign.artist.roundPlay redesign.glass.interactive "
             "redesign.glass.material redesign.glass.tint redesign.hero.scrollVeil redesign.hideExplicit redesign.home.followingButton redesign.home.hidePodcasts redesign.home.keepTitle redesign.home.look "
             "redesign.home.previews redesign.home.shortcutGlass redesign.home.songSuggestions redesign.home.topPicks redesign.home.topPicksColour redesign.home.topPicksHeading "
             "redesign.inlinePlayer.artist redesign.library.hideChips redesign.lyrics.autoHide redesign.lyrics.autoTranslation redesign.lyrics.breakLabels redesign.lyrics.fullRate "
@@ -330,9 +331,10 @@ static Class settingClass(NSString *key, NSDictionary *registered) {
             "localfiles.suggest lyrics.pixie.enabled lyrics.pixie.paused player.keepPausedOnSkip redesign.animatedCoversEverywhere redesign.explicitBadgeStyle "
             "redesign.home.playingColor redesign.library.playingColor redesign.lyrics.keepMic redesign.lyrics.behindMic redesign.lyrics.progressiveBacking redesign.lyrics.tapHighlight "
             "redesign.lyricsSize.fullScreen redesign.lyricsSize.player redesign.menuIcons redesign.navbar.minimize.expandOnScrollUp redesign.nowPlayingBar.artists "
-            "redesign.player.coverCD redesign.player.lyricLine.small redesign.player.musicClose redesign.player.queueStyle redesign.playingBars "
+            "redesign.player.coverCD redesign.player.shrinkOnPause redesign.player.lyricLine.small redesign.player.musicClose redesign.player.queueStyle redesign.playingBars "
             "redesign.playlist.fullCover redesign.search.resultColor redesign.search.spotifyCodes redesign.tabbar.accent" componentsSeparatedByString:@" "]];
-        strings = [NSSet setWithArray:[@"font.family font.library lyrics.pip.font lyrics.openai.model lyrics.claude.model lyrics.gemini.model lyrics.gemini.thinking lyrics.translationPrompt planLabel.text redesign.home.topPicksFrom dsp.eq.gains dsp.compander.gains dsp.geq.nodes "
+        strings = [NSSet setWithArray:[@"font.family font.library lyrics.pip.font lyrics.openai.model lyrics.claude.model lyrics.gemini.model "
+            "lyrics.openai.thinking lyrics.claude.thinking lyrics.gemini.thinking lyrics.translationPrompt planLabel.text redesign.home.topPicksFrom dsp.eq.gains dsp.compander.gains dsp.geq.nodes "
             "dsp.geq.headphone redesign.lyricsStyle visualizer.shader visualizer.shuffle.home" componentsSeparatedByString:@" "]];
         stringLists = [NSSet setWithArray:@[@"motion.sources", @"motion.artistSources", @"lyricsProviders", @"lyrics.knownProviders", @"redesign.lyricsTextOrder", @"navbar.split", @"redesign.navbar.split"]];
         numberLists = [NSSet setWithArray:@[@"accent.recent", @"redesign.accent.recent", @"redesign.lyrics.autoTranslationOrder"]];
@@ -428,6 +430,7 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
     }
     if ([key isEqual:SGRKeyLyricsColors]) return SGRLyricsColorsValid(value);
     if ([key isEqual:SGKeyTrackColors]) return SGTrackColorsValid(value);
+    if ([key isEqual:SGRKeyRadioPlacement]) return SGBackgroundValidNumber(value, SGRRadioHome);
     if ([key isEqual:SGKeyQueueToastStyle]) return SGBackgroundValidNumber(value, SGQueueToastHidden);
     if ([key isEqual:SGKeyQueueToastSeconds]) return SGBackgroundValidNumber(value, SGQueueToastMaxSeconds);
     if ([key isEqual:SGKeyLikedColor]) return [value isEqual:@(-1)] || SGBackgroundValidNumber(value, 0xFFFFFF);
@@ -480,6 +483,7 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
     } else if ([key isEqual:SGKeyArtistPhotoSources] || [key isEqual:SGKeyMotionSources]) {
         if (![value isEqual:SGArtworkOrder(value, [key isEqual:SGKeyMotionSources] ? SGArtworkCanvas : SGArtworkSpotify)]) return NO;
     } else if ([key isEqual:SGRKeyArtistReleaseOverrides]) {
+        // Validate links, edits and order together, independently of this device's local library.
         if (!SGRArtistReleaseOverridesValid(value)) return NO;
     } else if ([key isEqual:SGRKeyArtistHiddenReleases]) {
         if (!SGRArtistHiddenReleasesValid(value)) return NO;
@@ -554,7 +558,8 @@ static NSDictionary *fromSpotiExport(NSDictionary *settings) {
 
 // Older files without per-item customizations should not erase them.
 static BOOL keptWhenMissing(NSString *key) {
-    return [key isEqual:SGRKeyArtistReleaseOverrides] || [key isEqual:SGKeyArtworkDesigns] || [key isEqual:SGKeyLyricsPins] ||
+    if ([key isEqual:SGRKeyArtistReleaseOverrides]) return YES;
+    return [key isEqual:SGKeyArtworkDesigns] || [key isEqual:SGKeyLyricsPins] ||
         [key isEqual:SGKeyLyricsAlsongPins] || [key isEqual:SGKeySpeedPitchSongs];
 }
 

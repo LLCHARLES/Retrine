@@ -26,6 +26,7 @@ for f in Redesigned/Player/PlayerLyrics.x Redesigned/Player/PlayerLyricLine.x Re
         if [ "$name" = SGTransitionCommands ]; then printf '#define SG_WALL_CLOCK SGHarnessWallTime\n'; fi
         if [ "$name" = MoreSheetsGlass ]; then printf '#define SGRedesignAvailable SGRHarnessSheetRedesignAvailable\n'; fi
         "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/$f"
+        if [ "$name" = PlayerLyrics ]; then printf '\nBOOL HarnessLyricsMoving(void) { return sg_moving; }\n'; fi
     } > "$OUT/gen/$name.m.new"
     if ! cmp -s "$OUT/gen/$name.m.new" "$OUT/gen/$name.m"; then
         mv "$OUT/gen/$name.m.new" "$OUT/gen/$name.m"

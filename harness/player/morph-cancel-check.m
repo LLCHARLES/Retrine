@@ -13,7 +13,7 @@
 static UIImageView *sleeve;
 static const CGFloat SGRRadiusArtwork = 12;
 static NSString *const SGCurrentArtworkDidChange = @"harness.art";
-static CGFloat SGRPlayerCoverScale(void) { return 0.73; }
+static CGFloat SGRPlayerCoverScale(void) { return 0.80; }
 static CGRect SGRPlayerCoverFrameIn(UIView *host) { return [host convertRect:sleeve.bounds fromView:sleeve]; }
 static CGRect SGRPlayerOpeningCoverIn(UIView *host) { return CGRectNull; }
 static CGRect SGRNowPlayingCardFrameIn(UIView *host, CGFloat *radius) {
@@ -66,6 +66,8 @@ void SGRPlayerFieldMorphChanged(id morph, BOOL active) {
 #include "dismiss.inc"
 
 @protocol DismissActions
+@property(nonatomic, readonly) UIViewPropertyAnimator *active, *released;
+- (void)handlePresentPan:(UIPanGestureRecognizer *)pan;
 @property(nonatomic) BOOL atTop;
 @property(nonatomic, readonly) UIGestureRecognizerState received;
 - (void)handleDismissPan:(UIPanGestureRecognizer *)pan;
@@ -90,6 +92,40 @@ void SGRPlayerFieldMorphChanged(id morph, BOOL active) {
 - (CGPoint)velocityInView:(UIView *)view { return CGPointMake(0, self.speed); }
 @end
 
+static void checkPull(id<DismissActions> coordinator, UIView *bar, BOOL cancel) {
+    DismissFixture *owner = [DismissFixture new], *other = [DismissFixture new];
+    [bar addGestureRecognizer:owner];
+    owner.phase = UIGestureRecognizerStateBegan;
+    [coordinator handlePresentPan:owner];
+    UIViewPropertyAnimator *opening = coordinator.active;
+    HARNESS_CHECK(opening);
+    HARNESS_CHECK(opening.state == UIViewAnimatingStateActive);
+    owner.phase = UIGestureRecognizerStateChanged;
+    [coordinator handlePresentPan:owner];
+    other.phase = UIGestureRecognizerStateBegan;
+    [coordinator handlePresentPan:other];
+    other.phase = UIGestureRecognizerStateChanged;
+    [coordinator handleDismissPan:other];
+    other.phase = UIGestureRecognizerStateCancelled;
+    [coordinator scrollPanAction:other];
+    [coordinator handlePresentPan:other];
+    HARNESS_CHECK(coordinator.active == opening);
+    HARNESS_CHECK(opening.fractionComplete == .6);
+    owner.phase = cancel ? UIGestureRecognizerStateCancelled : UIGestureRecognizerStateEnded;
+    [coordinator handlePresentPan:owner];
+    HARNESS_CHECK(coordinator.released == opening && !coordinator.active);
+    owner.phase = UIGestureRecognizerStateBegan;
+    [coordinator handlePresentPan:owner];
+    HARNESS_CHECK(!coordinator.active);
+    [opening stopAnimation:YES];
+    owner.phase = UIGestureRecognizerStateChanged;
+    [coordinator handlePresentPan:owner];
+    owner.phase = UIGestureRecognizerStateEnded;
+    [coordinator handlePresentPan:owner];
+    HARNESS_CHECK(coordinator.released == opening);
+    [bar removeGestureRecognizer:owner];
+}
+
 int main(void) { @autoreleasepool { @try {
     UIView *container = [[MorphContainer alloc] initWithFrame:CGRectMake(0, 0, 393, 852)];
     UIView *overlay = [[UIView alloc] initWithFrame:container.bounds];
@@ -99,6 +135,10 @@ int main(void) { @autoreleasepool { @try {
     [overlay addGestureRecognizer:pan];
     installCompactDismiss();
     id<DismissActions> coordinator = [NSClassFromString(@"MainUI_TabBarUIImpl.CompactGestureCoordinator") new];
+    UIView *bar = [[UIView alloc] initWithFrame:CGRectMake(12, 720, 369, 58)];
+    checkPull(coordinator, bar, NO);
+    bar.frame = CGRectMake(72, 780, 249, 58);
+    checkPull(coordinator, bar, YES);
     pan.phase = UIGestureRecognizerStateEnded;
     pan.distance = 45;
     [coordinator handleDismissPan:pan];
@@ -143,7 +183,7 @@ int main(void) { @autoreleasepool { @try {
     sleeve.image = [UIImage systemImageNamed:@"music.note"];
     currentArtwork = sleeve.image;
     sleeve.layer.cornerRadius = 12;
-    sleeve.transform = CGAffineTransformMakeScale(0.73, 0.73);
+    sleeve.transform = CGAffineTransformMakeScale(SGRPlayerCoverScale(), SGRPlayerCoverScale());
     [overlay addSubview:sleeve];
     UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(24, 550, 260, 24)];
     title.text = @"A long track title that is wider than its available space";
@@ -164,7 +204,7 @@ int main(void) { @autoreleasepool { @try {
     HARNESS_CHECK(sleeve.hidden && ((UIImageView *)flyer).image == currentArtwork);
     CGRect frame = flyer.frame;
     CGPoint leading = [title convertPoint:CGPointZero toView:container];
-    HARNESS_CHECK(fabs(flyer.layer.cornerRadius - 8.76) < 0.001 && flyer.alpha == 1 && !flyer.hidden);
+    HARNESS_CHECK(fabs(flyer.layer.cornerRadius - 9.6) < 0.001 && flyer.alpha == 1 && !flyer.hidden);
     [morph finish];
     [morph finish];
     HARNESS_CHECK(retiredMorph == morph && retirements == 1);
@@ -172,7 +212,7 @@ int main(void) { @autoreleasepool { @try {
     CGRect restored = SGRPlayerCoverFrameIn(container);
     CGFloat pixels = container.traitCollection.displayScale;
     CGAffineTransform raster = CGAffineTransformMakeScale(pixels, pixels);
-    CGRect expected = CGRectMake(211, 589, 757, 757);
+    CGRect expected = CGRectMake(175, 553, 829, 829);
     HARNESS_CHECK(CGRectEqualToRect(CGRectIntegral(CGRectApplyAffineTransform(frame, raster)), expected));
     HARNESS_CHECK(CGRectEqualToRect(CGRectIntegral(CGRectApplyAffineTransform(restored, raster)), expected));
     HARNESS_CHECK(CGPointEqualToPoint(leading, CGPointMake(24, 550)) &&

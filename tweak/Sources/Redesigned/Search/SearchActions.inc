@@ -196,6 +196,8 @@ static void updateRowCompletion(UICollectionView *list, UICollectionViewCell *ce
 @interface SGRSearchSave : UIView
 @property(nonatomic, weak) UIButton *stock;
 @property(nonatomic, strong) UIView *plate;
+@property(nonatomic) CGFloat nativeTX;
+@property(nonatomic) CGFloat placedTX;
 @end
 
 @implementation SGRSearchSave
@@ -220,9 +222,40 @@ static void updateRowCompletion(UICollectionView *list, UICollectionViewCell *ce
 }
 @end
 
+static void offsetSave(SGRSearchSave *save, CGFloat offset) {
+    UIButton *stock = save.stock;
+    CGAffineTransform transform = stock.transform;
+    if (transform.tx != save.placedTX) save.nativeTX = transform.tx;
+    save.placedTX = save.nativeTX + offset;
+    if (transform.tx == save.placedTX) return;
+    transform.tx = save.placedTX;
+    stock.transform = transform;
+}
+
+static void alignSave(UIView *row, UIView *card) {
+    SGRSearchSave *save = objc_getAssociatedObject(row, &kSave);
+    if (!save) return;
+    UIView *plate = save.plate, *slot = plate.superview;
+    CGRect bounds = slot.bounds;
+    CGPoint center = CGPointMake(CGRectGetMidX(bounds), CGRectGetMidY(bounds));
+    if (card) {
+        CGRect face = SGFrameIn(card, slot);
+        CGFloat radius = CGRectGetWidth(plate.bounds) / 2;
+        // Keep the whole circle inside Spotify's original forwarding area.
+        if (row.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft)
+            center.x = MIN(CGRectGetMaxX(bounds) - radius, MAX(center.x, CGRectGetMinX(face) + kCardPadding + radius));
+        else
+            center.x = MAX(CGRectGetMinX(bounds) + radius, MIN(center.x, CGRectGetMaxX(face) - kCardPadding - radius));
+    }
+    plate.center = center;
+    // Auto Layout keeps the button centered in the slot, even on a slot-only layout.
+    offsetSave(save, center.x - CGRectGetMidX(bounds));
+}
+
 static void removeSave(UICollectionViewCell *cell) {
     SGRSearchSave *save = objc_getAssociatedObject(cell, &kSave);
     if (!save) return;
+    offsetSave(save, 0);
     [save.plate removeFromSuperview];
     [save removeFromSuperview];
     objc_setAssociatedObject(cell, &kSave, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -250,15 +283,20 @@ static void updateSave(UICollectionViewCell *cell, BOOL result) {
         [cell.contentView addSubview:save];
         objc_setAssociatedObject(cell, &kSave, save, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    save.stock = stock;
+    if (save.stock != stock) {
+        offsetSave(save, 0);
+        save.stock = stock;
+        save.nativeTX = save.placedTX = stock.transform.tx;
+    }
     save.frame = SGFrameIn(slot, cell.contentView);
     UIView *plate = save.plate;
     if (plate.superview != slot) [slot insertSubview:plate atIndex:0];
     CGFloat side = MIN(SGRGlassCircleSize, MIN(slot.bounds.size.width, slot.bounds.size.height)) - SGRGrid;
     plate.bounds = CGRectMake(0, 0, side, side);
-    plate.center = CGPointMake(CGRectGetMidX(slot.bounds), CGRectGetMidY(slot.bounds));
     plate.layer.cornerRadius = side / 2;
     plate.backgroundColor = SGRBackgroundCard(nil) ?: cardColor(SGRNeutralField());
+    SGRSearchWash *wash = objc_getAssociatedObject(cell, &kRow);
+    alignSave(cell, wash.card.superview == cell ? wash.card : nil);
 }
 
 static void resetActions(UICollectionViewCell *cell) {

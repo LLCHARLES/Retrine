@@ -108,6 +108,9 @@ ROW(SGRLyricsKeepAwakeRow) ROW(SGRLyricsFullRateRow) ROW(SGSavedTranslationsRow)
 ROW(SGRLyricsHideRow) ROW(SGRLyricsKeepMicRow) ROW(SGRLyricsBehindMicRow)
 ROW(SGTranslateTitlesRow) ROW(SGPlanLabelRow)
 ROW(SGAppBackgroundRow)
+// Shared/LyricsTranslation/AIServices.m: Translation & AI adds the shared timeout at its top level.
+SGModRow *SGLyricsAIThinkingRow(SGLyricsAI service) { return [SGModRow new]; }
+SGModRow *SGLyricsAITimeoutRow(void) { return [SGModRow new]; }
 NSString *SGLyricsAIName(SGLyricsAI service) { return @[@"Gemini", @"Claude", @"OpenAI"][service]; }
 SGModRow *SGLyricsAIServiceRow(SGLyricsAI service) { return SGPageRow(SGLyricsAIName(service), ^UIViewController *{ return nil; }); }
 // Shared/LyricsTranslation/LyricsTranslation.m: its two switches, as a fresh install has them.

@@ -2,6 +2,7 @@
 #import <objc/runtime.h>
 #import <stdatomic.h>
 #import "Shared/SpotifyMetadata/SGSpotifyMetadata.h"
+#import "Shared/SpotifyMetadata/SGSpotifyCollection.h"
 
 static void check(BOOL ok, NSString *reason) {
     if (!ok) { fprintf(stderr, "FAIL transport: %s\n", reason.UTF8String); exit(1); }
@@ -27,6 +28,11 @@ void SGSpclientHeaders(void (^use)(NSDictionary *headers)) {
     NSURL *url = self.request.URL;
     check(self.request.allowsConstrainedNetworkAccess == allowConstrained, @"respects caller's Low Data Mode policy");
     check([url.scheme isEqual:@"https"] && [url.host isEqual:@"spclient.wg.spotify.com"], @"request must have the fixed Spotify origin");
+    if ([url.path isEqual:@"/collection/v2/paging"]) {
+        check([self.request.HTTPMethod isEqual:@"POST"], @"collection reads use POST");
+        for (NSString *name in @[@"Accept", @"Content-Type"])
+            check([[self.request valueForHTTPHeaderField:name] isEqual:@"application/vnd.collection-v2.spotify.proto"], @"collection wire type");
+    }
     check([self.request valueForHTTPHeaderField:@"Authorization"] != nil, @"fixture headers delivered only to Spotify");
     if (mode == CrossRedirect || mode == SameRedirect) {
         NSURL *destination = [NSURL URLWithString:mode == CrossRedirect ? @"https://attacker.invalid/collect" : @"https://spclient.wg.spotify.com/other"];
@@ -135,7 +141,8 @@ static NSData *ask(NSString *path, NSData *body, NSInteger expectedError) {
             finished = YES;
         });
     };
-    if (allowConstrained) SGSpotifyMetadataRequest(path, body, reply);
+    if (!path) SGSpotifyReadArtistPage(body, reply);
+    else if (allowConstrained) SGSpotifyMetadataRequest(path, body, reply);
     else SGSpotifyMetadataRequestAllowConstrained(path, body, NO, reply);
     NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:45];
     while (!finished && deadline.timeIntervalSinceNow > 0)
@@ -156,8 +163,12 @@ int main(void) {
              @"/metadata/4/album/%2e%2e?market=from_token"]) ask(bad, nil, 1);
         ask(get, [NSData data], 1);
         ask(SGSpotifyExtendedMetadataPath, nil, 1);
+        ask(@"/collection/v2/write", [NSData data], 1);
+        ask(@"/collection/v2/paging", nil, 1);
+        ask(@"/collection/v2/paging", [NSData data], 1);
         check(headersRead == 0, @"rejected paths cannot request captured credentials");
         allowConstrained = NO;
+        check(ask(nil, [@"fixture" dataUsingEncoding:NSUTF8StringEncoding], 0).length == 2, @"allowed collection page returns body");
         check([ask(get, nil, 0) isEqual:[@"{}" dataUsingEncoding:NSUTF8StringEncoding]], @"allowed album endpoint returns body");
         allowConstrained = YES;
         check(ask(SGSpotifyExtendedMetadataPath, [NSData data], 0).length == 2, @"allowed extension endpoint returns body");

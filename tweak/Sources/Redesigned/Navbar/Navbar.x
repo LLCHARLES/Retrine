@@ -20,6 +20,7 @@
 //   at y 12.5 over an SPTEncoreLabel at y 35.
 #import "Core/SGCore.h"
 #import "Navbar.h"
+#import "Redesigned/Radio/RadioBrowser.h"
 #import "Shared/Navigation/Links.h"
 #import "Shared/Navigation/TabIcons.h"
 #import "Shared/WireGuard/SGWGABI.h"
@@ -77,6 +78,7 @@ static UIView *iconView(NSDictionary *entry) {
 
 @interface SGRTabItemView : UIControl
 @property (nonatomic, copy) NSString *uri;
+@property (nonatomic) BOOL radio;
 - (instancetype)initWithEntry:(NSDictionary *)entry;
 - (void)applyEntry:(NSDictionary *)entry;
 @end
@@ -147,6 +149,10 @@ static UIView *iconView(NSDictionary *entry) {
 // Through the app's own link dispatcher (Shared/Navigation/Links.h). What the dispatcher makes of the
 // URI goes to the log first, so a tab that ends in Spotify's "Couldn't open link" says why.
 - (void)open {
+    if (self.radio) {
+        if (SGRRadioLocation() == SGRRadioTab) SGRShowRadio(self.window);
+        return;
+    }
     UIViewController *page = sg_tabPage;
     if (sg_pageTab == self && tabPageShowing()) {
         UINavigationController *nav = page.navigationController;
@@ -189,7 +195,7 @@ static NSString *measureItem(UIView *item, SGRTabItemPass *pass) {
     return label.text;
 }
 
-static NSMutableDictionary<NSString *, SGRTabItemView *> *customItems(UIStackView *stack) {
+static NSMutableDictionary<id<NSCopying>, SGRTabItemView *> *customItems(UIStackView *stack) {
     NSMutableDictionary *items = objc_getAssociatedObject(stack, &kCustomKey);
     if (!items) {
         items = [NSMutableDictionary dictionary];
@@ -225,12 +231,18 @@ void SGRComposeTabBar(UIView *tabBar, SGRTabItemPass *pass) {
     }
     SGRObserveNavbarStock(slots, fullyLabelled);
 
-    NSMutableDictionary<NSString *, SGRTabItemView *> *custom = customItems(stack);
+    NSMutableDictionary<id<NSCopying>, SGRTabItemView *> *custom = customItems(stack);
     NSMutableArray<UIView *> *wanted = [NSMutableArray array];
-    NSMutableSet<NSString *> *keep = [NSMutableSet set];
+    NSMutableSet *keep = [NSMutableSet set];
     BOOL enabled = SGEnabled(SGRKeyNavbar);
     SGRNavbarGroups *groups = enabled ? SGRReadNavbarGroups(NSUserDefaults.standardUserDefaults, slots) : nil;
     NSArray *visible = SGRVisibleNavbarGroups(groups, slots, enabled, NULL);
+    NSDictionary *radio = nil;
+    if (SGRRadioLocation() == SGRRadioTab) {
+        radio = @{SGRNavbarID: @"retrine.radio", SGRNavbarTitle: SGL(@"radio.title", @"Radio"),
+                  SGRNavbarIcon: @"dot.radiowaves.left.and.right", SGRNavbarIconSet: SGTabIconSetSymbols};
+        visible = @[[visible[0] arrayByAddingObject:radio], visible[1]];
+    }
     NSArray *inputs = @[stockViews, visible];
     if (sg_row == stack && [inputs isEqual:objc_getAssociatedObject(stack, &kCompositionKey)]) {
         NSArray *order = objc_getAssociatedObject(stack, &kOrderKey);
@@ -248,10 +260,12 @@ void SGRComposeTabBar(UIView *tabBar, SGRTabItemPass *pass) {
         for (NSDictionary *entry in visible[group]) {
             id ident = entry[SGRNavbarID];
             UIView *source = stockViews[ident];
-            if (entry[SGRNavbarURI]) {
+            if (entry[SGRNavbarURI] || entry == radio) {
+                if (entry == radio) ident = NSNull.null;
                 SGRTabItemView *item = custom[ident];
                 if (item) [item applyEntry:entry];
                 else custom[ident] = item = [[SGRTabItemView alloc] initWithEntry:entry];
+                item.radio = entry == radio;
                 [keep addObject:ident];
                 source = item;
             }
@@ -264,7 +278,7 @@ void SGRComposeTabBar(UIView *tabBar, SGRTabItemPass *pass) {
         item.hidden = ![wanted containsObject:item];
         if (item.hidden) objc_setAssociatedObject(item, &kPresentationKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    for (NSString *ident in custom.allKeys) {
+    for (id ident in custom.allKeys) {
         if ([keep containsObject:ident]) continue;
         [custom[ident] removeFromSuperview];
         [custom removeObjectForKey:ident];
@@ -467,6 +481,9 @@ void SGRRefreshTabBar(void) {
 
 %ctor {
     if (!SGRedesignedUI()) return;
+    [NSNotificationCenter.defaultCenter addObserverForName:SGRRadioPlacementChanged object:nil queue:nil usingBlock:^(NSNotification *note) {
+        SGRRefreshTabBar();
+    }];
     %init;
     Class list = NSClassFromString(@"_TtC28NavigationUI_TabBarItemsImpl29TabBarItemsNavigationListImpl");
     if (SGWGMethodMatches(class_getInstanceMethod(list, @selector(items)), "@", @[])) {

@@ -10,10 +10,10 @@ static char kColumnKey;
 static CGRect artworkArea, artworkCover;
 static const CGFloat SGRSideMargin = 24, SGRGrid = 8;
 static const CGFloat SGRRadiusArtwork = 12, SGRRadiusCover = 8;
-static CGFloat SGRPlayerCoverScale(void) { return 0.73; }
-static UIView *SGRowIn(UIView *view) { return view; }
+static CGFloat SGRPlayerCoverScale(void) { return 0.80; }
+UIStackView *SGRowIn(UIView *view) { return [view isKindOfClass:UIStackView.class] ? (UIStackView *)view : nil; }
 static void SGRShownTitleSlide(CGFloat slide) {}
-static CGRect SGFrameIn(UIView *view, UIView *host) { return [view convertRect:view.bounds toView:host]; }
+CGRect SGFrameIn(UIView *view, UIView *host) { return [view convertRect:view.bounds toView:host]; }
 static CGRect SGRPlayerArtworkAreaIn(UIView *host) { return artworkArea; }
 static CGRect SGRPlayerCoverFrameIn(UIView *host) { return artworkCover; }
 static BOOL wideIn(UIView *host) { return NO; }
@@ -473,7 +473,7 @@ static void checkPausedPanels(UIView *host) {
     for (NSNumber *queue in @[@NO, @YES, @NO]) {
         turnRide(queue.boolValue, NO);
         SGRLyricsLayout layout = layoutIn(host, NO);
-        HARNESS_CHECK(layout.ok && fabs(thumbRadius(layout, NO) - 8.76) < 0.001);
+        HARNESS_CHECK(layout.ok && fabs(thumbRadius(layout, NO) - 9.6) < 0.001);
         thumb.transform = pageThumbTransform(layout);
         placeTitleRow(layout);
         HARNESS_CHECK(fabs(thumb.frame.origin.x - 24) < 0.001 && fabs(thumb.frame.origin.y - 114) < 0.001 &&

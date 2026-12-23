@@ -95,6 +95,7 @@ static UICollectionView *addFeed(_TtC19Home_FunkisPageImpl20FunkisViewController
 }
 
 #include "shortcuts.inc"
+#include "featured.inc"
 
 static void checkHeader(UIView *header, UICollectionView *list, BOOL look) {
     BOOL kept = [NSUserDefaults.standardUserDefaults boolForKey:SGRKeyHomeKeepTitle];
@@ -126,6 +127,7 @@ static void check(UIWindow *window) {
     [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyHomeShelvesSeen];
     BOOL look = ![NSUserDefaults.standardUserDefaults boolForKey:@"harness.lookOff"];
     _TtC19Home_FunkisPageImpl20FunkisViewController *home = [_TtC19Home_FunkisPageImpl20FunkisViewController new];
+    home.traitOverrides.displayScale = 2;
     window.rootViewController = home;
     UIView *tab = [UIView new];
     tab.accessibilityIdentifier = @"TabBar.Item.Home";
@@ -187,6 +189,8 @@ static void check(UIWindow *window) {
     [home viewDidLayoutSubviews];
     expectRelease(look, @"selecting Music");
     checkHeader(header, list, look);
+    if (look && SGRedesignAvailable() && ![NSUserDefaults.standardUserDefaults boolForKey:SGRKeyHomeKeepTitle])
+        checkFeatured(home, list);
 
     UICollectionViewCell *reuse = [[cellClass alloc] initWithFrame:CGRectMake(0, 0, 320, 84)];
     UIView *element = [UIView new];
@@ -203,6 +207,11 @@ static void check(UIWindow *window) {
         [reuse prepareForReuse];
         [inactive addSubview:reuse];
         HARNESS_CHECK([reuse preferredLayoutAttributesFittingAttributes:fit].size.height == 0);
+        [list addSubview:reuse];
+        [reuse setNeedsLayout];
+        [reuse layoutIfNeeded];
+        HARNESS_CHECK(!reuse.contentView.hidden && !reuse.accessibilityElementsHidden && !reuse.clipsToBounds);
+        [reuse removeFromSuperview];
     }
     selectChip(following, NO);
     [home viewDidLayoutSubviews];

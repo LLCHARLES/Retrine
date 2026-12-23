@@ -31,24 +31,53 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -isysroot "$SDK"
 "$OUT/lyrics-layout-check"
 sed -n '/^static const CGFloat kScreenRadiusFallback/,/^#pragma mark - Compact overlay transition/p' \
     "$SRC/Redesigned/Player/PlayerMorph.x" > "$OUT/morph.inc"
-sed -n '/^@interface SGStoredField /,/^@end/p; /^%group SGRCompactDismiss$/,/^%group SGRCompactMorph$/{ /^%group SGRCompactMorph$/!p; }' \
+sed -n '/^@interface SGStoredField /,/^@end/p; /^@interface SGRCompactPull /,/^%group SGRCompactMorph$/{ /^%group SGRCompactMorph$/!p; }' \
     "$SRC/Redesigned/Player/PlayerMorph.x" > "$OUT/dismiss.x"
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$OUT/dismiss.x" > "$OUT/dismiss.inc"
 cat > "$OUT/CompactGestureCoordinator.swift" <<'SWIFT'
 import UIKit
 
 @MainActor
+final class CompactOverlayTransition: NSObject {
+    let animator = UIViewPropertyAnimator(duration: 1, curve: .linear) { [overlay = UIView()] in
+        overlay.alpha = 0
+    }
+}
+
+@MainActor
+final class CompactOverlayTransitioningDelegate: NSObject {
+    var activeTransition: CompactOverlayTransition?
+}
+
+@MainActor
 final class CompactGestureCoordinator: NSObject {
+    let transitioningDelegate = CompactOverlayTransitioningDelegate()
+    @objc var active: UIViewPropertyAnimator? { transitioningDelegate.activeTransition?.animator }
+    @objc var released: UIViewPropertyAnimator?
     private var isDismissing = false
     @objc var atTop = false
     @objc var received = UIGestureRecognizer.State.possible
 
+    @objc func handlePresentPan(_ pan: UIPanGestureRecognizer) {
+        switch pan.state {
+        case .began:
+            transitioningDelegate.activeTransition = CompactOverlayTransition()
+            active?.pauseAnimation()
+        case .changed: active?.fractionComplete = 0.6
+        default:
+            released = active
+            transitioningDelegate.activeTransition = nil
+        }
+    }
+
     @objc func handleDismissPan(_ pan: UIPanGestureRecognizer) {
         received = pan.state
+        if pan.state == .changed { transitioningDelegate.activeTransition = CompactOverlayTransition() }
     }
 
     @objc func scrollPanAction(_ pan: UIPanGestureRecognizer) {
         received = pan.state
+        if pan.state == .cancelled { transitioningDelegate.activeTransition = nil }
         isDismissing = pan.state == .changed && atTop && pan.velocity(in: pan.view).y > 0
     }
 }

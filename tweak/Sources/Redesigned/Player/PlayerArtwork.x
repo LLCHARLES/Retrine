@@ -32,9 +32,11 @@
 #endif
 #import "PlayerLyricLine.h"
 
-// The Music app's paused cover: 590 px wide on screen where its playing one is 809 px (and Retrine's at 0.71 was 574 px),
-// so 590 / 809.
-static const CGFloat kPausedScale = 0.73;
+NSString *const SGRKeyPlayerShrinkOnPause = @"spotifyglass.redesign.player.shrinkOnPause";
+extern BOOL SGRPlayerTransportPaused(void);
+
+// In a 342pt slot this draws a 274pt sleeve, leaving 34pt on each side without moving the row below.
+static const CGFloat kPausedScale = 0.80;
 // The bar's 40pt cover lives in a tilt view of its own; the player's is 354.
 static const CGFloat kCoverMinWidth = 200;
 // The Music app's cover top under the window's safe area (its player, iOS 26 at 3x: 95 pt under a 62 pt inset, 22 pt
@@ -752,9 +754,7 @@ CGRect SGRPlayerCoverCDFrameIn(UIView *host, CFTimeInterval *phase) {
 }
 
 CGFloat SGRPlayerCoverScale(void) {
-    SPTPlayerState *state = SGPlayerState();
-    if (!state.isPaused) return 1;
-    return SGRReduceMotion() ? 1 : kPausedScale;
+    return !SGRReduceMotion() && SGEnabled(SGRKeyPlayerShrinkOnPause) && SGRPlayerTransportPaused() ? kPausedScale : 1;
 }
 
 static BOOL ordinaryOpening(void) {
@@ -832,7 +832,7 @@ static void concealMorphTilt(UIView *tilt) {
 
 // The alpha of a cover no one hides: dimmed while paused under Reduce Motion, which keeps it from shrinking.
 static CGFloat restingAlpha(void) {
-    return SGRReduceMotion() && SGPlayerState().isPaused ? 0.75 : 1;
+    return SGRReduceMotion() && SGEnabled(SGRKeyPlayerShrinkOnPause) && SGRPlayerTransportPaused() ? 0.75 : 1;
 }
 
 void SGRPlayerSetCoverHidden(BOOL hidden) {
@@ -1165,8 +1165,23 @@ static void scaleEveryCover(BOOL animated) {
     void (^apply)(void) = ^{
         for (UIView *tilt in tilts) applyCoverAppearance(tilt, scale);
     };
-    if (animated) SGRAnimate(SGRReduceMotion() ? SGRMotionRespond : SGRMotionLayout, apply, nil);
+    if (animated) SGRAnimate(SGRReduceMotion() ? SGRMotionRespond : SGRMotionPress, apply, nil);
     else apply();
+}
+
+void SGRPlayerRefreshCoverScale(void) {
+    if (!coverActive()) return;
+    // A report can precede the first cell or follow a native transform reset without
+    // changing playback identity. Compare the model target, not the last reported flag.
+    CGFloat scale = SGRPlayerCoverScale(), alpha = restingAlpha();
+    for (UIView *tilt in sg_tilts) {
+        UIView *cover = coverIn(tilt);
+        NSNumber *held = [sg_morphAlphas objectForKey:cover];
+        if (cover && (cover.transform.a != scale || (held ? held.doubleValue : cover.alpha) != alpha)) {
+            scaleEveryCover(YES);
+            break;
+        }
+    }
 }
 
 #pragma mark - hold to play faster
@@ -1775,17 +1790,7 @@ static void checkSlotSelection(UIView *parent) {
     if (!coverActive()) return;
     bindPlayerHost();
     SGRPlayerRefreshCoverSpin();
-    // A report can precede the first cell or follow a native transform reset without
-    // changing playback identity. Compare the model target, not the last reported flag.
-    CGFloat scale = SGRPlayerCoverScale(), alpha = restingAlpha();
-    for (UIView *tilt in sg_tilts) {
-        UIView *cover = coverIn(tilt);
-        NSNumber *held = [sg_morphAlphas objectForKey:cover];
-        if (cover && (cover.transform.a != scale || (held ? held.doubleValue : cover.alpha) != alpha)) {
-            scaleEveryCover(YES);
-            break;
-        }
-    }
+    SGRPlayerRefreshCoverScale();
 }
 
 - (void)playerStateDidChange:(SPTPlayerState *)state {

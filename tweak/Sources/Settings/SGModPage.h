@@ -141,6 +141,8 @@ SGModRow *SGMenuRow(NSString *title, NSArray<NSString *> *choices, NSString *(^v
 // The system color picker in a page sheet, opaque colors only: the checkmark hands 0xRRGGBB to `picked`,
 // closing or swiping the sheet away keeps what was there.
 void SGPickColor(NSString *title, NSInteger initial, void (^picked)(NSInteger rgb));
+void SGPresentColorSheet(UIViewController *content, UIColorPickerViewController *picker, void (^picked)(NSInteger rgb));
+void SGChooseSheetColor(UIViewController *content, NSInteger rgb);
 UIColor *SGColorRGB(NSInteger rgb);   // 0xRRGGBB, opaque
 SGModRow *SGLinkRow(NSString *title, NSString *subtitle, NSString *url);
 SGModRow *SGStatActionRow(NSString *title, NSString *subtitle, NSString *(^value)(void), void (^action)(void));

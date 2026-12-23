@@ -15,6 +15,7 @@
 #define SGRSpotifyIDPrefix @"spotify.id:"
 #define SGRMenuBulkTranslate @"bulkTranslate"
 #define SGMenuTrackColors @"trackColors"
+#define SGMenuTrackReleases @"trackReleases"
 
 typedef NSDictionary<NSString *, NSArray<NSString *> *> SGRMenuLayout;
 BOOL SGIsMenuLayoutKey(NSString *key);

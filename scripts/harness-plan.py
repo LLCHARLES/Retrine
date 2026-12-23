@@ -17,6 +17,7 @@ import argparse
 import ast
 from collections import Counter
 import fcntl
+import hashlib
 import io
 import json
 import os
@@ -28,13 +29,14 @@ import select
 import shlex
 import signal
 import socket
+import sqlite3
 import stat
 import subprocess
 import sys
 import tempfile
 import threading
 import time
-from contextlib import ExitStack, contextmanager, nullcontext
+from contextlib import ExitStack, closing, contextmanager, nullcontext
 from functools import lru_cache
 from pathlib import Path
 
@@ -325,6 +327,10 @@ HARNESSES = [
      "run": "sh harness/prefs/check.sh"},
     {"name": "Radio modes", "dir": "radio-modes",
      "run": "sh harness/radio-modes/build.sh"},
+    {"name": "Live radio playback", "dir": "live-radio",
+     "run": "sh harness/live-radio/check.sh"},
+    {"name": "Redesign radio browsing", "dir": "tabbar", "theos": True, "weight": 8, "simulator": True,
+     "builders": ["harness/tabbar/build.sh"], "run": "sh harness/tabbar/radio-check.sh"},
     {"name": "Right-to-left layout", "dir": "rtl", "theos": True, "weight": 8, "simulator": True,
      "run": "sh harness/rtl/check.sh"},
     {"name": "Song audio retention", "dir": "song-audio",
@@ -1634,13 +1640,260 @@ def terminate_harness(process):
         time.sleep(HARNESS_GROUP_POLL_SECONDS)
 
 
+TEMPLATE_MIN_SECONDS = 60
+TEMPLATE_IDLE_SECONDS = 15
+TEMPLATE_TIMEOUT_SECONDS = 240
+TEMPLATE_POLL_SECONDS = 1
+TEMPLATE_IDLE_CPU_PERCENT = 20
+
+
+def interrupt_simulator(signum, frame):
+    raise HarnessInterrupted(signum)
+
+
+@contextmanager
+def simulator_signals(handler):
+    with ExitStack() as stack:
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            stack.callback(signal.signal, sig, signal.signal(sig, handler))
+        yield
+
+
+@contextmanager
+def defer_simulator_interrupt():
+    pending = None
+
+    def defer(signum, frame):
+        nonlocal pending
+        pending = signum
+
+    try:
+        with simulator_signals(defer):
+            yield
+    finally:
+        if pending:
+            raise HarnessInterrupted(pending)
+
+
+def simctl_output(*args, timeout=None):
+    return subprocess.check_output(["xcrun", "simctl", *args], text=True,
+                                   start_new_session=True, timeout=timeout).strip()
+
+
+def simulator_devices(runtime):
+    devices = json.loads(simctl_output("list", "devices", "-j"))["devices"]
+    return {device["udid"]: device for device in devices.get(runtime, [])}
+
+
+def simulator_data(device):
+    path = Path(device["dataPath"]) if device.get("dataPath") else (
+        Path.home() / "Library/Developer/CoreSimulator/Devices" / device["udid"] / "data")
+    if path.is_symlink() or not path.is_dir():
+        raise ValueError(f"missing simulator data: {path}")
+    return path
+
+
+def simulator_cpu(udid, timeout):
+    jobs = simctl_output("spawn", udid, "launchctl", "list", timeout=timeout)
+    running = set(re.findall(r"^\s*([1-9]\d*)\s", jobs, re.MULTILINE))
+    processes = subprocess.check_output(["ps", "-A", "-o", "pid=,ppid=,%cpu="], text=True,
+                                        env=dict(os.environ, LC_ALL="C"))
+    children = {}
+    usage = {}
+    for line in processes.splitlines():
+        pid, parent, cpu = line.split()
+        children.setdefault(parent, []).append(pid)
+        usage[pid] = float(cpu)
+    pending = list(running.intersection(usage))
+    if not pending:
+        raise ValueError("no running simulator services")
+    total = 0
+    while pending:
+        pid = pending.pop()
+        total += usage.pop(pid, 0)
+        pending.extend(children.pop(pid, ()))
+    return total
+
+
+def settle_template(udid):
+    start = time.monotonic()
+    deadline = start + TEMPLATE_TIMEOUT_SECONDS
+    idle_since = None
+    while (remaining := deadline - time.monotonic()) > 0:
+        cpu = simulator_cpu(udid, remaining)
+        now = time.monotonic()
+        if cpu < TEMPLATE_IDLE_CPU_PERCENT:
+            if idle_since is None:
+                idle_since = now
+            if now - start >= TEMPLATE_MIN_SECONDS and now - idle_since >= TEMPLATE_IDLE_SECONDS:
+                return
+        else:
+            idle_since = None
+        time.sleep(max(0, min(TEMPLATE_POLL_SECONDS, deadline - now)))
+    raise TimeoutError("template CPU did not settle")
+
+
+def simulator_entries(directory):
+    with os.scandir(directory) as entries:
+        for entry in entries:
+            if entry.is_dir(follow_symlinks=False):
+                yield from simulator_entries(entry.path)
+            else:
+                yield entry
+
+
+def checkpoint_template(data):
+    for entry in simulator_entries(data):
+        if not entry.name.endswith("-wal") or not entry.is_file(follow_symlinks=False):
+            continue
+        database = Path(entry.path[:-4])
+        try:
+            if not database.is_symlink() and database.is_file():
+                with closing(sqlite3.connect(database.as_uri() + "?mode=rw", uri=True)) as connection:
+                    connection.execute("PRAGMA wal_checkpoint(TRUNCATE);").fetchall()
+        except (OSError, sqlite3.Error) as error:
+            print(f"Template checkpoint {database}: {error}", file=sys.stderr)
+
+
+def rewrite_clone(data, template, clone):
+    if len(template) != len(clone) or template.lower() == clone.lower():
+        raise ValueError("invalid clone UDID")
+    ids = [(template.upper(), clone.upper()), (template.lower(), clone.lower())]
+    patterns = [(old.encode(codec), new.encode(codec)) for old, new in ids
+                for codec in ("ascii", "utf-16le")]
+    for verify in (False, True):
+        for entry in simulator_entries(data):
+            link = entry.is_symlink()
+            if not link and not entry.is_file(follow_symlinks=False):
+                continue
+            path = Path(entry.path)
+            original = os.readlink(path) if link else path.read_bytes()
+            updated = original
+            for old, new in ids if link else patterns:
+                if old in updated:
+                    if verify:
+                        raise ValueError(f"remaining template UDID in {path}")
+                    updated = updated.replace(old, new)
+            if updated != original:
+                if link:
+                    path.unlink()
+                    path.symlink_to(updated)
+                else:
+                    with path.open("r+b") as stream:
+                        stream.write(updated)
+
+
+@contextmanager
+def new_simulator(pool, operation, *args):
+    with ExitStack() as cleanup:
+        with defer_simulator_interrupt():
+            result = subprocess.run(["xcrun", "simctl", operation, *args], text=True,
+                                    stdout=subprocess.PIPE, start_new_session=True)
+            udid = result.stdout.strip()
+            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]*", udid) or (
+                    operation == "clone" and udid.lower() == args[0].lower()):
+                raise ValueError(f"invalid simctl {operation} result (exit {result.returncode})")
+            cleanup.callback(pool.discard_partial, udid)
+            result.check_returncode()
+        yield udid, cleanup
+
+
+def settled_template(pool, directory, device_type, runtime):
+    runtimes = json.loads(simctl_output("list", "runtimes", "-j"))["runtimes"]
+    build = next((item.get("buildversion") for item in runtimes if item["identifier"] == runtime), None)
+    version = subprocess.check_output(["xcodebuild", "-version"], text=True)
+    xcode = re.search(r"^Build version (\S+)", version, re.MULTILINE)
+    if not build or not xcode:
+        raise ValueError("missing runtime or Xcode build")
+    key = [device_type, runtime, build, xcode[1]]
+    profile = hashlib.sha256(json.dumps(key[:2]).encode()).hexdigest()
+    registry = directory / f"{profile}.json"
+    name = f"HarnessTemplate-{profile}"
+    if registry.exists():
+        try:
+            cached = json.loads(registry.read_text())
+        except ValueError:
+            registry.unlink()
+            raise
+        if not isinstance(cached, dict) or not isinstance(cached.get("udid"), str):
+            registry.unlink()
+            raise ValueError(f"invalid template registry: {registry}")
+        previous = cached.get("key")
+        build_changed = (isinstance(previous, list) and len(previous) == len(key)
+                         and previous[:2] == key[:2] and previous != key
+                         and all(isinstance(build_id, str) and build_id for build_id in previous[2:]))
+        device = simulator_devices(runtime).get(cached["udid"])
+        if device and device.get("name") == name:
+            if (previous == key and device.get("state") == "Shutdown"
+                    and device.get("isAvailable", True)
+                    and device.get("deviceTypeIdentifier", device_type) == device_type):
+                try:
+                    simulator_data(device)
+                except (ValueError, TypeError):
+                    pass
+                else:
+                    return device["udid"]
+            with defer_simulator_interrupt():
+                simctl_output("delete", device["udid"])
+        registry.unlink()
+        if not build_changed:
+            raise ValueError(f"missing or invalid cached template {cached['udid']}")
+
+    with new_simulator(pool, "create", name, device_type, runtime) as (udid, cleanup):
+        simctl_output("bootstatus", udid, "-b", timeout=TEMPLATE_TIMEOUT_SECONDS)
+        settle_template(udid)
+        simctl_output("shutdown", udid, timeout=TEMPLATE_TIMEOUT_SECONDS)
+        deadline = time.monotonic() + TEMPLATE_TIMEOUT_SECONDS
+        while (device := simulator_devices(runtime)[udid])["state"] != "Shutdown":
+            if time.monotonic() >= deadline:
+                raise TimeoutError("template did not shut down")
+            time.sleep(TEMPLATE_POLL_SECONDS)
+        data = simulator_data(device)
+        try:
+            checkpoint_template(data)
+        except OSError as error:
+            print(f"Template checkpoint {data}: {error}", file=sys.stderr)
+        pending = registry.with_suffix(".tmp")
+        pending.write_text(json.dumps({"key": key, "udid": udid}))
+        with defer_simulator_interrupt():
+            pending.replace(registry)
+            cleanup.pop_all()
+    return udid
+
+
 class SimulatorPool:
     """The planner owns creation so killing a harness cannot orphan an unreported UDID."""
     def __init__(self, listener, app_cache=None):
         self.listener = listener
         self.app_cache = app_cache
         self.devices = {}
+        self.pending_deletes = set()
         self.installed = None
+
+    def discard_partial(self, udid):
+        with defer_simulator_interrupt():
+            try:
+                simctl_output("delete", udid)
+            except (OSError, subprocess.SubprocessError) as error:
+                self.pending_deletes.add(udid)
+                print(f"Cannot delete simulator {udid}: {error}; retained for pool cleanup", file=sys.stderr)
+
+    def clone_template(self, key):
+        state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
+        directory = Path(os.environ.get("RETRINE_SIM_TEMPLATE_DIR") or state / "vitrine/sim-templates")
+        directory.mkdir(parents=True, exist_ok=True)
+        with (directory / "lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            template = settled_template(self, directory, *key)
+            with new_simulator(self, "clone", template, f"Harness-{os.getpid()}") as (clone, cleanup):
+                devices = simulator_devices(key[1])
+                data = simulator_data(devices[clone])
+                if data.samefile(simulator_data(devices[template])):
+                    raise ValueError("clone shares template data directory")
+                rewrite_clone(data, template, clone)
+                with defer_simulator_interrupt():
+                    self.devices[key] = clone
+                    cleanup.pop_all()
 
     def acquire(self, device_type, runtime, install=None):
         key = device_type, runtime
@@ -1649,10 +1902,19 @@ class SimulatorPool:
         if key not in self.devices:
             if self.devices:
                 self.clear()
-            udid = subprocess.check_output(
-                ["xcrun", "simctl", "create", f"Harness-{os.getpid()}", device_type, runtime],
-                text=True, start_new_session=True).strip()
-            self.devices[key] = udid
+            if os.environ.get("RETRINE_SIM_CLONE_TEMPLATE") == "1" and not os.environ.get("GITHUB_ACTIONS"):
+                with simulator_signals(interrupt_simulator):
+                    try:
+                        self.clone_template(key)
+                    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as error:
+                        print(f"Simulator template clone failed: {error}; falling back to simctl create",
+                              file=sys.stderr, flush=True)
+            if key not in self.devices:
+                udid = subprocess.check_output(
+                    ["xcrun", "simctl", "create", f"Harness-{os.getpid()}", device_type, runtime],
+                    text=True, start_new_session=True).strip()
+                self.devices[key] = udid
+            udid = self.devices[key]
             print(f"=== Created {device_type} {udid}", flush=True)
             return udid, True, False
         udid = self.devices[key]
@@ -1675,41 +1937,29 @@ class SimulatorPool:
                 connection.sendall(json.dumps(result).encode())
 
     def clear(self):
-        pending = None
-
-        def defer(signum, frame):
-            nonlocal pending
-            pending = signum
-
-        with ExitStack() as stack:
-            for sig in (signal.SIGINT, signal.SIGTERM):
-                stack.callback(signal.signal, sig, signal.signal(sig, defer))
-            for key, udid in list(self.devices.items()):
-                # delete accepts both booted and stopped devices, including a failed boot.
-                subprocess.run(["xcrun", "simctl", "delete", udid], check=True, start_new_session=True)
-                del self.devices[key]
-        if pending:
-            raise HarnessInterrupted(pending)
+        with defer_simulator_interrupt():
+            try:
+                for key, udid in list(self.devices.items()):
+                    # delete accepts both booted and stopped devices, including a failed boot.
+                    subprocess.run(["xcrun", "simctl", "delete", udid], check=True, start_new_session=True)
+                    del self.devices[key]
+            finally:
+                for udid in self.pending_deletes.copy():
+                    simctl_output("delete", udid)
+                    self.pending_deletes.remove(udid)
 
 
 @contextmanager
 def simulator_pool():
-    def interrupt(signum, frame):
-        raise HarnessInterrupted(signum)
-
     with tempfile.TemporaryDirectory() as directory, socket.socket(socket.AF_UNIX) as listener:
         listener.bind(str(Path(directory) / "sim"))
         listener.listen()
         pool = SimulatorPool(listener, app_cache=Path(directory) / "app-cache")
-        previous = {sig: signal.signal(sig, interrupt) for sig in (signal.SIGINT, signal.SIGTERM)}
-        try:
-            yield pool
-        finally:
+        with simulator_signals(interrupt_simulator):
             try:
-                pool.clear()
+                yield pool
             finally:
-                for sig, handler in previous.items():
-                    signal.signal(sig, handler)
+                pool.clear()
 
 
 def run_harness(command, *, output=None, cancel_event=None, pool=None, on_failure=None):

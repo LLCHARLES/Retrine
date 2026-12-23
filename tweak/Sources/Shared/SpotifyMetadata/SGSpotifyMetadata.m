@@ -1,7 +1,9 @@
 #import "SGSpotifyMetadata.h"
+#import "SGSpotifyCollection.h"
 #import "Shared/Lyrics/Lyrics.h"
 
 static NSString *const kMetadataHost = @"spclient.wg.spotify.com";
+static NSString *const kCollectionPage = @"/collection/v2/paging";
 
 static NSError *metadataError(NSInteger code, NSString *reason) {
     return [NSError errorWithDomain:@"Retrine.SpotifyMetadata" code:code userInfo:@{NSLocalizedDescriptionKey: reason}];
@@ -103,12 +105,14 @@ static const NSTimeInterval kMetadataHeaderWaitSeconds = 3.0;
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:self.url];
     request.allowsConstrainedNetworkAccess = self.allowConstrained;
     request.allHTTPHeaderFields = headers;
+    NSString *format = [self.url.path isEqual:kCollectionPage] ?
+        @"application/vnd.collection-v2.spotify.proto" : @"application/x-protobuf";
     if (self.body) {
         request.HTTPMethod = @"POST";
         request.HTTPBody = self.body;
-        [request setValue:@"application/x-protobuf" forHTTPHeaderField:@"Content-Type"];
+        [request setValue:format forHTTPHeaderField:@"Content-Type"];
     }
-    [request setValue:self.body ? @"application/x-protobuf" : @"application/json" forHTTPHeaderField:@"Accept"];
+    [request setValue:self.body ? format : @"application/json" forHTTPHeaderField:@"Accept"];
     NSURLSessionConfiguration *configuration = NSURLSessionConfiguration.ephemeralSessionConfiguration;
     configuration.URLCache = nil;
     configuration.HTTPCookieStorage = nil;
@@ -130,8 +134,7 @@ dispatch_block_t SGSpotifyMetadataRequest(NSString *path, NSData *body, SGSpotif
     return SGSpotifyMetadataRequestAllowConstrained(path, body, YES, done);
 }
 
-dispatch_block_t SGSpotifyMetadataRequestAllowConstrained(NSString *path, NSData *body, BOOL allowConstrained,
-                                                          SGSpotifyMetadataReply done) {
+static dispatch_block_t request(NSURL *url, NSData *body, BOOL allowConstrained, SGSpotifyMetadataReply done) {
     NSUUID *key = NSUUID.UUID;
     SGSpotifyMetadataWaiter *waiter = [SGSpotifyMetadataWaiter new];
     waiter.body = body;
@@ -139,7 +142,6 @@ dispatch_block_t SGSpotifyMetadataRequestAllowConstrained(NSString *path, NSData
     waiter.done = done;
     void (^start)(void) = ^{
         if (waiter.cancelled) return;
-        NSURL *url = metadataURL(path, body != nil);
         if (!url) {
             SGSpotifyMetadataReply reply = waiter.done;
             waiter.done = nil;
@@ -197,4 +199,17 @@ dispatch_block_t SGSpotifyMetadataRequestAllowConstrained(NSString *path, NSData
         if (NSThread.isMainThread) cancel();
         else dispatch_async(dispatch_get_main_queue(), cancel);
     };
+}
+
+dispatch_block_t SGSpotifyMetadataRequestAllowConstrained(NSString *path, NSData *body, BOOL allowConstrained,
+                                                          SGSpotifyMetadataReply done) {
+    return request(metadataURL(path, body != nil), body, allowConstrained, done);
+}
+
+dispatch_block_t SGSpotifyReadArtistPage(NSData *body, SGSpotifyMetadataReply done) {
+    NSURLComponents *url = [NSURLComponents new];
+    url.scheme = @"https";
+    url.host = kMetadataHost;
+    url.path = kCollectionPage;
+    return request(body.length ? url.URL : nil, body, NO, done);
 }

@@ -7,6 +7,7 @@
 #import "Redesigned/Kit/SGRGlyph.h"
 #import "Redesigned/Kit/SGRSurface.h"
 #import "Redesigned/Kit/SGRAccent.h"
+#import "Native/Appearance/Appearance.h"
 #import "Redesigned/Kit/SGRBridges.h"
 #import "Settings/SGModPage.h"
 #import "../harness-wait.h"
@@ -1665,6 +1666,72 @@ static void checkColorChoice(SGModPage *page, NSInteger index, NSUInteger chosen
     HARNESS_CHECK(((UIAction *)button.menu.children[1-chosen]).state == UIMenuElementStateOff);
 }
 
+static void checkThemePicker(ColorPresenter *host) {
+    NSString *previous = SGRThemeDocument()[@"active"];
+    NSString *key = SGRThemeDuplicate(@"light", @"Picker");
+    HARNESS_CHECK(key);
+    UITableViewController *editor = (id)SGRThemeSettingsPage();
+    NSIndexPath *canvas = [NSIndexPath indexPathForRow:0 inSection:2];
+    for (NSNumber *confirm in @[@NO, @YES]) {
+        UIColorPickerViewController *picker;
+        __weak UINavigationController *presentation;
+        @autoreleasepool {
+            [editor.tableView.delegate tableView:editor.tableView didSelectRowAtIndexPath:canvas];
+            presentation = host.sheet;
+            picker = (id)host.sheet.topViewController;
+            // During eyedropper sampling UIKit retains the picker, not its presented container.
+            host.sheet = nil;
+        }
+        HARNESS_CHECK(presentation && presentation.topViewController == picker);
+        HARNESS_CHECK([picker isKindOfClass:UIColorPickerViewController.class]);
+        HARNESS_CHECK(!picker.supportsAlpha && rgb(picker.selectedColor) == 0xF2F4F8);
+        picker.selectedColor = SGColorRGB(0xABCDEF);
+        HARNESS_CHECK(!SGRThemePreset(key)[@"roles"][@"canvas"]);
+        @autoreleasepool {
+            UIBarButtonItem *button = confirm.boolValue ? picker.navigationItem.rightBarButtonItem : picker.navigationItem.leftBarButtonItem;
+            HARNESS_CHECK([UIApplication.sharedApplication sendAction:button.action to:button.target from:button forEvent:nil]);
+        }
+        HARNESS_CHECK(!presentation);
+        HARNESS_CHECK([SGRThemePreset(key)[@"roles"][@"canvas"] integerValue] == (confirm.boolValue ? 0xABCDEF : 0));
+    }
+    __weak UINavigationController *swiped;
+    @autoreleasepool {
+        [editor.tableView.delegate tableView:editor.tableView didSelectRowAtIndexPath:canvas];
+        swiped = host.sheet;
+        UIPresentationController *presentation = host.sheet.presentationController;
+        [presentation.delegate presentationControllerDidDismiss:presentation];
+        host.sheet = nil;
+    }
+    HARNESS_CHECK(!swiped);
+    HARNESS_CHECK(SGRThemeDelete(key) && SGRThemeSelect(previous));
+}
+
+static void checkAccentPicker(ColorPresenter *host) {
+    for (NSNumber *redesign in @[@NO, @YES]) {
+        __block NSInteger picked = -1;
+        (redesign.boolValue ? SGRPickAccent : SGPickAccent)(@"Accent", 0x345678, @[@0x112233], ^(NSInteger color) { picked = color; });
+        UIViewController *sheet = host.sheet.topViewController;
+        [host addChildViewController:host.sheet];
+        host.sheet.view.frame = host.view.bounds;
+        [host.view addSubview:host.sheet.view];
+        [host.sheet didMoveToParentViewController:host];
+        [host.sheet.view layoutIfNeeded];
+        [sheet.view layoutIfNeeded];
+        UIColorPickerViewController *picker = (id)sheet.childViewControllers.firstObject;
+        HARNESS_CHECK([picker isKindOfClass:UIColorPickerViewController.class]);
+        HARNESS_CHECK(CGRectEqualToRect(picker.view.bounds, sheet.view.bounds));
+        UIButton *recent = (id)[sheet.view viewWithTag:0x112233];
+        HARNESS_CHECK([recent isKindOfClass:UIButton.class]);
+        CGRect frame = [recent convertRect:recent.bounds toView:picker.view];
+        HARNESS_CHECK(!CGRectIsEmpty(frame) && CGRectGetMaxY(frame) <= CGRectGetMinY(picker.view.safeAreaLayoutGuide.layoutFrame));
+        [recent sendActionsForControlEvents:UIControlEventTouchUpInside];
+        HARNESS_CHECK(picked == 0x112233);
+        [host.sheet willMoveToParentViewController:nil];
+        [host.sheet.view removeFromSuperview];
+        [host.sheet removeFromParentViewController];
+    }
+}
+
 static void checkColorPages(UIWindow *main) {
     NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
     id previous = [prefs objectForKey:SGKeyTrackColors];
@@ -1674,6 +1741,8 @@ static void checkColorPages(UIWindow *main) {
     UIWindow *window = [[UIWindow alloc] initWithWindowScene:main.windowScene];
     window.rootViewController = host;
     [window makeKeyAndVisible];
+    checkThemePicker(host);
+    checkAccentPicker(host);
     for (NSNumber *item in @[@NO, @YES]) {
         SGModPage *page;
         if (item.boolValue) {

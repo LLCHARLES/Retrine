@@ -1036,6 +1036,25 @@ static UIAction *filterAction(NSString *title) {
     HARNESS_FAIL(@"Missing Home filter %@", title);
 }
 
+static void checkRadioShelf(void) {
+    HarnessHomePage *page = openPage(kPortrait, YES);
+    page.view.traitOverrides.displayScale = 3;
+    [page arriveFeedWithItems:@[]];
+    [page.view layoutIfNeeded];
+    UICollectionView *list = page.feedList;
+    CGFloat initial = list.contentInset.top;
+    SGSetInt(SGRKeyRadioPlacement, SGRRadioHome);
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRRadioPlacementChanged object:nil];
+    UIView *shelf = SGFirstView(list, ^BOOL(UIView *view) { return [view.accessibilityIdentifier isEqual:@"radio.shelf"]; });
+    HARNESS_CHECK(shelf.window && CGRectGetMaxY(shelf.frame) == 0 && shelf.bounds.size.width == list.bounds.size.width);
+    HARNESS_CHECK(list.contentInset.top == initial + 180);
+    SGSetInt(SGRKeyRadioPlacement, SGRRadioTab);
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRRadioPlacementChanged object:nil];
+    HARNESS_CHECK(!shelf.superview && list.contentInset.top == initial);
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyRadioPlacement];
+    closePage(page);
+}
+
 static void checkQuickFollowing(void) {
     HarnessHomePage *page = openPage(kPortrait, YES);
     HarnessHomeHeaderView *header = page.element.header;
@@ -2020,6 +2039,7 @@ static void run(void) {
     checkCardReuse();
     withPage(^{ checkCompactTitleEdge(); });
     withPage(^{ checkFeedIndicator(); });
+    withPage(^{ checkRadioShelf(); });
     withPage(^{ checkFieldSwitch(); });
     withPage(^{ checkHorizontalInsets(); });
     withPage(^{ checkQuickFollowing(); });

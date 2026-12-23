@@ -92,6 +92,50 @@ static NSArray<NSString *> *sheetRows(UIViewController *sheet, BOOL rtl) {
     return words;
 }
 
+@interface PinnedFooterTable : UITableView
+@property (nonatomic) NSUInteger footerAssignments;
+@property (nonatomic) NSUInteger invalidations;
+@end
+
+@implementation PinnedFooterTable {
+    UIView *_footer;
+}
+// Keep the simulated row offset instead of letting an empty table reposition the footer.
+- (UIView *)tableFooterView { return _footer; }
+- (void)setTableFooterView:(UIView *)footer {
+    _footer = footer;
+    self.footerAssignments++;
+}
+- (void)invalidateIntrinsicContentSize {
+    self.invalidations++;
+    [super invalidateIntrinsicContentSize];
+}
+@end
+
+static void checkFooterLayout(void) {
+    UIViewController *sheet = [_TtC24ContextMenu_InternalImpl25ContextMenuViewController new];
+    PinnedFooterTable *table = [[PinnedFooterTable alloc] initWithFrame:CGRectMake(0, 0, 390, 600) style:UITableViewStylePlain];
+    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 390, 44)];
+    table.tableHeaderView = header;
+    sheet.view = table;
+    [sheet viewDidLayoutSubviews];
+    UIView *footer = table.tableFooterView;
+    HARNESS_CHECK(table.tableHeaderView == header && CGSizeEqualToSize(footer.bounds.size, CGSizeMake(390, 112)));
+    CGRect positioned = CGRectMake(0, 220, 390, 112);
+    footer.frame = positioned;
+    table.footerAssignments = table.invalidations = 0;
+    [sheet viewDidLayoutSubviews];
+    [sheet viewDidLayoutSubviews];
+    HARNESS_CHECK(table.footerAssignments == 0 && table.invalidations == 0);
+    HARNESS_CHECK(CGRectEqualToRect(footer.frame, positioned));
+
+    table.frame = CGRectMake(0, 0, 430, 600);
+    table.invalidations = 0;
+    [sheet viewDidLayoutSubviews];
+    HARNESS_CHECK(table.footerAssignments == 1 && table.invalidations == 1);
+    HARNESS_CHECK(table.tableFooterView == footer && CGRectEqualToRect(footer.frame, CGRectMake(0, 220, 430, 112)));
+}
+
 static void runCheck(UIWindow *window) {
     window.traitOverrides.displayScale = 3;
     sg_root = window.rootViewController;
@@ -192,6 +236,9 @@ static void runCheck(UIWindow *window) {
             HARNESS_FAIL(@"the ⋯ in the header info: the taken sheet has rows %@, wanted the playlist's Sort and Mix", rows);
         }
     }
+    sg_presents = NO;
+    [more sendActionsForControlEvents:UIControlEventTouchUpInside];
+    checkFooterLayout();
     NSLog(@"[harness] PASS the ⋯ in the header info claims the playlist's page, whose Sort and Mix rows are on the taken sheet");
     printf("[harness] PASS pinned ⋯ claim\n");
     fflush(stdout);

@@ -45,6 +45,7 @@ void SGDSPShowSettingsSheet(UIView *from) {}
 NSString *SGDSPSummary(void) { return @"Off"; }
 // ShareCards.m and ArtistBlock.m: the song card and the song block, offered for a song, are not under test.
 void SGRShareSongCard(UIView *source) {}
+void SGShowTrackReleases(NSString *track, UIViewController *menu) {}
 BOOL SGSongBlocked(NSString *uri) { return NO; }
 void SGSetSongBlocked(NSString *uri, NSString *title, NSString *artist, BOOL blocked) {}
 // Source selection is covered by lyrics-sources' state check; keep the real menu entry in this integration check.

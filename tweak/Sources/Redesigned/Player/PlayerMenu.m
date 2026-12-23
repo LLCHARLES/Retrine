@@ -22,6 +22,9 @@
 #import "Core/SGCore.h"
 #import "Redesigned/ContextMenu/ContextMenu.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/SongMenu.h"
+#import "Shared/Player/TrackReleasesSheet.h"
+#import "Shared/ContextMenu/MenuLayout.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsSources/LyricsSources.h"
@@ -290,6 +293,12 @@ static NSArray<UIMenuElement *> *playerItems(__weak UIButton *button) {
                                         identifier:@"songCard" handler:^(UIAction *action) {
             if ([identity isEqual:SGRPlayerMenuIdentity()]) SGRShareSongCard(button);
         }]];
+        NSString *canonical = SGSongMenuCanonicalURI(uri);
+        if (SGSpotifyValidURI(canonical, @"track"))
+            [items addObject:[UIAction actionWithTitle:SGL(@"menu.releases", @"View Track Releases") image:symbol(@"square.stack")
+                identifier:SGMenuTrackReleases handler:^(UIAction *action) {
+                    if ([identity isEqual:SGRPlayerMenuIdentity()]) SGShowTrackReleases(canonical, nil);
+                }]];
         BOOL blocked = SGSongBlocked(uri);
         NSString *title = track.trackTitle;
         NSString *artist = track.artistName;

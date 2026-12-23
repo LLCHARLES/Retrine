@@ -46,6 +46,7 @@ check() {
     sh "$HERE/../launch-catalyst.sh" "$APP" 'PASS Home shelves' "$@"
 }
 check
+check --env SG_SHELF_CASE=look-off --args -spotifyglass.redesign.home.look NO
 check --env SG_SHELF_ANIMATED=1
 for scenario in trailing unavailable store-apply store-alone store-drain store-drain-retained no-transaction; do
     check --env "SG_SHELF_CASE=$scenario"

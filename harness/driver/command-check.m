@@ -11,7 +11,10 @@ int main(void) {
             HARNESS_CHECK(!SGDriverCommandIsReadOnly(@"pref", @{@"key": @"spotifyglass.test", parameter: @""}));
         }
         HARNESS_CHECK(!SGDriverCommandIsReadOnly(@"tap", @{}));
-        for (NSString *command in @[@"find", @"state", @"screenshot", @"log", @"wait", @"pip.frame"])
+        HARNESS_CHECK(SGDriverCommandIsReadOnly(@"mv.pip", @{@"arg": @"state"}));
+        for (NSString *action in @[@"pause", @"play", @"skip", @"restore", @"close"])
+            HARNESS_CHECK(!SGDriverCommandIsReadOnly(@"mv.pip", @{@"arg": action}));
+        for (NSString *command in @[@"find", @"state", @"screenshot", @"log", @"wait", @"pip.frame", @"mv.pip"])
             HARNESS_CHECK(SGDriverCommandIsReadOnly(command, @{}));
 
         uint64_t actionSeq = 0;

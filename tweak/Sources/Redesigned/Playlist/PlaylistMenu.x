@@ -360,10 +360,10 @@ static void install(UIViewController *menu) {
     CGFloat height = [block wantedHeight];
     if (height < 1) return;
 
-    CGRect frame = CGRectMake(0, 0, width, height);
+    CGSize size = CGSizeMake(width, height);
     UIView *placed = inFooter ? table.tableFooterView : table.tableHeaderView;
-    if (placed == block && CGRectEqualToRect(block.frame, frame)) return;
-    block.frame = frame;
+    if (placed == block && CGSizeEqualToSize(block.bounds.size, size)) return;
+    block.frame = (CGRect){block.frame.origin, size};
     if (inFooter) table.tableFooterView = block;
     else table.tableHeaderView = block;
     [table invalidateIntrinsicContentSize];

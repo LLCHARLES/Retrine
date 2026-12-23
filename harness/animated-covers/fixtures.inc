@@ -763,8 +763,10 @@ static void checkRowsAndBar(void) {
         MeasuredCoverLooper *looper = [arbiter valueForKey:@"loop"];
         [looper failForFixture];
         HARNESS_CHECK(playing());
-        checkpoint(^{ HARNESS_CHECK(!video(bar)); });
+        checkpoint(^{ assertInactive(bar); });
     }
+    // The failure already revoked this graph. Don't sample its retiring player as a new preference teardown.
+    CoverFixtureAwaitRelease();
     [card.layer addSublayer:[CALayer layer]];
     setting(NO); setting(YES);
     HARNESS_AWAIT(playing());

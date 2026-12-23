@@ -625,6 +625,22 @@ static void checkInlineArtist(void) {
     SGSetEnabled(SGRKeyBarInlineArtist, NO);
     expectTitleOnly(@"off, in the row", placeAt(plainPage(), 56, YES), 56);
 
+    UIView *moving = plainPage();
+    moving.traitOverrides.displayScale = 2;
+    [host addSubview:moving];
+    SGRBarText *overlay = placeAt(moving, 56, NO);
+    SGRMotionTiming spring = SGRMotionToken(SGRMotionBar, SGRMotionStandard);
+    [UIView animateWithDuration:spring.duration delay:0 usingSpringWithDamping:spring.damping initialSpringVelocity:0
+        options:UIViewAnimationOptionBeginFromCurrentState animations:^{ placeAt(moving, 56, YES); } completion:nil];
+    BOOL slides = NO, fades = NO;
+    for (NSString *key in overlay.title.layer.animationKeys) slides |= [key hasPrefix:@"position"];
+    for (NSString *key in overlay.artists.layer.animationKeys) fades |= [key hasPrefix:@"opacity"];
+    HARNESS_CHECK(slides && fades);
+    expectTitleOnly(@"collapsing", overlay, 56);
+    [UIView performWithoutAnimation:^{ placeAt(moving, 56, NO); }];
+    expectTwoLines(@"expanded without motion", overlay, 56, -2);
+    [moving removeFromSuperview];
+
     SGSetEnabled(SGRKeyBarInlineArtist, YES);
     expectTwoLines(@"on, roomy bar", placeAt(plainPage(), 56, YES), 56, 1);
     expectTwoLines(@"on, bar exactly as high as both lines and 6pt", placeAt(plainPage(), fits, YES), fits, 1);

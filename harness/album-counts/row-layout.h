@@ -22,6 +22,11 @@
 - (void)layoutSubviews { [super layoutSubviews]; }
 @end
 
+@interface _TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow : UIView @end
+@implementation _TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow
+- (void)layoutSubviews { [super layoutSubviews]; }
+@end
+
 BOOL SGRObserveLayout(UIView *view, void (^laidOut)(UIView *)) {
     if (![view isKindOfClass:AlbumTextBox.class]) return NO;
     if ([NSStringFromClass(object_getClass(view)) hasPrefix:@"NSKVONotifying_"]) return NO;
@@ -38,7 +43,7 @@ static void checkRowLayout(UIView *page, BOOL rtl) {
     UIView *content = [[UIView alloc] initWithFrame:cell.bounds];
     content.accessibilityIdentifier = kTrackID;
     [cell.contentView addSubview:content];
-    UIView *row = [[UIView alloc] initWithFrame:content.bounds];
+    UIView *row = [[_TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow alloc] initWithFrame:content.bounds];
     row.accessibilityIdentifier = @"Components.UI.RetrievalRowElementUI";
     row.semanticContentAttribute = rtl ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
     [content addSubview:row];
@@ -69,8 +74,30 @@ static void checkRowLayout(UIView *page, BOOL rtl) {
         badge.accessibilityIdentifier = @"Components.UI.ExplicitIcon";
         [row addSubview:badge];
     }
+    void (^settleRow)(void) = ^{
+        [row setNeedsLayout];
+        [row layoutIfNeeded];
+        [cell layoutIfNeeded];
+    };
+    stack.hidden = YES;
     [cell setNeedsLayout];
     [cell layoutIfNeeded];
+    expect(!showsSpotifyCount(row), @"unplaced controls do not anchor a count");
+    stack.hidden = NO;
+    saved.hidden = YES;
+    settleRow();
+    expect(showsSpotifyCount(row), @"late menu anchors the cold row count");
+    if (numbered && !rtl) {
+        CGFloat cold = CGRectGetMinX([title convertRect:title.bounds toView:row]);
+        SGRAlbumSetTitle(page, @"After Hours");
+        waitFor(^BOOL{
+            [cell layoutIfNeeded];
+            return CGRectGetMinX([title convertRect:title.bounds toView:row]) > cold;
+        });
+        expect(showsSpotifyCount(row), @"count survives the two-digit ordinal gutter");
+    }
+    saved.hidden = NO;
+    settleRow();
     UILabel *count = nil, *number = nil;
     UIImageView *picture = nil;
     for (UIView *v in row.subviews) {
@@ -80,6 +107,24 @@ static void checkRowLayout(UIView *page, BOOL rtl) {
     }
     expect(count && count.bounds.size.width >= count.intrinsicContentSize.width && !CGRectIntersectsRect(stack.frame, count.frame),
            @"long localized count fits before saved and menu controls");
+    BOOL wraps = numbered && SGInt(@"spotifyglass.language", 0) == 2;
+    expect(count.numberOfLines == (wraps ? 2 : 1) && CGRectContainsRect(row.bounds, count.frame),
+           [NSString stringWithFormat:@"saved count uses available lines (rtl=%d, count %@, title %@, lines %ld)",
+            rtl, NSStringFromCGRect(count.frame), NSStringFromCGRect(title.frame), (long)count.numberOfLines]);
+    BOOL (^fitsCount)(void) = ^BOOL{
+        UILabel *full = [UILabel new];
+        full.font = count.font;
+        full.text = spotifyLine();
+        full.numberOfLines = 0;
+        full.lineBreakMode = NSLineBreakByWordWrapping;
+        CGSize needed = [full sizeThatFits:CGSizeMake(count.bounds.size.width, CGFLOAT_MAX)];
+        return needed.height <= count.bounds.size.height && needed.width <= count.bounds.size.width;
+    };
+    if (wraps) {
+        expect(count.textAlignment == (rtl ? NSTextAlignmentLeft : NSTextAlignmentRight) &&
+               fitsCount() &&
+               title.bounds.size.width >= 3 * title.font.lineHeight, @"two trailing lines fit every digit beside the title");
+    }
     if (numbered) expect(number && !picture && badge.alpha == 1 && !CGRectIntersectsRect(badge.frame, count.frame), @"long title leaves the native badge clear of count");
     for (UILabel *label in @[title, artist]) {
         UIView *owner = label.superview;
@@ -96,6 +141,7 @@ static void checkRowLayout(UIView *page, BOOL rtl) {
                                               @"truncated title clears both decorations");
     }
     [cell prepareForReuse];
+    expect(count.numberOfLines == 1 && count.textAlignment == NSTextAlignmentNatural, @"reuse releases count wrapping and alignment");
     expect(!count.superview && !picture.superview && !number.superview && CGRectEqualToRect(title.frame, title.superview.bounds)
            && CGRectEqualToRect(artist.frame, artist.superview.bounds) && CGAffineTransformIsIdentity(artist.superview.transform),
            @"reuse restores both text frames and removes decorations");
@@ -104,8 +150,16 @@ static void checkRowLayout(UIView *page, BOOL rtl) {
     [artist.superview addSubview:download];
     [cell layoutIfNeeded];
     expect(!showsSpotifyCount(row), @"count yields to a download badge in its slot");
-    [cell prepareForReuse];
     [download removeFromSuperview];
+    settleRow();
+    expect(showsSpotifyCount(row), @"reused row recovers when the download badge leaves");
+    expect(count.numberOfLines == (wraps ? 2 : 1), @"reused saved row fits the full count");
+    saved.hidden = YES;
+    settleRow();
+    expect(showsSpotifyCount(row) && count.numberOfLines == 1 && count.textAlignment == NSTextAlignmentNatural,
+           @"unsaving restores the single-line count");
+    saved.hidden = NO;
+    [cell prepareForReuse];
     cell.traitOverrides.preferredContentSizeCategory = UIContentSizeCategoryAccessibilityExtraExtraExtraLarge;
     [cell updateTraitsIfNeeded];
     // Catalyst keeps its preferred body font at the desktop size.
@@ -153,6 +207,22 @@ static void checkRowLayout(UIView *page, BOOL rtl) {
     wrapper.accessibilityIdentifier = @"RetrievalRowElementUI.Subtitle.Label";
     artist.accessibilityIdentifier = @"RetrievalRowElementUI.Subtitle.Label-internal";
     artist.text = @"Charli xcx, Addison Rae, A. G. Cook";
+    title.superview.frame = CGRectMake(rtl ? 258 : 0, 0, 0, 19);
+    [cell setNeedsLayout];
+    [cell layoutIfNeeded];
+    expect(title.bounds.size.width == 0 && showsSpotifyCount(row) && count.numberOfLines == 1,
+           @"populated title awaits its independent loaded layout");
+    title.superview.frame = titleBox.bounds;
+    [title.superview layoutIfNeeded];
+    [titleBox setNeedsLayout];
+    [titleBox layoutIfNeeded];
+    [cell layoutIfNeeded];
+    CGRect expanded = [title convertRect:title.bounds toView:row];
+    expect(showsSpotifyCount(row) && count.numberOfLines == (wraps ? 2 : 1) && fitsCount() &&
+           expanded.size.width >= 3 * title.font.lineHeight &&
+           (rtl ? CGRectGetMinX(expanded) >= CGRectGetMaxX(count.frame) + 8 : CGRectGetMaxX(expanded) <= CGRectGetMinX(count.frame) - 8),
+           @"independent title expansion resolves the saved row without overlap or lost digits");
+    [cell prepareForReuse];
     void (^checkLoaded)(UIView *) = ^(UIView *icon) {
         badges.hidden = !icon;
         if (icon) {
@@ -175,9 +245,30 @@ static void checkRowLayout(UIView *page, BOOL rtl) {
         expect(indent == (icon == download ? 17 : 0),
                [NSString stringWithFormat:@"artist uses vacated explicit slot but clears download (rtl=%d, icon=%@, title %@, artist %@)",
                 rtl, icon.accessibilityIdentifier, NSStringFromCGRect(heading), NSStringFromCGRect(credit)]);
+        if (!icon) {
+            CGRect before = count.frame;
+            SGRAlbumSetArtist(page, artist.text);
+            wrapper.frame = CGRectMake(rtl ? 0 : 180, 0, 35, 16);
+            [cell layoutIfNeeded];
+            expect(wrapper.alpha == 0 && showsSpotifyCount(row) && CGRectEqualToRect(count.frame, before),
+                   [NSString stringWithFormat:@"a hidden repeated artist in the count slot does not affect the count (alpha %.1f, count %@, before %@, artist %@)",
+                    wrapper.alpha, NSStringFromCGRect(count.frame), NSStringFromCGRect(before), NSStringFromCGRect(artist.frame)]);
+            wrapper.frame = natural;
+            SGRAlbumSetArtist(page, nil);
+            [cell layoutIfNeeded];
+            more.accessibilityIdentifier = @"Components.UI.ContextMenuButton-0000000000000000000002";
+            settleRow();
+            expect(!showsSpotifyCount(row), @"deferred track change drops the previous count");
+            more.accessibilityIdentifier = @"Components.UI.ContextMenuButton-0000000000000000000001";
+            [sub setNeedsLayout];
+            [sub layoutIfNeeded];
+            [cell layoutIfNeeded];
+            expect(showsSpotifyCount(row), @"loaded subtitle pass recovers the current track's count");
+        }
         [cell prepareForReuse];
         expect(CGRectEqualToRect(wrapper.frame, natural) && CGRectEqualToRect(artist.frame, wrapper.bounds) && !count.superview,
-               @"reuse releases loaded label geometry and badge translation");
+               [NSString stringWithFormat:@"reuse releases loaded label geometry and badge translation (rtl=%d, icon=%@, wrapper %@ expected %@, artist %@, count %@)",
+                rtl, icon.accessibilityIdentifier, NSStringFromCGRect(wrapper.frame), NSStringFromCGRect(natural), NSStringFromCGRect(artist.frame), count.superview]);
         [icon removeFromSuperview];
     };
     checkLoaded(nil);

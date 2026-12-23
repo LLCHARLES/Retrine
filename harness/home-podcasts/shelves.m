@@ -273,7 +273,9 @@ static void finishShelves(void) {
             UICollectionViewCell *grid = [list dequeueReusableCellWithReuseIdentifier:@"shortcuts" forIndexPath:path];
             UIView *element = grid.contentView.subviews.firstObject;
             [element.subviews.firstObject removeFromSuperview];
-            [element addSubview:[[UICollectionView alloc] initWithFrame:element.bounds collectionViewLayout:[UICollectionViewFlowLayout new]]];
+            UICollectionView *shortcuts = [[UICollectionView alloc] initWithFrame:element.bounds collectionViewLayout:[UICollectionViewFlowLayout new]];
+            shortcuts.backgroundColor = UIColor.blackColor;
+            [element addSubview:shortcuts];
             return grid;
         }
         _TtC12Element_List18CollectionViewCell *cell = [list dequeueReusableCellWithReuseIdentifier:@"shelf" forIndexPath:path];
@@ -542,15 +544,28 @@ static void waitUntil(BOOL (^condition)(void), NSString *event) {
         finishShelves();
     }
     if (self.phase == 2) {
-        // Rebuild while shortcuts are offscreen, then bring the estimated grid back into view.
+        BOOL lookOff = [NSProcessInfo.processInfo.environment[@"SG_SHELF_CASE"] isEqual:@"look-off"];
+        if (lookOff) HARNESS_CHECK(!SGRHomeLook());
+        NSIndexPath *grid = [NSIndexPath indexPathForItem:0 inSection:0];
+        NSIndexPath *firstShelf = [NSIndexPath indexPathForItem:0 inSection:2];
+        UICollectionViewLayout *layout = self.list.collectionViewLayout;
         for (NSNumber *offset in @[@0, @224, @448, @544, @300, @224, @0]) {
             self.list.contentOffset = CGPointMake(0, offset.doubleValue);
-            if (offset.integerValue == 544) [self.list.collectionViewLayout invalidateLayout];
             [self.list layoutIfNeeded];
+            if (offset.integerValue == 544) {
+                HARNESS_CHECK(![self.list.indexPathsForVisibleItems containsObject:grid]);
+                HARNESS_CHECK(![self.list.indexPathsForVisibleItems containsObject:firstShelf]);
+                [layout invalidateLayout];
+                [self.list layoutIfNeeded];
+            }
             HARNESS_CHECK(self.list.contentOffset.y == offset.doubleValue);
             HARNESS_CHECK(self.list.contentSize.height == 1344);
+            HARNESS_CHECK([layout layoutAttributesForItemAtIndexPath:grid].size.height == 200);
+            HARNESS_CHECK([layout layoutAttributesForItemAtIndexPath:firstShelf].size.height == 200);
         }
-        HARNESS_CHECK([self.list cellForItemAtIndexPath:[NSIndexPath indexPathForItem:0 inSection:0]] != nil);
+        UICollectionViewCell *cell = [self.list cellForItemAtIndexPath:grid];
+        HARNESS_CHECK(cell != nil);
+        if (lookOff) HARNESS_CHECK([cell.contentView.subviews.firstObject.subviews.firstObject.backgroundColor isEqual:UIColor.blackColor]);
         // With real item attributes UIKit may retain a measured, zero-height shelf as a prepared cell.
         HARNESS_CHECK(![self.list.indexPathsForVisibleItems containsObject:[NSIndexPath indexPathForItem:0 inSection:1]]);
         NSLog(@"[harness] PASS trailing model does not lend stale classifications to a same-identity reordered commit");
