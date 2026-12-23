@@ -19,6 +19,8 @@
   <a href="#supported-languages"><img src="https://img.shields.io/badge/Languages-8-526A86" alt="8 Languages"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-526A86" alt="GPL-3.0"></a>
   <a href="https://github.com/oneulddu/Retrine/issues"><img src="https://img.shields.io/github/issues/oneulddu/Retrine?label=Issues&amp;color=6E7781" alt="GitHub Issues"></a>
+  <a href="https://discord.gg/mWHvvFhBrz"><img src="https://img.shields.io/badge/Discord-Join-5865F2?logo=discord&amp;logoColor=white" alt="Discord"></a>
+  <a href="https://t.me/RetrineChat"><img src="https://img.shields.io/badge/Telegram-Join-26A5E4?logo=telegram&amp;logoColor=white" alt="Telegram"></a>
 </p>
 
 <p align="center">
@@ -32,6 +34,8 @@
   <a href="docs/faq.en.md">FAQ</a> ·
   <a href="#updates-and-troubleshooting">Troubleshooting</a> ·
   <a href="AGENTS.md">Developer guide</a> ·
+  <a href="https://discord.gg/mWHvvFhBrz">Discord</a> ·
+  <a href="https://t.me/RetrineChat">Telegram</a> ·
   <a href="https://github.com/oneulddu/Retrine/issues/new/choose">Report a bug</a>
 </p>
 
@@ -308,7 +312,9 @@ See the [User Guide](docs/user-guide.en.md) for the complete menu hierarchy and 
 | iOS Music Haptics stops in the background | Build the full Retrine IPA instead of manually injecting a `.deb` so the required background capability is embedded. |
 | Traffic is blocked after enabling WireGuard/proxy | Choose **Turn off in-app VPN** in the recovery notice and restart Spotify. |
 
-### Bug reports and feature requests
+### Community, bug reports, and feature requests
+
+For Q&A, setup help, and release updates, join the [Discord](https://discord.gg/mWHvvFhBrz) or [Telegram](https://t.me/RetrineChat) community.
 
 Open an issue on [Issues](https://github.com/oneulddu/Retrine/issues/new/choose) using the **Bug report** or **Feature request** template. Your mod and Spotify versions appear under **Mod Settings → Mod**, and attaching a file from **Export settings** on the same page makes setting-specific bugs much easier to diagnose.
 

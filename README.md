@@ -19,6 +19,8 @@
   <a href="#지원-언어"><img src="https://img.shields.io/badge/Languages-8-526A86" alt="8 Languages"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-526A86" alt="GPL-3.0"></a>
   <a href="https://github.com/oneulddu/Retrine/issues"><img src="https://img.shields.io/github/issues/oneulddu/Retrine?label=Issues&amp;color=6E7781" alt="GitHub Issues"></a>
+  <a href="https://discord.gg/mWHvvFhBrz"><img src="https://img.shields.io/badge/Discord-Join-5865F2?logo=discord&amp;logoColor=white" alt="Discord"></a>
+  <a href="https://t.me/RetrineChat"><img src="https://img.shields.io/badge/Telegram-Join-26A5E4?logo=telegram&amp;logoColor=white" alt="Telegram"></a>
 </p>
 
 <p align="center">
@@ -32,6 +34,8 @@
   <a href="docs/faq.md">FAQ</a> ·
   <a href="#업데이트와-문제-해결">문제 해결</a> ·
   <a href="AGENTS.md">개발 안내</a> ·
+  <a href="https://discord.gg/mWHvvFhBrz">Discord</a> ·
+  <a href="https://t.me/RetrineChat">Telegram</a> ·
   <a href="https://github.com/oneulddu/Retrine/issues/new/choose">버그 제보</a>
 </p>
 
@@ -308,7 +312,9 @@ IPA에는 Pixie의 네이티브 다운로드 관리자가 기본으로 포함되
 | 백그라운드에서 iOS 음악 햅틱이 멈춤 | `.deb` 수동 주입이 아니라 Retrine IPA 빌드로 설치해야 백그라운드 권한이 포함됩니다. |
 | WireGuard/프록시 활성화 후 연결이 차단됨 | 복구 안내에서 **앱 내 VPN 끄기**를 선택하고 Spotify를 다시 시작하세요. |
 
-### 버그 제보와 기능 제안
+### 커뮤니티 · 버그 제보와 기능 제안
+
+사용법 질문, 실시간 Q&A 및 업데이트 소식은 [Discord](https://discord.gg/mWHvvFhBrz)와 [Telegram](https://t.me/RetrineChat) 커뮤니티에서 확인할 수 있습니다.
 
 [Issues](https://github.com/oneulddu/Retrine/issues/new/choose)에서 **Bug report** 또는 **Feature request** 템플릿을 골라 작성해 주세요. 모드와 Spotify 버전은 **모드 설정 → 모드**에서 확인할 수 있으며, 같은 페이지의 **설정 내보내기** 파일을 첨부하면 특정 설정에서만 발생하는 문제를 훨씬 빠르게 찾을 수 있습니다.
 
