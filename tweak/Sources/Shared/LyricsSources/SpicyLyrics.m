@@ -278,11 +278,8 @@ static NSString *creditFor(NSDictionary *body, NSArray<SGLyricsLink *> **links) 
 // converted on the phone by the system's own transform. The conversion goes character by character,
 // so the syllable timings stand; pronunciations and translations are left as served. On unless
 // switched off in Lyrics settings, beside the source's key.
-static NSString *const kSimplifyChineseKey = @"spotifyglass.lyrics.spicy.simplifyChinese";
-
 static BOOL simplifyChineseOn(void) {
-    id value = [NSUserDefaults.standardUserDefaults objectForKey:kSimplifyChineseKey];
-    return value ? [value boolValue] : YES;
+    return SGSimplifyChineseLyricsOn();
 }
 
 static void simplifyLine(SGKaraokeLine *line) {
@@ -342,6 +339,12 @@ static NSTimeInterval sg_refusedUntil;
 
 void SGSpicyLyricsResetCooldown(void) {
     sg_waitUntil = 0;
+}
+
+// Kept answers were converted (or not) under the setting at fetch time; the simplify switch
+// flipping drops them so the next ask converts under the new one. Main queue, like the cache.
+void SGSpicyLyricsForgetAnswers(void) {
+    if (sg_answers) SGLyricsCacheClear(sg_answers, &sg_answerOrder);
 }
 
 static NSTimeInterval uptime(void) {
@@ -567,9 +570,15 @@ static void askForKey(NSString *problem) {
 }
 
 SGModRow *SGSpicyLyricsSimplifyRow(void) {
-    return SGSwitchRow(SGL(@"settings.lyricssources.spicy.simplify.title", @"Convert Traditional Chinese to Simplified"),
+    SGModRow *row = SGSwitchRow(SGL(@"settings.lyricssources.spicy.simplify.title", @"Convert Traditional Chinese to Simplified"),
                        SGL(@"settings.lyricssources.spicy.simplify.subtitle", @"Traditional Chinese lyrics from Spicy Lyrics and BiniLyrics are converted on this iPhone"),
-                       kSimplifyChineseKey);
+                       SGKeyLyricsSimplifyChinese);
+    // Answers kept under the old setting would keep showing as they were fetched; dropping them
+    // makes the flip take effect on the next ask, the playing track included.
+    row.changed = ^(BOOL on) {
+        [NSNotificationCenter.defaultCenter postNotificationName:SGSimplifyChineseLyricsDidChangeNotification object:nil];
+    };
+    return row;
 }
 
 SGModRow *SGSpicyLyricsKeyRow(void) {

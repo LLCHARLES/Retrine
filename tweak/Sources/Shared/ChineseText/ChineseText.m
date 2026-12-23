@@ -2,9 +2,14 @@
 #import "Core/SGCore.h"
 
 NSNotificationName const SGSimplifyChineseTitlesDidChangeNotification = @"spotifyglass.titles.simplifyChineseDidChange";
+NSNotificationName const SGSimplifyChineseLyricsDidChangeNotification = @"spotifyglass.lyrics.spicy.simplifyChineseDidChange";
 
 BOOL SGSimplifyChineseTitlesOn(void) {
     return SGFlag(SGKeyTitlesSimplifyChinese, YES);
+}
+
+BOOL SGSimplifyChineseLyricsOn(void) {
+    return SGFlag(SGKeyLyricsSimplifyChinese, YES);
 }
 
 static BOOL hasHan(NSString *text) {

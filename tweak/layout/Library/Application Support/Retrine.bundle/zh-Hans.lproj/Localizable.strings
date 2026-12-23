@@ -3521,7 +3521,7 @@
 "settings.player.rolling_digits.title" = "滚动时间数字";
 "settings.player.sheet_style.title" = "面板样式播放器";
 "settings.player.shrink_on_pause.title" = "暂停时缩小封面";
-"settings.player.simplify_chinese.subtitle" = "重新设计播放器、播放栏和锁屏中的歌名与艺人名";
+"settings.player.simplify_chinese.subtitle" = "曲库、搜索、播放器和锁屏中的歌名与艺人名";
 "settings.player.simplify_chinese.title" = "歌名、艺人名繁转简";
 "settings.player.sleep_fade.subtitle" = "Labs 的“淡出”强制开启时，Spotify 自带的睡眠定时器会按自己的方式淡出。";
 "settings.player.song_card.menu" = "分享歌曲卡片";

@@ -3537,7 +3537,7 @@
 "settings.player.rolling_digits.title" = "Rolling time digits";
 "settings.player.sheet_style.title" = "Sheet style player";
 "settings.player.shrink_on_pause.title" = "Shrink cover when paused";
-"settings.player.simplify_chinese.subtitle" = "Song and artist names in the redesign player, mini player and lock screen";
+"settings.player.simplify_chinese.subtitle" = "Song and artist names in your library, search, the player and the lock screen";
 "settings.player.simplify_chinese.title" = "Traditional Chinese titles in Simplified";
 "settings.player.sleep_fade.subtitle" = "While Labs' Fade out is forced on, Spotify's own timer fades its own way.";
 "settings.player.song_card.menu" = "Share Song Card";

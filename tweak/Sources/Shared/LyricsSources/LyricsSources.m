@@ -16,6 +16,7 @@
 #import "Shared/Lyrics/LyricsStore.h"
 #import "Shared/LocalFiles/LocalFiles.h"
 #import "Shared/LocalFiles/LocalLyrics.h"
+#import "Shared/ChineseText/ChineseText.h"
 
 static const NSUInteger kKeptTracks = 40;
 
@@ -136,6 +137,8 @@ static void pruneMissing(NSString *newest) {
     }
 }
 
+static void reloadTrack(NSString *trackID, BOOL unpin);
+
 void SGLyricsSourcesSetUp(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -146,6 +149,15 @@ void SGLyricsSourcesSetUp(void) {
         sg_walks = [NSMutableDictionary dictionary];
         [NSNotificationCenter.defaultCenter addObserverForName:SGLyricsCredentialDidChange object:nil queue:nil
             usingBlock:^(NSNotification *note) { SGLyricsRevokeChangedRefreshes(); }];
+        // Kept answers carry the simplify setting they were fetched under; flipping it drops
+        // them and re-asks for the playing track, so the change shows at once.
+        [NSNotificationCenter.defaultCenter addObserverForName:SGSimplifyChineseLyricsDidChangeNotification object:nil
+            queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
+                SGSpicyLyricsForgetAnswers();
+                SGLyricsCacheClear(sg_kept, &sg_keptOrder);
+                NSString *playing = SGKaraokePlayingTrack();
+                if (playing.length) reloadTrack(playing, NO);
+            }];
         sg_missing = [NSMutableDictionary dictionary];
         sg_failed = [NSMutableSet set];
         sg_spotifyFailed = [NSMutableSet set];

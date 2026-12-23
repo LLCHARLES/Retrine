@@ -166,7 +166,7 @@
 "settings.lyricssources.luoyue.subtitle" = "Пословная синхронизация, перевод на китайский (落月)";
 "settings.lyricssources.spicy.simplify.subtitle" = "Тексты на традиционном китайском из Spicy Lyrics и BiniLyrics преобразуются на этом iPhone";
 "settings.lyricssources.spicy.simplify.title" = "Преобразовывать традиционный китайский в упрощённый";
-"settings.player.simplify_chinese.subtitle" = "Названия песен и исполнителей в переработанном плеере, мини-плеере и на экране блокировки";
+"settings.player.simplify_chinese.subtitle" = "Названия песен и исполнителей в библиотеке, поиске, плеере и на экране блокировки";
 "settings.player.simplify_chinese.title" = "Названия на традиционном китайском в упрощённом виде";
 "studio.title" = "Студия обложек и логотипов";
 "studio.keywords" = "свои обложки альбомы исполнители логотипы изображения фото дизайн эффекты фокус масштаб";

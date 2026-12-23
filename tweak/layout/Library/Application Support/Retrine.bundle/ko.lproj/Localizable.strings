@@ -3397,7 +3397,7 @@
 "settings.player.rolling_digits.title" = "롤링 시간 숫자";
 "settings.player.sheet_style.title" = "시트 스타일 플레이어";
 "settings.player.shrink_on_pause.title" = "일시 정지 시 커버 축소";
-"settings.player.simplify_chinese.subtitle" = "리디자인 플레이어, 미니 플레이어, 잠금 화면의 곡명과 아티스트명을 간체 중국어로 변환합니다";
+"settings.player.simplify_chinese.subtitle" = "라이브러리, 검색, 플레이어, 잠금 화면의 곡명과 아티스트명을 간체 중국어로 변환합니다";
 "settings.player.simplify_chinese.title" = "번체 곡명과 아티스트명을 간체로";
 "settings.player.sleep_fade.subtitle" = "실험실의 페이드 아웃을 강제로 켜 두면 Spotify 자체 타이머는 Spotify 방식으로 페이드됩니다.";
 "settings.player.song_card.menu" = "곡 카드 공유";
