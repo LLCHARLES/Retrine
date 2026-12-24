@@ -2312,7 +2312,6 @@
 "settings.lyricslook.wave.title" = "Onda";
 
 "settings.lyricssources.alsong.subtitle" = "Por línea, puede incluir pronunciación y traducción al coreano";
-"settings.lyricssources.amll.subtitle" = "Sincronización por palabra de la comunidad, catálogo limitado";
 "settings.lyricssources.binilyrics.subtitle" = "Sincronización por palabra de Apple Music";
 "settings.lyricssources.bugs.subtitle" = "Por línea, catálogo coreano";
 "settings.lyricssources.deezer.action.cancel" = "Cancelar";

@@ -2081,7 +2081,6 @@
 "settings.lyricslook.wave.title" = "파동";
 
 "settings.lyricssources.alsong.subtitle" = "줄 단위 싱크, 발음·한국어 번역 포함 가능";
-"settings.lyricssources.amll.subtitle" = "커뮤니티 제작 단어 단위 싱크 · 일부 곡만 지원";
 "settings.lyricssources.binilyrics.subtitle" = "Apple Music 단어 단위 싱크";
 "settings.lyricssources.amll.subtitle" = "Spotify ID 또는 제목으로 단어 단위 싱크";
 "settings.lyricssources.bugs.subtitle" = "줄 단위 싱크, 국내 음원";

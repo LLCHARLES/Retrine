@@ -2313,7 +2313,6 @@
 "settings.lyricslook.wave.title" = "Волна";
 
 "settings.lyricssources.alsong.subtitle" = "Построчный тайминг, бывает произношение и корейский перевод";
-"settings.lyricssources.amll.subtitle" = "Пословная синхронизация от сообщества, небольшой каталог";
 "settings.lyricssources.binilyrics.subtitle" = "Пословная синхронизация Apple Music";
 "settings.lyricssources.bugs.subtitle" = "Построчный тайминг, корейский каталог";
 "settings.lyricssources.deezer.action.cancel" = "Отмена";

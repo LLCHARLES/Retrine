@@ -2234,7 +2234,6 @@
 "settings.lyricslook.wave.title" = "Sóng";
 
 "settings.lyricssources.alsong.subtitle" = "Đồng bộ theo dòng, có thể kèm phiên âm và bản dịch tiếng Hàn";
-"settings.lyricssources.amll.subtitle" = "Cộng đồng đồng bộ từng từ, số bài hát còn hạn chế";
 "settings.lyricssources.binilyrics.subtitle" = "Đồng bộ từng từ của Apple Music";
 "settings.lyricssources.bugs.subtitle" = "Đồng bộ theo dòng, kho nhạc Hàn Quốc";
 "settings.lyricssources.deezer.action.cancel" = "Hủy";
