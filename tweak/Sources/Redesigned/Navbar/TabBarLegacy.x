@@ -152,10 +152,14 @@
     switch (drag.state) {
         case UIGestureRecognizerStateBegan:
         case UIGestureRecognizerStateChanged:
-        case UIGestureRecognizerStateEnded:
-            [self track:[self convertPoint:drag.finger fromView:drag.view]];
-            if (drag.state == UIGestureRecognizerStateEnded) [self releaseTracking:YES];
+        case UIGestureRecognizerStateEnded: {
+            const CGFloat dragOutTolerance = 44;
+            CGPoint point = [self convertPoint:drag.finger fromView:drag.view];
+            [self track:point];
+            if (drag.state == UIGestureRecognizerStateEnded)
+                [self releaseTracking:CGRectContainsPoint(CGRectInset(self.bounds, -dragOutTolerance, -dragOutTolerance), point)];
             break;
+        }
         default: [self releaseTracking:NO]; break;
     }
 }

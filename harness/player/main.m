@@ -19,7 +19,7 @@
 //     motion   Animated artwork: a clip (HARNESS_CANVAS_FILE, an mp4) requested when the player opens,
 //              the lyrics, a rebuilt field, the menu's switch and the player closing; the log ends with
 //              motion checks n of m right -- PASS or FAIL
-//     still    Animated's full-screen cover for a track with no clip: off first, then on, the 300 px rule, a late
+//     still    Animated's full-screen cover for a track with no clip: off first, then on, thumbnail upgrades, a late
 //              cover, two quick skips, a late clip, black, the photo, the Visualizer and Low Power Mode; the log ends
 //              with still checks n of m right -- PASS or FAIL
 //     catalog  Apple Music's catalog behind a stub: the search term without the edition, the album of the same
@@ -4069,10 +4069,9 @@ static NSString *stillName(void) {
             [self playTrack:@"spotify:track:harnessB" image:imageURI(@"bbbb")];
         }],
         @[PLAYER_GATE(pictureReady(lateB)), ^{ [self playTrack:@"spotify:track:harnessC" image:imageURI(@"cccc")]; }],
-        @[PLAYER_GATE(pictureReady(lateC) && ordinary()), ^{
-            UIView *slot = self->_cover.superview.superview.superview;
-            checkCoverPixels(slot.layer, slot.bounds, @"ordinary crop returns after motion");
-            [self expect:ordinary() step:@"skipped twice, the cover not in" detail:stillPicture() ? stillName() : @"the ordinary cover"];
+        @[PLAYER_GATE(pictureReady(lateC)), ^{
+            [self expect:stillView() == first && stillPicture() && self->_covers.layer.mask && self->_covers.layer.mask.opacity == 0
+                    step:@"two pending skips keep the full-screen picture and hide the sleeve" detail:stillName()];
             deliverPicture(lateC);
         }],
         @[PLAYER_GATE([stillName() isEqualToString:@"blue 600 px"]), ^{
@@ -4084,9 +4083,8 @@ static NSString *stillName(void) {
             [self playTrack:@"spotify:track:harnessD" image:imageURI(@"dddd")];
             [self showOnScreen:yellow];
         }],
-        @[PLAYER_GATE([colorName(SGRNowPlayingArtwork(NULL, NULL)) isEqualToString:@"yellow"] && ordinary()), ^{
-            [self expect:ordinary() && [colorName(SGRNowPlayingArtwork(NULL, NULL)) isEqualToString:@"yellow"] step:@"a cover 299 px wide"
-                  detail:ordinary() ? @"the ordinary cover" : stillName()];
+        @[PLAYER_GATE([stillName() isEqualToString:@"yellow 299 px"]), ^{
+            [self expect:SGRPlayerCoverHidden() && self->_covers.layer.mask step:@"a cover 299 px wide" detail:stillName()];
             // The screens' small cover first, the 300 px one late.
             lateE = serve(imageURI(@"eeee"), magenta, 0, NO);
             lateE.held = YES;
@@ -4094,10 +4092,10 @@ static NSString *stillName(void) {
             [self playTrack:@"spotify:track:harnessE" image:imageURI(@"eeee")];
             [self showOnScreen:thumb];
         }],
-        @[PLAYER_GATE(pictureReady(lateE) && CGImageGetWidth(SGRNowPlayingArtwork(NULL, NULL).CGImage) == 120), ^{
+        @[PLAYER_GATE(pictureReady(lateE) && [stillName() isEqualToString:@"magenta 120 px"]), ^{
             UIImage *kit = SGRNowPlayingArtwork(NULL, NULL);
-            [self expect:ordinary() && kit.size.width * kit.scale == 120 step:@"the 120 px thumbnail only"
-                  detail:[NSString stringWithFormat:@"%@, the Kit's cover %.0f px", ordinary() ? @"the ordinary cover" : stillName(), kit.size.width * kit.scale]];
+            [self expect:SGRPlayerCoverHidden() && self->_covers.layer.mask && stillPicture() == kit.CGImage
+                    step:@"the 120 px thumbnail fills the field while loading" detail:stillName()];
             deliverPicture(lateE);
         }],
         @[PLAYER_GATE([stillName() isEqualToString:@"magenta 300 px"]), ^{
@@ -4254,6 +4252,8 @@ static NSString *stillName(void) {
             // Faded out with the still.
             [self expect:ordinary() && !scrimShown() step:@"switched off again"
                   detail:[NSString stringWithFormat:@"%@, scrim %@", ordinary() ? @"the ordinary cover" : stillName(), scrimShown() ?: @"none"]];
+            UIView *slot = self->_cover.superview.superview.superview;
+            checkCoverPixels(slot.layer, slot.bounds, @"ordinary crop returns after motion");
             extern NSString *SGFixtureAlbum;
             extern NSURL *SGFixtureStill;
             [self showOnScreen:nil];

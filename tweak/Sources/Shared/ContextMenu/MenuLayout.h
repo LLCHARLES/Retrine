@@ -16,6 +16,7 @@
 #define SGRMenuBulkTranslate @"bulkTranslate"
 #define SGMenuTrackColors @"trackColors"
 #define SGMenuTrackReleases @"trackReleases"
+#define SGMenuBlockSong @"blockSong"
 
 typedef NSDictionary<NSString *, NSArray<NSString *> *> SGRMenuLayout;
 BOOL SGIsMenuLayoutKey(NSString *key);

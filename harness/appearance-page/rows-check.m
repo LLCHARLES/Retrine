@@ -129,8 +129,10 @@ static void checkGlassRows(void) {
     redesignRunning = YES;
     [NSUserDefaults.standardUserDefaults registerDefaults:@{@"harness.failMesh":@YES}];
     SGModRow *unavailable = named(SGRAppearanceSections()[1].rows, @"Legacy Liquid Glass");
+    expect(!named(SGRAppearanceSections().lastObject.rows, @"Open pages from their artwork"), @"no page zoom below iOS 26");
     expect(unavailable && !unavailable.key && unavailable.subtitle.length && legacyBackdrops == 1, @"unsupported device explains the blur instead of offering a switch");
     glassAvailable = YES;
+    expect(named(SGRAppearanceSections().lastObject.rows, @"Open pages from their artwork") != nil, @"page zoom on iOS 26");
     NSArray *rows = SGRAppearanceSections()[1].rows;
     SGModRow *material = named(rows, @"Glass material"), *tint = named(rows, @"Glass tint"), *touch = named(rows, @"Glass touch response");
     expect([material.menu isEqual:@[@"Regular", @"Clear"]] && [tint.menu isEqual:@[@"None", @"Light", @"Dark", @"Accent"]], @"system glass choices preserve stored tint order");

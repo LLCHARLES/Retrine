@@ -1,6 +1,7 @@
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Shared/Lyrics/Lyrics.h"
+#import "Shared/Lyrics/KaraokeTiming.h"
 #import "AIServicesInternal.h"
 #import "TranslationMemo.h"
 
@@ -188,6 +189,39 @@ NSString *SGLyricsAIName(SGLyricsAI service) {
         case SGLyricsAIOpenAI: return SGOpenAIPresetName() ?: SGL(@"settings.translation.ai.custom", @"your AI service");
     }
     return SGL(@"settings.translation.ai.custom", @"your AI service");
+}
+
+NSArray<NSString *> *SGAIListProviders(void) {
+    return @[@"gemini", @"openai", @"anthropic"];
+}
+
+static SGLyricsAI serviceFor(NSString *tag) {
+    if ([tag isEqual:@"gemini"]) return SGLyricsAIGemini;
+    if ([tag isEqual:@"openai"]) return SGLyricsAIOpenAI;
+    return SGLyricsAIClaude;
+}
+
+NSString *SGAIProviderName(NSString *tag) {
+    if (!tag) return nil;
+    switch (serviceFor(tag)) {
+        case SGLyricsAIGemini: return SGL(@"settings.translation.ai.gemini.title", @"Gemini");
+        case SGLyricsAIOpenAI: return SGL(@"settings.translation.ai.openai.title", @"OpenAI-compatible");
+        case SGLyricsAIClaude: return SGL(@"settings.translation.ai.claude.title", @"Claude");
+    }
+}
+NSString *SGAIProviderProblem(NSString *tag) {
+    return [SGLyricsAIAvailable() containsObject:@(serviceFor(tag))] ? nil : SGL(@"settings.translation.ai.key_required", @"API key required");
+}
+
+void SGAIAskForList(NSString *tag, NSString *prompt, NSUInteger count, NSString *things, void (^done)(NSArray<NSString *> *list, NSString *error)) {
+    SGLyricsAI service = serviceFor(tag);
+    NSString *format = service == SGLyricsAIGemini
+        ? [NSString stringWithFormat:@"Answer with a JSON array of the %lu %@ as strings.", (unsigned long)count, things]
+        : [NSString stringWithFormat:@"Answer with a JSON object whose \"lines\" array holds the %lu %@ as strings.", (unsigned long)count, things];
+    SGLyricsAIAskWithFormat(service, format, prompt, count, SGLyricsReplyList, ^(NSArray *list, NSString *problem) {
+        if (!problem && !list.count) problem = [NSString stringWithFormat:SGL(@"settings.dj.retrine.no_songs", @"%@ named no songs. Try other words."), SGAIProviderName(tag)];
+        done(problem ? nil : list, problem);
+    });
 }
 
 #pragma mark - models
@@ -862,10 +896,7 @@ NSDictionary<NSString *, NSString *> *SGLyricsAIValues(NSString *kind, NSString 
     NSDictionary *cached = SGLyricsCacheGet(sg_memo, &sg_memoOrder, memo);
     BOOL followsLanguage = [kind isEqual:@"pronunciation"] && [variant isEqual:@"0"];
     if (cached && (!followsLanguage || [cached[@"language"] isEqual:SGLyricsGeminiLanguage()])) {
-        NSArray *texts = cached[@"texts"], *answer = cached[@"answer"];
-        NSMutableDictionary *byLine = [NSMutableDictionary dictionary];
-        for (NSUInteger i = 0; i < texts.count; i++) byLine[texts[i]] = answer[i];
-        return byLine;
+        return cached[@"values"];
     }
     if (!sg_memo) { sg_memo = [NSMutableDictionary dictionary]; sg_waiting = [NSMutableDictionary dictionary]; }
     NSString *language = SGLyricsGeminiLanguage();
@@ -878,10 +909,7 @@ NSDictionary<NSString *, NSString *> *SGLyricsAIValues(NSString *kind, NSString 
             if (error) return;
             if (generation != sg_generation || (followsLanguage && ![language isEqual:SGLyricsGeminiLanguage()])
                 || sg_memo[memo] != cached) return;
-            NSArray *texts = saved.allKeys ?: @[];
-            NSMutableArray *answer = [NSMutableArray arrayWithCapacity:texts.count];
-            for (NSString *text in texts) [answer addObject:saved[text]];
-            SGLyricsCachePut(sg_memo, &sg_memoOrder, memo, @{@"texts": texts, @"answer": answer, @"language": language});
+            SGLyricsCachePut(sg_memo, &sg_memoOrder, memo, @{@"values": saved ?: @{}, @"language": language});
             if (saved.count) announceAI(track);
         });
     }
@@ -901,15 +929,18 @@ static void job(SGLyricsAI service, NSString *track, NSArray<SGKaraokeLine *> *l
         if (!prompt || ![track isKindOfClass:NSString.class] || !track.length || track.length > 1024) { done(nil, unreadable()); return; }
         NSString *variant = [kind isEqual:@"notes"] ? language : [@(notation) stringValue];
         NSArray *memo = @[track, kind, variant];
+        NSMutableArray *keys = [NSMutableArray arrayWithCapacity:lines.count];
+        for (SGKaraokeLine *line in lines) [keys addObject:SGKaraokeValueKeys(line)];
         if (!sg_memo) { sg_memo = [NSMutableDictionary dictionary]; sg_waiting = [NSMutableDictionary dictionary]; }
         NSDictionary *cached = SGLyricsCacheGet(sg_memo, &sg_memoOrder, memo);
         BOOL followsLanguage = [kind isEqual:@"pronunciation"] && notation == 0;
-        if ([cached[@"texts"] isEqual:texts] && (!followsLanguage || [cached[@"language"] isEqual:language])) {
+        if ([cached[@"texts"] isEqual:texts] && [cached[@"keys"] isEqual:keys] &&
+            (!followsLanguage || [cached[@"language"] isEqual:language])) {
             announceAI(track); done(cached[@"answer"], nil); return;
         }
         // Different line sets must never share an in-flight result merely because the track matches.
         NSUInteger generation = sg_generation;
-        NSArray *waiting = @[memo, texts, @(service), language, @(generation)];
+        NSArray *waiting = @[memo, texts, keys, @(service), language, @(generation)];
         if (sg_waiting[waiting]) { [sg_waiting[waiting] addObject:[done copy]]; return; }
         sg_waiting[waiting] = [NSMutableArray arrayWithObject:[done copy]];
         BOOL (^current)(void) = ^BOOL {
@@ -919,9 +950,11 @@ static void job(SGLyricsAI service, NSString *track, NSArray<SGKaraokeLine *> *l
         void (^finish)(NSArray *, NSString *, BOOL) = ^(NSArray *result, NSString *problem, BOOL save) {
             BOOL cancelled = !current();
             if (result && !cancelled) {
-                SGLyricsCachePut(sg_memo, &sg_memoOrder, memo, @{@"texts": texts, @"answer": result, @"language": language});
                 NSMutableDictionary *byLine = [NSMutableDictionary dictionary];
-                for (NSUInteger i = 0; i < texts.count; i++) byLine[texts[i]] = result[i];
+                for (NSUInteger i = 0; i < keys.count; i++)
+                    for (NSString *key in keys[i]) byLine[key] = result[i];
+                SGLyricsCachePut(sg_memo, &sg_memoOrder, memo, @{@"texts": texts, @"keys": keys, @"answer": result,
+                    @"values": byLine, @"language": language});
                 if (save) SGLyricsSaveAI(kind, track, variant, byLine);
                 announceAI(track);
             }
@@ -933,9 +966,10 @@ static void job(SGLyricsAI service, NSString *track, NSArray<SGKaraokeLine *> *l
             if (!current()) { finish(nil, nil, NO); return; }
             if (error) { finish(nil, error.localizedDescription, NO); return; }
             NSMutableArray *restored = [NSMutableArray array];
-            for (NSString *text in texts) {
-                if (![saved[text] isKindOfClass:NSString.class]) break;
-                [restored addObject:saved[text]];
+            for (SGKaraokeLine *line in lines) {
+                NSString *value = SGKaraokeLineValue(saved, line);
+                if (!value) break;
+                [restored addObject:value];
             }
             NSArray *checked = restored.count == texts.count ? SGLyricsAIJobReply(kind, texts, restored) : nil;
             if (checked) { finish(checked, nil, NO); return; }

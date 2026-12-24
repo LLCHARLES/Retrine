@@ -1,10 +1,8 @@
 #import <objc/runtime.h>
-#import "Core/SGLocalize.h"
 #import "Core/SGViewTree.h"
 #import "SheetMenu.h"
 #import "MenuLayout.h"
 #import "SGRContextMenuRows.h"
-#import "Shared/TrackColors/TrackColorSettings.h"
 
 // 9.2.2's TableBinder supplies priority and list actions around a separate, optional
 // signalling row. The action lives on the control produced for the original path.
@@ -12,7 +10,7 @@ enum { Priority, Signalling, List, SectionCount };
 @interface SGSheetMenu : NSObject
 @property (nonatomic, weak) id binder;
 @property (nonatomic, copy) NSArray<NSArray *> *paths;
-@property (nonatomic, copy) NSDictionary<NSString *, dispatch_block_t> *actions;
+@property (nonatomic, copy) NSDictionary<NSString *, UIAction *> *actions;
 @property (nonatomic, strong) UIFont *font;
 @property (nonatomic, strong) UIColor *ink;
 @property (nonatomic) CGFloat height, titleStart;
@@ -115,8 +113,9 @@ static CGRect leadingFrame(UIView *view, UIView *content) {
 }
 
 static void measureNeighbor(SGSheetMenu *menu, UITableView *table, NSArray *ordered, NSArray *paths, NSArray *items) {
-    NSUInteger slot = [ordered indexOfObject:SGMenuTrackColors];
-    if (slot == NSNotFound) slot = [ordered indexOfObject:SGMenuTrackReleases];
+    NSUInteger slot = [ordered indexOfObjectPassingTest:^BOOL(id row, NSUInteger index, BOOL *stop) {
+        return [row isKindOfClass:NSString.class];
+    }];
     if (slot == NSNotFound) return;
     NSUInteger nearest = NSNotFound;
     for (UITableViewCell *cell in table.visibleCells) {
@@ -151,7 +150,7 @@ static void measureNeighbor(SGSheetMenu *menu, UITableView *table, NSArray *orde
     }
 }
 
-void SGSheetMenuUpdate(UITableView *table, NSString *layoutKey, NSDictionary<NSString *, dispatch_block_t> *actions) {
+void SGSheetMenuUpdate(UITableView *table, NSString *layoutKey, NSDictionary<NSString *, UIAction *> *actions) {
     id binder = table.dataSource;
     if (![binder isMemberOfClass:%c(_TtCE24ContextMenu_InternalImplO23ContextMenu_InternalAPI15ContextMenuItem11TableBinder)]
         || table.delegate != binder || table.numberOfSections != SectionCount || SGSheetMenuRead(table)) return;
@@ -219,16 +218,18 @@ static UITableViewCell *actionCell(UITableView *table, NSString *identifier) {
         SGSheetMenu *menu = weakMenu;
         UITableView *live = weakTable;
         if (menu && live.window && menu == objc_getAssociatedObject(live, &kMenu) && menu.binder == live.dataSource)
-            menu.actions[identifier]();
+            [(UIControl *)action.sender sendAction:menu.actions[identifier]];
     }] forControlEvents:UIControlEventPrimaryActionTriggered];
     UILabel *word = [UILabel new];
-    BOOL colors = [identifier isEqual:SGMenuTrackColors];
-    word.text = colors ? SGTrackColorsTitle() : SGL(@"menu.releases", @"View Track Releases");
+    UIAction *item = style.actions[identifier];
+    word.text = item.title;
     word.font = style.font ?: [UIFont preferredFontForTextStyle:UIFontTextStyleBody compatibleWithTraitCollection:table.traitCollection];
     word.textColor = style.ink ?: UIColor.labelColor;
-    UIImageView *glyph = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:colors ? @"paintpalette" : @"square.stack"]];
+    UIImageView *glyph = [UIImageView new];
     glyph.contentMode = UIViewContentModeScaleAspectFit;
+    // Installing the symbol first lets an enclosing animation interpolate from UIKit's default tint.
     glyph.tintColor = word.textColor;
+    glyph.image = item.image;
     [button addSubview:glyph];
     [button addSubview:word];
     button.accessibilityLabel = word.text;

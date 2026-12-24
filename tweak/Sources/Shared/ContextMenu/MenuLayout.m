@@ -172,12 +172,12 @@ void SGRRecordMenuRows(NSString *layoutKey, NSArray *groups) {
 }
 
 static NSArray *defaultOrder(NSString *layoutKey) {
-    if ([layoutKey isEqual:SGKeyTrackMenuLayout]) return @[@"spotify", SGMenuTrackColors, SGMenuTrackReleases];
+    if ([layoutKey isEqual:SGKeyTrackMenuLayout]) return @[@"spotify", SGMenuTrackColors, SGMenuTrackReleases, SGMenuBlockSong];
     if ([layoutKey isEqual:SGKeyNativeAlbumMenuLayout]) return @[@"spotify", SGMenuTrackColors];
     if ([layoutKey isEqual:SGRKeyAlbumMenuLayout]) return @[@"spotify", SGRMenuBulkTranslate, SGMenuTrackColors];
     if (!SGMenuHasMore(layoutKey)) return @[@"spotify"];
     if (![layoutKey isEqual:SGRKeyPlayerMenuLayout]) return @[@"spotify", SGRMenuBulkTranslate];
-    return @[@"save", @"hide", @"chapters", @"spotify", @"sound", @"audioEffects", @"songCard", SGMenuTrackReleases, @"blockSong",
+    return @[@"save", @"hide", @"chapters", @"spotify", @"sound", @"audioEffects", @"songCard", SGMenuTrackReleases, SGMenuBlockSong,
              @"lyricsPiP", @"queue", @"lyricsSearch", @"lyricsStyle", @"customVideo", @"background", @"lyricsSource", SGMenuTrackColors];
 }
 

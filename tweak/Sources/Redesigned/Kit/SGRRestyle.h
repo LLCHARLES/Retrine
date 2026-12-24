@@ -156,6 +156,12 @@ SGRShadowPlate *SGRShadowPlateIn(UIView *host, const void *key);
 
 // Element_List's retrieval content, identified once per runtime class (nil is not track content).
 BOOL SGRIsTrackContent(UIView *content);
+// Puts the cell's content at `frame` and keeps UIKit's own layout pass of the cell out for as long as the content stands
+// there and the cell keeps its size: that pass fills the cell with its content again, putting it back starts another
+// one, and inside an animation (an iPad's player opening beside the page) the two never ended. Every hook on the cell's
+// layoutSubviews still runs. Released, the content fills the cell with `resizing` for its mask.
+void SGRHoldContent(UICollectionViewCell *cell, CGRect frame);
+void SGRReleaseContent(UICollectionViewCell *cell, UIViewAutoresizing resizing);
 // A dropped cell keeps its content's natural height, hidden and clipped, rather than squeezing Spotify's
 // constraints to zero. Each page keeps its own key, including across layout and reuse.
 void SGRCollapseCell(UICollectionViewCell *cell, CGFloat natural, const void *key);

@@ -298,6 +298,28 @@ void SGHarnessRunTranslationCheck(UIWindow *window) {
         return;
     }
     NSUserDefaults *args = NSUserDefaults.standardUserDefaults;
+    NSDictionary *domain = [args volatileDomainForName:NSArgumentDomain];
+    NSMutableDictionary *fixture = [domain mutableCopy];
+    fixture[SGRKeyLyricsLineCorrections] = @{@"pre-fold": @{@"1000|\u2F3Cと手 ****|1": @"心の手"}};
+    [args setVolatileDomain:fixture forName:NSArgumentDomain];
+    SGRKaraokeView *corrected = [[SGRKaraokeView alloc] initWithFrame:CGRectZero];
+    [corrected setValue:@"pre-fold" forKey:@"track"];
+    SGKaraokeLine *green = sungLine(1000, @"心と手 green"), *blue = sungLine(1000, @"心と手 blue");
+    green.sourceWords = blue.sourceWords = sungLine(1000, @"\u2F3Cと手 ****").words;
+    green.filledWords = green.words;
+    blue.filledWords = blue.words;
+    [corrected setValue:@[green, blue] forKey:@"lines"];
+    NSArray<SGKaraokeLine *> *shownLines = [corrected valueForKey:@"shownLines"];
+    check([SGKaraokeLineText(shownLines.firstObject) isEqual:@"心と手 green"] &&
+          [SGKaraokeLineText(shownLines.lastObject) isEqual:@"心の手"],
+          @"a saved radical-key correction still targets the right filled repeat");
+    SGKaraokeLine *unfilled = sungLine(1000, @"\u2F3Cと手 ****");
+    [corrected setValue:@[unfilled, [unfilled copy]] forKey:@"lines"];
+    shownLines = [corrected valueForKey:@"shownLines"];
+    check([SGKaraokeLineText(shownLines.firstObject) isEqual:@"心と手 ****"] &&
+          [SGKaraokeLineText(shownLines.lastObject) isEqual:@"心の手"],
+          @"the same correction survives switching off the fill");
+    [args setVolatileDomain:domain forName:NSArgumentDomain];
     for (NSString *key in @[@"translateTo", SGRKeyLyricsTranslation]) [args removeObjectForKey:key];
 #ifdef SG_HARNESS_AUTO_TRANSLATION
     [args removeObjectForKey:SGRKeyLyricsAutoTranslation];

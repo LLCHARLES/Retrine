@@ -657,7 +657,9 @@ static SGRLyricsLayout layoutIn(UIView *host, BOOL wide) {
         CGRect drawn = SGFrameIn(slider, host);
         bottom = CGRectGetMinY(drawn) - duration.transform.ty - kLyricsOverBar;
     }
-    l.stage = CGRectMake(CGRectGetMinX(host.bounds), stageTop, host.bounds.size.width, bottom - stageTop);
+    // An iPad's player stands in a column narrower than its window; the title row is as wide as that column.
+    CGRect across = host.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPad ? row : host.bounds;
+    l.stage = CGRectMake(CGRectGetMinX(across), stageTop, across.size.width, bottom - stageTop);
     CGFloat room = l.stage.size.height - l.head;
     // Alone, the lines start kAloneLinesTop lower and then run down the whole safe area (aloneStage): judged on the room
     // they had under the controls, so the move is measured wherever going alone was.

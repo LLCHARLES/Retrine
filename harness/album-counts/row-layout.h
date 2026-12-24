@@ -34,6 +34,9 @@ BOOL SGRObserveLayout(UIView *view, void (^laidOut)(UIView *)) {
     return YES;
 }
 
+@interface _TtC32CreativeWorkPlatform_TemplateKit28CreativeWorkTemplateListView : UIView @end
+@implementation _TtC32CreativeWorkPlatform_TemplateKit28CreativeWorkTemplateListView @end
+
 static void checkRowLayout(UIView *page, BOOL rtl) {
     BOOL numbered = SGFlag(SGRKeyAlbumTrackNumbers, NO);
     UICollectionViewCell *cell = [[_TtC12Element_List18CollectionViewCell alloc] initWithFrame:CGRectMake(0, 0, 390, 56)];
@@ -52,7 +55,8 @@ static void checkRowLayout(UIView *page, BOOL rtl) {
         AlbumTextBox *box = [[AlbumTextBox alloc] initWithFrame:CGRectMake(rtl ? 116 : 16, label == title ? 8 : 28, 258, 19)];
         box.accessibilityIdentifier = label == title ? @"EncoreConsumerMobile.View.Granular.Title" : @"EncoreConsumerMobile.View.Granular.Subtitle";
         label.font = [UIFont systemFontOfSize:label == title ? 16 : 13];
-        label.text = label == title ? @"Blinding Lights (Extended Version)" : @"The Weeknd featuring a long list of artists";
+        label.text = label == title ? @"FYBR (First Year Being Rich) (feat. A$AP Twelvyy, A$AP Rocky, A$AP Ant, A$AP Ferg, KEY! & Playboi Carti)"
+                                   : @"A$AP Mob, A$AP Twelvyy, A$AP Rocky, A$AP Ant, A$AP Ferg, KEY!, Playboi Carti";
         label.lineBreakMode = NSLineBreakByClipping;
         label.semanticContentAttribute = row.semanticContentAttribute;
         label.textAlignment = rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
@@ -107,8 +111,7 @@ static void checkRowLayout(UIView *page, BOOL rtl) {
     }
     expect(count && count.bounds.size.width >= count.intrinsicContentSize.width && !CGRectIntersectsRect(stack.frame, count.frame),
            @"long localized count fits before saved and menu controls");
-    BOOL wraps = numbered && SGInt(@"spotifyglass.language", 0) == 2;
-    expect(count.numberOfLines == (wraps ? 2 : 1) && CGRectContainsRect(row.bounds, count.frame),
+    expect(count.numberOfLines == 2 && CGRectContainsRect(row.bounds, count.frame),
            [NSString stringWithFormat:@"saved count uses available lines (rtl=%d, count %@, title %@, lines %ld)",
             rtl, NSStringFromCGRect(count.frame), NSStringFromCGRect(title.frame), (long)count.numberOfLines]);
     BOOL (^fitsCount)(void) = ^BOOL{
@@ -120,11 +123,9 @@ static void checkRowLayout(UIView *page, BOOL rtl) {
         CGSize needed = [full sizeThatFits:CGSizeMake(count.bounds.size.width, CGFLOAT_MAX)];
         return needed.height <= count.bounds.size.height && needed.width <= count.bounds.size.width;
     };
-    if (wraps) {
-        expect(count.textAlignment == (rtl ? NSTextAlignmentLeft : NSTextAlignmentRight) &&
-               fitsCount() &&
-               title.bounds.size.width >= 3 * title.font.lineHeight, @"two trailing lines fit every digit beside the title");
-    }
+    expect(count.textAlignment == (rtl ? NSTextAlignmentLeft : NSTextAlignmentRight) && fitsCount() &&
+           title.bounds.size.width > count.bounds.size.width && artist.bounds.size.width > count.bounds.size.width,
+           @"two trailing lines fit every digit without taking most of the metadata column");
     if (numbered) expect(number && !picture && badge.alpha == 1 && !CGRectIntersectsRect(badge.frame, count.frame), @"long title leaves the native badge clear of count");
     for (UILabel *label in @[title, artist]) {
         UIView *owner = label.superview;
@@ -153,11 +154,53 @@ static void checkRowLayout(UIView *page, BOOL rtl) {
     [download removeFromSuperview];
     settleRow();
     expect(showsSpotifyCount(row), @"reused row recovers when the download badge leaves");
-    expect(count.numberOfLines == (wraps ? 2 : 1), @"reused saved row fits the full count");
+    expect(count.numberOfLines == 2 && fitsCount(), @"reused saved row fits the full count");
     saved.hidden = YES;
     settleRow();
+    expect(showsSpotifyCount(row) && fitsCount() && title.bounds.size.width >= 180 && artist.bounds.size.width >= 180,
+           @"unsaved long credits keep a readable column beside the count");
+    UIView *host = [_TtC32CreativeWorkPlatform_TemplateKit28CreativeWorkTemplateListView new];
+    [page addSubview:host];
+    NSCollectionLayoutSize *size = [NSCollectionLayoutSize sizeWithWidthDimension:[NSCollectionLayoutDimension fractionalWidthDimension:1]
+                                                                heightDimension:[NSCollectionLayoutDimension estimatedDimension:56]];
+    NSCollectionLayoutGroup *group = [NSCollectionLayoutGroup verticalGroupWithLayoutSize:size subitems:@[[NSCollectionLayoutItem itemWithLayoutSize:size]]];
+    UICollectionViewLayout *layout = [[UICollectionViewCompositionalLayout alloc] initWithSection:[NSCollectionLayoutSection sectionWithGroup:group]];
+    UICollectionView *list = [[UICollectionView alloc] initWithFrame:page.bounds collectionViewLayout:layout];
+    [host addSubview:list];
+    [list addSubview:cell];
+    UICollectionViewLayoutAttributes *natural = [UICollectionViewLayoutAttributes layoutAttributesForCellWithIndexPath:[NSIndexPath indexPathForItem:0 inSection:0]];
+    natural.size = cell.bounds.size;
+    for (int liked = 0; liked <= 1; liked++) {
+        saved.hidden = !liked;
+        [cell setNeedsLayout];
+        [cell layoutIfNeeded];
+        CGFloat height = [cell preferredLayoutAttributesFittingAttributes:natural].size.height;
+        cell.bounds = CGRectMake(0, 0, 390, height);
+        [cell setNeedsLayout];
+        [cell layoutIfNeeded];
+        CGRect name = [title convertRect:title.bounds toView:cell], credits = [artist convertRect:artist.bounds toView:cell];
+        CGRect plays = [count convertRect:count.bounds toView:cell];
+        CGFloat titleLines = round(name.size.height / title.font.lineHeight), artistLines = round(credits.size.height / artist.font.lineHeight);
+        printf("FYBR saved=%d numbered=%d rtl=%d widths=%.1f/%.1f lines=%.0f/%.0f height=%.1f\n",
+               liked, numbered, rtl, name.size.width, credits.size.width, titleLines, artistLines, height);
+        expect(title.numberOfLines == 0 && artist.numberOfLines == 0 && titleLines <= 4 && artistLines <= 4 &&
+               name.size.width >= 220 && credits.size.width >= 220, @"FYBR fits full credits without narrow wrapping");
+        expect(showsSpotifyCount(row) && fitsCount() && CGRectContainsRect(cell.bounds, plays) &&
+               CGRectGetMaxY(name) <= CGRectGetMinY(credits) && CGRectGetMaxY(credits) <= CGRectGetMinY(plays) &&
+               [cell preferredLayoutAttributesFittingAttributes:natural].size.height == height,
+               @"FYBR count and full credits fit the settled height");
+    }
+    [cell prepareForReuse];
+    [page addSubview:cell];
+    [host removeFromSuperview];
+    cell.bounds = (CGRect){CGPointZero, natural.size};
+    saved.hidden = YES;
+    title.text = @"Blinding Lights";
+    artist.text = @"The Weeknd";
+    [cell setNeedsLayout];
+    [cell layoutIfNeeded];
     expect(showsSpotifyCount(row) && count.numberOfLines == 1 && count.textAlignment == NSTextAlignmentNatural,
-           @"unsaving restores the single-line count");
+           @"short text restores the single-line count");
     saved.hidden = NO;
     [cell prepareForReuse];
     cell.traitOverrides.preferredContentSizeCategory = UIContentSizeCategoryAccessibilityExtraExtraExtraLarge;
@@ -218,6 +261,7 @@ static void checkRowLayout(UIView *page, BOOL rtl) {
     [titleBox layoutIfNeeded];
     [cell layoutIfNeeded];
     CGRect expanded = [title convertRect:title.bounds toView:row];
+    BOOL wraps = numbered && SGInt(@"spotifyglass.language", 0) == 2;
     expect(showsSpotifyCount(row) && count.numberOfLines == (wraps ? 2 : 1) && fitsCount() &&
            expanded.size.width >= 3 * title.font.lineHeight &&
            (rtl ? CGRectGetMinX(expanded) >= CGRectGetMaxX(count.frame) + 8 : CGRectGetMaxX(expanded) <= CGRectGetMinX(count.frame) - 8),
@@ -246,9 +290,11 @@ static void checkRowLayout(UIView *page, BOOL rtl) {
                [NSString stringWithFormat:@"artist uses vacated explicit slot but clears download (rtl=%d, icon=%@, title %@, artist %@)",
                 rtl, icon.accessibilityIdentifier, NSStringFromCGRect(heading), NSStringFromCGRect(credit)]);
         if (!icon) {
-            CGRect before = count.frame;
             SGRAlbumSetArtist(page, artist.text);
+            [cell layoutIfNeeded];
+            CGRect before = count.frame;
             wrapper.frame = CGRectMake(rtl ? 0 : 180, 0, 35, 16);
+            [cell setNeedsLayout];
             [cell layoutIfNeeded];
             expect(wrapper.alpha == 0 && showsSpotifyCount(row) && CGRectEqualToRect(count.frame, before),
                    [NSString stringWithFormat:@"a hidden repeated artist in the count slot does not affect the count (alpha %.1f, count %@, before %@, artist %@)",

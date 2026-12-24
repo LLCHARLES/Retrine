@@ -131,6 +131,8 @@ static const NSInteger SGKaraokeMaxTimeMs = 86400000;
 // File-owned words must never replace the ordinary offline sheet, including through
 // provider walks, copies for translation, and deferred store writes.
 @property (nonatomic) BOOL fileOwned;
+// Original words remain the key for corrections and saved translations, whichever version is shown.
+@property (nonatomic, copy) NSArray<SGKaraokeWord *> *sourceWords, *filledWords;
 @property (nonatomic, copy) NSArray<SGKaraokeWord *> *words;
 @property (nonatomic) NSInteger start, end;
 // The voice singing the line, named as the source names it ("v1", "v2"), nil when it names none.
@@ -161,6 +163,7 @@ static const NSInteger SGKaraokeMaxTimeMs = 86400000;
 
 // The line as one string, a space between the words that are not joined.
 NSString *SGKaraokeLineText(SGKaraokeLine *line);
+NSString *SGKaraokeSourceText(SGKaraokeLine *line);
 // The letters and digits of a text alone, lowercased: a pronunciation or a translation that reads the
 // same as its line is the line again, as an English line of a Japanese song is spelled out as itself.
 NSString *SGLyricsBareText(NSString *text);

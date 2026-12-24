@@ -132,7 +132,10 @@ static OSStatus setProperty(AudioUnit unit, AudioUnitPropertyID property, AudioU
     // A new mixer: the old one's render, if any, ends first, and the new one's time starts at 0.
     BOOL newSource = atomic_load(&output->source) != connection->sourceAudioUnit || output->sourceBus != connection->sourceOutputNumber;
     if (newSource) {
-        if (output == music()) invalidateDSPLocked();
+        if (output == music()) {
+            discardTrim(NO);
+            invalidateDSPLocked();
+        }
         atomic_store(&output->stageGeneration, UINT64_MAX);
         atomic_store(&output->taken, false);
         atomic_store(&output->source, NULL);

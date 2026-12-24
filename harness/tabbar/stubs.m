@@ -1,7 +1,10 @@
 // What the harness does not compile: the accent hook (SGRAccent.x), the repaint hook (SGRRepaint.x), the
 // tab bar's composition (Navbar.x) and Mod Settings. Spotify's order of tabs stays as the mock has it.
 #import <UIKit/UIKit.h>
+#import "Core/SGLog.h"
 #import "Shared/Fonts/Fonts.h"
+#import "Shared/Gestures/TapActions.h"
+#import "Shared/Navigation/StartPage.h"
 #import "Shared/Haptics/Haptics.h"
 #import "Shared/Player/SGLastTrack.h"
 #import "Redesigned/Radio/RadioStream.h"
@@ -63,6 +66,12 @@ void SGRRefreshTabBar(void) {
 // How often a hold opened Mod Settings, for `symbols hold`.
 NSUInteger sgHarnessModSettingsOpens = 0;
 void SGOpenModSettings(UIView *source) { sgHarnessModSettingsOpens++; }
+
+// The double taps and holds (TapActions.x): only that they were performed.
+void SGTapPerform(NSString *place, SGTapKind kind) { SGLog(@"taps: %@ on %@", kind == SGTapDouble ? @"double tap" : @"hold", place); }
+void SGTapHeld(NSString *place) { SGTapPerform(place, SGTapHold); }
+void SGTapSpeak(UIView *view, NSString *place) {}
+void SGTapActionsChanged(void) {}
 
 // The full player never covers the mini player in this harness.
 NSNotificationName const SGRPlayerVisibilityDidChangeNotification = @"SGRPlayerVisibilityDidChange";

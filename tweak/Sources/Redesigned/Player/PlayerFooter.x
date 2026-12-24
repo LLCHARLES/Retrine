@@ -1201,6 +1201,23 @@ static void placeQueueGlyph(UIView *host, UIView *spotifyQueue, CGPoint center) 
     }
 }
 
+%hook _TtC23Connect_EntryPointsImpl37ConnectButtonOutputSwitcherViewHolder
+- (void)layoutSubviews {
+    %orig;
+    UIView *connect = (UIView *)self;
+    SGRModelMenu *menu = objc_getAssociatedObject(connect, &kModelMenuKey);
+    UIView *footer = menu.footer;
+    if (!footer) return;
+    UIView *glyph = connectGlyphIn(connect);
+    if (!glyph) return;
+    CGRect layout = { [glyph convertPoint:CGPointMake(CGRectGetMidX(glyph.bounds), CGRectGetMidY(glyph.bounds)) toView:connect],
+                      connect.bounds.size };
+    if (CGRectEqualToRect(menu.glyphLayout, layout)) return;
+    menu.glyphLayout = layout;
+    [footer setNeedsLayout];
+}
+%end
+
 %hook _TtC20NowPlaying_ModesImpl18FooterElementsUnit
 - (void)viewDidLayoutSubviews {
     %orig;

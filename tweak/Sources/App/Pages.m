@@ -14,6 +14,7 @@
 #import "Pages.h"
 #import "Shared/ArtistBlock/ArtistBlock.h"
 #import "Shared/Gestures/Gestures.h"
+#import "Shared/Gestures/TapActions.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsMeanings/Meanings.h"
 #import "Shared/Player/PlayerSettings.h"
@@ -30,6 +31,8 @@
 #import "Native/Player/NowPlaying.h"
 #import "Shared/LiveActivity/LiveActivity.h"
 #import "Shared/Lossless/SGLossless.h"
+#import "Shared/VitrineDJ/SGDJMatches.h"
+#import "Shared/VitrineDJ/VitrineDJ.h"
 #import "Shared/LocalFiles/LocalAudioImport.h"
 #import "Shared/LocalFiles/LocalMusicStore.h"
 #import "Redesigned/Lyrics/LyricsText.h"
@@ -375,6 +378,10 @@ UIViewController *SGPlayerSettingsPage(void) {
     // AirPods gestures, the lock screen widget and Vibrations have rows of their own on Mod Settings' main page.
     NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithObject:SGSection(nil, @[
         named(SGPageRow(SGL(@"settings.player.gestures.title", @"Gestures"), ^UIViewController *{ return SGGesturesSettingsPage(); }), @"player.gestures"),
+        named(SGPageRow(SGL(@"settings.taps.title", @"Double tap and hold"), ^UIViewController *{
+            return native ? SGTapActionsSettingsPage(SGNavbarShownTabs(), ^{ SGRefreshTabBar(); })
+                          : SGTapActionsSettingsPage(SGRNavbarShownTabs(), ^{ SGRRefreshTabBar(); });
+        }), @"player.taps"),
         SGWithTile(remember, @"speedometer", UIColor.systemOrangeColor),
     ])];
     if (native) {
@@ -420,8 +427,23 @@ UIViewController *SGDJSettingsPage(void) {
         SGKillRow(SGL(@"settings.home.hide.dj_beta_badge.title", @"DJ beta badge"), @"ios-home-evopage-impl.dj_mdc_beta_badge_enabled"),
     ];
     NSString *heading = redesigned ? SGL(@"settings.home.on_home.header", @"On Home") : SGL(@"settings.home.hide.header", @"Hide on Home");
-    NSMutableArray *sections = [@[SGDJSettingsSection(), SGSection(heading, home)] mutableCopy];
+    NSMutableArray *sections = [NSMutableArray arrayWithObject:SGVitrineDJSettingsSection()];
+    NSString *keys = SGL(@"settings.dj.retrine.keys", @"API keys");
+    SGModRow *providers = SGPageRow(keys, ^UIViewController *{
+        return [[SGModPage alloc] initWithTitle:keys
+            intro:SGL(@"settings.dj.retrine.keys_intro", @"Your own keys, for lyrics and Retrine DJ. They stay in this iPhone's Keychain, and a settings backup leaves them out.")
+            sections:@[
+                SGNotedSection(nil, @[SGLyricsAIServiceRow(SGLyricsAIGemini)], SGL(@"settings.dj.retrine.gemini", @"Google gets a song's lyrics when you translate it with Gemini, and your request when Retrine DJ asks Gemini. Use your own key from Google AI Studio. It stays on this iPhone.")),
+                SGNotedSection(nil, @[SGLyricsAIServiceRow(SGLyricsAIOpenAI)], SGL(@"settings.dj.retrine.openai", @"The server below gets a song's lyrics when you translate it there, and your request when Retrine DJ asks it. It is OpenAI's own unless you name another, such as OpenRouter, or an Ollama on your network (http works for local addresses). The key stays on this iPhone; for a server without keys, copy any word and paste that.")),
+                SGNotedSection(nil, @[SGLyricsAIServiceRow(SGLyricsAIClaude)], SGL(@"settings.dj.retrine.claude", @"Anthropic gets a song's lyrics when you translate it with Claude, and your request when Retrine DJ asks Claude. Use your own key from the Claude Console. It stays on this iPhone.")),
+                SGSection(nil, @[SGLyricsAITimeoutRow()]),
+            ] footer:nil];
+    });
+    providers.waitsOn = SGKeyVitrineDJ;
+    [sections addObject:SGSection(nil, @[providers])];
+    [sections addObjectsFromArray:SGDJMatchSettingsSections()];
+    [sections addObjectsFromArray:@[SGDJSettingsSection(), SGSection(heading, home)]];
     SGModSection *labs = SGDJLabsSection();
     if (labs) [sections addObject:labs];
-    return [[SGModPage alloc] initWithTitle:SGL(@"settings.dj.section", @"DJ") intro:SGRestartNote sections:sections footer:nil];
+    return [[SGModPage alloc] initWithTitle:SGL(@"settings.dj.retrine.title", @"Retrine DJ") intro:SGRestartNote sections:sections footer:nil];
 }

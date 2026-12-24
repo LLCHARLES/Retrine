@@ -8,8 +8,9 @@ trap 'rm -rf "$OUT"' EXIT
 APP=$OUT/HomeShelvesCheck.app
 mkdir -p "$APP/Contents/MacOS"
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Redesigned/Home/HomeSections.x" > "$OUT/HomeSections.gen.m"
+"${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Redesigned/Home/HomeHeadings.x" > "$OUT/HomeHeadings.gen.m"
 SDK=$(xcrun --sdk macosx --show-sdk-path)
-for SOURCE in "$HERE/../catalyst-start.c" "$HERE/shelves.m" "$HERE/../scene.m" "$SRC/Redesigned/Home/HomeShelves.m" \
+for SOURCE in "$HERE/../catalyst-start.c" "$HERE/shelves.m" "$OUT/HomeHeadings.gen.m" "$HERE/../scene.m" "$SRC/Redesigned/Home/HomeShelves.m" \
     "$SRC/Redesigned/Kit/SGRRestyle.m" "$SRC/Redesigned/Kit/SGRTokens.m" \
     "$SRC/Core/SGLocalize.m" "$SRC/Core/SGLog.m" "$SRC/Core/SGViewTree.m" "$SRC/Core/SGPrefs.m"; do
 xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -g -O0 -isysroot "$SDK" \

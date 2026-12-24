@@ -327,12 +327,47 @@ BOOL SGRIsTrackContent(UIView *content) {
     return SGClassNamed(object_getClass(content), @"RetrievalListStructuredData");
 }
 
+static char kHeldKey;   // where the content was put and the size the cell had, SGRHoldContent
+
+static NSArray<NSValue *> *contentPlacement(UICollectionViewCell *cell) {
+    return @[[NSValue valueWithCGRect:cell.contentView.frame], [NSValue valueWithCGSize:cell.bounds.size]];
+}
+
+@interface SGRHeldCells : NSObject
+@end
+@implementation SGRHeldCells
+// The hooks on Spotify's cells keep the implementation they replaced, UICollectionViewCell's own, from the image's
+// constructors on; +load runs before those, so all of them still run over a pass this leaves out.
++ (void)load {
+    overrideOnClass(UICollectionViewCell.class, @selector(layoutSubviews), ^id(IMP replaced) {
+        return ^(UICollectionViewCell *cell) {
+            NSArray *held = objc_getAssociatedObject(cell, &kHeldKey);
+            if (held && [held isEqual:contentPlacement(cell)]) return;
+            ((void (*)(id, SEL))replaced)(cell, @selector(layoutSubviews));
+        };
+    });
+}
+@end
+
+void SGRHoldContent(UICollectionViewCell *cell, CGRect frame) {
+    UIView *content = cell.contentView;
+    if (content.autoresizingMask & UIViewAutoresizingFlexibleHeight) content.autoresizingMask &= ~UIViewAutoresizingFlexibleHeight;
+    if (!CGRectEqualToRect(content.frame, frame)) content.frame = frame;
+    NSArray *placement = contentPlacement(cell);
+    if (![placement isEqual:objc_getAssociatedObject(cell, &kHeldKey)])
+        objc_setAssociatedObject(cell, &kHeldKey, placement, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+void SGRReleaseContent(UICollectionViewCell *cell, UIViewAutoresizing resizing) {
+    objc_setAssociatedObject(cell, &kHeldKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    cell.contentView.autoresizingMask = resizing;
+    cell.contentView.frame = cell.bounds;
+}
+
 void SGRCollapseCell(UICollectionViewCell *cell, CGFloat natural, const void *key) {
     UIView *content = cell.contentView;
     objc_setAssociatedObject(cell, key, @(natural), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    if (content.autoresizingMask & UIViewAutoresizingFlexibleHeight) content.autoresizingMask &= ~UIViewAutoresizingFlexibleHeight;
-    CGRect frame = CGRectMake(0, 0, cell.bounds.size.width, natural);
-    if (!CGRectEqualToRect(content.frame, frame)) content.frame = frame;
+    SGRHoldContent(cell, CGRectMake(0, 0, cell.bounds.size.width, natural));
     if (!content.hidden) content.hidden = YES;
     if (!cell.clipsToBounds) cell.clipsToBounds = YES;
     cell.accessibilityElementsHidden = YES;
@@ -341,8 +376,7 @@ void SGRCollapseCell(UICollectionViewCell *cell, CGFloat natural, const void *ke
 void SGRRestoreCell(UICollectionViewCell *cell, const void *key) {
     UIView *content = cell.contentView;
     objc_setAssociatedObject(cell, key, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    content.autoresizingMask |= UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    content.frame = cell.bounds;
+    SGRReleaseContent(cell, content.autoresizingMask | UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight);
     content.hidden = NO;
     cell.clipsToBounds = NO;
     cell.accessibilityElementsHidden = NO;

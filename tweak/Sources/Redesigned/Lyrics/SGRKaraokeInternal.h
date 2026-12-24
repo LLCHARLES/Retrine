@@ -110,6 +110,7 @@ typedef struct {
                      blurred:(BOOL)blurred sweepsEstimates:(BOOL)sweepsEstimates;
 - (void)showTime:(double)ms;
 - (double)nextMotionAt:(double)ms;
+- (void)setOutlineCompleted:(BOOL)completed;
 - (CGFloat)backingShiftForReveal:(BOOL)revealed room:(CGFloat)room;
 - (void)setBackingRevealed:(BOOL)revealed room:(CGFloat)room;
 - (void)transitionFromRow:(SGRKaraokeLineView *)old displacement:(CGFloat)dy baselineChange:(CGFloat)change;

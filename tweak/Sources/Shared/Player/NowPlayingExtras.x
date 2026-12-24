@@ -299,5 +299,9 @@ void SGNowPlayingSetHideExplicit(BOOL hide) {
     [NSNotificationCenter.defaultCenter addObserverForName:SGPlayerSpeedDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         atomic_store(&sg_playerClockNewer, true);
     }];
+    [NSNotificationCenter.defaultCenter addObserverForName:SGPlayerSilenceTrimmedNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+        atomic_store(&sg_playerClockNewer, true);
+        SGNowPlayingResend(nil, nil);
+    }];
     %init;
 }

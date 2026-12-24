@@ -275,6 +275,9 @@ static void check(UIView *page) {
     layout(cell);
     CGFloat expanded = [cell preferredLayoutAttributesFittingAttributes:natural].size.height;
     HARNESS_CHECK(expanded > taller && artist.numberOfLines == 0 && artist.bounds.size.height >= 5 * artist.font.lineHeight);
+    printf("Your plays: 12 numbered=%d widths=%.1f/%.1f lines=%.0f/%.0f height=%.1f\n", numbers,
+           title.bounds.size.width, artist.bounds.size.width, round(title.bounds.size.height / title.font.lineHeight),
+           round(artist.bounds.size.height / artist.font.lineHeight), expanded);
     cell.bounds = CGRectMake(0, 0, 390, expanded);
     layout(cell);
     [box setNeedsLayout];

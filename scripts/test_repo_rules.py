@@ -28,7 +28,8 @@ class RepoRulesTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         for file, text in {ONBOARDING: VERSIONS, "Makefile": IPA, "version.txt": "1.2.3-beta.1\n",
-                           TABLE.format("en.lproj"): "", "README.md": "", "README.en.md": "", "AGENTS.md": "",
+                           TABLE.format("en.lproj"): "", "README.md": "", "README.en.md": "", "README.cs.md": "",
+                           "AGENTS.md": "",
                            ".release-please-manifest.json": '{".": "1.2.3-beta.1"}'}.items():
             self.write(file, text)
 
@@ -113,6 +114,34 @@ class RepoRulesTests(unittest.TestCase):
         self.assertEqual(used, {"page.title": ("Page", "Shared/Page.h")})
         self.assertEqual(ui, [("NativeDownloads/src/UI/Cell.h", 1, "Raw title")])
 
+    def test_bare_orig_must_end_the_joined_line(self):
+        self.mutations(SRC + "Shared/Touch.x", """
+%orig;
+return %orig;
+BOOL hit = %orig; // trailing comment
+return cond ? x : %orig; /* ok */
+return %orig
+    ;
+void *imp = &%orig; use(imp);
+invoke(& %orig);
+return wrap(%orig(x), color);
+consume(^{ %orig(session, task); });
+return %orig(
+    nested(x));
+// return %orig || cond;
+/* %orig; other(); */
+NSString *text = @"if (%orig)";
+""", (1, "return %orig || cond;"), (1, "return %orig && cond;"),
+                       (1, "return %orig ? a : b;"), (1, "return %orig + 1;"),
+                       (2, "// comment\nreturn %orig\n    || cond;"),
+                       (1, "return %orig /* comment */\n; other();"),
+                       (1, "if (%orig) work();"), (1, "{ %orig; }"),
+                       (1, "%orig; /* comment */ other();"), (1, "return cond && %orig || other;"))
+
+    def test_bare_orig_in_objcpp_and_includes(self):
+        for suffix in (".xm", ".inc"):
+            self.mutations(SRC + "Shared/Touch" + suffix, "%orig;", (1, "%orig; other();"))
+
     def test_pragma_apostrophes_do_not_hide_ungated_hook(self):
         source = " \t#pragma mark - Player's layout\n%s\n#pragma mark - Player's artwork\n"
         self.mutations(SRC + "Native/Player/Artwork.x", source % "",
@@ -174,7 +203,7 @@ class RepoRulesTests(unittest.TestCase):
         valid = ('[guide](docs/a%20guide.md#build) [web](https://example.org/guide) [here](#build)\n'
                  '<a href="docs/a%20guide.md">guide</a> [email](mailto:guide@example.org)\n'
                  '`[example](missing.md)`')
-        for file in ("README.md", "README.en.md", "AGENTS.md"):
+        for file in ("README.md", "README.en.md", "README.cs.md", "AGENTS.md"):
             self.mutations(file, valid, (1, valid.replace("docs/a%20guide.md#build", "docs/removed.md")),
                            (2, valid.replace('href="docs/a%20guide.md"', 'href="docs/"')))
 
@@ -199,7 +228,7 @@ class RepoRulesTests(unittest.TestCase):
         self.mutations(SRC + "Settings/Other.m", '#import "SGPage.h"', (1, f'#import "{header}"'))
 
     def test_native_hook_needs_explicit_ctor_and_dominating_gate(self):
-        hook = "%hook PlayerView\n- (void)layoutSubviews { %orig; }\n%end\n"
+        hook = "%hook PlayerView\n- (void)layoutSubviews {}\n%end\n"
         good = hook + "%ctor { if (SGNativeUI() && enabled()) { %init(Artwork); } }"
         self.mutations(SRC + "Native/Player/Artwork.x", good, (1, hook + "// %ctor {}"),
                        (4, good.replace("&&", "||")), (4, good.replace("SGNativeUI", "SGRedesignedUI")),
@@ -286,9 +315,18 @@ class RepoRulesTests(unittest.TestCase):
     def test_gui_failures_do_not_crash_but_cli_probes_can_assert(self):
         self.write("harness/audio/probe.c", "#include <assert.h>\nint main(void) { assert(measure()); }")
         for ext, calls in (("m", ["NSAssert(ok, msg)", "NSCAssert(ok, msg)", "abort()"]),
-                           ("mm", ["assert(ok)", "__builtin_trap()"]), ("swift", ['fatalError("lost")'])):
+                           ("mm", ["assert(ok)", "__builtin_trap()"]),
+                           ("swift", ['fatalError("lost")', 'precondition(ok)', 'preconditionFailure("lost")'])):
             good = '// abort();\n' + ('let msg = "fatalError()"' if ext == "swift" else 'NSString *msg = @"assert(ok)";')
             self.mutations("harness/ui/check." + ext, good, *((3, good + "\n" + c) for c in calls))
+
+    def test_native_downloads_gui_failures_do_not_crash(self):
+        self.write("NativeDownloads/tests14/probe.m", "int main(void) { assert(ok); }")
+        for filename, entry, call in [
+            ("ArtistDownloadsUIFixture.m", "int main(void) { UIApplicationMain(0,0,nil,nil); }", "assert(ok);"),
+            ("SettingsFixture.swift", "@main class AppDelegate:UIResponder,UIApplicationDelegate {}", "precondition(ok)"),
+        ]:
+            self.mutations("NativeDownloads/tests14/" + filename, entry, (2, entry + "\n" + call))
 
     def test_gui_included_header_reports_failures_without_crashing(self):
         self.write("harness/album/main.m", '#import "checks.h"')

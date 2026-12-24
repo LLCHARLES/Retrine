@@ -10,10 +10,8 @@ APP="$OUT/LikedSongs.app"
 mkdir -p "$APP/Contents/MacOS"
 CC=(xcrun clang -target "$TARGET" -fobjc-arc -Werror -Wno-deprecated-declarations -isysroot "$SDK"
     -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" -I"$SRC" -I"$SRC/Shared/LikedSongs")
-for f in "$SRC/Shared/LikedSongs/ArtistTracks.x" "$SRC/Shared/LikedSongs/LikedSelection.x"; do
-    "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$f" > "$OUT/hook.m"
-    "${CC[@]}" -fsyntax-only "$OUT/hook.m"
-done
+"${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Shared/LikedSongs/LikedSelection.x" > "$OUT/hook.m"
+"${CC[@]}" -fsyntax-only "$OUT/hook.m"
 "${CC[@]}" -c "$SRC/Shared/LikedSongs/ArtistList.m" -o "$OUT/ArtistList.o"
 "${CC[@]}" -include "$HERE/PhoneBodyFont.h" -c "$SRC/Shared/LikedSongs/ArtistControls.m" -o "$OUT/ArtistControls.o"
 "${CC[@]}" -c "$SRC/Shared/LikedSongs/LikedMarks.m" -o "$OUT/LikedMarks.o"
@@ -22,8 +20,8 @@ done
 sed '/^%hook/,$d' "$SRC/Shared/LikedSongs/LikedSelection.x" > "$OUT/LikedSelection.inc"
 sed -n '/^@protocol SGCollectionPlatform/,/^@end/p; /^static __weak id sg_platform;/p; /^BOOL SGAddLikedTracks(/,/^}/p' \
     "$SRC/Shared/HeadGestures/HeadGestures.x" > "$OUT/BulkLike.inc"
-sed '/^%hook/,/^%end/d; /^@interface SGLikedTracks /,/^@end/d; /^static void observeArtistCommand/,$d' \
-    "$SRC/Shared/LikedSongs/ArtistTracks.x" > "$OUT/ArtistTracks.inc"
+"${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Shared/LikedSongs/ArtistTracks.x" |
+    sed 's/^@interface SGLikedTracks : NSObject/@interface SGLikedTracks (Playback)/' > "$OUT/ArtistTracks.inc"
 "${CC[@]}" -c "$SRC/Core/SGViewTree.m" -o "$OUT/SGViewTree.o"
 "${CC[@]}" -c "$SRC/Shared/AdBlock/Protobuf.m" -o "$OUT/Protobuf.o"
 "${CC[@]}" -c "$SRC/Shared/SpotifyMetadata/SGSpotifyCounts.m" -o "$OUT/SGSpotifyCounts.o"
@@ -58,4 +56,5 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 PLIST
 sh "$HERE/../catalyst-scene.sh" "$APP" LikedScene
 codesign -f -s - "$APP" >/dev/null
+sh "$HERE/../launch-catalyst.sh" "$APP" 'PASS Artist unavailable' --env ARTIST_MISSING_TOKEN=1
 sh "$HERE/../launch-catalyst.sh" "$APP" 'PASS Liked Songs'

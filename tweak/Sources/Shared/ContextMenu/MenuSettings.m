@@ -13,6 +13,7 @@
     NSArray<NSMutableArray<NSString *> *> *_sections;
     NSDictionary<NSString *, NSString *> *_titles;
     NSDictionary<NSString *, NSString *> *_spotifyTitles;
+    NSIndexPath *_reorderingFrom;
 }
 
 - (void)loadLayout {
@@ -40,7 +41,7 @@
         @"audioEffects": SGL(@"settings.main.audio_effects.title", @"Audio effects"),
         @"songCard": SGL(@"settings.player.song_card.menu", @"Share Song Card"),
         SGMenuTrackReleases: SGL(@"menu.releases", @"View Track Releases"),
-        @"blockSong": SGL(@"settings.songblock.block", @"Block This Song"),
+        SGMenuBlockSong: SGL(@"settings.songblock.block", @"Block This Song"),
         @"lyricsPiP": SGL(@"menu.lyrics_pip", @"Lyrics Picture in Picture"),
         @"queue": SGL(@"settings.player.queue.menu", @"Playing Next"),
         @"lyricsSearch": SGL(@"settings.lyricstools.player.search", @"Search Lyrics"),
@@ -60,6 +61,7 @@
 }
 
 - (void)reset {
+    if (_reorderingFrom) return;
     [NSUserDefaults.standardUserDefaults removeObjectForKey:self.layoutKey];
     [self loadLayout];
     [self.tableView reloadData];
@@ -90,8 +92,7 @@
     return SGL(@"menu.spotify_discover_hint", @"Open the ⋯ menu on a song once to list individual Spotify options here.");
 }
 
-- (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
-    UITableViewCell *cell = SGDequeueCell(table, @"menuItem");
+- (void)configureCell:(UITableViewCell *)cell atIndexPath:(NSIndexPath *)path {
     NSString *key = _sections[path.section][path.row];
     NSString *title = _spotifyTitles[key] ?: _titles[key];
     if (_spotifyTitles.count && [key isEqual:@"spotify"]) title = SGL(@"menu.spotify_other", @"Other Spotify options");
@@ -99,6 +100,11 @@
     NSString *symbol = path.section == _sections.count - 1 ? @"plus.circle" :
         !path.section && SGMenuHasMore(self.layoutKey) ? @"ellipsis.circle" : fixed ? @"arrow.up.arrow.down" : @"eye.slash";
     SGFillCell(cell, title, nil, nil, symbol);
+}
+
+- (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
+    UITableViewCell *cell = SGDequeueCell(table, @"menuItem");
+    [self configureCell:cell atIndexPath:path];
     cell.showsReorderControl = YES;
     cell.accessibilityTraits |= UIAccessibilityTraitButton;
     return cell;
@@ -123,19 +129,41 @@
     return to.section == _sections.count - 1 && [_sections[from.section][from.row] isEqual:@"spotify"] ? from : to;
 }
 
+- (void)tableView:(UITableView *)table willBeginReorderingRowAtIndexPath:(NSIndexPath *)path {
+    _reorderingFrom = path;
+}
+
+- (void)tableView:(UITableView *)table didCancelReorderingRowAtIndexPath:(NSIndexPath *)path {
+    _reorderingFrom = nil;
+}
+
+- (void)tableView:(UITableView *)table didEndReorderingRowAtIndexPath:(NSIndexPath *)path {
+    NSIndexPath *from = _reorderingFrom;
+    _reorderingFrom = nil;
+    // A cross-section drop also moves neighboring cells. Rebuild both groups only after UIKit releases them.
+    if (!from || from.section == path.section) return;
+    NSMutableIndexSet *groups = [NSMutableIndexSet indexSetWithIndex:from.section];
+    [groups addIndex:path.section];
+    [UIView performWithoutAnimation:^{ [table reloadSections:groups withRowAnimation:UITableViewRowAnimationNone]; }];
+}
+
 - (void)tableView:(UITableView *)table moveRowAtIndexPath:(NSIndexPath *)from toIndexPath:(NSIndexPath *)to {
     [self moveItem:from to:to];
-    if (from.section != to.section) dispatch_async(dispatch_get_main_queue(), ^{ [table reloadData]; });
 }
 
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)path {
     [table deselectRowAtIndexPath:path animated:NO];
+    if (_reorderingFrom) return;
     NSUInteger destinations = _sections.count - ([_sections[path.section][path.row] isEqual:@"spotify"] ? 1 : 0);
     NSInteger section = (path.section + 1) % destinations;
     if (section == path.section) return;
     NSIndexPath *to = [NSIndexPath indexPathForRow:_sections[section].count inSection:section];
     [self moveItem:path to:to];
-    [table reloadData];
+    [UIView performWithoutAnimation:^{
+        [table moveRowAtIndexPath:path toIndexPath:to];
+    }];
+    UITableViewCell *cell = [table cellForRowAtIndexPath:to];
+    if (cell) [self configureCell:cell atIndexPath:to];
     [table scrollToRowAtIndexPath:to atScrollPosition:UITableViewScrollPositionNone animated:YES];
 }
 @end

@@ -169,6 +169,9 @@ int main(void) {
         // A preset of the user's, written and read back.
         SGDSPSetSwitch(SGKeyDSPBass, YES);
         SGDSPSetNumber(SGKeyDSPBassGain, 9);
+        SGDSPSetSwitch(SGKeyDSPAmbient, YES);
+        SGDSPSetNumber(SGKeyDSPAmbientSound, 5);
+        SGDSPSetNumber(SGKeyDSPAmbientLevel, 31);
         SGDSPSetGains(SGKeyDSPEqualizerGains, @[@1, @2, @3]);
         SGDSPSetString(SGKeyDSPConvolverFile, @"Hall.wav");
         SGDSPSetSwitch(SGKeyDSP, YES);
@@ -184,6 +187,8 @@ int main(void) {
         NSDictionary *values = readFile(data, &name, &error);
         check([name isEqualToString:@"Late/night: mine"], @"the name comes back as it was");
         check([values[SGKeyDSPBass] boolValue] && [values[SGKeyDSPBassGain] doubleValue] == 9, @"switches and numbers come back");
+        check([values[SGKeyDSPAmbient] boolValue] && [values[SGKeyDSPAmbientSound] integerValue] == 5 &&
+              [values[SGKeyDSPAmbientLevel] integerValue] == 31, @"ambient choice and level survive preset export/import");
         check([values[SGKeyDSPConvolverFile] isEqualToString:@"Hall.wav"], @"a file name comes back");
         check([SGDSPPresetMissingFiles(values) containsObject:@"Hall.wav"], @"the impulse response it names is missing here");
         check(SGDSPPresetFileData(@"Nobody", NULL) == nil, @"no file for a preset that is not there");

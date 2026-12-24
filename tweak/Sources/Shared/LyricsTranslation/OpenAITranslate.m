@@ -57,12 +57,15 @@ NSArray<NSString *> *SGOpenAIReplyIn(id root, NSUInteger count, SGLyricsReplyFor
         // Optional no-call values vary across compatible servers; only the list field admits [].
         if (tools && tools != NSNull.null && (![tools isKindOfClass:NSArray.class] || [tools count])) return nil;
         if (function && function != NSNull.null) return nil;
-        return format == SGLyricsReplyIndexed ? SGLyricsIndexedRowsIn(content, count) : SGLyricsAIArrayIn(content, count);
+        return format == SGLyricsReplyIndexed ? SGLyricsIndexedRowsIn(content, count) : SGLyricsAIListIn(content, count, format);
     }
     return SGLyricsAIArrayIn(content, count);
 }
 
 NSArray<NSString *> *SGLyricsAIArrayIn(id content, NSUInteger count) {
+    return SGLyricsAIListIn(content, count, SGLyricsReplyJSON);
+}
+NSArray<NSString *> *SGLyricsAIListIn(id content, NSUInteger count, SGLyricsReplyFormat format) {
     if (count > 2000 || ![content isKindOfClass:NSString.class] || [content length] > 256000) return nil;
     NSString *text = [content stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     if ([text hasPrefix:@"```"]) {
@@ -81,7 +84,13 @@ NSArray<NSString *> *SGLyricsAIArrayIn(id content, NSUInteger count) {
         if ([parsed count] != 1) return nil;
         parsed = [[parsed allValues] firstObject];
     }
-    if (![parsed isKindOfClass:NSArray.class] || [parsed count] != count) return nil;
+    if (![parsed isKindOfClass:NSArray.class]) return nil;
+    if (format == SGLyricsReplyList) {
+        NSMutableArray *list = [NSMutableArray array];
+        for (id item in parsed) if ([item isKindOfClass:NSString.class] && [item length] && list.count < count) [list addObject:item];
+        return list;
+    }
+    if ([parsed count] != count) return nil;
     NSUInteger size = 0;
     for (id line in parsed) {
         if (![line isKindOfClass:NSString.class] || [line length] > 64000) return nil;

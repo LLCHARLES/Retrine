@@ -199,7 +199,11 @@ static CGFloat songLineHeight(UIFont *font) {
     _check.backgroundColor = [UIColor.blackColor colorWithAlphaComponent:0.75];
     _check.layer.cornerRadius = 13;
     [self.contentView addSubview:_check];
-    __weak SGRDiscCard *weakSelf = self;
+    return self;
+}
+- (void)bindShelf:(NSInteger)tag owner:(SGRArtistDiscography *)owner {
+    _owner = owner;
+    __weak SGRArtistDiscography *weakOwner = owner;
     SGRArtistAddReleaseHold(self, ^NSString *(UICollectionViewCell *cell, NSString **artist, NSString **title, NSString **name) {
         SGRDiscCard *card = (id)cell;
         SGRArtistDiscography *owner = card->_owner;
@@ -208,14 +212,11 @@ static CGFloat songLineHeight(UIFont *font) {
         if (title) *title = card->_record.title;
         return card->_record.uri;
     }, ^(NSString *album) {
-        SGRDiscCard *card = weakSelf;
-        if (card && [card->_record.uri isEqual:album]) [card->_owner selectHeld:album];
+        [weakOwner selectHeld:album];
     }, ^(NSString *artist, NSString *album) {
-        SGRDiscCard *card = weakSelf;
-        if (card && [card->_owner.artist isEqual:artist] && [card->_record.uri isEqual:album])
-            [card->_owner editRelease:album inShelf:card.tag];
+        SGRArtistDiscography *disc = weakOwner;
+        if ([disc.artist isEqual:artist]) [disc editRelease:album inShelf:tag];
     });
-    return self;
 }
 - (void)dealloc {
     [_artRequest cancel];
@@ -237,7 +238,8 @@ static CGFloat songLineHeight(UIFont *font) {
     self.accessibilityTraits = UIAccessibilityTraitButton | (selected ? UIAccessibilityTraitSelected : 0);
 }
 - (void)show:(SGRDiscRecord *)item owner:(SGRArtistDiscography *)owner {
-    _owner = owner;
+    // Each shelf has its own reuse pool; only the record changes on reuse.
+    if (!_owner) [self bindShelf:self.tag owner:owner];
     _record = item;
     [_artRequest cancel];
     _artRequest = nil;
@@ -626,6 +628,7 @@ static void presentEditor(UIAlertController *sheet, UIView *anchor) {
     NSMutableArray *tokens = [NSMutableArray array];
     for (NSString *part in [fold(_search.text) componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet])
         if (part.length) [tokens addObject:part];
+    if ([_tokens isEqualToArray:tokens] || (!_tokens.count && !tokens.count)) return;
     if (!_tokens.count && tokens.count) {
         _offsets = [NSMutableDictionary dictionary];
         for (UICollectionView *rail in self.subviews)
@@ -766,8 +769,11 @@ static void presentEditor(UIAlertController *sheet, UIView *anchor) {
     [self updateSelection];
     if (_heightChanged) _heightChanged();
 }
+- (BOOL)canActOnRelease:(NSString *)uri {
+    return !_invalidated && [_matches containsObject:uri] && [_artist isEqual:SGRArtistPageArtist(SGRArtistPageOf(self), NULL)];
+}
 - (void)selectHeld:(NSString *)uri {
-    if (![_matches containsObject:uri]) return;
+    if (![self canActOnRelease:uri]) return;
     if (!_selection) [self toggleMode];
     [_selection addObject:uri];
     [self updateSelection];
@@ -860,7 +866,7 @@ static void editRelease(NSString *artist, SGRDiscRecord *item, NSArray *items, U
     presentEditor(sheet, anchor);
 }
 - (void)editRelease:(NSString *)uri inShelf:(NSInteger)tag {
-    if (![_matches containsObject:uri]) return;
+    if (![self canActOnRelease:uri]) return;
     NSArray *items = [self editableShelf:tag];
     for (SGRDiscRecord *item in items) {
         if (![item.uri isEqual:uri]) continue;

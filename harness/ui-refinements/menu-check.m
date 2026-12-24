@@ -65,6 +65,8 @@ UIColor *SGRSecondary(void) { return [UIColor colorWithWhite:1 alpha:0.65]; }
 UIColor *SGRHairline(void) { return [UIColor colorWithWhite:1 alpha:0.15]; }
 BOOL SGRIsTrackContent(UIView *content) { return [content.accessibilityIdentifier isEqualToString:kTrackID]; }
 void SGRClearCellPaint(UIView *cell) { HARNESS_FAIL(@"unexpected footer in track menu"); }
+void SGRHoldContent(UICollectionViewCell *cell, CGRect frame) { cell.contentView.frame = frame; }
+void SGRReleaseContent(UICollectionViewCell *cell, UIViewAutoresizing resizing) { cell.contentView.frame = cell.bounds; }
 UIView *SGRAlbumPageOf(UIView *view) {
     for (UIView *v = view; v; v = v.superview) if ([v.accessibilityIdentifier isEqualToString:kPageID]) return v;
     return nil;

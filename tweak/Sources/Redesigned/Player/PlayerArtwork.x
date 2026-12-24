@@ -545,6 +545,18 @@ static UIScrollView *coverPagerOf(UIView *view) {
 
 UIView *SGRPlayerCoverList(void) { return coverPagerOf(showingTilt()); }
 
+// A skip can re-page the closed player before the presentation animator attaches it to a window.
+UIView *SGRPlayerOpeningCoverList(UIView *overlay) {
+    UIView *list = SGRPlayerCoverList();
+    if ([list isDescendantOfView:overlay]) return list;
+    for (UIView *tilt in playerTilts()) {
+        if (![tilt isDescendantOfView:overlay] || !audioCoverCellOf(tilt)) continue;
+        UIScrollView *pager = coverPagerOf(tilt);
+        if (pager) return pager;
+    }
+    return nil;
+}
+
 UIView *SGRPlayerShowingCover(void) {
     return coverIn(showingTilt());
 }

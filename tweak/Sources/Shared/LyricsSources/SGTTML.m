@@ -1,4 +1,4 @@
-// TTML, the shape Apple Music writes its lyrics in and the one BiniLyrics and Unison serve.
+// TTML, the shape Apple Music writes its lyrics in and the one BiniLyrics, AMLL and Unison serve.
 //
 // <p begin="0:13.148" end="0:15.705" ttm:agent="v1">
 //   <span begin="0:13.148" end="0:13.385">You</span> <span …>called</span>
@@ -48,10 +48,20 @@ static NSInteger msOfClock(NSString *clock) {
 @interface SGTTMLContainer : NSObject
 @property (nonatomic, strong) NSMutableArray<SGKaraokeWord *> *words;
 @property (nonatomic, strong) NSMutableString *untimed;
+@property (nonatomic, copy) NSString *translation, *language, *roman;
 @property (nonatomic) BOOL spaced;   // whitespace has gone by, so the next word is not joined
 @end
 
 @implementation SGTTMLContainer
+- (void)applyAnnotations:(SGKaraokeLine *)line {
+    if (!line) return;
+    if (_translation.length && ![SGLyricsBareText(_translation) isEqual:SGLyricsBareText(SGKaraokeLineText(line))]) {
+        line.translation = _translation;
+        line.translationLanguage = _language;
+    }
+    if (_roman.length) line.pronunciation = SGLyricsPronunciation(nil, _roman, line);
+}
+
 - (instancetype)init {
     if (!(self = [super init])) return nil;
     _words = [NSMutableArray array];
@@ -111,6 +121,9 @@ typedef NS_ENUM(NSInteger, SGTTMLPart) {
     NSString *_language;                         // the xml:lang of that list
     NSMutableString *_plain;                     // every character of the line, for a line-timed <p>
     NSMutableString *_word;                      // the characters of the span being read
+    NSMutableString *_annotation;
+    NSString *_annotationLanguage;
+    BOOL _isTranslation;
     NSInteger _wordStart, _wordEnd;
     NSUInteger _spanDepth, _bgDepth, _wordDepth, _annotationDepth, _elementDepth, _elements;
     BOOL _byModel, _untimed;
@@ -187,6 +200,9 @@ typedef NS_ENUM(NSInteger, SGTTMLPart) {
     NSString *role = attributes[@"ttm:role"] ?: attributes[@"role"];
     if ([role isEqual:@"x-translation"] || [role isEqual:@"x-roman"]) {
         _annotationDepth = _elementDepth;
+        _isTranslation = [role isEqual:@"x-translation"];
+        _annotationLanguage = attributes[@"xml:lang"] ?: attributes[@"lang"];
+        if (_reading == SGTTMLPartNone && !_word) _annotation = NSMutableString.string;
         return;
     }
     _spanDepth++;
@@ -207,10 +223,14 @@ typedef NS_ENUM(NSInteger, SGTTMLPart) {
 }
 
 - (void)parser:(NSXMLParser *)parser foundCharacters:(NSString *)characters {
-    if (!_stack.count || _annotationDepth) return;
-    if (characters.length > 16384 - _plain.length) {
+    if (!_stack.count) return;
+    if (characters.length > 16384 - (_annotationDepth ? _annotation : _plain).length) {
         self.exhausted = YES;
         [parser abortParsing];
+        return;
+    }
+    if (_annotationDepth) {
+        [_annotation appendString:characters];
         return;
     }
     [_plain appendString:characters];
@@ -225,7 +245,18 @@ typedef NS_ENUM(NSInteger, SGTTMLPart) {
  qualifiedName:(NSString *)qualified {
     _elementDepth--;
     if (_annotationDepth) {
-        if (_elementDepth < _annotationDepth) _annotationDepth = 0;
+        if (_elementDepth < _annotationDepth) {
+            NSString *text = [_annotation stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+            if (text.length && _isTranslation) {
+                NSString *wanted = SGLyricsTranslationLanguage();
+                if (!self.top.translation && (!wanted.length || SGLyricsTranslationMatches(_annotationLanguage, wanted))) {
+                    self.top.translation = text;
+                    self.top.language = _annotationLanguage;
+                }
+            } else if (text.length && !self.top.roman) self.top.roman = text;
+            _annotationDepth = 0;
+            _annotation = nil;
+        }
         return;
     }
     if ([element isEqualToString:@"p"]) {
@@ -338,6 +369,8 @@ typedef NS_ENUM(NSInteger, SGTTMLPart) {
             line.backing.timing = line.timing;
         }
     }
+    [main applyAnnotations:line];
+    [_backing applyAnnotations:line.backing];
     [_lines addObject:line];
     [_keys addObject:_key ?: (id)NSNull.null];
 }

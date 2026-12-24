@@ -98,7 +98,7 @@ NSArray<NSString *> *SGClaudeReplyIn(id root, NSInteger status, NSError *error, 
             if (valid && [reply[@"stop_reason"] isEqual:@"end_turn"]) out = SGLyricsIndexedRowsIn(text, count);
         } else if (format == SGLyricsReplyProse) {
             if (valid && [reply[@"stop_reason"] isEqual:@"end_turn"]) out = SGLyricsAIArrayIn(text, count);
-        } else if (valid && ![reply[@"stop_reason"] isEqual:@"max_tokens"]) out = SGLyricsAIArrayIn(text, count);
+        } else if (valid && ![reply[@"stop_reason"] isEqual:@"max_tokens"]) out = SGLyricsAIListIn(text, count, format);
         if (!out) failure = unreadable();
     }
     if (problem) *problem = failure;

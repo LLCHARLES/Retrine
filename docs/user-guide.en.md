@@ -112,7 +112,7 @@ Customize `⋯` menus for Tracks, Albums, Playlists (both looks; Album and Playl
 - **Discovering Spotify items:** Individual Spotify actions appear in an editor only **after you open that `⋯` menu once**. For Track menu, open `⋯` next to a track inside an album or playlist.
 - **Editing:** Redesigned Player, Album, and Playlist menus use three sections (`Main menu`, `More`, `Hidden`; tap to cycle). Other menus use `Main menu` and `Hidden`. Drag items to reorder; the `Spotify options` block cannot be hidden. Tap **Reset to default** in the top right to restore defaults.
 - **Additional toggles:** `Show menu icons` (Redesigned only, default On) and `Album in song menus` (both looks, default Off).
-- **View Track Releases:** Available in track menus (both looks) and the Redesigned player menu; checks part of the first artist’s Spotify catalog to find other releases containing the song.
+- **View Track Releases:** Available in track menus (both looks) and the Redesigned player menu; checks part of the first artist’s Spotify catalog and singles by the other credited artists to find other releases containing the song.
 
 ### Tab Bar
 

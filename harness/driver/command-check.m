@@ -1,6 +1,8 @@
 #import "Diagnostics/SGDriverCommand.h"
 #import "Core/SGLog.h"
 #import "../harness-fail.h"
+#import <stdatomic.h>
+#import "run-main.inc"
 
 // Exercise the driver's command classification with its real log ring, without UIKit or a phone.
 int main(void) {
@@ -30,7 +32,18 @@ int main(void) {
                 HARNESS_CHECK([lines[0][@"text"] isEqualToString:@"action completed"]);
             }
         }
-        NSLog(@"driver command checks passed");
+        __block BOOL ran = NO;
+        dispatch_semaphore_t expired = dispatch_semaphore_create(0);
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
+            HARNESS_CHECK(!SGRunOnMain(0, ^{ ran = YES; }));
+            dispatch_semaphore_signal(expired);
+        });
+        HARNESS_CHECK(dispatch_semaphore_wait(expired, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC)) == 0);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            HARNESS_CHECK(!ran);
+            NSLog(@"driver command checks passed");
+            exit(0);
+        });
     }
-    return 0;
+    dispatch_main();
 }

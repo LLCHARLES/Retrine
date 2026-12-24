@@ -282,22 +282,30 @@ static void checkPixieQueue(void) {
     held(madeUpLyrics(@"Cancelled",SGKaraokeTimingWords)); held=nil;
     CHECK(![[SGPixieLyricsBridge settingsSnapshot][@"batch"][@"active"] boolValue]);
     SGLyricsProviderFor(@"netease").ask=^(SGLyricsQuery *q,void (^reply)(SGLyricsResult *)){
-        reply(madeUpLyrics(@"Source B",SGKaraokeTimingWords));
+        reply(madeUpLyrics(@"a gr**n lamp",SGKaraokeTimingWords));
     };
-    SGLyricsSetOrder(@[@"netease"]);
+    SGLyricsProviderFor(@"amll").ask=^(SGLyricsQuery *q,void (^reply)(SGLyricsResult *)){
+        CHECK([q.trackID isEqual:a]);
+        reply(madeUpLyrics(@"a green lamp",SGKaraokeTimingWords));
+    };
+    SGLyricsSetOrder(@[@"netease", @"amll"]);
     pumpUntil(^BOOL{return [[SGPixieLyricsBridge settingsSnapshot][@"batch"][@"saved"] integerValue]==2;});
-    __block BOOL diskUpdated=NO, projectionUpdated=NO, manualKept=NO;
+    __block BOOL diskUpdated=NO, manualKept=NO;
+    __block NSUInteger projections=0;
     SGLyricsStoreLoad(b,^(NSArray *lines,NSString *credit,SGLyricsResult *origin){
         CHECK([SGKaraokeLineText(lines.firstObject) isEqual:@"Hand picked"] && [origin.sourceChoice isEqual:@"musixmatch"]);
         manualKept=YES;
     });
     SGLyricsStoreLoad(a,^(NSArray *lines,NSString *credit,SGLyricsResult *origin){
-        CHECK([SGKaraokeLineText(lines.firstObject) isEqual:@"Source B"]);diskUpdated=YES;
+        CHECK([SGKaraokeLineText(lines.firstObject) isEqual:@"a gr**n lamp"]);
+        CHECK([SGKaraokeLineText(SGLyricsSelectWords(lines, YES).firstObject) isEqual:@"a green lamp"]);diskUpdated=YES;
     });
-    SGPixieSavedLines(a,^(NSArray *lines,NSString *credit){
-        CHECK([SGKaraokeLineText(lines.firstObject) isEqual:@"Source B"]);projectionUpdated=YES;
+    pumpUntil(^BOOL{return diskUpdated && manualKept;});
+    for (NSString *track in @[a,b]) SGPixieSavedLines(track,^(NSArray *lines,NSString *credit){
+        CHECK([SGKaraokeSourceText(lines.firstObject) isEqual:@"a gr**n lamp"]);
+        projections++;
     });
-    pumpUntil(^BOOL{return diskUpdated && projectionUpdated && manualKept;});
+    pumpUntil(^BOOL{return projections==2;});
     SGLyricsResult *choice=madeUpLyrics(@"My selection",SGKaraokeTimingWords);
     choice.sourceChoice=@"musixmatch";
     SGLyricsStoreSaveAnswer(a,choice.karaokeLines,choice.provider,choice,SGLyricsLease.new,nil,nil);

@@ -1464,7 +1464,7 @@ static void skipRaceChecks(void) {
           @"skipping during a fluid clip encode cancels it via current() and delivers nil");
     nativeInfoForTrack(@"spotify:track:fluid-b", @"Fluid B", blue, nil);
     HARNESS_AWAIT(artwork() && artwork() != fluidOfferA && sameImage(preview(artwork()), blue));
-    NSURL *warm = [cacheRoot URLByAppendingPathComponent:name(artwork())];
+    NSURL *warm = [cacheRoot URLByAppendingPathComponent:name(artwork()).lastPathComponent];
     HARNESS_AWAIT([NSFileManager.defaultManager fileExistsAtPath:warm.path]);
     check(sameImage([UIImage imageWithContentsOfFile:warm.path], blue),
           @"after active lock-screen demand the new cover is encoded before the first video request");
@@ -1507,6 +1507,36 @@ static void skipRaceChecks(void) {
 
     choose(SGLockArtworkOff);
     nativeInfo(nil);
+}
+
+static void sameAlbumChecks(NSURL *source) {
+    supported = @[MPNowPlayingInfoProperty1x1AnimatedArtwork, MPNowPlayingInfoProperty3x4AnimatedArtwork];
+    sourceFile = source;
+    harnessLines(@[]);
+    NSMutableSet *ids = [NSMutableSet set];
+    NSURL *sharedClip = nil;
+    for (NSString *title in @[@"First", @"Second", @"Third", @"Fourth"]) {
+        NSString *uri = [@"spotify:track:album-" stringByAppendingString:title];
+        state = harnessState(uri, title);
+        harnessMetadata(@{@"album_uri": @"spotify:album:0000000000000000000336", @"image_url": @"spotify:image:shared"});
+        nativeInfoForTrack(uri, title, red, nil);
+        report();
+        if (!ids.count) choose(source ? SGLockArtworkMotion : SGLockArtworkEverySong);
+        if (source) {
+            HARNESS_AWAIT(posterCallbacks.count);
+            finishPoster();
+        }
+        HARNESS_AWAIT(artwork());
+        id current = artwork();
+        check(!artwork1x1() && CGSizeEqualToSize(preview(current).size, CGSizeMake(24, 32)),
+              @"each album track presents only a tall animated preview");
+        check(![ids containsObject:name(current)], @"new album track cannot resolve to retired artwork handlers");
+        [ids addObject:name(current)];
+        NSURL *clip = video(current);
+        if (!sharedClip) sharedClip = clip;
+        check([clip isEqual:sharedClip], @"album tracks still serve the same video file");
+    }
+    choose(SGLockArtworkOff);
 }
 
 static BOOL rowMatches(UIImage *image, CGFloat y, UIImage *color) {
@@ -1593,7 +1623,7 @@ static void lockScreenMotionIssue160Checks(void) {
     SGLockMotionNoteDemand();
     finishPosterWith(canvas);
     HARNESS_AWAIT(artwork());
-    NSURL *prepared = [cacheRoot URLByAppendingPathComponent:name(artwork())];
+    NSURL *prepared = [cacheRoot URLByAppendingPathComponent:name(artwork()).lastPathComponent];
     checkPortraitPoster();
     check(![prepared isEqual:videoFileB] && [NSFileManager.defaultManager fileExistsAtPath:prepared.path] &&
           [video(artwork()) isEqual:prepared], @"recent demand publishes a finished Canvas cut, not the original video");
@@ -2918,7 +2948,7 @@ void artworkChecks(void) {
     check(oldPreviewCalls == 1 && !oldPreviewImg && oldVideoCalls == 1 && !oldVideoURL,
           @"superseded Every song preview and video each complete once with nil");
     @synchronized (cacheRoot) { check(diskJobs == diskBefore, @"superseded Every song never starts a wasted disk encode"); }
-    check(![NSFileManager.defaultManager fileExistsAtPath:[cacheRoot URLByAppendingPathComponent:name(oldOffer)].path],
+    check(![NSFileManager.defaultManager fileExistsAtPath:[cacheRoot URLByAppendingPathComponent:name(oldOffer).lastPathComponent].path],
           @"superseded Every song video writes no stale clip");
     check(sameImage(preview(artwork()), red), @"replacement Every song offer still renders after superseding");
 
@@ -3131,6 +3161,8 @@ void artworkChecks(void) {
     [NSUserDefaults.standardUserDefaults setVolatileDomain:@{} forName:NSArgumentDomain];
     choose(SGLockArtworkOff);
     skipRaceChecks();
+    sameAlbumChecks(file);
+    sameAlbumChecks(nil);
     lockScreenMotionIssue160Checks();
     inactiveMotionMetadataChecks();
     interleavedMode();

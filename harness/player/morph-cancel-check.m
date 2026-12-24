@@ -16,6 +16,15 @@ static NSString *const SGCurrentArtworkDidChange = @"harness.art";
 static CGFloat SGRPlayerCoverScale(void) { return 0.80; }
 static CGRect SGRPlayerCoverFrameIn(UIView *host) { return [host convertRect:sleeve.bounds fromView:sleeve]; }
 static CGRect SGRPlayerOpeningCoverIn(UIView *host) { return CGRectNull; }
+static BOOL fullBleed, fieldOwnsPicture;
+static void SGRPlayerOpeningCoverChanged(UIView *overlay, BOOL opening) {}
+static BOOL SGRPlayerWantsStill(void) { return fullBleed; }
+static UIView *SGRPlayerOpeningStill(UIImage *image, CGRect bounds) {
+    if (!fullBleed || !image || fieldOwnsPicture) return nil;
+    UIImageView *still = [[UIImageView alloc] initWithImage:image];
+    still.frame = bounds;
+    return still;
+}
 static CGRect SGRNowPlayingCardFrameIn(UIView *host, CGFloat *radius) {
     *radius = 25;
     return CGRectMake(12, 720, 369, 58);
@@ -25,7 +34,15 @@ static CGRect SGRNowPlayingArtworkFrameIn(UIView *host, CGFloat *radius) {
     return CGRectMake(24, 728, 42, 42);
 }
 void SGAlbumCoverMarkOwnedImageView(UIImageView *view) {}
-#define SGRPlayerCoverCDFrameIn(host, phase) CGRectNull
+static BOOL withCD;
+static CGRect SGRPlayerCoverCDFrameIn(UIView *host, CFTimeInterval *phase) {
+    return withCD ? CGRectMake(96, 160, 250, 250) : CGRectNull;
+}
+static UIView *flyingDisc(UIView *container) {
+    for (UIView *view in container.subviews)
+        if ([view isKindOfClass:SGRPlayerCoverCDView.class]) return view;
+    return nil;
+}
 #define SGRPlayerCoverHidden() NO
 #define SGRPlayerSetCoverHidden(hiddenValue) sleeve.hidden = (hiddenValue)
 static UIImage *currentArtwork;
@@ -271,5 +288,63 @@ int main(void) { @autoreleasepool { @try {
     open(YES, YES);
     open(YES, NO);
     puts("PASS opening without art: delayed sleeve lands once, cancellation and withdrawal restore native art");
+    withCD = YES;
+    fullBleed = YES;
+    for (NSNumber *cancel in @[@YES, @NO]) {
+        currentArtwork = nil;
+        SGRMorphRoute *pending = [SGRMorphRoute new];
+        pending.opening = YES;
+        SGRPlayerMorph *transition = [[SGRPlayerMorph alloc] initWithContainer:container overlay:overlay bar:nil route:pending];
+        [transition apply:0];
+        HARNESS_CHECK(sleeve.hidden);
+        [NSNotificationCenter.defaultCenter postNotificationName:SGCurrentArtworkDidChange object:nil];
+        [transition apply:.6];
+        HARNESS_CHECK(sleeve.hidden && !flyingDisc(container));
+        CGFloat end = cancel.boolValue ? 0 : 1;
+        [transition apply:end];
+        [transition landOpeningCoverAtProgress:end cancelled:cancel.boolValue];
+        HARNESS_CHECK(sleeve.hidden && !landed.superview);
+        [transition finish];
+        HARNESS_CHECK(!sleeve.hidden && !overlay.layer.mask && [overlay.subviews isEqual:native]);
+    }
+    puts("PASS withheld full-screen art: no placeholder during opening, morph hold released on cancel or finish");
+    currentArtwork = replacement;
+    SGRMorphRoute *cold = [SGRMorphRoute new];
+    cold.opening = YES;
+    SGRPlayerMorph *flight = [[SGRPlayerMorph alloc] initWithContainer:container overlay:overlay bar:nil route:cold];
+    [flight apply:0];
+    UIImageView *backdrop = (id)overlay.subviews.firstObject;
+    UIImageView *art = (id)container.subviews.lastObject;
+    HARNESS_CHECK(backdrop.image == replacement && CGRectEqualToRect(backdrop.frame, overlay.bounds));
+    HARNESS_CHECK(sleeve.hidden && (art.hidden || art.alpha == 0));
+    [flight apply:.6];
+    HARNESS_CHECK(sleeve.hidden && (art.hidden || art.alpha == 0) && backdrop.alpha == 1 && !flyingDisc(container));
+    [flight apply:1];
+    [flight landOpeningCoverAtProgress:1 cancelled:NO];
+    [flight finish];
+    HARNESS_CHECK([overlay.subviews isEqual:native] && !landed.superview);
+    puts("PASS cold full-screen opening: masked overlay carries the artwork without a square flight or landing");
+    fieldOwnsPicture = YES;
+    SGRMorphRoute *reopen = [SGRMorphRoute new];
+    reopen.opening = YES;
+    SGRPlayerMorph *returnFlight = [[SGRPlayerMorph alloc] initWithContainer:container overlay:overlay bar:nil route:reopen];
+    [returnFlight apply:0];
+    UIImageView *flyerOnReturn = (id)container.subviews.lastObject;
+    HARNESS_CHECK(sleeve.hidden && flyerOnReturn.image == replacement && (flyerOnReturn.hidden || flyerOnReturn.alpha == 0));
+    [returnFlight apply:.6];
+    HARNESS_CHECK(!flyingDisc(container) && (flyerOnReturn.hidden || flyerOnReturn.alpha == 0));
+    [returnFlight finish];
+    fieldOwnsPicture = NO;
+    puts("PASS reopening without a bridge never flies a sleeve or CD during field visibility changes");
+    fullBleed = NO;
+    SGRMorphRoute *ordinary = [SGRMorphRoute new];
+    ordinary.opening = YES;
+    SGRPlayerMorph *cdFlight = [[SGRPlayerMorph alloc] initWithContainer:container overlay:overlay bar:nil route:ordinary];
+    [cdFlight apply:.6];
+    UIImageView *cdSleeve = (id)container.subviews.lastObject;
+    HARNESS_CHECK(flyingDisc(container).alpha == 1 && cdSleeve.alpha == 1 && cdSleeve.image == replacement);
+    [cdFlight finish];
+    HARNESS_CHECK(!flyingDisc(container) && !sleeve.hidden && [container.subviews isEqual:resting]);
+    puts("PASS CD disc and sleeve fly only after full-screen cover is switched off");
     return 0;
 } @catch (NSException *e) { HARNESS_FAIL(@"%@", e); } } }

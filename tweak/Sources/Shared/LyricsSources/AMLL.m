@@ -18,6 +18,23 @@ static NSString *const kAMLLAgent = @"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 li
 // Every lookup goes through the walk's request context, so changing the source or the track cancels
 // an outstanding request instead of letting a late answer land on the wrong song.
 
+// Upstream's remembered misses: a definite miss is not re-asked for an hour unless the user
+// asks again or the track's lyrics are cleared (SGAMLLForget).
+static const NSInteger kAMLLLengthSlackSeconds = 4;
+static const NSTimeInterval kAMLLMissSeconds = 3600;
+static NSCache<NSString *, NSDate *> *amllMisses(void) {
+    static NSCache *cache;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        cache = NSCache.new;
+        cache.countLimit = 200;
+    });
+    return cache;
+}
+void SGAMLLForget(NSString *trackID) {
+    if (trackID.length) [amllMisses() removeObjectForKey:trackID];
+}
+
 static NSDictionary<NSString *, NSString *> *amllHeaders(void) {
     return @{@"Accept": @"application/json", @"User-Agent": kAMLLAgent};
 }
@@ -66,10 +83,16 @@ static NSDictionary *amllEntry(NSArray *items, SGLyricsQuery *query) {
     return nil;
 }
 
-static SGLyricsResult *amllResult(NSString *ttml, NSString *track) {
+static SGLyricsResult *amllResult(NSString *ttml, NSString *track, NSInteger seconds) {
     NSArray<SGKaraokeLine *> *lines = SGTTMLLines(ttml);
     if (!lines.count) {
         SGLog(@"amll: %@ returned a sheet with no lines", track);
+        return nil;
+    }
+    // Upstream's duration guard: a sheet that runs well past the track is another recording.
+    NSInteger end = [[lines valueForKeyPath:@"@max.end"] integerValue];
+    if (seconds > 0 && seconds < SGKaraokeMaxTimeMs / 1000 && end > (seconds + kAMLLLengthSlackSeconds) * 1000) {
+        SGLog(@"amll: %@ sheet runs to %ldms for a %lds track, not this recording", track, (long)end, (long)seconds);
         return nil;
     }
     // AMLL is a word-timed library; a sheet that only times lines still reads line by line.
@@ -95,18 +118,52 @@ static SGLyricsResult *amllResult(NSString *ttml, NSString *track) {
 
 SGLyricsAsk SGAMLLAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) {
     NSString *track = [query.trackID stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
-    if (!track.length) {
-        SGLog(@"amll: no Spotify id to ask with");
+    if (!track.length && !query.title.length) {
+        SGLog(@"amll: no Spotify id or name to ask with");
+        query.requestContext.definiteMiss = YES;
         done(nil);
+        return;
+    }
+    if (track.length && !query.requestContext.userInitiated &&
+        [amllMisses() objectForKey:track].timeIntervalSinceNow > 0) {
+        query.requestContext.definiteMiss = YES;
+        done(nil);
+        return;
+    }
+    void (^finish)(SGLyricsResult *) = ^(SGLyricsResult *result) {
+        if (result) SGAMLLForget(track);
+        else if (track.length && !query.requestContext.failed) {
+            [amllMisses() setObject:[NSDate dateWithTimeIntervalSinceNow:kAMLLMissSeconds] forKey:track];
+            query.requestContext.definiteMiss = YES;
+        }
+        done(result);
+    };
+    if (!SGLyricsIsSpotifyTrackID(track)) {
+        // No usable Spotify id (a local file, say): the name search below is the only way in.
+        if (!query.title.length) { finish(nil); return; }
+        NSString *term = [[NSString stringWithFormat:@"%@ %@", query.title, SGLyricsLeadArtist(query.artist ?: @"")]
+                          stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        SGLyricsGetJSONReplyIn(query.requestContext,
+                             SGLyricsURL([kAMLLAPI stringByAppendingPathComponent:@"search"], @{@"q": term}),
+                             amllHeaders(), ^(id found, NSHTTPURLResponse *response) {
+            NSDictionary *data = [found isKindOfClass:NSDictionary.class] ? found[@"data"] : nil;
+            NSArray *items = [data isKindOfClass:NSDictionary.class] ? data[@"items"] : nil;
+            NSDictionary *entry = [items isKindOfClass:NSArray.class] ? amllEntry(items, query) : nil;
+            if (!entry) { finish(nil); return; }
+            amllAsk(query, @{@"id": [entry[@"id"] description]}, [NSString stringWithFormat:@"entry %@", entry[@"id"]], ^(NSString *sheet) {
+                finish(sheet ? amllResult(sheet, track, query.seconds) : nil);
+            });
+        });
         return;
     }
     amllAsk(query, @{@"spotifyId": track}, [NSString stringWithFormat:@"Spotify id %@", track], ^(NSString *ttml) {
         if (ttml) {
-            done(amllResult(ttml, track));
-            return;
+            SGLyricsResult *result = amllResult(ttml, track, query.seconds);
+            if (result) { finish(result); return; }
+            // A sheet for another recording: fall through to the name search.
         }
-        if (!query.title.length) {
-            done(nil);
+        if (query.requestContext.failed || !query.title.length) {
+            finish(nil);
             return;
         }
         NSString *term = [[NSString stringWithFormat:@"%@ %@", query.title, SGLyricsLeadArtist(query.artist ?: @"")]
@@ -119,12 +176,12 @@ SGLyricsAsk SGAMLLAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *res
             NSDictionary *entry = [items isKindOfClass:NSArray.class] ? amllEntry(items, query) : nil;
             if (!entry) {
                 SGLog(@"amll: nothing reads as \"%@\" (search answered %ld)", term, (long)response.statusCode);
-                done(nil);
+                finish(nil);
                 return;
             }
             SGLog(@"amll: %@ found by name as \"%@\"", track, [entry[@"musicNames"] firstObject]);
             amllAsk(query, @{@"id": [entry[@"id"] description]}, [NSString stringWithFormat:@"entry %@", entry[@"id"]], ^(NSString *sheet) {
-                done(sheet ? amllResult(sheet, track) : nil);
+                finish(sheet ? amllResult(sheet, track, query.seconds) : nil);
             });
         });
     });

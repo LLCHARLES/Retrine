@@ -2521,7 +2521,19 @@ static void checkAlbumPush(UIWindow *window) {
         page.alpha = alpha.doubleValue;
         HARNESS_CHECK(pagePixel(host.view, 300) == 0x0E3B43);
     }
+    SGSetInt(SGKeyAppBackgroundRGB, 0xFF00FF);
+    SGBackgroundReload();
+    NSInteger held = pagePixel(host.view, 300);
     [veil removeFromSuperview];
+    NSInteger field = pagePixel(host.view, 300);
+    HARNESS_CHECK(held == field);
+    HARNESS_CHECK((field & 0xFF) && (field >> 16) && !(field & 0xFF00));
+    HARNESS_CHECK(1.05 / brightness(SGColorRGB(pagePixel(host.view, 44))) >= 8);
+    CGFloat alpha = CGColorGetAlpha(SGRSecondary().CGColor);
+    CGFloat secondary = (field & 255) / 255.0 * (1 - alpha) + alpha;
+    HARNESS_CHECK((.2848 * linear(secondary) + .7152 * linear(alpha) + .05) / brightness(SGColorRGB(field)) >= 4.5);
+    SGSetInt(SGKeyAppBackgroundRGB, 0x0E3B43);
+    SGBackgroundReload();
     HARNESS_CHECK(pagePixel(host.view, 300) == 0x0E3B43);
     [page removeFromSuperview];
     SGBackgroundSelect(SGBackgroundDefault);

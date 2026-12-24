@@ -10,6 +10,7 @@ static BOOL headersReady, holdPage, cancelled;
 static NSUInteger failedKind;
 static NSString *requestedCursor;
 static SGSpotifyMetadataReply pending;
+static NSMutableArray<SGSpotifyMetadataReply> *heldArtists;
 NSNotificationName const SGAccountDidChange = @"fixtureAccount";
 NSNotificationName const SGScopedHeadersDidChange = @"fixtureHeaders";
 @implementation SGAccountScope
@@ -62,6 +63,11 @@ dispatch_block_t SGSpotifyReadArtistPage(NSData *body, SGSpotifyMetadataReply do
 }
 dispatch_block_t SGSpotifyMetadataRequest(NSString *path, NSData *body, SGSpotifyMetadataReply done) {
     NSArray *fields = SGPBParse(body);
+    if (heldArtists) {
+        SGSpotifyMetadataReply reply = [done copy];
+        [heldArtists addObject:reply];
+        return ^{ [heldArtists removeObjectIdenticalTo:reply]; };
+    }
     HARNESS_CHECK([path isEqual:@"/extended-metadata/v0/extended-metadata"] && fields.count == 1);
     NSArray *entity = SGPBParse(SGPBFirst(fields, 2).payload);
     NSString *uri = SGPBText(SGPBFirst(entity, 1));
@@ -150,6 +156,18 @@ static void checkMore(UICollectionView *list, UICollectionView *rail, BOOL detac
 }
 
 static void checkFeatured(UIViewController *home, UICollectionView *list) {
+    __attribute__((objc_precise_lifetime)) SGSpotifyReleaseLoad *load = [SGSpotifyReleaseLoad new];
+    heldArtists = [NSMutableArray array];
+    NSMutableArray *artists = [NSMutableArray array];
+    for (int i = 1; i <= 9; i++) [artists addObject:[NSString stringWithFormat:@"spotify:artist:%022d", i]];
+    __block BOOL failed = NO;
+    [load following:artists finished:^(NSArray *items) { failed = items == nil; }];
+    HARNESS_CHECK(heldArtists.count == 2);
+    SGSpotifyMetadataReply second = heldArtists.lastObject;
+    [heldArtists removeLastObject];
+    second(nil, 429, nil);
+    waitFor(@"failed parallel load cancels sibling and stops pagination", ^BOOL { return failed && !heldArtists.count; });
+    heldArtists = nil;
     HARNESS_CHECK([NSURLProtocol registerClass:FollowingArt.class]);
     CGFloat initial = list.contentInset.top;
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;

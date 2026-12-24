@@ -511,6 +511,8 @@ static SGHarnessPlayer *sg_player;
     NSLog(@"[harness] selected %@", row.title);
     if (is(@"player-presenter")) {
         UIViewController *panel = [UIViewController new];
+        panel.modalPresentationStyle = UIModalPresentationPageSheet;
+        panel.sheetPresentationController.detents = @[UISheetPresentationControllerDetent.largeDetent];
         sg_player.sleepSheet = panel;
         [self presentViewController:panel animated:NO completion:nil];
         return;
@@ -688,6 +690,12 @@ static UIView *menuView(UIView *root) {
     }
     return nil;
 }
+
+// Ordinary primary-action buttons are converted to dropdowns on legacy iOS.
+@interface SGHarnessUIKitMenuButton : UIButton <SGRDropdownSessionSource>
+@end
+@implementation SGHarnessUIKitMenuButton
+@end
 
 static UIView *openMenu(void) {
     for (UIWindowScene *scene in UIApplication.sharedApplication.connectedScenes) {
@@ -1408,17 +1416,43 @@ static BOOL noIcons(UIMenuElement *item) {
         return;
     }
     if ([run isEqual:@"legacy-replace"]) {
+        __block NSString *waiting = @"the dropdown's live Player rows";
+        // HarnessWhen's 60 s deadline is later than this scenario's 45 s launcher limit.
+        after(30, ^{
+            if (waiting) HARNESS_FAIL(@"still waiting for %@", waiting);
+        });
         [self touch:self.front];
         waitFor(^BOOL { return dropdownRow(self.view.window, @"Go to album") != nil; }, 4, ^{
             check(dropdownRow(self.view.window, @"Go to album") && self.sheetAlpha == 0, @"dropdown read the live Player sheet rows");
-            UIViewController *replacement = [UIViewController new];
-            [self presentViewController:replacement animated:NO completion:^{
-                check(self.presentedViewController == replacement && !dropdownRow(self.view.window, @"Go to album") && sg_spotifyTaps == 1, @"modal replaces the dropdown without reopening it on finger-up");
-                waitFor(^BOOL { return self.sheetGone; }, 3, ^{
-                    check(self.sheetGone && self.presentedViewController == replacement, @"dropdown cleanup dismissed the replacement");
-                    finish();
+            UIButton *button = [[SGHarnessUIKitMenuButton alloc] initWithFrame:CGRectMake(20, 100, 44, 44)];
+            button.menu = [UIMenu menuWithChildren:@[[UIAction actionWithTitle:@"Test" image:nil identifier:nil handler:^(UIAction *action) {}]]];
+            button.showsMenuAsPrimaryAction = YES;
+            [self.view addSubview:button];
+            check(button.showsMenuAsPrimaryAction, @"the fixture still opens a UIKit menu");
+            waiting = @"UIKit to present its own menu and finish transitioning";
+            [button performPrimaryAction];
+            HarnessWhen(waiting, ^BOOL { return openMenu() && !self.transitionCoordinator; }, ^{
+                check(SGRDropdownSource(self.view.window) == self.front && self.sheetAlpha == 0,
+                      @"UIKit's menu did not interrupt the dropdown or discard its live sheet");
+                waiting = @"UIKit to close its menu and release its presentation";
+                [button.contextMenuInteraction dismissMenu];
+                HarnessWhen(waiting, ^BOOL { return !openMenu() && !self.presentedViewController; }, ^{
+                    [button removeFromSuperview];
+                    check(SGRDropdownSource(self.view.window) == self.front && self.sheetAlpha == 0,
+                          @"the dropdown and live sheet survived UIKit menu dismissal");
+                    UIViewController *replacement = [UIViewController new];
+                    waiting = @"replacement modal presentation completion";
+                    [self presentViewController:replacement animated:NO completion:^{
+                        check(self.presentedViewController == replacement && !dropdownRow(self.view.window, @"Go to album") && sg_spotifyTaps == 1, @"modal replaces the dropdown without reopening it on finger-up");
+                        waiting = @"the hidden Player sheet to close";
+                        waitFor(^BOOL { return self.sheetGone; }, 3, ^{
+                            check(self.sheetGone && self.presentedViewController == replacement, @"dropdown cleanup preserved the replacement");
+                            waiting = nil;
+                            finish();
+                        });
+                    }];
                 });
-            }];
+            });
         });
         return;
     }
@@ -1791,7 +1825,17 @@ static BOOL noIcons(UIMenuElement *item) {
                             pick(@"Go to album");
                             HarnessWhen(@"row presents on the player after the pull-down closes", ^BOOL {
                                 return self.sleepSheet.viewIfLoaded.window == self.view.window && self.presentedViewController == self.sleepSheet;
-                            }, finish);
+                            }, ^{
+                                UIViewController *panel = self.sleepSheet;
+                                HarnessWhen(@"backing card gone; first page remains visible", ^BOOL {
+                                    return self.sheetGone && !panel.isBeingPresented;
+                                }, ^{
+                                    check(self.presentedViewController == panel && panel.view.window == self.view.window &&
+                                          panel.view.bounds.size.height > 0 && panel.presentationController.containerView.alpha == 1,
+                                          @"the row opened a nonempty page in the app window");
+                                    [self dismissViewControllerAnimated:NO completion:finish];
+                                });
+                            });
                         });
                     }];
                 }];

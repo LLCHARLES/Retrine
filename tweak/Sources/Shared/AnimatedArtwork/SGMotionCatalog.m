@@ -181,14 +181,21 @@ static void keepAlbumAnswer(NSString *key, id value, NSString *scopeURI) {
 
 static BOOL validStoredAnswer(NSString *key, NSDictionary *answer);
 
-static void setUp(void) {
+static void setUpMemory(void) {
     if (sg_kept) return;
+    sg_kept = [NSMutableDictionary dictionary];
+    sg_keptOrder = [NSMutableArray array];
+    sg_waiting = [NSMutableDictionary dictionary];
+    sg_tokenWaiting = [NSMutableArray array];
+}
+
+static void setUp(void) {
+    if (sg_albumAnswers) return;
     NSURL *file = albumAnswersFile();
     if (!file) return;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        sg_kept = [NSMutableDictionary dictionary];
-        sg_keptOrder = [NSMutableArray array];
+        setUpMemory();
         sg_albumAnswers = [NSMutableDictionary dictionary];
         NSDictionary *stored = sg_answersCleared ? nil : [NSDictionary dictionaryWithContentsOfURL:file];
         NSDictionary *legacyPrefixes = @{@"album\n8\n":@"album\n9\n", @"album\nsong11\n":@"album\nsong12\n",
@@ -212,8 +219,6 @@ static void setUp(void) {
             NSString *url = sg_albumAnswers[key][@"url"];
             keepValue(key, sg_albumAnswers[key][@"records"] ?: (url.length ? [NSURL URLWithString:url] : (id)@NO));
         }
-        sg_waiting = [NSMutableDictionary dictionary];
-        sg_tokenWaiting = [NSMutableArray array];
     });
 }
 
@@ -385,8 +390,7 @@ static void searchInStorefront(NSString *storefront, NSString *type, NSString *t
 // Runs `look` once per key and launch. `look` calls `answer` exactly once; `keep` is NO for a failure
 // worth asking again.
 static void lookUpWithStatus(NSString *key, void (^done)(id value, BOOL definitive), void (^look)(void (^answer)(id value, BOOL keep))) {
-    setUp();
-    if (!sg_kept) { done(nil, NO); return; }
+    setUpMemory();
     id kept = sg_kept[key];
     if (kept) {
         done(kept == NSNull.null ? nil : kept, YES);
@@ -414,6 +418,8 @@ static void lookUpWithStatus(NSString *key, void (^done)(id value, BOOL definiti
 }
 
 static void lookUp(NSString *key, void (^done)(id value), void (^look)(void (^answer)(id value, BOOL keep))) {
+    setUp();
+    if (!sg_albumAnswers) { done(nil); return; }
     lookUpWithStatus(key, ^(id value, BOOL definitive) { done(value); }, look);
 }
 

@@ -235,7 +235,7 @@ Changing **Queue** style (`Spotify` / `Apple Music`) or **Mod Settings → DJ �
 
 ### “View Track Releases” did not find every album containing a song
 
-**View Track Releases** (in track menus and the Redesigned player `⋯` menu) checks part of the **first artist’s Spotify catalog** rather than performing an exhaustive global search. When a recording code is unavailable, it matches by title and artist, so some compilations may not appear.
+**View Track Releases** (in track menus and the Redesigned player `⋯` menu) checks part of the **first artist’s Spotify catalog** and singles by the other credited artists rather than performing an exhaustive global search. When a recording code is unavailable, it matches by title and artist, so some compilations may not appear.
 
 ---
 

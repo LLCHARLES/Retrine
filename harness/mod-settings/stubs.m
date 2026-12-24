@@ -12,6 +12,9 @@
 #import "Redesigned/Kit/SGRHeaderInfo.h"
 #import "App/About/About.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
+#import "Shared/Gestures/TapActions.h"
+#import "Shared/Navigation/BarTabs.h"
+#import "Shared/Navigation/StartPage.h"
 #import "Shared/AnimatedArtwork/SGArtistLogos.h"
 #import "../shared/no-profile-storage.h"
 UIViewController *SGRArtworkManager(void) { return nil; }
@@ -58,6 +61,17 @@ PAGE(SGHeadGesturesSettingsPage) PAGE(SGLabsPage)
 PAGE(SGListeningStatsPage) PAGE(SGLiveActivitySettingsPage) PAGE(SGLockScreenWidgetPage) PAGE(SGNavbarSettingsPage)
 PAGE(SGNowPlayingBarSettingsPage) PAGE(SGQueueSettingsPage) PAGE(SGRAlbumSettingsPage) PAGE(SGRArtistSettingsPage)
 PAGE(SGRNavbarSettingsPage)
+// The bar's tabs, for the Double tap and hold page.
+static NSArray<NSDictionary *> *shownTabs(void) {
+    return @[@{SGBarTabKeyID: @"tab:home", SGBarTabKeyTitle: @"Home"}, @{SGBarTabKeyID: @"tab:search", SGBarTabKeyTitle: @"Search"}];
+}
+NSArray<NSDictionary *> *SGNavbarShownTabs(void) { return shownTabs(); }
+NSArray<NSDictionary *> *SGRNavbarShownTabs(void) { return shownTabs(); }
+void SGRefreshTabBar(void) {}
+void SGRRefreshTabBar(void) {}
+void SGTapActionsChanged(void) {}
+void SGTapPerform(NSString *place, SGTapKind kind) {}
+void SGStartPageGiveUp(void) {}
 PAGE(SGLocalFilesSettingsPage)
 PAGE(SGAlbumSettingsPage) PAGE(SGArtistSettingsPage) PAGE(SGPlaylistSettingsPage)
 PAGE(SGRHomeSettingsPage)
@@ -124,6 +138,8 @@ NSArray<SGModRow *> *SGOnDeviceTranslatorRows(void) {
 }
 SGModSection *SGPlaybackRulesSection(SGModRow *artists, SGModRow *songs) { return SGSection(nil, @[artists, songs]); }
 SGModSection *SGDJSettingsSection(void) { return SGSection(nil, @[]); }
+SGModSection *SGVitrineDJSettingsSection(void) { return SGSection(nil, @[]); }
+NSArray *SGDJMatchSettingsSections(void) { return @[]; }
 SGModSection *SGDJLabsSection(void) { return nil; }
 SGModSection *SGSponsorBlockSettingsSection(void) { return SGSection(nil, @[]); }
 SGModSection *SGRPlayerButtonsSection(void) { return SGSection(nil, @[]); }
@@ -146,6 +162,7 @@ NSDictionary<NSString *, NSArray<NSString *> *> *SGBlockedSongs(void) { return @
 void SGSetSongBlocked(NSString *uri, NSString *title, NSString *artist, BOOL blocked) {}
 
 NSString *SGDSPSummary(void) { return @"Off"; }
+NSArray<NSString *> *SGDSPAmbientSoundNames(void) { return @[@"Rain"]; }
 NSString *SGLiveActivitySummary(void) { return @"Off"; }
 NSString *SGListeningStatsSummary(void) { return @"On"; }
 BOOL SGMusicHapticsOn(void) { return NO; }

@@ -376,6 +376,60 @@ static void withNowPlayingCard(UIWindow *window, void (^ready)(UIViewController 
     }, ^{ ready(owner); });
 }
 
+static void runStartPage(UIWindow *window) {
+    withNowPlayingCard(window, ^(UIViewController *owner) {
+        BOOL added = [[NSUserDefaults.standardUserDefaults stringForKey:SGKeyStartPage] isEqual:@"custom"];
+        NSDictionary *queue = @{@"id":@"custom", @"uri":@"spotify:queue", @"title":@"Queue", @"icon":@"house", @"iconSet":@"symbols"};
+        SGRSetNavbarStockURIs(@{@"Home":@"spotify:home", @"Search":@"spotify:search"});
+        SGRSetNavbarLayout(@[@{@"id":@"Home"}, @{@"id":@"Search"}]);
+        SGRSetNavbarSplit(added ? @[queue] : @[]);
+        SPNavigationController *nav = [[SPNavigationController alloc] initWithRootViewController:[UIViewController new]];
+        [owner addChildViewController:nav];
+        [owner.view insertSubview:nav.view atIndex:0];
+        [nav didMoveToParentViewController:owner];
+        SPTLinkDispatcherImplementation *dispatcher = [SPTLinkDispatcherImplementation new];
+        dispatcher.navigation = nav;
+        [dispatcher setMainUILoaded:YES];
+        UIStackView *row = makeLaunchRow(owner);
+        [row.arrangedSubviews.firstObject layoutSubviews];
+        UITabBar *bar = (id)viewsNamed(row.superview, @"SGRSystemTabBar").firstObject;
+        HARNESS_CHECK([bar.selectedItem.title isEqual:@"Home"]);
+        HarnessWhen(@"start page routed", ^BOOL {
+            return added ? [dispatcher.navigation.topViewController.title isEqual:@"spotify:queue"] : navigationTaps > 0;
+        }, ^{
+            [row.superview setNeedsLayout];
+            [owner.view layoutIfNeeded];
+            HARNESS_AWAIT(!hasSpring(row.superview.layer));
+            HARNESS_CHECK(!SGStartPagePending && !sgHarnessSelections && navigationTaps == (added ? 0 : 1));
+            if (added) {
+                UITabBar *apart = [bar valueForKey:@"partner"];
+                HARNESS_CHECK(nav.viewControllers.count == 2 && [apart.items.firstObject.title isEqual:@"Queue"]);
+                checkBarSelection(bar, nil);
+                checkBarSelection(apart, apart.items.firstObject);
+            } else {
+                HARNESS_CHECK([((UILabel *)row.arrangedSubviews[0].subviews.lastObject).textColor isEqual:UIColor.whiteColor]);
+                HARNESS_CHECK([bar.items[1].title isEqual:@"Search"]);
+                checkBarSelection(bar, bar.items[1]);
+                SGRSetTabBarMinimized(YES, NO);
+                HARNESS_CHECK(SGRTabBarMinimized() && bar.items.count == 1);
+                selectItem(bar, 0);
+                HARNESS_AWAIT(!SGRTabBarMinimized() && !hasSpring(row.superview.layer));
+                HARNESS_CHECK(navigationTaps == 1 && !sgHarnessSelections);
+                checkBarSelection(bar, bar.items[1]);
+                selectItem(bar, 1);
+                [owner.view layoutIfNeeded];
+                checkBarSelection(bar, bar.items[1]);
+                selectItem(bar, 0);
+                [owner.view layoutIfNeeded];
+                HARNESS_CHECK(navigationTaps == 3 && sgHarnessSelections == 1);
+                checkBarSelection(bar, bar.items.firstObject);
+            }
+            puts("[harness] PASS start page");
+            exit(0);
+        });
+    });
+}
+
 static void runOrganizer(UIWindow *window) {
     withNowPlayingCard(window, ^(UIViewController *owner) { checkOrganizer(owner); });
 }

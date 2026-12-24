@@ -171,7 +171,7 @@ static char followingKey, cacheKey;
         for (UIView *part in @[_heading, _more, _rail]) [self addSubview:part];
     }
     _heading.textColor = SGRPrimary();
-    _more.tintColor = SGRAccent();
+    _more.tintColor = SGRPrimary();
     _more.hidden = !page.next.length;
     _more.enabled = YES;
     [_rail reloadData];

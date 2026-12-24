@@ -34,7 +34,7 @@ static inline BOOL SGSpotifyReleaseDayValid(NSUInteger year, NSUInteger month, N
     return year && year <= 9999 && month >= 1 && month <= 12 && day >= 1 && day <= days[month - 1];
 }
 
-// Main queue, one transfer at a time. A profile requires the albums it replaces.
+// Main queue. Only Following overlaps independent artist batches.
 @interface SGSpotifyReleaseLoad : NSObject
 @property (nonatomic, readonly) BOOL limited;
 @property (nonatomic, readonly) NSSet<NSString *> *albums;

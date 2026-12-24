@@ -12,7 +12,7 @@ mkdir -p "$CHECK_APP/Contents/MacOS" "$CHECK_APP/Contents/Resources"
 cp -R "$SRC/../layout/Library/Application Support/Retrine.bundle" "$CHECK_APP/Contents/Resources/"
 xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -isysroot "$SDK" \
     -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" \
-    -I"$SRC" -DSG_VERSION='"1.0.0"' \
+    -I"$SRC" -DSG_VERSION='"1.0.0+build-meta"' \
     "$SRC/App/About/Update.m" "$SRC/Core/SGPrefs.m" "$SRC/Core/SGLocalize.m" \
     "$HERE/offline-check.m" \
     -framework UIKit -framework Foundation -o "$CHECK_APP/Contents/MacOS/check"

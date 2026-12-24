@@ -978,6 +978,36 @@ static void checkIndexedLyrics(void) {
     geminiTitleReplies = nil; geminiTitleRequests = 0;
     puts("Indexed lyrics: strict IDs, normalized source rows, Unicode/bounds, envelope failures, all three real entrypoints, atomic saved/memo preservation and explicit JSON titles passed");
 }
+static void checkFilledAI(void) {
+    NSArray<SGKaraokeLine *> *lines = aiLines(@[@"心 a green lamp", @"心 a brown lamp"]);
+    SGKaraokeLine *starred = aiLines(@[@"\u2F3C a **** lamp"]).firstObject;
+    for (SGKaraokeLine *line in lines) {
+        line.sourceWords = starred.words;
+        line.filledWords = line.words;
+    }
+    for (NSString *kind in @[@"pronunciation", @"notes"]) {
+        BOOL notes = [kind isEqual:@"notes"];
+        NSString *variant = notes ? @"ko" : @"1";
+        aiReplies = [NSMutableArray arrayWithObject:claudeReply(@"[\"one\",\"two\"]")];
+        for (NSUInteger pass = 0; pass < 2; pass++) {
+            __block BOOL finished = NO;
+            void (^done)(NSArray *, NSString *) = ^(NSArray *answer, NSString *error) {
+                CHECK((!error && [answer isEqual:@[@"one", @"two"]]));
+                finished = YES;
+            };
+            if (notes) SGLyricsAINotes(SGLyricsAIClaude, @"filled-ai", lines, @"ko", done);
+            else SGLyricsAIPronounce(SGLyricsAIClaude, @"filled-ai", lines, done);
+            waitFor(^BOOL { return finished; });
+            NSDictionary *live = SGLyricsAIValues(kind, @"filled-ai", variant);
+            CHECK([SGKaraokeLineValue(live, lines[0]) isEqual:@"one"] && [SGKaraokeLineValue(live, lines[1]) isEqual:@"two"]);
+            NSDictionary *saved = SGLyricsSavedAI(kind, @"filled-ai", variant);
+            CHECK([saved[@"心 a **** lamp"] length]);
+            SGLyricsAIForgotten();
+            for (SGKaraokeLine *line in lines) line.words = pass ? line.filledWords : line.sourceWords;
+        }
+    }
+}
+
 static void checkAIJobs(void) {
     NSArray *texts = @[@"Blue robot", @"", @"♪"];
     for (NSInteger notation = 0; notation < 3; notation++) {
@@ -1015,6 +1045,7 @@ static void checkAIJobs(void) {
     SGLyricsAIForgotten();
     CHECK(askAI(SGLyricsAIClaude, @"claude-job", texts, NO, &problem) && aiRequests == before);
 
+    checkFilledAI();
     aiReplies = [NSMutableArray arrayWithObject:chatReply(@"[\"A reference.\",\"\",\"\"]")];
     CHECK(askAI(SGLyricsAIOpenAI, @"openai-job", texts, YES, &problem) && !problem);
     CHECK([[lastAIRequest valueForHTTPHeaderField:@"Authorization"] isEqual:@"Bearer offline-test-key"]);
@@ -1311,6 +1342,8 @@ static void checkAIStore(void) {
     dispatch_async(dispatch_get_main_queue(), ^{ heartbeat = YES; dispatch_semaphore_signal(storeRelease); });
     waitFor(^BOOL { return translated && noted && rejected; });
     CHECK(!((SGKaraokeLine *)retired[0]).translation);
+    SGLyricsSaveAI(@"pronunciation", @"legacy-reading", @"1", @{@"\u2F3C": @"kokoro"});
+    CHECK([SGLyricsSavedAI(@"pronunciation", @"legacy-reading", @"1")[@"心"] isEqual:@"kokoro"]);
     SGLyricsDeleteSavedTranslations();
     NSDictionary *values = @{@"original": @"value", @"": @"", @"한글 😀": @"기록"};
     SGLyricsSaveAI(@"notes", @"../unsafe/track", @"ko-KR", values);

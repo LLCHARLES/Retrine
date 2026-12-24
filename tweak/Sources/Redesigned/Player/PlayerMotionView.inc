@@ -353,7 +353,7 @@ static CAReplicatorLayer *softCopy(void) {
 
 // Release the previous picture even if another replacement cuts this fade short.
 - (void)appear:(BOOL)animated then:(void (^)(void))done {
-    _picture.alpha = 0;
+    if (animated) _picture.alpha = 0;
     void (^apply)(void) = ^{
         self->_picture.alpha = 1;
         if (!self->_inCover && kSeamBlur) self->_seamBlur.effect = blurEffect();

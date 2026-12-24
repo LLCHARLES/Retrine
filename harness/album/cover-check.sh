@@ -113,6 +113,7 @@ check tall-page -spotifyglass.redesign.album.fullCover NO -spotifyglass.redesign
 check tall-page -spotifyglass.redesign.album.fullCover NO -spotifyglass.redesign.album.motion NO -spotifyglass.redesign.album.adaptiveCover YES -spotifyglass.redesign.hero.scrollVeil YES
 SGR_COVER_ROOT="$OUT/verified" check motion-verified
 check on -spotifyglass.redesign.album.adaptiveCover YES
+check edges -spotifyglass.redesign.album.motion NO
 check dissolve
 check dissolve -spotifyglass.redesign.album.adaptiveCover YES
 check pulled -spotifyglass.redesign.album.adaptiveCover YES

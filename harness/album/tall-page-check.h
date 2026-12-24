@@ -1158,6 +1158,14 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
         });
         return;
     }
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"edges"]) {
+        // Not on the main queue, which the palettes it waits for come back on.
+        [NSRunLoop.mainRunLoop performBlock:^{
+            checkEdges(window);
+            exit(0);
+        }];
+        return;
+    }
     dispatch_async(dispatch_get_main_queue(), ^{
         checkTallPage(window, NO);
     });

@@ -21,8 +21,7 @@
 #import "Shared/WireGuard/SGWGCore.h"
 #endif
 
-// Every key of the mod's is under one prefix, so a reset is a sweep of the defaults with the stock
-// marker of SGPrefs.h left behind; the hooks read them at launch, so it ends in a restart.
+// Reset preferences, not the history of which introductions have already been shown.
 static void resetAll(void) {
     // Spotify's own settings that AutoMix and Lossless changed go back first, while the keys that hold them are there.
     SGAutoMixApply(NO);
@@ -31,6 +30,8 @@ static void resetAll(void) {
     NSUInteger removed = 0;
     for (NSString *key in [store persistentDomainForName:NSBundle.mainBundle.bundleIdentifier].allKeys) {
         if (![key hasPrefix:@"spotifyglass."]) continue;
+        if ([key isEqualToString:SGKeyOnboardingSeen] || [key isEqualToString:SGKeyWhatsNewSeen]) continue;
+        if ([key isEqual:SGKeyVitrineDJQueues]) continue;
         [store removeObjectForKey:key];
         removed++;
     }
@@ -247,6 +248,9 @@ SGModPage *SGStoragePage(void) {
     ] footer:nil];
 }
 
+static NSString *const SGDiscordURL = @"https://discord.gg/mWHvvFhBrz";
+static NSString *const SGTelegramURL = @"https://t.me/RetrineChat";
+
 UIViewController *SGAboutPage(void) {
     __block __weak SGModPage *owner = nil;
     SGModRow *capture = SGOptionRow(SGL(@"settings.mod.capture.title", @"Offer bug reports after captures"),
@@ -280,6 +284,8 @@ UIViewController *SGAboutPage(void) {
     NSMutableArray<SGModRow *> *links = [NSMutableArray array];
     if (SGRepoURL) [links addObject:SGWithSymbol(SGLinkRow(@"GitHub", nil, SGRepoURL), @"chevron.left.forwardslash.chevron.right")];
     [links addObjectsFromArray:@[
+        SGWithSymbol(SGLinkRow(@"Discord", nil, SGDiscordURL), @"bubble.left.and.bubble.right"),
+        SGWithSymbol(SGLinkRow(@"Telegram", nil, SGTelegramURL), @"paperplane"),
         SGWithSymbol(SGPageRow(SGL(@"settings.mod.licenses.title", @"Licenses"), ^UIViewController *{ return SGLicensesPage(); }), @"doc.text"),
         SGWithSymbol(SGActionRow(SGL(@"settings.mod.tour.title", @"Welcome tour"), nil, ^{ SGShowOnboarding(); }), @"map"),
     ]];

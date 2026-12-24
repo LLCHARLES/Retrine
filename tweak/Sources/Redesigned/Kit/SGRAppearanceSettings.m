@@ -186,7 +186,7 @@ NSArray<SGModSection *> *SGRAppearanceSections(void) {
         [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayingTrackInPageColourDidChangeNotification object:nil];
     };
     [sections addObject:SGTrackColorSection()];
-    [sections addObject:SGSection(SGL(@"settings.appearance.pages.header", @"Pages & badges"), @[
+    NSMutableArray *pages = [@[
         SGWithSymbol(moving, @"play.rectangle"),
         SGWithSymbol(bars, @"waveform"),
         SGWithSymbol(SGSearchIdentified(mark, SGRKeySavedMark), @"checkmark"),
@@ -200,14 +200,19 @@ NSArray<SGModSection *> *SGRAppearanceSections(void) {
         SGWithSymbol(SGSwitchRow(SGL(@"settings.appearance.scrolled_title.title", @"Page title when scrolled"),
             SGL(@"settings.appearance.scrolled_title.subtitle", @"Show the small title between Back and More on playlists, albums, artists and profiles"),
             SGRKeyPageTitleWhenScrolled), @"textformat"),
-        SGWithSymbol(SGOptionRow(SGL(@"settings.appearance.page_zoom.title", @"Open pages from their artwork"),
+    ] mutableCopy];
+    if (systemGlass) {
+        [pages addObject:SGWithSymbol(SGOptionRow(SGL(@"settings.appearance.page_zoom.title", @"Open pages from their artwork"),
             SGL(@"settings.appearance.page_zoom.subtitle", @"Albums and playlists grow from the cover you tap and return to it when you go back. Restart to apply"),
-            SGRKeyPageZoom), @"arrow.up.left.and.arrow.down.right"),
+            SGRKeyPageZoom), @"arrow.up.left.and.arrow.down.right")];
+    }
+    [pages addObjectsFromArray:@[
         SGWithSymbol(SGSwitchRow(SGL(@"settings.appearance.play_page_color.title", @"Play in the page's color"),
             SGL(@"settings.appearance.play_page_color.subtitle", @"The Play button's symbol and word take the page's color. Off, they take the accent color"),
             SGRKeyPlayInPageColour), @"play.fill"),
         SGWithSymbol(playingTrack, @"music.note"),
         // Round artist Play lives on the Artists page with its cut-out (Artist/ArtistSettings.m).
-    ])];
+    ]];
+    [sections addObject:SGSection(SGL(@"settings.appearance.pages.header", @"Pages & badges"), pages)];
     return sections;
 }

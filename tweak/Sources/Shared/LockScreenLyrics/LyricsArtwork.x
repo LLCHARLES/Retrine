@@ -1110,9 +1110,11 @@ static void startLyricsArtwork(BOOL replay) {
         static SGLyricsArtwork *observer;
         observer = [SGLyricsArtwork new];
         SGAddPlayerStateObserver(observer);
-        [NSNotificationCenter.defaultCenter addObserverForName:SGPlayerSpeedDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
-            [observer playerStateDidReport:SGPlayerState()];
-        }];
+        for (NSString *name in @[SGPlayerSpeedDidChangeNotification, SGPlayerSilenceTrimmedNotification]) {
+            [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
+                [observer playerStateDidReport:SGPlayerState()];
+            }];
+        }
         [NSNotificationCenter.defaultCenter addObserverForName:SGNowPlayingInfoDidChangeNotification object:nil queue:nil
                                                     usingBlock:^(NSNotification *note) {
             if (SGLockArtworkShowsLyrics(SGLockScreenArtwork())) tick();

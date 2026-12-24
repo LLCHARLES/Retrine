@@ -146,10 +146,10 @@ static char pageKey, selectionKey, markKey, titleKey, listKey;
 }
 
 - (void)layoutArtistControls {
+    if (!self.controls) return;
     [self.controls position];
-    if (SGArtistSearchBound((UITableView *)self.list, self.controls)) return;
+    if (self.artistBindingPending || SGArtistSearchBound((UITableView *)self.list, self.controls)) return;
     // Replacing tableHeaderView during table layout can reenter layoutSubviews.
-    if (self.artistBindingPending) return;
     self.artistBindingPending = YES;
     __weak typeof(self) weakSelf = self;
     dispatch_async(dispatch_get_main_queue(), ^{

@@ -23,6 +23,7 @@ BOOL SGRedesignedUI(void) { return YES; }
 BOOL SGEnabled(NSString *key) { return ![key isEqual:SGRKeyAlbumHideConcerts]; }
 BOOL SGClassNamed(Class cls, NSString *name) { return [NSStringFromClass(cls) containsString:name]; }
 BOOL SGClassIs(Class cls, NSString *name) { return [NSStringFromClass(cls) isEqualToString:name]; }
+void SGRHoldContent(UICollectionViewCell *cell, CGRect frame) { cell.contentView.frame = frame; }
 void SGRRestoreCell(UICollectionViewCell *cell, const void *key) {
     objc_setAssociatedObject(cell, key, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }

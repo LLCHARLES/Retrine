@@ -37,6 +37,7 @@ static NSString *const releaseArtist = @"spotify:artist:0000000000000000000002";
 static NSDictionary *catalog;
 static NSURL *openedAlbum;
 static BOOL cancelledRelease;
+static NSUInteger releaseRequests;
 
 BOOL SGOpenSpotifyURI(NSURL *uri) {
     openedAlbum = uri;
@@ -47,13 +48,15 @@ static SGPBField *msg(uint32_t number, NSArray *fields) {
     return SGPBBytes(number, SGPBSerialize(fields));
 }
 
-static SGPBField *gid(uint8_t last) {
+static SGPBField *gid(uint16_t last) {
     uint8_t bytes[16] = {};
+    bytes[14] = last >> 8;
     bytes[15] = last;
     return SGPBBytes(1, [NSData dataWithBytes:bytes length:sizeof(bytes)]);
 }
 
 dispatch_block_t SGSpotifyMetadataRequest(NSString *path, NSData *body, SGSpotifyMetadataReply done) {
+    releaseRequests++;
     NSMutableArray *response = [NSMutableArray array];
     NSDictionary *types = @{@8:@"Artist", @9:@"Album", @10:@"Track"};
     NSArray *request = SGPBParse(body);
@@ -163,7 +166,7 @@ static void checkReleaseNotes(UITableView *table, NSString *status, BOOL multili
     [table layoutIfNeeded];
     checkReleaseText(table, [table headerViewForSection:0], status, 33, multiline);
     checkReleaseText(table, [table footerViewForSection:0],
-                     @"Checks part of the first artist’s Spotify catalog. If a recording code is missing, matches are based on title and artist.", 27, YES);
+                     @"Checks part of Spotify’s catalog, including singles by the track’s artists. If a recording code is missing, matches are based on title and artist.", 27, YES);
 }
 
 static void checkReleaseGroups(dispatch_block_t done) {
@@ -222,6 +225,97 @@ static void checkReleaseGroups(dispatch_block_t done) {
     });
 }
 
+static void checkReleaseBudget(dispatch_block_t done) {
+    SGPBField *code = msg(10, @[SGPBString(1, @"isrc"), SGPBString(2, @"USRC17607839")]);
+    SGPBField *song = SGPBString(2, @"Rewind featuring bladee");
+    NSMutableDictionary *entries = [NSMutableDictionary dictionary];
+    NSMutableArray *source = [@[gid(1), song, code] mutableCopy];
+    NSMutableArray *sparse = [NSMutableArray array];
+    for (unsigned i = 1000; i < 4000; i++) {
+        [sparse addObject:msg(3, @[gid(i)])];
+        entries[SGSpotifyTrackURIFromGID([NSString stringWithFormat:@"%032x", i])] = NSNull.null;
+    }
+    for (unsigned credit = 2; credit < 5; credit++) {
+        [source addObject:msg(4, @[gid(credit)])];
+        NSMutableArray *artist = [NSMutableArray arrayWithObject:gid(credit)];
+        for (unsigned i = 0; i < 100; i++) {
+            unsigned index = credit * 100 + i;
+            [artist addObject:msg(6, @[msg(1, @[gid(index)])])];
+            entries[SGSpotifyURIFromGID([NSString stringWithFormat:@"%032x", index], @"album")] =
+                i == 0 && credit == 2 ? @[gid(index), SGPBString(2, @"Anthology"), msg(11, sparse)] : NSNull.null;
+        }
+        if (credit != 3) {
+            NSArray *single = @[gid(credit), song, SGPBVarint(4, 2), msg(6, @[SGPBVarint(1, credit == 2 ? 4048 : 4050)])];
+            [artist addObject:msg(6, @[msg(1, @[gid(credit * 100)]), msg(1, single)])];
+            entries[SGSpotifyURIFromGID([NSString stringWithFormat:@"%032x", credit], @"album")] =
+                [single arrayByAddingObject:msg(11, @[msg(3, @[code])])];
+        }
+        entries[SGSpotifyURIFromGID([NSString stringWithFormat:@"%032x", credit], @"artist")] = artist;
+    }
+    entries[releaseTrack] = source;
+    catalog = entries;
+    releaseRequests = 0;
+    __block BOOL finished = NO;
+    SGTrackReleases *lookup = [[SGTrackReleases alloc] initWithTrack:releaseTrack completion:^(NSArray *rows, BOOL failed, BOOL truncated) {
+        check(!failed && truncated && releaseRequests <= 26 &&
+              [[rows valueForKey:@"uri"] isEqual:@[@"spotify:album:0000000000000000000002", @"spotify:album:0000000000000000000004"]],
+              [NSString stringWithFormat:@"bounded multi-artist lookup retains deep lead and collaborator singles: %lu requests, truncated=%d",
+                                         (unsigned long)releaseRequests, truncated]);
+        finished = YES;
+    }];
+    HarnessWhen(@"bounded release lookup", ^BOOL{ return lookup && finished; }, ^{ checkReleaseGroups(done); });
+}
+
+static void checkReleaseEditions(dispatch_block_t done) {
+    SGPBField *code = msg(10, @[SGPBString(1, @"isrc"), SGPBString(2, @"USRC17607839")]);
+    SGPBField *song = SGPBString(2, @"Rewind featuring bladee");
+    SGPBField *artist = msg(4, @[gid(2)]), *guest = msg(4, @[gid(8)]);
+    SGPBField *disc = msg(11, @[msg(3, @[code])]);
+    SGPBField *year = msg(6, @[SGPBVarint(1, 4048), SGPBVarint(2, 20), SGPBVarint(3, 22)]);
+    NSString *title = @"Brat and it’s completely different but also still brat";
+    SGPBField *linkedCover = msg(9, @[SGPBBytes(1, [NSData dataWithBytes:"01234567890123456789" length:20])]);
+    SGPBField *groupCover = msg(9, @[SGPBBytes(1, [NSData dataWithBytes:"98765432109876543210" length:20])]);
+    NSArray *current = @[gid(3), SGPBString(2, title), SGPBVarint(4, 1),
+                         msg(6, @[SGPBVarint(1, 4048), SGPBVarint(2, 20), SGPBVarint(3, 28)])];
+    NSMutableDictionary *entries = [@{
+        releaseTrack:@[gid(1), song, artist, guest, code, msg(3, current), msg(13, @[gid(9)])],
+        @"spotify:track:0000000000000000000009":@[gid(9), code, msg(3, @[gid(4)])],
+        @"spotify:album:0000000000000000000003":current,
+        @"spotify:album:0000000000000000000004":@[gid(4), SGPBString(2, title), SGPBVarint(4, 1), year, linkedCover],
+        @"spotify:album:0000000000000000000005":@[gid(5), SGPBString(2, @" BRAT  and it's completely different but also still brat "),
+                                                SGPBVarint(4, 1), year, groupCover, disc],
+        @"spotify:album:0000000000000000000006":@[gid(6), SGPBString(2, [title stringByAppendingString:@" (Deluxe)"]), SGPBVarint(4, 1), year, disc],
+        @"spotify:album:0000000000000000000007":@[gid(7), SGPBString(2, title), SGPBVarint(4, 2), year, disc],
+        @"spotify:album:000000000000000000000q":@[gid(26), SGPBString(2, title), SGPBVarint(4, 1), msg(6, @[SGPBVarint(1, 4050)]), disc],
+        @"spotify:artist:0000000000000000000008":@[gid(8), msg(6, @[msg(1, @[gid(10)])])],
+        @"spotify:album:000000000000000000000a":@[gid(10), song, SGPBVarint(4, 2), year, msg(11, @[msg(3, @[gid(11)])])],
+        @"spotify:track:000000000000000000000b":@[gid(11), song, guest, artist]
+    } mutableCopy];
+    NSMutableArray *lead = [@[gid(2), msg(5, @[msg(1, @[gid(5)]), msg(1, current), msg(1, @[gid(6)]), msg(1, @[gid(26)])])] mutableCopy];
+    for (unsigned index = 12; index < 25; index++) {
+        entries[SGSpotifyURIFromGID([NSString stringWithFormat:@"%032x", index], @"album")] = @[gid(index), SGPBString(2, @"Other")];
+        [lead addObject:msg(6, @[msg(1, @[gid(index)])])];
+    }
+    [lead addObject:msg(6, @[msg(1, @[gid(25)]), msg(1, @[gid(7)])])];
+    entries[@"spotify:album:000000000000000000000p"] = NSNull.null;
+    entries[releaseArtist] = lead;
+    catalog = entries;
+    ReleaseFixture *sheet = releaseSheet(releaseTrack);
+    HarnessWhen(@"regional editions and singles", ^BOOL{ return ![statusFor(sheet) isEqual:@"Searching…"]; }, ^{
+        UITableView *table = sheet.tableView;
+        NSMutableArray *rows = [NSMutableArray array];
+        for (NSInteger i = 0; i < [table numberOfRowsInSection:0]; i++) {
+            NSIndexPath *path = [NSIndexPath indexPathForRow:i inSection:0];
+            UIListContentConfiguration *row = (id)[sheet tableView:table cellForRowAtIndexPath:path].contentConfiguration;
+            [rows addObject:@[row.text ?: @"", row.secondaryText ?: @""]];
+        }
+        check([rows isEqual:@[@[title, @"Current release · Album · 2024"], @[[title stringByAppendingString:@" (Deluxe)"], @"Album · 2024"],
+                              @[title, @"Album · 2025"], @[title, @"Single · 2024"], @[@"Rewind featuring bladee", @"Single · 2024"]]] && !statusFor(sheet),
+              [NSString stringWithFormat:@"different covers and title variants collapse, keeping current, Deluxe, distinct year and singles: %@", rows]);
+        checkReleaseBudget(done);
+    });
+}
+
 static void checkRecordingLinks(dispatch_block_t done) {
     SGPBField *artist = msg(4, @[gid(2), SGPBString(2, @"Artist")]);
     SGPBField *code = msg(10, @[SGPBString(1, @"isrc"), SGPBString(2, @"USRC17607839")]);
@@ -254,7 +348,7 @@ static void checkRecordingLinks(dispatch_block_t done) {
         check([table numberOfRowsInSection:0] == 3 && !statusFor(sheet) && !sheet.navigationItem.rightBarButtonItem &&
               [visible isEqual:@{@"Hits":@"Current release", @"Off-shelf album":@"Album · 2012", @"Single":@"Single · 2013"}],
               [NSString stringWithFormat:@"verified canonical and alternate releases hydrate off-shelf without conflicts or recursion: %@", visible]);
-        checkReleaseGroups(done);
+        checkReleaseEditions(done);
     });
 }
 

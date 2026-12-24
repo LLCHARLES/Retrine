@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Run the artist hidden releases contract (hidden-releases-check.h) on a disposable simulator."""
 from contextlib import ExitStack
-import json
 import os
 from pathlib import Path
 import runpy
@@ -23,11 +22,8 @@ def main():
         for locale in ("uk", "ko"):
             shutil.copytree(ROOT / f"tweak/layout/Library/Application Support/Retrine.bundle/{locale}.lproj",
                             workspace / f"ArtistHarness.app/Retrine.bundle/{locale}.lproj")
-        runtimes = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "runtimes", "available", "-j"], text=True))
-        runtime = next(r["identifier"] for r in runtimes["runtimes"] if r["platform"] == "iOS")
         simulator = runpy.run_path(str(ROOT / "harness/sim-pool.py"))["simulator"]
-        device = stack.enter_context(simulator("create", "Artist hidden releases check",
-                                              "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro", runtime))
+        device = stack.enter_context(simulator("create", "Artist hidden releases check"))
         run("xcrun", "simctl", "install", device, str(workspace / "ArtistHarness.app"))
         for mode in ("sections", "play", "hidden-releases", "discography", "discography-uk", "discography-ko", "discography-featured"):
             localized = {"discography-uk": "8", "discography-ko": "2"}.get(mode)

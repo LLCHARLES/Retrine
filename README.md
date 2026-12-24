@@ -1,4 +1,4 @@
-<p align="right"><b>한국어</b> · <a href="README.en.md">English</a></p>
+<p align="right"><b>한국어</b> · <a href="README.en.md">English</a> · <a href="README.cs.md">Čeština</a></p>
 
 <p align="center">
   <img src="docs/icon.png" width="128" alt="Retrine 앱 아이콘">
@@ -132,7 +132,7 @@
 <details>
 <summary>지원하는 가사 소스 (17종)</summary>
 
-가져온 가사(LRC·TTML·XML·TXT), BiniLyrics, Open Lyrics, LyricsPlus, Musixmatch, Unison, NetEase, LRCLIB, Bugs, Genie, ALSong, PetitLyrics, Spicy Lyrics, QQ Music, KuGou, Deezer, Genius.
+가져온 가사(LRC·TTML·XML·TXT), BiniLyrics, [AMLL](https://github.com/amll-dev/amll-ttml-db), Open Lyrics, LyricsPlus, Musixmatch, Unison, NetEase, LRCLIB, Bugs, Genie, ALSong, PetitLyrics, Spicy Lyrics, QQ Music, KuGou, Deezer, Genius.
 
 </details>
 

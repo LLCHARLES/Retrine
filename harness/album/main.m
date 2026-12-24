@@ -1681,7 +1681,7 @@ static void albumVeilEdges(UIWindow *window, BOOL square) {
     // `more` (more-check.h): the track rows' ⋯ in the page's colour, once the field has read the cover.
     if ([NSProcessInfo.processInfo.arguments containsObject:@"faces"]) afterPinnedHold(^{
         layoutWhen(@"album header mounted", ^BOOL { return facesInfo(root.view).window != nil; }, ^{
-            facesRun(root.view, (UIControl *)parentRow);
+            facesRun(root.view, (UIControl *)parentRow, byIdentifier(trackCells[1], @"EncoreConsumerMobile.View.Granular.Subtitle"));
         });
     });
     if ([NSProcessInfo.processInfo.arguments containsObject:@"more"])

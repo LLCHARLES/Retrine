@@ -223,7 +223,7 @@ NSArray<NSString *> *SGGeminiReplyIn(id root, NSInteger status, NSError *error, 
             (format == SGLyricsReplyProse ? [finished isEqual:@"STOP"] : (!finished || [finished isEqual:@"STOP"]))) {
             if (format == SGLyricsReplyIndexed) {
                 if ([finished isEqual:@"STOP"]) answer = SGLyricsIndexedRowsIn(text, count);
-            } else answer = SGLyricsAIArrayIn(text, count);
+            } else answer = SGLyricsAIListIn(text, count, format);
         }
         if (answer) return answer;
         if (format == SGLyricsReplyJSON && valid && !reply[@"error"]) {

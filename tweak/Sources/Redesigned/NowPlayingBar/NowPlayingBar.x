@@ -31,6 +31,7 @@
 #import "Settings/SGMarquee.h"
 #import "NowPlayingBar.h"
 #import "BarSwipe.h"
+#import "Shared/Player/TrackArtists.h"
 #import "Redesigned/Kit/SGRAnimatedCovers.h"
 #import "Redesigned/Navbar/Navbar.h"
 #import "Redesigned/Navbar/BarVisualState.h"
@@ -1633,8 +1634,13 @@ static NSString *barTrackTitle(SPTPlayerTrack *track, NSString *title, SGRBarArt
     NSString *trackID = [uri hasPrefix:@"spotify:track:"] ? [uri substringFromIndex:@"spotify:track:".length] : nil;
     if (!trackID && ![uri hasPrefix:@"spotify:local:"]) return title;
     NSString *artist = track.artistName, *translated = nil;
+    if (mode == SGRBarArtistsMain) {
+        NSDictionary *metadata = track.metadata;
+        NSString *lead = [metadata isKindOfClass:NSDictionary.class] ? metadata[@"artist_name"] : nil;
+        if ([lead isKindOfClass:NSString.class] && lead.length) artist = lead;
+    }
     if (sg_showTitles) title = SGRShownTitle(trackID, title, artist, &translated);
-    if (mode == SGRBarArtistsMain && track == sg_knownState.track && artist.length &&
+    if (mode == SGRBarArtistsMain && artist.length &&
         ([*artists isEqualToString:artist] || [*artists hasPrefix:[artist stringByAppendingString:@", "]]))
         *artists = translated.length ? translated : artist;
     else if (translated.length && ![translated isEqualToString:artist] && [*artists isEqualToString:artist])
@@ -1783,10 +1789,10 @@ UIView *SGRBarPreviewText(SPTPlayerTrack *track, UIScrollView *pager, CGFloat pa
     NSString *title = track.trackTitle;
     if (!title.length) return nil;
     SGRBarArtists mode = SGInt(SGRKeyBarArtists, SGRBarArtistsAll);
-    NSString *artist = track.artistName, *artists = artist;
+    NSString *artist = track.artistName, *artists = mode == SGRBarArtistsAll ? SGTrackArtists(track, track.metadata) : artist;
     title = barTrackTitle(track, title, mode, &artists);
     if (mode == SGRBarArtistsNone) artists = @"";
-    else if ([source.title.text isEqual:title] && artist.length &&
+    else if (mode == SGRBarArtistsAll && [source.title.text isEqual:title] && artist.length &&
              [source.artists.text hasPrefix:[artist stringByAppendingString:@", "]]) artists = source.artists.text;
     SGRBarText *text = [SGRBarText new];
     text.titleFamily = source.titleFamily;
@@ -2026,7 +2032,8 @@ static void styleNowPlayingBar(UIViewController *container) {
 %group SGRBarTouchHooks
 %hook SGRBarTouchView
 - (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
-    return %orig || CGRectContainsPoint(capsuleIn((UIView *)self), point);
+    BOOL inside = %orig;
+    return inside || CGRectContainsPoint(capsuleIn((UIView *)self), point);
 }
 
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {

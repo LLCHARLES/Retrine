@@ -30,6 +30,7 @@
 #import "Shared/WireGuard/SGWGABI.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Home.h"
+#import "Shared/Home/SGHomeFeed.h"
 
 typedef NS_ENUM(NSInteger, SGRHomeKind) {
     SGRHomeKindPending,   // the section's root is not in the cell yet: left as it is
@@ -69,7 +70,7 @@ typedef NS_ENUM(NSInteger, SGRHomeModelRead) {
 @property (nonatomic, strong) CADisplayLink *link;
 @property (nonatomic, strong) id backgroundObserver, foregroundObserver;
 @property SGRHomeModelRead modelRead;
-@property BOOL hasModel, dirty, refitVisible, notify, scheduled, background;
+@property BOOL hasModel, dirty, refitVisible, restoreFollowing, notify, scheduled, background;
 - (void)requestDrain;
 - (void)drain;
 - (void)stopLink;
@@ -102,7 +103,7 @@ static id sendIfAnswered(id object, NSString *name) {
 static UICollectionView *homeListOf(id source) {
     id list = sendIfAnswered(source, @"_collectionView");
     if (![list isKindOfClass:UICollectionView.class]) return nil;
-    return [((UICollectionView *)list).delegate isKindOfClass:NSClassFromString(@"_TtC16Home_EvoPageImpl33EvoLoadableResourceViewController")] ? list : nil;
+    return SGHomeFeedController(((UICollectionView *)list).delegate) ? list : nil;
 }
 
 static NSArray *captureModel(UICollectionView *list, id source, id generation, BOOL *pending) {
@@ -143,17 +144,20 @@ static id installedSource(UICollectionView *list) {
     return [source isKindOfClass:impl] ? source : nil;
 }
 
-static SGRHomeSectionsState *stateForList(UICollectionView *list) {
+static SGRHomeSectionsState *listState(UICollectionView *list, BOOL allowRefitOnly) {
     if (!list || !NSThread.isMainThread) return nil;
     SGRHomeSectionsState *state = objc_getAssociatedObject(list, &kListState);
-    id source = [list.delegate isKindOfClass:NSClassFromString(@"_TtC16Home_EvoPageImpl33EvoLoadableResourceViewController")] ? installedSource(list) : nil;
+    BOOL home = SGHomeFeedController(list.delegate);
+    id source = home ? installedSource(list) : nil;
     SGRHomeStoreReceipt *receipt = objc_getAssociatedObject(source, &kLatestReceipt);
     if (!receipt) {
-        if (state) {
+        if (state && (state.receipt || !home)) {
             [state stopLink];
             objc_setAssociatedObject(list, &kListState, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            state = nil;
         }
-        return nil;
+        // Untracked lists share the deferred item drain, never the section model.
+        if (!home || !allowRefitOnly) return nil;
     }
     if (!state) {
         state = [SGRHomeSectionsState new];
@@ -163,7 +167,7 @@ static SGRHomeSectionsState *stateForList(UICollectionView *list) {
     BOOL changed = state.source != source || state.receipt != receipt;
     if (changed) {
         state.dirty |= state.dropped.count != 0;
-        if (state.source != source) [state.refit removeAllObjects];
+        if (state.receipt && state.source != source) [state.refit removeAllObjects];
         else for (UICollectionViewCell *cell in state.refit.allObjects)
             if (![cell isDescendantOfView:list]) [state.refit removeObject:cell];
         state.source = source;
@@ -175,7 +179,7 @@ static SGRHomeSectionsState *stateForList(UICollectionView *list) {
         state.hasModel = NO;
         state.modelSections = nil;
         state.model = nil;
-        state.notify = YES;
+        state.notify = receipt != nil;
     }
     if (changed || state.layout != list.collectionViewLayout) {
         state.shelfHeights = [NSMutableDictionary dictionary];
@@ -188,6 +192,10 @@ static SGRHomeSectionsState *stateForList(UICollectionView *list) {
     }
     if (changed) [state requestDrain];
     return state;
+}
+
+static SGRHomeSectionsState *stateForList(UICollectionView *list) {
+    return listState(list, NO);
 }
 
 static void classifyModel(SGRHomeSectionsState *state) {
@@ -239,7 +247,7 @@ NSArray *SGRHomeFeedModel(UICollectionView *list) {
 }
 
 static BOOL settled(SGRHomeSectionsState *state) {
-    return state.receipt.returned && !sendIfAnswered(state.source, @"currentTransaction") && !state.list.hasUncommittedUpdates &&
+    return (!state.receipt || state.receipt.returned) && !sendIfAnswered(state.source, @"currentTransaction") && !state.list.hasUncommittedUpdates &&
         state.receipt == objc_getAssociatedObject(state.source, &kLatestReceipt);
 }
 
@@ -294,7 +302,7 @@ id SGRHomeArtworkSlots(UICollectionView *list, NSIndexPath **banner, NSIndexPath
 }
 - (void)drain {
     UICollectionView *list = _list;
-    if (!list.window || _background || stateForList(list) != self || !(_dirty || _notify || _refit.count)) {
+    if (!list.window || _background || listState(list, YES) != self || !(_dirty || _notify || _refit.count)) {
         [self stopLink];
         return;
     }
@@ -334,13 +342,11 @@ id SGRHomeArtworkSlots(UICollectionView *list, NSIndexPath **banner, NSIndexPath
     SGRHomeStoreReceipt *epoch = _receipt;
     // UIKit can keep a prepared cell hidden by the dropped layout even after applying
     // the visible frame. Discard that cache when Following lifts the section filter.
-    BOOL reload = _refitVisible && _dropped.count && isFollowingList(list);
-    if (reload) [_refit removeAllObjects];
-    else if (_refitVisible) {
+    BOOL reload = _restoreFollowing && _dropped.count && isFollowingList(list);
+    if (!reload && _refitVisible) {
         for (UICollectionViewCell *cell in list.visibleCells) [_refit addObject:cell];
     }
-    _refitVisible = NO;
-    NSArray *cells = _refit.allObjects;
+    NSArray *cells = reload ? nil : _refit.allObjects;
     NSMutableArray *paths = [NSMutableArray array];
     for (UICollectionViewCell *cell in cells) {
         NSIndexPath *path = [list indexPathForCell:cell];
@@ -349,26 +355,27 @@ id SGRHomeArtworkSlots(UICollectionView *list, NSIndexPath **banner, NSIndexPath
         [cell setNeedsLayout];
         [paths addObject:path];
     }
-    if (stateForList(list) != self || epoch != _receipt || layout != list.collectionViewLayout || !settled(self)) {
+    if (listState(list, YES) != self || epoch != _receipt || layout != list.collectionViewLayout || !settled(self)) {
         [self requestDrain];
         return;
     }
     BOOL geometry = _dirty, notify = _notify;
-    _dirty = _notify = NO;
+    _notify = NO;
     [_refit removeAllObjects];
     if (paths.count) {
         UICollectionViewLayoutInvalidationContext *ctx = [[[layout.class invalidationContextClass] alloc] init];
         [ctx invalidateItemsAtIndexPaths:paths];
         [layout invalidateLayoutWithContext:ctx];
     }
-    if (geometry && stateForList(list) == self && epoch == _receipt && layout == list.collectionViewLayout) {
-        if (settled(self)) {
+    if (geometry && stateForList(list) == self) {
+        if (epoch == _receipt && layout == list.collectionViewLayout && settled(self)) {
+            _dirty = _refitVisible = _restoreFollowing = NO;
             if (reload) [list reloadData];
             else [layout invalidateLayout];
         }
-        else { _dirty = YES; [self requestDrain]; }
+        else [self requestDrain];
     }
-    if (notify && SGBelowiOS26()) SGRHomeContentChanged(list);
+    if (notify) SGRHomeContentChanged(list);
 }
 @end
 
@@ -382,12 +389,13 @@ static BOOL isFollowingList(UICollectionView *list) {
     return NO;
 }
 
-static void refitFeed(UICollectionView *list) {
+static void refitFeed(UICollectionView *list, BOOL enteringFollowing) {
     if (!list) return;
     dispatch_async(dispatch_get_main_queue(), ^{
         SGRHomeSectionsState *state = stateForList(list);
         if (state) {
             state.dirty = state.refitVisible = YES;
+            state.restoreFollowing = enteringFollowing;
             [state requestDrain];
         } else [list.collectionViewLayout invalidateLayout];
     });
@@ -402,8 +410,8 @@ static void resolveFilter(NSNotification *note) {
         [followingLists setObject:next forKey:note.object];
     } else [followingLists removeObjectForKey:note.object];
     [NSNotificationCenter.defaultCenter postNotificationName:SGRHomeHeadingVisibilityChanged object:note.object];
-    refitFeed(old);
-    refitFeed(next);
+    refitFeed(old, NO);
+    refitFeed(next, YES);
 }
 
 static SGRHomeSectionsState *stateForLayout(UICollectionViewCompositionalLayout *layout) {
@@ -529,7 +537,7 @@ static UICollectionView *listAround(UIView *view) {
 }
 
 static BOOL isSection(UIView *content) {
-    return [listAround(content).delegate isKindOfClass:NSClassFromString(@"_TtC16Home_EvoPageImpl33EvoLoadableResourceViewController")];
+    return SGHomeFeedController(listAround(content).delegate);
 }
 
 UICollectionView *SGRHomeShelfList(UIView *shelf) {
@@ -678,7 +686,7 @@ void SGRHomeMeasureAgain(UIView *view) {
     // The list asks a self-sizing cell for its size again once the cell's item is invalidated in the layout and the
     // cell lays out; the cell's intrinsic size alone was not enough for a cell already sized.
     UICollectionView *list = listAround(cell);
-    SGRHomeSectionsState *state = stateForList(list);
+    SGRHomeSectionsState *state = listState(list, YES);
     [state.refit addObject:(id)cell];
     [state requestDrain];
 }
@@ -710,6 +718,9 @@ static void restoreFollowingCell(UICollectionViewCell *cell) {
     }
     dropDJHeading(content);
     UICollectionViewLayoutAttributes *result = %orig;
+    // Spotify paints sections black on configure, even before UIKit binds the cell to its index path.
+    UIView *root = content.subviews.firstObject.subviews.firstObject;
+    if (SGRHomeLook() && [root isKindOfClass:UICollectionView.class] && ![root.backgroundColor isEqual:UIColor.clearColor]) root.backgroundColor = UIColor.clearColor;
 
     NSString *rootName = nil;
     SGRHomeSectionsState *state = stateForList(list);
@@ -758,7 +769,6 @@ static void restoreFollowingCell(UICollectionViewCell *cell) {
     } else if (kind == SGRHomeKindKeep) {
         // Cells are reused across kinds: one collapsed before holds a section to keep now.
         if (collapsed) SGRRestoreCell(cell, &kCollapsedKey);
-        UIView *root = content.subviews.firstObject.subviews.firstObject;
         if (state && result.size.height > 0 && [root isKindOfClass:UICollectionView.class]) {
             if ([root isKindOfClass:NSClassFromString(@"_TtC16Home_CarouselKit29TouchCancellingCollectionView")]) {
                 state.shelfHeights[@(section)] = @(result.size.height);
@@ -773,8 +783,6 @@ static void restoreFollowingCell(UICollectionViewCell *cell) {
                 state.gridHeight = result.size.height;
             }
         }
-        // The page's color (HomeHeader.x) shows through a kept section; Spotify paints a shelf black on each configure.
-        if (SGRHomeLook() && [root isKindOfClass:UICollectionView.class] && ![root.backgroundColor isEqual:UIColor.clearColor]) root.backgroundColor = UIColor.clearColor;
         if (log) SGLog(@"redesign home: kept a section of %@", rootName);
     } else if (log) {
         SGLog(@"redesign home: sized a section before its root was in, left as it is: %@", rootName ?: @"no root");
@@ -820,7 +828,7 @@ BOOL SGRHomeSectionCollapsed(UIView *cell) {
             usingBlock:^(NSNotification *note) { resolveFilter(note); }];
         // On UIKit versions without a compatible store hook only measured cells classify the feed.
         [NSNotificationCenter.defaultCenter addObserverForName:SGRHomeShelvesChanged object:nil queue:nil usingBlock:^(NSNotification *note) {
-            for (UICollectionView *list in shelfLists.allObjects) if (!stateForList(list)) refitFeed(list);
+            for (UICollectionView *list in shelfLists.allObjects) if (!stateForList(list)) refitFeed(list, NO);
         }];
     }
     %init;

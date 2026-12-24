@@ -148,6 +148,14 @@ static UIViewController *outerController(UIViewController *vc) {
     return vc;
 }
 
+static BOOL systemMenu(UIViewController *controller) {
+    if ([controller isKindOfClass:NSClassFromString(@"_UIContextMenuActionsOnlyViewController")]) return YES;
+    id transition = controller.transitioningDelegate;
+    return transition && ![controller isKindOfClass:UIAlertController.class] &&
+           [NSBundle bundleForClass:[transition class]] == [NSBundle bundleForClass:UIView.class] &&
+           [NSBundle bundleForClass:controller.class] == [NSBundle bundleForClass:UIView.class];
+}
+
 static UIViewController *presentedInTree(UIViewController *vc) {
     UIViewController *presented = vc.presentedViewController;
     if (presented) return presentedInTree(presented) ?: presented;
@@ -795,7 +803,7 @@ static void raiseHost(UIView *container) {
         }
         if (self.displayed && self.anchor.session == self) {
             UIViewController *menu = _requestSource.presentedViewController;
-            if ([menu isKindOfClass:NSClassFromString(@"_UIContextMenuActionsOnlyViewController")]) {
+            if (systemMenu(menu)) {
                 _requestMenu = menu;
                 _menuOwner = menu.presentingViewController;
             }
@@ -884,7 +892,8 @@ static void raiseHost(UIView *container) {
     UIViewController *from = outer.presentingViewController;
     BOOL ownsSheet = from && from.presentedViewController == outer && !outer.isBeingDismissed &&
                      !self.revealed && objc_getAssociatedObject(outer, &kSessionKey) == self;
-    if (ownsSheet && (!self.direct || self.libraryCreate)) {
+    // Dismissing a presenter also tears down UIKit's menu. Wait for it to disappear first.
+    if (ownsSheet && (!self.direct || self.libraryCreate || systemMenu(presentedInTree(outer)))) {
         UIViewController *successor = [self watchSuccessor];
         if (successor) return successor;
     }
@@ -2069,7 +2078,7 @@ static void passCreateSheet(UIViewController *sheet);
     dispatch_async(dispatch_get_main_queue(), restore);
 }
 - (void)presentViewController:(UIViewController *)presented animated:(BOOL)animated completion:(void (^)(void))completion {
-    if (sg_redirecting) {
+    if (sg_redirecting || systemMenu(presented)) {
         %orig;
         return;
     }

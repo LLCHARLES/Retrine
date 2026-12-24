@@ -303,7 +303,7 @@ static NSArray<UIMenuElement *> *playerItems(__weak UIButton *button) {
         NSString *title = track.trackTitle;
         NSString *artist = track.artistName;
         UIAction *block = [UIAction actionWithTitle:blocked ? SGL(@"settings.songblock.unblock", @"Unblock This Song") : SGL(@"settings.songblock.block", @"Block This Song")
-                                              image:symbol(blocked ? @"hand.raised.slash" : @"hand.raised") identifier:@"blockSong"
+                                              image:symbol(blocked ? @"hand.raised.slash" : @"hand.raised") identifier:SGMenuBlockSong
                                             handler:^(UIAction *action) {
             if ([identity isEqual:SGRPlayerMenuIdentity()] && SGSongBlocked(uri) == blocked)
                 SGSetSongBlocked(uri, title, artist, !blocked);

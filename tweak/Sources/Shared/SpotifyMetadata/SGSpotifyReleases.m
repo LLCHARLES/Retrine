@@ -3,6 +3,7 @@
 #import "Core/SGLog.h"
 
 static const NSUInteger artistBatchSize = 4;
+static const NSUInteger followingArtistTransfers = 2;
 
 @implementation SGSpotifyCredit
 - (void)readArtists:(NSArray *)fields {
@@ -219,14 +220,20 @@ BOOL SGSpotifySplitReleaseBatch(NSMutableArray *pending, NSArray *batch, NSError
 }
 
 @implementation SGSpotifyReleaseLoad {
-    dispatch_block_t _cancel;
+    NSMutableDictionary<NSArray *, dispatch_block_t> *_transfers;
+    NSMutableDictionary *_catalogs;
+    NSArray *_artists;
     NSMutableArray *_batches, *_items;
     NSArray *_rows;
     BOOL _include;
     void (^_finished)(NSArray *);
 }
 - (void)dealloc {
-    if (_cancel) _cancel();
+    [self cancelTransfers];
+}
+- (void)cancelTransfers {
+    for (dispatch_block_t cancel in _transfers.allValues) cancel();
+    [_transfers removeAllObjects];
 }
 - (void)profile:(NSString *)artist rows:(NSArray *)rows includeFeatured:(BOOL)include finished:(void (^)(NSArray<SGSpotifyRelease *> *))finished {
     _rows = rows;
@@ -239,14 +246,24 @@ BOOL SGSpotifySplitReleaseBatch(NSMutableArray *pending, NSArray *batch, NSError
 }
 - (void)begin:(NSArray *)artists finished:(void (^)(NSArray *))finished {
     _finished = finished;
+    _artists = artists;
+    _catalogs = [NSMutableDictionary dictionary];
+    _transfers = [NSMutableDictionary dictionary];
     _items = [NSMutableArray array];
     _batches = SGSpotifyReleaseBatches(artists, artistBatchSize);
     [self advance:SGSpotifyArtistV4];
 }
 - (void)advance:(NSUInteger)kind {
-    _cancel = nil;
-    NSArray *batch = _batches.firstObject;
-    if (!batch && kind == SGSpotifyArtistV4) {
+    NSUInteger capacity = !_rows && kind == SGSpotifyArtistV4 ? followingArtistTransfers : 1;
+    while (_batches.count && _transfers.count < capacity) {
+        NSArray *batch = _batches.firstObject;
+        [_batches removeObjectAtIndex:0];
+        [self requestBatch:batch kind:kind];
+    }
+    if (_transfers.count) return;
+    if (kind == SGSpotifyArtistV4) {
+        for (NSString *uri in _artists) [_items addObjectsFromArray:_catalogs[uri] ?: @[]];
+        _catalogs = nil;
         NSMutableOrderedSet *needed = [NSMutableOrderedSet orderedSet];
         for (SGSpotifyRelease *item in _items) {
             if (item.searchOnly || (item.featured && !_include)) continue;
@@ -256,14 +273,12 @@ BOOL SGSpotifySplitReleaseBatch(NSMutableArray *pending, NSArray *batch, NSError
         [self advance:SGSpotifyAlbumV4];
         return;
     }
-    if (!batch) {
-        [self finish];
-        return;
-    }
-    [_batches removeObjectAtIndex:0];
+    [self finish];
+}
+- (void)requestBatch:(NSArray *)batch kind:(NSUInteger)kind {
     __weak SGSpotifyReleaseLoad *weakSelf = self;
     NSArray *rows = _rows;
-    _cancel = SGSpotifyMetadataRequest(SGSpotifyExtendedMetadataPath, SGSpotifyExtensionRequest(batch, @[@(kind)]),
+    _transfers[batch] = SGSpotifyMetadataRequest(SGSpotifyExtendedMetadataPath, SGSpotifyExtensionRequest(batch, @[@(kind)]),
         ^(NSData *data, NSInteger status, NSError *error) {
         BOOL artist = kind == SGSpotifyArtistV4;
         __block BOOL limited = NO;
@@ -281,7 +296,8 @@ BOOL SGSpotifySplitReleaseBatch(NSMutableArray *pending, NSArray *batch, NSError
         }
         dispatch_async(dispatch_get_main_queue(), ^{
             SGSpotifyReleaseLoad *load = weakSelf;
-            if (!load) return;
+            if (!load || !load->_transfers[batch]) return;
+            [load->_transfers removeObjectForKey:batch];
             load->_limited |= limited;
             BOOL split = SGSpotifySplitReleaseBatch(load->_batches, batch, error);
             SGLog(@"artist disc: %@V4 status=%ld requested=%lu decoded=%lu split=%d", artist ? @"Artist" : @"Album",
@@ -290,11 +306,11 @@ BOOL SGSpotifySplitReleaseBatch(NSMutableArray *pending, NSArray *batch, NSError
                 [load advance:kind];
                 return;
             } else if (!rows && (error || status != 200)) {
-                load->_cancel = nil;
+                [load cancelTransfers];
                 load->_finished(nil);
                 return;
             } else if (artist) {
-                for (NSString *uri in batch) [load->_items addObjectsFromArray:found[uri] ?: @[]];
+                if (found) [load->_catalogs addEntriesFromDictionary:found];
             } else {
                 for (SGSpotifyRelease *item in load->_items) {
                     SGSpotifyRelease *details = found[item.uri];

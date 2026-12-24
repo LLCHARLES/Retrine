@@ -21,7 +21,7 @@ xcrun clang -target "$(uname -m)-apple-ios17.0-macabi" -fobjc-arc -O0 -isysroot 
     "$SRC/Shared/ContextMenu/MenuLayout.m" "$SRC/Shared/ContextMenu/SGRContextMenuRows.m" "$SRC/Core/SGLog.m" \
     "$SRC/Core/SGLocalize.m" "$SRC/Core/SGViewTree.m" \
     "$SRC/Core/SGGlass.m" "$SRC/Core/SGGlassTouch.m" "$SRC/Core/SGLegacyGlass.m" \
-    -framework UIKit -framework QuartzCore -framework CoreGraphics -framework Foundation \
+    -framework UIKit -framework QuartzCore -framework CoreGraphics -framework Foundation -framework Symbols \
     -o "$APP/Contents/MacOS/Check"
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>

@@ -8,6 +8,7 @@
 #if __has_include("ArtistLogoBinding.h")
 #import "ArtistLogoBinding.h"
 @implementation SGRArtistLogoBinding
++ (void)preloadChoices:(dispatch_block_t)completion { if (completion) completion(); }
 - (instancetype)initWithInfo:(SGRHeaderInfo *)info current:(BOOL (^)(NSString *, NSString *))current
                       choose:(SGRLogoChoose)choose { return [super init]; }
 - (BOOL)ownsInfo:(SGRHeaderInfo *)info { return NO; }

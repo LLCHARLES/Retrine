@@ -75,7 +75,7 @@ private struct Model {
     let tracks: [Track]
 }
 
-@objc(LikedFixture)
+@objc(_TtC27CollectionArtist_ArtistImpl31CollectionArtistTableViewBinder)
 final class LikedFixture: NSObject {
     @objc let playlistURL = URL(string: "spotify:collection:tracks")!
     @objc let formatListType = "liked"

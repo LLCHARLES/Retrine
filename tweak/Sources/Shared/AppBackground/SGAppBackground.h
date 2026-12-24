@@ -1,6 +1,7 @@
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import "Shared/ContextMenu/SGMenuPageURI.h"
+#import "Shared/Home/SGHomeFeed.h"
 
 static NSNotificationName const SGBackgroundThemeWillChange = @"SGBackgroundThemeWillChange";
 static inline const void *SGBackgroundCanvasKey(void) { return sel_registerName("sg_backgroundCanvas"); }
@@ -33,7 +34,7 @@ static inline NSString *SGBrowsingPage(UIView *view) {
     UIResponder *owner = view.nextResponder;
     if (![owner isKindOfClass:UIViewController.class]) return nil;
     if (SGAlbumPageHost(owner)) return @"detail";
-    if ([owner isKindOfClass:objc_lookUpClass("_TtC16Home_EvoPageImpl33EvoLoadableResourceViewController")] ||
+    if (SGHomeFeedController(owner) ||
         [owner isKindOfClass:objc_lookUpClass("_TtC19Home_FunkisPageImpl20FunkisViewController")]) return @"home";
     if ([owner isKindOfClass:objc_lookUpClass("_TtC35ListUXPlatform_FreeTierPlaylistImpl17FTPViewController")] ||
         [owner isKindOfClass:objc_lookUpClass("_TtC27CollectionArtist_ArtistImpl30CollectionArtistViewController")]) return @"detail";

@@ -874,6 +874,27 @@ static void checkConnectButton(void) {
     sg_checks++;
 }
 
+__attribute__((objc_runtime_name("_TtC22NowPlaying_BarPageImplP33_CCC0D2EEA6D4725EECD8965E8C38C86D20TouchPassthroughView")))
+@interface HarnessBarPage : UIView @end
+@implementation HarnessBarPage @end
+
+static void checkCapsuleTouches(UIWindow *window) {
+    UIView *page = [[HarnessBarPage alloc] initWithFrame:CGRectMake(0, 0, 100, 56)];
+    UIView *glass = [[UIView alloc] initWithFrame:CGRectMake(20, 0, 100, 56)];
+    [window addSubview:page];
+    [page addSubview:glass];
+    UIView *savedGlass = sg_cardGlass;
+    BOOL savedCapsule = sg_capsule;
+    sg_cardGlass = glass;
+    sg_capsule = YES;
+    HARNESS_CHECK([page pointInside:CGPointMake(10, 28) withEvent:nil]);
+    HARNESS_CHECK([page pointInside:CGPointMake(110, 28) withEvent:nil]);
+    HARNESS_CHECK(![page pointInside:CGPointMake(130, 28) withEvent:nil]);
+    sg_capsule = savedCapsule;
+    sg_cardGlass = savedGlass;
+    [page removeFromSuperview];
+}
+
 @interface SGHarnessBannerPassthrough : UIView
 @end
 @implementation SGHarnessBannerPassthrough
@@ -1502,9 +1523,32 @@ static void runEnabled(UIView *page) {
     other.URI = @"spotify:track:b";
     sg_state.reverse = @[other];
     expect(@"same title, playing", makePage(@"Echo", nil, NO, @"유리"), @"Title a", @"Artist a");
+    UIScrollView *pager = [[UIScrollView alloc] initWithFrame:CGRectMake(0, 0, 300, 56)];
+    UIView *current = makePage(@"Echo", nil, NO, @"유리, Guest");
+    UIView *adjacent = makePage(@"Echo", nil, NO, @"유리상자, Guest");
+    adjacent.frame = CGRectMake(300, 0, 300, 56);
+    [pager addSubview:current];
+    [pager addSubview:adjacent];
+    placeText(current);
+    placeText(adjacent);
+    void (^checkPreview)(SPTPlayerTrack *, CGFloat, NSString *) = ^(SPTPlayerTrack *track, CGFloat x, NSString *artists) {
+        SGRBarText *preview = (id)SGRBarPreviewText(track, pager, x);
+        HARNESS_CHECK([preview.artists.text isEqual:artists]);
+    };
+    checkPreview(sg_state.track, 0, @"유리, Guest");
+    checkPreview(other, 300, @"유리상자, Guest");
     [NSUserDefaults.standardUserDefaults setInteger:SGRBarArtistsMain forKey:SGRKeyBarArtists];
-    expect(@"translated main artist", makePage(@"Echo", nil, NO, @"유리, Guest"), @"Title a", @"Artist a");
+    checkPreview(sg_state.track, 0, @"Artist a");
+    checkPreview(other, 300, @"Artist b");
+    expect(@"translated main artist", current, @"Title a", @"Artist a");
+    expect(@"translated neighbour lead", adjacent, @"Title b", @"Artist b");
+    [NSUserDefaults.standardUserDefaults setInteger:SGRBarArtistsNone forKey:SGRKeyBarArtists];
+    checkPreview(sg_state.track, 0, @"");
+    checkPreview(other, 300, @"");
     [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyBarArtists];
+    [adjacent removeFromSuperview];
+    other.metadata = @{@"artist_name": @"유리상자", @"artist_name:1": @"Guest"};
+    checkPreview(other, 300, @"유리상자, Guest");
     expect(@"same title, neighbour", makePage(@"Echo", nil, NO, @"유리상자"), @"Title b", @"Artist b");
     expect(@"same title, multiple artists", makePage(@"Echo", nil, NO, @"유리상자, Guest"), @"Title b", @"유리상자, Guest");
     expect(@"combined line, longest artist prefix", makePage(@"Echo • 유리상자, Guest", @"", YES, nil), @"Title b", @"유리상자, Guest");
@@ -1557,6 +1601,7 @@ static void runDisabled(void) {
     checkSwipes();
     checkNextButton();
     checkConnectButton();
+    checkCapsuleTouches(UIApplication.sharedApplication.delegate.window);
     checkListeningBanner(NO);
     checkListeningBanner(YES);
     checkArtworkShape();

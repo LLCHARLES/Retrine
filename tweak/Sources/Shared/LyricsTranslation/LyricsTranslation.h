@@ -189,6 +189,10 @@ void SGLyricsCredentialChanged(SGLyricsAI service);
 NSString *SGLyricsKeyChangedProblem(void);
 NSArray<NSNumber *> *SGLyricsAIAvailable(void);
 NSString *SGLyricsAIName(SGLyricsAI service);
+NSArray<NSString *> *SGAIListProviders(void);
+NSString *SGAIProviderName(NSString *tag);
+NSString *SGAIProviderProblem(NSString *tag);
+void SGAIAskForList(NSString *tag, NSString *prompt, NSUInteger count, NSString *things, void (^done)(NSArray<NSString *> *list, NSString *error));
 
 // Gemini's model, picked on its page; gemini-flash-latest until one is.
 #define SGKeyLyricsGeminiModel @"spotifyglass.lyrics.gemini.model"

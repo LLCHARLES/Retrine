@@ -382,7 +382,12 @@ static void verifyTrackSearch(SGRArtistDiscography *view, dispatch_block_t done)
         for (UIAction *action in more.menu.children) [more sendAction:action];
         HARNESS_CHECK([artistHarnessRoute.absoluteString isEqual:@"spotify:add-to-playlist?entities=spotify:track:0000000000000000000001"]);
         HARNESS_CHECK([artistHarnessQueue isEqual:@[@"spotify:track:0000000000000000000001"]]);
-        discQuery(search, @"guest singer");
+        songs.contentOffset = CGPointMake(0, 24);
+        [search sendActionsForControlEvents:UIControlEventEditingDidEnd];
+        HARNESS_CHECK(songs.contentOffset.y == 24);
+        search.text = @"guest singer";
+        [search sendActionsForControlEvents:UIControlEventEditingDidEnd];
+        HARNESS_CHECK(songs.contentOffset.y == 0);
         HARNESS_CHECK(!albums.hidden && [songs numberOfRowsInSection:0] == 1);
         for (NSString *term in @[@"Other Host", @"Orbit"]) {
             discQuery(search, term);
@@ -458,16 +463,20 @@ static void verifyOverrides(SGRArtistDiscography *view, dispatch_block_t done) {
             [albums layoutIfNeeded];
             return view.bounds.size.height == full && [[albums cellForItemAtIndexPath:discPath(0)].accessibilityLabel isEqual:@"Wonder"];
         }, ^{
-            holdRow([albums cellForItemAtIndexPath:discPath(0)], @"edit release offered", ^BOOL {
+            UICollectionViewCell *held = [albums cellForItemAtIndexPath:discPath(0)];
+            holdRow(held, @"edit release offered", ^BOOL {
                 UIViewController *sheet = root.presentedViewController;
                 return !sheet.isBeingPresented && labelTitled(sheet.view, @"Edit release").window;
             }, ^{
+                [held prepareForReuse];
                 discTapAction((id)root.presentedViewController, @"Edit release");
                 HarnessWhen(@"release editor", ^BOOL {
                     UIViewController *sheet = root.presentedViewController;
                     return !sheet.isBeingPresented && labelTitled(sheet.view, @"Move later").window;
                 }, ^{
                     UIView *sheet = root.presentedViewController.view;
+                    HARNESS_CHECK([root.presentedViewController.title isEqual:@"Wonder"]);
+                    [albums reloadData];
                     HARNESS_CHECK(labelTitled(sheet, @"Release date") && labelTitled(sheet, @"Release type") &&
                                   labelTitled(sheet, @"Reset release details") && labelTitled(sheet, @"Reset artist’s release order"));
                     discTapAction((id)root.presentedViewController, @"Move later");
@@ -508,11 +517,16 @@ static void verifyDiscSelection(SGRArtistDiscography *view, dispatch_block_t don
     }, ^{
         UIAlertController *sheet = (id)root.presentedViewController;
         HARNESS_CHECK([sheet.actions.firstObject.title isEqual:@"Hide release"] && sheet.actions.firstObject.style == UIAlertActionStyleDestructive);
+        [card prepareForReuse];
         discTapAction(sheet, @"Select");
         HarnessWhen(@"held card selected and host expanded", ^BOOL {
             return !root.presentedViewController && view.height > full && view.bounds.size.height == view.height;
         }, ^{
-            HARNESS_CHECK(!holdEngages(card) && (card.accessibilityTraits & UIAccessibilityTraitSelected));
+            HARNESS_CHECK(labelTitled(view, @"1 release selected"));
+            [albums reloadData];
+            [albums layoutIfNeeded];
+            UICollectionViewCell *selected = [albums cellForItemAtIndexPath:discPath(0)];
+            HARNESS_CHECK(!holdEngages(selected) && (selected.accessibilityTraits & UIAccessibilityTraitSelected));
             [singles.delegate collectionView:singles didSelectItemAtIndexPath:discPath(0)];
             HARNESS_CHECK(labelTitled(view, @"2 releases selected"));
             [singles.delegate collectionView:singles didSelectItemAtIndexPath:discPath(0)];

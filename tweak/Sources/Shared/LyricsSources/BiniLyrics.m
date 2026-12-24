@@ -11,6 +11,7 @@
 #import "LyricsSources.h"
 #import "LyricsHosts.h"
 #import "Shared/ChineseText/ChineseText.h"
+#import "Shared/Lyrics/KaraokeTiming.h"
 
 static NSString *const kAPI = @"https://lrc.red/api/v1";
 static NSURL *recordingURL(NSString *isrc, NSString *suffix) {
@@ -218,7 +219,7 @@ static SGKaraokeLine *syncLine(NSDictionary *row, SGBiniClockUnit unit) {
     line.start = start;
     line.end = end;
     line.timing = SGKaraokeTimingWords;
-    if (text && ![SGKaraokeLineText(line) isEqualToString:text]) return nil;
+    if (text && ![SGKaraokeLineText(line) isEqualToString:SGKaraokeOrdinaryKanji(text)]) return nil;
     return line;
 }
 

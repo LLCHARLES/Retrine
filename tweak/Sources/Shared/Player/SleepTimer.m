@@ -336,12 +336,12 @@ void SGSetSleepTimer(SGSleepTimerMode mode, NSTimeInterval seconds) {
             SGAddPlayerStateObserver(observer);
             for (NSString *name in @[NSUserDefaultsDidChangeNotification, NSSystemClockDidChangeNotification,
                                      UIApplicationDidBecomeActiveNotification, UIApplicationSignificantTimeChangeNotification,
-                                     SGPlayerSpeedDidChangeNotification]) {
+                                     SGPlayerSpeedDidChangeNotification, SGPlayerSilenceTrimmedNotification]) {
                 [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
                     dispatch_async(dispatch_get_main_queue(), ^{
                         if (sg_mode == SGSleepTimerEndOfTrack || sg_mode == SGSleepTimerEndOfAlbum)
                             scheduleTrack([(id<SPTPlayer>)SGKaraokePlayer() state]);
-                        else if ([note.name isEqual:SGPlayerSpeedDidChangeNotification]) return;
+                        else if ([note.name isEqual:SGPlayerSpeedDidChangeNotification] || [note.name isEqual:SGPlayerSilenceTrimmedNotification]) return;
                         else if ([note.name isEqual:UIApplicationDidBecomeActiveNotification]) reconcileWall();
                         else if (sg_mode == SGSleepTimerAtTime &&
                             (![note.name isEqual:NSUserDefaultsDidChangeNotification] || sg_wallFade != SGSleepTimerFade())) check();

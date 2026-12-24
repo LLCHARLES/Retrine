@@ -16,6 +16,10 @@
 #import "Player.h"
 #import "PlayerCoverCD.h"
 
+extern UIView *SGRPlayerOpeningStill(UIImage *image, CGRect bounds);
+extern BOOL SGRPlayerWantsStill(void);
+extern void SGRPlayerOpeningCoverChanged(UIView *overlay, BOOL opening);
+
 static const CGFloat kScreenRadiusFallback = 55;
 // Exported here so the settings row and the transition use the same preference.
 NSString *const SGRKeyPlayerMusicClose = @"spotifyglass.redesign.player.musicClose";
@@ -119,6 +123,7 @@ static CABasicAnimation *openingMatch(CAAnimation *source, NSString *keyPath, id
     __weak UIView *_barStandIn;
     CALayer *_barMask, *_previousBarMask;
     UIImageView *_cover;
+    UIView *_openingStill;
     SGRPlayerCoverCDView *_disc;
     CALayer *_mask, *_previousMask;
     CATransform3D _previousContents, _placedContents;
@@ -151,7 +156,23 @@ static CABasicAnimation *openingMatch(CAAnimation *source, NSString *keyPath, id
 }
 
 - (BOOL)fliesSleeve {
-    return _cover.image && !_route.leavingPage && !SGRPlayerCoverHidden();
+    return _cover.image && !_openingStill && !_route.leavingPage && !SGRPlayerCoverHidden() &&
+        !(_route.opening && SGRPlayerWantsStill());
+}
+
+- (void)syncCoverHold {
+    BOOL hold = _cover.image || (_route.opening && SGRPlayerWantsStill());
+    if (hold == _coverHidden) return;
+    SGRPlayerSetCoverHidden(hold);
+    _coverHidden = hold;
+}
+
+- (void)prepareOpeningStill:(UIImage *)image {
+    if (!_route.opening) return;
+    [_openingStill removeFromSuperview];
+    _openingStill = SGRPlayerOpeningStill(image, _overlay.bounds);
+    // The render-server mask and scale already follow the overlay before the field's first layout.
+    if (_openingStill) [_overlay insertSubview:_openingStill atIndex:0];
 }
 
 - (void)placeBar:(UIView *)mini {
@@ -274,6 +295,7 @@ static CABasicAnimation *openingMatch(CAAnimation *source, NSString *keyPath, id
     }
 
     UIImage *artwork = SGCurrentArtwork();
+    [self prepareOpeningStill:artwork];
     if ((artwork || route.opening) && !CGRectIsNull(_barArtwork)) {
         _cover = [UIImageView new];
         SGAlbumCoverMarkOwnedImageView(_cover);
@@ -346,19 +368,19 @@ static CABasicAnimation *openingMatch(CAAnimation *source, NSString *keyPath, id
 
 - (void)refreshFlyingCover {
     _cover.image = SGCurrentArtwork();
+    [self prepareOpeningStill:_cover.image];
     _disc.artwork = _cover.image;
     if (!_cover.image) {
         _cover.hidden = YES;
         _landingArt.hidden = NO;
         [_disc removeFromSuperview];
         _disc = nil;
-        if (_coverHidden) SGRPlayerSetCoverHidden(NO);
-        _coverHidden = NO;
+        [self syncCoverHold];
     }
 }
 
 - (void)prepareDisc:(CGRect)frame phase:(CFTimeInterval)phase {
-    if (CGRectIsNull(frame) || CGRectIsEmpty(frame) || _route.leavingPage || SGRPlayerCoverHidden()) {
+    if (CGRectIsNull(frame) || CGRectIsEmpty(frame) || ![self fliesSleeve]) {
         [_disc removeFromSuperview];
         _disc = nil;
         return;
@@ -491,6 +513,7 @@ static CABasicAnimation *openingMatch(CAAnimation *source, NSString *keyPath, id
         }
         if (self->_miniGlass) [self placeInlineGlass:sheet radius:radius progress:t];
 
+        [self syncCoverHold];
         if (self->_cover.image) {
             // Worked out relative to the sheet, so the cover stays on it the whole way rather than
             // heading for where the player's cover is while that is still below the screen.
@@ -510,10 +533,6 @@ static CABasicAnimation *openingMatch(CAAnimation *source, NSString *keyPath, id
                 CGRect to = CGRectApplyAffineTransform(disc, CGAffineTransformMakeScale(scale, scale));
                 [self placeDiscFromBar:CGRectOffset(from, sheet.origin.x, sheet.origin.y)
                                     to:CGRectOffset(to, sheet.origin.x, sheet.origin.y) progress:t alpha:ramp(0.05, 0.35, t)];
-            }
-            if (!self->_coverHidden) {
-                SGRPlayerSetCoverHidden(YES);
-                self->_coverHidden = YES;
             }
             if (CGRectIsNull(coverInPlayer)) {
                 self->_cover.hidden = YES;
@@ -664,6 +683,7 @@ static CABasicAnimation *openingMatch(CAAnimation *source, NSString *keyPath, id
     [self restoreBarMask];
     [_sheet removeFromSuperview];
     [_landing removeFromSuperview];
+    [_openingStill removeFromSuperview];
     [_miniGlass removeFromSuperview];
     [_artClip removeFromSuperview];
     if (SGBelowiOS26()) SGRRetireBarStandIn(_barStandIn);
@@ -673,6 +693,7 @@ static CABasicAnimation *openingMatch(CAAnimation *source, NSString *keyPath, id
     [_cover removeFromSuperview];
     _sheet = nil;
     _mask = _previousMask = nil;
+    if (_route.opening) SGRPlayerOpeningCoverChanged(overlay, NO);
     [CATransaction commit];
     if (_coverHidden) SGRPlayerSetCoverHidden(NO);
     _coverHidden = NO;
@@ -962,12 +983,17 @@ static void compactTransition(id transition, id<UIViewControllerContextTransitio
             context.containerView.traitCollection.horizontalSizeClass != UIUserInterfaceSizeClassRegular &&
             hasSnapshotFields(transition) && [SGStoredField supportsField:@"overlayView" on:transition ofClass:UIView.class])
             presented = captureStage(route);
+        // Spotify can commit the reused pager inside its animator, before the first morph tick.
+        if (opening) SGRPlayerOpeningCoverChanged(overlay, YES);
         original();
         if (objc_getAssociatedObject(overlay, &kMorphOwner) == route) {
+            if (opening) SGRPlayerOpeningCoverChanged(overlay, YES);
             followTransition(transition, context, route);
             syncRoute(route,transition);
         }
     } @finally {
+        if (opening && !route.morph && objc_getAssociatedObject(overlay, &kMorphOwner) == route)
+            SGRPlayerOpeningCoverChanged(overlay, NO);
         [presented removeFromSuperview];
         route.stage = nil;
         if (route.coverHeld) SGRPlayerSetCoverHidden(NO);

@@ -157,6 +157,13 @@ def off_value(expr, gate, other):
     return None
 
 
+def logos_originals(code, report):
+    # Logos replaces a bare call through the end of the joined line, not just the token.
+    for m in re.finditer(r"(?<!&)&[ \t]*%orig\b|%orig\b(?!\s*(?:\(|;[ \t]*$))", code, re.M):
+        if not m[0].startswith("&"):
+            report(m.start(), "end bare %orig with ; on a line with no trailing code")
+
+
 def constructors(code, file, report):
     gate = "SGNativeUI" if file.startswith("Native/") else "SGRedesignedUI"
     hook = re.search(r"%hook\b", code)
@@ -239,7 +246,7 @@ def import_target(root, file, name):
 
 
 KEY_DEFINE = re.compile(r'(?m)^[ \t]*#\s*define\s+(SG(?:\w*Key|R?Hide)\w*)\s+@"([^"]*)"')
-HARNESS_CRASH_CALL = re.compile(r"\b(abort|NSAssert|NSCAssert|__builtin_trap|fatalError|assert)\s*\(")
+HARNESS_CRASH_CALL = re.compile(r"\b(abort|NSAssert|NSCAssert|__builtin_trap|fatalError|assert|precondition|preconditionFailure)\s*\(")
 STAGE_CALL = re.compile(r"\bSGPlayerSetStage\s*\(")
 FPS_CAP = re.compile(r"\b(?:preferredFramesPerSecond\s*=(?!=)|setPreferredFramesPerSecond\s*:)")
 
@@ -742,7 +749,7 @@ DOC_LINK = re.compile(r"^ {0,3}(?P<fence>(?P<mark>[`~])(?P=mark){2,})[^\n]*\n"
 
 
 def documentation_links(root, error):
-    for name in ("README.md", "README.en.md", "AGENTS.md"):
+    for name in ("README.md", "README.en.md", "README.cs.md", "AGENTS.md"):
         if first_symlink(root, name):
             continue
         text = (root / name).read_text()
@@ -906,6 +913,7 @@ def check(root, *, tweak_only=False):
     roots = [(SOURCES, SOURCE_SUFFIXES)]
     if not tweak_only:
         roots.append((Path("harness"), {".m", ".mm", ".swift", ".sh"}))
+        roots.append((Path("NativeDownloads/tests14"), {".m", ".mm", ".swift"}))
     for base, suffixes in roots:
         if first_symlink(root, base):
             continue
@@ -928,6 +936,8 @@ def check(root, *, tweak_only=False):
                 error(file, code.count("\n", 0, pos) + 1, message)
 
             if base != SOURCES:
+                if base == Path("NativeDownloads/tests14") and not re.search(r"\bUIApplicationMain\s*\(|@main\b", code):
+                    continue
                 files.extend(harness_headers(root, file, uncommented))
                 for m in HARNESS_CRASH_CALL.finditer(code):
                     report(m.start(), f"GUI harness: report failure without {m[1]}")
@@ -935,6 +945,8 @@ def check(root, *, tweak_only=False):
             rel = file.relative_to(SOURCES)
             layer = rel.parts[0]
             includes = directives(root, file, uncommented, report)
+            if path.suffix in {".x", ".xm", ".inc"}:
+                logos_originals(code, report)
             if "UIContextualAction" in code:
                 contextual_actions(code, report)
             if path.suffix in {".h", ".hpp", ".inc"}:

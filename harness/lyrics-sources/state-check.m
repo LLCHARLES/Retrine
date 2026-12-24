@@ -1368,7 +1368,7 @@ static void drainReplies(void) {
     self.held = [NSMutableDictionary dictionary]; self.saved = [NSMutableDictionary dictionary];
     self.starts = [NSMutableArray array];
     __weak RecoveryFixture *weak = self;
-    for (NSString *key in @[@"open-lyrics", @"binilyrics", @"lyricsplus", @"musixmatch", @"netease", @"unison", @"genius", SGSpicyLyricsKey, @"lrclib", @"bugs", @"genie", @"alsong", @"qqmusic"]) {
+    for (NSString *key in @[@"open-lyrics", @"binilyrics", @"amll", @"lyricsplus", @"musixmatch", @"netease", @"unison", @"genius", SGSpicyLyricsKey, @"lrclib", @"bugs", @"genie", @"alsong", @"qqmusic"]) {
         SGLyricsProvider *provider = SGLyricsProviderFor(key);
         self.saved[key] = (id)provider.ask ?: NSNull.null;
         provider.ask = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *)) {
@@ -3164,6 +3164,7 @@ static void checkAskModeMigration(void) {
     [defaults setObject:@[@"lrclib", @"binilyrics", @"musixmatch"] forKey:SGKeyLyricsKnownProviders];
     [defaults setObject:@[@"lrclib", @"binilyrics"] forKey:SGKeyLyricsProviders];
     CHECK([SGLyricsOrder() isEqual:(@[@"lrclib", @"binilyrics"])]);
+    CHECK([[defaults arrayForKey:SGKeyLyricsKnownProviders] containsObject:@"amll"]);
     CHECK([[defaults arrayForKey:SGKeyLyricsKnownProviders] containsObject:@"open-lyrics"]);
     SGLyricsSetOrder(@[@"lrclib", @"open-lyrics"]);
     CHECK([SGLyricsOrder() isEqual:(@[@"lrclib", @"open-lyrics"])]);
@@ -3173,6 +3174,7 @@ static void checkAskModeMigration(void) {
     SGSource *bini = nil;
     for (SGSource *source in pageSources) if ([source.key isEqual:@"binilyrics"]) bini = source;
     CHECK(bini && pageActions.count == 2);
+    CHECK([[pageSources valueForKey:@"key"] containsObject:@"amll"]);
     NSURL *url = [NSURL URLWithString:@"https://lrc.red/api/v1"];
     SGLyricsRequestContext *context = SGLyricsRequestContext.new;
     NSError *timeout = [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorTimedOut userInfo:nil];
@@ -7545,6 +7547,8 @@ static void checkAlsongPins(void) {
 
 #include "state-cache-check.inc"
 
+#import "../lyrics-reply/check.inc"
+
 int main(void) {
     @autoreleasepool {
         NSString *line = @"<p begin=\"0\" end=\"1\"><span begin=\"0\">verse</span></p>";
@@ -7623,6 +7627,7 @@ int main(void) {
         checkRefusalDoesNotBlockTimedFallback();
         checkWordRefinementSkipsLowerLineCatalogs();
         checkWordWindow();
+        checkWordReplies();
         checkMixedMirrorRateLimit();
         checkBiniWalk();
         checkBiniPromotion();

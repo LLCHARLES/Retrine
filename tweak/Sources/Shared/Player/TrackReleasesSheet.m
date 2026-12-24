@@ -131,7 +131,7 @@ static NSString *releaseType(NSUInteger type) {
 }
 
 - (NSString *)tableView:(UITableView *)table titleForFooterInSection:(NSInteger)section {
-    return SGL(@"menu.releases.scope", @"Checks part of the first artist’s Spotify catalog. If a recording code is missing, matches are based on title and artist.");
+    return SGL(@"menu.releases.scope", @"Checks part of Spotify’s catalog, including singles by the track’s artists. If a recording code is missing, matches are based on title and artist.");
 }
 
 - (UIView *)sectionNote:(NSString *)text style:(UIFontTextStyle)style {

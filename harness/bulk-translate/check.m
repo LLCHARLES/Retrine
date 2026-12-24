@@ -128,6 +128,7 @@ NSDictionary *SGSpclientCurrentHeaders(void) {
     return @{@"Accept":@"application/json"};
 }
 BOOL SGLyricsStandAsideForEevee(void) { return NO; }
+BOOL SGEnabled(NSString *key) { return YES; }
 NSArray *SGKaraokeLinesForTrack(NSString *track) { return nil; }
 id SGLyricsKeptAnswer(NSString *track) { return nil; }
 void SGLyricsStoreLoad(NSString *track, void (^done)(NSArray *, NSString *, SGLyricsResult *)) { done(nil, nil, nil); }
@@ -166,6 +167,8 @@ SGLyricsRequestContext *SGLyricsAskBatch(SGLyricsBatch batch, NSString *key, SGL
         if ([track isEqual:identifier(3)]) result.instrumental = YES;
         else {
             NSString *text = [track isEqual:identifier(4)] ? @"ko" : [track isEqual:identifier(5)] ? @"blocked" : @"en";
+            if ([key isEqual:@"starred"]) text = @"a gr**n lamp";
+            if ([key isEqual:@"donor"]) text = @"a green lamp";
             result.karaokeLines = SGKaraokeStaticLines(@[text]);
         }
         if ([track isEqual:identifier(6)]) [saved addObject:track];
@@ -175,6 +178,10 @@ SGLyricsRequestContext *SGLyricsAskBatch(SGLyricsBatch batch, NSString *key, SGL
 }
 void SGRBulkTranslate(SGRBulkSession *s, NSArray *lines, void (^done)(BOOL)) {
     NSString *key = s.track.trackID;
+    if ([order.firstObject isEqual:@"starred"]) {
+        check([SGKaraokeLineText(lines.firstObject) isEqual:@"a green lamp"] &&
+              [SGKaraokeSourceText(lines.firstObject) isEqual:@"a gr**n lamp"], @"bulk translates visible words under the source key");
+    }
     [started addObject:key];
     [s send:[NSURLRequest requestWithURL:[NSURL URLWithString:@"https://translator.invalid/"]]
         translating:YES done:^(NSData *data, NSInteger status, NSError *error) {
@@ -280,6 +287,11 @@ static void sessions(void) {
     check([started isEqual:@[identifier(7), identifier(8)]] && s.saved == 2 && s.skipped == 4 && s.translated == 2 && !s.failed,
           @"skip saved, concurrent save, instrumental, missing, same-language and blocked songs");
     check([pauses isEqual:@[@9, @4]], @"honor Retry-After and back off after server error");
+    s = start(@[two, @[@200, @{}], @[@200, @{}]], @[], YES);
+    order = @[@"starred", @"donor", @"fallback"];
+    [s confirm];
+    until(^BOOL { return !s.active; });
+    check(s.translated == 2 && sourceAttempts.count == 4, @"stop at the first complete donor");
     for (NSNumber *status in @[@429, @503, @0]) {
         s = start(@[two, @[@200, @{}], @[@200, @{}]], @[], YES);
         order = @[@"busy", @"fallback"];

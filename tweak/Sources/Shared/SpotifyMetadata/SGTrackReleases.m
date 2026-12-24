@@ -1,6 +1,7 @@
 #import "SGTrackReleases.h"
 #import "Core/SGLog.h"
 #import "SGSpotifyDiscography.h"
+#import "SGSpotifyReleases.h"
 #import "Shared/Haptics/SGHapticTrack.h"
 #import "Shared/LikedSongs/ArtistList.h"
 
@@ -19,19 +20,38 @@
 
 enum { TrackAlbum = 3, TrackArtist = 4, TrackAlternative = 13, TrackCanonicalURI = 36, AlbumDiscs = 11, DiscTracks = 3 };
 static const NSUInteger tracksPerRequest = 100;
+static const NSUInteger artistLimit = 4;
+static const NSUInteger albumPageLimit = 10;
+static const NSUInteger verificationPageLimit = 10;
 
 static NSString *name(NSArray *fields) {
     return SGLikedNormalized(SGPBText(SGPBFirst(fields, 2)));
+}
+
+static NSString *releaseTitleKey(NSString *title) {
+    NSString *key = SGLikedNormalized(title.precomposedStringWithCompatibilityMapping);
+    key = [key stringByReplacingOccurrencesOfString:@"[‘’ʼ]" withString:@"'" options:NSRegularExpressionSearch range:NSMakeRange(0, key.length)];
+    return [key stringByReplacingOccurrencesOfString:@"\\s+" withString:@" " options:NSRegularExpressionSearch range:NSMakeRange(0, key.length)];
+}
+
+static BOOL creditsArtist(NSArray *track, NSArray *artist) {
+    NSString *uri = SGSpotifyEntityURI(artist, @"artist");
+    for (SGPBField *entry in SGTrackFields(track, TrackArtist, 2)) {
+        NSArray *other = SGPBParse(entry.payload);
+        NSString *candidate = SGSpotifyEntityURI(other, @"artist");
+        if (uri && candidate) {
+            if ([uri isEqual:candidate]) return YES;
+        } else if (name(artist).length && [name(artist) isEqual:name(other)]) return YES;
+    }
+    return NO;
 }
 
 static BOOL matches(NSArray *track, NSArray *source, NSString *isrc) {
     NSString *code = SGHapticISRCInTrack(track);
     if (isrc && code) return [code isEqual:isrc];
     if (!name(source).length || ![name(track) isEqual:name(source)]) return NO;
-    NSArray *artist = SGTrackMessage(source, TrackArtist), *other = SGTrackMessage(track, TrackArtist);
-    NSString *left = SGSpotifyEntityURI(artist, @"artist"), *right = SGSpotifyEntityURI(other, @"artist");
-    if (left && right) return [left isEqual:right];
-    return name(artist).length && [name(artist) isEqual:name(other)];
+    return creditsArtist(track, SGTrackMessage(source, TrackArtist)) ||
+           creditsArtist(source, SGTrackMessage(track, TrackArtist));
 }
 
 static NSArray *recordingLinks(NSArray *source, NSString *trackURI, BOOL *truncated) {
@@ -48,27 +68,33 @@ static NSArray *recordingLinks(NSArray *source, NSString *trackURI, BOOL *trunca
 }
 
 // A run of regional editions of a single album must not crowd earlier albums off the shelf.
-static NSArray *albumURIs(NSArray *artist, BOOL *truncated) {
-    enum { Albums = 5, Singles, Compilations, AppearsOn };
-    static const NSUInteger otherShelfLimit = 12;
+static NSArray *albumURIs(NSArray *artist, BOOL lead, NSString *song, NSMutableOrderedSet *singles, BOOL *truncated) {
     NSMutableOrderedSet *uris = [NSMutableOrderedSet orderedSet];
-    for (NSUInteger section = Albums; section <= AppearsOn; section++) {
-        NSUInteger limit = section == Albums ? 2 * SGSpotifyAlbumBatchSize : otherShelfLimit;
+    for (NSUInteger section = SGAlbums; section <= SGAppearsOn; section++) {
+        if (!lead && section != SGSingles) continue;
+        NSUInteger limit = section == SGAlbums ? 2 * SGSpotifyAlbumBatchSize : SGReleaseShelfLimit;
+        if (section == SGSingles) limit = (lead ? 2 : 1) * SGSpotifyAlbumBatchSize;
         NSMutableOrderedSet *primary = [NSMutableOrderedSet orderedSet], *alternates = [NSMutableOrderedSet orderedSet];
         for (SGPBField *group in SGTrackFields(artist, section, 2)) {
             BOOL first = YES;
             for (SGPBField *edition in SGTrackFields(SGPBParse(group.payload), 1, 2)) {
-                NSString *uri = SGSpotifyEntityURI(SGPBParse(edition.payload), @"album");
+                NSArray *album = SGPBParse(edition.payload);
+                NSString *uri = SGSpotifyEntityURI(album, @"album");
                 if (!uri) continue;
+                if (section == SGSingles && song.length && [name(album) isEqual:song]) [singles addObject:uri];
                 if (![uris containsObject:uri]) [(first ? primary : alternates) addObject:uri];
                 first = NO;
-                if (primary.count > limit) break;
             }
-            if (primary.count > limit) break;
+            if (section != SGSingles && primary.count > limit) break;
         }
-        [primary unionOrderedSet:alternates];
-        if (primary.count > limit) *truncated = YES;
-        [uris addObjectsFromArray:[primary.array subarrayWithRange:NSMakeRange(0, MIN(limit, primary.count))]];
+        NSMutableOrderedSet *shelf = section == SGSingles ? singles : primary;
+        if (section == SGSingles) [shelf unionOrderedSet:primary];
+        [shelf unionOrderedSet:alternates];
+        if (shelf.count > limit) {
+            *truncated = YES;
+            [shelf removeObjectsInRange:NSMakeRange(limit, shelf.count - limit)];
+        }
+        [uris unionOrderedSet:shelf];
     }
     return uris.array;
 }
@@ -122,10 +148,10 @@ static NSArray *albumURIs(NSArray *artist, BOOL *truncated) {
 
 @implementation SGTrackReleases {
     NSString *_track, *_current, *_isrc;
-    NSArray *_source, *_order;
-    NSMutableOrderedSet<NSString *> *_recordingAlbums;
-    NSUInteger _linkCount, _checked;
-    BOOL _truncated;
+    NSArray *_source, *_order, *_artists;
+    NSMutableOrderedSet<NSString *> *_recordingAlbums, *_catalog, *_singles;
+    NSUInteger _linkCount, _checked, _verificationPages;
+    BOOL _truncated, _artistFailed;
     NSMutableDictionary<NSString *, SGTrackRelease *> *_results;
     dispatch_block_t _cancel;
     SGTrackReleasesCompletion _completion;
@@ -141,6 +167,8 @@ static NSArray *albumURIs(NSArray *artist, BOOL *truncated) {
     _completion = [completion copy];
     _results = [NSMutableDictionary dictionary];
     _recordingAlbums = [NSMutableOrderedSet orderedSet];
+    _catalog = [NSMutableOrderedSet orderedSet];
+    _singles = [NSMutableOrderedSet orderedSet];
     __weak typeof(self) weak = self;
     _cancel = SGSpotifyMetadataRequest(SGSpotifyExtendedMetadataPath, SGHapticTrackRequest(uri), ^(NSData *data, NSInteger status, NSError *error) {
         NSArray *track = !error && status == 200 ? SGSpotifyTrackInReply(data, uri) : nil;
@@ -165,9 +193,17 @@ static NSArray *albumURIs(NSArray *artist, BOOL *truncated) {
     NSArray *album = SGTrackMessage(source, TrackAlbum);
     _current = SGSpotifyEntityURI(album, @"album");
     [self recordAlbum:album];
+    NSMutableOrderedSet *artists = [NSMutableOrderedSet orderedSet];
+    for (SGPBField *entry in SGTrackFields(source, TrackArtist, 2)) {
+        NSString *artist = SGSpotifyEntityURI(SGPBParse(entry.payload), @"artist");
+        if (!artist || [artists containsObject:artist]) continue;
+        if (artists.count == artistLimit) { _truncated = YES; break; }
+        [artists addObject:artist];
+    }
+    _artists = artists.array;
     NSArray *links = recordingLinks(source, _track, &_truncated);
     _linkCount = links.count;
-    if (!links.count) { [self searchArtist]; return; }
+    if (!links.count) { [self searchArtist:0]; return; }
     __weak typeof(self) weak = self;
     [self resolve:links completion:^(NSDictionary *verified, BOOL failed) {
         SGTrackReleases *live = weak;
@@ -175,45 +211,59 @@ static NSArray *albumURIs(NSArray *artist, BOOL *truncated) {
         for (NSString *link in links)
             if (verified[link]) [live recordAlbum:SGTrackMessage(verified[link], TrackAlbum)];
         if (failed) [live finish:YES];
-        else [live searchArtist];
+        else [live searchArtist:0];
     }];
 }
 
-- (void)searchArtist {
-    NSString *artist = SGSpotifyEntityURI(SGTrackMessage(_source, TrackArtist), @"artist");
-    if (!artist) {
-        [self finish:YES];
-        return;
-    }
+- (void)searchArtist:(NSUInteger)index {
+    if (!_artists.count) { [self finish:YES]; return; }
+    if (index == _artists.count) { [self load]; return; }
+    NSString *artist = _artists[index];
+    NSString *song = name(_source);
     __weak typeof(self) weak = self;
     NSData *body = SGSpotifyExtensionRequest(@[artist], @[@(SGSpotifyArtistV4)]);
     _cancel = SGSpotifyMetadataRequest(SGSpotifyExtendedMetadataPath, body, ^(NSData *data, NSInteger status, NSError *error) {
         __block NSArray *albums;
         __block BOOL truncated = NO;
+        NSMutableOrderedSet *singles = [NSMutableOrderedSet orderedSet];
         if (!error && status == 200) SGSpotifyVisitEntities(data, [NSSet setWithObject:artist], SGSpotifyArtistV4, @"Artist",
             ^BOOL(NSString *uri, NSArray *fields) {
-                if ([SGSpotifyEntityURI(fields, @"artist") isEqual:uri]) albums = albumURIs(fields, &truncated);
+                if ([SGSpotifyEntityURI(fields, @"artist") isEqual:uri]) albums = albumURIs(fields, index == 0, song, singles, &truncated);
                 return YES;
             });
-        dispatch_async(dispatch_get_main_queue(), ^{ [weak load:albums truncated:truncated]; });
+        dispatch_async(dispatch_get_main_queue(), ^{
+            SGTrackReleases *live = weak;
+            if (!live) return;
+            live->_truncated |= truncated;
+            if (albums) {
+                [live->_catalog addObjectsFromArray:albums];
+                [live->_singles unionOrderedSet:singles];
+            } else live->_artistFailed = YES;
+            [live searchArtist:index + 1];
+        });
     });
 }
 
-- (void)load:(NSArray *)albums truncated:(BOOL)truncated {
-    if (!albums) { [self finish:YES]; return; }
-    _truncated |= truncated;
-    NSMutableArray *order = [NSMutableArray array];
+- (void)load {
+    NSMutableOrderedSet *order = [NSMutableOrderedSet orderedSet];
+    [_singles minusOrderedSet:_recordingAlbums];
+    [order unionOrderedSet:_singles];
     for (NSString *uri in _recordingAlbums) {
         SGTrackRelease *item = _results[uri];
-        if (!item.type || !item.year || !item.cover) [order addObject:uri];
+        if (!item.type || !item.year || !item.cover) {
+            if ([uri isEqual:_current]) [order insertObject:uri atIndex:0];
+            else [order addObject:uri];
+        }
     }
-    for (NSString *uri in albums) if (![_recordingAlbums containsObject:uri]) [order addObject:uri];
-    _order = order.copy;
+    for (NSString *uri in _catalog) if (![_recordingAlbums containsObject:uri]) [order addObject:uri];
+    NSUInteger limit = albumPageLimit * SGSpotifyAlbumBatchSize;
+    if (order.count > limit) _truncated = YES;
+    _order = [order.array subarrayWithRange:NSMakeRange(0, MIN(limit, order.count))];
     [self albumsFrom:0];
 }
 
 - (void)albumsFrom:(NSUInteger)start {
-    if (start >= _order.count) { [self finish:NO]; return; }
+    if (start >= _order.count) { [self finish:_artistFailed]; return; }
     NSRange range = NSMakeRange(start, MIN(SGSpotifyAlbumBatchSize, _order.count - start));
     NSArray *batch = [_order subarrayWithRange:range];
     NSString *uri = _track, *current = _current;
@@ -250,6 +300,12 @@ static NSArray *albumURIs(NSArray *artist, BOOL *truncated) {
 
 - (void)verify:(SGReleaseBatch *)result tracks:(NSArray *)tracks from:(NSUInteger)start next:(NSUInteger)next {
     if (start >= tracks.count) { [self albumsFrom:next]; return; }
+    if (_verificationPages == verificationPageLimit) {
+        _truncated = YES;
+        [self albumsFrom:next];
+        return;
+    }
+    _verificationPages++;
     NSRange range = NSMakeRange(start, MIN(tracksPerRequest, tracks.count - start));
     NSArray *page = [tracks subarrayWithRange:range];
     __weak typeof(self) weak = self;
@@ -287,8 +343,15 @@ static NSArray *albumURIs(NSArray *artist, BOOL *truncated) {
 - (void)finish:(BOOL)failed {
     _cancel = nil;
     NSMutableArray *rows = [NSMutableArray array];
-    for (NSString *uri in _recordingAlbums) if (_results[uri]) [rows addObject:_results[uri]];
-    for (NSString *uri in _order) if (_results[uri] && ![_recordingAlbums containsObject:uri]) [rows addObject:_results[uri]];
+    NSMutableSet *seen = [NSMutableSet set];
+    for (NSString *uri in [_recordingAlbums.array arrayByAddingObjectsFromArray:_catalog.array]) {
+        SGTrackRelease *item = _results[uri];
+        if (!item) continue;
+        NSArray *identity = @[releaseTitleKey(item.title), @(item.type), item.year ?: @""];
+        if ([seen containsObject:identity]) continue;
+        [seen addObject:identity];
+        [rows addObject:item];
+    }
     SGLog(@"track releases: track=%@ isrc=%@ links=%lu checked=%lu matches=%lu truncated=%d failed=%d",
           _track, _isrc ? @"Y" : @"N", (unsigned long)_linkCount, (unsigned long)(_recordingAlbums.count + _checked),
           (unsigned long)rows.count, _truncated, failed);

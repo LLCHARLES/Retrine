@@ -32,6 +32,7 @@
 #import "Redesigned/Kit/SGRPass.h"
 #import "Shared/ContextMenu/MenuLayout.h"
 #import "Shared/AlbumQueue/AlbumQueue.h"
+#import "Shared/AppBackground/SGBackgroundContrast.h"
 #import "Redesigned/Kit/SGRMotionBudget.h"
 #import "Redesigned/Kit/SGRHeaderClip.h"
 #import "Redesigned/Player/Player.h"
@@ -733,6 +734,7 @@ static char kScrollContext;
 - (void)setFieldColor:(UIColor *)color {
     if (!color || [_fieldColor isEqual:color]) return;
     _fieldColor = [color copy];
+    self.scrimColor = color;
     if (self.sgr_adaptive) {
         [self sgr_fitDissolve];
         _veil.color = color;
@@ -832,10 +834,23 @@ static char kScrollContext;
     return _motion.opacity == 1 && _stillReading ? _stillReading : _coverReading;
 }
 
+// Preserve dark sleeve matches; OKLab lightness alone doesn't guarantee contrast for translucent ink.
+static UIColor *coverFieldColor(UIColor *color) {
+    if (!color) return nil;
+    CGFloat r, g, b;
+    [color getRed:&r green:&g blue:&b alpha:NULL];
+    NSInteger rgb = (lround(r * 255) << 16) | (lround(g * 255) << 8) | lround(b * 255);
+    NSInteger ink = SGMixRGB(rgb, 0xFFFFFF, CGColorGetAlpha(SGRStockSecondary().CGColor));
+    CGFloat surface = SGLuminanceRGB(rgb) + .05;
+    CGFloat secondary = (SGLuminanceRGB(ink) + .05) / surface;
+    if (1.05 / surface >= 8 && secondary >= (SGRIncreaseContrast() ? 7 : 4.5)) return color;
+    return SGRFieldColorFor(color);
+}
+
 // The reading's color to the page's field (nil gives it back the cover's main color), which hands it back to the hero
 // through -setFieldColor:, and the picture drawn for it.
 - (void)sgr_showReading {
-    SGRAlbumSetCoverColor(self, (self.displaysMotion ? _detailBackground : nil) ?: [self sgr_reading].pageColor);
+    SGRAlbumSetCoverColor(self, (self.displaysMotion ? _detailBackground : nil) ?: coverFieldColor([self sgr_reading].pageColor));
     [self sgr_render];
     [self sgr_fitDissolve];
 }
@@ -939,7 +954,7 @@ static char kScrollContext;
     [CATransaction setDisableActions:YES];
     if (_render && _motion.opacity != 1) {
         self.dissolveHeight = _hasFullBleedLayout ? MAX(_renderDissolveHeight, round(height * SGRStretchHeroDissolve)) : _renderDissolveHeight;
-        SGRHeroTitleScrim(_dissolve, bounds, SGRHeaderInfoTitleRise, color, _scrimAlpha);
+        SGRHeroTitleScrim(_dissolve, bounds, SGRHeaderInfoTitleRise, SGRHeroScrimLead, color, _scrimAlpha);
     } else {
         CGFloat start = round(height * (1 - SGRStretchHeroDissolve));
         if (_motion.opacity == 1 && _stillReading && height > 0) {
@@ -977,7 +992,7 @@ static char kScrollContext;
     if (_motion.opacity == 1) return;
     // The page's color as the field paints it (SGRArtworkField's fieldColor), which a low grey is not as read.
     UIColor *color = _fieldColor;
-    if (!_colorWaitOver && ![color isEqual:SGRFieldShownColor(reading.pageColor)]) {
+    if (!_colorWaitOver && ![color isEqual:SGRFieldShownColor(coverFieldColor(reading.pageColor))]) {
         if (_colorWaitBegun) return;
         _colorWaitBegun = YES;
         __weak SGRAlbumHero *weakSelf = self;
@@ -1242,7 +1257,7 @@ NSString *SGRAlbumCoverURI(UIView *hero) {
     CGFloat r, g, b, a;
     [background getRed:&r green:&g blue:&b alpha:&a];
     SGRLabToRGB(SGRCoverPageLab(SGRLabFromRGB(r, g, b), SGRIncreaseContrast()), &r, &g, &b);
-    _detailBackground = [UIColor colorWithRed:r green:g blue:b alpha:1];
+    _detailBackground = coverFieldColor([UIColor colorWithRed:r green:g blue:b alpha:1]);
     SGRPreserveArtworkColor(_detailBackground);
 }
 
@@ -1633,18 +1648,6 @@ static NSString *trimmed(NSString *text) {
     return clean.length ? clean : nil;
 }
 
-// The first label under `root` with more than a letter in it: the facepile's initials are labels of their own.
-static NSString *firstText(UIView *root) {
-    __block NSString *found = nil;
-    SGFirstView(root, ^BOOL(UIView *v) {
-        if (![v isKindOfClass:UILabel.class]) return NO;
-        NSString *text = trimmed(((UILabel *)v).text);
-        if (text.length > 1) found = text;
-        return found != nil;
-    });
-    return found;
-}
-
 // The kind and the date ("Album • 31. 1. 2025", "Single • 2024") are cells of a collection view, a label each;
 // read in the order they are drawn in.
 static NSArray<NSString *> *metadataParts(UIView *metadata) {
@@ -1765,7 +1768,8 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, UIView *headerItem
     UIView *parent = SGRFindByIdentifier(header, @"CreativeWorkPlatform.Components.UI.ParentRow", &kParentKey);
     UIView *metadata = SGRFindByIdentifier(header, @"Components.UI.MetadataRow", &kMetaKey);
     *parts = metadataParts(metadata);
-    NSString *line = firstText(parent);
+    NSString *line;
+    NSArray<UIImageView *> *faces = SGRCreatorFaces(parent, &line);
     *album = SGRFirstLabelText(title);
     *artist = line ?: trimmed(parent.accessibilityLabel);
     NSString *uri = headerURI(header, page);
@@ -1776,7 +1780,7 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, UIView *headerItem
     UIFont *font = !measureBeside && SGFlag(SGRKeyAlbumGenre, NO) ?
         SGCategoryCappedFont(UIFontTextStyleCaption1, UIFontWeightSemibold, UIContentSizeCategoryExtraLarge) : nil;
     if (show) [info showTitle:*album creator:*artist length:(*parts).count ? [*parts componentsJoinedByString:@" "] : nil about:nil];
-    else displayAlbumInfo(info, page, *album, *artist, *parts, font, header.bounds.size.width - 2 * kHeaderSide);
+    else displayAlbumInfo(info, page, *album, *artist, *parts, font, SGRHeaderTextWidth(header.bounds.size.width));
     SGRBindAlbumLogo(info, albumURI, *album, *artist);
     // The line as it reads, without the accessibility label to fall back on: no line, no row loses its artist.
     SGRAlbumSetArtist(page, line);
@@ -1800,7 +1804,7 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, UIView *headerItem
     [info showCreatorLink:parent];
     // And the artists' faces before the names, the ones Spotify draws at the start of the row (several for several
     // artists), while the Albums page's Artist picture is on.
-    [info showCreatorFaces:SGEnabled(SGRKeyAlbumArtistPicture) ? SGRCreatorFaces(parent) : nil from:parent];
+    [info showCreatorFaces:SGEnabled(SGRKeyAlbumArtistPicture) ? faces : nil from:parent];
     followHeaderPrefs(header);
 
     // More, pinned over the page rather than left in the header, which is blanked and scrolls away.
@@ -1842,8 +1846,8 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, UIView *headerItem
     static BOOL logged;
     if (!logged && header.window && title) {
         logged = YES;
-        SGLog(@"redesign album: own block \"%@\" by %@, \"%@\"; shuffle %@, play %@, %@", firstText(title),
-              firstText(parent) ?: trimmed(parent.accessibilityLabel) ?: @"nobody", (*parts).count ? [*parts componentsJoinedByString:@" "] : @"no metadata", shuffle ? @"found" : @"missing",
+        SGLog(@"redesign album: own block \"%@\" by %@, \"%@\"; shuffle %@, play %@, %@", *album,
+              *artist ?: @"nobody", (*parts).count ? [*parts componentsJoinedByString:@" "] : @"no metadata", shuffle ? @"found" : @"missing",
               play ? @"found" : @"missing", add ? @"add" : (download ? @"download" : @"nothing on the right"));
     }
     return info;
@@ -2091,7 +2095,7 @@ static void applyHeader(UIView *header, UIView *page) {
         UIFont *preferred = [UIFont preferredFontForTextStyle:UIFontTextStyleCaption1 compatibleWithTraitCollection:header.traitCollection];
         UIFont *font = info.sgr_coverBeside ? [UIFont systemFontOfSize:preferred.pointSize weight:UIFontWeightSemibold] :
             SGCategoryCappedFont(UIFontTextStyleCaption1, UIFontWeightSemibold, UIContentSizeCategoryExtraLarge);
-        CGFloat width = info.sgr_coverBeside ? info.bounds.size.width : available.size.width;
+        CGFloat width = info.sgr_coverBeside ? info.bounds.size.width : SGRHeaderTextWidth(size.width);
         displayAlbumInfo(info, page, album, artist, parts, font, width);
     }
     CGFloat artworkAspect = 0;
