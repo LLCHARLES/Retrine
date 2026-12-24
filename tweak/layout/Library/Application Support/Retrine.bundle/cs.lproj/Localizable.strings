@@ -3781,8 +3781,8 @@ Copyright (c) GD Studio (README neuvádí rok)
 "settings.player.rolling_digits.title" = "Přetáčení číslic času";
 "settings.player.sheet_style.title" = "Přehrávač jako okno";
 "settings.player.shrink_on_pause.title" = "Zmenšit obal při pozastavení";
-"settings.player.simplify_chinese.subtitle" = "Názvy písní a interpretů v přepracovaném přehrávači, mini přehrávači a na zamčené obrazovce";
-"settings.player.simplify_chinese.title" = "Názvy v tradiční čínštině ve zjednodušené podobě";
+"settings.player.simplify_chinese.subtitle" = "Názvy písní a interpretů v knihovně, vyhledávání, přehrávači a na zamčené obrazovce";
+"settings.player.simplify_chinese.title" = "Text rozhraní ve zjednodušené čínštině";
 "settings.player.sleep_fade.subtitle" = "Když je v Laboratoři vynucené Postupné ztišení, vlastní časovač Spotify se ztišuje po svém.";
 "settings.player.song_card.menu" = "Sdílet kartu skladby";
 "settings.player.sound_menu" = "Rychlost, výška tónu a dozvuk";

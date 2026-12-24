@@ -621,6 +621,8 @@ NSNumber *SGGeniusSongIn(NSDictionary *response, NSString *title, NSString *arti
 extern NSString *const SGSpicyLyricsKey;
 BOOL SGSpicyLyricsKeySet(void);
 void SGSpicyLyricsResetCooldown(void);
+// Drops kept answers, so a simplify-switch flip re-asks instead of serving the old conversion.
+void SGSpicyLyricsForgetAnswers(void);
 // Removes the key from the Keychain and forgets a refusal (Mod > Clear Keychain); the order stays.
 // NO when the Keychain refused the delete, so the key is still stored.
 BOOL SGSpicyLyricsForgetKey(void);

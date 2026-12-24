@@ -24,18 +24,16 @@ static const NSInteger kLengthSlack = 4;
 // Traditional into Simplified (own layer, same switch as Spicy Lyrics): lyrics this source serves in
 // Traditional Chinese are shown in Simplified Chinese, converted on the phone by the system's own
 // transform. Character by character, so the word timings stand; pronunciations and translations are
-// left as served. On unless switched off in Lyrics settings.
-static NSString *const kSimplifyChineseKey = @"spotifyglass.lyrics.spicy.simplifyChinese";
-
+// left as served. On unless switched off in Lyrics settings. Every way in — the ISRC file, the
+// name search and a generated sync — goes through simplifyResult, or the exact-recording path
+// would keep serving Traditional while the switch says Simplified.
 static void simplifyLine(SGKaraokeLine *line) {
     for (SGKaraokeWord *word in line.words) word.text = SGSimplifiedChineseText(word.text);
     if (line.backing) simplifyLine(line.backing);
 }
 
-static SGLyricsResult *biniResult(NSString *ttml, BOOL wordTimed) {
-    SGLyricsResult *result = SGTTMLResult(ttml, wordTimed);
-    id value = [NSUserDefaults.standardUserDefaults objectForKey:kSimplifyChineseKey];
-    if (result && (!value || [value boolValue])) {
+static SGLyricsResult *simplifyResult(SGLyricsResult *result) {
+    if (result && SGSimplifyChineseLyricsOn()) {
         for (SGKaraokeLine *line in result.karaokeLines) simplifyLine(line);
         if (result.texts) {
             NSMutableArray<NSString *> *shown = [NSMutableArray arrayWithCapacity:result.texts.count];
@@ -44,6 +42,10 @@ static SGLyricsResult *biniResult(NSString *ttml, BOOL wordTimed) {
         }
     }
     return result;
+}
+
+static SGLyricsResult *biniResult(NSString *ttml, BOOL wordTimed) {
+    return simplifyResult(SGTTMLResult(ttml, wordTimed));
 }
 
 // The best of what the search found: word timing wins over line timing, then the closest length.
@@ -129,7 +131,8 @@ static void recordingFile(SGLyricsRequestContext *context, NSString *isrc, BOOL 
         SGLyricsTransform(^id {
             if (context.cancelled) return nil;
             NSString *text = status == 200 && data.length ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
-            SGLyricsResult *result = lrc ? SGLyricsStrictLRCResult(text) : SGTTMLResult(text, [text containsString:@"timing=\"Word\""]);
+            SGLyricsResult *result = simplifyResult(lrc ? SGLyricsStrictLRCResult(text)
+                : SGTTMLResult(text, [text containsString:@"timing=\"Word\""]));
             if (status != 404 && !result) [context noteFailure:YES];
             return result;
         }, done);
@@ -276,7 +279,7 @@ static SGLyricsResult *generatedLyrics(NSData *data, NSString *track, NSString *
         if (!validSyncLine(line, previousEnd, SGKaraokeMaxTimeMs)) return nil;
         previousEnd = line.end;
     }
-    return SGLyricsResultWithLines(lines, nil);
+    return simplifyResult(SGLyricsResultWithLines(lines, nil));
 }
 
 BOOL SGBiniRequestSync(NSString *track, NSString *isrc, void (^done)(SGLyricsResult *)) {

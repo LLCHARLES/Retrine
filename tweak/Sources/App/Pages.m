@@ -5,6 +5,7 @@
 #import "Shared/ArtworkManager/SGArtworkItems.h"
 #import "Redesigned/ArtworkStudio/SGRArtworkStudio.h"
 #import "Shared/AppIcon/AppIcon.h"
+#import "Shared/ChineseText/ChineseText.h"
 #import "Shared/Fonts/Fonts.h"
 #import "Shared/PlanLabel/PlanLabel.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
@@ -137,6 +138,7 @@ static SGModRow *named(SGModRow *row, NSString *name) {
 // carry a searchIdentifier set where they are built.
 UIViewController *SGAppearancePage(void) {
     NSMutableArray<SGModRow *> *everywhere = [NSMutableArray arrayWithArray:SGAppFontRows()];
+    [everywhere addObject:SGSimplifyChineseTitlesRow()];
     SGModRow *icon = SGAppIconRow();
     if (icon) [everywhere addObject:icon];
     NSMutableArray *sections = [(SGRedesignedUIStored() ? SGRAppearanceSections() : SGNativeAppearanceSections()) mutableCopy];

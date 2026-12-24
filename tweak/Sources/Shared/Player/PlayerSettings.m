@@ -7,7 +7,6 @@
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/LockScreenLyrics/LockScreenLyrics.h"
 #import "Shared/Lyrics/Lyrics.h"
-#import "Shared/ChineseText/ChineseText.h"
 
 SGModSection *SGDJSettingsSection(void) {
     SGModRow *queue = SGSwitchRow(SGL(@"settings.dj.queue", @"DJ queue"),
@@ -57,7 +56,7 @@ UIViewController *SGLockScreenWidgetPage(void) {
                                  SGKeyLockScreenLyricsLine, @[SGL(@"settings.player.lyrics_line.choice.original", @"Original"), SGL(@"settings.player.lyrics_line.choice.translation", @"Translation")], SGLockScreenLyricsLineOriginal);
     line.visible = ^BOOL { return SGFlag(SGKeyLockScreenLyrics, NO); };
     return [[SGModPage alloc] initWithTitle:SGL(@"settings.player.lockscreen.title", @"Lock screen") intro:SGRestartNote sections:@[
-        SGSection(SGL(@"settings.player.widget.header", @"Widget"), @[SGLockScreenLyricsRow(), line, SGSimplifyChineseTitlesRow(), likes]),
+        SGSection(SGL(@"settings.player.widget.header", @"Widget"), @[SGLockScreenLyricsRow(), line, likes]),
         SGSection(SGL(@"settings.player.artwork.header", @"Artwork"), SGLockScreenMotionRows()),
     ] footer:nil];
 }

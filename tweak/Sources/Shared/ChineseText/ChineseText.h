@@ -10,6 +10,12 @@
 extern NSNotificationName const SGSimplifyChineseTitlesDidChangeNotification;
 BOOL SGSimplifyChineseTitlesOn(void);
 
+// The lyrics sources' own switch (Spicy Lyrics and BiniLyrics), on until switched off in Lyrics
+// settings. Posted when it flips, so kept answers made under the old setting are dropped.
+#define SGKeyLyricsSimplifyChinese @"spotifyglass.lyrics.spicy.simplifyChinese"
+extern NSNotificationName const SGSimplifyChineseLyricsDidChangeNotification;
+BOOL SGSimplifyChineseLyricsOn(void);
+
 // The text with Traditional Chinese characters converted to Simplified by the system's own
 // transform, or the text itself where it holds no Han characters or no transform works.
 // Safe on any thread; answers are kept per text.

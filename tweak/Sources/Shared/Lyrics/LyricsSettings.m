@@ -191,9 +191,9 @@ SGModRow *SGSimplifyTitlesRow(void) {
 }
 
 SGModRow *SGSimplifyChineseTitlesRow(void) {
-    SGModRow *row = SGSwitchRow(SGL(@"settings.player.simplify_chinese.title", @"Traditional Chinese titles in Simplified"),
+    SGModRow *row = SGSwitchRow(SGL(@"settings.player.simplify_chinese.title", @"Interface text in Simplified Chinese"),
                                SGL(@"settings.player.simplify_chinese.subtitle",
-                                   @"Song and artist names in the redesign player, mini player and lock screen"),
+                                   @"Song and artist names in your library, search, the player and the lock screen"),
                                SGKeyTitlesSimplifyChinese);
     row.changed = ^(BOOL on) {
         [NSNotificationCenter.defaultCenter postNotificationName:SGSimplifyChineseTitlesDidChangeNotification object:nil];
