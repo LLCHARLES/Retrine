@@ -31,8 +31,6 @@ on:
         description: "Set by the runner watchdog to keep building the original commit. Leave empty"
         default: ""
         type: string
-  push:
-    branches: [vitrine]
 
 env:
   THEOS: ${{ github.workspace }}/theos
