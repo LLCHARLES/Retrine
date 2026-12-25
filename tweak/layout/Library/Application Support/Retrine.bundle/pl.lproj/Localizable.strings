@@ -2205,6 +2205,7 @@
 "settings.lyricssources.intro" = "Przeciągnij, aby ustawić priorytet źródeł. Wybierz sposób odpytywania w Trybie zapytań i typach tekstu. W trybie Wszystko naraz wygrywa pierwsza odpowiedź z synchronizacją słów, niezależnie od kolejności. Deezer używa Twojego ciasteczka logowania, gdy je dodasz.";
 "settings.lyricssources.kugou.subtitle" = "Synchronizacja słów, chiński katalog";
 "settings.lyricssources.lrclib.subtitle" = "Synchronizacja wersów, otwarte źródło zapasowe";
+"settings.lyricssources.luoyue.subtitle" = "Synchronizacja co do słowa, chińskie tłumaczenie (落月)";
 "settings.lyricssources.lyricsplus.subtitle" = "Synchronizacja słów i wersów, wiele katalogów";
 "settings.lyricssources.musixmatch.subtitle" = "Licencjonowany katalog Spotify";
 "settings.lyricssources.netease.subtitle" = "Synchronizacja słów, ocenzurowana";
@@ -2226,6 +2227,8 @@
 "settings.lyricssources.spicy.alert.title" = "Klucz Spicy Lyrics";
 "settings.lyricssources.spicy.row.subtitle" = "Synchronizacja słów od społeczności, z Twoim kluczem";
 "settings.lyricssources.spicy.row.title" = "Klucz Spicy Lyrics";
+"settings.lyricssources.spicy.simplify.subtitle" = "Teksty w tradycyjnym chińskim ze Spicy Lyrics i BiniLyrics są konwertowane na tym iPhonie";
+"settings.lyricssources.spicy.simplify.title" = "Konwertuj tradycyjny chiński na uproszczony";
 "settings.lyricssources.spicy.status.needs_key" = "Wymaga klucza";
 "settings.lyricssources.spicy.status.rejected" = "Odrzucony";
 "settings.lyricssources.spicy.status.set" = "Ustawiono";
@@ -3626,6 +3629,8 @@
 "settings.player.rolling_digits.title" = "Przewijane cyfry czasu";
 "settings.player.sheet_style.title" = "Odtwarzacz w stylu panelu";
 "settings.player.shrink_on_pause.title" = "Zmniejsz okładkę podczas pauzy";
+"settings.player.simplify_chinese.subtitle" = "Tytuły utworów i wykonawców w bibliotece, wyszukiwarce, odtwarzaczu i na ekranie blokady";
+"settings.player.simplify_chinese.title" = "Tekst interfejsu w uproszczonym chińskim";
 "settings.player.sleep_fade.subtitle" = "Gdy Wyciszenie z Labs jest wymuszone, własny wyłącznik Spotify wycisza po swojemu.";
 "settings.player.song_card.menu" = "Udostępnij kartę utworu";
 "settings.player.sound_menu" = "Prędkość, tonacja i pogłos";
