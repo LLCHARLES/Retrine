@@ -1,0 +1,305 @@
+name: Build .deb + dylib
+
+on:
+  workflow_dispatch:
+    inputs:
+      ipa_url:
+        description: "Optional: a decrypted Spotify IPA. Only to read the remote-config flags from — the tweak links SGFlagList.m, which scripts/extract-flags.py generates out of an IPA. Without it the flags table is built empty."
+        required: false
+        default: ""
+        type: string
+      schemes:
+        description: "Which jailbreak layouts to package for. All three carry the same dylib; only where it is installed and the package's architecture differ."
+        default: all
+        type: choice
+        options: [all, rootful, rootless, roothide]
+      upload_method:
+        description: "Where to put the result"
+        default: artifacts
+        type: choice
+        options: [artifacts, filebin, both]
+      runner:
+        description: "macOS runner (both have Xcode 26.6). A build not given its runner within 30 s starts again on the other one"
+        default: macos-latest
+        type: choice
+        options: [macos-latest, macos-26-intel]
+      runner_hops:
+        description: "Set by the runner watchdog: how many times this build has moved runner. Leave at 0"
+        default: 0
+        type: number
+      sha:
+        description: "Set by the runner watchdog to keep building the original commit. Leave empty"
+        default: ""
+        type: string
+  push:
+    branches: [michaelmelita1]
+
+env:
+  THEOS: ${{ github.workspace }}/theos
+
+jobs:
+  # Ported from build-ipa.yml (#69): GitHub has no fallback for a runner label that is not acquired — the job
+  # waits in the queue until GitHub cancels it (four runs on 2026-11-30 sat there 15 min and died). This job
+  # watches the build; if it is still queued RUNNER_WAIT_SECONDS after creation, it dispatches this workflow
+  # again with the same inputs on the next runner and cancels this run. The two pools take turns up to
+  # MAX_HOPS moves, then the build waits where it is.
+  runner-watchdog:
+    if: github.event_name == 'workflow_dispatch' && inputs.runner_hops < 5
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+    steps:
+      - uses: levibostian/action-hide-sensitive-inputs@39cfbde19b3251728d2357dd0648172d1202c1ee # v1
+
+      - name: Move a build that got no runner to the next macOS version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          REF: ${{ github.ref_name }}
+          BUILD_SHA: ${{ inputs.sha || github.sha }}
+          RUNNER_WAIT_SECONDS: "30"
+          FALLBACK: "macos-latest=macos-26-intel macos-26-intel=macos-latest"
+          MAX_HOPS: "5"
+          HOPS: ${{ inputs.runner_hops || 0 }}
+          CURRENT_RUNNER: ${{ inputs.runner || 'macos-latest' }}
+          IN_IPA_URL: ${{ inputs.ipa_url }}
+          IN_SCHEMES: ${{ inputs.schemes }}
+          IN_UPLOAD_METHOD: ${{ inputs.upload_method }}
+        shell: bash
+        run: |
+          # The IPA URL can carry a private share token.
+          echo "::add-mask::$IN_IPA_URL"
+          python3 -B - <<'PYEOF'
+          import json
+          import os
+          import subprocess
+          import time
+          from datetime import datetime, timezone
+
+          repo, run_id = os.environ["GH_REPO"], os.environ["RUN_ID"]
+          wait = float(os.environ["RUNNER_WAIT_SECONDS"])
+          current = os.environ["CURRENT_RUNNER"]
+          fallback = dict(pair.split("=", 1) for pair in os.environ["FALLBACK"].split())
+          after = fallback.get(current)
+          hops = int(float(os.environ["HOPS"] or 0))
+          if not after or hops >= int(os.environ["MAX_HOPS"]):
+              print(f"no further runner after {current} (moves so far: {hops}); the build waits where it is")
+              raise SystemExit(0)
+
+          def build_job():
+              out = subprocess.check_output(
+                  ["gh", "api", f"repos/{repo}/actions/runs/{run_id}/jobs?per_page=100"], text=True)
+              return next((j for j in json.loads(out)["jobs"] if j["name"] == "build"), None)
+
+          def created(job):
+              return datetime.fromisoformat(job["created_at"].replace("Z", "+00:00"))
+
+          job = None
+          for _ in range(60):
+              job = build_job()
+              if job:
+                  break
+              time.sleep(1)
+          if not job:
+              print("the build job was not found; leaving the run as it is")
+              raise SystemExit(0)
+          while True:
+              if job["status"] != "queued":
+                  print(f"build got a runner ({job.get('runner_name') or job['status']}) on {current}")
+                  raise SystemExit(0)
+              elapsed = (datetime.now(timezone.utc) - created(job)).total_seconds()
+              if elapsed >= wait:
+                  break
+              time.sleep(max(1.0, min(10.0, wait - elapsed)))
+              job = build_job()
+
+          inputs = {
+              "ipa_url": os.environ["IN_IPA_URL"] or "",
+              "schemes": os.environ["IN_SCHEMES"] or "all",
+              "upload_method": os.environ["IN_UPLOAD_METHOD"] or "artifacts",
+              "runner": after,
+              "runner_hops": str(hops + 1),
+              "sha": os.environ["BUILD_SHA"],
+          }
+          payload = {"ref": os.environ["REF"], "inputs": inputs, "return_run_details": True}
+          job = build_job()
+          if not job or job["status"] != "queued":
+              print("build is no longer queued; leaving this run alone")
+              raise SystemExit(0)
+          print(f"::warning::build waited {elapsed:.0f} s for {current} without a runner; starting again on {after}")
+          response = subprocess.check_output(
+              ["gh", "api", f"repos/{repo}/actions/workflows/builddeb.yml/dispatches", "--input", "-",
+               "-H", "X-GitHub-Api-Version: 2022-11-28"], input=json.dumps(payload), text=True)
+          replacement_id = str(json.loads(response)["workflow_run_id"])
+          # Dispatched first: cancelling this run also stops this job.
+          job = build_job()
+          cancel_id = run_id if job and job["status"] == "queued" else replacement_id
+          subprocess.run(["gh", "run", "cancel", cancel_id], check=True)
+          PYEOF
+
+  build:
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - uses: actions/checkout@v5
+        with:
+          repository: theos/theos
+          path: theos
+          submodules: recursive
+
+      - name: Install tools
+        run: |
+          brew install make dpkg ldid
+          echo "$(brew --prefix make)/libexec/gnubin" >> "$GITHUB_PATH"
+          rustup target add aarch64-apple-ios
+          rustup component add rust-src
+
+      - name: Pin the iOS SDK to the selected Xcode
+        # SystemTabs.x uses UITab.selectedImage (iOS 26.1+). Theos resolves its own
+        # -isysroot from `xcode-select -print-path`, which on the runner can point at
+        # a different, older Xcode than the one setup-xcode selected — that older SDK
+        # declares UITab but not its 26.1 selectedImage property. Pin every path to the
+        # full iPhoneOS SDK shipped by the Xcode chosen above so the compiler sees the
+        # 26.1 headers. No source file is changed.
+        run: |
+          XCODE_APP="${MD_APPLE_SDK_ROOT:-}"
+          if [ -z "$XCODE_APP" ]; then
+            XCODE_APP="$(dirname "$(dirname "$(xcode-select -p)")")"
+          fi
+          case "$XCODE_APP" in
+            */Contents/Developer) DEV_DIR="$XCODE_APP" ;;
+            *)                   DEV_DIR="$XCODE_APP/Contents/Developer" ;;
+          esac
+          export DEVELOPER_DIR="$DEV_DIR"
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          echo "Xcode app       = $XCODE_APP"
+          echo "DEVELOPER_DIR   = $DEV_DIR"
+          echo "iOS SDK path    = $SDK"
+          echo "iOS SDK version = $(xcrun --sdk iphoneos --show-sdk-version)"
+          UITAB="$SDK/System/Library/Frameworks/UIKit.framework/Headers/UITab.h"
+          if [ -f "$UITAB" ]; then
+            echo "--- UITab.h: selectedImage declarations ---"
+            grep -n "selectedImage" "$UITAB" || echo "WARNING: none found in UITab.h"
+          else
+            echo "WARNING: UITab.h not found at $UITAB"
+          fi
+          {
+            echo "DEVELOPER_DIR=$DEV_DIR"
+            echo "THEOS_PLATFORM_SDK_ROOT=$DEV_DIR"
+            echo "SYSROOT=$SDK"
+            echo "ISYSROOT=$SDK"
+          } >> "$GITHUB_ENV"
+
+          # Declare UITab.selectedImage for the compiler (iOS 26.1+ public API that
+          # the iOS 26.5 SDK headers omit). The shim lives in RUNNER_TEMP and is
+          # force-included into every translation unit; no repo source is modified.
+          SHIM="$RUNNER_TEMP/VitrineSDKSelectedImage.h"
+          printf '%s' "Ly8gQnVpbGQtdGltZSBTREsgc2hpbS4gR2VuZXJhdGVkIGJ5IC5naXRodWIvd29ya2Zsb3dzL2J1aWxkZGViLnltbC4KLy8gVUlUYWIuc2VsZWN0ZWRJbWFnZSBpcyBwdWJsaWMgc2luY2UgaU9TIDI2LjEgYnV0IHRoZSBVSUtpdCBoZWFkZXJzIHNoaXBwZWQKLy8gaW4gdGhlIHJ1bm5lcidzIGlPUyAyNi41IFNESyBkbyBub3QgZGVjbGFyZSBpdCB5ZXQuIFRoaXMgZGVjbGFyZXMgdGhlCi8vIGFjY2Vzc29yIGZvciB0aGUgY29tcGlsZXIgb25seTsgVUlLaXQgaW1wbGVtZW50cyBpdCBvbiAyNi4xKyBhbmQgZXZlcnkgY2FsbAovLyBzaXRlIGluIFN5c3RlbVRhYnMueCBpcyBndWFyZGVkIGJ5IEBhdmFpbGFibGUoaU9TIDI2LjEsICopLgojaWYgZGVmaW5lZChfX09CSkNfXykKI2ltcG9ydCA8VUlLaXQvVUlLaXQuaD4KQGludGVyZmFjZSBVSVRhYiAoVml0cmluZVNES1NlbGVjdGVkSW1hZ2UpCkBwcm9wZXJ0eSAobm9uYXRvbWljLCBzdHJvbmcsIG51bGxhYmxlKSBVSUltYWdlICpzZWxlY3RlZEltYWdlOwpAZW5kCiNlbmRpZgo=" | base64 -D > "$SHIM"
+          echo "--- SDK shim at $SHIM ---"
+          cat "$SHIM"
+          echo "ADDITIONAL_CFLAGS=-include $SHIM" >> "$GITHUB_ENV"
+
+      - name: Generate the flags table
+        # SGFlagList.m is gitignored and generated from an IPA (scripts/extract-flags.py); the link fails
+        # without it. With an IPA the real table is read out of it; without one it is built empty, which
+        # leaves the flags pages listing nothing and changes nothing else.
+        run: |
+          if [ -n "${{ inputs.ipa_url }}" ]; then
+            mkdir -p ipa
+            curl -fsSL "${{ inputs.ipa_url }}" -o ipa/spotify.ipa
+            python3 scripts/extract-flags.py ipa/spotify.ipa
+          else
+            echo "no ipa_url: building with an empty flags table"
+            printf '#import "Flags.h"\nconst SGFlagDef SGFlagTable[] = {{0}};\nconst NSUInteger SGFlagCount = 0;\n' \
+              > tweak/Sources/Shared/Flags/SGFlagList.m
+          fi
+          wc -l tweak/Sources/Shared/Flags/SGFlagList.m
+
+      - name: Build the dylib
+        run: |
+          env -u MAKELEVEL gmake -C tweak SG_DRIVER=0
+          mkdir -p out
+          cp tweak/.theos/obj/spotifyglass.dylib out/spotifyglass.dylib
+          # The copy in .theos/obj is unsigned: Theos signs the one it puts in the .deb, not this one, and
+          # a modern jailbreak refuses an unsigned dylib, which is what made the uploaded one unusable.
+          ldid -S out/spotifyglass.dylib
+          file out/spotifyglass.dylib
+          lipo -archs out/spotifyglass.dylib
+
+      - name: Package
+        # Same dylib, two layouts: rootful under /Library/MobileSubstrate, rootless under the jailbreak's
+        # own prefix (/var/jb). Rootful is the default — Theos has no scheme by that name, it is what
+        # packaging does with none set — and it has to say iphoneos-arm; rootless says iphoneos-arm64, or
+        # dpkg refuses the package on those devices. (RootHide needs Theos from the RootHide fork.)
+        run: |
+          case "${{ inputs.schemes }}" in
+            rootful|rootless) LIST="${{ inputs.schemes }}" ;;
+            *) LIST="rootful rootless" ;;
+          esac
+          cp tweak/control /tmp/control.orig
+          for SCHEME in $LIST; do
+            cp /tmp/control.orig tweak/control
+            if [ "$SCHEME" = rootful ]; then ARCH=iphoneos-arm; SCHEME_OPT=""; else ARCH=iphoneos-arm64; SCHEME_OPT="THEOS_PACKAGE_SCHEME=$SCHEME"; fi
+            sed -i '' "s/^Architecture:.*/Architecture: $ARCH/" tweak/control
+            if env -u MAKELEVEL gmake -C tweak package FINALPACKAGE=1 SG_DRIVER=0 \
+                 $SCHEME_OPT >"/tmp/pkg-$SCHEME.log" 2>&1; then
+              DEB="$(ls -t tweak/packages/*.deb | head -n 1)"
+              cp "$DEB" "out/vitrine-$SCHEME.deb"
+              echo "packaged $SCHEME"
+            else
+              echo "::warning::$SCHEME could not be packaged; skipping it"
+              tail -n 12 "/tmp/pkg-$SCHEME.log"
+            fi
+          done
+          cp /tmp/control.orig tweak/control
+          ls -la out
+
+      - name: Validate
+        run: |
+          ls out/*.deb >/dev/null 2>&1 || { echo "::error::No .deb produced"; exit 1; }
+          for DEB in out/*.deb; do
+            echo "--- $DEB ---"
+            dpkg-deb --info "$DEB" | sed -n '1,12p'
+            dpkg-deb --contents "$DEB" | grep -E "dylib|plist" || true
+          done
+          echo "--- the dylib on its own ---"
+          file out/spotifyglass.dylib
+          {
+            echo "### What to install"
+            echo ""
+            echo "- **rootful** (checkra1n, unc0ver): \`vitrine-rootful.deb\` — \`/Library/MobileSubstrate\`"
+            echo "- **rootless** (Dopamine, palera1n, Xina): \`vitrine-rootless.deb\` — under the jailbreak's prefix"
+            echo "- **roothide**: \`vitrine-roothide.deb\`"
+            echo ""
+            echo "The bare \`spotifyglass.dylib\` is signed with ldid and is the one to inject into an IPA."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v5
+        if: ${{ github.event_name == 'push' || inputs.upload_method != 'filebin' }}
+        with:
+          name: vitrine-deb-dylib
+          path: |
+            out/*.deb
+            out/spotifyglass.dylib
+          if-no-files-found: error
+
+      - name: Upload to filebin.net
+        if: ${{ github.event_name != 'push' && inputs.upload_method != 'artifacts' }}
+        run: |
+          BIN="vitrine-deb-${{ github.run_id }}"
+          echo "### filebin.net download" >> "$GITHUB_STEP_SUMMARY"
+          for f in out/*.deb out/spotifyglass.dylib; do
+            [ -f "$f" ] || continue
+            curl -fsS -X POST -H "Content-Type: application/octet-stream" --data-binary "@$f" "https://filebin.net/$BIN/$(basename "$f")" >/dev/null
+            echo "- https://filebin.net/$BIN/$(basename "$f")" >> "$GITHUB_STEP_SUMMARY"
+          done
+          echo "- _filebin deletes bins after a few days of inactivity, download promptly._" >> "$GITHUB_STEP_SUMMARY"
