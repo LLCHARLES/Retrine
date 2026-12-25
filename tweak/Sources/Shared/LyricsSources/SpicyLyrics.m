@@ -19,6 +19,7 @@
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
 #import "LyricsSources.h"
+#import "Shared/ChineseText/ChineseText.h"
 
 static NSString *const kAPI = @"https://api.spicylyrics.org/v1/lyrics/";
 static NSString *const kDashboard = @"https://developers.spicylyrics.org/dashboard";
@@ -281,6 +282,16 @@ static NSString *creditFor(NSDictionary *body, NSArray<SGLyricsLink *> **links) 
     return @"Spicy Lyrics";
 }
 
+
+// Traditional into Simplified (Retrine's own layer, brought over): lyrics this source serves in
+// Traditional Chinese are shown in Simplified Chinese, converted on the phone by the system's own
+// transform. Character by character, so the syllable timings stand; pronunciations and translations
+// are left as served. On unless switched off on the Lyrics page.
+static void simplifyLine(SGKaraokeLine *line) {
+    for (SGKaraokeWord *word in line.words) word.text = SGSimplifiedChineseText(word.text);
+    if (line.backing) simplifyLine(line.backing);
+}
+
 SGLyricsResult *SGSpicyLyricsResult(id root) {
     NSDictionary *body = [root isKindOfClass:NSDictionary.class] ? root[@"Body"] : nil;
     if (![body isKindOfClass:NSDictionary.class]) return nil;
@@ -291,6 +302,14 @@ SGLyricsResult *SGSpicyLyricsResult(id root) {
         : [type isEqualToString:@"Static"] ? staticLines(arrayIn(body, @"Lines"), &pageTexts)
         : nil;
     if (!lines.count) return nil;
+    if (SGSimplifyChineseLyricsOn()) {
+        for (SGKaraokeLine *line in lines) simplifyLine(line);
+        if (pageTexts) {
+            NSMutableArray<NSString *> *shown = [NSMutableArray arrayWithCapacity:pageTexts.count];
+            for (NSString *text in pageTexts) [shown addObject:SGSimplifiedChineseText(text)];
+            pageTexts = shown;
+        }
+    }
     SGLyricsResult *result = [SGLyricsResult new];
     NSArray<SGLyricsLink *> *links;
     result.provider = creditFor(body, &links);

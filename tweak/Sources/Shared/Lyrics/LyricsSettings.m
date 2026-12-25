@@ -6,6 +6,7 @@
 #import "Shared/LocalFiles/LocalLyrics.h"
 #import "Shared/LockScreenLyrics/LockScreenLyrics.h"
 #import "Shared/LyricsSources/LyricsSources.h"
+#import "Shared/ChineseText/ChineseText.h"
 
 SGModSection *SGLyricsSourcesSection(BOOL namingSource) {
     SGModRow *sources = SGFormerly(SGPageRow(@"Lyrics sources", ^UIViewController *{ return SGLyricsSourcesPage(); }), @"Sources");
@@ -28,7 +29,18 @@ SGModSection *SGLyricsSourcesSection(BOOL namingSource) {
     words.changed = ^(BOOL on) { SGLyricsWordTimingChanged(); };
     SGModRow *starred = SGAppliesAtOnce(SGSwitchRow(@"Fill in censored words", @"Takes starred-out words from another source", SGKeyLyricsFillWords));
     starred.changed = ^(BOOL on) { SGLyricsFillWordsChanged(); };
-    NSMutableArray<SGModRow *> *rows = [NSMutableArray arrayWithObjects:sources, words, starred, imported,
+    // Retrine's own layer: Spicy Lyrics and BiniLyrics serve Traditional Chinese, shown Simplified.
+    // Answers kept under the old setting would keep showing as fetched, so flipping it asks again;
+    // saved lyrics are kept apart by the setting in cacheOrder (LyricsSources.m).
+    SGModRow *simplify = SGAppliesAtOnce(SGSwitchRow(@"Convert Traditional Chinese to Simplified",
+        @"Traditional Chinese lyrics from Spicy Lyrics and BiniLyrics are converted on this iPhone",
+        SGKeyLyricsSimplifyChinese));
+    simplify.changed = ^(BOOL on) {
+        [NSNotificationCenter.defaultCenter postNotificationName:SGSimplifyChineseLyricsDidChangeNotification object:nil];
+        SGSpicyLyricsForget(nil);
+        SGLyricsAskEverythingAgain();
+    };
+    NSMutableArray<SGModRow *> *rows = [NSMutableArray arrayWithObjects:sources, words, starred, simplify, imported,
         SGNeedsRestart(SGSwitchRow(@"Lyrics for every track", @"Even where Spotify has none", SGKeyLyricsAllTracks)),
         SGSavedLyricsRow(), nil];
     // Spicy Lyrics' terms ask for its credit wherever its lines show (Shared/LyricsSources/SpicyLyrics.m), so the switch

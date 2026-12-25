@@ -7,6 +7,7 @@
 #import "Core/SGCore.h"
 #import "Shared/Haptics/Haptics.h"
 #import "LyricsSources.h"
+#import "Shared/ChineseText/ChineseText.h"
 
 static NSString *const kAPI = @"https://lyrics-api.binimum.org/";
 static NSString *const kByISRC = @"https://lrc.red/s/%@.ttml";
@@ -34,10 +35,22 @@ static NSDictionary *bestOf(id results, NSInteger seconds) {
     return best;
 }
 
-// The result for a TTML, nil when it has no lines the page can show.
+
+// Traditional into Simplified (Retrine's own layer, brought over): lyrics this source serves in
+// Traditional Chinese are shown in Simplified Chinese, converted on the phone by the system's own
+// transform. Character by character, so the syllable timings stand; pronunciations and translations
+// are left as served. On unless switched off on the Lyrics page.
+static void simplifyLine(SGKaraokeLine *line) {
+    for (SGKaraokeWord *word in line.words) word.text = SGSimplifiedChineseText(word.text);
+    if (line.backing) simplifyLine(line.backing);
+}
+
+// The result for a TTML, nil when it has no lines the page can show. Both ways in, the file under
+// the ISRC and the search, come through here, so the conversion above covers each.
 static SGLyricsResult *resultFor(NSString *ttml, BOOL wordTimed) {
     NSArray<SGKaraokeLine *> *lines = SGTTMLLines(ttml);
     if (!lines) return nil;
+    if (SGSimplifyChineseLyricsOn()) for (SGKaraokeLine *line in lines) simplifyLine(line);
     SGLyricsResult *result = [SGLyricsResult new];
     result.synced = YES;
     result.wordTimed = wordTimed;

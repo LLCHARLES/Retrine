@@ -27,6 +27,7 @@
 #import "Native/NowPlayingBar/NowPlayingBar.h"
 #import "Native/Player/NowPlaying.h"
 #import "Shared/LiveActivity/LiveActivity.h"
+#import "Shared/ChineseText/ChineseText.h"
 #import "Shared/Lossless/SGLossless.h"
 #import "Shared/VitrineDJ/SGDJMatches.h"
 #import "Shared/VitrineDJ/VitrineDJ.h"
@@ -130,6 +131,7 @@ UIViewController *SGAppearancePage(void) {
     SGModRow *icon = SGAppIconRow();
     if (icon) [sections addObject:SGSection(nil, @[icon])];
     [sections addObject:SGSection(nil, @[SGRWithLooks(SGAIBadgesRow(), SGRMiniatureArtists, SGRMiniatureAIBadge)])];
+    [sections addObject:SGSection(nil, @[SGSimplifyChineseTitlesRow()])];
     return [[SGModPage alloc] initWithTitle:@"Appearance" intro:SGRestartNote sections:sections footer:nil];
 }
 

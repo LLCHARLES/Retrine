@@ -24,6 +24,7 @@
 #import "Shared/Sing/Sing.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 #import "LiveActivity.h"
+#import "Shared/ChineseText/ChineseText.h"
 
 API_AVAILABLE(ios(17.0))
 @interface SGLiveActivityBridge : NSObject
@@ -448,9 +449,10 @@ static NSInteger update(void) API_AVAILABLE(ios(17.0)) {
     NSMutableArray<NSString *> *titles = [NSMutableArray array], *artists = [NSMutableArray array], *uris = [NSMutableArray array];
     if (view != SGLiveActivityLyrics) {
         NSUInteger limit = view == SGLiveActivityQueue ? kUpNextQueue : kUpNextPanel;
+        BOOL chinese = SGSimplifyChineseTitlesOn();
         for (SPTPlayerTrack *upcoming in upNext(state, limit)) {
-            [titles addObject:upcoming.trackTitle];
-            [artists addObject:upcoming.artistName ?: @""];
+            [titles addObject:chinese ? SGSimplifiedChineseText(upcoming.trackTitle) : upcoming.trackTitle];
+            [artists addObject:chinese ? SGSimplifiedChineseText(upcoming.artistName ?: @"") : upcoming.artistName ?: @""];
             [uris addObject:uriOf(upcoming)];
         }
     }
@@ -458,6 +460,10 @@ static NSInteger update(void) API_AVAILABLE(ios(17.0)) {
     BOOL panel = view == SGLiveActivityPanel;
     // Every view sends the track, which Apple Watch and CarPlay show beside the cover.
     NSString *title = track.trackTitle ?: @"", *artist = track.artistName ?: @"";
+    if (SGSimplifyChineseTitlesOn()) {
+        title = SGSimplifiedChineseText(title);
+        artist = SGSimplifiedChineseText(artist);
+    }
     BOOL shuffle = panel && state.options.shufflingContext;
     NSInteger repeatMode = panel ? repeatModeOf(state.options) : 0;
     NSInteger tab = panel ? sg_tab : 0;

@@ -23,6 +23,7 @@
 #import "Shared/LocalFiles/LocalFiles.h"
 #import "Shared/LocalFiles/LocalLyrics.h"
 #import "Settings/SGSourcesPage.h"
+#import "Shared/ChineseText/ChineseText.h"
 #import "Settings/SGPageStyle.h"
 #import "Headers/SPTPlayer.h"
 #import <stdatomic.h>
@@ -994,7 +995,8 @@ static NSString *cacheOrder(void) {
     NSMutableArray<NSString *> *order = [SGLyricsOrder() mutableCopy];
     [order removeObject:SGImportedLRCKey];
     return [NSString stringWithFormat:@"%@%@%@", [order componentsJoinedByString:@","],
-            SGFlag(SGKeyLyricsPreferWordTiming, NO) ? @"+words" : @"", SGSpicyLyricsKeySet() ? @"+spicy" : @""];
+            SGFlag(SGKeyLyricsPreferWordTiming, NO) ? @"+words" : @"", SGSpicyLyricsKeySet() ? @"+spicy" : @"",
+            SGSimplifyChineseLyricsOn() ? @"+hans" : @""];
 }
 
 static void runWalk(SGLyricsWalk *walk, SGLyricsResult *old, NSString *source, SGLyricsResult *saved, BOOL savedExpired, BOOL missing);
