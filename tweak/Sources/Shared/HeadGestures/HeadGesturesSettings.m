@@ -99,6 +99,7 @@ UIViewController *SGHeadGesturesSettingsPage(void) {
         ^NSString *(double value) { return [NSString stringWithFormat:SGL(@"settings.headgestures.sensitivity.format", @"%ld%%"), lround(value)]; });
 
     // What the last try picked up, read out on its row until the next; a new page starts blank.
+    sensitivity.neutral = @100;
     SGModRow *tryRow = SGStatActionRow(SGL(@"settings.headgestures.try.title", @"Try it"), SGL(@"settings.headgestures.try.subtitle", @"Listens after the tone and says what it picked up"), ^NSString *{ return tried; }, ^{
         if (!page || page.trying || UIApplication.sharedApplication.applicationState == UIApplicationStateBackground || !headTracking()) return;
         tried = SGL(@"settings.headgestures.try.listening", @"Listening…");

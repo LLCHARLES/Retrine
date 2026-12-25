@@ -19,11 +19,17 @@ static NSInteger preset(void) {
     return rgb == SGAppleMusicRed ? 1 : 2;
 }
 
+// Either row stores the color through this.
+static void setAccent(NSInteger rgb) {
+    SGRestartWillChange(SGKeyAccent, ^id { return @(SGInt(SGKeyAccent, -1)); });
+    SGSetInt(SGKeyAccent, rgb);
+}
+
 static void choosePreset(NSInteger index) {
     if (preset() == 2) SGSetInt(SGKeyAccentCustom, SGInt(SGKeyAccent, -1));
     NSInteger custom = SGInt(SGKeyAccentCustom, SGSpotifyGreen);
     if (custom < 0 || custom > 0xFFFFFF) custom = SGSpotifyGreen;
-    SGSetInt(SGKeyAccent, index == 0 ? -1 : index == 1 ? SGAppleMusicRed : custom);
+    setAccent(index == 0 ? -1 : index == 1 ? SGAppleMusicRed : custom);
 }
 
 // A color from the sheet, a swatch's or the picker's: Custom, and first among the recent colors when it is another.
@@ -31,7 +37,7 @@ static void chooseColor(NSInteger rgb) {
     NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
     NSArray<NSNumber *> *recent = SGAccentRecentFrom([store objectForKey:SGKeyAccentRecent]);
     [store setObject:SGAccentRecentAdding(recent, rgb, SGAccentRGB()) forKey:SGKeyAccentRecent];
-    SGSetInt(SGKeyAccent, rgb);
+    setAccent(rgb);
     SGSetInt(SGKeyAccentCustom, rgb);
 }
 
@@ -50,7 +56,7 @@ NSArray<SGModSection *> *SGNativeAppearanceSections(void) {
     colour.swatch = ^UIColor *{ return SGColorRGB(SGAccentRGB()); };
     return @[
         SGSection(SGL(@"settings.appearance.theme.header", @"Theme"), @[
-            SGWithSymbol(SGOptionRow(SGL(@"settings.appearance.amoled_background.title", @"AMOLED background"), nil, SGKeyAmoled), @"moon")]),
+            SGWithSymbol(SGNeedsRestart(SGOptionRow(SGL(@"settings.appearance.amoled_background.title", @"AMOLED background"), nil, SGKeyAmoled)), @"moon")]),
         SGSection(SGL(@"settings.appearance.accent.header", @"Accent"), @[
             SGWithSymbol(SGSearchIdentified(menu, @"menu.native.accentPreset"), @"paintpalette"),
             SGWithSymbol(SGSearchIdentified(colour, SGKeyAccent), @"eyedropper"),

@@ -39,6 +39,7 @@
 #import "Core/SGLocalize.h"
 #import "Shared/LyricsPiP/LyricsPiP.h"
 #import "Shared/CustomVideo/CustomVideo.h"
+#import "Shared/SponsorBlock/SGSponsorBlockEditor.h"
 
 // A menu this soon after the more button's tap is the player's.
 static const NSTimeInterval kMenuAfterTap = 3;
@@ -134,7 +135,7 @@ static char kBlockKey, kDecidedKey, kWatchedKey, kShownAtKey, kRowsInKey;
 
 @implementation SGSpeedPitchView {
     UIControl *_row;
-    UIButton *_pipRow, *_videoRow;
+    UIButton *_pipRow, *_videoRow, *_sponsorBlock;
     UIImageView *_icon, *_chevron;
     UILabel *_title, *_summary;
     UIView *_panel;
@@ -316,6 +317,16 @@ static void placeTick(UISlider *slider) {
     [_pipRow setImage:paintedSymbol(@"pip", 20, UIImageSymbolWeightRegular, secondary()) forState:UIControlStateNormal];
     [_pipRow addTarget:self action:@selector(togglePiP) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_pipRow];
+    if (SGSponsorBlockContributeAvailable()) {
+        pipConfiguration.title = SGL(@"settings.sponsorblock.title", @"SponsorBlock");
+        pipConfiguration.image = paintedSymbol(@"shield.lefthalf.filled", 18, UIImageSymbolWeightRegular, secondary());
+        pipConfiguration.baseForegroundColor = primary();
+        _sponsorBlock = [UIButton buttonWithConfiguration:pipConfiguration primaryAction:[UIAction actionWithHandler:^(UIAction *action) {
+            SGSponsorBlockShowContribute();
+        }]];
+        _sponsorBlock.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+        [self addSubview:_sponsorBlock];
+    }
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refreshPiP)
         name:SGLyricsPiPDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(songChanged)
@@ -374,6 +385,7 @@ static void placeTick(UISlider *slider) {
 
     _row.hidden = self.panelOnly;
     _animatedRow.hidden = self.panelOnly;
+    _sponsorBlock.hidden = self.panelOnly;
     _panel.frame = CGRectMake(0, self.panelOnly ? kGrid : kRowHeight, width, 3 * kSliderBlockHeight + 2 * kSwitchRowHeight + kPanelBottom);
     CGFloat y = 0;
     for (NSArray<UIView *> *line in @[@[_speedName, _speedValue, _speed], @[_pitchName, _pitchValue, _pitch],
@@ -403,6 +415,7 @@ static void placeTick(UISlider *slider) {
     _pipRow.frame = CGRectMake(0, (sg_open ? CGRectGetMaxY(_panel.frame) : kRowHeight)
         + (_animatedRow ? kRowHeight : 0), width, kRowHeight);
     _videoRow.frame = CGRectMake(0, CGRectGetMaxY(_pipRow.frame), width, kRowHeight);
+    _sponsorBlock.frame = CGRectMake(0, CGRectGetMaxY((_videoRow ?: _pipRow).frame), width, kRowHeight);
 }
 
 #pragma mark state
@@ -558,7 +571,8 @@ static NSString *pitchText(float pitch) {
         self.container = container;
     }
     CGFloat width = table.bounds.size.width;
-    self.frame = CGRectMake(0, container ? self.frame.origin.y : 0, width, [SGSpeedPitchView heightOpen:sg_open] + (_videoRow ? kRowHeight : 0));
+    self.frame = CGRectMake(0, container ? self.frame.origin.y : 0, width, [SGSpeedPitchView heightOpen:sg_open]
+        + (_videoRow ? kRowHeight : 0) + (_sponsorBlock ? kRowHeight : 0));
     UIView *host = container ?: self;
     if (container) {
         CGRect frame = container.frame;

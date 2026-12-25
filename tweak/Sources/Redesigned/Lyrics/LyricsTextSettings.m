@@ -222,5 +222,8 @@ UIViewController *SGRLyricsTextLookPage(SGRLyricsText text) {
 @end
 
 SGModRow *SGRLyricsTextSizesRow(void) {
-    return SGPageRow(SGL(@"settings.lyricstext.row.title", @"Sizes by lyric type"), ^UIViewController *{ return [SGRLyricsTextPage new]; });
+    SGModRow *row = SGPageRow(SGL(@"settings.lyricstext.row.title", @"Sizes by lyric type"), ^UIViewController *{ return [SGRLyricsTextPage new]; });
+    row.searchIdentifier = @"page.lyrics.textSizes";
+    row.searchKeywords = SGL(@"settings.lyricstext.title", @"Lyrics order and style");
+    return row;
 }

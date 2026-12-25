@@ -9,8 +9,8 @@
 NSArray<SGModSection *> *SGNativePlayerScreenSections(void) {
     return @[
         SGSection(SGL(@"settings.player.player_screen.header", @"Player screen"), @[
-            SGOptionRow(SGL(@"settings.player.artwork_background.title", @"Artwork background"), nil, SGKeyPlayerBackdrop),
-            SGOptionRow(SGL(@"settings.player.glass_header_buttons.title", @"Glass header buttons"), nil, SGKeyPlayer),
+            SGAppliesAtOnce(SGOptionRow(SGL(@"settings.player.artwork_background.title", @"Artwork background"), nil, SGKeyPlayerBackdrop)),
+            SGAppliesAtOnce(SGOptionRow(SGL(@"settings.player.glass_header_buttons.title", @"Glass header buttons"), nil, SGKeyPlayer)),
             SGKillRow(SGL(@"settings.player.disable_canvas.title", @"Disable Canvas"), @"ios-feature-canvas.canvas_enabled"),
             SGFlagRow(SGL(@"settings.player.sheet_style.title", @"Sheet style player"), @"ios-feature-nowplaying.sheet_style_npv"),
             SGFlagRow(SGL(@"settings.player.redesigned_header.title", @"Redesigned header"), @"ios-feature-nowplaying.new_redesign_header_with_context_menu_enabled"),
@@ -29,7 +29,7 @@ NSArray<SGModSection *> *SGNativePlayerScreenSections(void) {
             SGHideRow(SGL(@"settings.player.hide.recommendations.title", @"Recommendations"), nil, SGHideRecommendations),
         ]),
         SGSection(SGL(@"settings.player.hide_on_player.header", @"Hide on the player"), @[
-            SGNativeVideoSwitchRow(),
+            SGAppliesAtOnce(SGNativeVideoSwitchRow()),
             SGHideRow(SGL(@"settings.player.hide.lyrics_preview.title", @"Lyrics preview"), nil, SGHideLyricsInline),
             SGHideRow(SGL(@"settings.player.hide.shuffle.title", @"Shuffle"), nil, SGHideShuffle),
             SGHideRow(SGL(@"settings.player.hide.repeat.title", @"Repeat"), nil, SGHideRepeat),

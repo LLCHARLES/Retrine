@@ -5,6 +5,7 @@
 #import "Shared/WireGuard/SGWGCore.h"
 #import "Shared/WireGuard/SGWGSettingsState.h"
 #import "Core/SGLocalize.h"
+#import "Core/SGPrefs.h"
 
 @interface SGWGSettingsController (WGSettingsHarness)
 - (void)importText:(NSString *)text fromPasteboard:(BOOL)fromPasteboard;
@@ -74,6 +75,7 @@ void SGInsetForBars(UITableView *table) {}
 void SGPresentDark(UIViewController *page) { page.overrideUserInterfaceStyle = UIUserInterfaceStyleDark; }
 NSString *const SGWGKindWireGuard = @"wireguard", *const SGWGKindHTTP = @"http", *const SGWGKindHTTPS = @"https", *const SGWGKindSOCKS5 = @"socks5";
 static BOOL enabled;
+static BOOL activeTunnel, alternateProfile;
 static BOOL recoveryFixture, readyFixture;
 static SGWGState currentStateFixture = SGWGStateOff;
 static NSString *savedKindFixture = @"wireguard";
@@ -91,10 +93,14 @@ static SGWGLyricsRoute lyricsRoute;
 SGWGLyricsRoute SGWGSettingLyricsRoute(void) { return lyricsRoute; }
 void SGWGSetSettingLyricsRoute(SGWGLyricsRoute value) { lyricsRoute = value; }
 NSString *SGWGSettingKind(void) { return savedKindFixture; }
+NSData *SGWGConnectionIdentity(void) {
+    NSString *name = [savedKindFixture isEqual:SGWGKindWireGuard] && alternateProfile ? @"alternate" : savedKindFixture;
+    return [name dataUsingEncoding:NSUTF8StringEncoding];
+}
 NSDictionary *SGWGSettingExternalProxy(void) { return @{}; }
 BOOL SGWGSaveConnection(NSString *k, NSString *h, NSString *p, NSString *u, NSString *pw, NSString **reason) { savedKindFixture = k; return YES; }
 NSString *SGWGActiveKind(void) { return @""; }
-BOOL SGWGActiveThisLaunch(void) { return recoveryFixture; }
+BOOL SGWGActiveThisLaunch(void) { return recoveryFixture || activeTunnel; }
 BOOL SGWGIsSupportedOS(void) { return supportedOSFixture; }
 BOOL SGWGIsSupportedVersion(void) { return YES; }
 SGWGAdmissionStatus SGWGInspectAdmission(void) { return SGWGAdmissionOK; }
@@ -140,6 +146,7 @@ SGWGFailureReason SGWGReadSettingsSnapshot(NSString *kind, OSStatus *status, BOO
 BOOL SGWGImportProfile(NSString *text, NSString **reason) {
     if (!importSucceedsFixture) return NO;
     hasProfileFixture = YES;
+    alternateProfile = [text isEqual:@"alternate"];
     return YES;
 }
 BOOL SGWGDeleteProfile(NSString **reason) { hasProfileFixture = NO; return YES; }
@@ -266,6 +273,7 @@ static void checkSnapshotRaces(SGWGSettingsController *page, dispatch_block_t do
         exit(0);
     }
     self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+    self.window.traitOverrides.displayScale = 2;
     self.window.rootViewController = [[UINavigationController alloc] initWithRootViewController:page];
     [self.window makeKeyAndVisible];
     if ([NSProcessInfo.processInfo.arguments containsObject:@"recovery-check"]) {
@@ -315,6 +323,34 @@ static void checkSnapshotRaces(SGWGSettingsController *page, dispatch_block_t do
         method_setImplementation(present, capture);
 
         UISwitch *toggle = [page valueForKey:@"enabledSwitch"];
+        enabled = activeTunnel = hasProfileFixture = importSucceedsFixture = YES;
+        [page reloadState];
+        [page saveConnection];
+        HARNESS_CHECK(SGRestartCount() == 0);
+        kind.selectedSegmentIndex = 3;
+        [kind sendActionsForControlEvents:UIControlEventValueChanged];
+        [page saveConnection];
+        HARNESS_CHECK(SGRestartCount() == 1);
+        kind.selectedSegmentIndex = 0;
+        [kind sendActionsForControlEvents:UIControlEventValueChanged];
+        [page saveConnection];
+        HARNESS_CHECK(SGRestartCount() == 0);
+        toggle.on = NO;
+        [toggle sendActionsForControlEvents:UIControlEventValueChanged];
+        HARNESS_CHECK(!enabled && SGRestartCount() == 1);
+        [page importText:@"alternate" fromPasteboard:NO];
+        toggle.on = YES;
+        [toggle sendActionsForControlEvents:UIControlEventValueChanged];
+        HARNESS_CHECK(enabled && SGRestartCount() == 1);
+        [page importText:@"original" fromPasteboard:NO];
+        HARNESS_CHECK(SGRestartCount() == 0);
+        if ([NSProcessInfo.processInfo.arguments containsObject:@"restart-check"]) {
+            puts("PASS WireGuard restart count");
+            exit(0);
+        }
+        enabled = activeTunnel = hasProfileFixture = importSucceedsFixture = NO;
+        alertTitle = alertMessage = nil;
+        [page reloadState];
         // 1. Unsaved kind mismatch prevents silent activation of previous kind.
         savedKindFixture = SGWGKindWireGuard;
         kind.selectedSegmentIndex = 3; // SOCKS5

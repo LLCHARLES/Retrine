@@ -26,19 +26,7 @@ NSString *SGLiveActivitySummary(void) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.tableView.tableHeaderView = self.preview;
-}
-
-// Handed back to the table only when its size changes (SGFitNote's way: the table lays out again on every handing back).
-- (void)viewWillLayoutSubviews {
-    [super viewWillLayoutSubviews];
-    UITableView *table = self.tableView;
-    CGFloat width = table.bounds.size.width;
-    self.preview.layoutMargins = UIEdgeInsetsMake(0, table.layoutMargins.left, 0, table.layoutMargins.right);
-    CGSize size = CGSizeMake(width, [self.preview heightForWidth:width]);
-    if (CGSizeEqualToSize(self.preview.bounds.size, size)) return;
-    self.preview.frame = (CGRect){CGPointZero, size};
-    table.tableHeaderView = self.preview;
+    [self leadWithPreview:self.preview below:nil];
 }
 
 // Back from Shows' or Text size's list, the preview reads them again.
@@ -60,14 +48,13 @@ NSString *SGLiveActivitySummary(void) {
 @end
 
 // A menu row of `names` stored under `key`, which shows the preview the new choice.
-static SGModRow *menuRow(NSString *title, NSString *key, NSArray<NSString *> *names, NSInteger fallback, SGLiveActivityPreview *preview) {
-    __weak SGLiveActivityPreview *weakPreview = preview;
+static SGModRow *menuRow(NSString *title, NSString *key, NSArray<NSString *> *names, NSInteger fallback, void (^refresh)(NSString *)) {
     return SGMenuRow(title, names, ^NSString *{
         NSInteger index = SGInt(key, fallback);
         return names[(NSUInteger)(index >= 0 && index < (NSInteger)names.count ? index : fallback)];
     }, ^(NSInteger index) {
         SGSetInt(key, index);
-        [weakPreview reload];
+        refresh(key);
     });
 }
 
@@ -104,30 +91,33 @@ static SGModRow *missingRow(void) {
 
 UIViewController *SGLiveActivitySettingsPage(void) {
     SGLiveActivityPreview *preview = [SGLiveActivityPreview new];
-    __weak SGLiveActivityPreview *weakPreview = preview;
-    void (^switched)(BOOL) = ^(BOOL on) { [weakPreview reload]; };
+    __block __weak SGLiveActivityPage *weakPage;
+    void (^refresh)(NSString *) = ^(NSString *key) {
+        [preview reload];
+        [weakPage ringInPreview:^UIView *{ return [preview partFor:key]; }];
+    };
 
     SGModRow *on = SGOptionRow(SGL(@"settings.liveactivity.title", @"Live Activity"), nil, SGKeyLiveActivity);
     on.changed = ^(BOOL value) { SGSetLiveActivityEnabled(value); };
     on.visible = ^BOOL { return SGLiveActivityAllowedByInstall(); };
     SGModRow *view = SGChoiceRow(SGL(@"settings.liveactivity.shows.title", @"Shows"), nil, SGKeyLiveActivityView, viewNames(), SGLiveActivityLyrics);
     // The lyrics view's own rows, shown while it is picked.
-    SGModRow *without = menuRow(SGL(@"settings.liveactivity.withoutlyrics.title", @"Without lyrics"), SGKeyLiveActivityWithoutLyrics, @[SGL(@"settings.liveactivity.withoutlyrics.choice.note", @"Note"), SGL(@"settings.liveactivity.withoutlyrics.choice.track", @"Track")], SGLiveActivityWithoutLyricsNote, preview);
-    SGModRow *alignment = menuRow(SGL(@"settings.liveactivity.alignment.title", @"Alignment"), SGKeyLiveActivityAlignment, @[SGL(@"settings.liveactivity.alignment.choice.left", @"Left"), SGL(@"settings.liveactivity.alignment.choice.center", @"Center")], SGLiveActivityAlignCenter, preview);
+    SGModRow *without = menuRow(SGL(@"settings.liveactivity.withoutlyrics.title", @"Without lyrics"), SGKeyLiveActivityWithoutLyrics, @[SGL(@"settings.liveactivity.withoutlyrics.choice.note", @"Note"), SGL(@"settings.liveactivity.withoutlyrics.choice.track", @"Track")], SGLiveActivityWithoutLyricsNote, refresh);
+    SGModRow *alignment = menuRow(SGL(@"settings.liveactivity.alignment.title", @"Alignment"), SGKeyLiveActivityAlignment, @[SGL(@"settings.liveactivity.alignment.choice.left", @"Left"), SGL(@"settings.liveactivity.alignment.choice.center", @"Center")], SGLiveActivityAlignCenter, refresh);
     SGModRow *translation = SGOptionRow(SGL(@"settings.liveactivity.translations.title", @"Translations"), SGL(@"settings.liveactivity.translations.subtitle", @"Under the line, when the lyrics have one"), SGKeyLiveActivityTranslation);
-    translation.changed = switched;
+    translation.changed = ^(BOOL on) { refresh(SGKeyLiveActivityTranslation); };
     SGModRow *size = SGChoiceRow(SGL(@"settings.liveactivity.textsize.title", @"Live Activity text size"), nil, SGKeyLiveActivityTextSize, @[SGL(@"settings.liveactivity.textsize.choice.small", @"Small"), SGL(@"settings.liveactivity.textsize.choice.medium", @"Medium"), SGL(@"settings.liveactivity.textsize.choice.large", @"Large")], SGLiveActivityTextMedium);
     for (SGModRow *row in @[without, alignment, translation, size]) row.visible = ^BOOL { return SGInt(SGKeyLiveActivityView, SGLiveActivityLyrics) == SGLiveActivityLyrics; };
     // Every view's.
     SGModRow *artwork = SGSwitchRow(SGL(@"settings.liveactivity.artwork.title", @"Artwork"), SGL(@"settings.liveactivity.artwork.subtitle", @"The cover beside the track's name and in the Dynamic Island"), SGKeyLiveActivityArtwork);
-    artwork.changed = switched;
-    SGModRow *colors = menuRow(SGL(@"settings.liveactivity.colors.title", @"Colors"), SGKeyLiveActivityColors, @[SGL(@"settings.liveactivity.colors.choice.spotify", @"Spotify"), SGL(@"settings.liveactivity.colors.choice.artwork", @"Artwork"), SGL(@"settings.liveactivity.colors.choice.plain", @"Plain")], SGLiveActivityColorsSpotify, preview);
+    artwork.changed = ^(BOOL on) { refresh(SGKeyLiveActivityArtwork); };
+    SGModRow *colors = menuRow(SGL(@"settings.liveactivity.colors.title", @"Colors"), SGKeyLiveActivityColors, @[SGL(@"settings.liveactivity.colors.choice.spotify", @"Spotify"), SGL(@"settings.liveactivity.colors.choice.artwork", @"Artwork"), SGL(@"settings.liveactivity.colors.choice.plain", @"Plain")], SGLiveActivityColorsSpotify, refresh);
     SGModRow *progress = SGSwitchRow(SGL(@"settings.liveactivity.progressbar.title", @"Progress bar"), nil, SGKeyLiveActivityProgressBar);
-    progress.changed = switched;
+    progress.changed = ^(BOOL on) { refresh(SGKeyLiveActivityProgressBar); };
     SGModRow *explicitBadge = SGOptionRow(SGL(@"settings.liveactivity.explicit_badge.title", @"Explicit badge"),
         SGL(@"settings.liveactivity.explicit_badge.subtitle", @"Show E next to explicit track titles on the Live Activity"),
         SGKeyLiveActivityExplicitBadge);
-    explicitBadge.changed = switched;
+    explicitBadge.changed = ^(BOOL on) { [preview reload]; };
     // What a card on the lock screen, in the Dynamic Island, on a Watch or in CarPlay is looked for by.
     for (SGModRow *row in @[on, view, without, alignment, translation, size, artwork, colors, progress, explicitBadge])
         SGSearchKeywords(row, SGL(@"settings.search.live_activity.keywords", @"dynamic island lock screen apple watch carplay card activity"));
@@ -146,6 +136,7 @@ UIViewController *SGLiveActivitySettingsPage(void) {
                        @"The card also shows on a paired Apple Watch, in its Smart Stack, from iOS 18, and in CarPlay from iOS 26, "
                        @"as a smaller card of the line or the track. A tap there opens Spotify on the iPhone.")),
     ] footer:nil];
+    weakPage = page;
     page.preview = preview;
     return page;
 }

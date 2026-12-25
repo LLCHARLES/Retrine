@@ -10,12 +10,37 @@
 BOOL SGRedesignAvailable(void) { return !getenv("SEARCH_LEGACY_GLASS"); }
 BOOL SGGlassTouchEnabled(UIView *pane) { return YES; }
 static BOOL attached;
+UIVisualEffect *SGRGlassEffect(void) { return [UIBlurEffect effectWithStyle:UIBlurEffectStyleDark]; }
+void SGShapeGlass(UIView *pane, CGFloat radius, BOOL capsule) {
+    HARNESS_CHECK(capsule);
+    pane.layer.cornerRadius = radius;
+}
+@interface _TtCO22Reprise_LiquidGlassKit11LiquidGlass15FrostedChipView : UIVisualEffectView @end
+@implementation _TtCO22Reprise_LiquidGlassKit11LiquidGlass15FrostedChipView {
+    UIVisualEffect *_installed;
+}
+// The command-line process has no UIWindow for UIKit's backdrop renderer.
+- (UIVisualEffect *)effect { return _installed; }
+- (void)setEffect:(UIVisualEffect *)effect { _installed = effect; }
+- (UIWindow *)window { return attached ? (UIWindow *)(id)self : nil; }
+- (void)layoutSubviews {}
+@end
 @implementation SGLegacyGlassView
 - (UIWindow *)window { return attached ? (UIWindow *)(id)self : super.window; }
 - (void)setSolidFill:(UIColor *)fill {}
 @end
 
 UIView *SGRGlassCapsuleInside(UIView *control, const void *key, CGSize size, BOOL prominent) {
+    if ([control isKindOfClass:UIButton.class]) {
+        UIView *glass = objc_getAssociatedObject(control, key);
+        if (!glass) {
+            glass = [[UIVisualEffectView alloc] initWithEffect:SGRGlassEffect()];
+            objc_setAssociatedObject(control, key, glass, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            [control insertSubview:glass atIndex:0];
+        }
+        glass.frame = (CGRect){CGPointZero, size};
+        return glass;
+    }
     HARNESS_CHECK(!SGRedesignAvailable());
     UIView *pane = control.subviews.firstObject;
     HARNESS_CHECK([pane isKindOfClass:SGLegacyGlassView.class]);
@@ -142,6 +167,21 @@ static void searchFilters(void) {
     strip.contentOffset = CGPointMake(300, 0);
     SearchFilterChip *genre = filterChip(strip, 470, 89.0 / 3, @"장르 및 무드");
     checkPill(genre, 47.0 / 3);
+    UIVisualEffectView *frost = [_TtCO22Reprise_LiquidGlassKit11LiquidGlass15FrostedChipView new];
+    frost.frame = genre.bounds;
+    [genre insertSubview:frost atIndex:0];
+    attached = YES;
+    mockReduceTransparency = YES;
+    [frost layoutSubviews];
+    HARNESS_CHECK(!frost.effect);
+    mockReduceTransparency = NO;
+    [frost layoutSubviews];
+    attached = NO;
+    if (SGRedesignAvailable()) {
+        HARNESS_CHECK(frost.effect && fabs(frost.layer.cornerRadius - 89.0 / 6) < 0.01);
+        checkPill(genre, 47.0 / 3);
+    } else HARNESS_CHECK(!frost.effect);
+    [frost removeFromSuperview];
     strip.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
     [genre layoutSubviews];
     checkPill(genre, 47.0 / 3);
@@ -282,10 +322,17 @@ static void measureRow(void) {
 }
 @end
 
+@interface SuggestionRow : UIView
+@property(nonatomic) BOOL opened;
+@end
+@implementation SuggestionRow
+- (BOOL)accessibilityActivate { self.opened = YES; return YES; }
+@end
+
 static UICollectionViewCell *suggestionCell(UICollectionView *list, NSString *text, UILabel **label) {
     UICollectionViewCell *cell = [[_TtC12Element_List18CollectionViewCell alloc] initWithFrame:CGRectMake(0, 0, 300, 52)];
     [list addSubview:cell];
-    UIView *row = [[UIView alloc] initWithFrame:cell.bounds];
+    UIView *row = [[SuggestionRow alloc] initWithFrame:cell.bounds];
     row.accessibilityIdentifier = @"Components.UI.AutocompleteRowSearch";
     UIImageView *glyph = [[UIImageView alloc] initWithFrame:CGRectMake(16, 16, 20, 20)];
     UILabel *query = [[SuggestionLabel alloc] initWithFrame:CGRectMake(52, 16, 200, 20)];
@@ -400,6 +447,118 @@ static void tap(UIButton *button) {
             void (*send)(id, SEL) = (void *)[target methodForSelector:action];
             send(target, action);
         }
+    }
+}
+
+static CGFloat placeRow(UICollectionViewCell *cell, NSInteger item) {
+    NSIndexPath *path = [NSIndexPath indexPathForItem:item inSection:0];
+    UICollectionViewLayoutAttributes *attributes = [UICollectionViewLayoutAttributes layoutAttributesForCellWithIndexPath:path];
+    attributes.frame = cell.frame;
+    attributes = [cell preferredLayoutAttributesFittingAttributes:attributes];
+    [cell applyLayoutAttributes:attributes];
+    cell.frame = attributes.frame;
+    [cell layoutSubviews];
+    return cell.bounds.size.height;
+}
+
+static void measuredResults(BOOL typing) {
+    SearchPage page = searchPage();
+    // The mock window cannot supply UIKit's inherited tint to the pill's button configuration.
+    page.list.tintColor = UIColor.whiteColor;
+    if (typing) page.page.accessibilityIdentifier = @"AutocompleteSERPViewController";
+    else page.list.accessibilityIdentifier = @"search.results";
+    BOOL plain = getenv("SEARCH_PLAIN") != NULL;
+    QueryField *field = [[QueryField alloc] initWithFrame:CGRectMake(0, 0, 270, 44)];
+    if (typing) {
+        [page.field removeFromSuperview];
+        field.accessibilityIdentifier = @"SearchBarSearch.TextField";
+        [page.header addSubview:field];
+        field.editing = YES;
+        field.text = @"Bl";
+        field.selectedRange = NSMakeRange(2, 0);
+        field.font = [UIFont systemFontOfSize:17];
+        UILabel *first, *second;
+        page.list.banner = suggestionCell(page.list, @"Bladee", &first);
+        page.list.suggestion = suggestionCell(page.list, @"Blue", &second);
+        page.list.visiblePaths = @[[NSIndexPath indexPathForItem:0 inSection:0], [NSIndexPath indexPathForItem:1 inSection:0]];
+        HARNESS_CHECK(placeRow(page.list.banner, 0) == (plain ? 52 : 50));
+        HARNESS_CHECK(placeRow(page.list.suggestion, 1) == (plain ? 52 : 0));
+        [page.list layoutSubviews];
+        UIButton *hint = actionIn(page.header, @"Complete search");
+        if (plain) HARNESS_CHECK(!hint && !page.list.banner.contentView.hidden);
+        else {
+            HARNESS_CHECK([hint.currentTitle isEqual:@"adee"] && [hint.currentTitleColor isEqual:SGRTertiary()]);
+            HARNESS_CHECK([field.accessibilityCustomActions.firstObject.name isEqual:@"Complete to Bladee"]);
+            [hint layoutSubviews];
+            HARNESS_CHECK(SGFirstView(hint, ^BOOL(UIView *view) {
+                return [view isKindOfClass:UIImageView.class] && ((UIImageView *)view).image && view.bounds.size.width == 24;
+            }));
+            HARNESS_CHECK(page.list.banner.contentView.hidden && page.list.suggestion.contentView.hidden);
+            UIScrollView *pills = (id)page.list.banner.subviews.lastObject;
+            HARNESS_CHECK([pills isKindOfClass:UIScrollView.class]);
+            [pills layoutSubviews];
+            UIButton *blue = (id)SGFirstView(pills, ^BOOL(UIView *view) { return [view isKindOfClass:UIButton.class]; });
+            HARNESS_CHECK([blue.configuration.attributedTitle.string isEqual:@"Blue"]);
+            HARNESS_CHECK(SGFirstView(blue, ^BOOL(UIView *view) { return [view isKindOfClass:UIVisualEffectView.class] && view.bounds.size.height == 34; }));
+            tap(blue);
+            HARNESS_CHECK(((SuggestionRow *)second.superview).opened && !((SuggestionRow *)first.superview).opened);
+            tap(hint);
+            HARNESS_CHECK([field.text isEqual:@"Bladee"]);
+        }
+        page.list.visiblePaths = nil;
+    }
+    ResultRow *row = resultRow(page.list, 0);
+    page.list.first = row.cell;
+    UIView *track = [[UIView alloc] initWithFrame:row.cell.bounds];
+    track.accessibilityIdentifier = @"Components.UI.TrackRowSearch";
+    [row.cell.contentView addSubview:track];
+    CGRect original = row.cover.frame;
+    UIView *holder = nil;
+    if (typing) {
+        holder = [[UIView alloc] initWithFrame:original];
+        holder.clipsToBounds = YES;
+        [track addSubview:holder];
+        row.cover.frame = holder.bounds;
+    }
+    [holder ?: track addSubview:row.cover];
+    UIView *column = [[UIView alloc] initWithFrame:CGRectMake(76, 0, 160, 64)];
+    [track addSubview:column];
+    for (UILabel *label in @[row.title, row.subtitle]) {
+        UIView *line = [[UIView alloc] initWithFrame:label.frame];
+        line.accessibilityIdentifier = @"Encore.Label";
+        [column addSubview:line];
+        [line addSubview:label];
+    }
+    HARNESS_CHECK(placeRow(row.cell, typing ? 2 : 0) == (plain ? 64 : 104));
+    row.cover.image = expected = picture();
+    [page.list layoutSubviews];
+    take()(UIColor.blueColor);
+    HARNESS_CHECK((page.list.backgroundView == nil) == (getenv("SEARCH_NO_WASH") != NULL));
+    if (plain) HARNESS_CHECK(!cardOf(row));
+    else {
+        HARNESS_CHECK(CGRectEqualToRect(cardOf(row).frame, CGRectMake(16, 4, 268, 96)));
+        CGRect visible = SGFrameIn(row.cover, track);
+        if (holder) {
+            HARNESS_CHECK(holder.clipsToBounds && holder.layer.cornerRadius == 6);
+            visible = CGRectIntersection(visible, SGFrameIn(holder, track));
+        }
+        HARNESS_CHECK(CGRectEqualToRect(visible, CGRectMake(16, 0, 64, 64)) && column.alpha == 0);
+        HARNESS_CHECK(row.cover.clipsToBounds && row.cover.layer.cornerRadius == 6);
+        HARNESS_CHECK(SGFirstView(track, ^BOOL(UIView *view) {
+            return view.superview == track && [view isKindOfClass:UILabel.class] &&
+                   [((UILabel *)view).text isEqual:@"Title"] && ((UILabel *)view).font.pointSize > 15;
+        }));
+    }
+    if (getenv("SEARCH_NO_WASH")) {
+        page.list.first = resultRow(page.list, 0).cell;
+        [page.list layoutSubviews];
+    } else [row.cell prepareForReuse];
+    HARNESS_CHECK(!cardOf(row) && column.alpha == 1);
+    HARNESS_CHECK(CGAffineTransformIsIdentity(row.cover.transform) && CGRectEqualToRect(SGFrameIn(row.cover, track), original));
+    if (holder) HARNESS_CHECK(CGAffineTransformIsIdentity(holder.transform) && CGRectEqualToRect(holder.frame, original));
+    if (typing) {
+        [page.list.banner prepareForReuse];
+        HARNESS_CHECK(!page.list.banner.contentView.hidden);
     }
 }
 
@@ -805,6 +964,11 @@ int main(void) { @autoreleasepool {
     pending = [NSMutableArray new];
     spotifyFont = [UIFont systemFontOfSize:15];
     spotifyGray = [UIColor colorWithWhite:0.7 alpha:1];
+    [[UITraitCollection traitCollectionWithDisplayScale:2] performAsCurrentTraitCollection:^{
+        measuredResults(YES);
+        measuredResults(NO);
+    }];
+    if (getenv("SEARCH_PLAIN") || getenv("SEARCH_NO_WASH")) return 0;
     [[UITraitCollection traitCollectionWithDisplayScale:2] performAsCurrentTraitCollection:^{
         measureRow();
         completion();

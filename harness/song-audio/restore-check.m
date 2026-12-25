@@ -173,6 +173,8 @@ void SGPlayFeedback(SGFeedback feedback) {}
 NSString *SGL(NSString *key, NSString *english) { return english; }
 NSString *SGLyricsPiPMenuTitle(void) { return @"PiP"; }
 BOOL SGPlayerMenuOffersAnimatedArtwork(void) { return NO; }
+BOOL SGSponsorBlockContributeAvailable(void) { return NO; }
+void SGSponsorBlockShowContribute(void) {}
 BOOL SGPlayerMenuAnimatedArtwork(void) { return NO; }
 void SGPlayerMenuSetAnimatedArtwork(BOOL on) {}
 BOOL SGPlayerMenuReplaced(UIViewController *menu) { return NO; }

@@ -18,6 +18,7 @@ UIColor *SGAccentMark(void); // a visible accent mark on a dark card
 UIColor *SGRed(void);
 UIColor *SGPageBackground(void);
 UIColor *SGCardBackground(void);
+UIFont *SGHintFont(void);
 UIFont *SGTitleFont(void);      // a row's title and value, 13pt
 UIFont *SGSubtitleFont(void);   // subtitles, section headers, footers and notes, 11pt
 // Both grow through the accessibility sizes with no cap. A control beside a row's title, or text inside a
@@ -31,6 +32,7 @@ BOOL SGAccessibilityTextSize(void);   // an accessibility size, where a row's va
 // A slider row's text, laid out by hand: the title with its value at the trailing edge, or at the accessibility
 // sizes the title wrapped across the row with the value under it, then the subtitle when it has one. The
 // layout returns the y under the text; the height is the same text measured at the same width.
+CGFloat SGTextHeight(NSString *text, UIFont *font, CGFloat width);   // wrapped at `width`, 0 for no text
 CGFloat SGSliderTextHeight(NSString *title, NSString *subtitle, CGFloat width);
 CGFloat SGLayOutSliderText(UILabel *title, UILabel *value, UILabel *subtitle, CGFloat x, CGFloat y, CGFloat width);
 // Takes the 13pt title font off Spotify's own settings list, once, for the Mod Settings row the mod adds to it
@@ -51,6 +53,11 @@ UIView *SGNote(NSString *text);
 void SGFitNote(UITableView *table, UIView *wrapper, CGFloat top, CGFloat bottom);
 // The now playing bar and the tab bar float over the content, so a page insets itself under them.
 void SGInsetForBars(UITableView *table);
+CGFloat SGBarBottomInsetForView(UIView *view, CGFloat *floating);
+extern CGFloat (^SGPlayerBarDrop)(void);
+extern CGRect (^SGPlayerBarRow)(UIView *host);
+extern NSNotificationName const SGPlayerBarMovedNotification;
+void SGPlayerBarMoved(void);
 // Keep a preview above the scrolling rows, preserving an offset already at the top.
 void SGPositionPinnedPreview(UITableView *table, UIView *header, CGFloat height);
 

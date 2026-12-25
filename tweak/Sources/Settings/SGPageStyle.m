@@ -1,5 +1,6 @@
 #import "SGPageStyle.h"
 #import "SGPageTheme.h"
+#import "SGRestartBar.h"
 #import <CoreText/SFNTLayoutTypes.h>
 #import "Core/SGCore.h"
 #import <objc/runtime.h>
@@ -17,7 +18,7 @@ void SGOfferRestart(NSString *message) {
 }
 
 // The dark appearance's secondary label, fixed rather than dynamic so a view that is not set dark reads it too.
-UIColor *SGGrey(void) { return SGPageColors.secondary ?: [UIColor colorWithRed:0xEB / 255.0 green:0xEB / 255.0 blue:0xF5 / 255.0 alpha:0.6]; }
+UIColor *SGGrey(void) { return SGPageColors.secondary ?: [UIColor colorWithWhite:1 alpha:UIAccessibilityDarkerSystemColorsEnabled() ? 0.85 : 0.7]; }
 
 // Spotify's typeface at the sizes of its own lists, asked for by name so the app font of Shared/Fonts follows,
 // and the system font before Spotify has registered it. Grown with Dynamic Type through the accessibility
@@ -28,19 +29,17 @@ static UIFont *cachedScaledFont(UIFontTextStyle style, CGFloat size, UIFont *__s
     if (!category || [category isEqualToString:UIContentSizeCategoryUnspecified]) {
         category = UIApplication.sharedApplication.preferredContentSizeCategory;
     }
-    static BOOL spotifyMixLoaded = NO;
+    BOOL bold = [style isEqualToString:UIFontTextStyleBody];
+    NSString *face = bold ? @"SpotifyMixUI-Bold" : @"SpotifyMixUI-Regular";
     UIFont *base = nil;
-    if (!spotifyMixLoaded) {
-        base = [UIFont fontWithName:@"SpotifyMixUI-Regular" size:size];
-        if (base) spotifyMixLoaded = YES;
-    }
-    BOOL custom = spotifyMixLoaded;
+    if (!*cachedCustom) base = [UIFont fontWithName:face size:size];
+    BOOL custom = *cachedCustom || base != nil;
     if (*slot && *cachedCustom == custom &&
         (*cachedCategory == category || [*cachedCategory isEqualToString:category])) {
         return *slot;
     }
     if (!base) {
-        base = (custom ? [UIFont fontWithName:@"SpotifyMixUI-Regular" size:size] : nil) ?: [UIFont systemFontOfSize:size];
+        base = (custom ? [UIFont fontWithName:face size:size] : nil) ?: [UIFont systemFontOfSize:size weight:bold ? UIFontWeightSemibold : UIFontWeightRegular];
     }
     UIFont *result = [[UIFontMetrics metricsForTextStyle:style] scaledFontForFont:base];
     *slot = result;
@@ -54,6 +53,13 @@ UIFont *SGTitleFont(void) {
     static UIContentSizeCategory category;
     static BOOL custom;
     return cachedScaledFont(UIFontTextStyleBody, 13, &cached, &category, &custom);
+}
+
+UIFont *SGHintFont(void) {
+    static UIFont *cached;
+    static UIContentSizeCategory category;
+    static BOOL custom;
+    return cachedScaledFont(UIFontTextStyleSubheadline, 15, &cached, &category, &custom);
 }
 
 UIFont *SGSubtitleFont(void) {
@@ -105,7 +111,7 @@ BOOL SGAccessibilityTextSize(void) {
     return UIContentSizeCategoryIsAccessibilityCategory(UIApplication.sharedApplication.preferredContentSizeCategory);
 }
 
-static CGFloat textHeight(NSString *text, UIFont *font, CGFloat width) {
+CGFloat SGTextHeight(NSString *text, UIFont *font, CGFloat width) {
     if (!text.length) return 0;
     return ceil([text boundingRectWithSize:CGSizeMake(MAX(1, width), CGFLOAT_MAX) options:NSStringDrawingUsesLineFragmentOrigin
                                 attributes:@{NSFontAttributeName: font} context:nil].size.height);
@@ -113,8 +119,8 @@ static CGFloat textHeight(NSString *text, UIFont *font, CGFloat width) {
 
 CGFloat SGSliderTextHeight(NSString *title, NSString *subtitle, CGFloat width) {
     CGFloat line = ceil(SGTitleFont().lineHeight);
-    CGFloat height = SGAccessibilityTextSize() ? textHeight(title, SGTitleFont(), width) + line : line;
-    return height + textHeight(subtitle, SGSubtitleFont(), width);
+    CGFloat height = SGAccessibilityTextSize() ? SGTextHeight(title, SGTitleFont(), width) + line : line;
+    return height + SGTextHeight(subtitle, SGSubtitleFont(), width);
 }
 
 CGFloat SGLayOutSliderText(UILabel *title, UILabel *value, UILabel *subtitle, CGFloat x, CGFloat y, CGFloat width) {
@@ -125,7 +131,7 @@ CGFloat SGLayOutSliderText(UILabel *title, UILabel *value, UILabel *subtitle, CG
     title.numberOfLines = stacked ? 0 : 1;
     value.textAlignment = stacked ? NSTextAlignmentNatural : rtl ? NSTextAlignmentLeft : NSTextAlignmentRight;
     if (stacked) {
-        CGFloat height = textHeight(title.text, title.font, width);
+        CGFloat height = SGTextHeight(title.text, title.font, width);
         title.frame = CGRectMake(x, y, width, height);
         y += height;
         value.frame = CGRectMake(x, y, width, line);
@@ -139,7 +145,7 @@ CGFloat SGLayOutSliderText(UILabel *title, UILabel *value, UILabel *subtitle, CG
     y += line;
     if (subtitle && !subtitle.hidden && subtitle.text.length) {
         subtitle.numberOfLines = 0;
-        CGFloat height = textHeight(subtitle.text, subtitle.font, width);
+        CGFloat height = SGTextHeight(subtitle.text, subtitle.font, width);
         subtitle.frame = CGRectMake(x, y, width, height);
         y += height;
     }
@@ -260,21 +266,39 @@ static NSArray<UIView *> *barsIn(UIWindow *window, UITableView *table) {
     return found;
 }
 
-static CGFloat barsHeight(UITableView *table) {
-    UIWindow *window = table.window;
-    if (!window) return 0;
-    CGFloat top = window.bounds.size.height;
-    for (UIView *v in barsIn(window, table)) {
+CGFloat (^SGPlayerBarDrop)(void);
+CGRect (^SGPlayerBarRow)(UIView *host);
+NSNotificationName const SGPlayerBarMovedNotification = @"SGPlayerBarMoved";
+
+void SGPlayerBarMoved(void) {
+    SGRestartBarFollowPlayer();
+    [NSNotificationCenter.defaultCenter postNotificationName:SGPlayerBarMovedNotification object:nil];
+}
+
+CGFloat SGBarBottomInsetForView(UIView *view, CGFloat *floating) {
+    UIWindow *window = view.window;
+    CGFloat drop = SGPlayerBarDrop ? MAX(0, SGPlayerBarDrop()) : 0;
+    CGFloat top = window.bounds.size.height, moved = top;
+    BOOL oneRow = window.traitCollection.verticalSizeClass == UIUserInterfaceSizeClassCompact;
+    for (UIView *v in window ? barsIn(window, (UITableView *)view) : nil) {
         if (v.hidden || v.alpha == 0 || v.bounds.size.height == 0) continue;
-        top = MIN(top, SGFrameIn(v, window).origin.y);
+        BOOL player = [v isKindOfClass:nowPlayingClass];
+        if (oneRow && player) continue;
+        CGFloat y = SGFrameIn(v, window).origin.y;
+        top = MIN(top, y);
+        moved = MIN(moved, y + (player ? drop : 0));
     }
-    return window.bounds.size.height - top;
+    CGFloat height = window.bounds.size.height, safe = view.safeAreaInsets.bottom;
+    if (floating) *floating = MAX(0, height - moved - safe);
+    return MAX(0, height - top - safe);
 }
 
 // The now playing bar and the tab bar float over the content, and the safe area does not cover
 // them, so the pages inset themselves by however much of the window the bars take.
 void SGInsetForBars(UITableView *table) {
-    CGFloat bottom = MAX(0, barsHeight(table) - table.safeAreaInsets.bottom);
+    CGFloat floating, bottom = SGBarBottomInsetForView(table, &floating);
+    SGPlaceRestartBar(table, floating);
+    bottom += SGRestartBarRoom(table);
     if (table.contentInset.bottom == bottom) return;
     UIEdgeInsets inset = table.contentInset;
     inset.bottom = bottom;
@@ -371,7 +395,7 @@ UIImageView *SGChevronView(void) {
 CGFloat SGSectionHeaderHeight(void) { return MAX(38, ceil(SGSubtitleFont().lineHeight) + 14); }
 const CGFloat SGSectionGap = 20;
 
-// Every page below draws the same row: a 13pt white title over an 11pt gray subtitle in Spotify's typeface,
+// Every page below draws the same row: a bold 13pt white title over an 11pt gray subtitle in Spotify's typeface,
 // with an optional symbol in the leading slot.
 void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UIColor *color, NSString *symbolName) {
     UIListContentConfiguration *content = [UIListContentConfiguration subtitleCellConfiguration];

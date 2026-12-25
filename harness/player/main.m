@@ -1228,6 +1228,7 @@ static void loadLyrics(void) {
     if (getenv("HARNESS_NO_LYRICS")) SGKaraokeKeepLines(SGKaraokePlayingTrack(), nil);
     SGRHarnessPlayFrom(2400);
     self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+    if ([scenario() isEqual:@"settings"] || [scenario() isEqual:@"preview"]) self.window.traitOverrides.displayScale = 2;
     UIViewController *root = [scenario() isEqualToString:@"adaptive"] ? [SGRHarnessAdaptiveRoot new]
                            : [scenario() hasPrefix:@"header"] ? [SGRHarnessStatusRoot new] : [UIViewController new];
     root.view.backgroundColor = [UIColor colorWithRed:0.09 green:0.07 blue:0.17 alpha:1];
@@ -4356,6 +4357,20 @@ static UIView *firstOfClass(UIView *root, NSString *name) {
     return nil;
 }
 
+static UIScrollView *backgroundStrip(UITableView *table) {
+    return (UIScrollView *)firstOfClass([table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]], @"SGPictureStrip");
+}
+
+// A background picked as a tap on its card does.
+static void pickBackground(UITableView *table, NSInteger index) {
+    [table scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0] atScrollPosition:UITableViewScrollPositionNone animated:NO];
+    [table layoutIfNeeded];
+    for (UIControl *card in backgroundStrip(table).subviews) {
+        if ([card isKindOfClass:UIControl.class] && card.tag == index) return [card sendActionsForControlEvents:UIControlEventTouchUpInside];
+    }
+    HARNESS_FAIL(@"settings: no card for background %ld", (long)index);
+}
+
 // What the Player page's card (PlayerSettings.m, SGRPlayerPreview) draws that is cut off or in another part's room at its
 // size: nil when the header, the cover and the words, the progress, the times and the transport row each sit whole in
 // their own band, inside the card.
@@ -4552,11 +4567,7 @@ static void installSettingsWorkProbes(void) {
     SGModPage *(^page)(void) = ^{ return (SGModPage *)nav.viewControllers.firstObject; };
     UITableView *(^table)(void) = ^{ return page().tableView; };
     UIView *(^card)(void) = ^{ return firstOfClass(table(), @"SGRPlayerPreview"); };
-    UISegmentedControl *(^segments)(void) = ^{ return (UISegmentedControl *)firstOfClass(table().tableHeaderView, @"UISegmentedControl"); };
-    void (^pick)(NSUInteger) = ^(NSUInteger index) {
-        segments().selectedSegmentIndex = (NSInteger)index;
-        [segments() sendActionsForControlEvents:UIControlEventValueChanged];
-    };
+    void (^pick)(NSUInteger) = ^(NSUInteger index) { pickBackground(table(), (NSInteger)index); };
     SGModRow *(^rowTitled)(NSString *) = ^SGModRow *(NSString *title) {
         for (SGModSection *section in page().sections) for (SGModRow *row in section.rows) if ([row.title isEqualToString:title]) return row;
         return nil;
@@ -4706,9 +4717,17 @@ static void installSettingsWorkProbes(void) {
         playerBefore = playerNow();
         CGFloat height = card().frame.size.height;
         BOOL inTable = card().window && card().superview.superview == table() && fabs(cardTop() - barFoot() - 8) < 1;
-        BOOL under = CGRectGetMinY([segments() convertRect:segments().bounds toView:self.window]) > CGRectGetMaxY([card() convertRect:card().bounds toView:self.window]);
-        [self expect:inTable && under && fabs(height - 480) < 1 && segments().numberOfSegments == 5 step:@"the card pinned over the rows, expanded, the backgrounds under it"
-              detail:[NSString stringWithFormat:@"%@, height %.0f, segments %@", pinned(), height, NSStringFromCGRect(segments().frame)]];
+        UIScrollView *strip = backgroundStrip(table());
+        BOOL under = CGRectGetMinY([strip convertRect:strip.bounds toView:self.window]) > CGRectGetMaxY([card() convertRect:card().bounds toView:self.window]);
+        BOOL whole = YES;
+        NSArray<UILabel *> *names = [self labelsIn:strip];
+        for (UILabel *label in names) {
+            CGSize needed = [label sizeThatFits:CGSizeMake(label.bounds.size.width, CGFLOAT_MAX)];
+            whole = whole && needed.width <= label.bounds.size.width + 0.5 && needed.height <= label.bounds.size.height + 0.5;
+        }
+        [self expect:inTable && under && fabs(height - 480) < 1 && names.count == 7 && whole && strip.contentSize.width > strip.bounds.size.width
+                step:@"the card pinned over the rows, expanded, the seven backgrounds under it"
+              detail:[NSString stringWithFormat:@"%@, height %.0f, strip %@", pinned(), height, NSStringFromCGRect(strip.frame)]];
         [self expect:motionOn() && !demo() && [[[card() valueForKey:@"_canvas"] accessibilityValue] isEqualToString:@"Animated background"]
                 step:@"Animated: the player's clip on the card" detail:cardState()];
         [self expect:[[[card() valueForKey:@"_title"] text] isEqualToString:@"Loose Canon"]
@@ -5363,11 +5382,7 @@ static void installSettingsWorkProbes(void) {
     UIView *(^showcase)(void) = ^{
         return firstOfClass(((UITableViewController *)nav.topViewController).tableView, @"SGRPlayerPreview");
     };
-    void (^pick)(NSUInteger) = ^(NSUInteger index) {
-        UISegmentedControl *segments = (UISegmentedControl *)firstOfClass(((UITableViewController *)nav.topViewController).tableView.tableHeaderView, @"UISegmentedControl");
-        segments.selectedSegmentIndex = (NSInteger)index;
-        [segments sendActionsForControlEvents:UIControlEventValueChanged];
-    };
+    void (^pick)(NSUInteger) = ^(NSUInteger index) { pickBackground(((UITableViewController *)nav.topViewController).tableView, (NSInteger)index); };
     NSString *(^card)(void) = ^{
         UIView *view = showcase();
         SGRArtworkField *field = (SGRArtworkField *)firstOfClass(view, @"SGRArtworkField");

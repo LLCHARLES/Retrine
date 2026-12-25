@@ -635,6 +635,14 @@ int main(int argc, const char **argv) {
         CHECK([SGMotionAlbumNotesIn(noNotes, @"Fixture Echo", @"Signals", edition)[@"genre"] isEqual:@"Alternative"]);
         genreOnly[@"genreNames"] = @[@" Music ", @"Musique", @"Música", @"音楽", @"音乐", @"음악", @"Музыка", @"Nhạc"];
         CHECK(!SGMotionAlbumNotesIn(noNotes, @"Fixture Echo", @"Signals", edition));
+        NSMutableDictionary *singleNoteRecord = [genreOnly mutableCopy];
+        NSArray *oneForm = @[@{@"attributes":singleNoteRecord}];
+        singleNoteRecord[@"editorialNotes"] = @{@"short":@"Brief only."};
+        NSDictionary *brief = SGMotionAlbumNotesIn(oneForm, @"Fixture Echo", @"Signals", edition);
+        CHECK([brief[@"short"] isEqual:@"Brief only."] && [brief[@"standard"] isEqual:@"Brief only."]);
+        singleNoteRecord[@"editorialNotes"] = @{@"standard":@"<p>First paragraph.</p><p>More detail.</p>"};
+        NSDictionary *whole = SGMotionAlbumNotesIn(oneForm, @"Fixture Echo", @"Signals", edition);
+        CHECK([whole[@"short"] isEqual:@"First paragraph."] && [whole[@"standard"] isEqual:@"First paragraph.\n\nMore detail."]);
         CHECK([notes[@"standard"] isEqual:@"A full account of the record.\n\n“Signals” — in detail.\n\nAnother line."]);
         CHECK([SGMotionAlbumNotesIn(records, @"Fixture Echo", @"Signals (Deluxe)", deluxe)[@"short"] isEqual:@"The expanded edition."]);
         CHECK(SGMotionAlbumNotesIn(records, @"Fixture Echo", @"Signals (Remastered)", edition) == nil);

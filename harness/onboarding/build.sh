@@ -14,12 +14,13 @@ ALLOW_UPSTREAM=1 ../../scripts/whats-new.sh "$VERSION" ../../CHANGELOG.md "$OUT/
 SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
 xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fobjc-arc -g -O0 \
     -I"$SRC" -I"$SRC/App/Onboarding" -isysroot "$SDK" -Wno-deprecated-declarations -DSG_VERSION="\"$VERSION\"" \
-    main.m sponsorblock-check.m cleanup-check.m "$SRC"/App/Onboarding/Tour.m "$OUT"/onboarding/WhatsNew.m \
+    main.m sponsorblock-check.m cleanup-check.m whatsnew-check.m "$SRC"/App/Onboarding/Tour.m "$OUT"/onboarding/WhatsNew.m \
     "$SRC"/App/About/Update.m \
     "$SRC"/Shared/SponsorBlock/SponsorBlockSettings.m "$SRC"/Shared/SponsorBlock/SponsorBlockPrefs.m \
     "$SRC"/Shared/SponsorBlock/SponsorBlockModel.m \
-    "$SRC"/Settings/SGModPage.m "$SRC"/Settings/SGSettingsSearch.m "$SRC"/Settings/SGSettingsIndex.m "$SRC"/Settings/SGGlowSwitch.m \
-    "$SRC"/Settings/SGPage.m "$SRC"/Settings/SGPageStyle.m \
+    "$SRC"/Shared/SponsorBlock/SGSponsorBlockContribute.m ../sponsorblock/keychain-stub.m -framework Security \
+    "$SRC"/Settings/SGModPage.m "$SRC/Settings/SGPictureCell.m" "$SRC"/Settings/SGSettingsSearch.m "$SRC"/Settings/SGSettingsIndex.m "$SRC"/Settings/SGGlowSwitch.m \
+    "$SRC"/Settings/SGPage.m "$SRC/Settings/SGRestartBar.m" "$SRC"/Settings/SGPageStyle.m \
     "$SRC"/Core/SGLog.m "$SRC"/Core/SGPrefs.m "$SRC"/Core/SGLocalize.m "$SRC"/Core/SGViewTree.m "$SRC"/Core/SGGlass.m \
     "$SRC/Core/SGLegacyGlass.m" "$SRC/Core/SGGlassTouch.m" \
     "$SRC"/Core/SGBackdrop.m "$SRC"/Core/SGFlagForce.m \

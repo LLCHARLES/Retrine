@@ -782,7 +782,7 @@ static BOOL mirrorSceneBackgrounded(UIView *view) {
 }
 
 // The source may replace its artwork without changing state.
-- (void)sgr_showOn:(BOOL)on image:(UIImage *)image tint:(UIColor *)tint source:(UIView *)source {
+- (void)sgr_showOn:(BOOL)on image:(UIImage *)image tint:(UIColor *)tint source:(UIView *)source plain:(BOOL)plain {
     if (_stateShown == on && ![_glyph.image isEqual:image]) _glyph.image = image;
     if (_stateShown != on) {
         BOOL animated = !_downloadSnapNext && _stateShown >= 0 && self.window && !SGRReduceMotion();
@@ -790,8 +790,9 @@ static BOOL mirrorSceneBackgrounded(UIView *view) {
         _stateShown = on;
         _takenGlyph = nil;
         _glyph.hidden = NO;
-        if (!animated) {
+        if (!animated || plain) {
             _glyph.image = image;
+            if (animated && on) SGRBounceCheck(_glyph);
         } else {
             BOOL replaced = NO;
             if (@available(iOS 17.0, *)) {
@@ -830,9 +831,10 @@ static BOOL mirrorSceneBackgrounded(UIView *view) {
         _stateShown = -1;
         return NO;
     }
-    UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithWeight:UIImageSymbolWeightSemibold];
+    BOOL plain = SGRPlainCheckOn();
+    UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithWeight:plain ? UIImageSymbolWeightBold : UIImageSymbolWeightSemibold];
     [self sgr_showOn:added image:[UIImage systemImageNamed:added ? @"checkmark" : @"plus" withConfiguration:config]
-                tint:nil source:source];
+                tint:nil source:source plain:plain];
     return YES;
 }
 
@@ -958,7 +960,7 @@ static BOOL mirrorSceneBackgrounded(UIView *view) {
         UIImageView *glyph = image ? nil : glyphIn(source, 0, button.imageView);
         image = image ?: (glyph.highlighted ? glyph.highlightedImage : nil) ?: glyph.image;
         [self sgr_showOn:selected image:image ?: [UIImage systemImageNamed:selected ? @"bell.fill" : @"bell"]
-                    tint:image ? (glyph ?: source).tintColor : nil source:source];
+                    tint:image ? (glyph ?: source).tintColor : nil source:source plain:NO];
         self.accessibilityValue = source.accessibilityValue;
         if (selected) self.accessibilityTraits |= UIAccessibilityTraitSelected;
         else self.accessibilityTraits &= ~UIAccessibilityTraitSelected;
@@ -967,7 +969,7 @@ static BOOL mirrorSceneBackgrounded(UIView *view) {
     if (self.readState) {
         BOOL on = NO;
         if (self.readState(&on)) [self sgr_showOn:on image:[UIImage systemImageNamed:on ? self.stateOnSymbol : self.stateOffSymbol]
-                                             tint:nil source:source];
+                                             tint:nil source:source plain:NO];
         else [self sgr_followDownload:2];
         BOOL known = _stateShown >= 0;
         if (_stateShown == 1) self.accessibilityTraits |= UIAccessibilityTraitSelected;

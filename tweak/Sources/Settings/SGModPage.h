@@ -14,7 +14,9 @@
 // More words the search finds this row by, after its title, subtitle and the pages above it: the names a setting is
 // looked for by and its title does not hold ("CarPlay" for the Activity card), one per line in this language.
 @property (nonatomic, copy) NSString *searchKeywords;
-@property (nonatomic, copy) UITableViewCell *(^cell)(UITableView *table);
+@property (nonatomic, copy) NSString *searchDescendantKeywords;   // former breadcrumb of a moved top-level page
+@property (nonatomic) BOOL searchLinkOnly;   // the destination is indexed through its own top-level row
+@property (nonatomic) BOOL searchExcluded;   // a second presentation of a setting indexed elsewhere
 // What the search remembers the row as, when it was opened from its results: a name that does not change with the
 // language and is the same for the same setting every launch. A switch row's own key does that already; this is for
 // a row without one (a page row, a menu or an action), and a look's own setting names its look in it
@@ -46,6 +48,9 @@
 @property (nonatomic, copy) void (^storeSwitch)(BOOL on);
 // An ⓘ button beside the row's switch, whose tap reads this out under the row's title.
 @property (nonatomic, copy) NSString *info;
+// What a switch row changes, drawn: its ⓘ shows the two pictures, Off and On, in place of `info`, and a tap on one
+// sets the switch.
+@property (nonatomic, copy) UIImage *(^looks)(BOOL on, CGSize size);
 // The row shows only while this answers YES, asked again whenever a switch on the page is flipped, the
 // page comes back from a choice's list or it is told to (-refreshVisibility): the row fades in or out where
 // it sits. Nil shows it always. A row that only waits on a switch takes `waitsOn` instead.
@@ -53,9 +58,13 @@
 // The key of a switch row on the same page this row works under: while that switch is off the row stays
 // where it is, grayed out, and a tap on it nudges the switch.
 @property (nonatomic, copy) NSString *waitsOn;
+@property (nonatomic) BOOL needsRestart;
+@property (nonatomic) BOOL appliesAtOnce;
+@property (nonatomic, copy) void (^willChange)(void);
 // A choice row (SGChoiceRow): its page is the list of its choices, not a page of rows of its own.
 @property (nonatomic) BOOL choice;
 // A choice row's: a line under each name in its list, in the same order, and what runs once one is stored.
+// A picture row shows the picked one's under its cards, in the room of the longest, so a pick moves no row.
 @property (nonatomic, copy) NSArray<NSString *> *choiceNotes;
 @property (nonatomic, copy) NSString *choiceFooter;   // under a choice row's list
 @property (nonatomic, copy) void (^chosen)(NSInteger index);
@@ -65,8 +74,30 @@
 @property (nonatomic, copy) double (^number)(void);
 @property (nonatomic, copy) void (^setNumber)(double value);
 @property (nonatomic, copy) NSString *(^format)(double value);
+// The number that changes nothing, when it is not at an end: a dot under the track marks it, and the thumb catches there.
+@property (nonatomic, copy) NSNumber *neutral;
 // A menu row's (SGMenuRow): the names its pull-down menu offers, the current one being whichever `value` reads.
 @property (nonatomic, copy) NSArray<NSString *> *menu;
+@property (nonatomic, copy) NSArray<NSString *> *segments;
+@property (nonatomic, copy) NSInteger (^segmentIndex)(void);
+@property (nonatomic, copy) void (^setSegmentIndex)(NSInteger index);
+// A drawing at the leading edge of a switch, choice or menu row, in place of its symbol.
+@property (nonatomic, copy) UIImage *(^thumbnail)(CGSize size);
+// A picture row's (SGPictureRow), with `segments`, `segmentIndex` and `setSegmentIndex`: the drawing on each card.
+@property (nonatomic, copy) UIImage *(^picture)(NSInteger index, CGSize size);
+// A picture row whose pictures are app icons: small squares with a home screen icon's corners, their names in small type.
+@property (nonatomic) BOOL iconPictures;
+// `picture` is slow to draw and safe off the main thread: the page opens at once and each card fills in as it is drawn.
+@property (nonatomic) BOOL slowPicture;
+// The size of a picture row's pictures, in place of the one its width gives: small swatches.
+@property (nonatomic) CGSize pictureSize;
+// What a picture row's drawings follow besides their index: each is drawn again when this answers something new.
+@property (nonatomic, copy) NSString *(^pictureState)(void);
+// What `thumbnail` and `picture` have drawn for this row, so each is drawn once.
+@property (nonatomic, readonly) NSMutableDictionary<NSString *, UIImage *> *drawn;
+// The row's own cell, asked for each time the row is drawn, in place of everything else the page would draw. The cell
+// sizes itself with constraints.
+@property (nonatomic, copy) UITableViewCell *(^cell)(UITableView *table);
 // A small rounded square of this color before the row's value.
 @property (nonatomic, copy) UIColor *(^swatch)(void);
 // One of a few rows picked from on the page itself (an action row each): a checkmark against it while this answers
@@ -78,6 +109,8 @@
 
 @interface SGModSection : NSObject
 @property (nonatomic, copy) NSString *title;
+// What the settings search calls the section in place of its heading, for rows whose names say too little alone.
+@property (nonatomic, copy) NSString *searchTitle;
 @property (nonatomic, copy) NSArray<SGModRow *> *rows;
 @property (nonatomic, copy) NSString *footer;
 @end
@@ -89,23 +122,23 @@
 - (void)refreshVisibility;
 // Refresh dynamic rows and their displayed values without reloading the table.
 - (void)tick;
+- (void)leadWithPreview:(UIView *)preview below:(NSArray<UIView *> *)below;
+- (void)ringInPreview:(UIView *(^)(void))part;
+- (CGFloat)layOutHeaderForWidth:(CGFloat)width;
 // Rows draw their symbol on a colored tile; off, the default, they show none. Mod Settings' main page has them.
 @property (nonatomic) BOOL tiles;
 // The sections as the page was given them, every row whether it shows now or not (SGSettingsSearch reads them).
 @property (nonatomic, readonly) NSArray<SGModSection *> *sections;
-// A search field heads the page and finds rows on it and on the pages its rows open (SGSettingsSearch.m).
+// A search field floats above the player and finds rows on this page and the pages its rows open.
 // Set before the page loads; the page's intro, if any, gives way to the field.
 @property (nonatomic) BOOL searchable;
-// The field starts scrolled up out of sight, the first row at the top, and pulling the rows down brings it out. This
-// is done once, as the page first shows, and only if nothing put the page elsewhere first. Set before the page shows.
-@property (nonatomic) BOOL searchStartsHidden;
 // The first row showing with this title is scrolled to the middle and lit for a moment: at once when the page is
 // on screen, else as it appears.
 - (void)revealRowTitled:(NSString *)title;
+- (void)revealRowTitled:(NSString *)title identifier:(NSString *)identifier;
 @end
 
-// The intro of every page whose switches the hooks read at launch. It is a function so localization
-// happens after the bundle and language preference are available, not in a file-scope initializer.
+// A marker, not a visible note, for a page or section whose switches the hooks read at launch.
 NSString *SGRestartNoteText(void);
 #define SGRestartNote SGRestartNoteText()
 
@@ -139,6 +172,10 @@ SGModRow *SGSliderRow(NSString *title, NSString *subtitle, double minimum, doubl
 // lists `choices`, a checkmark against the one `value` reads, and picking one runs `chosen` with its index,
 // after which the page reads every row again.
 SGModRow *SGMenuRow(NSString *title, NSArray<NSString *> *choices, NSString *(^value)(void), void (^chosen)(NSInteger index));
+SGModRow *SGPictureRow(NSString *title, NSArray<NSString *> *choices, NSInteger (^get)(void), void (^set)(NSInteger index),
+                       UIImage *(^picture)(NSInteger index, CGSize size));
+SGModRow *SGNeedsRestart(SGModRow *row);
+SGModRow *SGAppliesAtOnce(SGModRow *row);
 // The system color picker in a page sheet, opaque colors only: the checkmark hands 0xRRGGBB to `picked`,
 // closing or swiping the sheet away keeps what was there.
 void SGPickColor(NSString *title, NSInteger initial, void (^picked)(NSInteger rgb));

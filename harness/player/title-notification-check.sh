@@ -20,7 +20,7 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -g -O0 -isysroot
     -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" \
     -I"$SRC" -I"$SRC/Redesigned/Player" -I"$HERE" -I"$OUT" -Wall -Wextra -Wno-unused-parameter -Wno-deprecated-declarations \
     "$OUT/PlayerLandscape.m" "$SRC/Redesigned/Player/PlayerCoverCD.m" "$OUT/PlayerTitle.m" "$HERE/title-notification-check.m" "$HERE/title-notification-stubs.m" \
-    "$HERE/landscape-lifecycle.m" "$SRC/Settings/SGMarquee.m" "$SRC/Redesigned/Kit/SGRTokens.m" "$SRC/Settings/SGPageStyle.m" "$SRC/Core/SGViewTree.m" "$SRC/Core/SGLocalize.m" \
+    "$HERE/landscape-lifecycle.m" "$SRC/Settings/SGMarquee.m" "$SRC/Redesigned/Kit/SGRTokens.m" "$SRC/Settings/SGPageStyle.m" "$SRC/../../harness/shared/settings-bars.m" "$SRC/Core/SGViewTree.m" "$SRC/Core/SGLocalize.m" \
     "$HERE/../no-restart.m" -framework UIKit -framework QuartzCore -framework CoreGraphics -framework Foundation \
     "$HERE/../catalyst-start.c" -o "$APP/Contents/MacOS/Check"
 cat > "$APP/Contents/Info.plist" <<'PLIST'

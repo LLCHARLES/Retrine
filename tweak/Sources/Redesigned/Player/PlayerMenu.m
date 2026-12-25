@@ -23,6 +23,7 @@
 #import "Redesigned/ContextMenu/ContextMenu.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SongMenu.h"
+#import "Shared/SponsorBlock/SGSponsorBlockEditor.h"
 #import "Shared/Player/TrackReleasesSheet.h"
 #import "Shared/ContextMenu/MenuLayout.h"
 #import "Shared/Player/SpeedPitch.h"
@@ -343,6 +344,12 @@ static NSArray<UIMenuElement *> *playerItems(__weak UIButton *button) {
     [items addObject:background];
     NSString *lyricsTrack = lyricsMenuTrack();
     if (lyricsTrack) [items addObject:lyricsSourceItem(lyricsTrack, button)];
+    if (SGSponsorBlockContributeAvailable()) {
+        [items addObject:[UIAction actionWithTitle:SGL(@"settings.sponsorblock.title", @"SponsorBlock")
+            image:symbol(@"shield.lefthalf.filled") identifier:@"sponsorblock" handler:^(UIAction *action) {
+                if ([identity isEqual:SGRPlayerMenuIdentity()]) SGSponsorBlockShowContribute();
+            }]];
+    }
     return items;
 }
 

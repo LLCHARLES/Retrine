@@ -25,6 +25,7 @@ UIViewController *SGStartPageSettingsPage(NSArray<NSDictionary *> *shown) {
     for (NSDictionary *tab in [@[@{SGBarTabKeyTitle: SGL(@"menu.default", @"Default")}] arrayByAddingObjectsFromArray:tabs]) {
         NSString *ident = tab[SGBarTabKeyID];
         SGModRow *row = SGActionRow(tab[SGBarTabKeyTitle], nil, ^{
+            SGRestartWillChange(SGKeyStartPage, ^id { return pickedAmong(tabs); });
             [NSUserDefaults.standardUserDefaults setObject:ident forKey:SGKeyStartPage];
             SGPrefsChanged();
             [page.tableView reloadData];

@@ -1239,20 +1239,24 @@ void SGRHarnessRunAutoMix(UIWindow *window, UIViewController *durationUnit, UIVi
                 (unsigned long)r.steps, r.onBeats, (unsigned long)r.slopes, (unsigned long)r.sharp];
     };
     // The divider in the middle: its x in seconds, and whether its line runs the plot's height in a neutral gray.
+    BOOL (^dividerRGB)(CAShapeLayer *, CGFloat *) = ^BOOL(CAShapeLayer *divider, CGFloat *rgb) {
+        CGColorRef stroke = divider.strokeColor;
+        return stroke && [[UIColor colorWithCGColor:stroke] getRed:&rgb[0] green:&rgb[1] blue:&rgb[2] alpha:NULL];
+    };
     NSString *(^dividerSaid)(void) = ^NSString *{
         CAShapeLayer *divider = layerNamed(preview.layer, @"divider");
         NSArray<NSValue *> *points = pointsOf(divider);
-        const CGFloat *rgba = CGColorGetComponents(divider.strokeColor);
+        CGFloat rgb[3];
         return [NSString stringWithFormat:@"divider %@ in %@", points.count ? [NSString stringWithFormat:@"at %.2f s, %.0f to %.0f pt",
                 seconds(points.firstObject.CGPointValue.x), points.firstObject.CGPointValue.y, points.lastObject.CGPointValue.y] : @"none",
-                CGColorGetNumberOfComponents(divider.strokeColor) == 4 ? [NSString stringWithFormat:@"%.2f %.2f %.2f", rgba[0], rgba[1], rgba[2]] : @"?"];
+                dividerRGB(divider, rgb) ? [NSString stringWithFormat:@"%.2f %.2f %.2f", rgb[0], rgb[1], rgb[2]] : @"?"];
     };
     BOOL (^greyDividerAt8)(void) = ^BOOL {
         CAShapeLayer *divider = layerNamed(preview.layer, @"divider");
         NSArray<NSValue *> *points = pointsOf(divider);
-        if (points.count != 2 || CGColorGetNumberOfComponents(divider.strokeColor) != 4) return NO;
-        const CGFloat *rgba = CGColorGetComponents(divider.strokeColor);
-        CGFloat high = MAX(rgba[0], MAX(rgba[1], rgba[2])), low = MIN(rgba[0], MIN(rgba[1], rgba[2]));
+        CGFloat rgb[3];
+        if (points.count != 2 || !dividerRGB(divider, rgb)) return NO;
+        CGFloat high = MAX(rgb[0], MAX(rgb[1], rgb[2])), low = MIN(rgb[0], MIN(rgb[1], rgb[2]));
         CGPoint a = points[0].CGPointValue, b = points[1].CGPointValue;
         return fabs(seconds(a.x) - 8) < 0.01 && fabs(seconds(b.x) - 8) < 0.01 && fabs(a.y - b.y) >= divider.superlayer.bounds.size.height - 0.01
             && high - low < 0.06;

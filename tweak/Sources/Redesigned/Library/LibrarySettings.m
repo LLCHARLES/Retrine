@@ -6,7 +6,9 @@
 #import "Settings/SGModPage.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/Kit/SGRPagePreview.h"
+#import "Redesigned/Kit/SGRMiniatures.h"
 #import "Library.h"
+#import "Redesigned/Playlist/Playlist.h"
 #import "Redesigned/Home/SGRPageAmbientSettings.inc"
 #import "SGRLikedArtwork.h"
 #import "Shared/LikedSongs/LikedSearch.h"
@@ -115,23 +117,29 @@ SGRPagePreview *SGRLibraryPreview(void) {
 }
 
 SGModSection *SGRLibrarySection(void) {
+    SGModRow *add = SGOptionRow(SGL(@"settings.library.glass_add.title", @"Glass add buttons"),
+                               SGL(@"settings.library.glass_add.subtitle", @"Add songs in a playlist and Import in Local Files on Liquid Glass"), SGRKeyGlassAddButtons);
+    add.visible = ^BOOL { return SGRedesignAvailable(); };
     NSArray *styles = @[SGL(@"settings.library.liked.default", @"Default"), SGL(@"settings.library.liked.light", @"Light Blue"),
-                        SGL(@"settings.library.liked.cobalt", @"Cobalt"), SGL(@"settings.library.liked.navy", @"Navy")];
-    SGModRow *liked = SGMenuRow(SGL(@"settings.library.liked.title", @"Liked Songs artwork"), styles, ^NSString *{
-        return styles[SGRLikedStyle()];
-    }, ^(NSInteger index) {
-        [NSUserDefaults.standardUserDefaults setInteger:index forKey:SGRKeyLikedStyle];
-        [NSNotificationCenter.defaultCenter postNotificationName:SGRLikedStyleChanged object:nil];
-    });
+                        SGL(@"settings.library.liked.cobalt", @"Cobalt"), SGL(@"settings.library.liked.navy", @"Navy"),
+                        SGL(@"settings.library.liked.sunset", @"Sunset"), SGL(@"settings.library.liked.ocean", @"Ocean"),
+                        SGL(@"settings.library.liked.forest", @"Forest"), SGL(@"settings.library.liked.berry", @"Berry"),
+                        SGL(@"settings.library.liked.graphite", @"Graphite"), SGL(@"settings.library.liked.accent", @"Accent")];
+    SGModRow *liked = SGPictureRow(SGL(@"settings.library.liked.title", @"Liked Songs artwork"), styles,
+        ^NSInteger { return SGRLikedStyle(); }, ^(NSInteger index) { SGRChooseLikedStyle(index); },
+        ^UIImage *(NSInteger index, CGSize size) { return SGRLikedArtworkForStyle(index); });
+    liked.searchIdentifier = SGRKeyLikedStyle;
     return SGNotedSection(SGL(@"settings.library.title", @"Library"), [@[
             SGWithNew(SGOptionRow(SGL(@"settings.library.compact.title", @"Compact library"),
                         SGL(@"settings.library.compact.subtitle", @"Hides the filter chips under the title. A menu beside it sorts, switches between list and grid, and clears a filter, through Spotify's own controls."),
                         SGRKeyLibraryHideChips), @"libraryPage"),
-            SGOptionRow(SGL(@"settings.library.playing_color.title", @"Playing song's color"),
+            SGRWithLooks(SGOptionRow(SGL(@"settings.library.playing_color.title", @"Playing song's color"),
                         SGL(@"settings.library.playing_color.subtitle", @"Use the current song's cover color behind the Library header"), SGRKeyLibraryPlayingColour),
-            liked,
-            SGSwitchRow(SGL(@"settings.library.liked.pull", @"Pull down to search playlists and Liked Songs"),
-                        SGL(@"settings.library.liked.pull_hint", @"Pull down at the top of the list to search by title, artist or album."), SGKeyLikedPullSearch),
+                        SGRMiniatureLibrary, SGRMiniatureLibraryColor),
+            add,
+            SGAppliesAtOnce(liked),
+            SGAppliesAtOnce(SGSwitchRow(SGL(@"settings.library.liked.pull", @"Pull down to search playlists and Liked Songs"),
+                        SGL(@"settings.library.liked.pull_hint", @"Pull down at the top of the list to search by title, artist or album."), SGKeyLikedPullSearch)),
             SGArtistSearchPinnedRow(),
         ] arrayByAddingObjectsFromArray:SGRPageAmbientRows()], SGL(@"settings.library.compact.note", @"Folders keep their chips. Whenever the menu cannot reach Spotify's controls, the chips stay."));
 }

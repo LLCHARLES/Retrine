@@ -47,6 +47,7 @@ NSNotificationName const SGPixieLyricsProgress = @"SGPixieLyricsProgress";
 #pragma mark - SGRAccent.x, SGRRepaint.x
 
 UIColor *SGRAccentColor(void) { return nil; }
+BOOL SGRPlainCheckOn(void) { return NO; }
 // Spotify's own green is kept, so no color is swapped (PlayerCoverAccent.x asks).
 NSInteger SGRAccentRGB(void) { return 0x1ED760; }
 BOOL SGRAccentSwap(CGFloat *r, CGFloat *g, CGFloat *b) { return NO; }
@@ -65,6 +66,7 @@ UIImage *SGRAccentTintedImage(UIImage *image, UIColor *override) { return image;
 void SGRAccentSetLayerOverride(CALayer *layer, UIColor *override) {}
 // NowPlayingBar.x: no now playing bar follows the tab bar here.
 void SGRNowPlayingBarFollowTabBar(void) {}
+BOOL SGRPageFullCover(NSString *key) { return NO; }
 __weak UIView *sgr_hiddenBarProgress;
 UIView *SGRInlineGlassSource(CGFloat *shift) { return nil; }
 void SGRRestoreInlineGlass(void) {}

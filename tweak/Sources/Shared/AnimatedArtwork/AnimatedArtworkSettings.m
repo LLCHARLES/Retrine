@@ -8,6 +8,7 @@
 #import "Shared/ArtworkManager/SGArtworkStudio.h"
 #import "Shared/LockScreenLyrics/SGLyricsClip.h"
 #import "Shared/LyricsBackground/LyricsBackgroundSettings.h"
+#import "Shared/Lyrics/Lyrics.h"
 
 SGModRow *SGLoadAheadRow(void) {
     return SGSwitchRow(SGL(@"settings.load_ahead.title", @"Load ahead"),
@@ -26,6 +27,12 @@ SGLockArtwork SGLockScreenArtwork(void) {
         return (SGLockArtwork)SGInt(SGKeyLockScreenArtwork, SGLockArtworkOff);
     }
     return SGLockArtworkOff;
+}
+
+// Read as each song and line comes, on a page whose other rows wait for a restart.
+static NSArray<SGModRow *> *atOnce(NSArray<SGModRow *> *rows) {
+    for (SGModRow *row in rows) row.appliesAtOnce = YES;
+    return rows;
 }
 
 NSArray *SGLockScreenMotionRows(void) {
@@ -56,9 +63,14 @@ NSArray *SGLockScreenMotionRows(void) {
                                      SGKeyLockScreenStar);
         star.visible = ^BOOL { return SGLockScreenArtwork() != SGLockArtworkOff; };
         widgetCover.visible = star.visible;
+        star.willChange = ^{ SGLockScreenStarWillChange(); };
         SGModRow *artwork = SGChoiceRow(SGL(@"settings.lockscreen.artwork.title", @"Full-screen artwork"), nil,
                         SGKeyLockScreenArtwork, @[SGL(@"common.off", @"Off"), SGL(@"settings.lockscreen.artwork.choice.moving", @"Moving artwork"), SGL(@"settings.lockscreen.artwork.choice.lyrics", @"Lyrics"), SGL(@"settings.lockscreen.artwork.choice.every_song", @"Every song"), SGL(@"settings.lockscreen.artwork.choice.moving_with_lyrics", @"Moving artwork with lyrics")],
                         SGLockArtworkOff);
+        artwork.willChange = ^{
+            SGLockScreenStarWillChange();
+            SGKaraokeReaderWillChange();
+        };
         artwork.choiceNotes = @[
             SGL(@"settings.lockscreen.artwork.note.off", @"Leaves Spotify's artwork unchanged."),
             SGL(@"settings.lockscreen.artwork.note.moving", @"The Canvas or Apple Music's animated cover."),
@@ -86,7 +98,7 @@ NSArray *SGLockScreenMotionRows(void) {
             };
         }
         [rows insertObjects:background atIndexes:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(3, background.count)]];
-        return rows;
+        return atOnce(rows);
     }
     return @[SGLockScreenArtworkNeedsRow()];
 }

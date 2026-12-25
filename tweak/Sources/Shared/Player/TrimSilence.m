@@ -27,7 +27,7 @@ static void update(void) {
     BOOL buffering = playing && [state respondsToSelector:@selector(isBuffering)] && state.isBuffering;
     if (buffering && !state.isLoading) sg_restUntil = CFAbsoluteTimeGetCurrent() + kRestAfterStall;
     BOOL run = playing && !buffering && !state.isLoading && state.playbackSpeed > 0 &&
-               CFAbsoluteTimeGetCurrent() >= sg_restUntil && !SGSingOn() && !SGLosslessPlaying();
+               CFAbsoluteTimeGetCurrent() >= sg_restUntil && !SGSingRuns() && !SGLosslessPlaying();
     BOOL draining = NO;
     if (!wanted || !state.isPaused || changed)
         draining = SGPlayerSetTrimsSilence(run, changed);
@@ -59,6 +59,7 @@ SGModRow *SGTrimSilenceRow(void) {
     SGModRow *row = SGOptionRow(SGL(@"settings.trim_silence.title", @"Trim silence"),
         SGL(@"settings.trim_silence.subtitle", @"Shorten long pauses in podcasts and audiobooks. Music is unchanged."), SGKeyTrimSilence);
     row.changed = ^(BOOL on) { update(); };
+    row.appliesAtOnce = YES;
     return row;
 }
 

@@ -1,7 +1,9 @@
 #import "Settings/SGModPage.h"
+#import "Settings/SGPageStyle.h"
 #import "App/Pages.h"
 #import "Core/SGPrefs.h"
 #import "Native/Appearance/Appearance.h"
+#import "Native/Player/NowPlaying.h"
 #import "Redesigned/Kit/SGRAccent.h"
 #import "Redesigned/Kit/SGRField.h"
 #import "Redesigned/Kit/SGRGlass.h"
@@ -51,8 +53,24 @@ BOOL SGEnabled(NSString *key) { return SGFlag(key, YES); }
 BOOL SGHidden(NSString *key) { return SGFlag(key, NO); }
 SGModRow *SGSearchIdentified(SGModRow *row, NSString *identifier) { row.searchIdentifier = identifier; return row; }
 // What SGRGlass.m draws with; the rows only read and store the choices.
-static BOOL offeredRestart;
-void SGOfferRestart(NSString *message) { offeredRestart = message.length > 0; }
+void SGRestartWillChange(NSString *setting, id (^value)(void)) {}
+SGModRow *SGNeedsRestart(SGModRow *row) { row.needsRestart = YES; return row; }
+SGModRow *SGAppliesAtOnce(SGModRow *row) { row.appliesAtOnce = YES; return row; }
+SGModRow *SGNativeVideoSwitchRow(void) { return [SGModRow new]; }
+SGModRow *SGFlagRow(NSString *title, NSString *key) { return SGOptionRow(title, nil, key); }
+SGModRow *SGKillRow(NSString *title, NSString *key) { return SGOptionRow(title, nil, key); }
+SGModRow *SGHideRow(NSString *title, NSString *subtitle, NSString *key) { return SGOptionRow(title, subtitle, key); }
+NSString *SGRestartNoteText(void) { return @"restart"; }
+SGModSection *SGNotedSection(NSString *title, NSArray *rows, NSString *footer) {
+    SGModSection *section = SGSection(title, rows);
+    section.footer = footer;
+    return section;
+}
+UIFont *SGTitleFont(void) { return [UIFont systemFontOfSize:13]; }
+UIColor *SGGrey(void) { return UIColor.grayColor; }
+UIColor *SGCardBackground(void) { return UIColor.blackColor; }
+BOOL SGAccessibilityTextSize(void) { return NO; }
+id<SGPageTheme> SGPageColors;
 BOOL SGRReduceTransparency(void) { return NO; }
 BOOL SGRReduceMotion(void) { return NO; }
 BOOL SGRedesignedUI(void) { return redesignRunning; }
@@ -124,8 +142,7 @@ static void checkGlassRows(void) {
     redesignRunning = NO;
     SGModRow *pending = named(SGRAppearanceSections()[1].rows, @"Legacy Liquid Glass");
     expect([pending.key isEqual:@"spotifyglass.redesign.legacyglass"] && !legacyBackdrops && !pending.defaultOn, @"pre-restart opt-in without probing in Native");
-    pending.changed(YES);
-    expect(offeredRestart, @"changing Legacy glass offers a restart");
+    expect(pending.needsRestart, @"changing Legacy glass counts toward the restart bar");
     redesignRunning = YES;
     [NSUserDefaults.standardUserDefaults registerDefaults:@{@"harness.failMesh":@YES}];
     SGModRow *unavailable = named(SGRAppearanceSections()[1].rows, @"Legacy Liquid Glass");
@@ -201,6 +218,11 @@ int main(void) {
         expect([SGRAccentRecentAdding(@[], 0x1ED760, 0x37F200) isEqual:@[]], @"Spotify preset not saved");
         expect([SGAccentRecentAdding(@[], 0x37F200, 0x1ED760) isEqual:@[@0x37F200]], @"native history owns its colors");
         values = [@{SGRKeyAccent: @0x123456} mutableCopy];
+        NSArray *player = [SGNativePlayerScreenSections() valueForKeyPath:@"@unionOfArrays.rows"];
+        expect(named(player, @"Artwork background").appliesAtOnce, @"the native background repaints live");
+        expect(named(player, @"Glass header buttons").appliesAtOnce, @"header buttons follow live changes");
+        SGModRow *lyrics = named(player, @"Lyrics preview");
+        expect([lyrics.key isEqual:SGHideLyricsInline] && !lyrics.appliesAtOnce, @"Lyrics preview inherits the player restart marker");
         NSArray *nativeSections = SGNativeAppearanceSections(), *redesignSections = SGRAppearanceSections();
         expect([[redesignSections valueForKey:@"title"] isEqual:@[@"Accent", @"Glass", @"Menus", @"Motion & haptics", @"Theme", @"Song text colors", @"Pages & badges"]], @"redesigned look groups");
         SGModRow *timing = named([redesignSections[3] rows], @"Motion");
@@ -290,8 +312,17 @@ int main(void) {
         expect([mode.value() isEqualToString:@"Picked"], @"Picked is the default");
         mode.chosen(1);
         expect(SGFlag(SGRKeyAccentAuto, NO), @"Automatic writes its redesign-only key");
-        expect([named(redesign, @"Accent color").value() isEqualToString:@"#123456"], @"color row shows saved pick, not automatic tint");
-        named(redesign, @"Accent color preset").chosen(1);
+        UITableViewCell *swatches = named(redesign, @"Accent color").cell([UITableView new]);
+        UIStackView *all = (UIStackView *)swatches.contentView.subviews.firstObject;
+        UIStackView *buttonsRow = (UIStackView *)all.arrangedSubviews.lastObject;
+        UIButton *custom = (UIButton *)buttonsRow.arrangedSubviews.lastObject;
+        expect([custom.accessibilityValue isEqual:@"#123456"], @"color row shows saved pick, not automatic tint");
+        UIButton *preset = (UIButton *)buttonsRow.arrangedSubviews[1];
+        // No UIApplication in this host fixture to relay UIControl events.
+        NSString *tap = [preset actionsForTarget:swatches forControlEvent:UIControlEventTouchUpInside].firstObject;
+        expect(tap.length > 0, @"preset responds to a tap");
+        SEL selector = NSSelectorFromString(tap);
+        ((void (*)(id, SEL, id))[swatches methodForSelector:selector])(swatches, selector, preset);
         expect(SGInt(SGRKeyAccentCustom, -1) == 0x123456, @"preset change keeps saved custom color, not automatic tint");
         mode.chosen(0);
         expect(!SGFlag(SGRKeyAccentAuto, YES), @"Picked disables automatic");

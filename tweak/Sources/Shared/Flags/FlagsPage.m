@@ -42,7 +42,7 @@ static NSString *flagState(const SGFlagDef *flag, id value) {
     _search.placeholder = [NSString stringWithFormat:SGL(@"settings.flags.search.placeholder", @"Search %lu flags"), (unsigned long)_catalog.count];
     _search.searchBarStyle = UISearchBarStyleMinimal;
     _search.delegate = self;
-    _header = SGNote(SGL(@"settings.flags.header.note", @"Auto keeps Spotify's value. Changes apply after you restart Spotify."));
+    _header = SGNote(SGL(@"settings.flags.header.note", @"Auto keeps Spotify's value."));
     [_header addSubview:_search];
     self.tableView.tableHeaderView = _header;
     [self reload];

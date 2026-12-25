@@ -458,6 +458,8 @@ static UICollectionViewCell *mountTrack(Page p, id<UICollectionViewDataSource> r
 #if !SGR_COVER_BASELINE
 #import "Redesigned/Album/Album.h"
 #import "Redesigned/Album/AlbumNotes.h"
+#import "Redesigned/Kit/SGRDiscView.h"
+#import "Redesigned/Kit/SGRDrawnCover.h"
 
 // A navigation item that counts what is written to its four appearances.
 @interface CountingItem : UINavigationItem
@@ -1625,9 +1627,110 @@ static void finishCheck(int status) {
 #if !SGR_COVER_BASELINE
 static void checkOpeningPlayback(UIWindow *window, NSURL *file, dispatch_block_t done);
 static void checkEdges(UIWindow *window);
+static void checkTemplatePages(UIWindow *window);
 #define exit(status) finishCheck(status)
 #import "tall-page-check.h"
 #undef exit
+
+static UIView *fixturePart(UIView *parent, Class cls, CGRect frame, NSString *identifier) {
+    UIView *part = [[cls alloc] initWithFrame:frame];
+    part.accessibilityIdentifier = identifier;
+    [parent addSubview:part];
+    return part;
+}
+
+static void checkTemplatePages(UIWindow *window) {
+    setAlbumLaunchFlag(SGRKeyAlbumDisc, YES, NO);
+    pinHeroDisplayScale(NSClassFromString(@"SGRAlbumHero"));
+    AlbumPageFixture f = makeAlbumPageFixture(solidRedCover());
+    __attribute__((objc_precise_lifetime)) FixtureAlbumController *owner = [FixtureAlbumController new];
+    owner.view = f.page;
+    f.page.traitOverrides.displayScale = 2;
+    [window addSubview:f.page];
+    layoutAlbumFixture(f); layoutAlbumFixture(f);
+    SGRHeaderInfo *info = nil;
+    SGRStretchHero *hero = nil;
+    findHeaderOverlays(f.header, &info, &hero);
+    SGRDiscView *disc = (id)hero.content.subviews.firstObject;
+    HARNESS_CHECK([disc isKindOfClass:SGRDiscView.class] && !disc.hidden && disc.artwork == f.cover.image);
+    HARNESS_CHECK(!hero.dissolves && !renderOf(hero) && CGRectGetMaxX(disc.frame) > 330 && CGRectGetMaxX(disc.frame) <= 374);
+    f.cover.image = solidLightCover();
+    HARNESS_CHECK(disc.artwork == f.cover.image);
+    setAlbumLaunchFlag(SGRKeyAlbumDisc, NO, YES);
+    layoutAlbumFixture(f); layoutAlbumFixture(f);
+    HARNESS_CHECK(!disc.superview && hero.dissolves);
+    [f.page removeFromSuperview];
+
+    AlbumPageFixture local = makeAlbumPageFixture(nil);
+    __attribute__((objc_precise_lifetime)) FixtureLocalController *localOwner = [FixtureLocalController new];
+    localOwner.view = local.page;
+    local.page.traitOverrides.displayScale = 2;
+    [local.cover removeFromSuperview];
+    local.artHeight.constant = 0;
+    ((FixturePageScroll *)local.scroll).local = YES;
+    local.scroll.contentOffset = CGPointMake(0, -64);
+    [window addSubview:local.page];
+    layoutAlbumFixture(local); layoutAlbumFixture(local);
+    SGRStretchHero *folder = nil;
+    findHeaderOverlays(local.header, &info, &folder);
+    HARNESS_CHECK(SGRLocalFilesCover() && ((UIImageView *)folder.content.subviews.firstObject).image == SGRLocalFilesCover());
+
+    UIView *row = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 390, 64)];
+    row.traitOverrides.displayScale = 2;
+    UIView *title = fixturePart(row, UIView.class, CGRectMake(76, 8, 160, 22), nil);
+    UIView *line = fixturePart(row, UIView.class, CGRectMake(76, 36, 200, 18), nil);
+    UIView *device = fixturePart(line, UIView.class, CGRectMake(0, 0, 80, 18), nil);
+    UIView *stack = fixturePart(line, UIView.class, CGRectMake(80, 0, 120, 18), nil);
+    UIView *badge = fixturePart(stack, UIView.class, CGRectMake(0, 0, 14, 18), nil);
+    UIView *artist = fixturePart(stack, UILabel.class, CGRectMake(18, 0, 102, 18), nil);
+    fixturePart(row, UIImageView.class, CGRectMake(16, 8, 48, 48), @"Encore.ImageView");
+    HARNESS_CHECK(SGRAlbumPlaceLocalRow(row, title, artist) == 60);
+    HARNESS_CHECK(title.frame.origin.y == 12 && line.frame.origin.y == 34);
+    HARNESS_CHECK([badge convertRect:badge.bounds toView:line].origin.x == 0 && device.frame.origin.x == 18);
+
+    UIView *heading = fixturePart(local.scroll, UIView.class, CGRectMake(0, 0, 390, 44), @"Components.UI.TabsSectionHeading");
+    __block BOOL fired = NO;
+    for (NSString *name in @[@"Episodes", @"About"]) {
+        UIView *tab = fixturePart(heading, FixtureTabButton.class, heading.bounds, nil);
+        UIButton *button = (id)fixturePart(tab, UIButton.class, tab.bounds, nil);
+        button.accessibilityLabel = name;
+        if ([name isEqual:@"About"]) [button addAction:[UIAction actionWithHandler:^(UIAction *action) { fired = YES; }]
+                                       forControlEvents:UIControlEventTouchUpInside];
+        fixturePart(tab, UIView.class, CGRectMake(0, 42, 80, 2), nil).alpha = [name isEqual:@"Episodes"];
+    }
+    SGRShowDressPage(local.page);
+    [heading setNeedsLayout]; [heading layoutIfNeeded];
+    UISegmentedControl *tabs = (id)heading.subviews.lastObject;
+    HARNESS_CHECK([tabs isKindOfClass:UISegmentedControl.class] && tabs.selectedSegmentIndex == 0);
+    tabs.selectedSegmentIndex = 1;
+    [tabs sendActionsForControlEvents:UIControlEventValueChanged];
+    HARNESS_CHECK(fired);
+
+    UICollectionViewCell *cell = [[UICollectionViewCell alloc] initWithFrame:CGRectMake(0, 0, 390, 206)];
+    [window addSubview:cell];
+    cell.traitOverrides.displayScale = 2;
+    UIView *episode = cell.contentView;
+    fixturePart(episode, UIView.class, CGRectMake(16, 8, 114, 64), @"Encore.ImageView");
+    UIView *box = fixturePart(episode, UIView.class, CGRectMake(144, 8, 230, 24), nil);
+    fixturePart(box, UILabel.class, box.bounds, @"EncoreConsumerMobile.View.Granular.Title");
+    UIView *meta = fixturePart(episode, FixtureContentSizeCategoryDynamicLayout.class, CGRectMake(16, 100, 358, 18), nil);
+    UILabel *label = (id)fixturePart(meta, UILabel.class, meta.bounds, @"EncoreConsumerMobile.View.Granular.Metadata-internal");
+    label.text = @"12K • Mon • 38 min";
+    UIView *strip = fixturePart(episode, UIView.class, CGRectMake(16, 158, 358, 48), nil);
+    UIView *buttons = fixturePart(strip, UIStackView.class, strip.bounds, nil);
+    fixturePart(buttons, UIButton.class, CGRectMake(262, 0, 48, 48), @"Components.UI.ContextMenuButton-abc");
+    UIButton *play = (id)fixturePart(buttons, UIButton.class, CGRectMake(310, 0, 48, 48), @"header-play-button");
+    __block BOOL played = NO;
+    [play addAction:[UIAction actionWithHandler:^(UIAction *action) { played = YES; }] forControlEvents:UIControlEventTouchUpInside];
+    HARNESS_CHECK(SGRShowDressRow(cell, episode));
+    UIButton *pill = (id)strip.subviews.lastObject;
+    HARNESS_CHECK([pill isKindOfClass:UIButton.class] && [pill.configuration.title isEqual:@"38 min"]);
+    HARNESS_CHECK([label.text isEqual:@"12K • Mon"] && CGRectGetMinY(meta.frame) < CGRectGetMinY(box.frame));
+    [pill sendActionsForControlEvents:UIControlEventTouchUpInside];
+    HARNESS_CHECK(played);
+    SGRShowRestoreRow(cell);
+    HARNESS_CHECK(!pill.superview && play.alpha == 1 && [label.text isEqual:@"12K • Mon • 38 min"]);
+}
 
 static void checkOpeningPlayback(UIWindow *window, NSURL *file, dispatch_block_t done) {
     controlledOpening = YES;
@@ -1758,6 +1861,7 @@ static int runCheck(int argc, char *argv[]) {
         if ([mode isEqualToString:@"motion-row"]) { checkMotionRow(); return 0; }
 #if !SGR_COVER_BASELINE
         if ([mode isEqual:@"motion-align"]) { checkMotionAlign(); return 0; }
+        if ([mode isEqual:@"template-pages"]) return UIApplicationMain(argc, argv, nil, nil);
         if ([mode isEqual:@"tall-page"]) { checkTallPage(nil, NO); return 0; }
         if ([mode isEqual:@"tall-window"] || [mode isEqual:@"countdown"] || [mode isEqual:@"edges"]) return UIApplicationMain(argc, argv, nil, nil);
         if ([mode isEqual:@"motion-verified"]) { checkVerifiedEdition(); return 0; }

@@ -189,6 +189,8 @@ BOOL SGSetPlayerPitchFollowsSpeed(BOOL follows) { sg_follows = follows; return Y
 float SGPlayerReverb(void) { return sg_reverb; }
 void SGPlayerSetReverb(float amount) { sg_reverb = amount; }
 BOOL SGPlayerMenuOffersAnimatedArtwork(void) { return YES; }
+BOOL SGSponsorBlockContributeAvailable(void) { return NO; }
+void SGSponsorBlockShowContribute(void) {}
 BOOL SGPlayerMenuAnimatedArtwork(void) { return sg_animated; }
 void SGPlayerMenuSetAnimatedArtwork(BOOL on) { sg_animated = on; NSLog(@"[harness] animated artwork %d", on); }
 static NSUInteger sg_marked;

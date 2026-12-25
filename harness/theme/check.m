@@ -7,6 +7,7 @@
 #import "Redesigned/Kit/SGRGlyph.h"
 #import "Redesigned/Kit/SGRSurface.h"
 #import "Redesigned/Kit/SGRAccent.h"
+#import "../shared/plain-check-stubs.h"
 #import "Native/Appearance/Appearance.h"
 #import "Redesigned/Kit/SGRBridges.h"
 #import "Settings/SGModPage.h"

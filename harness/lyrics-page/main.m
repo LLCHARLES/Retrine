@@ -192,7 +192,7 @@ static void runPushCase(UINavigationController *nav, NSArray *cases, NSUInteger 
     SGRSetLyricsLook(look, nil);
     NSString *name = preset < 0 ? @"the sliders' own look" : SGRLyricsLookPresetNames()[(NSUInteger)preset];
     if (preset < 0) expect(SGRLyricsLookPresetIndex(SGRLyricsLookNow()) < 0, @"the sliders' own look is no preset");
-    UIViewController *page = SGRLyricsSettingsPage(@"Lyrics", SGRestartNote, @[]);
+    UIViewController *page = SGRLyricsSettingsPage(@"Lyrics", @[]);
     CADisplayLink *link;
     SGStripSampler *sampler = sampling(page, &link);
     [nav pushViewController:page animated:YES];
@@ -469,11 +469,12 @@ static void runTextChecks(UINavigationController *nav) {
     SGModSection *stand = SGSection(@"Sources", @[SGSwitchRow(@"Lyrics for every track", @"Even where Spotify has none", @"harness.everyTrack")]);
     BOOL push = [args boolForKey:@"pushCheck"];
     UIViewController *page = push ? [[UITableViewController alloc] initWithStyle:UITableViewStyleInsetGrouped]
-                                  : SGRLyricsSettingsPage(@"Lyrics", SGRestartNote, @[stand]);
+                                  : SGRLyricsSettingsPage(@"Lyrics", @[stand]);
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:page];
     nav.navigationBar.prefersLargeTitles = NO;
     nav.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+    self.window.traitOverrides.displayScale = 2;
     self.window.rootViewController = nav;
     [self.window makeKeyAndVisible];
     if ([args objectForKey:@"sheet"]) {

@@ -68,6 +68,14 @@ dispatch_block_t barsIndexReply;
 NSData *countdownAlbumFixture;
 NSArray<NSString *> *barsFixtureArguments;
 dispatch_block_t SGSpotifyMetadataRequest(NSString *path, NSData *body, SGSpotifyMetadataReply done) {
+    if (body && [NSProcessInfo.processInfo.arguments containsObject:@"verify-show"] &&
+        [path isEqual:SGSpotifyExtendedMetadataPath]) {
+        NSArray *entity = SGPBParse(SGPBFirst(SGPBParse(body), 2).payload);
+        HARNESS_CHECK([SGPBText(SGPBFirst(entity, 1)) isEqual:@"spotify:show:0sf12qNH5qcw8qpgymFOqD"]);
+        HARNESS_CHECK(SGPBFirst(SGPBParse(SGPBFirst(entity, 2).payload), 1).varint == 11);
+        done(nil, 404, nil);
+        return ^{};
+    }
     if (countdownAlbumFixture && !body) {
         NSData *json = countdownAlbumFixture;
         countdownAlbumFixture = nil;

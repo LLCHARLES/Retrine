@@ -11,10 +11,10 @@ static SGModRow *choiceRow(NSString *title, NSString *subtitle, SGHomeChoice cho
 
 UIViewController *SGHomeGradientPage(void) {
     return [[SGModPage alloc] initWithTitle:SGL(@"settings.home.gradient.title", @"Gradient")
-                                      intro:SGL(@"settings.home.gradient.intro", @"Turning it on or off applies after you restart Spotify.")
+                                      intro:nil
                                    sections:@[
         SGSection(SGL(@"settings.home.gradient.header", @"Gradient"), @[
-            SGOptionRow(SGL(@"settings.home.gradient.show.title", @"Show"), nil, SGKeyHomeGradient),
+            SGNeedsRestart(SGOptionRow(SGL(@"settings.home.gradient.show.title", @"Show"), nil, SGKeyHomeGradient)),
             choiceRow(SGL(@"settings.home.gradient.color.title", @"Color"), nil, SGHomeChoiceTint),
             choiceRow(SGL(@"settings.home.gradient.strength.title", @"Strength"), nil, SGHomeChoiceStrength),
             choiceRow(SGL(@"settings.home.gradient.height.title", @"Height"), nil, SGHomeChoiceHeight),

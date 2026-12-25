@@ -1,5 +1,5 @@
 // Adapted from EeveeSpotifyReincarnated (GPL-3), SponsorBlockAPI/Hash/Segment/Options/
-// Skipper at 0d9feaa (SponsorBlock also touched in 51cb2dc). Reporting and voting are not ported.
+// Skipper at 0d9feaa (SponsorBlock also touched in 51cb2dc).
 #import "SponsorBlock.h"
 #import "Core/SGLog.h"
 #import <CommonCrypto/CommonDigest.h>
@@ -38,7 +38,7 @@ NSString *SGSponsorBlockEpisodeID(NSString *uri) {
 // Spotify headers, cookies or credentials, and refuses redirects.
 static const NSTimeInterval kRequestTimeoutSeconds = 6;
 
-NSURLRequest *SGSponsorBlockRequest(NSString *episodeID, NSSet<NSString *> *categories) {
+NSURLRequest *SGSponsorBlockRequest(NSString *episodeID, NSSet<NSString *> *categories, NSString *server, BOOL editor) {
     NSData *input = [episodeID dataUsingEncoding:NSUTF8StringEncoding];
     unsigned char digest[CC_SHA256_DIGEST_LENGTH];
     CC_SHA256(input.bytes, (CC_LONG)input.length, digest);
@@ -48,10 +48,13 @@ NSURLRequest *SGSponsorBlockRequest(NSString *episodeID, NSSet<NSString *> *cate
         if ([categories containsObject:category]) [selected addObject:category];
     if (!selected.count) return nil;
     NSData *json = [NSJSONSerialization dataWithJSONObject:selected options:0 error:nil];
+    NSString *base = [server hasSuffix:@"/api"] ? server : [server stringByAppendingString:@"/api"];
     NSURLComponents *url = [NSURLComponents componentsWithString:
-        [NSString stringWithFormat:@"%@/api/skipSegments/%@", SGSponsorBlockServer(), prefix]];
+        [NSString stringWithFormat:@"%@/skipSegments/%@", base, prefix]];
     url.queryItems = @[[NSURLQueryItem queryItemWithName:@"service" value:@"Spotify"],
         [NSURLQueryItem queryItemWithName:@"categories" value:[[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding]]];
+    if (editor) url.queryItems = [url.queryItems arrayByAddingObject:
+        [NSURLQueryItem queryItemWithName:@"actionTypes" value:@"[\"skip\",\"mute\",\"full\"]"]];
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url.URL
         cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:kRequestTimeoutSeconds];
     request.HTTPShouldHandleCookies = NO;
@@ -61,7 +64,7 @@ NSURLRequest *SGSponsorBlockRequest(NSString *episodeID, NSSet<NSString *> *cate
 
 @interface SGSponsorBlockSegment ()
 @property (nonatomic) double start, end;
-@property (nonatomic, copy) NSString *category, *uuid;
+@property (nonatomic, copy) NSString *category, *uuid, *actionType, *episode, *server;
 @end
 @implementation SGSponsorBlockSegment
 @end
@@ -71,7 +74,7 @@ static BOOL secondsValue(id value) {
         isfinite([value doubleValue]) && [value doubleValue] >= 0;
 }
 
-NSArray<SGSponsorBlockSegment *> *SGSponsorBlockParse(NSData *data, NSInteger status, NSString *episodeID) {
+NSArray<SGSponsorBlockSegment *> *SGSponsorBlockParse(NSData *data, NSInteger status, NSString *episodeID, NSString *server, BOOL editor) {
     const NSUInteger maximumSegments = 200, maximumUUIDLength = 128;
     if (status == 404) return @[];
     if (status < 200 || status >= 300 || !data.length) return nil;
@@ -92,10 +95,14 @@ NSArray<SGSponsorBlockSegment *> *SGSponsorBlockParse(NSData *data, NSInteger st
                 !secondsValue(pair[0]) || !secondsValue(pair[1]) ||
                 ![category isKindOfClass:NSString.class] || ![SGSponsorBlockCategories() containsObject:category] ||
                 ![uuid isKindOfClass:NSString.class] || ![uuid length] || [uuid length] > maximumUUIDLength ||
-                ![row[@"actionType"] isEqual:@"skip"] || [seen containsObject:uuid]) continue;
+                [seen containsObject:uuid]) continue;
+            NSString *action = row[@"actionType"];
+            BOOL whole = editor && [action isEqual:@"full"];
+            if (![action isEqual:@"skip"] && !whole && !(editor && [action isEqual:@"mute"])) continue;
             double start = [pair[0] doubleValue], end = [pair[1] doubleValue];
-            if (end <= start) continue;
+            if (whole ? (start != 0 || end != 0) : end <= start) continue;
             SGSponsorBlockSegment *segment = [SGSponsorBlockSegment new];
+            segment.actionType = action; segment.episode = episodeID; segment.server = server;
             segment.start = start; segment.end = end; segment.category = category; segment.uuid = uuid;
             [result addObject:segment];
             [seen addObject:uuid];
@@ -119,6 +126,7 @@ NSNotificationName const SGSponsorBlockSegmentsDidChangeNotification = @"SGSpons
 @interface SGSkipRange : NSObject
 @property (nonatomic) double start, end;
 @property (nonatomic, strong) NSMutableSet<NSString *> *members;
+@property (nonatomic, strong) SGSponsorBlockSegment *first;
 @end
 @implementation SGSkipRange
 @end
@@ -179,6 +187,7 @@ NSNotificationName const SGSponsorBlockSegmentsDidChangeNotification = @"SGSpons
         SGSkipRange *range = ranges.lastObject;
         if (!range || behavior == SGBlockAsk || s.start > range.end) {
             range = [SGSkipRange new]; range.start = s.start; range.members = [NSMutableSet set];
+            range.first = s;
             [ranges addObject:range];
         }
         range.end = MAX(range.end, s.end);
@@ -290,7 +299,7 @@ NSNotificationName const SGSponsorBlockSegmentsDidChangeNotification = @"SGSpons
     dispatch_block_t subtract = _record(range.end - position); // no seek padding in time saved
     [self seekTo:MIN(_episodeDuration, range.end + kSeekPaddingSeconds)];
     __weak typeof(self) weakSelf = self;
-    _notice(NO, ^{
+    _notice(NO, range.first, ^{
         typeof(self) self = weakSelf;
         if (!self || ticket != self->_undoTicket || ![self readCurrent]) return;
         self->_undoTicket++;
@@ -309,7 +318,7 @@ NSNotificationName const SGSponsorBlockSegmentsDidChangeNotification = @"SGSpons
     _prompt = range;
     NSUInteger ticket = ++_promptTicket;
     __weak typeof(self) weakSelf = self;
-    _notice(YES, ^{
+    _notice(YES, range.first, ^{
         typeof(self) self = weakSelf;
         if (!self || self->_promptTicket != ticket || self->_prompt != range || ![self readCurrent] || !self->_playing ||
             self->_lastPosition < range.start || self->_lastPosition >= range.end - kEndGuardSeconds) return;
@@ -341,6 +350,14 @@ NSNotificationName const SGSponsorBlockSegmentsDidChangeNotification = @"SGSpons
     [_cache removeObjectForKey:oldest];
     [_handled removeObjectForKey:oldest];
     [_recent removeObjectAtIndex:0];
+}
+
+- (void)invalidateEpisode:(NSString *)episode {
+    [_cache removeObjectForKey:episode];
+    if ([_episode isEqual:episode]) {
+        _visit++;
+        _fetching = NO;
+    }
 }
 
 - (void)observeURI:(NSString *)uri position:(double)position duration:(double)duration

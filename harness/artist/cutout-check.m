@@ -18,6 +18,7 @@
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Redesigned/Kit/SGRActionRow.h"
+#import "../shared/plain-check-stubs.h"
 #import "Redesigned/Kit/SGRHeaderInfo.h"
 #import "Redesigned/Kit/SGRPagePreview.h"
 #import "Redesigned/Kit/SGRTokens.h"

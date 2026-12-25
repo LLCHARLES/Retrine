@@ -58,7 +58,6 @@ extern dispatch_block_t heldPlaybackResult;
 #import "Settings/SGSettingsSearch.h"
 
 // A page of the search's own: rows whose titles stand in for real settings, and one row that opens a page under it.
-// The real SGSettingsResults and the real UISearchController are what the checks drive.
 @interface SGSearchFixturePage : SGModPage
 @property(nonatomic,strong) UINavigationController *fallback;
 @end
@@ -90,9 +89,7 @@ static SGModPage *searchHarnessPage(void) {
     ] footer:nil];
 }
 
-// The field's results table is the search's own: for an empty field (the recents' case) and an emptied one, the field
-// must be showing it. UIKit's own rule, left on, takes it away whenever the text is empty.
-static NSUInteger searchControllerChecks(void) {
+static NSUInteger searchControllerChecks(UINavigationController *nav) {
     __block NSUInteger failures = 0;
     void (^check)(BOOL, NSString *) = ^(BOOL ok, NSString *what) {
         if (!ok) {
@@ -106,74 +103,71 @@ static NSUInteger searchControllerChecks(void) {
     [history rememberPlace:@[@"page.liveactivity"]];
     [history rememberPlace:@[@"spotifyglass.harness.search.plain"]];
 
-    SGModPage *page = searchHarnessPage();
-    page.searchable = YES;
-    // The field is made in viewDidLoad, which the page needs a window for.
-    UIWindow *window = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, 390, 844)];
-    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:page];
-    window.rootViewController = nav;
-    window.hidden = NO;
-    [page loadViewIfNeeded];
-    [page viewDidAppear:NO];
-    UISearchController *search = SGSettingsSearchField(page);
+    SGModPage *page = (SGModPage *)nav.topViewController;
+    UITableView *root = page.tableView;
+    root.tableFooterView = [[UIView alloc] initWithFrame:root.bounds];
+    [root layoutIfNeeded];
+    root.contentOffset = CGPointMake(0, 44 - root.adjustedContentInset.top);
+    [root layoutIfNeeded];
+    CGFloat offset = root.contentOffset.y;
+    NSIndexPath *path = [NSIndexPath indexPathForRow:0 inSection:1];
+    UITableViewCell *cell = [root cellForRowAtIndexPath:path];
+    UIListContentConfiguration *content = (id)cell.contentConfiguration;
+    NSString *badge = SGL(@"settings.common.new", @"New");
+    check(cell.window && content.attributedText.length && [cell.accessibilityLabel containsString:badge],
+          @"the unvisited page shows and announces New");
+    SGSettingsResults *search = SGSettingsSearchField(page);
     check(search != nil, @"a searchable page heads itself with a field");
-    check(search.searchResultsController != nil, @"the field shows the search's own results table");
-    // UIKit's default is the field's automatic rule, which hides the results table until something is typed and takes
-    // it away again when the text is cleared; the search takes the field off that rule when it attaches it.
-    check(search.automaticallyShowsSearchResultsController == NO,
-          @"the field's automatic results rule is off, so an empty field still shows the results");
 
     // An empty field, up: the recents' table is what shows, and it holds them.
     search.active = YES;
-    check(search.showsSearchResultsController, @"an empty field up shows its results");
-    UITableView *table = ((UITableViewController *)search.searchResultsController).tableView;
-    [search.searchResultsController loadViewIfNeeded];
+    check(search.tableView.window != nil, @"an empty field up shows its results");
+    UITableView *table = search.tableView;
     NSInteger recents = [table.dataSource tableView:table numberOfRowsInSection:0];
     check(recents == 2, @"the empty field's results hold both stored places");
 
-    id<UISearchResultsUpdating> updater = (id<UISearchResultsUpdating>)search.searchResultsController;
     // Typed, then cleared: the table stays, and the recents come back.
-    search.searchBar.text = @"plain";
-    [updater updateSearchResultsForSearchController:search];
-    check(search.showsSearchResultsController && [table.dataSource tableView:table numberOfRowsInSection:1] == 1,
+    search.field.text = @"plain";
+    [search.field sendActionsForControlEvents:UIControlEventEditingChanged];
+    check(search.tableView.window != nil && [table.dataSource tableView:table numberOfRowsInSection:1] == 1,
           @"a typed query shows its row");
-    search.searchBar.text = @"";
-    [updater updateSearchResultsForSearchController:search];
-    check(search.showsSearchResultsController, @"an emptied field still shows its results");
+    search.field.text = @"";
+    [search.field sendActionsForControlEvents:UIControlEventEditingChanged];
+    check(search.tableView.window != nil, @"an emptied field still shows its results");
     check([table.dataSource tableView:table numberOfRowsInSection:0] == 2, @"the recents are back on an emptied field");
 
-    // Closing the field takes its table down with it (UIKit's own dismissal), and the search leaves it down until the
-    // field is up again, so a page whose field was closed does not keep a table over it.
-    search.showsSearchResultsController = NO;
-    check(!search.showsSearchResultsController, @"a closed field shows no results");
-    // Up again with nothing typed: the table comes back, the recents with it.
-    search.showsSearchResultsController = YES;
+    search.active = NO;
+    check(!table.window, @"a closed field shows no results");
+    search.active = YES;
     check([table.dataSource tableView:table numberOfRowsInSection:0] == 2, @"up again, the recents are shown once more");
 
-    search.searchBar.text=@"Pixie Download Manager";
-    [updater updateSearchResultsForSearchController:search];
+    search.field.text=@"Pixie Download Manager";
+    [search.field sendActionsForControlEvents:UIControlEventEditingChanged];
     if ([table.dataSource tableView:table numberOfRowsInSection:1]==1) {
         [table.delegate tableView:table didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:1]];
-        [search.delegate didDismissSearchController:search];
         check(nav.topViewController==page && [((SGSearchFixturePage *)page).fallback.topViewController.title isEqual:@"Unregistered page"],
               @"nonconforming search destination is presented outside the host stack");
     }else check(NO,@"Pixie row is indexed");
 
-    NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
-    NSDictionary *saved = [store dictionaryForKey:SGKeySeenNew];
-    [store removeObjectForKey:SGKeySeenNew];
     search.active = YES;
-    search.searchBar.text = @"Live Activity";
-    [updater updateSearchResultsForSearchController:search];
+    search.field.text = @"Live Activity";
+    [search.field sendActionsForControlEvents:UIControlEventEditingChanged];
     HARNESS_CHECK([table.dataSource tableView:table numberOfRowsInSection:1] > 0);
     [table.delegate tableView:table didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:1]];
-    [search.delegate didDismissSearchController:search];
-    NSDictionary *seen = [store dictionaryForKey:SGKeySeenNew];
-    [store setObject:saved forKey:SGKeySeenNew];
+    NSDictionary *seen = [NSUserDefaults.standardUserDefaults dictionaryForKey:SGKeySeenNew];
     HARNESS_CHECK([seen[@"fixturePage"] boolValue] && ![seen[@"fixtureChild"] boolValue]);
+    HARNESS_AWAIT([nav.topViewController.title isEqual:@"Live Activity"] && !nav.transitionCoordinator);
+    [nav popViewControllerAnimated:YES];
+    HARNESS_AWAIT(nav.topViewController == page && root.window && !nav.transitionCoordinator);
+    [root layoutIfNeeded];
+    cell = [root cellForRowAtIndexPath:path];
+    content = (id)cell.contentConfiguration;
+    check(cell.window && !content.attributedText && [content.text isEqual:@"Live Activity"],
+          @"the visited page returns with a plain title");
+    check(![cell.accessibilityLabel containsString:badge], @"the visited page no longer announces New");
+    check(fabs(root.contentOffset.y - offset) <= 0.5, @"returning from search keeps the root offset");
 
     SGSearchForgetRecents();
-    window.hidden = YES;
     fprintf(stderr, "[harness] search controller checks: %lu failure(s)\n", (unsigned long)failures);
     return failures;
 }
@@ -193,6 +187,7 @@ static NSUInteger searchPlacesChecks(void) {
     UIViewController *home = [UIViewController new];
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:home];
     UIWindow *window = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, 390, 844)];
+    window.traitOverrides.displayScale = 2;
     window.rootViewController = nav;
     window.hidden = NO;
     SGOpenModSettings(home.view);
@@ -221,6 +216,12 @@ static NSUInteger searchPlacesChecks(void) {
         check(!titled, @"no place is a row's title");
         NSArray *place = look.boolValue ? @[@"page.appearance.redesigned"] : @[@"page.appearance.native"];
         check([hits.firstObject.place isEqualToArray:place], @"the Appearance row's place names the stored look");
+        NSString *venue = [NSString stringWithFormat:@"%@ %@", SGL(@"settings.main.sing.title", @"Karaoke"), SGL(@"settings.stage.venue", @"Venue")];
+        NSString *part = [NSString stringWithFormat:@"%@ %@", SGL(@"settings.stage.title", @"Stage"), SGL(@"settings.karaoke.part.title", @"Your part")];
+        check([[[index hitsForQuery:venue] valueForKey:@"place"] containsObject:@[@"page.stage", @"spotifyglass.sing.stage.venue"]],
+              @"Karaoke leads to the Stage venue");
+        check([[[index hitsForQuery:part] valueForKey:@"place"] containsObject:@[@"page.sing", @"spotifyglass.sing.part"]],
+              @"Stage leads to Karaoke's duet setting");
         NSArray *libraryPlace = look.boolValue ? @[@"page.search.redesigned", @"spotifyglass.redesign.library.hideChips"]
                                                : @[@"page.search.native", @"spotifyglass.adblock.searchVideos"];
         NSString *libraryQuery = look.boolValue ? SGL(@"settings.library.compact.title", @"Compact library")
@@ -249,6 +250,10 @@ static NSUInteger searchPlacesChecks(void) {
         NSArray *translation = @[look.boolValue ? @"page.lyrics.redesigned" : @"page.lyrics.native", @"page.lyrics.translation", @"spotifyglass.lyrics.translationPrompt"];
         [legacy rememberPlace:@[@"page.lyrics.redesigned", translation[1], @"page.lyrics.gemini", translation[2]]];
         check([index.recentHits.firstObject.place isEqual:translation], @"both looks resolve the shared translation prompt");
+        [legacy rememberPlace:@[translation[0], translation[1], @"page.lyrics.gemini"]];
+        check([index.recentHits.firstObject.place isEqual:@[@"page.apiKeys", @"page.lyrics.gemini"]], @"a saved provider opens under API keys");
+        check([[[index hitsForQuery:@"Gemini"] valueForKey:@"place"] containsObject:@[@"page.apiKeys", @"page.lyrics.gemini.key"]],
+              @"the API key row itself can be found by provider");
     }
     SGSearchForgetRecents();
     SGSetEnabled(SGKeyRedesign, savedLook);
@@ -309,12 +314,12 @@ static NSUInteger searchPlacesChecks(void) {
 }
 
 BOOL SGHarnessWarning;
+extern NSUInteger SGHarnessReads;
 
-@interface SGSearchDestinationCheck : NSObject <UISearchControllerDelegate, UINavigationControllerDelegate>
+@interface SGSearchDestinationCheck : NSObject <UINavigationControllerDelegate>
 @property (nonatomic, strong) UINavigationController *nav;
 @property (nonatomic, strong) SGModPage *root;
 @property (nonatomic) NSUInteger destination;
-@property (nonatomic, weak) id<UISearchControllerDelegate> resultsDelegate;
 @end
 
 @implementation SGSearchDestinationCheck
@@ -328,22 +333,14 @@ BOOL SGHarnessWarning;
     });
 }
 - (void)search {
-    UISearchController *search = SGSettingsSearchField(self.root);
-    if (search.delegate != self) self.resultsDelegate = search.delegate;
-    search.delegate = self;
-    search.searchBar.text = self.destination == 0
+    SGSettingsResults *search = SGSettingsSearchField(self.root);
+    search.field.text = self.destination == 0
         ? SGL(@"settings.main.audio_effects.title", @"Audio effects")
         : SGL(@"settings.main.all_flags.title", @"All flags");
     search.active = YES;
-}
-- (void)didPresentSearchController:(UISearchController *)search {
-    [search.searchResultsUpdater updateSearchResultsForSearchController:search];
-    UITableView *table = ((UITableViewController *)search.searchResultsController).tableView;
+    UITableView *table = search.tableView;
     HARNESS_CHECK([table.dataSource tableView:table numberOfRowsInSection:1] > 0);
     [table.delegate tableView:table didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:1]];
-}
-- (void)didDismissSearchController:(UISearchController *)search {
-    if ([self.resultsDelegate respondsToSelector:_cmd]) [self.resultsDelegate didDismissSearchController:search];
 }
 - (void)navigationController:(UINavigationController *)nav didShowViewController:(UIViewController *)page animated:(BOOL)animated {
     if (page == self.root) {
@@ -606,6 +603,119 @@ static void pageStyleChecks(void) {
     NSLog(@"[harness] page style checks PASS");
 }
 
+static UIView *numberCard(void) {
+    UIView *card = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 350, 150)];
+    card.backgroundColor = SGCardBackground();
+    card.layer.cornerRadius = 26;
+    card.layer.cornerCurve = kCACornerCurveContinuous;
+    for (int i = 0; i < 2; i++) {
+        UILabel *part = [[UILabel alloc] initWithFrame:CGRectMake(24, 28 + 52 * i, 200, 36)];
+        part.text = i ? @"Second part" : @"First part";
+        part.textColor = UIColor.whiteColor;
+        part.font = [UIFont systemFontOfSize:22 weight:UIFontWeightBold];
+        [part sizeToFit];
+        [card addSubview:part];
+    }
+    return card;
+}
+
+// One of every kind of row under a pinned preview, on keys of the harness's own.
+@interface SamplerPage : SGModPage
+@property (nonatomic, strong) UIView *card;
+@end
+
+@implementation SamplerPage
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.card = numberCard();
+    [self leadWithPreview:self.card below:nil];
+}
+- (CGFloat)layOutHeaderForWidth:(CGFloat)width {
+    CGFloat side = self.tableView.layoutMargins.left;
+    self.card.frame = CGRectMake(side, 8, width - 2 * side, 150);
+    return CGRectGetMaxY(self.card.frame);
+}
+@end
+
+static NSString *const kSample = @"spotifyglass.harness.sample.";
+static NSString *sample(NSString *name) { return [kSample stringByAppendingString:name]; }
+
+static UIImage *sampleDrawing(NSInteger index, CGSize size) {
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
+    format.scale = 2;
+    return [[[UIGraphicsImageRenderer alloc] initWithSize:size format:format] imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        [@[UIColor.systemIndigoColor, UIColor.systemTealColor, UIColor.systemOrangeColor][(NSUInteger)index % 3] setFill];
+        [context fillRect:(CGRect){CGPointZero, size}];
+        [[UIColor colorWithWhite:1 alpha:0.8] setFill];
+        for (int i = 0; i < 4; i++) UIRectFill(CGRectMake(10, 14 + 18 * i, size.width - 20 - 12 * ((i + index) % 3), 7));
+    }];
+}
+
+static UIViewController *samplerPage(void) {
+    __block double percent = 120, level = 0;
+    __block NSInteger look = 0;
+    SGModRow *size = SGSliderRow(@"Size", nil, 50, 200, 5, ^double { return percent; }, ^(double v) { percent = v; },
+                                 ^NSString *(double v) { return [NSString stringWithFormat:@"%.0f%%", v]; });
+    SGModRow *bass = SGSliderRow(@"Bass", @"Raises or lowers the low end", -12, 12, 0.5, ^double { return level; }, ^(double v) { level = v; },
+                                 ^NSString *(double v) { return [NSString stringWithFormat:@"%+.1f dB", v]; });
+    size.neutral = @100;
+    bass.neutral = @0;
+    __block __weak SamplerPage *made;
+    SGModRow *gate = SGOptionRow(@"Second part", @"What the rows under it need", sample(@"gate"));
+    SGModRow *waiting = SGOptionRow(@"Follow the cover", nil, sample(@"follow"));
+    waiting.waitsOn = gate.key;
+    gate.changed = ^(BOOL on) { [made ringInPreview:^UIView *{ return made.card.subviews.lastObject; }]; };
+    SGModRow *waitingSlider = SGSliderRow(@"Strength", nil, 0, 100, 5, ^double { return 40; }, ^(double v) {},
+                                          ^NSString *(double v) { return [NSString stringWithFormat:@"%.0f%%", v]; });
+    waitingSlider.waitsOn = gate.key;
+    SGModRow *pictures = SGPictureRow(@"Look", @[@"Quiet", @"Even", @"Loud"], ^NSInteger { return look; }, ^(NSInteger i) { look = i; },
+                                      ^UIImage *(NSInteger i, CGSize box) { return sampleDrawing(i, box); });
+    SGModRow *info = SGOptionRow(@"With pictures", @"Its button shows both looks", sample(@"info"));
+    info.looks = ^UIImage *(BOOL on, CGSize box) { return sampleDrawing(on, box); };
+    SGModRow *restart = SGNeedsRestart(SGOptionRow(@"Needs a restart", nil, sample(@"restart")));
+    SGModRow *page = SGPageRow(@"A new page", ^UIViewController *{ return gatedPage(); });
+    SGWithNew(page, sample(@"new"));
+    page.value = ^NSString *{ return @"Off"; };
+    SamplerPage *sampler = [[SamplerPage alloc] initWithTitle:@"Sampler" intro:nil sections:@[
+        SGSection(@"Sliders", @[size, bass]),
+        SGNotedSection(@"Waiting", @[gate, waiting, waitingSlider], @"The rows under the switch wait for it."),
+        SGSection(@"Choices", @[pictures, info,
+            SGMenuRow(@"Menu", @[@"Spotify", @"Artwork"], ^NSString *{ return @"Spotify"; }, ^(NSInteger i) {}),
+            SGChoiceRow(@"List", nil, sample(@"list"), @[@"Small", @"Medium", @"Large"], 1), page]),
+        SGSection(@"Restart", @[restart, SGActionRow(@"Reset", nil, ^{})]),
+    ] footer:nil];
+    made = sampler;
+    return sampler;
+}
+
+// Stand-ins for Spotify's tab bar and now playing bar, under the names the pages look for.
+static UIView *sg_card;
+
+// The player into the minimized tab bar's row or back, as the redesign's Apple Music style takes it.
+static void movePlayer(BOOL minimized) {
+    [UIView animateWithDuration:0.4 animations:^{
+        sg_card.transform = minimized ? CGAffineTransformMakeTranslation(0, 67) : CGAffineTransformIdentity;
+        SGPlayerBarMoved();
+    }];
+}
+
+static void addBars(UIWindow *window) {
+    CGFloat width = window.bounds.size.width, height = window.bounds.size.height;
+    CGRect frames[] = {CGRectMake(0, height - 83, width, 83), CGRectMake(0, height - 83 - 64, width, 64)};
+    const char *names[] = {"_TtC23NavigationUI_TabBarImpl10TabBarView", "_TtC22NowPlaying_BarPageImplP33_CCC0D2EEA6D4725EECD8965E8C38C86D20TouchPassthroughView"};
+    for (int i = 0; i < 2; i++) {
+        Class class = objc_allocateClassPair(UIView.class, names[i], 0);
+        objc_registerClassPair(class);
+        UIView *bar = [[class alloc] initWithFrame:frames[i]];
+        // The player is a card inside a view that stays in place while the card moves, as Spotify's is.
+        UIView *shown = i ? [[UIView alloc] initWithFrame:CGRectMake(21, 0, width - 42, 56)] : bar;
+        shown.backgroundColor = [UIColor colorWithWhite:0.16 alpha:0.96];
+        shown.layer.cornerRadius = i ? 24 : 0;
+        if (i) [bar addSubview:sg_card = shown];
+        [window addSubview:bar];
+    }
+}
+
 @interface AppDelegate : UIResponder <UIApplicationDelegate>
 @property (nonatomic, strong) UIWindow *window;
 @property (nonatomic, strong) UINavigationController *nav;
@@ -641,9 +751,22 @@ static void pageStyleChecks(void) {
         return YES;
     }
     if ([NSProcessInfo.processInfo.arguments containsObject:@"search-controller"]) {
-        NSUInteger failures = searchControllerChecks();
-        NSLog(@"[harness] search controller %@", failures ? @"failed" : @"passed");
-        exit(failures ? 1 : 0);
+        NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
+        NSDictionary *saved = [store dictionaryForKey:SGKeySeenNew];
+        [store removeObjectForKey:SGKeySeenNew];
+        SGModPage *page = searchHarnessPage();
+        page.searchable = YES;
+        self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+        self.window.traitOverrides.displayScale = 2;
+        self.nav = [[UINavigationController alloc] initWithRootViewController:page];
+        self.window.rootViewController = self.nav;
+        HarnessWhen(@"search root appeared", ^BOOL { return page.viewIfLoaded.window && !self.nav.transitionCoordinator; }, ^{
+            NSUInteger failures = searchControllerChecks(self.nav);
+            [store setObject:saved forKey:SGKeySeenNew];
+            NSLog(@"[harness] search controller %@", failures ? @"failed" : @"passed");
+            exit(failures ? 1 : 0);
+        });
+        return YES;
     }
     if ([NSProcessInfo.processInfo.arguments containsObject:@"search-places"]) {
         [NSTimer scheduledTimerWithTimeInterval:0 repeats:NO block:^(NSTimer *timer) {
@@ -659,14 +782,22 @@ static void pageStyleChecks(void) {
         SGSetEnabled(SGKeyRedesign, NO);
         SGSetEnabled(SGKeyRedesignUntested, NO);
     }
+    for (NSString *key in NSUserDefaults.standardUserDefaults.dictionaryRepresentation) {
+        if ([key hasPrefix:kSample]) [NSUserDefaults.standardUserDefaults removeObjectForKey:key];
+    }
     NSMutableArray<NSString *> *actions = [NSMutableArray array];
+    BOOL bars = NO, rtl = NO;
     for (NSString *arg in [args subarrayWithRange:NSMakeRange(1, args.count - 1)]) {
         if ([arg isEqualToString:@"redesign"]) SGSetEnabled(SGKeyRedesign, YES);
+        else if ([arg isEqualToString:@"bars"]) bars = YES;
+        else if ([arg isEqualToString:@"rtl"]) rtl = YES;
         else if ([arg isEqualToString:@"warning"]) SGHarnessWarning = YES;
         else if (![arg isEqualToString:@"keep"] && ![arg isEqualToString:@"system"]) [actions addObject:arg];
     }
 
     self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+    self.window.traitOverrides.displayScale = 2;
+    if (rtl) self.window.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
     UIViewController *home = [UIViewController new];
     home.view.backgroundColor = UIColor.blackColor;
     self.nav = [[UINavigationController alloc] initWithRootViewController:home];
@@ -676,6 +807,11 @@ static void pageStyleChecks(void) {
     else self.window.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     self.window.rootViewController = self.nav;
     [self.window makeKeyAndVisible];
+    if (bars) {
+        addBars(self.window);
+        SGPlayerBarDrop = ^CGFloat { return sg_card.transform.ty; };
+        SGPlayerBarRow = ^CGRect(UIView *host) { return [sg_card convertRect:sg_card.bounds toView:host]; };
+    }
     if ([args containsObject:@"information-check"]) {
         extern void SGCheckInformationAlerts(void);
         dispatch_async(dispatch_get_main_queue(), ^{ SGCheckInformationAlerts(); });
@@ -683,13 +819,21 @@ static void pageStyleChecks(void) {
     }
     dispatch_async(dispatch_get_main_queue(), ^{ SGOpenModSettings(home.view); });
 
-    [actions enumerateObjectsUsingBlock:^(NSString *action, NSUInteger i, BOOL *stop) {
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((1 + 0.9 * i) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            NSLog(@"[harness] %@", action);
-            [self run:action];
-        });
-    }];
+    [self play:actions index:0];
     return YES;
+}
+
+- (void)play:(NSArray<NSString *> *)actions index:(NSUInteger)i {
+    if (i == actions.count) return;
+    HarnessWhen(actions[i], ^BOOL {
+        UIViewController *page = self.nav.topViewController;
+        if (![page isKindOfClass:UITableViewController.class] || !page.view.window || self.nav.transitionCoordinator) return NO;
+        if ([actions[i] isEqual:@"look"]) return self.nav.presentedViewController.view.window && !self.nav.presentedViewController.transitionCoordinator;
+        return !self.table.hasUncommittedUpdates;
+    }, ^{
+        [self run:actions[i]];
+        [self play:actions index:i + 1];
+    });
 }
 
 - (UITableView *)table {
@@ -701,7 +845,22 @@ static void pageStyleChecks(void) {
     return [NSIndexPath indexPathForRow:at[1].integerValue inSection:at[0].integerValue];
 }
 
+- (void)logField:(NSString *)when {
+    NSMutableArray<UITextField *> *fields = [NSMutableArray array];
+    findViews(self.window, UITextField.class, fields);
+    UIView *field = fields.firstObject;
+    while (field && ![NSStringFromClass(field.class) isEqualToString:@"SGModSearchBar"]) field = field.superview;
+    CALayer *card = sg_card.layer.presentationLayer;
+    NSLog(@"[harness] field at %@: %@ (going to %@), card drop %.1f, list inset %.0f", when, NSStringFromCGRect([field.layer.presentationLayer frame]),
+          NSStringFromCGRect(field.frame), card.affineTransform.ty, self.table.contentInset.bottom);
+}
+
 - (void)run:(NSString *)action {
+    if ([action isEqualToString:@"scroll-return"]) {
+        extern void SGCheckScrollReturn(UINavigationController *, UIView *);
+        SGCheckScrollReturn(self.nav, sg_card.superview);
+        return;
+    }
     if ([action isEqualToString:@"search-destinations"]) {
         SGSearchDestinationCheck *check = [SGSearchDestinationCheck new];
         check.nav = self.nav;
@@ -726,7 +885,7 @@ static void pageStyleChecks(void) {
         findViews([table cellForRowAtIndexPath:[self pathFrom:value]].accessoryView, UIControl.class, controls);
         UIControl *toggle = nil;
         for (UIControl *control in controls) if ([control respondsToSelector:@selector(setOn:animated:)]) toggle = control;
-        if (!toggle) { NSLog(@"[harness] no switch at %@", value); return; }
+        if (!toggle) HARNESS_FAIL(@"no switch at %@", value);
         [(id)toggle setOn:![(id)toggle isOn] animated:YES];
         [toggle sendActionsForControlEvents:UIControlEventValueChanged];
     } else if ([verb isEqualToString:@"cancel"]) {
@@ -736,6 +895,27 @@ static void pageStyleChecks(void) {
         [alert dismissViewControllerAnimated:YES completion:nil];
     } else if ([verb isEqualToString:@"bottom"]) {
         [table setContentOffset:CGPointMake(0, MAX(-table.adjustedContentInset.top, table.contentSize.height - table.bounds.size.height + table.adjustedContentInset.bottom)) animated:NO];
+    } else if ([verb isEqualToString:@"sampler"]) {
+        [self.nav pushViewController:samplerPage() animated:NO];
+    } else if ([verb isEqualToString:@"scroll"]) {
+        [table setContentOffset:CGPointMake(0, value.doubleValue - table.adjustedContentInset.top) animated:NO];
+    } else if ([verb isEqualToString:@"search"]) {
+        [table.accessibilityCustomActions.firstObject actionHandler](table.accessibilityCustomActions.firstObject);
+    } else if ([verb isEqualToString:@"type"]) {
+        NSMutableArray<UITextField *> *fields = [NSMutableArray array];
+        findViews(self.window, UITextField.class, fields);
+        [fields.firstObject insertText:value];
+    } else if ([verb isEqualToString:@"minimize"] || [verb isEqualToString:@"expand"]) {
+        movePlayer([verb isEqualToString:@"minimize"]);
+        [self logField:@"moving"];
+    } else if ([verb isEqualToString:@"field"]) {
+        [self logField:@"now"];
+    } else if ([verb isEqualToString:@"back"]) {
+        [self.nav popViewControllerAnimated:YES];
+    } else if ([verb isEqualToString:@"close"]) {
+        NSMutableArray<UIButton *> *buttons = [NSMutableArray array];
+        findViews(self.window, UIButton.class, buttons);
+        for (UIButton *button in buttons) if ([button.accessibilityIdentifier isEqualToString:@"retrine.settings.search.close"]) [button sendActionsForControlEvents:UIControlEventTouchUpInside];
     } else if ([verb isEqualToString:@"gated"]) {
         [self.nav pushViewController:gatedPage() animated:NO];
     } else if ([verb isEqualToString:@"alerts"]) {
@@ -749,6 +929,8 @@ static void pageStyleChecks(void) {
         [(SGModPage *)self.nav.topViewController explainLock];
     } else if ([verb isEqualToString:@"information"]) {
         SGPresentInformation(self.nav.topViewController, @"Information", @"An alert the mod presents through SGPresentDark.");
+    } else if ([verb isEqualToString:@"restart"]) {
+        SGOfferRestart(@"Restart Spotify?");
     } else if ([verb isEqualToString:@"look"]) {
         UIViewController *(^top)(void) = ^{
             UIViewController *shown = self.window.rootViewController;
@@ -849,6 +1031,11 @@ static void pageStyleChecks(void) {
             NSLog(@"[harness] section %ld: %ld rows, heading %.0f pt, note %.0f pt", (long)section, (long)[table numberOfRowsInSection:section],
                   [table rectForHeaderInSection:section].size.height, [table rectForFooterInSection:section].size.height);
         }
+    } else if ([verb isEqualToString:@"ticks"]) {
+        NSUInteger before = SGHarnessReads;
+        HarnessWhen(@"visible values refresh", ^BOOL { return SGHarnessReads > before; }, ^{
+            NSLog(@"[harness] ticks: %lu values read", (unsigned long)(SGHarnessReads - before));
+        });
     } else if ([verb isEqualToString:@"dump"]) {
         NSLog(@"[harness] Redesigned UI stored %d", SGRedesignedUIStored());
         for (NSInteger section = 0; section < table.numberOfSections; section++) {
@@ -858,7 +1045,7 @@ static void pageStyleChecks(void) {
                 UITableViewCell *cell = [table.dataSource tableView:table cellForRowAtIndexPath:path];
                 NSMutableArray<UILabel *> *labels = [NSMutableArray array];
                 findViews(cell.accessoryView, UILabel.class, labels);
-                NSString *text = [(UIListContentConfiguration *)cell.contentConfiguration text];
+                NSString *text = [(UIListContentConfiguration *)cell.contentConfiguration text] ?: @"(own cell)";
                 [rows addObject:labels.count ? [NSString stringWithFormat:@"%@ [%@]", text, labels.firstObject.text] : text];
             }
             NSLog(@"[harness] section %ld: %@", (long)section, [rows componentsJoinedByString:@", "]);

@@ -20,7 +20,7 @@ xcrun clang -target "$(uname -m)-apple-ios17.0-macabi" -fobjc-arc -isysroot "$SD
     "$SRC/Redesigned/Kit/SGRDownload.m" "$SRC/Redesigned/Kit/SGRTokens.m" "$SRC/Redesigned/Kit/SGRPalette.m" \
     "$SRC/Redesigned/Kit/SGRRollingDigits.m" "$SRC/Redesigned/Kit/SGRRefinements.m" \
     "$SRC/Core/SGLog.m" "$SRC/Core/SGPrefs.m" "$SRC/Core/SGLocalize.m" "$SRC"/Core/SG*Glass*.m "$SRC/Core/SGViewTree.m" \
-    "$SRC/Core/SGFlagForce.m" "$SRC/Settings/SGPageStyle.m" \
+    "$SRC/Core/SGFlagForce.m" "$SRC/Settings/SGPageStyle.m" "$SRC/../../harness/shared/settings-bars.m" \
     -framework UIKit -framework QuartzCore -framework CoreGraphics -framework CoreImage -framework Foundation -framework Symbols -framework CoreText \
     -o "$OUT/headers"
 "$OUT/headers" -spotifyglass.redesign.search.spotifyCodes YES

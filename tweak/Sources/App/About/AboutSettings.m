@@ -17,6 +17,7 @@
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 #import "Shared/WireGuard/SGWGCredentials.h"
+#import "Shared/SponsorBlock/SGSponsorBlockContribute.h"
 #if SG_WIREGUARD
 #import "Shared/WireGuard/SGWGCore.h"
 #endif
@@ -54,7 +55,8 @@ static void confirmReset(void) {
 // by each service's own name, and keeps the settings.
 static void confirmClearKeychain(void) {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"settings.mod.keychain.alert.title", @"Clear Keychain?")
-                                                                  message:SGL(@"settings.mod.keychain.alert.message", @"Removes lyrics and translation keys, the Deezer ARL, and the WireGuard profile and proxy credentials. WireGuard and proxy settings are cleared. Spotify restarts if either connection is active.")
+                                                                  message:[@[SGL(@"settings.mod.keychain.alert.message", @"Removes lyrics and translation keys, the Deezer ARL, and the WireGuard profile and proxy credentials. WireGuard and proxy settings are cleared. Spotify restarts if either connection is active."),
+                                                                             SGL(@"sponsorblock.clear", @"This also removes all private SponsorBlock IDs. They cannot be recovered.")] componentsJoinedByString:@"\n\n"]
                                                            preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"settings.mod.keychain.action.clear", @"Clear Keychain") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
         // Every service is asked even after one refuses, so a locked Keychain leaves as little as possible behind.
@@ -65,6 +67,7 @@ static void confirmClearKeychain(void) {
         cleared &= SGDeepLForgetKey();
         cleared &= SGSpicyLyricsForgetKey();
         cleared &= SGDeezerForgetKey();
+        cleared &= SGSponsorBlockForgetUserIDs();
         BOOL networkCleared = SGWGForgetAllCredentials();
         cleared &= networkCleared;
         BOOL restart = NO;
@@ -226,7 +229,7 @@ SGModPage *SGStoragePage(void) {
         SGPresentDark(alert);
         [SGTopController() presentViewController:alert animated:YES completion:nil];
     });
-    SGModRow *cacheLimit = SGSwitchRow(SGL(@"settings.mod.storage.limit", @"Show cache size limit"), SGRestartNote, SGKeyShowCacheLimit);
+    SGModRow *cacheLimit = SGNeedsRestart(SGSwitchRow(SGL(@"settings.mod.storage.limit", @"Show cache size limit"), nil, SGKeyShowCacheLimit));
     SGModRow *storage = SGActionRow(SGL(@"settings.mod.storage.open", @"Open Spotify storage settings"), nil, ^{
         SGOpenSpotifyURI([NSURL URLWithString:@"spotify:config:storage"]);
     });
@@ -248,9 +251,6 @@ SGModPage *SGStoragePage(void) {
     ] footer:nil];
 }
 
-static NSString *const SGDiscordURL = @"https://discord.gg/mWHvvFhBrz";
-static NSString *const SGTelegramURL = @"https://t.me/RetrineChat";
-
 UIViewController *SGAboutPage(void) {
     __block __weak SGModPage *owner = nil;
     SGModRow *capture = SGOptionRow(SGL(@"settings.mod.capture.title", @"Offer bug reports after captures"),
@@ -267,8 +267,9 @@ UIViewController *SGAboutPage(void) {
           SGL(@"settings.mod.language.russian", @"Русский"),
           SGL(@"settings.mod.language.chinese", @"简体中文"),
           SGL(@"settings.mod.language.czech", @"Čeština"),
-          SGL(@"settings.mod.language.ukrainian", @"Українська")], 0);
-    language.choiceFooter = SGL(@"settings.mod.language.footer", @"Applies after you restart Spotify.");
+          SGL(@"settings.mod.language.ukrainian", @"Українська"),
+          SGL(@"settings.mod.language.polish", @"Polski")], 0);
+    language.needsRestart = YES;
     SGModRow *reset = SGWithSymbol(SGActionRow(SGL(@"settings.mod.reset.title", @"Reset all settings"), nil, ^{ confirmReset(); }), @"trash");
     reset.color = SGRed();
     // Reset all removes the settings; the keys live in the Keychain, which it leaves alone, so this takes them.

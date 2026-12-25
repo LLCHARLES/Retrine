@@ -21,6 +21,7 @@ xcrun clang -target "$target" -isysroot "$sdk" -iframework "$sdk/System/iOSSuppo
 xcrun clang -target "$target" -isysroot "$sdk" -iframework "$sdk/System/iOSSupport/System/Library/Frameworks" \
     "$out/fields.o" -L"$(dirname "$(xcrun --find swiftc)")/../lib/swift/maccatalyst" -L"$sdk/usr/lib/swift" \
     -fobjc-arc -Wno-deprecated-declarations -I"$src" -I"$src/Redesigned/Library" -I"$out" "$here/action-check.m" \
+    "$src/Redesigned/Library/SGRLikedArtwork.m" "$src/Redesigned/Kit/SGRDrawnCover.m" "$here/../playlist/cover-stubs.m" \
     "$src/Core/SGGlass.m" "$src/Core/SGLog.m" "$src/Core/SGViewTree.m" "$src/Redesigned/Kit/SGRGlass.m" "$src/Redesigned/Kit/SGRTokens.m" \
     "$src/Core/SGLegacyGlass.m" "$src/Core/SGGlassTouch.m" "$src/Redesigned/Kit/SGRRestyle.m" \
     "$out/SGFolderMenu.m" -I"$src/Shared/ContextMenu" "$out/folders.o" \

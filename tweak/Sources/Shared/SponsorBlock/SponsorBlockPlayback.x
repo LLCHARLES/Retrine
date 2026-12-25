@@ -3,6 +3,8 @@
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/Haptics/Haptics.h"
 #import "SponsorBlock.h"
+#import "SGSponsorBlockContribute.h"
+#import "SGSponsorBlockEditor.h"
 
 // Spotify 9.1.90 Objective-C metadata: v48@0:8@16@24@?32@?40. This is Spotify's
 // existing timed, accessible action snackbar.
@@ -20,6 +22,14 @@ BOOL SGSponsorBlockMarkersEnabled(void) {
 }
 NSArray<SGSponsorBlockSegment *> *SGSponsorBlockVisibleSegments(void) { return sg_session.visibleSegments ?: @[]; }
 double SGSponsorBlockEpisodeDuration(void) { return sg_session.episodeDuration; }
+NSArray<SGSponsorBlockDraft *> *SGSponsorBlockVisibleDrafts(void) {
+    if (!sg_session.episodeDuration || !SGHidden(SGKeySponsorBlockContribute)) return @[];
+    NSMutableArray *marks = [NSMutableArray array];
+    for (SGSponsorBlockDraft *draft in SGSponsorBlockDrafts(sg_session.episode)) {
+        if (draft.start >= 0 && ![draft.action isEqual:@"full"]) [marks addObject:draft];
+    }
+    return marks;
+}
 
 @interface SGSponsorBlockObserver : NSObject <SGPlayerStateObserver>
 @end
@@ -49,6 +59,7 @@ static BOOL readLive(NSString *episode, SGSponsorBlockReading *sample) {
 - (void)playerStateDidChange:(SPTPlayerState *)state {}
 - (void)playerStateDidReport:(SPTPlayerState *)state {
     NSString *uri = SGURIString(state.track.URI);
+    if (sg_session.episode && ![sg_session.episode isEqual:SGSponsorBlockEpisodeID(uri)]) SGSponsorBlockDismissToast();
     if (!SGSponsorBlockEpisodeID(uri)) {
         [sg_session observeURI:nil position:0 duration:0 playing:NO enabled:NO];
         return;
@@ -62,6 +73,11 @@ static BOOL readLive(NSString *episode, SGSponsorBlockReading *sample) {
 }
 @end
 static SGSponsorBlockObserver *sg_observer;
+
+void SGSponsorBlockReload(NSString *episode) {
+    [sg_session invalidateEpisode:episode];
+    if ([sg_session.episode isEqual:episode]) [sg_observer playerStateDidReport:SGPlayerState()];
+}
 
 static dispatch_block_t scheduleBoundary(double delay, dispatch_block_t fire) {
     dispatch_source_t timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
@@ -118,7 +134,7 @@ static BOOL methodMatches(Class cls, SEL selector, const char *result, NSArray<N
         sg_session = [[SGSponsorBlockSession alloc] initWithBehaviors:behaviors minimum:SGSponsorBlockMinimum()
             respectManual:SGEnabled(SGKeySponsorBlockRespectManual)
             fetch:^(NSString *episode, NSSet *selected, SGSponsorBlockReply reply) {
-                SGSponsorBlockFetchSegments(episode, selected, ^(NSArray *segments) {
+                SGSponsorBlockFetchSegments(episode, selected, NO, ^(NSArray *segments) {
                     if (!canSeek()) [sg_observer playerStateDidReport:SGPlayerState()];
                     reply(segments);
                 });
@@ -127,10 +143,11 @@ static BOOL methodMatches(Class cls, SEL selector, const char *result, NSArray<N
             } record:^dispatch_block_t(double seconds) {
                 if (haptics) SGPlayFeedback(SGFeedbackSkip);
                 return SGSponsorBlockRecordSkip(store, seconds);
-            } notice:^(BOOL ask, SGSponsorBlockAction action) {
+            } notice:^(BOOL ask, SGSponsorBlockSegment *segment, SGSponsorBlockAction action) {
                 NSString *text = ask ? SGL(@"settings.sponsorblock.prompt", @"Skip this podcast segment?")
                                      : SGL(@"settings.sponsorblock.skipped", @"Skipped a podcast segment");
                 NSString *button = ask ? SGL(@"settings.sponsorblock.skip", @"Skip") : SGL(@"settings.sponsorblock.undo", @"Undo");
+                if (SGSponsorBlockContributeAvailable() && SGSponsorBlockShowToast(segment, text, button, action)) return;
                 [sg_presenter presentSnackbarWithText:text buttonTitle:button actionBlock:^{
                         dispatch_async(dispatch_get_main_queue(), action);
                     } presentationEndedBlock:nil];

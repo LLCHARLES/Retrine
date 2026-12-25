@@ -16,6 +16,7 @@ NSSet<NSString *> *SGPrivatePreferenceKeys(void) {
     dispatch_once(&once, ^{
         keys = [NSSet setWithArray:@[SGKeyDriverToken, SGKeyDriverTokenRotated, SGKeyDriverTokenLegacyRotation,
                                     SGKeyVitrineDJMemory, SGKeyVitrineDJQueues,
+                                    SGKeySponsorBlockUserIDServer, SGKeySponsorBlockDrafts, @"spotifyglass.sponsorblock.userID",
                                     @"spotifyglass.musixmatch.token", @"spotifyglass.motion.token",
                                     @"spotifyglass.redesign.lyrics.lineCorrections"]];
     });
@@ -134,8 +135,34 @@ id SGFlagOverride(NSString *key) {
     return [NSUserDefaults.standardUserDefaults objectForKey:[SGFlagOverridePrefix stringByAppendingString:key]];
 }
 
-void SGSetFlagOverride(NSString *key, id value) {
-    key = [SGFlagOverridePrefix stringByAppendingString:key];
+void (^SGRestartMayHaveChanged)(void);
+static NSMutableDictionary<NSString *, BOOL (^)(void)> *sg_differs;   // from the value at launch
+
+void SGRestartWillChange(NSString *setting, id (^value)(void)) {
+    // After the write this call comes before.
+    dispatch_async(dispatch_get_main_queue(), ^{ if (SGRestartMayHaveChanged) SGRestartMayHaveChanged(); });
+    if (sg_differs[setting]) return;
+    if (!sg_differs) sg_differs = [NSMutableDictionary dictionary];
+    id launch = value() ?: NSNull.null;
+    sg_differs[setting] = ^BOOL { return ![launch isEqual:value() ?: NSNull.null]; };
+}
+
+NSUInteger SGRestartCount(void) {
+    NSUInteger count = 0;
+    for (NSString *setting in sg_differs) count += sg_differs[setting]();
+    return count;
+}
+
+static NSMutableDictionary<NSString *, id (^)(void)> *flagRestartValues;
+
+void SGRegisterFlagRestartValue(NSString *key, id (^read)(void)) {
+    if (!flagRestartValues) flagRestartValues = [NSMutableDictionary dictionary];
+    flagRestartValues[key] = [read copy];
+}
+
+void SGSetFlagOverride(NSString *flag, id value) {
+    NSString *key = [SGFlagOverridePrefix stringByAppendingString:flag];
+    SGRestartWillChange(key, flagRestartValues[flag] ?: ^id { return SGFlagOverride(flag); });
     if (value) [NSUserDefaults.standardUserDefaults setObject:value forKey:key];
     else [NSUserDefaults.standardUserDefaults removeObjectForKey:key];
 }

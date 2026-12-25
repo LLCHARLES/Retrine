@@ -1177,6 +1177,9 @@ SGModSection *SGVitrineDJSettingsSection(void) {
         [NSUserDefaults.standardUserDefaults setInteger:index forKey:SGKeyVitrineDJTalks];
     });
     talks.waitsOn = SGKeyVitrineDJVoice;
+    voice.appliesAtOnce = requests.appliesAtOnce = talks.appliesAtOnce = YES;
+    requests.searchIdentifier = SGKeyVitrineDJRequests;
+    talks.searchIdentifier = SGKeyVitrineDJTalks;
     SGModRow *night = SGStatActionRow(SGL(@"settings.dj.retrine.guest", @"Not me tonight"), SGL(@"settings.dj.retrine.guest_detail", @"Until the morning, nothing you play changes what the DJ thinks you like"), ^{ return nightShown(); }, ^{ switchNight(); });
     start.waitsOn = requests.waitsOn = voice.waitsOn = night.waitsOn = SGKeyVitrineDJ;
     return SGNotedSection(SGDJName, @[

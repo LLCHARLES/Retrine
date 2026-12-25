@@ -38,6 +38,7 @@ NSArray<NSString *> *SGAppFontFamilies(void);   // More fonts: the families this
 // Main-thread async font choices: raw enum/family/library values, including absence. Completion may
 // auto-select only if this snapshot is unchanged and no process restart has been requested.
 NSArray *SGFontSelectionSnapshot(void);
+void SGFontWillChange(void);
 BOOL SGFontSelectionUnchanged(NSArray *snapshot);
 // Registers the imported files with Core Text for this process and answers the family name, or nil when no
 // file is left or Core Text will not take them, and publishes it for SGRegisteredCustomFont. It waits for Core

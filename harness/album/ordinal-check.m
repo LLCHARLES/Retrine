@@ -10,6 +10,7 @@
 #import "../shared/bars-player.h"
 #import "../harness-fail.h"
 #import "../harness-wait.h"
+#import "track-only.h"
 
 static NSString *const firstURI = @"spotify:track:0000000000000000000001";
 @interface SGAlbumQueuePage : NSObject @end

@@ -299,6 +299,17 @@ static const CGFloat minimumStageHeight = 104;
 - (void)copied:(NSURL *)file error:(NSError *)reason progress:(NSProgress *)progress {
     void (^finish)(NSData *, CGRect, NSError *) = ^(NSData *png, CGRect rect, NSError *error) {
         UIImage *image = png ? [UIImage imageWithData:png] : nil;
+        if (image && self.albumURI && !progress.cancelled) {
+            // The album studio saves the image it previews, unlike artist logos with a separate trim record.
+            image = SGArtistLogoForeground(image, &rect);
+            CGRect pixels = CGRectApplyAffineTransform(rect, CGAffineTransformMakeScale(image.size.width, image.size.height));
+            CGImageRef trimmed = CGImageCreateWithImageInRect(image.CGImage, CGRectIntegral(pixels));
+            image = trimmed ? [UIImage imageWithCGImage:trimmed] : nil;
+            CGImageRelease(trimmed);
+            png = image ? UIImagePNGRepresentation(image) : nil;
+            if (!png) image = nil;
+            rect = CGRectMake(0, 0, 1, 1);
+        }
         dispatch_async(dispatch_get_main_queue(), ^{
             [self afterDismissalDecision:^{
                 if (progress.cancelled || !image || ![self active] || self.edit.superseded) {
@@ -421,7 +432,8 @@ static const CGFloat minimumStageHeight = 104;
 - (void)effectMenu {
     NSMutableArray *actions = [NSMutableArray array];
     __weak typeof(self) weak = self;
-    for (SGArtworkEffect effect = SGArtworkOriginal; effect <= SGArtworkMonochrome; effect++) {
+    SGArtworkEffect last = self.albumURI && !_editingCover ? SGArtworkWhiteLogo : SGArtworkMonochrome;
+    for (SGArtworkEffect effect = SGArtworkOriginal; effect <= last; effect++) {
         UIAction *item = [UIAction actionWithTitle:SGArtworkEffectName(effect) image:nil identifier:nil handler:^(UIAction *action) {
             SGRArtistLogoSheet *sheet = weak;
             if (!sheet) return;

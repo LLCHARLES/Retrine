@@ -27,6 +27,12 @@ spec.loader.exec_module(planner)
 
 
 receipt_snapshots = planner.receipt_snapshots
+REGISTRY = {h["name"]: h for h in planner.HARNESSES}
+LOCALES = ("en", "ko", "es", "vi", "ru", "zh-Hans", "cs", "uk")
+
+
+def locale_table(locale):
+    return f"tweak/layout/Library/Application Support/Retrine.bundle/{locale}.lproj/Localizable.strings"
 
 
 def setUpModule():
@@ -218,6 +224,23 @@ class Receipts(unittest.TestCase):
         with patch.dict(os.environ, DEMO_SIM="1"):
             self.assertEqual(self.run_names(reuse=True), 0)
             self.assertEqual(self.executed, ["updated"])
+
+    def test_locale_edit_invalidates_the_receipts_of_its_readers(self):
+        for locale in LOCALES:
+            table = self.root / locale_table(locale)
+            table.parent.mkdir(parents=True)
+            table.touch()
+        for name, script, read in (("SponsorBlock screens", "harness/onboarding/sponsorblock-check.sh", LOCALES),
+                                   ("Update page", "harness/update/page-check.sh", ("en", "ko"))):
+            self.entries.append(REGISTRY[name])
+            (self.root / script).parent.mkdir()
+            (self.root / script).touch()
+            self.assertEqual(self.run_names(name), 0)
+            for locale in LOCALES:
+                with self.subTest(name=name, locale=locale):
+                    (self.root / locale_table(locale)).write_text(f"edited for {name}")
+                    self.assertEqual(self.run_names(name, reuse=True), 0)
+                    self.assertEqual(self.executed, ["sh " + script] if locale in read else [])
 
     def test_imported_header_edit_invalidates_selected_receipt(self):
         self.host.pop("inputs")
@@ -792,8 +815,8 @@ class BuildInputSelection(unittest.TestCase):
         ])
 
     def test_tier_manifest_matches_selected_matrix(self):
-        registered = 157
-        for tier, count in (("full", 149), ("weekly", registered)):
+        registered = 165
+        for tier, count in (("full", 157), ("weekly", registered)):
             with self.subTest(tier=tier), TemporaryDirectory() as tmp, \
                     patch.object(planner, "build_index", return_value=self.index), redirect_stdout(io.StringIO()) as out:
                 path = Path(tmp) / "output"
@@ -836,16 +859,21 @@ class BuildInputSelection(unittest.TestCase):
                 {"shard": "1/1", "harnesses": "Head gestures", "simulator": True, "theos": True}
             ])
 
-    def test_hidden_releases_locale_inputs(self):
-        for locale in ("uk", "ko"):
-            path = f"tweak/layout/Library/Application Support/Retrine.bundle/{locale}.lproj/Localizable.strings"
+    def test_locale_inputs(self):
+        readers = {
+            "en": ["SponsorBlock screens", "Update page"],
+            "ko": ["Artist hidden releases", "SponsorBlock screens", "Update page"],
+            "uk": ["Artist hidden releases", "SponsorBlock screens"],
+        }
+        for locale in LOCALES:
+            path = locale_table(locale)
             with TemporaryDirectory() as tmp, patch.object(planner, "REPO", Path(tmp)):
                 file = Path(tmp) / path
                 file.parent.mkdir(parents=True)
                 for content in ('"new.unrelated" = "value";', '"settings.artist.hidden_releases.title" = "edited";', '"broken'):
                     file.write_text(content)
                     selected, _, _ = planner.plan(self.index, [path], False, base="a" * 40)
-                    self.assertEqual([entry["name"] for entry in selected], ["Artist hidden releases"], locale)
+                    self.assertCountEqual([entry["name"] for entry in selected], readers.get(locale, ["SponsorBlock screens"]), locale)
 
     def test_artist_logo_choices_inputs_independently_select_host_check(self):
         groups = {

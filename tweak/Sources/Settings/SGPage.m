@@ -1,6 +1,7 @@
 #import "SGPage.h"
 #import "SGPageStyle.h"
 #import "SGPageTheme.h"
+#import "SGRestartBar.h"
 #import "Core/SGCore.h"
 #import "../../../NativeDownloads/src/UI/PixiePageNavigation.h"
 
@@ -128,12 +129,19 @@ static void styleFallback(UINavigationController *nav) {
     if (SGSettingsBarLayout) SGSettingsBarLayout(self);
     [self updatePageBar];
     _refreshVisible = YES;
+    UINavigationController *nav = self.navigationController;
+    if (nav && (nav.presentingViewController.presentedViewController != nav || SAPIsFallbackPageStack(nav))) SGShowRestartBar(self, YES);
     [self updateRefreshTimer];
 }
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     if (SGSettingsBarLayout) SGSettingsBarLayout(self);
+}
+
+- (void)viewWillDisappear:(BOOL)animated {
+    [super viewWillDisappear:animated];
+    SGShowRestartBar(self, NO);
 }
 
 - (void)viewDidDisappear:(BOOL)animated {

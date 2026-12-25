@@ -1521,7 +1521,8 @@ BOOL SGLyricsBackgroundNeeded(void) {
 #if SG_CLOVER
         || SGShaderPortNeedsLockLyrics()
 #endif
-        || SGLiveActivityLyricsActive() || SGLyricsPiPActive() || SGLyricsPiPStarting();
+        || SGLiveActivityLyricsActive() || SGLyricsPiPActive() || SGLyricsPiPStarting()
+        || (SGSingOn() && SGSingFollowsLyrics());
 }
 
 static void prefetch(NSString *trackID) {
@@ -1824,6 +1825,8 @@ void SGLyricsPrefetch(NSString *track) {
 %end
 %end
 
+BOOL SGKaraokeRuns(void) { return sg_seenTracks != nil; }
+
 static void startKeeper(void) {
     sg_seenTracks = [NSMutableDictionary dictionary];
     sg_lyrics = [NSMutableDictionary dictionary];
@@ -1859,10 +1862,16 @@ static void startKeeper(void) {
     SGAddPlayerStateObserver(sg_trackWatcher);
 }
 
+void SGKaraokeReaderWillChange(void) {
+    SGRestartWillChange(@"karaoke.reader", ^id {
+        return @(SGKaraokeRuns() || SGSingFollowsLyrics() || SGLockArtworkShowsLyrics(SGLockScreenArtwork()));
+    });
+}
+
 %ctor {
     // The sources that search by name learn the name from the player, so the player is caught
     // whenever one is on, not only for the redesign's lyrics and the lock screen.
-    if (!SGRedesignedUI() && !SGFlag(SGKeyLockScreenLyrics, NO) && !SGLyricsEnabled()
+    if (!SGRedesignedUI() && !SGFlag(SGKeyLockScreenLyrics, NO) && !SGLyricsEnabled() && !SGSingFollowsLyrics()
         && !SGLockArtworkShowsLyrics(SGLockScreenArtwork())) {
         %init(SGSpclientHeadersOnly);
 #if SG_CLOVER

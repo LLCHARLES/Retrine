@@ -238,7 +238,7 @@ NSArray<UIImageView *> *SGRCreatorFaces(UIView *root, NSString **creator) {
     SGForEachView(root, ^(UIView *v) {
         if (name || ![v isKindOfClass:UILabel.class] || !shownIn(v, root)) return;
         for (UIView *up = v.superview; up && up != root; up = up.superview) {
-            if ([avatars containsObject:up]) return;
+            if ([avatars containsObject:up] || SGClassNamed(up.class, @"AvatarView")) return;
         }
         if ([((UILabel *)v).text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length) name = (UILabel *)v;
     });

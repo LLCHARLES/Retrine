@@ -29,7 +29,7 @@ xcrun simctl install "$UDID" "$APP"
 SCENARIOS="info:alerts info
 lock:alerts lock
 warn:alerts toggle=0.1
-restart:toggle=0.0
+restart:restart
 information:alerts information"
 FAILED=0
 for MODE in light dark; do

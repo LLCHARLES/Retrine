@@ -7,7 +7,7 @@ rm -rf "$OUT"
 restore_app "$OUT/PlaylistHarness.app" "${HARNESS_SRC:-}"
 mkdir -p "$OUT/gen" "$OUT/PlaylistHarness.app"
 
-for f in Redesigned/Playlist/PlaylistField.x Redesigned/Playlist/PlaylistHeader.x Redesigned/Playlist/PlaylistRows.x Redesigned/Playlist/PlaylistMenu.x Redesigned/Kit/SGRScrolledTitle.x; do
+for f in Redesigned/Playlist/PlaylistField.x Redesigned/Playlist/PlaylistHeader.x Redesigned/Playlist/PlaylistRows.x Redesigned/Playlist/PlaylistMenu.x Redesigned/Playlist/PlaylistLiked.x Redesigned/Playlist/LikedCovers.x Redesigned/Kit/SGRScrolledTitle.x; do
     name=$(basename "$f" .x)
     "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/$f" > "$OUT/gen/$name.m"
 done
@@ -15,6 +15,8 @@ done
 SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
 xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fobjc-arc -g -O0 \
     -I"$SRC" -I"$SRC/Redesigned/Playlist" -I"$SRC/Redesigned/Kit" -I"$OUT/gen" -isysroot "$SDK" \
+    -I"$(dirname "$0")/include" "$(dirname "$0")/cover-stubs.m" \
+    "$SRC"/Redesigned/Library/SGRLikedArtwork.m "$SRC"/Redesigned/Kit/SGRDrawnCover.m \
     -Wno-deprecated-declarations -DSGR_PLAYLIST_APP "$(dirname "$0")/rows-check.m" \
     "$(dirname "$0")/main.m" "$(dirname "$0")/../scene.m" "$(dirname "$0")/stubs.m" \
     "$OUT"/gen/*.m \

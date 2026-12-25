@@ -59,6 +59,7 @@ NSArray<SGModSection *> *SGLyricsSourcesSections(BOOL namingSource) {
     SGModRow *imported = SGPageRow(SGL(@"settings.lyrics.imported_lrc.title", @"Imported lyrics files"), ^UIViewController *{ return SGImportedLRCPage(); });
     imported.searchIdentifier = @"page.lyrics.imported";
     sources.searchIdentifier = @"page.lyrics.sources";
+    sources.searchKeywords = [[SGLyricsAllProviders() valueForKey:@"name"] componentsJoinedByString:@" "];
     imported.value = ^NSString *{
         NSUInteger count = SGImportedLRCFiles().count;
         return count ? @(count).stringValue : SGL(@"settings.lyrics.imported_lrc.value.none", @"None");
@@ -69,7 +70,7 @@ NSArray<SGModSection *> *SGLyricsSourcesSections(BOOL namingSource) {
         SGL(@"settings.lyrics.fill_words.subtitle", @"Use other enabled sources to fill in words hidden by asterisks"), SGKeyLyricsFillWords);
     fill.changed = ^(BOOL on) { SGLyricsFillWordsChanged(); };
     NSMutableArray<SGModRow *> *rows = [NSMutableArray arrayWithObjects:sources, SGLyricsTypesRow(), words, fill,
-        SGSwitchRow(SGL(@"settings.lyrics.all_tracks.title", @"Lyrics for every track"), SGL(@"settings.lyrics.all_tracks.subtitle", @"Even where Spotify has none"), SGKeyLyricsAllTracks), nil];
+        SGNeedsRestart(SGSwitchRow(SGL(@"settings.lyrics.all_tracks.title", @"Lyrics for every track"), SGL(@"settings.lyrics.all_tracks.subtitle", @"Even where Spotify has none"), SGKeyLyricsAllTracks)), nil];
     // Spicy Lyrics' terms ask for its credit wherever its lines show (Shared/LyricsSources/SpicyLyrics.m), so the switch
     // says so, or its credit under the lyrics reads as the switch not working (issue #20).
     if (SGPixieLyricsAvailable() && SGLyricsEnabled()) {
@@ -87,10 +88,10 @@ NSArray<SGModSection *> *SGLyricsSourcesSections(BOOL namingSource) {
         [status refresh:nil];
         [files addObjectsFromArray:@[bulk,pause,status]];
     }
-    if (namingSource) [rows addObject:SGOptionRow(SGL(@"settings.lyrics.show_source.title", @"Show source"), SGL(@"settings.lyrics.show_source.subtitle", @"Spicy Lyrics is always credited after the last line: its terms ask for it"), SGKeyLyricsCredit)];
+    if (namingSource) [rows addObject:SGNeedsRestart(SGOptionRow(SGL(@"settings.lyrics.show_source.title", @"Show source"), SGL(@"settings.lyrics.show_source.subtitle", @"Spicy Lyrics is always credited after the last line: its terms ask for it"), SGKeyLyricsCredit))];
     NSString *note = nil;
     if (SGEeveeLyricsOn()) {
-        [rows addObject:SGOptionRow(SGL(@"settings.lyrics.use_beside_eevee.title", @"Use these sources anyway"), SGL(@"settings.lyrics.use_beside_eevee.subtitle", @"Only if EeveeSpotify's lyrics are really off"), SGKeyLyricsBesideEevee)];
+        [rows addObject:SGNeedsRestart(SGOptionRow(SGL(@"settings.lyrics.use_beside_eevee.title", @"Use these sources anyway"), SGL(@"settings.lyrics.use_beside_eevee.subtitle", @"Only if EeveeSpotify's lyrics are really off"), SGKeyLyricsBesideEevee))];
         note = SGL(@"settings.lyrics.sources.eevee_conflict.footer", @"EeveeSpotify's lyrics are on, so it answers Spotify's lyrics and these sources stay "
                                                 @"off: both answering froze Spotify after launch. Turn its lyrics off in its own "
                                                 @"settings to use these.");
@@ -101,7 +102,7 @@ NSArray<SGModSection *> *SGLyricsSourcesSections(BOOL namingSource) {
 }
 
 SGModRow *SGLockScreenLyricsRow(void) {
-    return SGOptionRow(SGL(@"settings.lyrics.lockscreen_lyrics.title", @"Lock screen lyrics"), SGL(@"settings.lyrics.lockscreen_lyrics.subtitle", @"Current line in place of the artist"), SGKeyLockScreenLyrics);
+    return SGNeedsRestart(SGOptionRow(SGL(@"settings.lyrics.lockscreen_lyrics.title", @"Lock screen lyrics"), SGL(@"settings.lyrics.lockscreen_lyrics.subtitle", @"Current line in place of the artist"), SGKeyLockScreenLyrics));
 }
 
 SGModRow *SGLyricsTranslationLanguageRow(void) {
@@ -234,8 +235,10 @@ UIViewController *SGLyricsTypesPage(void) {
     for (SGLyricsProvider *provider in SGLyricsAllProviders()) {
         // Imported LRC is accepted in every format, so it has no restriction to set.
         if ([provider.key isEqualToString:SGImportedLRCKey]) continue;
-        [rows addObject:SGMenuRow(provider.name, choices, ^NSString *{ return choices[SGLyricsSourceTypes(provider.key)]; },
-                                 ^(NSInteger index) { SGLyricsSetSourceTypes(provider.key, index); })];
+        SGModRow *row = SGMenuRow(provider.name, choices, ^NSString *{ return choices[SGLyricsSourceTypes(provider.key)]; },
+                                  ^(NSInteger index) { SGLyricsSetSourceTypes(provider.key, index); });
+        row.searchIdentifier = provider.key;
+        [rows addObject:row];
     }
     NSArray<NSString *> *notes = @[
         SGL(@"settings.lyrics.ask_mode.order.subtitle", @"Asks in order and stops at the first timed answer."),
@@ -253,6 +256,7 @@ UIViewController *SGLyricsTypesPage(void) {
 
 SGModRow *SGLyricsTypesRow(void) {
     SGModRow *row = SGPageRow(SGL(@"settings.lyrics.types.title", @"Request mode & lyric types"), ^UIViewController *{ return SGLyricsTypesPage(); });
+    row.searchIdentifier = @"page.lyrics.types";
     row.value = ^NSString *{
         NSInteger mode = SGInt(SGKeyLyricsAskMode, 1);
         NSArray<NSString *> *names = askModeNames();

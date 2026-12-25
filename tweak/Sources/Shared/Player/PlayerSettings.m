@@ -14,12 +14,14 @@ SGModSection *SGDJSettingsSection(void) {
     SGModRow *button = SGSwitchRow(SGL(@"settings.dj.button", @"Next DJ Set button"),
         SGL(@"settings.dj.button_detail", @"Show Next DJ Set beside Edit in the DJ queue"), SGKeyDJQueuePickButton);
     button.waitsOn = SGKeyDJQueue;
+    button.appliesAtOnce = YES;
     button.visible = ^BOOL { return SGEnabled(SGKeyDJQueue); };
     NSArray *modes = @[SGL(@"settings.dj.skip", @"Skip to next DJ segment"), SGL(@"settings.dj.request", @"Let DJ pick (request)")];
     SGModRow *action = SGChoiceRow(SGL(@"settings.dj.action", @"Next DJ Set action"),
         SGL(@"settings.dj.action_detail", @"Choose what the queue button does"), SGKeyDJQueueSetMode,
         modes, SGDJQueueSetModeSkip);
     SGSearchKeywords(action, [modes componentsJoinedByString:@" "]);
+    action.appliesAtOnce = YES;
     action.visible = ^BOOL { return SGEnabled(SGKeyDJQueue) && SGEnabled(SGKeyDJQueuePickButton); };
     action.choiceNotes = @[SGL(@"settings.dj.skip_note", @"Start the next segment without sending a request."),
         SGL(@"settings.dj.request_note", @"Ask DJ for a new mix based on your taste. The request is sent in English.")];
@@ -55,6 +57,7 @@ UIViewController *SGLockScreenWidgetPage(void) {
     SGModRow *line = SGChoiceRow(SGL(@"settings.player.lyrics_line.title", @"Lyrics line"), SGL(@"settings.player.lyrics_line.subtitle", @"A line without a translation shows the original"),
                                  SGKeyLockScreenLyricsLine, @[SGL(@"settings.player.lyrics_line.choice.original", @"Original"), SGL(@"settings.player.lyrics_line.choice.translation", @"Translation")], SGLockScreenLyricsLineOriginal);
     line.visible = ^BOOL { return SGFlag(SGKeyLockScreenLyrics, NO); };
+    line.appliesAtOnce = YES;
     return [[SGModPage alloc] initWithTitle:SGL(@"settings.player.lockscreen.title", @"Lock screen") intro:SGRestartNote sections:@[
         SGSection(SGL(@"settings.player.widget.header", @"Widget"), @[SGLockScreenLyricsRow(), line, likes]),
         SGSection(SGL(@"settings.player.artwork.header", @"Artwork"), SGLockScreenMotionRows()),

@@ -18,6 +18,7 @@
 #import "Shared/Gestures/TapActions.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsMeanings/Meanings.h"
+#import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/Player/PlayerSettings.h"
 #import "Shared/Player/QueueToast.h"
 #import "Shared/Player/SongMenu.h"
@@ -55,9 +56,14 @@ NSString *SGRedesignedUIInfoText(void) {
     return SGL(@"settings.redesign.info", @"Redesigned uses Retrine's Apple Music-inspired interface. Native keeps Spotify's interface. Appearance settings are separate for each look; shared features work in both. Switching requires a restart.");
 }
 
+static void lookWillChange(void) {
+    SGRestartWillChange(SGKeyRedesign, ^id { return @(SGRedesignedUIStored()); });
+}
+
 // Below iOS 26 the redesign also needs SGKeyRedesignUntested (Core/SGUIMode.h): whoever calls this has
 // shown the warning. Turning it off takes that back, so turning it on again warns again.
 void SGSetRedesignedUI(BOOL on) {
+    lookWillChange();
     SGSetEnabled(SGKeyRedesign, on);
     SGSetEnabled(SGKeyRedesignUntested, on && !SGRedesignAvailable());
 }
@@ -67,22 +73,16 @@ NSString *SGRedesignUntestedWarning(void) {
             UIDevice.currentDevice.systemVersion];
 }
 
-// The whole look changes hands at launch, so the switch asks for the restart straight away rather than
-// leaving Spotify half in the old look.
-static void offerRestart(BOOL on) {
-    SGOfferRestart(on ? SGL(@"settings.redesign.restart_on.alert.message", @"The redesign takes over when Spotify starts again. Spotify closes now; open it again to see it.") : SGL(@"settings.redesign.restart_off.alert.message", @"Spotify's own look comes back when Spotify starts again. Spotify closes now; open it again to see it."));
-}
-
 // Below iOS 26 the switch stores the warning's key, not the look's: it is on only once the warning has
 // been accepted, which restarts Spotify at once, so the switch never reads on for a look that is not coming.
 static SGModRow *untestedRow(void) {
     SGModRow *row = SGOptionRow(SGL(@"settings.redesign.title", @"Redesigned UI"), [NSString stringWithFormat:SGL(@"settings.redesign.untested.subtitle", @"Untested on iOS %@"), UIDevice.currentDevice.systemVersion], SGKeyRedesignUntested);
     row.glows = YES;
     row.info = SGRedesignedUIInfo;
+    row.willChange = ^{ lookWillChange(); };
     row.changed = ^(BOOL on) {
         if (!on) {
             SGSetRedesignedUI(NO);
-            offerRestart(NO);
             return;
         }
         SGSetEnabled(SGKeyRedesignUntested, NO);   // the page reloads to off; the warning's button turns it on
@@ -97,7 +97,7 @@ static SGModRow *untestedRow(void) {
         SGPresentDark(alert);
         [SGTopController() presentViewController:alert animated:YES completion:nil];
     };
-    return SGWithTile(row, @"sparkles", UIColor.systemIndigoColor);
+    return SGWithTile(SGAppliesAtOnce(row), @"sparkles", UIColor.systemIndigoColor);
 }
 
 SGModRow *SGRedesignedUIRow(void) {
@@ -105,10 +105,7 @@ SGModRow *SGRedesignedUIRow(void) {
     SGModRow *redesign = SGOptionRow(SGL(@"settings.redesign.title", @"Redesigned UI"), nil, SGKeyRedesign);
     redesign.glows = YES;
     redesign.info = SGRedesignedUIInfo;
-    redesign.changed = ^(BOOL on) {
-        SGSetRedesignedUI(on);
-        offerRestart(on);
-    };
+    redesign.changed = ^(BOOL on) { SGSetRedesignedUI(on); };
     return SGWithTile(redesign, @"sparkles", UIColor.systemIndigoColor);
 }
 
@@ -209,22 +206,48 @@ UIViewController *SGSearchLibrarySettingsPage(void) {
     ] footer:nil];
 }
 
+UIViewController *SGAPIKeysPage(void) {
+    NSMutableArray<SGModSection *> *sections = [NSMutableArray array];
+    NSArray<SGModRow *> *keys = @[SGGeminiKeyRow(), SGClaudeKeyRow(), SGOpenAIKeyRow()];
+    NSArray<NSString *> *notes = @[
+        SGL(@"settings.dj.retrine.gemini", @"Google gets a song's lyrics when you translate it with Gemini, and your request when Retrine DJ asks Gemini. Use your own key from Google AI Studio. It stays on this iPhone."),
+        SGL(@"settings.dj.retrine.claude", @"Anthropic gets a song's lyrics when you translate it with Claude, and your request when Retrine DJ asks Claude. Use your own key from the Claude Console. It stays on this iPhone."),
+        SGL(@"settings.dj.retrine.openai", @"The server below gets a song's lyrics when you translate it there, and your request when Retrine DJ asks it. It is OpenAI's own unless you name another, such as OpenRouter, or an Ollama on your network (http works for local addresses). The key stays on this iPhone; for a server without keys, copy any word and paste that."),
+    ];
+    for (SGLyricsAI service = SGLyricsAIGemini; service <= SGLyricsAIOpenAI; service++) {
+        SGModRow *provider = SGLyricsAIServiceRow(service);
+        SGModRow *key = keys[service];
+        key.searchIdentifier = [provider.searchIdentifier stringByAppendingString:@".key"];
+        key.title = [NSString stringWithFormat:SGL(@"settings.api_keys.provider_key", @"%@ API key"), provider.title];
+        SGModSection *section = SGNotedSection(sections.count ? nil : SGL(@"settings.lyrics.translation_ai.services.header", @"Services"), @[provider, key], notes[service]);
+        section.searchTitle = provider.title;
+        [sections addObject:section];
+    }
+    [sections addObject:SGSection(SGL(@"settings.translation.title", @"Translation"), @[SGSearchIdentified(SGDeepLKeyRow(), @"apiKeys.deepL")])];
+    [sections addObject:SGSection(SGL(@"settings.lyrics.accounts.header", @"Source accounts"),
+        @[SGSearchIdentified(SGSpicyLyricsKeyRow(), @"apiKeys.spicy"), SGSearchIdentified(SGDeezerARLRow(), @"apiKeys.deezer")])];
+    [sections addObject:SGNotedSection(nil, @[SGSearchIdentified(SGLyricsAITimeoutRow(), SGKeyAITimeout)],
+                                      SGL(@"settings.api_keys.timeout", @"How long an AI or a translator may take to answer."))];
+    return [[SGModPage alloc] initWithTitle:SGL(@"settings.dj.retrine.keys", @"API keys")
+        intro:SGL(@"settings.dj.retrine.keys_intro", @"Your own keys, for lyrics and Retrine DJ. They stay in this iPhone's Keychain, and a settings backup leaves them out.")
+        sections:sections footer:nil];
+}
+
 static UIViewController *translationPage(BOOL redesigned) {
     // The on-device translators lead the services: they need no key or account.
     SGModRow *prompt = SGLyricsTranslationPromptRow();
     NSMutableArray *services = [NSMutableArray arrayWithObject:prompt];
     [services addObjectsFromArray:SGOnDeviceTranslatorRows()];
-    [services addObjectsFromArray:
-        @[SGLyricsAIServiceRow(SGLyricsAIGemini), SGLyricsAIServiceRow(SGLyricsAIClaude), SGLyricsAIServiceRow(SGLyricsAIOpenAI),
-          SGDeepLKeyRow(), SGBingTranslateRow(), SGGoogleTranslateRow()]];
+    [services addObjectsFromArray:@[SGBingTranslateRow(), SGGoogleTranslateRow()]];
     NSMutableArray *language = [NSMutableArray arrayWithObjects:SGLyricsTranslationLanguageRow(), SGRAutoTranslationRow(), SGRAutoTranslationOrderRow(), nil];
-    NSMutableArray *options = [NSMutableArray arrayWithObject:SGLyricsAITimeoutRow()];
+    NSMutableArray *options = [NSMutableArray array];
     if (redesigned) {
         [language addObjectsFromArray:@[SGTranslateEverySongRow(), SGLyricsLanguageRulesRow(), SGTranslateTitlesRow()]];
         [options addObjectsFromArray:@[SGLyricsPronunciationNotationRow(), SGLyricsCulturalNotesRow()]];
     }
     [options addObject:SGSavedTranslationsRow()];
-    return [[SGModPage alloc] initWithTitle:SGL(@"settings.lyrics.translation_ai.title", @"Translation & AI") intro:nil sections:@[
+    return [[SGModPage alloc] initWithTitle:SGL(@"settings.lyrics.translation_ai.title", @"Translation & AI")
+        intro:SGL(@"settings.api_keys.lyrics_note", @"Set your translation keys and models in Mod Settings under API keys.") sections:@[
         SGSection(SGL(@"settings.lyrics.translation_ai.automatic.header", @"Automatic translation"), language),
         SGNotedSection(SGL(@"settings.lyrics.translation_ai.services.header", @"Services"), services,
                        redesigned ? SGL(@"settings.lyrics.ai.footer", @"Write Pronunciation and Explain References in the lyrics' menu use Gemini, Claude or your AI service, on your own key. What they write is kept for the song.") : nil),
@@ -271,8 +294,8 @@ static UIViewController *lyricsPage(void) {
     [sections addObject:SGSection(nil, redesigned ? @[translation, SGLyricsMeaningsRow()] : @[translation])];
     [sections addObjectsFromArray:SGLyricsSourcesSections(redesigned)];
     // The redesign's page leads with its lyrics playing in the look the page sets, and that look's presets.
-    if (redesigned) return SGRLyricsSettingsPage(SGL(@"settings.lyrics.title", @"Lyrics"), SGL(@"settings.lyrics.intro", @"The look, romanization, furigana, estimated word timing, delay and automatic translation apply without restarting. Other changes may need a Spotify restart."), sections);
-    return [[SGModPage alloc] initWithTitle:SGL(@"settings.lyrics.title", @"Lyrics") intro:SGRestartNote sections:sections footer:nil];
+    if (redesigned) return SGRLyricsSettingsPage(SGL(@"settings.lyrics.title", @"Lyrics"), sections);
+    return [[SGModPage alloc] initWithTitle:SGL(@"settings.lyrics.title", @"Lyrics") intro:nil sections:sections footer:nil];
 }
 
 UIViewController *SGLyricsSettingsPage(void) {
@@ -335,12 +358,12 @@ UIViewController *SGPlaybackSettingsPage(void) {
     SGPlaybackPage *page = [[SGPlaybackPage alloc] initWithTitle:SGL(@"settings.playback.title", @"Playback & local files") intro:nil sections:@[
         SGPlaybackRulesSection(blocked, songs),
         SGNotedSection(SGL(@"settings.playback.local", @"Local audio & lossless"), @[
-            SGOptionRow(SGL(@"settings.lossless.files.title", @"Lossless files"), SGL(@"settings.lossless.files.subtitle", @"Your own FLACs in place of Spotify's stream"), SGKeyLossless),
+            SGNeedsRestart(SGOptionRow(SGL(@"settings.lossless.files.title", @"Lossless files"), SGL(@"settings.lossless.files.subtitle", @"Your own FLACs in place of Spotify's stream"), SGKeyLossless)),
             local,
         ], SGL(@"settings.lossless.footer", @"Put FLAC or ALAC files in Files › Spotify › Lossless. A file plays when its title and length match the song "
            @"and its sound matches what Spotify plays, from about 4 s after the song starts or you seek. Spotify still "
-           @"streams its own copy, at its lowest quality while the next song has a file. Karaoke and speeds other than "
-           @"1x keep Spotify's sound. Applies after you restart Spotify.")),
+           @"streams its own copy, at its lowest quality while the next song has a file. Karaoke, Stage once it changes "
+           @"the song, and speeds other than 1x keep Spotify's sound. Applies after you restart Spotify.")),
         SGSection(SGL(@"settings.playback.data", @"Data & prefetch"), @[SGLoadAheadRow(),
             SGOptionRow(SGL(@"settings.player.motion_low_data.title", @"Download in Low Data Mode"),
                 SGL(@"settings.player.motion_low_data.subtitle", @"Up to about 7 MB a song. Applies to animated artwork throughout Retrine."), SGKeyMotionLowData),
@@ -376,6 +399,7 @@ UIViewController *SGPlayerSettingsPage(void) {
     SGModRow *remember = SGSwitchRow(SGL(@"settings.player.remember_speed.title", @"Remember Speed & Pitch"),
         SGL(@"settings.player.remember_speed.subtitle", @"Restore your last slider values when Spotify opens again."), SGKeyRememberSpeedPitch);
     remember.changed = ^(BOOL on) { SGPlayerRememberSpeedPitchChanged(on); };
+    remember.appliesAtOnce = YES;
     SGSearchKeywords(remember, SGL(@"settings.player.remember_speed.keywords", @"playback rate tempo semitones persist sliders"));
     // AirPods gestures, the lock screen widget and Vibrations have rows of their own on Mod Settings' main page.
     NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithObject:SGSection(nil, @[
@@ -385,6 +409,8 @@ UIViewController *SGPlayerSettingsPage(void) {
                           : SGTapActionsSettingsPage(SGRNavbarShownTabs(), ^{ SGRRefreshTabBar(); });
         }), @"player.taps"),
         SGWithTile(remember, @"speedometer", UIColor.systemOrangeColor),
+        SGWithTile(SGAppliesAtOnce(SGSwitchRow(SGL(@"settings.player.picture_in_picture.title", @"Picture in Picture"),
+            SGL(@"settings.player.picture_in_picture.subtitle", @"Keep Spotify videos playing in a small window when you leave Spotify. Applies from the next video."), SGKeyPictureInPicture)), @"pip", UIColor.systemTealColor),
     ])];
     if (native) {
         [sections addObject:SGSection(nil, @[
@@ -393,21 +419,24 @@ UIViewController *SGPlayerSettingsPage(void) {
         ])];
         [sections addObjectsFromArray:SGNativePlayerScreenSections()];
     }
-    [sections addObject:queueToastSection()];
+    SGModSection *toast = queueToastSection();
+    for (SGModRow *row in toast.rows) row.appliesAtOnce = YES;
+    [sections addObject:toast];
     // Switch to video is the same chip of Spotify's player under either look: a row here, and in the redesign one of the
     // Buttons chips with its Shuffle and Repeat (the native look's are in its Hide on the player section, with their own keys).
     if (!native) [sections addObject:SGRPlayerButtonsSection()];
     // Spotify's full screen cover a tap on the player's cover opens, under either look.
     [sections addObject:SGSection(nil, @[
-        SGShownRow(SGL(@"settings.player.full_screen_cover.title", @"Full screen cover on tap"),
+        SGAppliesAtOnce(SGShownRow(SGL(@"settings.player.full_screen_cover.title", @"Full screen cover on tap"),
                    SGL(@"settings.player.full_screen_cover.subtitle", @"A tap on the cover shows it alone. Off while Gestures is on."),
-                   SGKeyHideFullScreenCover),
+                   SGKeyHideFullScreenCover)),
     ])];
     // The audio quality badge under the progress bar, under either look and at once (Shared/Player/AudioQuality.h).
     SGModRow *quality = SGOptionRow(SGL(@"settings.player.audio_quality.title", @"Audio quality"),
                                     SGL(@"settings.player.audio_quality.subtitle", @"The quality Spotify plays the song in, under the progress bar"),
                                     SGKeyPlayerAudioQuality);
     quality.changed = ^(BOOL on) { SGAudioQualitySettingChanged(); };
+    quality.appliesAtOnce = YES;
     [sections addObject:SGNotedSection(nil, @[quality],
         SGL(@"settings.player.audio_quality.footer", @"Applies at once. Tap the badge for the sample rate and where the song comes from. "
             @"With Lossless files on, it still shows what Spotify streams, not your file."))];
@@ -430,17 +459,8 @@ UIViewController *SGDJSettingsPage(void) {
     ];
     NSString *heading = redesigned ? SGL(@"settings.home.on_home.header", @"On Home") : SGL(@"settings.home.hide.header", @"Hide on Home");
     NSMutableArray *sections = [NSMutableArray arrayWithObject:SGVitrineDJSettingsSection()];
-    NSString *keys = SGL(@"settings.dj.retrine.keys", @"API keys");
-    SGModRow *providers = SGPageRow(keys, ^UIViewController *{
-        return [[SGModPage alloc] initWithTitle:keys
-            intro:SGL(@"settings.dj.retrine.keys_intro", @"Your own keys, for lyrics and Retrine DJ. They stay in this iPhone's Keychain, and a settings backup leaves them out.")
-            sections:@[
-                SGNotedSection(nil, @[SGLyricsAIServiceRow(SGLyricsAIGemini)], SGL(@"settings.dj.retrine.gemini", @"Google gets a song's lyrics when you translate it with Gemini, and your request when Retrine DJ asks Gemini. Use your own key from Google AI Studio. It stays on this iPhone.")),
-                SGNotedSection(nil, @[SGLyricsAIServiceRow(SGLyricsAIOpenAI)], SGL(@"settings.dj.retrine.openai", @"The server below gets a song's lyrics when you translate it there, and your request when Retrine DJ asks it. It is OpenAI's own unless you name another, such as OpenRouter, or an Ollama on your network (http works for local addresses). The key stays on this iPhone; for a server without keys, copy any word and paste that.")),
-                SGNotedSection(nil, @[SGLyricsAIServiceRow(SGLyricsAIClaude)], SGL(@"settings.dj.retrine.claude", @"Anthropic gets a song's lyrics when you translate it with Claude, and your request when Retrine DJ asks Claude. Use your own key from the Claude Console. It stays on this iPhone.")),
-                SGSection(nil, @[SGLyricsAITimeoutRow()]),
-            ] footer:nil];
-    });
+    SGModRow *providers = named(SGPageRow(SGL(@"settings.dj.retrine.keys", @"API keys"), ^UIViewController *{ return SGAPIKeysPage(); }), @"apiKeys");
+    providers.searchLinkOnly = YES;
     providers.waitsOn = SGKeyVitrineDJ;
     [sections addObject:SGSection(nil, @[providers])];
     [sections addObjectsFromArray:SGDJMatchSettingsSections()];

@@ -322,14 +322,9 @@ static void removeImported(NSDictionary *target, dispatch_block_t done) {
     });
 }
 
-static UIAlertController *importAlert(NSString *title, NSString *message, BOOL restart) {
+static UIAlertController *importAlert(NSString *title, NSString *message) {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
-    if (restart) {
-        [alert addAction:[UIAlertAction actionWithTitle:SGL(@"common.later", @"Later") style:UIAlertActionStyleCancel handler:nil]];
-        [alert addAction:[UIAlertAction actionWithTitle:SGL(@"settings.font.action.restart_now", @"Restart now") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) { SGRestartSpotify(); }]];
-    } else {
-        [alert addAction:[UIAlertAction actionWithTitle:SGL(@"common.ok", @"OK") style:UIAlertActionStyleCancel handler:nil]];
-    }
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"common.ok", @"OK") style:UIAlertActionStyleCancel handler:nil]];
     SGPresentDark(alert);
     return alert;
 }
@@ -425,6 +420,7 @@ static void removePickerCopies(NSArray<NSURL *> *picked) {
 }
 
 static void import(NSArray<NSURL *> *picked, void (^done)(UIAlertController *)) {
+    SGFontWillChange();
     NSArray *selection = SGFontSelectionSnapshot();
     NSUInteger generation = ++sg_importGeneration;
     sg_registrationPending = YES;
@@ -490,17 +486,16 @@ static void import(NSArray<NSURL *> *picked, void (^done)(UIAlertController *)) 
         // Keep the imported family available even during a pending restart, but never change its
         // selection: a reset/restore may have left the same (including unset) preference values.
         if (registered) {
-            UIAlertController *alert = nil;
             if (current && SGFontSelectionUnchanged(selection)) {
                 SGSetInt(SGKeyAppFont, SGAppFontCustom);
-                alert = importAlert(SGL(@"settings.font.imported.alert.title", @"Font imported"), [NSString stringWithFormat:SGL(@"settings.font.imported.alert.message", @"%@ becomes the app's font when Spotify starts again."), family], YES);
             }
-            done(alert);
+            SGFontWillChange();
+            done(nil);
             return;
         }
         if (current) SGRegisterCustomFontAsync();
         done(importAlert(SGL(@"settings.font.failed.alert.title", @"Font not imported"), fonts && !family ? SGL(@"settings.font.failed.multiple_families.alert.message", @"These files are more than one family. Pick the files of one family together.")
-                                               : SGL(@"settings.font.failed.invalid_files.alert.message", @"Choose valid .ttf, .otf, .ttc or .otc font files."), NO));
+                                               : SGL(@"settings.font.failed.invalid_files.alert.message", @"Choose valid .ttf, .otf, .ttc or .otc font files.")));
     });
     });
 }
@@ -657,6 +652,17 @@ static NSString *chosenLabel(void) {
 
 typedef NS_ENUM(NSInteger, SGFontSection) { SGFontBuiltIn, SGFontMore, SGFontFree, SGFontYours };
 
+void SGFontWillChange(void) {
+    SGRestartWillChange(SGKeyAppFont, ^id {
+        SGAppFont font = SGAppFontChosen();
+        NSString *key = font == SGAppFontCustom ? SGKeyAppFontFilesRevision :
+                        font == SGAppFontFamily ? SGKeyAppFontFamily :
+                        font == SGAppFontLibrary ? SGKeyAppFontLibrary : nil;
+        if (key) return @[@(font), [NSUserDefaults.standardUserDefaults stringForKey:key] ?: @""];
+        return @(font);
+    });
+}
+
 @interface SGFontPage : SGPage <SGSettingsSearchPages>
 @end
 
@@ -707,6 +713,11 @@ typedef NS_ENUM(NSInteger, SGFontSection) { SGFontBuiltIn, SGFontMore, SGFontFre
 - (void)viewWillLayoutSubviews {
     [super viewWillLayoutSubviews];
     SGFitNote(self.tableView, _footer, 8, 24);
+}
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    SGInsetForBars(self.tableView);
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -826,6 +837,7 @@ typedef NS_ENUM(NSInteger, SGFontSection) { SGFontBuiltIn, SGFontMore, SGFontFre
 
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)path {
     [table deselectRowAtIndexPath:path animated:YES];
+    SGFontWillChange();
     if (path.section == SGFontBuiltIn) {
         SGSetInt(SGKeyAppFont, path.row);
     } else if (path.section == SGFontMore) {
@@ -854,7 +866,9 @@ typedef NS_ENUM(NSInteger, SGFontSection) { SGFontBuiltIn, SGFontMore, SGFontFre
     __weak typeof(self) weak = self;
     UIContextualAction *delete = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive title:SGL(@"common.delete", @"Delete")
         handler:^(UIContextualAction *action, UIView *view, void (^done)(BOOL)) {
+            SGFontWillChange();
             removeImported(target, ^{
+                SGFontWillChange();
                 [weak refresh];
                 done(YES);
             });

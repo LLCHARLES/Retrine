@@ -40,6 +40,7 @@ static Feature featureNow(void) {
     return SGMusicHapticsInBackground() ? FeatureNative : FeatureNone;
 }
 
+
 static NSString *captionFor(Feature feature) {
     switch (feature) {
         case FeatureControls: return SGL(@"settings.vibrations.preview.controls", @"Tap to feel Controls");
@@ -152,8 +153,8 @@ static CAKeyframeAnimation *keyframes(NSString *path, NSArray *values, NSArray<N
     return ceil([_caption sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)].height);
 }
 
-- (CGFloat)heightForWidth:(CGFloat)width {
-    return kField + kCaptionGap + [self captionHeightForWidth:width - 2 * self.layoutMargins.left] + kBottom;
+- (CGSize)sizeThatFits:(CGSize)size {
+    return CGSizeMake(size.width, kField + kCaptionGap + [self captionHeightForWidth:size.width - 2 * self.layoutMargins.left] + kBottom);
 }
 
 - (void)layoutSubviews {

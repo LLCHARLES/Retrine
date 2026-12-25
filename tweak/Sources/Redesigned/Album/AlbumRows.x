@@ -1503,7 +1503,7 @@ static char kTrackFitKey;
 static UIView *trackPage(UICollectionViewCell *cell) {
     if (!SGRIsTrackContent(cell.contentView.subviews.firstObject)) return nil;
     UIView *page = SGRAlbumPageOf(cell);
-    return page && ![SGRCreativeWorkURI(page) hasPrefix:@"spotify:show:"] ? page : nil;
+    return page;
 }
 
 static void restoreTrackShifts(SGRAlbumTrackFit *fit) {
@@ -1657,8 +1657,16 @@ static void checkCountGeometry(NSMutableArray<dispatch_block_t> *checks, UIView 
 
 static void applyRow(UIView *cell, UIView *page) {
     clearSurface(cell);
+    NSString *uri = SGRCreativeWorkURI(page);
+    BOOL local = [uri isEqual:@"spotify:local-files"];
     UIView *row = SGRFindByIdentifier(cell, @"Components.UI.RetrievalRow*", &kRowKey);
     if (!row) {
+        if (local && SGRAlbumGlassImport((id)cell)) {
+            // The import row still has zero size during its cell's first pass.
+            static char kImportRowKey;
+            UIView *import = SGRFindByIdentifier(cell, @"Encore.ListRow", &kImportRowKey);
+            if (import) objc_setAssociatedObject(import, &kRowSizeKey, [NSValue valueWithCGSize:import.bounds.size], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
         restoreTrackFit((id)cell);
         restoreLabels(cell);
         restoreOrdinal(cell);
@@ -1674,10 +1682,15 @@ static void applyRow(UIView *cell, UIView *page) {
         if (v == cell) break;
     }
 
-    offerMotionRow((UICollectionViewCell *)cell, row, page);
+    if ([uri hasPrefix:@"spotify:show:"]) {
+        SGRShowDressRow((id)cell, row);
+        SGRFieldStyleTrack(cell, titleOf(row), SGRFindByIdentifier(row, @"Components.UI.PlayIndicator", NULL), nil, row, SGRAlbumResolvedColor(cell));
+        return;
+    }
+    if (!local) offerMotionRow((UICollectionViewCell *)cell, row, page);
     // Child layouts during this solve see restored badges, not a change to a settled row.
     objc_setAssociatedObject(row, &kRowSizeKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    SGRWatchBarsRow(cell, SGRBarsAlbum);
+    if (!local) SGRWatchBarsRow(cell, SGRBarsAlbum);
     BOOL bars = SGRPlayingBarsEnabled() && cell.window && [row.accessibilityIdentifier isEqual:@"Components.UI.RetrievalRowElementUI_Loaded"];
     [((UICollectionViewCell *)cell).contentView layoutIfNeeded];
     UIView *container = subtitleOf(row);
@@ -1694,6 +1707,13 @@ static void applyRow(UIView *cell, UIView *page) {
     if (title.numberOfLines == 1 && title.lineBreakMode != NSLineBreakByTruncatingTail)
         title.lineBreakMode = NSLineBreakByTruncatingTail;
     BOOL rtl = row.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    if (local) {
+        CGFloat inset = SGRAlbumPlaceLocalRow(row, titleBoxOf(row), subtitle);
+        applyHairline(row, SGRSideMargin + inset, rtl, CGRectGetHeight(row.bounds));
+        SGRFieldStyleTrack(cell, title, SGRFindByIdentifier(row, @"Components.UI.PlayIndicator", NULL), nil, row, SGRAlbumResolvedColor(cell));
+        objc_setAssociatedObject(row, &kRowSizeKey, [NSValue valueWithCGSize:row.bounds.size], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        return;
+    }
     BOOL inRow = countsPlace() == SGRAlbumPlayCountsInRow;
     if (inRow) [title.superview layoutIfNeeded];
     if (container && container != subtitle) [subtitle.superview layoutIfNeeded];
@@ -1797,6 +1817,7 @@ static void rowLaidOut(UIView *view) {
     if (!container || ![container isDescendantOfView:row]) return;
     UIView *subtitle = applied.subtitle ?: ([container.accessibilityIdentifier isEqual:@"EncoreConsumerMobile.View.Granular.Subtitle"] ? container
         : SGRFindByIdentifier(container, @"RetrievalRowElementUI.Subtitle.Label", &kSubtitleLabelKey));
+    if (subtitle && SGRAlbumLocalLineChanged(subtitle)) [cell setNeedsLayout];
     UIView *loadedContainer = container == subtitle ? nil : container;
     UIView *badge = nil, *other = nil;
     SGRExplicitBadgeStyle style = SGRExplicitBadgeStyleNow();
@@ -1876,7 +1897,14 @@ static void motionBatch(UICollectionView *list, NSInteger delta) {
     SGRAlbumTrackFit *fit = objc_getAssociatedObject(cell, &kTrackFitKey);
     if (!fit) {
         UICollectionView *list = trackList(cell);
-        if (!list || !trackPage(cell)) return %orig;
+        UIView *page = trackPage(cell);
+        if (!page) return %orig;
+        NSString *uri = SGRCreativeWorkURI(page);
+        if ([uri hasPrefix:@"spotify:show:"]) {
+            UICollectionViewLayoutAttributes *natural = %orig;
+            return SGRShowFitRow(cell, natural);
+        }
+        if (!list || [uri isEqual:@"spotify:local-files"]) return %orig;
         SGRPageRowSizes *rows = SGRPageMeasurements(list.collectionViewLayout);
         NSNumber *height = rows.sgr_pageRowHeights[attributes.indexPath];
         UICollectionViewLayoutAttributes *natural = %orig;
@@ -1979,6 +2007,7 @@ static void motionBatch(UICollectionView *list, NSInteger delta) {
         restoreLabels(cell);
     }];
     if (barsSlot) %orig;
+    SGRShowRestoreRow(cell);
     if (changed || SGRIsTrackContent(cell.contentView.subviews.firstObject)) [cell setNeedsLayout];
 }
 %end

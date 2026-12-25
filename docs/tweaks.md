@@ -57,6 +57,14 @@ Debug-only instrumentation compiled into FLEX/driver builds (`SG_DRIVER=1`): scr
 ### `Settings/`
 Mod Settings UI framework shared across layers: `SGPage` (page hosted on Spotify's navigation stack), `SGModPage` (declarative sections, switches, choices, sliders, links, conditional visibility), `SGPageStyle` (system Settings styling), `SGSettingsSearch` / `SGSettingsIndex`, `SGGlowSwitch`, `SGMarquee`, `SGEffectiveAccent`, `SGLikedColor`.
 
+Mod Settings groups pages under headings. A page row can show a current `value` beside its chevron. `SGSettingsSearch` floats over the player and follows it into the minimized tab bar. `SGSettingsIndex` reads the actual pages incrementally, including picture choices, keywords and Korean initials. An empty field shows recent destinations, not saved queries. Results show the path to each setting; tapping opens its page or highlights its row.
+
+`SGPictureRow` shows choices as cards (`SGPictureCell`), scrolling sideways when necessary. Album and playlist covers, app icons and player backgrounds use these rows. `SGRMiniatures` also draws thumbnails and pairs of Off/On pictures for switches with an ⓘ. `SGRAccentSwatches` keeps the redesign's automatic accent, saved custom color and recent colors. A slider's `neutral` marks the standard value and catches the thumb near it. `leadWithPreview:below:` pins the preview unless space or accessibility navigation requires it to scroll.
+
+`SGRestartNote` marks a page or section, not visible text. `SGNeedsRestart` and `SGAppliesAtOnce` mark individual exceptions. A custom writer calls `SGRestartWillChange` before storing; a row's `willChange` can limit the comparison to the part read at launch. `SGRestartBar` counts distinct changed settings, drops reverted changes and offers a restart above the player. Editing a setting does not prompt for a restart.
+
+Mod Settings → API keys groups Gemini, Claude, OpenAI-compatible services, DeepL, Spicy Lyrics and Deezer with their existing credential editors. Model, thinking, connection tests and timeout live there too. Keys stay in the Keychain and out of settings backups. Lyrics → Translation & AI keeps automatic translation, prompts, on-device translators, Bing, Google Translate and saved translations.
+
 ### `Shared/`
 Features that work identically under both Native and Redesigned UI (plus top-level `SGMediaClock.h`, `SGPrivateMediaFile.h`, and `SGSwiftBridge.h`):
 
@@ -99,15 +107,19 @@ Features that work identically under both Native and Redesigned UI (plus top-lev
 | `Navigation/` | Custom tab-bar "Add a Tab" configuration shared across UI modes, the bar's tabs by identity (`BarTabs.m`), taps passed on to Spotify's items (`TabRoute.m`), and the Start page (`StartPage.x`): the picked tab is tapped once the bar has it, first page of a launch only. A link, notification, activity or shortcut drops it, so does the first touch or page opened, and a tab that is not on the bar within 5 s or opens no page. |
 | `Pixie/` | Bridge between Pixie native offline downloads and automatic offline lyrics persistence. |
 | `PlanLabel/` | Cosmetic customization of the Account settings plan label. |
-| `Player/` | Shared player state observer (`PlayerState`), playback speed/pitch engine (`SpeedPitch`), audio quality badge, DJ queue controls, sleep timer, and track metadata hooks. Premium, ads & privacy → Podcasts → Trim silence (off by default) shortens long pauses in local podcast and audiobook playback. `SGTrimSilence` reads ahead only in quiet passages, backs off on short pulls, and reports delivered plus cut frames to the playback clock, not buffered frames. Listening time saved stays on the device. |
+| `Player/` | Shared player state observer (`PlayerState`), playback speed/pitch engine (`SpeedPitch`), audio quality badge, DJ queue controls, sleep timer, and track metadata hooks. Premium, ads & privacy → Podcasts → Trim silence (off by default) shortens long pauses in local podcast and audiobook playback. `SGTrimSilence` reads ahead only in quiet passages, backs off on short pulls, and reports delivered plus cut frames to the playback clock, not buffered frames. Listening time saved stays on the device. Picture in Picture (`VideoPiP.x`, `spotifyglass.pictureInPicture`) enables Spotify’s own player videos by default from the next video, yielding to custom video and lyrics PiP. After reset Spotify decides. |
 | `Privacy/` | Telemetry endpoint blocking (`Privacy.x`) and share-link tracking parameter stripping. |
 | `ShaderPort/` | Metal/WGSL shader runtime (`SGShaderPortEngine`), WGSL draft compiler bridge (`Draft.m`), store/import, native Core Graphics/Core Text Lock Screen lyric cards (480×640, bundled designs and basic CSS hints for imports), 6-second shader clips, and thermal/low-power throttling. |
-| `Sing/` | On-device karaoke vocal reduction (`SGSingEngine`, CoreML Mel-Band RoFormer separator, model loader, playback command queue). |
+| `Sing/` | Karaoke and Stage share the on-device model loader and `SGSingEngine`. `SGSingSeparator` runs Best quality (Mel-Band RoFormer), Light, Instruments (SCNet) or Combined (Best quality, then SCNet on the residual). `SingParts` follows timed lyrics for duets, backing vocals and long breaks. `SGSingStage` places and reverberates each part and limits peaks unless the player's output limiter is active. |
 | `SongDNA/` | Shared SongDNA feature enablement hook. |
-| `SponsorBlock/` | Podcast SponsorBlock hash-prefix API lookup, skip/Ask/Undo state machine, and progress-slider marker renderer. |
+| `SponsorBlock/` | Podcast hash-prefix lookup, per-category skip/Ask/Undo state machine and progress markers. Optional **Submit and vote** opens a segment editor from both player menus and adds voting to skip banners. |
 | `SpotifyMetadata/` | Account-scoped Spotify metadata/album/track fetch helpers (`SGScopedHeaders`). |
 | `SpotifyPrefs/` | Capture and read/write bridge for Spotify's internal playback preferences object. |
 | `WireGuard/` | Optional app-local WireGuard/proxy C ABI bridge, admission/loader policy, credentials/Keychain, transport hooks, and settings UI. |
+
+SponsorBlock submissions and votes are off by default. With both switches on, the episode’s ⋯ menu opens the editor beside the speed controls in Native and as a menu item in Redesigned. Mark or adjust either edge, preview it, and choose a category and Skip, Mute or Whole episode. Only Skip segments affect playback. Drafts stay on the device until deleted or accepted. Review shows what becomes public; only **Submit publicly** or an explicit vote posts to the server. A missing answer leaves the draft in place without retrying.
+
+The first send or vote creates a private ID for that server’s origin in the device Keychain (`Core/SGKeychain`). Reuse on another server requires an explicit choice. Redirects are refused. Settings backups and diagnostics exclude IDs, server addresses and drafts. Reset all settings leaves the Keychain intact; About → Clear Keychain removes all SponsorBlock IDs. Test against `harness/sponsorblock/mock.py` only.
 
 Live shaders prepare off-main only for a visible, active host. `SGPortCompilation()` reports cumulative preparation, library and pipeline times, skips, cancellations and program-cache hits (also logged by driver builds). Only validated pipelines and binding layouts are shared; textures and uniforms stay local to each surface or Lock Screen movie.
 
@@ -137,7 +149,8 @@ Liquid Glass UI redesign (iOS 26+), active only when Redesigned UI is ON:
 
 | Module | Responsibility |
 |---|---|
-| `Album/` | Redesigned album header, tracklist layout, glass actions, and field styling. |
+| `Album/` | Redesigned album header, tracklist layout, glass actions, and field styling. Albums → CD cover (off by default) shows the static square and its printed disc instead of the full-screen still; an animated cover still fills the header. Local Files on the same template uses a drawn cover and playlist-style rows. Podcast shows get a square cover, publisher, segmented tabs and episode play buttons with duration. The header asks Spotify for the largest show cover (metadata kind 11, then `i.scdn.co`), keeping the thumbnail until it arrives. |
+| `Album/AlbumNotes.m`, `ArtworkStudio/` | Album notes use the edition-matched Apple Music summary or the start of the full note when there is no summary. The genre switch remains independent. Hold an album title or its logo to open Cover & Logo Studio. A new album logo is isolated when possible, trimmed and previewed before saving; the White effect keeps its transparency. |
 | `Artist/` | Redesigned artist page layout, decluttering, and header controls. |
 | `ArtworkStudio/` | Redesigned artwork manager UI and cover-binding flows (`SGRArtworkManager`, `SGRArtworkBinding`). |
 | `BulkTranslation/` | Batch album/playlist lyric translation session manager and progress UI. |
@@ -145,18 +158,18 @@ Liquid Glass UI redesign (iOS 26+), active only when Redesigned UI is ON:
 | `CoverArt/` | Redesigned cover-art presentation hook (`CoverArt.x`). |
 | `Home/` | Redesigned decluttered Home sections, Friday accent border, and glass header. |
 | `Kit/` | Shared Liquid Glass design system (`SGRTokens`, `SGRGlass`, `SGRGlassDesign`, `SGRAccent`, `SGRHeroVeil`, `SGRPress`, `SGRRollingDigits`, `SGRRestyle`, and reusable layout/control primitives). |
-| `Library/` | Redesigned Your Library header, compact mode, and create-menu integration. |
+| `Library/` | Redesigned Your Library header, compact mode, and create-menu integration. Liked Songs artwork keeps Default, Light Blue, Cobalt and Navy, and adds Sunset, Ocean, Forest, Berry, Graphite and the chosen accent. The selection applies immediately. |
 | `Lyrics/` | Apple Music-style redesigned karaoke lyrics view and tooling: core view lifecycle/chrome (`SGRKaraokeView.m`, `SGRKaraokeViewPrivate.h`) decomposed into cohesive categories (`+Actions`, `+Browsing`, `+Layout`, `+Menu`, `+Playback`, `+Translations`, `+Viewport`), shared layout/row primitives (`SGRKaraokeLayout`, `SGRKaraokeRows`, `SGRKaraokeFade.inc`), appearance/style settings (`LyricsLook`, `LyricsStyle`, `LyricsText`), Sing mic button (`SGRSingButton`), lyric card sharing (`LyricCardPicker`), word study (`WordStudy`), meaning sheet (`MeaningSheet`), auto-translation status (`AutoTranslation`, `TranslationStatusView`), and page hooks (`KaraokePage.x`, `LyricsPage.x`). |
 | `Navbar/` | Redesigned Liquid Glass tab bar, split-tab geometry, and settings preview. |
 | `Navigation/` | Redesigned tab selection and navigation stack coordination. |
 | `NowPlaying/` | Redesigned Next DJ Set button and Now Playing chrome helpers. |
 | `NowPlayingBar/` | Redesigned glass mini-player card and iPad regular-width capsule bar. |
-| `Pages/` | Glass styling and header/bar adaptations for secondary Spotify pages (chat, pickers, equalizer, web browser, create/save sheets). |
+| `Pages/` | Glass styling and header/bar adaptations for secondary Spotify pages (chat, pickers, equalizer, web browser, create/save sheets). The three quick settings tiles use the selected glass and touch response (`SettingsTiles.x`); row switches take taps and drags directly (`Kit/SGRSettingsSwitches.x`). |
 | `Player/` | Redesigned full-screen player: cover/lyrics/queue stage (`PlayerLyrics.x`, `PlayerLandscape.x`), background modes & audio/lyric visualizers, Apple Music-style queue, controls, progress bar, and settings. `PlayerLyricsTap.x` gives the bar's taps their Lyrics action. |
-| `Playlist/` | Redesigned playlist header, list styling, and saved-indicator alignment. |
+| `Playlist/` | Redesigned playlist header, list styling, and saved-indicator alignment. `PlaylistLiked.x` gives Liked Songs, Local Files and an artist’s liked songs a cover and colors the page from it. The artist photo comes from Spotify’s public oEmbed and is cached for a week. `LikedCovers.x` updates loaded covers and newly delivered artwork without changing Spotify’s cache. Glass playlist chips (iOS 26+, off by default) styles genres and visible curation controls; hiding curation pills still takes precedence. |
 | `Podcast/` | Redesigned podcast episode pages, chapter sheets, and podcast view styling. |
 | `Profile/` | Redesigned user profile header and playlists styling. |
-| `Search/` | Redesigned Browse/Search glass categories, search bar, and Spotify Code header button. |
+| `Search/` | Redesigned Browse/Search glass categories, search bar and Spotify Code header button. Search completion adds a gray suffix and arrow while typing and puts the other suggestions in one row. Suggestions and filter chips use Liquid Glass from iOS 26. Top result card enlarges the first result while typing and after submitting. Both switches default on, apply at launch and are independent of the artwork wash. |
 | `ShaderPort/` | Redesigned player Metal shader canvas integration, lyric atlas/line uniforms, and audio reactivity (`SGRShaderPlayer`, `SGRShaderSound`). |
 | `SongDNA/` | Redesigned SongDNA popup and report styling. |
 | `Theme/` | Redesigned theme palette selection, persistence (`SGRThemeStore`), and settings. |
@@ -173,6 +186,14 @@ Mod Settings › Retrine DJ › API keys opens the same provider settings as Lyr
 A provider has one key and one model, shared by the translator and the DJ's song requests.
 Keys stay in the Keychain and out of the settings backup. `SGAIAskForList` in `Shared/LyricsTranslation/AIServices.m`
 uses the existing providers and their request timeout; a song list may be shorter than requested, unlike a translation.
+
+## Karaoke and Stage
+
+Mod Settings › Audio & playback has independent Karaoke and Stage switches. The Voice model card uses `Shared/ModelDownload/` like Retrine DJ.
+Combined reuses both downloads in `Application Support/Retrine/Sing` and asks only for missing files. Instruments and Combined give drums, bass and other their own levels and positions; with either of the other models Stage places voice and band.
+The worker converts client audio (44.1, 48, 88.2 or 96 kHz) to the model's 44.1 kHz for two-second windows every 1.75 s. `Sing.x` reads the timed lyrics on main; the audio thread receives only gains. Stage uses the client's rate for head shadow, distance, width and venue echoes.
+
+Stage reuses `spotifyglass.sing.spatial` and its distance, room, front and width keys. On first launch with Spatial voice enabled and no `sing.stage.venue`, it keeps the sound (defaults 1.5 m, 25% voice echo, 5 s recenter and 110% width), enables head tracking and leaves Stage on only if Karaoke was on. A saved venue, even Off, prevents a second migration. Restoring a pre-Stage backup removes the venue, so the same migration runs at restart.
 
 ## Retrine DJ
 
@@ -458,7 +479,7 @@ First up, {song} by {artist}." The other songs are not introduced. DJ voice is a
 - **Starting the speech engine:** a sentence takes 0.2 s when Apple's speech engine runs, and 0.6 to 1.9 s when it has to start first, once over 3 s (2026-12-23). So the mod starts the engine once a launch, by recording the greeting, when Your Library is opened (the DJ's row is there) or when the DJ is started, whichever comes first.
 - **What ends it:** a pause stops the voice, and the song starts from 0 when it is played again. A skip, another start or a jump in the song stops the voice and gives the
   music its sound. In the first 0.5 s of a sentence a change of song does not stop it, because Spotify sometimes reports another song for a moment at a start (about once in 40). If none of these ends the sentence, the code that mixes the voice into the music (`SpeedPitchRender.inc`) brings the music back 2 s after the last word.
-- **When it is silent:** with VoiceOver, in the sleep timer's fade, and while the mod's Karaoke or Spatial audio is on or its Lossless is switched on, since the voice was
+- **When it is silent:** with VoiceOver, in the sleep timer's fade, and while the mod's Karaoke or Stage is on or its Lossless is switched on, since the voice was
   not tested with those three. Also when the sentence could not be made, or the song plays on another device. The log then has the line
   "a set is not announced" with the reason, or "the sentence ends" when the voice was stopped.
 - **How much it says:** "Now and then" introduces requests, and of the other sets one after two without a word. "Only on requests" leaves out the greeting and the introduction of all others. More sets of the same request are not requests in this sense.

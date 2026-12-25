@@ -1,6 +1,5 @@
 // Mod Settings > Vibrations (Shared/Haptics/HapticsSettings.m), its preview (SGVibrationsPreview.m) and
-// its cards, with the real Settings/ framework and SGFeedback.m behind them and stubs.m for Music Haptics' engine. The launch line sets the switches up and then plays actions, one every 0.7 s from 1 s
-// in; screenshot after.
+// its cards, with the real Settings/ framework and SGFeedback.m behind them and stubs.m for Music Haptics' engine.
 //
 //     THEOS=$HOME/theos ./build.sh && xcrun simctl install <udid> build/HapticsPageHarness.app
 //     xcrun simctl launch <udid> com.vojta.hapticspageharness [setup...] [action...]
@@ -22,6 +21,7 @@
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Shared/Haptics/Haptics.h"
+#import "../harness-wait.h"
 
 void SGHarnessPulse(float intensity);   // stubs.m
 
@@ -57,19 +57,23 @@ static void findViews(UIView *root, Class kind, NSMutableArray *found) {
     }
 
     self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+    self.window.traitOverrides.displayScale = 2;
     self.window.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     self.nav = [[UINavigationController alloc] initWithRootViewController:SGVibrationsSettingsPage()];
     self.window.rootViewController = self.nav;
     [self.window makeKeyAndVisible];
     if ([args containsObject:@"slow"]) self.window.layer.speed = 0.05;
 
-    [actions enumerateObjectsUsingBlock:^(NSString *action, NSUInteger i, BOOL *stop) {
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((1 + 0.7 * i) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            NSLog(@"[harness] %@", action);
-            [self run:action];
-        });
-    }];
+    [self play:actions index:0];
     return YES;
+}
+
+- (void)play:(NSArray<NSString *> *)actions index:(NSUInteger)i {
+    if (i == actions.count) return;
+    HarnessWhen(actions[i], ^BOOL { return self.nav.topViewController.view.window && !self.nav.transitionCoordinator; }, ^{
+        [self run:actions[i]];
+        [self play:actions index:i + 1];
+    });
 }
 
 - (UITableView *)table {
@@ -124,7 +128,7 @@ static void findViews(UIView *root, Class kind, NSMutableArray *found) {
     } else if ([verb isEqualToString:@"select"]) {
         [table.delegate tableView:table didSelectRowAtIndexPath:[self pathFrom:value]];
     } else if ([verb isEqualToString:@"tap"]) {
-        [table.tableHeaderView accessibilityActivate];
+        [[self.nav.topViewController valueForKey:@"preview"] accessibilityActivate];
     } else if ([verb isEqualToString:@"pulse"]) {
         SGHarnessPulse(value.floatValue);
     } else if ([verb isEqualToString:@"pop"]) {
@@ -138,6 +142,7 @@ static void findViews(UIView *root, Class kind, NSMutableArray *found) {
         NSString *got = [NSString stringWithFormat:@"%@,%@", SGMusicHapticsOn() ? @"on" : @"off", SGMusicHapticsInBackground() ? @"on" : @"off"];
         NSLog(@"[harness] %@ Music Haptics, In the Background read %@ (want %@), the old choice %@", [got isEqualToString:value] ? @"  ok  " : @"FAILED",
               got, value, [NSUserDefaults.standardUserDefaults objectForKey:SGKeyMusicHapticsMode] ? @"still stored" : @"gone");
+        HARNESS_CHECK([got isEqualToString:value]);
     } else if ([verb isEqualToString:@"alert"]) {
         UIAlertController *alert = (UIAlertController *)self.nav.topViewController.presentedViewController;
         NSLog(@"[harness] on top: %@", [alert isKindOfClass:UIAlertController.class]
@@ -151,7 +156,7 @@ static void findViews(UIView *root, Class kind, NSMutableArray *found) {
               @"the preview says \"%@\"", SGEnabled(SGKeyControlHaptics) ? @"on" : @"off",
               SGHapticsStrength(SGKeyControlStrength) * 100, SGMusicHapticsOn() ? @"on" : @"off", SGHapticsStrength(SGKeyMusicStrength) * 100,
               (long)SGMusicHapticsFollows(), SGMusicHapticsInBackground() ? @"on" : @"off", SGSystemMusicHapticsOn() ? @"on" : @"off",
-              table.tableHeaderView.accessibilityHint);
+              [[self.nav.topViewController valueForKey:@"preview"] accessibilityHint]);
         for (NSInteger section = 0; section < table.numberOfSections; section++) {
             NSMutableArray<NSString *> *rows = [NSMutableArray array];
             for (NSInteger row = 0; row < [table numberOfRowsInSection:section]; row++) {

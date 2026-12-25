@@ -6,6 +6,7 @@
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/Kit/SGRPagePreview.h"
 #import "Redesigned/Kit/SGRHeaderInfo.h"
+#import "Redesigned/Kit/SGRMiniatures.h"
 #import "Playlist.h"
 #import "Shared/SongStats/SongStats.h"
 #import "Redesigned/Album/SGRCoverBeside.h"
@@ -54,7 +55,8 @@ static SGRPagePreview *playlistPreview(NSString *coverName, NSString *pillsName,
     card.state = ^id<NSObject> {
         return @[@(SGEnabled(SGRKeyPlaylistCoverViewer)), @(SGEnabled(SGRKeyPlaylistHideCuration)), @(SGEnabled(SGRKeyPlaylistMenuSortMix)),
                  @(SGRPageFullCover(SGRKeyPlaylistFullCover)), @(SGEnabled(SGRKeyPlaylistCreatorLine)),
-                 @(SGEnabled(SGRKeyPlaylistCreatorPicture)), @(SGEnabled(SGRKeyPlaylistDescription))];
+                 @(SGEnabled(SGRKeyPlaylistCreatorPicture)), @(SGEnabled(SGRKeyPlaylistDescription)),
+                 @(SGRedesignAvailable() && SGHidden(SGRKeyPlaylistGlassChips))];
     };
     card.apply = ^(SGRPagePreview *preview, NSArray<NSNumber *> *state) {
         BOOL viewer = state[0].boolValue, hidePills = state[1].boolValue, sortMix = state[2].boolValue;
@@ -65,6 +67,10 @@ static SGRPagePreview *playlistPreview(NSString *coverName, NSString *pillsName,
         header.badge.alpha = viewer;
         header.part.accessibilityLabel = viewer ? coverName : nil;
         [preview setPart:pills shown:!hidePills];
+        for (UIView *pill in pillViews) {
+            pill.layer.borderColor = SGRHairline().CGColor;
+            pill.layer.borderWidth = state[7].boolValue ? 1 : 0;
+        }
         [menu setRow:0 shown:sortMix];
         [menu setRow:1 shown:sortMix];
         menu.overlay.accessibilityLabel = sortMix ? sortMixName : nil;
@@ -76,16 +82,18 @@ UIViewController *SGRPlaylistSettingsPage(void) {
     NSString *coverName = SGL(@"settings.playlist.open_cover_on_tap.title", @"Open cover on tap");
     NSString *pillsName = SGL(@"settings.playlist.hide.pills.title", @"Curation pills");
     NSString *sortMixName = SGL(@"settings.playlist.sort_mix.title", @"Sort and Mix");
+    SGModRow *chips = SGOptionRow(SGL(@"settings.playlist.glass_chips.title", @"Glass playlist chips"),
+        SGL(@"settings.playlist.glass_chips.subtitle", @"Liked Songs' genres and a playlist's Add, Mix and Edit on Liquid Glass"),
+        SGRKeyPlaylistGlassChips);
+    chips.visible = ^BOOL { return SGRedesignAvailable(); };
     return SGRPagePreviewPage(SGL(@"settings.playlist.title", @"Playlists"), playlistPreview(coverName, pillsName, sortMixName), SGRestartNote, @[
         SGSection(SGL(@"settings.playlist.cover.header", @"Cover"), @[
-            SGChoiceRow(SGL(@"settings.playlist.cover_layout", @"Cover layout"), nil, SGRKeyPlaylistFullCover,
-                @[SGL(@"settings.cover_layout.card", @"Card"), SGL(@"settings.cover_layout.full_screen", @"Full screen")],
-                SGRPageFullCover(SGRKeyPlaylistFullCover)),
+            SGRCoverPictureRow(SGL(@"settings.playlist.cover_layout", @"Cover layout"), SGRKeyPlaylistFullCover),
             SGSwitchRow(coverName, SGL(@"settings.playlist.full_screen_cover.subtitle", @"Tap the picture at the top of a playlist to zoom in or share it"),
                         SGRKeyPlaylistCoverViewer),
-            SGSwitchRow(SGL(@"settings.playlist.motion", @"Animated covers"),
+            SGAppliesAtOnce(SGSwitchRow(SGL(@"settings.playlist.motion", @"Animated covers"),
                         SGL(@"settings.playlist.motion.subtitle", @"Touch and hold a playlist cover to choose a video or photo"),
-                        SGRKeyPlaylistMotion),
+                        SGRKeyPlaylistMotion)),
         ]),
         SGSection(SGL(@"settings.playlist.header_details", @"Playlist details"), @[
             SGSwitchRow(SGL(@"settings.playlist.creator_line", @"Creator and length"), nil, SGRKeyPlaylistCreatorLine),
@@ -94,17 +102,18 @@ UIViewController *SGRPlaylistSettingsPage(void) {
         ]),
         SGSection(SGL(@"settings.album.tracks.header", @"Tracks"), @[
             SGOptionRow(SGL(@"settings.streams.show", @"Show Spotify stream counts"), nil, SGKeyPlaylistStreams),
+            chips,
         ]),
         SGSection(SGL(@"settings.playlist.hide_on_page.header", @"Hide on a playlist's page"), @[
             SGSwitchRow(pillsName, SGL(@"settings.playlist.hide.pills.subtitle", @"Add, Mix, Sort and the rest, over the first track"),
                         SGRKeyPlaylistHideCuration),
-            SGOptionRow(SGL(@"settings.playlist.hide.recommendations.title", @"Recommended songs"),
+            SGAppliesAtOnce(SGOptionRow(SGL(@"settings.playlist.hide.recommendations.title", @"Recommended songs"),
                         SGL(@"settings.playlist.hide.recommendations.subtitle", @"Hide recommendations and Refresh below the tracks. Reopen the playlist to apply"),
-                        SGRKeyPlaylistHideRecommendations),
+                        SGRKeyPlaylistHideRecommendations)),
         ]),
         SGNotedSection(SGL(@"settings.playlist.more_menu.header", @"More menu"), @[
-            SGSwitchRow(sortMixName, SGL(@"settings.playlist.sort_mix.subtitle", @"At the top of a playlist's ⋯ menu"),
-                        SGRKeyPlaylistMenuSortMix),
+            SGAppliesAtOnce(SGSwitchRow(sortMixName, SGL(@"settings.playlist.sort_mix.subtitle", @"At the top of a playlist's ⋯ menu"),
+                        SGRKeyPlaylistMenuSortMix)),
         ], SGL(@"settings.playlist.sort_mix.note", @"The two curation pills the ⋯ menu does not already offer, so they stay a tap away with the pills hidden.")),
     ]);
 }

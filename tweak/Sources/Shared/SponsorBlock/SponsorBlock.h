@@ -25,24 +25,27 @@ NSArray<NSString *> *SGSponsorBlockCategories(void);
 BOOL SGSponsorBlockCategoryDefault(NSString *category);
 NSString *SGSponsorBlockCategoryKey(NSString *category);
 NSString *SGSponsorBlockEpisodeID(NSString *uri);
-NSURLRequest *SGSponsorBlockRequest(NSString *episodeID, NSSet<NSString *> *categories);
+NSURLRequest *SGSponsorBlockRequest(NSString *episodeID, NSSet<NSString *> *categories, NSString *server, BOOL editor);
+NSArray<NSString *> *SGSponsorBlockCategoryTitles(void);
+@class UIColor;
+UIColor *SGSponsorBlockCategoryColor(NSString *category);
 
 @interface SGSponsorBlockSegment : NSObject
 @property (nonatomic, readonly) double start, end;
-@property (nonatomic, readonly, copy) NSString *category, *uuid;
+@property (nonatomic, readonly, copy) NSString *category, *uuid, *actionType, *episode, *server;
 @end
 
 // nil means a failed/malformed response; 404 is an empty, successful result.
-NSArray<SGSponsorBlockSegment *> *SGSponsorBlockParse(NSData *data, NSInteger status, NSString *episodeID);
+NSArray<SGSponsorBlockSegment *> *SGSponsorBlockParse(NSData *data, NSInteger status, NSString *episodeID, NSString *server, BOOL editor);
 typedef void (^SGSponsorBlockReply)(NSArray<SGSponsorBlockSegment *> *segments);
 typedef void (^SGSponsorBlockFetch)(NSString *episodeID, NSSet<NSString *> *categories, SGSponsorBlockReply reply);
 // Network and parsing off main; completion on main.
-void SGSponsorBlockFetchSegments(NSString *episodeID, NSSet<NSString *> *categories, SGSponsorBlockReply reply);
+void SGSponsorBlockFetchSegments(NSString *episodeID, NSSet<NSString *> *categories, BOOL editor, SGSponsorBlockReply reply);
 
 typedef dispatch_block_t SGSponsorBlockAction;
 typedef struct { double position, timestamp, rate; BOOL playing; } SGSponsorBlockReading;
 typedef BOOL (^SGSponsorBlockReadLive)(NSString *episode, SGSponsorBlockReading *reading);
-typedef void (^SGSponsorBlockNotice)(BOOL ask, SGSponsorBlockAction action);
+typedef void (^SGSponsorBlockNotice)(BOOL ask, SGSponsorBlockSegment *segment, SGSponsorBlockAction action);
 typedef dispatch_block_t (^SGSponsorBlockRecord)(double seconds);
 // Arm a single main-queue deadline; the returned block cancels it.
 typedef dispatch_block_t (^SGSponsorBlockSchedule)(double delay, dispatch_block_t fire);
@@ -63,6 +66,8 @@ typedef dispatch_block_t (^SGSponsorBlockSchedule)(double delay, dispatch_block_
 @property (nonatomic, copy) SGSponsorBlockSchedule schedule;
 @property (nonatomic, readonly, copy) NSArray<SGSponsorBlockSegment *> *visibleSegments;
 @property (nonatomic, readonly) double episodeDuration;
+@property (nonatomic, readonly, copy) NSString *episode;
+- (void)invalidateEpisode:(NSString *)episode;
 - (void)observeURI:(NSString *)uri position:(double)position duration:(double)duration
           playing:(BOOL)playing enabled:(BOOL)enabled;
 @end
@@ -73,6 +78,9 @@ FOUNDATION_EXPORT NSNotificationName const SGSponsorBlockSegmentsDidChangeNotifi
 BOOL SGSponsorBlockMarkersEnabled(void); // master && marker switch, both read at launch
 NSArray<SGSponsorBlockSegment *> *SGSponsorBlockVisibleSegments(void);
 double SGSponsorBlockEpisodeDuration(void);
+@class SGSponsorBlockDraft;
+NSArray<SGSponsorBlockDraft *> *SGSponsorBlockVisibleDrafts(void);
+void SGSponsorBlockReload(NSString *episode);
 // The marks on a progress slider (SponsorBlockMarkers.m); main thread, from slider hooks a look installs only when
 // SGSponsorBlockMarkersEnabled(). Shown: the slider entered a window, `opacity` its look's for the marks. Laid out:
 // after the slider's own layout pass.

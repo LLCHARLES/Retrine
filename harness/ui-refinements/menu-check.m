@@ -14,6 +14,7 @@
 #import "Redesigned/Kit/SGRCoverRead.h"
 #import "../harness-fail.h"
 #import "../sheet-footer.h"
+#import "../album/track-only.h"
 
 #pragma mark - stubs for what the files call
 

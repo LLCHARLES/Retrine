@@ -272,7 +272,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
             UIControl *save = SGRPlayerSaveControl();
             button.enabled = state.track && save.enabled;
             on = save.selected;
-            symbol = on ? @"checkmark.circle.fill" : @"plus.circle";
+            symbol = SGRPlainCheckOn() ? (on ? @"checkmark" : @"plus") : (on ? @"checkmark.circle.fill" : @"plus.circle");
             button.accessibilityLabel = on ? SGL(@"player.menu.add.saved", @"Change Where It's Saved") : SGL(@"player.menu.add.save", @"Save to Your Library");
         } else if (button.tag == SGRLandscapeShuffle) {
             button.enabled = SGRPlayerCanShuffle(state);
@@ -291,7 +291,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
             [button setImage:[UIImage systemImageNamed:symbol withConfiguration:
                 [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightBold]] forState:UIControlStateNormal];
         }
-        button.tintColor = on ? UIColor.systemGreenColor : UIColor.whiteColor;
+        button.tintColor = on ? (button.tag == SGRLandscapeSave ? SGRAccent() : UIColor.systemGreenColor) : UIColor.whiteColor;
     }
 }
 
@@ -303,7 +303,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     }
     if ([choices isEqual:[_actions valueForKey:@"tag"]]) return;
     for (UIButton *button in _actions) [button removeFromSuperview];
-    NSArray *symbols = @[@"", @"list.bullet", @"plus.circle", @"shuffle", @"repeat"];
+    NSArray *symbols = @[@"", @"list.bullet", SGRPlainCheckOn() ? @"plus" : @"plus.circle", @"shuffle", @"repeat"];
     NSMutableArray *buttons = [NSMutableArray array];
     for (NSNumber *choice in choices) {
         NSInteger pick = choice.integerValue;

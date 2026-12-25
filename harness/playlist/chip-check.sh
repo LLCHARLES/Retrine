@@ -5,6 +5,7 @@ SRC=${SRC:-$(cd "$HERE/../../tweak/Sources" && pwd)}
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Redesigned/Playlist/PlaylistChips.x" > "$OUT/chips.m"
+"${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Redesigned/Playlist/PlaylistChipsGlass.x" > "$OUT/glass.m"
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Redesigned/Playlist/PlaylistRecommendations.x" > "$OUT/recommendations.m"
 SDK=$(xcrun --sdk macosx --show-sdk-path)
 TARGET="$(uname -m)-apple-ios17.0-macabi"
@@ -33,7 +34,7 @@ HARNESS_BUILD_DIR="$OUT/detail" sh "$HERE/rows-check.sh" chips
 for legacy in 0 1; do
     xcrun clang -DLEGACY_LIST=$legacy @"$OUT/detail/chips.rsp" \
         "$HERE/../catalyst-start.c" "$HERE/../scene.m" "$HERE/chip-check.m" \
-        "$OUT/chips.m" "$OUT/recommendations.m" "$OUT/sections.o" \
+        "$OUT/chips.m" "$OUT/glass.m" "$OUT/recommendations.m" "$OUT/sections.o" \
         -L"$SDK/usr/lib/swift" -L"$SDK/System/iOSSupport/usr/lib/swift" \
         -o "$APP/Contents/MacOS/playlist-chip"
     codesign -f -s - "$APP" >/dev/null 2>&1
@@ -41,5 +42,14 @@ for legacy in 0 1; do
         CFFIXED_USER_HOME="$OUT" sh "$HERE/../launch-catalyst.sh" "$APP" 'Playlist chip row: passed' \
             --args -harness.below26 YES -spotifyglass.redesign.untested YES -spotifyglass.redesign "$redesign"
     done
+    if [ "$legacy" = 0 ]; then
+        CFFIXED_USER_HOME="$OUT" sh "$HERE/../launch-catalyst.sh" "$APP" 'Playlist chip row: passed' \
+            --args -spotifyglass.redesign YES -harness.glass YES
+        CFFIXED_USER_HOME="$OUT" sh "$HERE/../launch-catalyst.sh" "$APP" 'Playlist chip row: passed' \
+            --args -spotifyglass.redesign YES -harness.glass YES -spotifyglass.redesign.playlist.glassChips YES \
+            -spotifyglass.redesign.playlist.hide.curation NO
+        CFFIXED_USER_HOME="$OUT" sh "$HERE/../launch-catalyst.sh" "$APP" 'Playlist chip row: passed' \
+            --args -spotifyglass.redesign YES -harness.glass YES -spotifyglass.redesign.playlist.glassChips YES
+    fi
 done
 HARNESS_BUILD_DIR="$OUT/detail" sh "$HERE/rows-check.sh" catalyst

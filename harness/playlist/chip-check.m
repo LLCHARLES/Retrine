@@ -5,6 +5,9 @@
 #import "Core/SGPrefs.h"
 #import "Shared/LikedSongs/LikedSearch.h"
 #import "Redesigned/Kit/SGRField.h"
+#import "Redesigned/Kit/SGRGlass.h"
+#import "Redesigned/Kit/SGRHeaderInfo.h"
+#import "Redesigned/Library/SGRLikedArtwork.h"
 #import "../album/hero-edges.h"
 #import "../harness-wait.h"
 
@@ -97,8 +100,71 @@ __attribute__((objc_runtime_name("Reprise_ActionsBarKit.ActionsBarChipCollection
 }
 @end
 
+@interface SPTFreeTierPlaylistEncoreBaseHeaderControllerImplementation : NSObject
+@property(nonatomic, copy) NSString *formatListType;
+@end
+@implementation SPTFreeTierPlaylistEncoreBaseHeaderControllerImplementation
+- (id)initWithRootUIElements:(id)elements imageLoader:(id)loader contentComponent:(long long)component
+               hasCreatorRow:(BOOL)creator shouldSnapToGrid:(BOOL)snap useEditIconPlaceholder:(BOOL)placeholder {
+    return [super init];
+}
+- (id)defaultHeaderViewModel { return self; }
+- (NSString *)playlistName { return @"Liked Songs"; }
+- (CGFloat)headerHeight { return 238; }
+@end
+
+@interface CollectionSongs_PlaylistImplFixture : SPTFreeTierPlaylistEncoreBaseHeaderControllerImplementation @end
+@implementation CollectionSongs_PlaylistImplFixture @end
+@interface LocalFiles_LocalFilesHeaderImplFixture : SPTFreeTierPlaylistEncoreBaseHeaderControllerImplementation @end
+@implementation LocalFiles_LocalFilesHeaderImplFixture @end
+@interface _TtC28EncoreConsumerMobile_BaseKit19HeaderContentLayout : UIView @end
+@implementation _TtC28EncoreConsumerMobile_BaseKit19HeaderContentLayout @end
+#if LEGACY_LIST
+static IMP scalarDelivery;
+@interface SPTImageLoaderImplementation : NSObject @end
+@implementation SPTImageLoaderImplementation
++ (void)load {
+    scalarDelivery = class_getMethodImplementation(self, @selector(dispatchSuccessCallbackWithImage:forURL:startTime:context:));
+}
+- (void)dispatchSuccessCallbackWithImage:(UIImage *)image forURL:(NSURL *)url startTime:(NSTimeInterval)time context:(id)context {}
+@end
+#else
+@interface SPTImageLoaderImplementation : NSObject
+@property(nonatomic, strong) UIImage *delivered;
+@property(nonatomic, strong) NSURL *url;
+@property(nonatomic, strong) id startTime, context;
+@property(nonatomic) NSUInteger deliveries;
+@end
+@implementation SPTImageLoaderImplementation
+- (void)dispatchSuccessCallbackWithImage:(UIImage *)image forURL:(NSURL *)url startTime:(id)time context:(id)context {
+    self.deliveries++;
+    self.delivered = image;
+    self.url = url;
+    self.startTime = time;
+    self.context = context;
+}
+@end
+@interface CountingLoader : SPTImageLoaderImplementation
+@property(nonatomic) NSUInteger entries;
+@end
+@implementation CountingLoader
+- (void)dispatchSuccessCallbackWithImage:(UIImage *)image forURL:(NSURL *)url startTime:(id)time context:(id)context {
+    self.entries++;
+    [super dispatchSuccessCallbackWithImage:image forURL:url startTime:time context:context];
+}
+@end
+#endif
+@interface ArtistList : UITableView @end
+@implementation ArtistList
+- (NSInteger)numberOfSections { return 2; }
+- (NSInteger)numberOfRowsInSection:(NSInteger)section { return section ? 1 : 7; }
+- (CGRect)rectForHeaderInSection:(NSInteger)section { return CGRectMake(0, 0, 390, section ? 48 : 0); }
+@end
+
 __attribute__((objc_runtime_name("_TtC35ListUXPlatform_FreeTierPlaylistImpl17FTPViewController")))
-@interface PlaylistController : UIViewController <UIScrollViewDelegate> @end
+@interface PlaylistController : UIViewController <UIScrollViewDelegate>
+@property(nonatomic, strong) SPTFreeTierPlaylistEncoreBaseHeaderControllerImplementation *headerController;
+@end
 @implementation PlaylistController
 - (void)scrollViewWillEndDragging:(UIScrollView *)scroll withVelocity:(CGPoint)velocity targetContentOffset:(inout CGPoint *)target {
     if (target->y < -506) target->y = target->y <= -573 ? -640 : -506;
@@ -410,6 +476,7 @@ static void check(Class listClass, Class rowClass) {
 }
 
 @interface SGRPlaylistHero : UIView
+@property(nonatomic, readonly) UIImageView *picture;
 @property(nonatomic) CGFloat restHeight;
 @property(nonatomic, copy) UIColor *fieldColor;
 @property(nonatomic, weak) UIScrollView *list;
@@ -449,6 +516,133 @@ static void checkEdges(UIView *host) {
     }];
 }
 
+#if !LEGACY_LIST
+static BOOL blueCover(UIImage *image) {
+    uint8_t rgb[4] = {};
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef context = CGBitmapContextCreate(rgb, 1, 1, 8, 4, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(space);
+    CGContextSetInterpolationQuality(context, kCGInterpolationHigh);
+    CGContextDrawImage(context, CGRectMake(0, 0, 1, 1), image.CGImage);
+    CGContextRelease(context);
+    return rgb[2] > rgb[0];
+}
+
+static void checkDrawnCovers(UIView *host) {
+    NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
+    id saved = [prefs objectForKey:SGRKeyLikedStyle];
+    SGRChooseLikedStyle(4);
+    PlaylistController *page = [PlaylistController new];
+    page.view.traitOverrides.displayScale = 2;
+    page.view.frame = CGRectMake(0, 0, 402, 860);
+    [host addSubview:page.view];
+    [page viewDidLayoutSubviews];
+    UIView *background = [[UIView alloc] initWithFrame:page.view.bounds];
+    background.accessibilityIdentifier = @"_backgroundViewContainer";
+    [page.view addSubview:background];
+    UIView *plane = [[UIView alloc] initWithFrame:background.bounds];
+    [background addSubview:plane];
+    UIView *layout = [[_TtC28EncoreConsumerMobile_BaseKit19HeaderContentLayout alloc] initWithFrame:CGRectMake(0, 0, 402, 453)];
+    [page.view addSubview:layout];
+    UIView *block = [[UIView alloc] initWithFrame:CGRectMake(0, 344, 386, 109)];
+    [layout addSubview:block];
+    SPTFreeTierPlaylistEncoreBaseHeaderControllerImplementation *(^makeHeader)(Class) = ^(Class cls) {
+        return [[cls alloc] initWithRootUIElements:nil imageLoader:nil contentComponent:0
+                                    hasCreatorRow:NO shouldSnapToGrid:NO useEditIconPlaceholder:NO];
+    };
+    page.headerController = makeHeader(CollectionSongs_PlaylistImplFixture.class);
+    page.headerController.formatListType = @"liked-songs";
+    HARNESS_CHECK(page.headerController.headerHeight > 238);
+    [layout setNeedsLayout];
+    [layout layoutIfNeeded];
+    SGRPlaylistHero *hero = (id)plane.subviews.firstObject;
+    HARNESS_CHECK([hero isKindOfClass:SGRPlaylistHero.class] && !hero.hidden && hero.picture.image && !blueCover(hero.picture.image));
+    HARNESS_AWAIT(SGRPlaylistResolvedColor(hero) != nil);
+    UIColor *sunset = SGRPlaylistResolvedColor(hero);
+    UIImage *source = edgeCover(UIColor.greenColor);
+    CountingLoader *loader = [CountingLoader new];
+    [loader dispatchSuccessCallbackWithImage:source forURL:[NSURL URLWithString:@"https://i.scdn.co/image/other"] startTime:nil context:nil];
+    HARNESS_CHECK(loader.delivered == source);
+    NSURL *url = [NSURL URLWithString:@"https://misc.scdn.co/liked-songs/liked-songs-300.png"];
+    NSObject *time = [NSObject new], *context = [NSObject new];
+    [loader dispatchSuccessCallbackWithImage:source forURL:url startTime:time context:context];
+    HARNESS_CHECK(loader.deliveries == 2 && loader.entries == 2 && loader.url == url &&
+                  loader.startTime == time && loader.context == context);
+    HARNESS_CHECK(loader.delivered != source && CGSizeEqualToSize(loader.delivered.size, source.size) && !blueCover(loader.delivered));
+    UIImageView *tile = [[UIImageView alloc] initWithImage:loader.delivered];
+    [host addSubview:tile];
+    SGRChooseLikedStyle(5);
+    [layout layoutIfNeeded];
+    HARNESS_CHECK(blueCover(hero.picture.image) && blueCover(tile.image));
+    HARNESS_AWAIT(SGRPlaylistResolvedColor(hero) && ![sunset isEqual:SGRPlaylistResolvedColor(hero)]);
+    NSObject *later = [NSObject new], *other = [NSObject new];
+    NSURL *large = [NSURL URLWithString:@"https://misc.scdn.co/liked-songs/liked-songs-640.png"];
+    __block BOOL drained = NO;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        [loader dispatchSuccessCallbackWithImage:source forURL:large startTime:later context:other];
+        dispatch_async(dispatch_get_main_queue(), ^{ drained = YES; });
+    });
+    HARNESS_AWAIT(drained);
+    HARNESS_CHECK(loader.deliveries == 3 && loader.entries == 3 && loader.url == large &&
+                  loader.startTime == later && loader.context == other);
+    HARNESS_CHECK(blueCover(loader.delivered));
+    [tile removeFromSuperview];
+    UIImage *ocean = hero.picture.image;
+    page.headerController = makeHeader(LocalFiles_LocalFilesHeaderImplFixture.class);
+    page.headerController.formatListType = @"local-list";
+    HARNESS_CHECK(page.headerController.headerHeight > 238 && makeHeader(SPTFreeTierPlaylistEncoreBaseHeaderControllerImplementation.class).headerHeight == 238);
+    [layout setNeedsLayout];
+    [layout layoutIfNeeded];
+    HARNESS_CHECK(!hero.hidden && hero.picture.image && hero.picture.image != ocean);
+    HARNESS_CHECK([SGRPlaylistArtistCount([ArtistList new]) isEqual:@"7 songs • 1 release"]);
+    [page.view removeFromSuperview];
+    [prefs setObject:saved forKey:SGRKeyLikedStyle];
+}
+#endif
+
+__attribute__((objc_runtime_name("Toolbar_ChipKit.ToolbarChipControl")))
+@interface ToolbarChip : UIView @end
+@implementation ToolbarChip @end
+@interface _TtCE15Encore_ChipsKitO16EncoreFoundation6Encore15NestedChipsView : UIView @end
+@implementation _TtCE15Encore_ChipsKitO16EncoreFoundation6Encore15NestedChipsView @end
+@interface _TtCE15Encore_ChipsKitO16EncoreFoundation6Encore14NestedChipView : UIView @end
+@implementation _TtCE15Encore_ChipsKitO16EncoreFoundation6Encore14NestedChipView @end
+@interface _TtCE15Encore_ChipsKitO16EncoreFoundation6Encore8ChipView : UIView @end
+@implementation _TtCE15Encore_ChipsKitO16EncoreFoundation6Encore8ChipView @end
+@interface _TtCE15Encore_ChipsKitO16EncoreFoundation6Encore8PillView : UIView @end
+@implementation _TtCE15Encore_ChipsKitO16EncoreFoundation6Encore8PillView @end
+@interface _TtCCE16Encore_ButtonKitO16EncoreFoundation6Encore6Button9Secondary : UIView @end
+@implementation _TtCCE16Encore_ButtonKitO16EncoreFoundation6Encore6Button9Secondary @end
+
+static void checkGlass(UIView *host) {
+    PlaylistController *page = [PlaylistController new];
+    page.view.frame = host.bounds;
+    [host addSubview:page.view];
+    UIView *toolbar = [[ToolbarChip alloc] initWithFrame:CGRectMake(0, 80, 80, 32)];
+    [page.view addSubview:toolbar];
+    UIView *row = [[_TtCE15Encore_ChipsKitO16EncoreFoundation6Encore15NestedChipsView alloc] initWithFrame:CGRectMake(0, 120, 300, 32)];
+    [page.view addSubview:row];
+    UIScrollView *scroll = [[UIScrollView alloc] initWithFrame:row.bounds];
+    [row addSubview:scroll];
+    UIView *item = [[_TtCE15Encore_ChipsKitO16EncoreFoundation6Encore14NestedChipView alloc] initWithFrame:toolbar.bounds];
+    [scroll addSubview:item];
+    UIView *chip = [[_TtCE15Encore_ChipsKitO16EncoreFoundation6Encore8ChipView alloc] initWithFrame:item.bounds];
+    [item addSubview:chip];
+    UIView *pill = [[_TtCE15Encore_ChipsKitO16EncoreFoundation6Encore8PillView alloc] initWithFrame:chip.bounds];
+    pill.backgroundColor = [UIColor colorWithWhite:0.2 alpha:1];
+    [chip addSubview:pill];
+    [row setNeedsLayout];
+    [row layoutIfNeeded];
+    BOOL enabled = [NSUserDefaults.standardUserDefaults boolForKey:SGRKeyPlaylistGlassChips];
+    HARNESS_CHECK(SGRIsGlassShape(toolbar.subviews.firstObject) == (enabled && !SGEnabled(SGRKeyPlaylistHideCuration)));
+    HARNESS_CHECK(SGRIsGlassShape(chip.subviews.firstObject) == enabled);
+    pill.backgroundColor = UIColor.greenColor;
+    [row setNeedsLayout];
+    [row layoutIfNeeded];
+    HARNESS_CHECK([pill.backgroundColor isEqual:UIColor.greenColor] && (!enabled || chip.subviews.firstObject.hidden));
+    [page.view removeFromSuperview];
+}
+
 @interface ChipPage : UIViewController @end
 @implementation ChipPage
 - (void)viewDidAppear:(BOOL)animated {
@@ -456,6 +650,17 @@ static void checkEdges(UIView *host) {
     self.traitOverrides.displayScale = 3;
     BOOL enabled = [NSUserDefaults.standardUserDefaults boolForKey:SGKeyRedesign];
     HARNESS_CHECK(SGRedesignedUI() == enabled);
+#if LEGACY_LIST
+    SEL delivery = @selector(dispatchSuccessCallbackWithImage:forURL:startTime:context:);
+    HARNESS_CHECK(scalarDelivery && class_getMethodImplementation(SPTImageLoaderImplementation.class, delivery) == scalarDelivery);
+#else
+    if ([NSUserDefaults.standardUserDefaults boolForKey:@"harness.glass"]) {
+        checkGlass(self.view);
+        if (!SGHidden(SGRKeyPlaylistGlassChips)) checkDrawnCovers(self.view);
+        puts("Playlist chip row: passed");
+        exit(0);
+    }
+#endif
     checkNestedToolbar(self.view, enabled);
     if (!enabled) {
         PlaylistController *controller = [PlaylistController new];

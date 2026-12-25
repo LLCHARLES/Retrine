@@ -5,6 +5,8 @@ static const NSUInteger kMaximumResponseBytes = 2 * 1024 * 1024;
 
 @interface SGSponsorBlockTransfer : NSObject <NSURLSessionDataDelegate>
 @property (nonatomic, copy) NSString *episodeID;
+@property (nonatomic, copy) NSString *server;
+@property (nonatomic) BOOL editor;
 @property (nonatomic, copy) SGSponsorBlockReply reply;
 @property (nonatomic, strong) NSMutableData *body;
 @property (nonatomic) NSInteger status;
@@ -26,7 +28,7 @@ static const NSUInteger kMaximumResponseBytes = 2 * 1024 * 1024;
     [self.body appendData:data];
 }
 - (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didCompleteWithError:(NSError *)error {
-    NSArray *segments = error ? nil : SGSponsorBlockParse(self.body, self.status, self.episodeID);
+    NSArray *segments = error ? nil : SGSponsorBlockParse(self.body, self.status, self.episodeID, self.server, self.editor);
     SGSponsorBlockReply reply = self.reply;
     self.reply = nil;
     dispatch_async(dispatch_get_main_queue(), ^{ reply(segments); });
@@ -34,9 +36,10 @@ static const NSUInteger kMaximumResponseBytes = 2 * 1024 * 1024;
 }
 @end
 
-void SGSponsorBlockFetchSegments(NSString *episodeID, NSSet<NSString *> *categories, SGSponsorBlockReply reply) {
+void SGSponsorBlockFetchSegments(NSString *episodeID, NSSet<NSString *> *categories, BOOL editor, SGSponsorBlockReply reply) {
+    NSString *server = SGSponsorBlockServer();
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-        NSURLRequest *request = SGSponsorBlockRequest(episodeID, categories);
+        NSURLRequest *request = SGSponsorBlockRequest(episodeID, categories, server, editor);
         if (!request) { dispatch_async(dispatch_get_main_queue(), ^{ reply(@[]); }); return; }
         NSURLSessionConfiguration *config = NSURLSessionConfiguration.ephemeralSessionConfiguration;
         config.HTTPCookieStorage = nil;
@@ -44,6 +47,7 @@ void SGSponsorBlockFetchSegments(NSString *episodeID, NSSet<NSString *> *categor
         config.URLCache = nil;
         config.timeoutIntervalForRequest = config.timeoutIntervalForResource = request.timeoutInterval;
         SGSponsorBlockTransfer *transfer = [SGSponsorBlockTransfer new];
+        transfer.server = server; transfer.editor = editor;
         transfer.episodeID = episodeID; transfer.reply = reply; transfer.body = [NSMutableData data];
         NSURLSession *session = [NSURLSession sessionWithConfiguration:config delegate:transfer delegateQueue:nil];
         [[session dataTaskWithRequest:request] resume];

@@ -119,6 +119,53 @@ int main(void) {
         }
         [store removeObjectForKey:SGKeyStock];
 
+        NSString *text = @"spotifyglass.harness.restart";
+        // The restart count: settings that read otherwise than they did before their first write, one put back no longer.
+        CHECK(SGRestartCount() == 0);
+        [store removeObjectForKey:text];
+        id (^now)(void) = ^id { return [store stringForKey:text]; };
+        void (^pick)(NSString *) = ^(NSString *name) {
+            SGRestartWillChange(text, now);
+            [store setObject:name forKey:text];
+        };
+        SGRestartWillChange(text, now);
+        CHECK(SGRestartCount() == 0);   // nothing written yet
+        pick(@"Serif");
+        CHECK(SGRestartCount() == 1);
+        pick(@"Mono");                  // a second change of one setting is still one
+        CHECK(SGRestartCount() == 1);
+        // A flag's override, whichever page writes it, and unset is a value of its own.
+        SGSetFlagOverride(@"test.flag", @YES);
+        CHECK(SGRestartCount() == 2);
+        SGSetFlagOverride(@"test.flag", @NO);
+        CHECK(SGRestartCount() == 2);
+        SGSetFlagOverride(@"test.flag", nil);
+        CHECK(SGRestartCount() == 1);
+        SGRestartWillChange(text, now);
+        [store removeObjectForKey:text];
+        CHECK(SGRestartCount() == 0);
+
+        NSString *like = @"test.like";
+        SGRegisterFlagRestartValue(like, ^id { return SGFlagOverride(like) ?: @NO; });
+        SGSetFlagOverride(like, @YES);
+        CHECK(SGRestartCount() == 1);
+        SGSetFlagOverride(like, @NO);
+        CHECK(SGRestartCount() == 0 && [SGFlagOverride(like) isEqual:@NO]);
+        SGSetFlagOverride(like, nil);
+
+        NSString *look = @"spotifyglass.test.look", *glass = @"spotifyglass.test.glass";
+        [store removeObjectForKey:glass];
+        SGSetEnabled(look, YES);
+        SGRestartWillChange(look, ^id { return @(SGEnabled(look)); });
+        SGRestartWillChange(glass, ^id { return @(SGFlag(glass, SGEnabled(look))); });
+        SGSetEnabled(look, NO);
+        SGSetEnabled(glass, YES);
+        CHECK(SGRestartCount() == 1);
+        SGSetEnabled(look, YES);
+        CHECK(SGRestartCount() == 0);
+        [store removeObjectForKey:look];
+        [store removeObjectForKey:glass];
+
         for (NSString *key in @[flag, choice]) [store removeObjectForKey:key];
         CHECK(!SGRestartPending());
         SGRestartSpotify();

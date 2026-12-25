@@ -10,7 +10,7 @@
 #import "SGRKaraokeView.h"
 
 static const CGFloat kPreviewHeight = 230, kCardRadius = 26;
-static const CGFloat kChipHeight = 36, kChipGap = 8, kStripGap = 12, kStripPad = 6, kNoteGap = 14;
+static const CGFloat kChipHeight = 36, kChipGap = 8, kStripGap = 12, kStripPad = 6;
 
 #pragma mark - the sliders
 
@@ -101,6 +101,7 @@ static void presentStyleSheet(UIViewController *owner) {
         lookSlider(SGL(@"settings.lyricslook.wave.title", @"Wave"), 0, 2, 0.1, ^CGFloat(SGRLyricsLook l) { return l.wave; },
                    ^(SGRLyricsLook *l, double v) { l->wave = v; }, ^NSString *(double v) { return share(v); }, &sheetPage),
     ];
+    for (NSUInteger i = 2; i < rows.count; i++) rows[i].neutral = @1;
     NSString *footer = SGL(@"settings.lyricslook.footer", @"Blur is how much the lines away from the one sung soften. Glow and Wave are how strongly a held "
                        @"word glows and its letters rise. 100% is Apple Music's.");
     NSArray<SGModRow *> *places = @[
@@ -199,34 +200,27 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
 }
 
 @interface SGRLyricsPage : SGModPage
-- (instancetype)initWithTitle:(NSString *)title note:(NSString *)note sections:(NSArray<SGModSection *> *)sections;
+- (instancetype)initWithTitle:(NSString *)title sections:(NSArray<SGModSection *> *)sections;
 @end
 
 @implementation SGRLyricsPage {
-    UIView *_header, *_card;
+    UIView *_card;
     SGRKaraokeView *_preview;
     UIScrollView *_strip;          // the presets, scrolled sideways when they do not all fit
     NSArray<UIButton *> *_chips;
     UIButton *_adjust;             // the sliders' button, after the last preset
     UIButton *_drawingStyle, *_motion;
-    UILabel *_note;
     UISelectionFeedbackGenerator *_feedback;
     BOOL _appeared, _showChosen;
 }
 
-- (instancetype)initWithTitle:(NSString *)title note:(NSString *)note sections:(NSArray<SGModSection *> *)sections {
+- (instancetype)initWithTitle:(NSString *)title sections:(NSArray<SGModSection *> *)sections {
     if (!(self = [super initWithTitle:title intro:nil sections:sections footer:nil])) return nil;
-    _note = [UILabel new];
-    _note.text = note;
-    _note.font = SGSubtitleFont();
-    _note.textColor = SGGrey();
-    _note.numberOfLines = 0;
     return self;
 }
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    _header = [UIView new];
     _card = [UIView new];
     _card.backgroundColor = SGCardBackground();
     _card.layer.cornerRadius = kCardRadius;
@@ -237,7 +231,6 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
     _preview = [[SGRKaraokeView alloc] initWithSampleLines:SGRLyricsSampleLines() length:SGRLyricsSampleLength()];
     _preview.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [_card addSubview:_preview];
-    [_header addSubview:_card];
 
     _strip = [UIScrollView new];
     _strip.showsHorizontalScrollIndicator = NO;
@@ -254,17 +247,14 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
     _adjust = [UIButton buttonWithType:UIButtonTypeSystem];
     [_adjust addTarget:self action:@selector(adjustTapped) forControlEvents:UIControlEventPrimaryActionTriggered];
     [_strip addSubview:_adjust];
-    [_header addSubview:_strip];
     _drawingStyle = [UIButton buttonWithType:UIButtonTypeSystem];
     _drawingStyle.showsMenuAsPrimaryAction = YES;
-    [_header addSubview:_drawingStyle];
     _motion = [UIButton buttonWithType:UIButtonTypeSystem];
     _motion.showsMenuAsPrimaryAction = YES;
-    [_header addSubview:_motion];
-    [_header addSubview:_note];
     _feedback = [UISelectionFeedbackGenerator new];
     [self showLook];
-    self.tableView.tableHeaderView = _header;
+    // The card alone stays over the rows: with the strip kept too, half an iPhone's room would be gone.
+    [self leadWithPreview:_card below:@[_strip, _drawingStyle, _motion]];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(showLook) name:SGRLyricsLookDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(showLook) name:SGRLyricsStyleDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(tick) name:SGRLyricsStyleDidChangeNotification object:nil];
@@ -334,14 +324,8 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
     _appeared = YES;
 }
 
-// The header keeps the height it is given, so it is measured here and handed back to the table when it
-// changes: the card at the table's inset, the presets and then the sliders' button in a strip that scrolls
-// from edge to edge of the screen, and the note under them.
-- (void)viewWillLayoutSubviews {
-    [super viewWillLayoutSubviews];
-    UITableView *table = self.tableView;
-    CGFloat width = table.bounds.size.width, inset = table.layoutMargins.left, inner = width - 2 * inset;
-    if (inner <= 0) return;
+- (CGFloat)layOutHeaderForWidth:(CGFloat)width {
+    CGFloat inset = self.tableView.layoutMargins.left, inner = width - 2 * inset;
     _card.frame = CGRectMake(inset, SGRGrid, inner, kPreviewHeight);
     CGFloat x = 0, top = CGRectGetMaxY(_card.frame) + kStripGap;
     for (UIButton *chip in _chips) {
@@ -371,12 +355,7 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
     _drawingStyle.frame = CGRectMake(inset, CGRectGetMaxY(_strip.frame) + kStripGap, inner, styleHeight);
     CGFloat motionHeight = MAX(44, ceil([_motion sizeThatFits:CGSizeMake(inner, CGFLOAT_MAX)].height));
     _motion.frame = CGRectMake(inset, CGRectGetMaxY(_drawingStyle.frame) + kStripGap, inner, motionHeight);
-    CGFloat noteHeight = _note.text.length ? ceil([_note sizeThatFits:CGSizeMake(inner, CGFLOAT_MAX)].height) : 0;
-    _note.frame = CGRectMake(inset, CGRectGetMaxY(_motion.frame) + kNoteGap, inner, noteHeight);
-    CGSize size = CGSizeMake(width, CGRectGetMaxY(_note.frame));
-    if (CGSizeEqualToSize(_header.bounds.size, size)) return;
-    _header.frame = (CGRect){CGPointZero, size};
-    table.tableHeaderView = _header;
+    return CGRectGetMaxY(_motion.frame);
 }
 
 @end
@@ -414,7 +393,7 @@ static SGModSection *colorSection(void) {
     return SGSection(nil, rows);
 }
 
-UIViewController *SGRLyricsSettingsPage(NSString *title, NSString *intro, NSArray<SGModSection *> *sections) {
+UIViewController *SGRLyricsSettingsPage(NSString *title, NSArray<SGModSection *> *sections) {
     SGModRow *rhymes = SGOptionRow(SGL(@"settings.lyrics.rhymes.title", @"Highlight English rhymes"),
                                    SGL(@"settings.lyrics.rhymes.subtitle", @"Underline rhyming words at the ends of nearby lines"),
                                    SGRKeyLyricsRhymes);
@@ -428,6 +407,6 @@ UIViewController *SGRLyricsSettingsPage(NSString *title, NSString *intro, NSArra
         if (!on) [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsStudyDisabledNotification object:nil];
         [NSNotificationCenter.defaultCenter postNotificationName:SGRLyricsStyleDidChangeNotification object:nil];
     };
-    return [[SGRLyricsPage alloc] initWithTitle:title note:intro
+    return [[SGRLyricsPage alloc] initWithTitle:title
                                       sections:[@[colorSection(), SGSection(nil, @[rhymes, study])] arrayByAddingObjectsFromArray:sections]];
 }

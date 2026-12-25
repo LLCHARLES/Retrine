@@ -97,6 +97,9 @@ void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {
     [stateObservers addObject:observer];
 }
 NSNotificationName const SGRNowPlayingArtworkDidChangeNotification = @"harness.artwork";
+CGFloat (^SGPlayerBarDrop)(void);
+CGRect (^SGPlayerBarRow)(UIView *host);
+void SGPlayerBarMoved(void) {}
 UIImage *SGRNowPlayingArtwork(NSString **uri, NSString **identity) {
     if (uri) *uri = coverOwner;
     if (identity) *identity = playingCover ? coverOwner : nil;

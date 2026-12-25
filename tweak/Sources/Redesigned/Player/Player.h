@@ -74,6 +74,11 @@ void SGRPlayerConfigureField(SGRArtworkField *field, BOOL withoutClip);
 void SGRPlayerBackgroundDidChange(void);
 // The names of the artwork's choices, Still to Visualizer, in order: the Player page's segments.
 NSArray<NSString *> *SGRPlayerBackgroundNames(void);
+// A small drawing of one, filling `size`, into the current context.
+void SGRPlayerBackgroundDraw(SGRPlayerBackgroundKind kind, CGSize size);
+// The Player page's row of them, a swatch for each; `picked` runs once a new one is in effect (BackgroundPictures.m).
+@class SGModRow;
+SGModRow *SGRPlayerBackgroundRow(void (^picked)(void));
 
 #pragma mark - black or a photo behind the player (PlayerBackdrop.m)
 

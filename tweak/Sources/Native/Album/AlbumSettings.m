@@ -14,7 +14,7 @@ UIViewController *SGAlbumSettingsPage(void) {
         SGSection(SGL(@"settings.album.tracks.header", @"Tracks"), @[
             SGAlbumSearchRow(),
             SGAlbumSearchButtonRow(),
-            SGOptionRow(SGL(@"settings.streams.show", @"Show Spotify stream counts"), nil, SGKeyAlbumStreams),
+            SGNeedsRestart(SGOptionRow(SGL(@"settings.streams.show", @"Show Spotify stream counts"), nil, SGKeyAlbumStreams)),
         ]),
         SGSection(SGL(@"settings.album.hide_in_header.header", @"Hide in the header"), @[
             SGHideRow(SGL(@"settings.album.hide.explore.title", @"Explore (video deck)"), nil, SGHideAlbumExplore),
@@ -30,5 +30,5 @@ UIViewController *SGAlbumSettingsPage(void) {
             SGHideRow(SGL(@"settings.album.hide.you_might_like.title", @"You might also like"), nil, SGHideAlbumYouMightLike),
         ], SGL(@"settings.album.hide_on_page.note", @"Works only with Spotify in English.")),
     ];
-    return [[SGModPage alloc] initWithTitle:SGL(@"settings.main.albums.title", @"Albums") intro:SGRestartNote sections:sections footer:nil];
+    return [[SGModPage alloc] initWithTitle:SGL(@"settings.main.albums.title", @"Albums") intro:nil sections:sections footer:nil];
 }

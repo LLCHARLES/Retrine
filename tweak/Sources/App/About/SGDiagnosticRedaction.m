@@ -22,6 +22,8 @@ NSString *SGRedactDiagnostics(NSString *text, NSDictionary<NSString *, id> *pref
     NSMutableArray<NSString *> *lines = [NSMutableArray array];
     for (NSString *line in [text componentsSeparatedByString:@"\n"]) {
         BOOL oldCredential = ([line containsString:@"driver: tailnet listener on "] && [line containsString:@", token "])
+            || [line rangeOfString:@"userID=" options:NSCaseInsensitiveSearch].location != NSNotFound
+            || [line rangeOfString:@"\"userID\"" options:NSCaseInsensitiveSearch].location != NSNotFound
             || [line rangeOfString:@"X-Phone-Token" options:NSCaseInsensitiveSearch].location != NSNotFound;
         [lines addObject:oldCredential ? @"[redacted]" : line];
     }

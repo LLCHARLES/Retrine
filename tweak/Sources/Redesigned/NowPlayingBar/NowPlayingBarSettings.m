@@ -3,6 +3,7 @@
 #import "Core/SGCore.h"
 #import "Core/SGFlagForce.h"
 #import "Settings/SGModPage.h"
+#import "Redesigned/Kit/SGRMiniatures.h"
 #import "Redesigned/Navbar/Navbar.h"
 #import "Redesigned/Navbar/BarTint.h"
 #import "NowPlayingBar.h"
@@ -15,6 +16,9 @@ BOOL SGRBarAddHidden(void) {
 // After an override (the row's own or the All flags page's), so a stored choice wins; read once, as Spotify reads the
 // flag at launch, and only in the redesign.
 __attribute__((constructor)) static void registerAddForcer(void) {
+    SGRegisterFlagRestartValue(SGRBarAddFlag, ^id {
+        return SGRedesignedUI() ? @(!SGRBarAddHidden()) : SGFlagOverride(SGRBarAddFlag);
+    });
     SGRegisterFlagForcer(NO, ^id(NSString *key) {
         if (![key isEqualToString:SGRBarAddFlag]) return nil;
         static BOOL hidden;
@@ -58,13 +62,14 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(void) {
     artists.chosen = ^(NSInteger index) { SGRNowPlayingBarFollowTabBar(); };
     SGModRow *next = SGSwitchRow(SGL(@"settings.nowplayingbar.next_button.title", @"Next button"), SGL(@"settings.nowplayingbar.next_button.subtitle", @"After play on the full mini player"), SGRKeyBarNextButton);
     next.changed = ^(BOOL on) { SGRNowPlayingBarFollowTabBar(); };
+    SGRWithLooks(next, SGRMiniatureBar, SGRMiniatureBarNext);
     SGModRow *shape = SGChoiceRow(SGL(@"settings.nowplayingbar.artwork_shape.title", @"Artwork shape"), nil, SGRKeyBarArtworkShape,
                                   @[SGL(@"settings.nowplayingbar.artwork_shape.rounded_square", @"Rounded square"), SGL(@"settings.nowplayingbar.artwork_shape.circle", @"Circle")],
                                   SGRBarArtworkShapeCircle);
     shape.chosen = ^(NSInteger index) { SGRNowPlayingBarFollowTabBar(); };
     // Spotify's own flag for the bar's save button, off unless shown (SGRBarAddFlag): a flip stores the override
     // either way, so a stored choice wins over the redesign's default.
-    SGModRow *like = SGBlockSwitchRow(SGL(@"settings.nowplayingbar.hide_like.title", @"Like button"), SGRestartNote,
+    SGModRow *like = SGBlockSwitchRow(SGL(@"settings.nowplayingbar.hide_like.title", @"Like button"), nil,
         ^BOOL { return !SGRBarAddHidden(); },
         ^(BOOL on) { SGSetFlagOverride(SGRBarAddFlag, @(on)); });
     like.searchIdentifier = SGRBarAddFlag;
@@ -73,6 +78,7 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(void) {
     device.defaultOn = YES;
     SGModRow *progress = SGHideRow(SGL(@"settings.nowplayingbar.hide_progress.title", @"Hide the progress bar"), nil, SGRHideBarProgress);
     progress.changed = ^(BOOL on) { SGRNowPlayingBarFollowTabBar(); };
+    SGRWithLooks(progress, SGRMiniatureBarProgress, SGRMiniatureBar);
     NSMutableArray *rows = [NSMutableArray arrayWithObject:minimize];
     if (SGBelowiOS26()) {
         SGModRow *expand = SGSwitchRow(SGL(@"settings.nowplayingbar.expand.title", @"Expand on scroll up"),

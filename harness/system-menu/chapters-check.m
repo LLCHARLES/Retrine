@@ -137,6 +137,8 @@ BOOL SGSetPlayerPitchFollowsSpeed(BOOL follows) { return YES; }
 float SGPlayerReverb(void) { return 0; }
 void SGPlayerSetReverb(float amount) {}
 BOOL SGPlayerMenuOffersAnimatedArtwork(void) { return NO; }
+BOOL SGSponsorBlockContributeAvailable(void) { return NO; }
+void SGSponsorBlockShowContribute(void) {}
 BOOL SGPlayerMenuAnimatedArtwork(void) { return NO; }
 void SGPlayerMenuSetAnimatedArtwork(BOOL on) {}
 void SGPlayerMenuMarkPlayers(void) {}

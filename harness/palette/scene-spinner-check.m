@@ -20,6 +20,7 @@ static SGSingState sg_mockSingState = SGSingStateOff;
 static double sg_mockSingProgress = 0;
 static CGRect sg_mockSettledRect;
 
+#import "../shared/plain-check-stubs.h"
 UIColor *SGRAccentColor(void) { return UIColor.systemGreenColor; }
 CGRect SGRSettledPlayerRect(UIWindow *window) { return sg_mockSettledRect; }
 BOOL SGRPlayerLandscapeCovers(UIWindow *window) { return NO; }

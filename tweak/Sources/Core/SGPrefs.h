@@ -9,6 +9,8 @@
 #define SGKeyStock @"spotifyglass.stock"
 // Shared with Diagnostics so screen dumps omit the user's server URL.
 #define SGKeySponsorBlockServer @"spotifyglass.sponsorblock.serverURL"
+#define SGKeySponsorBlockUserIDServer @"spotifyglass.sponsorblock.userIDServer"
+#define SGKeySponsorBlockDrafts @"spotifyglass.sponsorblock.drafts"
 #define SGKeyLyricsOpenAIBaseURL @"spotifyglass.lyrics.openai.baseURL"
 #define SGKeyVitrineDJMemory @"spotifyglass.vitrineDJ.memory"
 #define SGKeyVitrineDJQueues @"spotifyglass.vitrineDJ.queues"
@@ -40,6 +42,11 @@ void SGPrefsChanged(void);
 extern NSString *const SGFlagOverridePrefix;
 id SGFlagOverride(NSString *key);
 void SGSetFlagOverride(NSString *key, id value);
+void SGRegisterFlagRestartValue(NSString *key, id (^read)(void));
+
+void SGRestartWillChange(NSString *setting, id (^value)(void));
+NSUInteger SGRestartCount(void);
+extern void (^SGRestartMayHaveChanged)(void);
 
 // Moves a stored setting to another key, once: nothing happens unless `from` is set and `to` is not.
 // A feature that leaves Redesigned/ for Shared/ loses the ".redesign." from its keys this way, so the

@@ -21,6 +21,9 @@
 #import "Native/Album/Album.h"
 #import "Native/Artist/Artist.h"
 #import "Redesigned/Home/Home.h"
+#import "Redesigned/Player/Player.h"
+#import "Redesigned/Player/PlayerBackgroundSheet.h"
+#import "Redesigned/Lyrics/LyricsLook.h"
 #import "Shared/AdBlock/AdBlock.h"
 #import "Shared/Flags/Flags.h"
 #import "Shared/AudioEffects/AudioEffectsPage.h"
@@ -160,13 +163,16 @@ static NSArray *canonicalPlace(NSArray *place) {
         return @[namedForLook(@"lyrics"), child, place.lastObject];
     else if (lyrics && [child isEqual:@"page.lyrics.translation"] && [place.lastObject isEqual:SGKeyLyricsTranslationPrompt])
         prefix = @[namedForLook(@"lyrics")];
+    else if (lyrics && [child isEqual:@"page.lyrics.translation"] && place.count > 2 &&
+             [@[@"page.lyrics.gemini", @"page.lyrics.claude", @"page.lyrics.openai"] containsObject:place[2]])
+        return [@[@"page.apiKeys"] arrayByAddingObjectsFromArray:[place subarrayWithRange:NSMakeRange(2, place.count - 2)]];
+    else if ([child isEqual:@"menu.redesigned.accentPreset"]) return @[root, @"spotifyglass.redesign.accent"];
     else if (lyrics && [child isEqual:SGKeyLockScreenLyrics]) prefix = @[@"page.lockscreen"];
     else if (lyrics && [child isEqual:@"page.lyrics.sing"])
         return [@[@"page.sing"] arrayByAddingObjectsFromArray:[place subarrayWithRange:NSMakeRange(2, place.count - 2)]];
     else if ([root isEqual:@"page.mod"] && [child isEqual:SGKeyUpdateBetas]) prefix = @[@"page.mod", @"page.mod.updates"];
     else if ([root isEqual:@"page.mod"] && ([child isEqual:SGKeyShowCacheLimit] || [child isEqual:@"action.spotifyStorage"]))
         prefix = @[@"page.mod", @"page.mod.storage"];
-    else if ([root isEqual:@"page.spatialvoice"]) prefix = @[@"page.sing", @"page.spatialvoice"];
     else if ([root isEqual:@"page.ads"] && [child isEqual:SGKeyHideSearchVideos]) prefix = @[@"page.search.native"];
     else if (player && child &&
              [@[@"page.player.blockedartists", @"page.player.blockedsongs", @"page.player.localfiles", SGKeyLoadAhead, SGKeyLossless] containsObject:child])
@@ -260,14 +266,16 @@ static UIViewController *modSettingsPage(void) {
     SGModRow *home = foundByLook(looked, pageRow(SGL(@"settings.main.home.title", @"Home"), @"house.fill", UIColor.systemBrownColor, ^UIViewController *{ return SGRedesignedUIStored() ? SGRHomeSettingsPage() : SGHomeSettingsPage(); }),
                                        @"home",
                                        SGL(@"settings.search.home.keywords", @"home page gradient"));
-    [sections addObject:SGSection(SGL(@"settings.main.screens.header", @"Screens"), @[
-        home, search,
-        foundByLook(looked, pageRow(SGL(@"settings.main.player.title", @"Player"), @"play.fill", UIColor.systemPinkColor, ^UIViewController *{ return SGPlayerSettingsPage(); }),
+    SGModRow *player = foundByLook(looked, pageRow(SGL(@"settings.main.player.title", @"Player"), @"play.fill", UIColor.systemPinkColor, ^UIViewController *{ return SGPlayerSettingsPage(); }),
                 @"player",
-                SGL(@"settings.search.player.keywords", @"now playing shuffle repeat gestures queue")),
-        foundByLook(looked, pageRow(SGL(@"settings.main.lyrics.title", @"Lyrics"), @"quote.bubble.fill", UIColor.systemOrangeColor, ^UIViewController *{ return SGLyricsSettingsPage(); }),
+                SGL(@"settings.search.player.keywords", @"now playing shuffle repeat gestures queue"));
+    player.value = ^NSString *{ return SGRedesignedUIStored() ? SGRPlayerPrimaryBackgroundNames()[(NSUInteger)SGRPlayerBackground()] : @""; };
+    SGModRow *lyrics = foundByLook(looked, pageRow(SGL(@"settings.main.lyrics.title", @"Lyrics"), @"quote.bubble.fill", UIColor.systemOrangeColor, ^UIViewController *{ return SGLyricsSettingsPage(); }),
                 @"lyrics",
-                SGL(@"settings.search.lyrics.keywords", @"karaoke translation romanization furigana sync delay")),
+                SGL(@"settings.search.lyrics.keywords", @"karaoke translation romanization furigana sync delay"));
+    lyrics.value = ^NSString *{ return SGRedesignedUIStored() ? SGRLyricsLookSummary() : @""; };
+    [sections addObject:SGSection(SGL(@"settings.main.screens.header", @"Screens"), @[
+        home, search, player, lyrics,
 #if SG_CLOVER
         clover,
 #endif
@@ -281,10 +289,17 @@ static UIViewController *modSettingsPage(void) {
                              namedFor(@"sing"),
                              SGL(@"settings.search.sing.keywords", @"sing karaoke vocals voice remove spatial headphones"));
     sing.value = ^NSString *{ return SGSingSummary(); };
+    SGModRow *stage = foundBy(pageRow(SGL(@"settings.stage.title", @"Stage"), @"person.wave.2.fill", SGColorRGB(0x5856D6), ^UIViewController *{ return SGStageSettingsPage(YES); }),
+                              namedFor(@"stage"), SGL(@"settings.search.spatial_voice.keywords", @"spatial audio surround head tracking headphone motion"));
+    stage.value = ^NSString *{ return SGStageOn() ? SGL(@"common.on", @"On") : SGL(@"common.off", @"Off"); };
+    stage.visible = ^BOOL { return SGSingOSSupported(); };
+    stage.searchDescendantKeywords = sing.title;
+    if (stage.visible()) sing.searchDescendantKeywords = stage.title;
     SGModRow *audioEffects = foundBy(pageRow(SGL(@"settings.main.audio_effects.title", @"Audio effects"), @"slider.vertical.3", UIColor.systemRedColor, ^UIViewController *{ return SGDSPSettingsPage(); }),
                                      namedFor(@"audioeffects"),
                                      [@[SGL(@"settings.search.audio_effects.keywords", @"equalizer eq bass treble crossfeed reverb compressor limiter"),
-                                        SGL(@"settings.audioeffects.ambient.title", @"Ambient sound"), [SGDSPAmbientSoundNames() componentsJoinedByString:@" "]]
+                                        SGL(@"settings.audioeffects.ambient.title", @"Ambient sound"), SGL(@"settings.audioeffects.ambient.level", @"Level"),
+                                        SGL(@"settings.audioeffects.ambient.sound", @"Sound"), [SGDSPAmbientSoundNames() componentsJoinedByString:@" "]]
                                          componentsJoinedByString:@" "]);
     audioEffects.value = ^NSString *{ return SGDSPSummary(); };
     // AutoMix sets Spotify's own Automix and Crossfade, which its player does under either look.
@@ -304,7 +319,7 @@ static UIViewController *modSettingsPage(void) {
     SGModRow *stats = foundBy(pageRow(SGL(@"settings.main.listening_stats.title", @"Listening stats"), @"chart.bar.fill", UIColor.systemBlueColor, ^UIViewController *{ return SGListeningStatsPage(); }),
         namedFor(@"listeningstats"), SGL(@"settings.search.listening_stats.keywords", @"statistics history top songs streaks charts"));
     stats.value = ^NSString *{ return SGListeningStatsSummary(); };
-    [sections addObject:SGSection(SGL(@"settings.main.audio.header", @"Audio & playback"), @[audioEffects, sing, autoMix, playback, stats])];
+    [sections addObject:SGSection(SGL(@"settings.main.audio.header", @"Audio & playback"), @[audioEffects, sing, stage, autoMix, playback, stats])];
 
     SGModRow *lock = foundBy(pageRow(SGL(@"settings.main.lock_screen.title", @"Lock screen"), @"lock.iphone", SGColorRGB(0x32ADE6), ^UIViewController *{ return SGLockScreenWidgetPage(); }),
         namedFor(@"lockscreen"), SGL(@"settings.search.lock_screen.keywords", @"lock screen wallpaper moving artwork lyrics widget"));
@@ -374,7 +389,7 @@ static UIViewController *modSettingsPage(void) {
     SGModRow *mod = foundBy(pageRow(SGL(@"settings.main.mod.title", @"Mod"), @"info.circle", SGColorRGB(0x7D7D81), ^UIViewController *{ return SGAboutPage(); }),
                             namedFor(@"mod"),
                             SGL(@"settings.search.mod.keywords", @"about version update export import backup diagnostics"));
-    mod.value = ^NSString *{ return @(SG_VERSION); };
+    mod.value = ^NSString *{ return SGUpdateVersion() ? SGUpdateStatus() : @(SG_VERSION); };
     SGModRow *flags = foundBy(pageRow(SGL(@"settings.main.all_flags.title", @"All flags"), @"flag.fill", UIColor.systemOrangeColor, ^UIViewController *{ return SGAllFlagsPage(); }),
                               namedFor(@"allflags"),
                               SGL(@"settings.search.all_flags.keywords", @"remote config feature flags overrides"));
@@ -382,20 +397,23 @@ static UIViewController *modSettingsPage(void) {
         NSUInteger forced = cachedFlagOverrideCount();
         return forced ? @(forced).stringValue : nil;
     };
+    SGModRow *dj = foundByLook(looked, pageRow(SGL(@"settings.dj.retrine.title", @"Retrine DJ"), @"music.mic", SGColorRGB(0x4857D9), ^UIViewController *{ return SGDJSettingsPage(); }),
+                               @"dj", SGL(@"settings.search.dj.keywords", @"AI DJ queue next set home card button beta badge auto mix"));
+    SGModRow *apiKeys = foundBy(pageRow(SGL(@"settings.dj.retrine.keys", @"API keys"), @"key.fill", UIColor.systemGrayColor, ^UIViewController *{ return SGAPIKeysPage(); }),
+                                namedFor(@"apiKeys"), SGL(@"settings.api_keys.keywords", @"lyrics translation AI Gemini Claude OpenAI DeepL Spicy Lyrics Deezer"));
+    apiKeys.searchDescendantKeywords = [@[lyrics.title, SGL(@"settings.lyrics.translation_ai.title", @"Translation & AI"), dj.title] componentsJoinedByString:@" "];
     [sections addObject:SGSection(SGL(@"settings.main.advanced.header", @"Advanced & about"), @[
             foundBy(pageRow(SGL(@"settings.main.labs.title", @"Labs"), @"testtube.2", UIColor.systemGreenColor, ^UIViewController *{ return SGLabsPage(); }),
                     namedFor(@"labs"),
                     SGL(@"settings.search.labs.keywords", @"experimental experiments flags")),
-            foundByLook(looked, pageRow(SGL(@"settings.dj.retrine.title", @"Retrine DJ"), @"music.mic", SGColorRGB(0x4857D9), ^UIViewController *{ return SGDJSettingsPage(); }),
-                        @"dj", SGL(@"settings.search.dj.keywords", @"AI DJ queue next set home card button beta badge auto mix")),
+            dj,
+            apiKeys,
             flags,
             mod,
     ])];
     SGModPage *page = [[SGModPage alloc] initWithTitle:@"Retrine" intro:nil sections:sections footer:nil];
     page.tiles = YES;
     page.searchable = YES;
-    // Read once, as the rows are: a switch flipped while the page is open does not move it.
-    page.searchStartsHidden = SGRedesignedUIStored();
     SGSettingsIndexMovesWith(page, ^NSArray *(NSArray *place) { return canonicalPlace(place); });
     // The page can stay open as Redesigned UI is flipped and the root is not rebuilt (the restart can be put off), so
     // the search names these rows again whenever it reads the page, with the page each of them opens.

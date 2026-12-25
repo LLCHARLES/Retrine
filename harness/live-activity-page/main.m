@@ -49,6 +49,7 @@ static SGModRow *row(SGModPage *page, NSString *title) {
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
     if ([NSProcessInfo.processInfo.arguments containsObject:@"background-check"]) {
         self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+        self.window.traitOverrides.displayScale = 2;
         self.window.rootViewController = [UIViewController new];
         [self.window makeKeyAndVisible];
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -61,6 +62,7 @@ static SGModRow *row(SGModPage *page, NSString *title) {
     for (NSString *key in store.dictionaryRepresentation)
         if ([key hasPrefix:@"spotifyglass.liveActivity"]) [store removeObjectForKey:key];
     self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+    self.window.traitOverrides.displayScale = 2;
     SGModPage *page = (SGModPage *)SGLiveActivitySettingsPage();
     self.window.rootViewController = [[UINavigationController alloc] initWithRootViewController:page];
     [self.window makeKeyAndVisible];
