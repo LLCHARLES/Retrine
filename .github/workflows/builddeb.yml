@@ -10,7 +10,7 @@ on:
         type: string
       schemes:
         description: "Which jailbreak layouts to package for. All three carry the same dylib; only where it is installed and the package's architecture differ."
-        default: all
+        default: rootless
         type: choice
         options: [all, rootful, rootless, roothide]
       upload_method:
@@ -32,7 +32,7 @@ on:
         default: ""
         type: string
   push:
-    branches: [michaelmelita1]
+    branches: [vitrine]
 
 env:
   THEOS: ${{ github.workspace }}/theos
