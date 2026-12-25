@@ -2650,5 +2650,9 @@ const char *const SGLanguage_vi[] = {
     "The impulse response is silent", "Đáp ứng xung không có âm thanh",
     "No @sample section: Liveprog runs a script's @sample on every sample", "Không có phần @sample: Liveprog chạy @sample của tập lệnh cho từng mẫu",
     "The script's @init or @slider takes too long, so it was stopped. It may have a loop that never ends", "@init hoặc @slider của tập lệnh chạy quá lâu nên đã bị dừng. Có thể nó có vòng lặp không bao giờ kết thúc",
+    "Interface text in Simplified Chinese", "Văn bản giao diện bằng tiếng Trung giản thể",
+    "Song and artist names in your library, search, the player and the lock screen", "Tên bài hát và nghệ sĩ trong thư viện, tìm kiếm, trình phát và màn hình khóa",
+    "Convert Traditional Chinese to Simplified", "Chuyển tiếng Trung phồn thể sang giản thể",
+    "Traditional Chinese lyrics from Spicy Lyrics and BiniLyrics are converted on this iPhone", "Lời bài hát tiếng Trung phồn thể từ Spicy Lyrics và BiniLyrics được chuyển đổi trên iPhone này",
     0,
 };

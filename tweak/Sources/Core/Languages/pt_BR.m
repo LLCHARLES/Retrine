@@ -2650,5 +2650,9 @@ const char *const SGLanguage_pt_BR[] = {
     "The impulse response is silent", "A resposta de impulso está em silêncio",
     "No @sample section: Liveprog runs a script's @sample on every sample", "Falta a seção @sample: o Liveprog executa o @sample de um script a cada amostra",
     "The script's @init or @slider takes too long, so it was stopped. It may have a loop that never ends", "O @init ou @slider do script demora demais, então foi interrompido. Ele pode ter um loop que nunca termina",
+    "Interface text in Simplified Chinese", "Texto da interface em chinês simplificado",
+    "Song and artist names in your library, search, the player and the lock screen", "Nomes de músicas e artistas na sua biblioteca, na busca, no player e na tela bloqueada",
+    "Convert Traditional Chinese to Simplified", "Converter chinês tradicional para simplificado",
+    "Traditional Chinese lyrics from Spicy Lyrics and BiniLyrics are converted on this iPhone", "Letras em chinês tradicional do Spicy Lyrics e do BiniLyrics são convertidas neste iPhone",
     0,
 };

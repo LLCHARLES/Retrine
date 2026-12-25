@@ -2650,5 +2650,9 @@ const char *const SGLanguage_ja[] = {
     "The impulse response is silent", "インパルス応答が無音です",
     "No @sample section: Liveprog runs a script's @sample on every sample", "@sampleセクションがありません。Liveprogはスクリプトの@sampleをサンプルごとに実行します",
     "The script's @init or @slider takes too long, so it was stopped. It may have a loop that never ends", "スクリプトの@initまたは@sliderに時間がかかりすぎるため、停止しました。終わらないループがあるかもしれません",
+    "Interface text in Simplified Chinese", "インターフェイスのテキストを簡体字中国語で",
+    "Song and artist names in your library, search, the player and the lock screen", "ライブラリ、検索、プレーヤー、ロック画面の曲名とアーティスト名",
+    "Convert Traditional Chinese to Simplified", "繁体字中国語を簡体字に変換",
+    "Traditional Chinese lyrics from Spicy Lyrics and BiniLyrics are converted on this iPhone", "Spicy Lyrics と BiniLyrics の繁体字中国語の歌詞はこの iPhone で変換されます",
     0,
 };

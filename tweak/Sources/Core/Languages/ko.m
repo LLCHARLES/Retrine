@@ -2650,5 +2650,9 @@ const char *const SGLanguage_ko[] = {
     "The impulse response is silent", "임펄스 응답에 소리가 없어요",
     "No @sample section: Liveprog runs a script's @sample on every sample", "@sample 섹션이 없어요. Liveprog는 스크립트의 @sample을 샘플마다 실행해요",
     "The script's @init or @slider takes too long, so it was stopped. It may have a loop that never ends", "스크립트의 @init 또는 @slider가 너무 오래 걸려서 중지했어요. 끝나지 않는 루프가 있을 수 있어요",
+    "Interface text in Simplified Chinese", "인터페이스 텍스트를 간체로",
+    "Song and artist names in your library, search, the player and the lock screen", "라이브러리, 검색, 플레이어, 잠금 화면의 곡명과 아티스트명을 간체 중국어로 변환합니다",
+    "Convert Traditional Chinese to Simplified", "번체 중국어를 간체로 변환",
+    "Traditional Chinese lyrics from Spicy Lyrics and BiniLyrics are converted on this iPhone", "Spicy Lyrics와 BiniLyrics가 제공하는 번체 중국어 가사는 이 iPhone에서 간체로 변환됩니다",
     0,
 };
