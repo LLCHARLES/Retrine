@@ -3521,6 +3521,8 @@
 "settings.player.landscape.button1" = "Przycisk 1";
 "settings.player.landscape.button2" = "Przycisk 2";
 "settings.player.landscape.cinema" = "Kinowy";
+"settings.player.landscape.full_cover.title" = "Układ Apple Music";
+"settings.player.landscape.full_cover.subtitle" = "Okładka wypełnia wysokość ekranu w poziomie, a jej krawędź odbija się i rozmywa w stronę tekstu.";
 "settings.player.landscape.clock" = "Pokaż zegar";
 "settings.player.landscape.first" = "Pokazuj tekst, gdy jest dostępny";
 "settings.player.landscape.layout" = "Układ";
@@ -4757,3 +4759,14 @@
 "trackcolors.reset" = "Resetuj oba";
 "trackcolors.song_hint" = "Dla tego utworu na listach Domyślny używa koloru albumu na stronie albumu, a następnie ustawienia globalnego.";
 "trackcolors.title" = "Kolor tytułu utworu";
+"settings.player.landscape.exit" = "Zamknij pełny ekran";
+"settings.player.landscape.lyrics" = "Tekst";
+"settings.player.landscape.more" = "Więcej";
+"settings.player.landscape.next" = "Następny utwór";
+"settings.player.landscape.previous" = "Poprzedni utwór";
+"settings.player.landscape.queue" = "Kolejka";
+"settings.player.landscape.repeat" = "Powtarzaj";
+"settings.player.landscape.route" = "AirPlay";
+"settings.player.landscape.shuffle" = "Losowo";
+"settings.player.landscape.star" = "Dodaj do Polubionych utworów";
+"settings.player.landscape.unstar" = "Usuń z Polubionych utworów";

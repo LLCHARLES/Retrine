@@ -3650,6 +3650,8 @@ Copyright (c) GD Studio (README neuvádí rok)
 "settings.player.landscape.button1" = "Tlačítko 1";
 "settings.player.landscape.button2" = "Tlačítko 2";
 "settings.player.landscape.cinema" = "Kino";
+"settings.player.landscape.full_cover.title" = "Rozložení Apple Music";
+"settings.player.landscape.full_cover.subtitle" = "Obal vyplní výšku obrazovky na šířku a jeho okraj se zrcadlí a rozmazává směrem k textu.";
 "settings.player.landscape.clock" = "Zobrazit hodiny";
 "settings.player.landscape.first" = "Zobrazit text, když je k dispozici";
 "settings.player.landscape.layout" = "Rozložení";
@@ -4986,3 +4988,14 @@ Copyright (c) GD Studio (README neuvádí rok)
 "settings.stage.voice_only" = "Jen zpěv";
 "settings.stage.width" = "Šířka sterea";
 "settings.stage.you" = "Vy";
+"settings.player.landscape.exit" = "Ukončit celou obrazovku";
+"settings.player.landscape.lyrics" = "Text";
+"settings.player.landscape.more" = "Více";
+"settings.player.landscape.next" = "Další skladba";
+"settings.player.landscape.previous" = "Předchozí skladba";
+"settings.player.landscape.queue" = "Fronta";
+"settings.player.landscape.repeat" = "Opakovat";
+"settings.player.landscape.route" = "AirPlay";
+"settings.player.landscape.shuffle" = "Náhodné přehrávání";
+"settings.player.landscape.star" = "Přidat do Oblíbených skladeb";
+"settings.player.landscape.unstar" = "Odebrat z Oblíbených skladeb";

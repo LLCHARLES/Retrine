@@ -3607,6 +3607,8 @@ Copyright (c) GD Studio (у README рік не вказано)
 "settings.player.landscape.button1" = "Кнопка 1";
 "settings.player.landscape.button2" = "Кнопка 2";
 "settings.player.landscape.cinema" = "Кіно";
+"settings.player.landscape.full_cover.title" = "Розкладка Apple Music";
+"settings.player.landscape.full_cover.subtitle" = "Обкладинка займає всю висоту екрана, а її край дзеркально відображається й розмивається до тексту.";
 "settings.player.landscape.clock" = "Показувати годинник";
 "settings.player.landscape.first" = "Показувати тексти, коли доступні";
 "settings.player.landscape.layout" = "Розташування";
@@ -4895,3 +4897,14 @@ Copyright (c) GD Studio (у README рік не вказано)
 "settings.stage.voice_only" = "Лише голос";
 "settings.stage.width" = "Ширина стерео";
 "settings.stage.you" = "Ви";
+"settings.player.landscape.exit" = "Вийти з повноекранного режиму";
+"settings.player.landscape.lyrics" = "Текст";
+"settings.player.landscape.more" = "Більше";
+"settings.player.landscape.next" = "Наступний трек";
+"settings.player.landscape.previous" = "Попередній трек";
+"settings.player.landscape.queue" = "Черга";
+"settings.player.landscape.repeat" = "Повтор";
+"settings.player.landscape.route" = "AirPlay";
+"settings.player.landscape.shuffle" = "Перемішати";
+"settings.player.landscape.star" = "Додати до Улюблених пісень";
+"settings.player.landscape.unstar" = "Видалити з Улюблених пісень";

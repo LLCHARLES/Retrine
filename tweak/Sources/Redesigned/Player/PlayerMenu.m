@@ -436,6 +436,15 @@ void SGRPlayerMenuWatch(UIView *button) {
     if (host) SGRSystemMenuButtonIn(host, button, sg_leadItems, sg_playerItems, sg_kind);
 }
 
+UIButton *SGRPlayerMoreButtonIn(UIView *host, NSArray<UIMenuElement *> *(^extra)(UIButton *button)) {
+    SGRMenuItems items = ^NSArray<UIMenuElement *> *(UIButton *button) {
+        NSMutableArray<UIMenuElement *> *all = [playerItems(button) mutableCopy];
+        if (extra) [all addObjectsFromArray:extra(button)];
+        return all;
+    };
+    return SGRSystemMenuButtonIn(host, sg_spotifyMore, sg_leadItems, items, sg_kind);
+}
+
 // The Music app's ⋯ glyph beside the title, in the title's color.
 static const CGFloat kMoreGlyphSize = 20;
 

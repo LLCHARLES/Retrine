@@ -3649,6 +3649,8 @@
 "settings.player.landscape.side" = "并排模式下的封面位置";
 "settings.player.landscape.left" = "左侧";
 "settings.player.landscape.right" = "右侧";
+"settings.player.landscape.full_cover.title" = "Apple Music 布局";
+"settings.player.landscape.full_cover.subtitle" = "封面占满横屏高度，边缘镜像渐变模糊";
 "settings.player.landscape.clock" = "显示时钟";
 "settings.player.landscape.progress" = "播放进度条";
 "settings.player.landscape.first" = "有歌词时优先显示";
@@ -4922,3 +4924,14 @@
 "settings.stage.voice_only" = "仅人声";
 "settings.stage.width" = "立体声宽度";
 "settings.stage.you" = "你";
+"settings.player.landscape.exit" = "退出全屏";
+"settings.player.landscape.lyrics" = "歌词";
+"settings.player.landscape.more" = "更多";
+"settings.player.landscape.next" = "下一首";
+"settings.player.landscape.previous" = "上一首";
+"settings.player.landscape.queue" = "播放队列";
+"settings.player.landscape.repeat" = "循环播放";
+"settings.player.landscape.route" = "AirPlay";
+"settings.player.landscape.shuffle" = "随机播放";
+"settings.player.landscape.star" = "添加到喜欢的歌曲";
+"settings.player.landscape.unstar" = "从喜欢的歌曲中移除";

@@ -3655,6 +3655,8 @@
 "settings.player.landscape.side" = "Обложка в режиме двух столбцов";
 "settings.player.landscape.left" = "Слева";
 "settings.player.landscape.right" = "Справа";
+"settings.player.landscape.full_cover.title" = "Компоновка Apple Music";
+"settings.player.landscape.full_cover.subtitle" = "Обложка занимает всю высоту экрана, а её край зеркально отражается и размывается к тексту.";
 "settings.player.landscape.clock" = "Показывать часы";
 "settings.player.landscape.progress" = "Шкала воспроизведения";
 "settings.player.landscape.first" = "Показывать текст песни, если он доступен";
@@ -4927,3 +4929,14 @@
 "settings.stage.voice_only" = "Только голос";
 "settings.stage.width" = "Ширина стерео";
 "settings.stage.you" = "Вы";
+"settings.player.landscape.exit" = "Выйти из полноэкранного режима";
+"settings.player.landscape.lyrics" = "Текст";
+"settings.player.landscape.more" = "Ещё";
+"settings.player.landscape.next" = "Следующий трек";
+"settings.player.landscape.previous" = "Предыдущий трек";
+"settings.player.landscape.queue" = "Очередь";
+"settings.player.landscape.repeat" = "Повтор";
+"settings.player.landscape.route" = "AirPlay";
+"settings.player.landscape.shuffle" = "Перемешать";
+"settings.player.landscape.star" = "Добавить в Любимые треки";
+"settings.player.landscape.unstar" = "Убрать из Любимых треков";

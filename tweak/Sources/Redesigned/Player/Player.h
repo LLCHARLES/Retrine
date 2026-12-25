@@ -359,6 +359,9 @@ void SGRPlayerDropVolumeBar(UISlider *slider);
 void SGRPlayerRepaintHeldVolumeBar(UISlider *slider);
 // YES when the row shows; NO when it is off, has no controls to sit under or no room between them and the footer.
 BOOL SGRPlayerPlaceVolume(UIView *stack, UIView *controls, UIView *row, CGFloat margin, BOOL rhythm);
+// The same volume row on its own, for the landscape player's column (PlayerLandscape.x): the caller
+// frames it and owns it. Local and Connect volume follow as in the portrait player.
+UIView *SGRPlayerMakeVolumeRow(void);
 
 // Follow the cover (PlayerCoverAccent.x): the player's lit controls painted in the cover's color instead of the accent.
 // Off until switched on, read at launch. The cover's color (a gray one gives the accent back), and a paint of Spotify's
@@ -430,6 +433,8 @@ void SGRPlayerMusicIconsChanged(void);
 #define SGRKeyLandscapeLyricsFirst SGRKeyPlayerLandscape @".lyricsFirst"
 #define SGRKeyLandscapeAwake SGRKeyPlayerLandscape @".awake"
 #define SGRKeyLandscapeTapOnly SGRKeyPlayerLandscape @".tapOnly"
+// Full-height cover in landscape, its edge mirrored and blurred toward the lines. On until switched off.
+#define SGRKeyLandscapeFullCover SGRKeyPlayerLandscape @".fullCover"
 #define SGRKeyLandscapeButton1 SGRKeyPlayerLandscape @".button1"
 #define SGRKeyLandscapeButton2 SGRKeyPlayerLandscape @".button2"
 typedef NS_ENUM(NSInteger, SGRLandscapeAction) {
@@ -503,6 +508,9 @@ void SGRPlayerInkHidden(BOOL hidden);
 void SGRPlayerMotionCoverLaidOut(void);
 // A clip is playing in place of the cover, which is then hidden.
 BOOL SGRPlayerMotionShowing(void);
+// The playing track's Animated clip file and poster, while the player has one in (PlayerMotion.x);
+// NO when it has none. The landscape player plays it again in its own layer, mirrored.
+BOOL SGRPlayerMotionClip(NSURL **file, UIImage **poster);
 BOOL SGRPlayerNativeVideoShowing(void);
 BOOL SGRPlayerMotionMoving(void);
 // The Visualizer's Poster or Cut shows a line (PlayerVisualiser.m): the cover fades away by the clip's own mask so the
@@ -631,6 +639,19 @@ UIView *SGRPlayerConnectGlyphIn(UIView *host, UIView *connect);
 // Connect's touches only in a 44pt square over its glyph: `holder` is the view of the footer that holds Connect, whose
 // own view reaches far past the glyph (over Queue and the DJ button once the glyph is moved).
 void SGRPlayerCoverConnect(UIView *holder, UIView *glyph);
+// The footer's Connect as a button of its own, for a screen Connect itself cannot move to (the Apple
+// Music landscape layout, its own window): drawn as the footer draws it, the connected device's own
+// glyph (AirPods and the like) in its lit color while one plays, repainted by
+// SGRPlayerPaintConnectButton as the route changes. The caller frames it, owns it and sets its tap;
+// SGRPlayerFireConnect fires Spotify's own Connect control in the portrait player, so the sheet it
+// opens is Spotify's, as in the footer. NO while no Connect control is in any window.
+SGRGlyphButton *SGRPlayerMakeConnectButton(void);
+void SGRPlayerPaintConnectButton(SGRGlyphButton *button);
+BOOL SGRPlayerFireConnect(void);
+// The footer's mark of the control that is on (its disc with the glyph cut out of it) and its press,
+// for the same buttons on that screen: `encoreName` as SGRPlayerFooterGlyph takes it.
+void SGRPlayerMarkFooterActive(SGRGlyphButton *button, NSString *encoreName, BOOL on, BOOL animated);
+void SGRPlayerFooterPress(SGRGlyphButton *button);
 // Whether a control is drawn lit: in the accent, judged as Follow the cover judges what it repaints.
 BOOL SGRPlayerAccentLike(UIColor *color);
 // The color an image is drawn in: the average of its opaque pixels, read once at 16 by 16 and kept on the image; nil
@@ -648,6 +669,9 @@ CGFloat SGRSeekShareAt(UISlider *slider, CGPoint point);
 // PlayerHeader.x hands over Spotify's own ⋯, which it hides, on every pass of the header: its action brings up the
 // sheet whose rows the menu shows. Watching it again changes nothing.
 void SGRPlayerMenuWatch(UIView *button);
+// The same ⋯ menu in another host (the Apple Music landscape layout): the portrait player's lead and
+// player items and Spotify's own rows, with `extra` items after the player's own.
+UIButton *SGRPlayerMoreButtonIn(UIView *host, NSArray<UIMenuElement *> *(^extra)(UIButton *button));
 UIMenu *SGRPlayerLyricsHoldMenu(UIView *glyph);
 // Called on every pass of the ordinary player's title row (PlayerLyrics.x) with the title's arranged view: the add
 // button and Spotify's X go (alpha, and out of VoiceOver's reach) and the ⋯ takes the add button's slot, or the row's

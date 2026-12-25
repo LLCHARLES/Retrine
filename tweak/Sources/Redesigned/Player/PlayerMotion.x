@@ -343,6 +343,12 @@ static NSString *sg_stillOf;   // the identity of the cover sg_motion shows as a
 // The clip sg_motion plays and its poster, for the Player page's showcase (SGRPlayerMotionPreview).
 static NSURL *sg_motionFile;
 static UIImage *sg_motionPoster;
+BOOL SGRPlayerMotionClip(NSURL **file, UIImage **poster) {
+    if (!sg_motionFile || ![sg_shown isEqualToString:SGURIString(SGPlayerState().track.URI)]) return NO;
+    if (file) *file = sg_motionFile;
+    if (poster) *poster = sg_motionPoster;
+    return YES;
+}
 static NSDictionary *sg_shownChoice;
 static NSString *sg_shownUID;
 

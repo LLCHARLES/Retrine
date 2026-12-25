@@ -3651,6 +3651,8 @@
 "settings.player.landscape.side" = "Portada en modo paralelo";
 "settings.player.landscape.left" = "Izquierda";
 "settings.player.landscape.right" = "Derecha";
+"settings.player.landscape.full_cover.title" = "Diseño de Apple Music";
+"settings.player.landscape.full_cover.subtitle" = "La portada llena la altura en horizontal y su borde se refleja y difumina hacia la letra.";
 "settings.player.landscape.clock" = "Mostrar reloj";
 "settings.player.landscape.progress" = "Progreso de reproducción";
 "settings.player.landscape.first" = "Mostrar la letra si está disponible";
@@ -4922,3 +4924,14 @@
 "settings.stage.voice_only" = "Solo voz";
 "settings.stage.width" = "Ancho estéreo";
 "settings.stage.you" = "Tú";
+"settings.player.landscape.exit" = "Salir de pantalla completa";
+"settings.player.landscape.lyrics" = "Letra";
+"settings.player.landscape.more" = "Más";
+"settings.player.landscape.next" = "Canción siguiente";
+"settings.player.landscape.previous" = "Canción anterior";
+"settings.player.landscape.queue" = "Cola";
+"settings.player.landscape.repeat" = "Repetir";
+"settings.player.landscape.route" = "AirPlay";
+"settings.player.landscape.shuffle" = "Aleatorio";
+"settings.player.landscape.star" = "Añadir a Canciones que te gustan";
+"settings.player.landscape.unstar" = "Quitar de Canciones que te gustan";

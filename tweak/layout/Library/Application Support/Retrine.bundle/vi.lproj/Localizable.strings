@@ -3573,6 +3573,8 @@
 "settings.player.landscape.side" = "Vị trí ảnh bìa ở chế độ song song";
 "settings.player.landscape.left" = "Trái";
 "settings.player.landscape.right" = "Phải";
+"settings.player.landscape.full_cover.title" = "Bố cục Apple Music";
+"settings.player.landscape.full_cover.subtitle" = "Ảnh bìa lấp đầy chiều cao màn hình ngang, mép của nó phản chiếu và mờ dần về phía lời bài hát.";
 "settings.player.landscape.clock" = "Hiện đồng hồ";
 "settings.player.landscape.progress" = "Tiến trình phát";
 "settings.player.landscape.first" = "Hiện lời bài hát khi có";
@@ -4844,3 +4846,14 @@
 "settings.stage.voice_only" = "Chỉ giọng hát";
 "settings.stage.width" = "Độ rộng âm thanh nổi";
 "settings.stage.you" = "Bạn";
+"settings.player.landscape.exit" = "Thoát toàn màn hình";
+"settings.player.landscape.lyrics" = "Lời bài hát";
+"settings.player.landscape.more" = "Thêm";
+"settings.player.landscape.next" = "Bài tiếp theo";
+"settings.player.landscape.previous" = "Bài trước";
+"settings.player.landscape.queue" = "Hàng chờ";
+"settings.player.landscape.repeat" = "Lặp lại";
+"settings.player.landscape.route" = "AirPlay";
+"settings.player.landscape.shuffle" = "Phát ngẫu nhiên";
+"settings.player.landscape.star" = "Thêm vào Bài hát đã thích";
+"settings.player.landscape.unstar" = "Xóa khỏi Bài hát đã thích";

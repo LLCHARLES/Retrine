@@ -3298,6 +3298,8 @@
 "settings.player.landscape.side" = "나란히 모드의 앨범 커버 위치";
 "settings.player.landscape.left" = "왼쪽";
 "settings.player.landscape.right" = "오른쪽";
+"settings.player.landscape.full_cover.title" = "Apple Music 레이아웃";
+"settings.player.landscape.full_cover.subtitle" = "커버가 가로 화면 높이를 가득 채우고 가장자리가 가사 쪽으로 반사되며 흐려집니다.";
 "settings.player.landscape.clock" = "시계 표시";
 "settings.player.landscape.progress" = "재생 진행 막대";
 "settings.player.landscape.first" = "가사가 있으면 먼저 표시";
@@ -4848,3 +4850,14 @@
 "settings.stage.voice_only" = "보컬만";
 "settings.stage.width" = "스테레오 폭";
 "settings.stage.you" = "나";
+"settings.player.landscape.exit" = "전체 화면 종료";
+"settings.player.landscape.lyrics" = "가사";
+"settings.player.landscape.more" = "더 보기";
+"settings.player.landscape.next" = "다음 곡";
+"settings.player.landscape.previous" = "이전 곡";
+"settings.player.landscape.queue" = "재생 목록";
+"settings.player.landscape.repeat" = "반복";
+"settings.player.landscape.route" = "AirPlay";
+"settings.player.landscape.shuffle" = "셔플";
+"settings.player.landscape.star" = "좋아요 표시한 곡에 추가";
+"settings.player.landscape.unstar" = "좋아요 표시한 곡에서 제거";
