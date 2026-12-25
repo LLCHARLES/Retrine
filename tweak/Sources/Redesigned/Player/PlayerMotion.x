@@ -1,8 +1,11 @@
 // Player redesign: Animated artwork, the track's Canvas or Apple Music's animated cover behind the player,
 // the way the Music app draws it. The clip runs edge to edge from the top, sharp to near its foot, where
 // it dissolves into the color of its last rows, drawn on down to the bottom of the field, so it ends in
-// its own color rather than on the Fluid field. A blur comes in from the seam (from above the controls for a
-// Canvas as tall as the screen) and lies under the controls; behind the lyrics the whole clip is blurred.
+// its own color rather than on the Fluid field. Under a cover shorter than the screen the playing clip
+// itself is drawn mirrored at its bottom edge and stretched down, blurred, under an arc-shaped mask
+// (Retrine's mirror layer, coma60's #64 there, brought over): the foot's colors run on to the bottom
+// live instead of ending in a flat color under a straight seam blur. Behind the lyrics the whole clip
+// is blurred. The landscape screen is its own (PlayerLandscape.x) and is not touched by this.
 // The player's square cover goes while a clip plays, so a track without one keeps its cover over Fluid
 // (PlayerField.x keeps the field Fluid for this choice). The player's ⋯ menu switches between Animated
 // and Fluid at once (Shared/Player/SpeedPitch.h).
@@ -46,6 +49,10 @@
 #import "Player.h"
 #import "Redesigned/Theme/PlayerSkin.h"
 
+@interface CAFilter : NSObject
++ (instancetype)filterWithType:(NSString *)type;
+@end
+
 // Where the clip starts dissolving into its foot, as a share of its height.
 static const CGFloat kFootFrom = 0.9;
 // The share of the poster's height, at its bottom, whose mean color the foot is.
@@ -54,9 +61,58 @@ static const CGFloat kFootRows = 0.03;
 // sides. Apple Music's tall cover (3:4) keeps its own height from the top, whole, as the Music app draws it
 // (issues #40 and #57: drawn to the window's height it lost two fifths of its width).
 static const CGFloat kCanvasAspect = 1.5;
-// The blur starts at the seam, or this share of the screen down where that is higher, so it is under the
-// controls whatever the clip's shape; it is whole kBlurRamp points below its start.
+// The dim is whole by this share of the screen down, so it is under the controls whatever the clip's
+// shape; it starts coming in kBlurRamp points above there.
 static const CGFloat kBlurByControls = 0.6, kBlurRamp = 96;
+// The mirror layer (Retrine): under a cover shorter than the screen the clip goes soft from this share
+// of its height, whole at its bottom edge, blurred at this radius and rendered at this scale; below
+// the edge it is drawn mirrored and stretched five times (SGRHeroMirror), so only its last rows read,
+// live, under the arc mask. No material seam blur over it: that tinted the foot gray.
+static const CGFloat kSoftFrom = 0.81, kSoftWhole = 1, kSoftRadius = 50, kSoftScale = 0.25;
+// A taller cover dissolves later, nearer its edge, where the mirror takes over.
+static const CGFloat kTallFootFrom = 0.965;
+
+// A circle through the ramp's start in the middle and 44pt higher at the sides (Retrine's
+// SGRHeroArcRamp): the blur comes in along an arc that dips in the middle, not a straight line.
+static void SGRHeroArcRamp(CAGradientLayer *mask, CGFloat width, CGFloat total, CGFloat from, CGFloat to) {
+    if (width <= 0 || total <= 0) return;
+    const CGFloat arc = 44;
+    CGFloat half = width / 2, radius = (half * half + arc * arc) / (2 * arc), outer = radius + MAX(1, to - from);
+    mask.type = kCAGradientLayerRadial;
+    mask.startPoint = CGPointMake(0.5, (from - radius) / total);
+    mask.endPoint = CGPointMake(0.5 + outer / width, (from - radius + outer) / total);
+    mask.locations = @[@(radius / outer), @1];
+}
+
+// Stretch the last fifth of the image so the reflection carries color rather than upside-down
+// details (Retrine's SGRHeroMirror).
+static CATransform3D SGRHeroMirror(CGFloat height) {
+    const CGFloat stretch = 5;
+    return CATransform3DScale(CATransform3DMakeTranslation(0, height * (1 + stretch), 0), 1, -stretch, 1);
+}
+
+static CAReplicatorLayer *softCopy(void) {
+    CAReplicatorLayer *copy = [CAReplicatorLayer layer];
+    copy.anchorPoint = CGPointZero;   // layoutSoftFor: reflects about the cover's edge in top-origin coordinates
+    copy.instanceCount = 2;
+    // The stretched mirror runs far past the view's foot, where its mask hides it anyway; clipped, the
+    // blurred surface stays the view's size however long the mirror is.
+    copy.masksToBounds = YES;
+    copy.hidden = YES;
+    CAFilter *blur = [NSClassFromString(@"CAFilter") filterWithType:@"gaussianBlur"];
+    if (blur) {
+        [blur setValue:@(kSoftRadius) forKey:@"inputRadius"];
+        // The copy's edges blur against themselves, not against the clear around it.
+        [blur setValue:@YES forKey:@"inputNormalizeEdges"];
+        copy.filters = @[blur];
+        copy.rasterizationScale = kSoftScale;
+        copy.shouldRasterize = YES;
+    }
+    CAGradientLayer *mask = [CAGradientLayer layer];
+    mask.colors = @[(id)UIColor.clearColor.CGColor, (id)UIColor.blackColor.CGColor];
+    copy.mask = mask;
+    return copy;
+}
 // Seconds a clip may be on screen in front without drawing a frame before it is given up.
 static const NSTimeInterval kGiveUp = 5;
 // Seconds the last track's clip stays on a skip for the next one's to come in over it.
@@ -72,10 +128,6 @@ static const double kMeasuredAt[] = {1, 2};
 // (issue #101), so it keeps its colors as the Fluid field does; the dim keeps the text's contrast.
 static NSString *const kLyricsBlurPath = @"filters.gaussianBlur.inputRadius";
 static const CGFloat kLyricsBlurRadius = 30;
-
-@interface CAFilter : NSObject
-+ (instancetype)filterWithType:(NSString *)type;
-@end
 
 CGFloat SGRPlayerClipDim(CGFloat luminance, BOOL contrast, BOOL lyrics) {
     // White is 1, so (1 + 0.05) / (L + 0.05) >= ratio puts the clip's luminance at `most` or under.
@@ -159,14 +211,16 @@ static UIColor *footColor(CGImageRef poster) {
     UIView *_picture;   // the clip over its foot, faded in as one
     CALayer *_still;    // the poster, with the video drawn over it
     AVPlayerLayer *_clip;
-    CAGradientLayer *_clipMask, *_seamMask;
-    CALayer *_foot;   // the color of the poster's last rows, from the seam down
+    CAGradientLayer *_clipMask;
+    CAReplicatorLayer *_soft;   // the blurred clip and its mirror under the arc mask (Retrine's layer)
+    CALayer *_softPicture;
+    AVPlayerLayer *_softClip;
+    CALayer *_foot;   // the color of the poster's last rows, from the seam down, under the mirror
     CAGradientLayer *_dim;   // black over the clip's top and from above the title down, as dark as the clip is bright
     AVAssetImageGenerator *_generator;
     NSMutableData *_luminances;   // of the frames measured so far
     BOOL _lyricsUp;
     NSUInteger _blurTurn;   // counts the lyrics' turns, so a fade cut short leaves the filter to the turn after it
-    UIVisualEffectView *_seamBlur;
     CGFloat _aspect;
     BOOL _timing;   // the give-up's count is running
 }
@@ -178,10 +232,6 @@ static UIColor *footColor(CGImageRef poster) {
 static NSArray *dimColors(BOOL whole) {
     id black = (__bridge id)UIColor.blackColor.CGColor, between = whole ? black : (__bridge id)UIColor.clearColor.CGColor;
     return @[black, black, between, between, black];
-}
-
-static UIBlurEffect *blurEffect(void) {
-    return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark];
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -206,19 +256,17 @@ static UIBlurEffect *blurEffect(void) {
     _clipMask.locations = @[@0, @(kFootFrom), @1];
     _still.mask = _clipMask;
     [_picture.layer addSublayer:_still];
+    _soft = softCopy();
+    _softPicture = [CALayer layer];
+    _softPicture.contentsGravity = kCAGravityResizeAspectFill;
+    _softPicture.masksToBounds = YES;
+    [_soft addSublayer:_softPicture];
+    [_picture.layer addSublayer:_soft];
     _dim = [CAGradientLayer layer];
     _dim.colors = dimColors(NO);
     _dim.opacity = kDimLeast;
     [_picture.layer addSublayer:_dim];
 
-    _seamBlur = [[UIVisualEffectView alloc] initWithEffect:nil];
-    _seamBlur.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    UIView *mask = [UIView new];
-    _seamMask = [CAGradientLayer layer];
-    _seamMask.colors = @[(id)UIColor.clearColor.CGColor, (id)UIColor.blackColor.CGColor];
-    [mask.layer addSublayer:_seamMask];
-    _seamBlur.maskView = mask;
-    [self addSubview:_seamBlur];
 
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     for (NSNotificationName name in @[UIApplicationDidBecomeActiveNotification, UIApplicationWillResignActiveNotification,
@@ -258,24 +306,46 @@ static UIBlurEffect *blurEffect(void) {
     CGFloat screen = _screenHeight > 0 ? _screenHeight : total;
     CGFloat height = round(width * _aspect);
     if (_aspect > kCanvasAspect) height = MAX(height, screen);
-    CGFloat seam = round(height * kFootFrom), blurFrom = MIN(seam, round(screen * kBlurByControls));
+    BOOL shorter = height > 0 && height < screen - 0.5;
+    CGFloat from = shorter ? kTallFootFrom : kFootFrom;
+    CGFloat seam = round(height * from), blurFrom = MIN(seam, round(screen * kBlurByControls));
     _picture.frame = bounds;
-    _seamBlur.frame = bounds;
-    _seamBlur.maskView.frame = bounds;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     _still.frame = CGRectMake(0, 0, width, height);
     _clip.frame = _still.bounds;
     _clipMask.frame = _still.bounds;
+    _clipMask.locations = @[@0, @(from), @1];
     _foot.frame = CGRectMake(0, seam, width, MAX(0, total - seam));
+    [self layoutSoftFor:shorter && total > seam width:width height:height total:total];
     _dim.frame = bounds;
     NSNumber *(^at)(CGFloat) = ^NSNumber *(CGFloat y) { return @(MIN(1, y / total)); };
-    // Whole again by where the seam's blur starts, so over the title and the controls below it.
+    // Whole again by where the controls are, so over the title and the controls below it.
     CGFloat topEnd = MIN(screen * kDimTop, blurFrom), rampFrom = MAX(topEnd, blurFrom - kBlurRamp);
     _dim.locations = @[@0, at(topEnd), at(MIN(topEnd + kDimFade, rampFrom)), at(rampFrom), at(blurFrom)];
-    _seamMask.frame = bounds;
-    _seamMask.locations = @[at(blurFrom), at(blurFrom + kBlurRamp)];
     [CATransaction commit];
+}
+
+// The blurred copies over a cover shorter than the screen (kSoftFrom), none over a Canvas that fills
+// it. Called inside the layout's transaction. The mirror stands over the foot's flat color, which
+// shows only where the arc mask is still clear and until the clip draws.
+- (void)layoutSoftFor:(BOOL)shorter width:(CGFloat)width height:(CGFloat)height total:(CGFloat)total {
+    _soft.hidden = !shorter;
+    if (shorter && _player && !_softClip) {
+        _softClip = [AVPlayerLayer layer];
+        _softClip.videoGravity = AVLayerVideoGravityResizeAspectFill;
+        [_softPicture addSublayer:_softClip];
+    }
+    if (_softClip.player != (shorter ? _player : nil)) _softClip.player = shorter ? _player : nil;
+    if (!shorter) return;
+    // Keep a whole raster texel beyond each edge so the blur never samples the underlayer on screen.
+    CGFloat softWidth = (ceil(width * kSoftScale) + 2) / kSoftScale;
+    _soft.frame = CGRectMake((width - softWidth) / 2, 0, softWidth, total);
+    _soft.mask.frame = _soft.bounds;
+    _softPicture.frame = CGRectMake(0, 0, softWidth, height);
+    _softClip.frame = _softPicture.bounds;
+    _soft.instanceTransform = SGRHeroMirror(height);
+    SGRHeroArcRamp((CAGradientLayer *)_soft.mask, softWidth, total, height * kSoftFrom, height * kSoftWhole);
 }
 
 - (void)playFile:(NSURL *)file poster:(UIImage *)poster {
@@ -290,6 +360,7 @@ static UIBlurEffect *blurEffect(void) {
     _aspect = poster.size.height / poster.size.width;
     _foot.backgroundColor = footColor(poster.CGImage).CGColor;
     _still.contents = (__bridge id)poster.CGImage;
+    _softPicture.contents = _still.contents;
     _player = [AVQueuePlayer new];
     _player.muted = YES;
     _player.preventsDisplaySleepDuringVideoPlayback = NO;
@@ -343,7 +414,6 @@ static UIBlurEffect *blurEffect(void) {
     _picture.alpha = 0;
     void (^apply)(void) = ^{
         self->_picture.alpha = 1;
-        self->_seamBlur.effect = blurEffect();
     };
     if (animated) {
         SGRAnimate(SGRMotionFade, apply, ^(BOOL finished) {
@@ -358,7 +428,6 @@ static UIBlurEffect *blurEffect(void) {
 - (void)disappear:(void (^)(void))done {
     SGRAnimate(SGRMotionFade, ^{
         self->_picture.alpha = 0;
-        self->_seamBlur.effect = nil;
     }, ^(BOOL finished) { done(); });
 }
 
