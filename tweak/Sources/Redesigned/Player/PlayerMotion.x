@@ -23,7 +23,8 @@
 //
 // The clip is dimmed by how bright it is (SGRPlayerClipDim): three of its frames are measured as it comes in,
 // so a white Canvas is drawn darker than a black one and the white text over it keeps its contrast. The dim
-// lies only where text does, from above the title down:
+// lies only where text does, a soft band at the top (Retrine's, measured on the Music app's player: darkest
+// at the very top, lightening all the way down with no edge) and from above the title down:
 // over the whole clip it took up to four fifths of its light (issue #101). Behind the lyrics it covers the clip.
 //
 // A track that changes while the player cannot be seen (out of a window, or with the app not in front, which a
@@ -119,6 +120,13 @@ static const NSTimeInterval kGiveUp = 5;
 static const NSTimeInterval kHandOver = 0.4;
 // The dim's floor and ceiling, and what the lyrics add to it.
 static const CGFloat kDimLeast = 0.10, kDimMost = 0.80, kDimLyrics = 0.15;
+// The top band, Retrine's numbers: the dim is kDimTopShare of itself at the very top, kDimBandShare where
+// the band ends (kDimTop of the screen, over the status bar and the header), then gone over kDimFade points
+// along a curve (kDimCurve: 1 is a line, more lingers dark near the top and clears sooner), drawn in
+// kDimSteps steps.
+static const CGFloat kDimTop = 0.14, kDimFade = 108;
+static const CGFloat kDimTopShare = 0.9, kDimBandShare = 0.49, kDimCurve = 1.5;
+enum { kDimSteps = 4 };
 // The frames measured for the dim besides the poster, in seconds into the clip (one past its end is skipped).
 static const double kMeasuredAt[] = {1, 2};
 // Behind the lyrics the clip itself is blurred, a plain Gaussian blur with no material's gray tint over it
@@ -213,7 +221,7 @@ static UIColor *footColor(CGImageRef poster) {
     CALayer *_softPicture;
     AVPlayerLayer *_softClip;
     CALayer *_foot;   // the color of the poster's last rows, from the seam down, under the mirror
-    CAGradientLayer *_dim;   // black from above the title down, as dark as the clip is bright; clear over the top
+    CAGradientLayer *_dim;   // black soft over the top and from above the title down, as dark as the clip is bright
     AVAssetImageGenerator *_generator;
     NSMutableData *_luminances;   // of the frames measured so far
     BOOL _lyricsUp;
@@ -224,11 +232,20 @@ static UIColor *footColor(CGImageRef poster) {
 
 // What fades is the effect views' effect, never their alpha or an ancestor's: UIKit draws a blur under a
 // fading alpha or a mask wrongly or not at all.
-// The dim's stops: clear over the top and the clip, black from above the title down; black all over behind
-// the lyrics, which run down the whole screen.
+// The dim's stops, top to bottom (layout puts each at its place): the very top (kDimTopShare), the end of
+// the band (kDimBandShare), kDimSteps down the fade to nothing, clear over the clip, and black from above
+// the title down. Black all over behind the lyrics, which run down the whole screen.
 static NSArray *dimColors(BOOL whole) {
-    id black = (__bridge id)UIColor.blackColor.CGColor, between = whole ? black : (__bridge id)UIColor.clearColor.CGColor;
-    return @[between, between, black];
+    NSMutableArray *colors = [NSMutableArray arrayWithCapacity:4 + kDimSteps];
+    void (^add)(CGFloat) = ^(CGFloat alpha) {
+        [colors addObject:(__bridge id)[UIColor colorWithWhite:0 alpha:whole ? 1 : alpha].CGColor];
+    };
+    add(kDimTopShare);
+    add(kDimBandShare);
+    for (int i = 1; i <= kDimSteps; i++) add(kDimBandShare * pow(1 - (CGFloat)i / kDimSteps, kDimCurve));
+    add(0);
+    add(1);
+    return colors;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -317,9 +334,17 @@ static NSArray *dimColors(BOOL whole) {
     [self layoutSoftFor:shorter && total > seam width:width height:height total:total];
     _dim.frame = bounds;
     NSNumber *(^at)(CGFloat) = ^NSNumber *(CGFloat y) { return @(MIN(1, y / total)); };
-    // Whole again by where the controls are, so over the title and the controls below it.
+    // The top band ends kDimTop down the screen and fades out over kDimFade points; whole again by where
+    // the controls are, so over the title and the controls below it. Neither reaches into the other on a
+    // short screen: the band and its fade are capped where the bottom ramp starts.
     CGFloat rampFrom = MAX(0, blurFrom - kBlurRamp);
-    _dim.locations = @[@0, at(rampFrom), at(blurFrom)];
+    CGFloat topEnd = MIN(screen * kDimTop, rampFrom);
+    CGFloat fadeEnd = MIN(topEnd + kDimFade, rampFrom);
+    NSMutableArray *stops = [NSMutableArray arrayWithObjects:@0, at(topEnd), nil];
+    for (int i = 1; i <= kDimSteps; i++) [stops addObject:at(topEnd + (fadeEnd - topEnd) * i / kDimSteps)];
+    [stops addObject:at(rampFrom)];
+    [stops addObject:at(blurFrom)];
+    _dim.locations = stops;
     [CATransaction commit];
 }
 
