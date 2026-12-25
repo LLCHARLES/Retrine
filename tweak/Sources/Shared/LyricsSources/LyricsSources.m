@@ -994,7 +994,7 @@ static void proceed(SGLyricsWalk *walk) {
 static NSString *cacheOrder(void) {
     NSMutableArray<NSString *> *order = [SGLyricsOrder() mutableCopy];
     [order removeObject:SGImportedLRCKey];
-    return [NSString stringWithFormat:@"%@%@%@", [order componentsJoinedByString:@","],
+    return [NSString stringWithFormat:@"%@%@%@%@", [order componentsJoinedByString:@","],
             SGFlag(SGKeyLyricsPreferWordTiming, NO) ? @"+words" : @"", SGSpicyLyricsKeySet() ? @"+spicy" : @"",
             SGSimplifyChineseLyricsOn() ? @"+hans" : @""];
 }
