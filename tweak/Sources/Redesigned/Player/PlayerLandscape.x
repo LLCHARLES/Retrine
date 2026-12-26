@@ -171,6 +171,7 @@ static id<SPTPlayer> player(void) {
     SGRPlayerBackgroundKind _background;
     CGSize _laidOutSize;
     UIView *_scrim;
+    UIView *_fieldDim;   // own layer: dims the field behind the still cover's inset card
     BOOL _visible, _closing, _cinema, _right, _lyricsFirst, _tapOnly, _awake;
     SGRPlayerCoverCDView *_cd;
     UIButton *_close, *_more;
@@ -264,7 +265,15 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     _field.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _field.showsBackdrop = YES;
     [view addSubview:_field];
+    _fieldDim = [[UIView alloc] initWithFrame:view.bounds];
+    _fieldDim.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    _fieldDim.backgroundColor = [UIColor colorWithWhite:0 alpha:0.35];
+    _fieldDim.userInteractionEnabled = NO;
+    _fieldDim.hidden = YES;
+    [view addSubview:_fieldDim];
     _cover = [SGRLandscapeCover new];
+    __weak SGRLandscapeLyricsController *weakSelf = self;
+    _cover.clipChanged = ^{ [weakSelf.view setNeedsLayout]; };
     [view addSubview:_cover];
     _scrim = [[UIView alloc] initWithFrame:view.bounds];
     _scrim.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -331,7 +340,6 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
 
     _lyricsButton = SGRPlayerLyricsGlyphIn(view);
     dispatch_block_t tapped = _lyricsButton.onTap;
-    __weak SGRLandscapeLyricsController *weakSelf = self;
     _lyricsButton.onTap = ^{
         SGRLandscapeLyricsController *screen = weakSelf;
         if (!screen) return;
@@ -597,11 +605,21 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     CGFloat side = picture;
     CGFloat x = _right ? width - picture : 0;
     CGRect slot = CGRectMake(x + (picture - side * scale) / 2, (tall - side * scale) / 2, side * scale, side * scale);
+    // Own layer: no clip, the still cover is michaelmelita1's inset card (82% of the height, 7.6% in
+    // from the side, 8.4% from the top) over the dimmed field, not stretched to the edges. A clip
+    // keeps upstream's full-height fade. Cinema, CD decoration and the two-sided layout are upstream's.
+    BOOL card = !_cover.hasClip && !_cinema && !_sides.two && !decorate;
+    _cover.card = card;
+    _fieldDim.hidden = !card;
     if (_sides.two) {
         CGFloat inset = column * (1 - scale) / 2;
         _cover.frame = CGRectInset(CGRectMake(left, _sides.coverTop, column, column), inset, inset);
+    } else if (card) {
+        CGFloat wide = upright ? height : width, side = tall * 0.82;
+        CGRect slotCard = CGRectMake(_right ? wide * (1 - 0.076) - side : wide * 0.076, tall * 0.084, side, side);
+        _cover.frame = CGRectInset(slotCard, side * (1 - scale) / 2, side * (1 - scale) / 2);
     } else _cover.frame = _cinema ? self.view.bounds : decorate ? slot : CGRectMake(x + picture * (1 - scale) / 2, tall * (1 - scale) / 2, picture * scale, tall * scale);
-    [_cover fadeFromRight:_right enabled:!_sides.two && !_cinema && !decorate];
+    [_cover fadeFromRight:_right enabled:!card && !_sides.two && !_cinema && !decorate];
     if (decorate) {
         if (!_cd) {
             _cd = [SGRPlayerCoverCDView new];
@@ -1091,7 +1109,9 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
 
 - (void)showButtons:(BOOL)shown {
     // Keeping the title (Player.h), the title and the artist stay over the lines.
-    NSArray<UIView *> *fading = [@[_refuse, _add, _more, _lyricsButton, _route, _routeName, _queue, _close, _scrubber, _chorus] arrayByAddingObjectsFromArray:_actions];
+    // Own layer: the add button and the menu stay up while the lines rest.
+    _add.alpha = _more.alpha = 1;
+    NSArray<UIView *> *fading = [@[_refuse, _lyricsButton, _route, _routeName, _queue, _close, _scrubber, _chorus] arrayByAddingObjectsFromArray:_actions];
     _controls.alpha = shown && ![self linesOverControls] ? 1 : 0;
     if (SGRLyricsHideMode() != SGRLyricsHideControls) fading = [fading arrayByAddingObjectsFromArray:@[_title, _artist]];
     for (UIView *view in fading) view.alpha = shown ? 1 : 0;

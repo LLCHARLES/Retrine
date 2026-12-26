@@ -70,7 +70,8 @@ Sources/Shared/AudioEffects/SGDSPCrossfeed.m_CFLAGS := -isystem $(SG_AUDIO)/libb
 Sources/Shared/AudioEffects/SGDSPLiveprog.m_CFLAGS := -isystem $(SG_AUDIO)/wdl/eel2
 
 after-stage::
-	@cp ../vendor/zsign/LICENSE "$(THEOS_STAGING_DIR)$(THEOS_PACKAGE_INSTALL_PREFIX)/Library/Application Support/Retrine.bundle/Zsign-LICENSE.txt"
+	@mkdir -p "$(THEOS_STAGING_DIR)/Library/Application Support/Retrine.bundle"
+	@cp ../vendor/zsign/LICENSE "$(THEOS_STAGING_DIR)/Library/Application Support/Retrine.bundle/Zsign-LICENSE.txt"
 
 CLOVER ?= 1
 ifeq ($(CLOVER),1)
@@ -102,9 +103,10 @@ $(SG_WIREGUARD_DYLIB): $(SG_WIREGUARD_DEPS)
 	@bash ../WireGuard/build-ios.sh
 
 after-stage::
-	@cp ../WireGuard/build/libsgwg.dylib "$(THEOS_STAGING_DIR)$(THEOS_PACKAGE_INSTALL_PREFIX)/Library/MobileSubstrate/DynamicLibraries/"
-	@mkdir -p "$(THEOS_STAGING_DIR)$(THEOS_PACKAGE_INSTALL_PREFIX)/Library/Application Support/Retrine.bundle"
-	@cp ../WireGuard/THIRD_PARTY_LICENSES.txt "$(THEOS_STAGING_DIR)$(THEOS_PACKAGE_INSTALL_PREFIX)/Library/Application Support/Retrine.bundle/WireGuard-THIRD_PARTY_LICENSES.txt"
+	@mkdir -p "$(THEOS_STAGING_DIR)/Library/MobileSubstrate/DynamicLibraries"
+	@cp ../WireGuard/build/libsgwg.dylib "$(THEOS_STAGING_DIR)/Library/MobileSubstrate/DynamicLibraries/"
+	@mkdir -p "$(THEOS_STAGING_DIR)/Library/Application Support/Retrine.bundle"
+	@cp ../WireGuard/THIRD_PARTY_LICENSES.txt "$(THEOS_STAGING_DIR)/Library/Application Support/Retrine.bundle/WireGuard-THIRD_PARTY_LICENSES.txt"
 endif
 
 include $(THEOS_MAKE_PATH)/tweak.mk

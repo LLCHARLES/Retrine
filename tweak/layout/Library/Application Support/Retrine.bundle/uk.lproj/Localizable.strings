@@ -5595,4 +5595,3 @@ Copyright (c) GD Studio (у README рік не вказано)
 "settings.lyricssources.spicy.simplify.title" = "Конвертувати традиційну китайську в спрощену";
 "settings.player.simplify_chinese.subtitle" = "Назви пісень і виконавців у бібліотеці, пошуку, плеєрі та на екрані блокування";
 "settings.player.simplify_chinese.title" = "Текст інтерфейсу спрощеною китайською";
-"settings.player.landscape.route" = "AirPlay";

@@ -594,7 +594,6 @@ static void settle(UIView *stack, UIView *row, BOOL moved, CGRect frame) {
     });
 }
 
-UIView *SGRPlayerMakeVolumeRow(void) { return [SGRVolumeRow new]; }
 
 BOOL SGRPlayerPlaceVolume(UIView *stack, UIView *controls, UIView *row, CGFloat margin, BOOL rhythm) {
     SGRVolumeRow *volume = objc_getAssociatedObject(stack, &kVolumeKey);

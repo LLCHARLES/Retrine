@@ -70,15 +70,25 @@ static const CGFloat kFadeFrom = 0.55;
     _fade.endPoint = CGPointMake(right ? 0 : 1, 0.5);
 }
 
+- (BOOL)hasClip {
+    return _file != nil;
+}
+
+- (void)setCard:(BOOL)card {
+    if (_card == card) return;
+    _card = card;
+    [self setNeedsLayout];
+}
+
 - (void)layoutSubviews {
     [super layoutSubviews];
-    CGFloat radius = self.framed ? SGRPlayerCoverRadius() : 0;
+    CGFloat radius = self.card ? 12 : self.framed ? SGRPlayerCoverRadius() : 0;
     _still.layer.cornerRadius = _clip.layer.cornerRadius = radius;
     _still.layer.cornerCurve = _clip.layer.cornerCurve = kCACornerCurveContinuous;
-    self.layer.shadowOpacity = self.framed ? 0.3 : 0;
+    self.layer.shadowOpacity = self.framed || self.card ? 0.3 : 0;
     self.layer.shadowRadius = radius;
     self.layer.shadowOffset = CGSizeMake(0, radius / 2);
-    self.layer.shadowPath = self.framed ? [UIBezierPath bezierPathWithRoundedRect:self.bounds cornerRadius:radius].CGPath : nil;
+    self.layer.shadowPath = self.framed || self.card ? [UIBezierPath bezierPathWithRoundedRect:self.bounds cornerRadius:radius].CGPath : nil;
     _still.frame = self.bounds;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
@@ -138,7 +148,10 @@ static const CGFloat kFadeFrom = 0.55;
             [last removeFromSuperview];
         });
     }
-    if (!file) return;
+    if (!file) {
+        if (self.clipChanged) self.clipChanged();
+        return;
+    }
     _file = file;
     _player = [AVQueuePlayer new];
     _player.muted = YES;
@@ -158,6 +171,7 @@ static const CGFloat kFadeFrom = 0.55;
         SGRAnimate(SGRMotionFade, ^{ clip.alpha = 1; }, nil);
     }
     [self playOrHold];
+    if (self.clipChanged) self.clipChanged();
 }
 
 - (void)playOrHold {

@@ -212,55 +212,6 @@ static NSString *portSymbol(NSString *port);
 
 #import "Redesigned/Player/PlayerFooterProducts.inc"
 
-// Connect and the footer's mark and press for a screen of their own (Player.h): the Apple Music
-// landscape layout, whose window Spotify's Connect control cannot move into. The button is drawn
-// exactly as drawConnect draws the stand-in over Spotify's glyph, from the same route reading, and
-// its tap fires Spotify's own control where it stands in the portrait player.
-void SGRPlayerMarkFooterActive(SGRGlyphButton *button, NSString *encoreName, BOOL on, BOOL animated) {
-    tintFooterGlyph(button, on, animated);
-    markActive(button, SGRPlayerFooterGlyph(button, encoreName), on, animated, NO);
-}
-
-void SGRPlayerFooterPress(SGRGlyphButton *button) {
-    footerPress(button);
-}
-
-SGRGlyphButton *SGRPlayerMakeConnectButton(void) {
-    SGRGlyphButton *button = [SGRGlyphButton buttonWithSymbol:kConnectSymbol pointSize:kLyricsGlyphSize
-                                                         title:SGL(@"settings.player.landscape.route", @"AirPlay")];
-    footerWeight(button);
-    footerPress(button);
-    SGRPlayerPaintConnectButton(button);
-    return button;
-}
-
-void SGRPlayerPaintConnectButton(SGRGlyphButton *button) {
-    if (!button) return;
-    NSNumber *lit = nil;
-    UIColor *ink = nil;
-    for (UIImageView *drawn in sg_connectViews.allObjects) {
-        lit = objc_getAssociatedObject(drawn, &kConnectLitKey);
-        if (lit) {
-            ink = objc_getAssociatedObject(drawn, &kConnectInkKey);
-            break;
-        }
-    }
-    NSString *target = SGEnabled(SGRKeyPlayerMusicIcons) && SGEnabled(SGRKeyPlayerDeviceSymbols)
-        ? ((lit.boolValue ? sg_remoteSymbol : nil) ?: sg_portSymbol ?: restingSymbol()) : kConnectSymbol;
-    UIImage *image = SGSymbolImage(target);
-    if (!image) {
-        target = kConnectSymbol;
-        image = [UIImage systemImageNamed:target];
-    }
-    [button.glyph setSymbol:target animated:NO];
-    image = [image imageByApplyingSymbolConfiguration:button.glyph.preferredSymbolConfiguration] ?: image;
-    image = [image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
-    UIColor *litInk = lit.boolValue && SGEnabled(SGRKeyPlayerLitDevice) ? ink : nil;
-    setStandInInk(button.glyph, image, litInk);
-    [button.glyph sizeToFit];
-    [button setNeedsLayout];
-}
-
 
 NSString *SGRPlayerLocalProductSymbol(void) {
     return sg_sheetSymbolEpoch == SGRAppleProductsEpoch() ? sg_sheetSymbol : nil;
