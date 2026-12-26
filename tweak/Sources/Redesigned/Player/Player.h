@@ -670,11 +670,8 @@ void SGRPlayerCoverConnect(UIView *holder, UIView *glyph);
 // Music landscape layout, its own window): drawn as the footer draws it, the connected device's own
 // glyph (AirPods and the like) in its lit color while one plays, repainted by
 // SGRPlayerPaintConnectButton as the route changes. The caller frames it, owns it and sets its tap;
-// SGRPlayerFireConnect fires Spotify's own Connect control in the portrait player, so the sheet it
-// opens is Spotify's, as in the footer. NO while no Connect control is in any window.
 SGRGlyphButton *SGRPlayerMakeConnectButton(void);
 void SGRPlayerPaintConnectButton(SGRGlyphButton *button);
-BOOL SGRPlayerFireConnect(void);
 // The footer's mark of the control that is on (its disc with the glyph cut out of it) and its press,
 // for the same buttons on that screen: `encoreName` as SGRPlayerFooterGlyph takes it.
 void SGRPlayerMarkFooterActive(SGRGlyphButton *button, NSString *encoreName, BOOL on, BOOL animated);

@@ -261,21 +261,6 @@ void SGRPlayerPaintConnectButton(SGRGlyphButton *button) {
     [button setNeedsLayout];
 }
 
-BOOL SGRPlayerFireConnect(void) {
-    for (UIWindow *window in UIApplication.sharedApplication.windows) {
-        UIView *holder = SGRFindByIdentifier(window, @"Components.ConnectButtonOutputSwitcher", &kConnectKey);
-        if (!holder) continue;
-        UIControl *control = [holder isKindOfClass:UIControl.class] ? (UIControl *)holder
-            : (UIControl *)SGFirstView(holder, ^BOOL(UIView *view) {
-                  return [view isKindOfClass:UIControl.class];
-              });
-        if (control && control.enabled) {
-            SGRFireControl(control);
-            return YES;
-        }
-    }
-    return NO;
-}
 
 NSString *SGRPlayerLocalProductSymbol(void) {
     return sg_sheetSymbolEpoch == SGRAppleProductsEpoch() ? sg_sheetSymbol : nil;
