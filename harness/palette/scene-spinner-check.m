@@ -5,12 +5,17 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRBackdropInk.h"
 #import "Redesigned/Kit/SGRActionRow.h"
+#import "Redesigned/Kit/SGRSideways.h"
 #import "Redesigned/Kit/SGRDownload.h"
 #import "Redesigned/Kit/SGRRestyle.h"
 #import "Redesigned/Lyrics/SGRSingButton.h"
 #import "Shared/Sing/Sing.h"
 #import "../harness-fail.h"
 #import "../harness-wait.h"
+BOOL SGRSideways(UIView *view) { return NO; }
+UIEdgeInsets SGRSideInsets(UIView *view) { return UIEdgeInsetsZero; }
+CGFloat SGRSidewaysCornerSide(UIView *page) { return 16; }
+const CGFloat SGRSidewaysCornerTop = 24;
 
 NSNotificationName const SGRPlayerVisibilityDidChangeNotification = @"SGRPlayerVisibilityDidChangeNotification";
 NSString *const SGSingChangedNotification = @"SGSingChangedNotification";

@@ -12,7 +12,7 @@ static BOOL eligible(UIControl *toggle) {
     if (isRowSwitch(toggle)) return YES;
     for (UIResponder *owner = toggle.nextResponder; owner; owner = owner.nextResponder) {
         if (equalizer && [owner isKindOfClass:equalizer]) return YES;
-        if ([owner isKindOfClass:UIViewController.class]) return [owner isKindOfClass:SGPage.class];
+        if ([owner isKindOfClass:UIViewController.class]) return SGIsPage(owner);
     }
     return NO;
 }

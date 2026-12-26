@@ -5,8 +5,10 @@
 #import "../album-covers/automatic-stills.h"
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
+#import "../prefs/last-track-account.h"
 #import "Shared/ModelDownload/SGModelStore.h"
 #import "Shared/Sing/Sing.h"
+#import "Shared/Sing/SGSingCache.h"
 
 #pragma mark - Sing
 
@@ -31,6 +33,8 @@ NSString *SGSingStatusDetail(void) {
          : state == SGSingStateSinging ? @"Karaoke runs on the Neural Engine." : nil;
 }
 NSString *SGSingMissing(void) { return nil; }
+BOOL SGSingCanRetry(void) { return SGSingCurrentState() == SGSingStateFailed; }
+void SGSingForgetSongs(void) { SGSingCacheDelete(); }
 BOOL SGSingOn(void) { return SGHidden(SGKeySing); }
 void SGSetSingOn(BOOL on) { SGSetEnabled(SGKeySing, on); }
 float SGSingLevel(void) { return sg_level; }

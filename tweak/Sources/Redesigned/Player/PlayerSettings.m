@@ -46,19 +46,24 @@
 #import "Redesigned/Kit/SGRMotionBudget.h"
 #import "Redesigned/Kit/SGRFluid.h"
 #import "Redesigned/Kit/SGRFluidGPU.h"
-#import "Redesigned/Kit/SGRRefinements.h"
+#import "Redesigned/Kit/SGRAddChoice.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Redesigned/Podcast/Podcast.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/Player/PlayerSettings.h"
 #import "Shared/Player/SGLastTrack.h"
 #import "Player.h"
+#import "Redesigned/Theme/PlayerSkin.h"
 #import "PlayerElements.h"
 #import "PlayerCoverCD.h"
+#import "PlayerTrackMotion.h"
 #import "PlayerBackgroundSheet.h"
 #import "PlayerLyricLine.h"
+#import "PlayerChorus.h"
+#import "Redesigned/Lyrics/LyricsLook.h"
 
 extern NSString *const SGRKeyPlayerMusicClose;
+extern NSString *const SGRKeyPlayerPullUp;
 extern NSString *const SGRKeyPlayerShrinkOnPause;
 extern void SGRPlayerRefreshCoverScale(void);
 
@@ -472,7 +477,7 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
     _shuffle.alpha = _hideShuffle ? 0 : 1;
     _repeat.alpha = _hideRepeat ? 0 : 1;
     _chip.hidden = _hideVideo;
-    _starAdd = SGRPlayerAddStyleFrom(SGInt(SGRKeyPlayerAddStyle, -1), SGHidden(SGRKeyPlayerStarAdd));
+    _starAdd = SGRPreferredAddStyle();
     _star.hidden = _starAdd == SGRPlayerAddStyleOff;
     if (_starAdd != SGRPlayerAddStyleOff) setGlyph(_star, kAddGlyph[_starAdd]);
     [self setNeedsLayout];
@@ -746,6 +751,10 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
         _cover.layer.cornerRadius = SGRRadiusThumb;
         words = t >= kCoverParkedBelow ? (t - kCoverParkedBelow) / (kCoverParkedAbove - kCoverParkedBelow) : 0;
     }
+    CGFloat scale = SGRPlayerCoverSize() / 100.0;
+    CGRect card = _cover.frame;
+    _cover.frame = CGRectInset(card, card.size.width * (1 - scale) / 2, card.size.height * (1 - scale) / 2);
+    _cover.layer.cornerRadius = SGRPlayerCoverRadius() ? _cover.layer.cornerRadius * scale : 0;
     if (SGFlag(SGRKeyPlayerCoverCD, NO)) {
         if (!_cd) {
             _cd = [SGRPlayerCoverCDView new];
@@ -977,7 +986,7 @@ SGModSection *SGRPlayerButtonsSection(void) {
     frame.size.height += topCoverHeight + extra;
     _pinned.frame = frame;
     CGFloat inset = table.layoutMargins.left;
-    CGRect card = CGRectMake(inset, topCoverHeight + kPinnedGap, frame.size.width - 2 * inset, _compact + extra);
+    CGRect card = CGRectMake(inset, topCoverHeight + kPinnedGap, frame.size.width - inset - table.layoutMargins.right, _compact + extra);
     if (!CGRectEqualToRect(self.preview.frame, card)) self.preview.frame = card;
 }
 
@@ -1270,8 +1279,54 @@ static NSArray<SGModSection *> *backgroundSections(SGModPage *(^host)(void), dis
     return sections;
 }
 
+static SGModSection *coverSection(BOOL (^visible)(void), SGRPlayerPreview *preview) {
+    __weak SGRPlayerPreview *card = preview;
+    SGModRow *shape = SGPictureRow(SGL(@"settings.player.cover.shape", @"Cover shape"),
+        @[SGL(@"settings.player.cover.rounded", @"Rounded"), SGL(@"settings.player.cover.square", @"Square")],
+        ^NSInteger { return SGRPlayerCoverRadius() == 0; }, ^(NSInteger index) {
+            SGSetInt(SGRKeyPlayerCoverShape, index);
+            SGRPlayerCoverLookChanged();
+            [card setNeedsLayout];
+        }, ^UIImage *(NSInteger index, CGSize size) {
+            return [[[UIGraphicsImageRenderer alloc] initWithSize:size] imageWithActions:^(UIGraphicsImageRendererContext *context) {
+                CGRect sleeve = CGRectInset((CGRect){CGPointZero, size}, size.width * 0.15, size.height * 0.15);
+                [[UIBezierPath bezierPathWithRoundedRect:sleeve cornerRadius:index ? 0 : size.width * 0.14] addClip];
+                SGRPlayerBackgroundDraw(SGRPlayerBackgroundColours, size);
+            }];
+        });
+    shape.pictureSize = CGSizeMake(56, 56);
+    shape.searchIdentifier = SGRKeyPlayerCoverShape;
+    SGModRow *size = SGSliderRow(SGL(@"settings.player.cover.size", @"Cover size"), nil, SGRPlayerCoverSizeLeast, 100, 5,
+        ^double { return SGRPlayerCoverSize(); }, ^(double value) {
+            SGSetInt(SGRKeyPlayerCoverSize, lround(value));
+            SGRPlayerCoverLookChanged();
+            [card setNeedsLayout];
+        }, ^NSString *(double value) { return [NSString stringWithFormat:@"%.0f%%", value]; });
+    size.searchIdentifier = SGRKeyPlayerCoverSize;
+    shape.visible = size.visible = visible;
+    return SGSection(nil, @[shape, size]);
+}
+
 NSArray<SGModSection *> *SGRPlayerSheetSections(SGModPage *(^host)(void)) {
-    return backgroundSections(host, nil, nil, nil);
+    BOOL (^sideways)(void) = ^BOOL { return SGRPlayerLandscapeCovers(SGRPlayerSpotifyView().window); };
+    SGModRow *style = SGRPlayerStyleRow();
+    style.subtitle = nil;
+    style.visible = ^BOOL { return !sideways() && SGRPlayerSkinFits(); };
+    SGModRow *styled = SGStatRow(SGL(@"settings.player.cover.styled", @"This style has its own background and cover"), nil);
+    styled.visible = ^BOOL { return !sideways() && SGRPlayerSkinShowing(); };
+    SGModRow *lyrics = SGMenuRow(SGL(@"settings.lyricsstyle.menu", @"Lyrics Style"), SGRLyricsLookPresetNames(),
+        ^NSString *{ return SGRLyricsLookSummary(); }, ^(NSInteger index) { SGRSetLyricsLook(SGRLyricsLookPreset(index), nil); });
+    lyrics.visible = ^BOOL { return SGRPlayerLyricsOpen(); };
+    NSMutableArray<SGModSection *> *sections = [backgroundSections(host, nil, nil, nil) mutableCopy];
+    for (SGModSection *section in sections) for (SGModRow *row in section.rows) {
+        BOOL (^visible)(void) = row.visible;
+        row.visible = ^BOOL { return (sideways() || !SGRPlayerSkinShowing()) && (!visible || visible()); };
+    }
+    [sections insertObject:SGSection(nil, @[lyrics, style, styled]) atIndex:0];
+    [sections insertObject:coverSection(^BOOL {
+        return !sideways() && !SGRPlayerPageOpen() && !SGRPlayerSkinShowing() && !SGRPlayerVideoShowing();
+    }, nil) atIndex:2];
+    return sections;
 }
 
 UIViewController *SGRPlayerSettingsPage(NSArray *more) {
@@ -1309,8 +1364,8 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
                                       SGL(@"settings.player.hide_context.subtitle", @"The artist, album or playlist name at the top of the player."),
                                       SGRKeyPlayerHideContext);
     hideContext.defaultOn = YES; // the stored *hide* switch defaults on
-    SGModRow *hideDislike = SGHideRow(SGL(@"settings.player.hide_dislike.title", @"Hide the Dislike button"), nil, SGRKeyPlayerHideDislike);
-    SGModRow *hideChat = SGHideRow(SGL(@"settings.player.hide_ai_chat.title", @"Hide the AI Chat button"), nil, SGRKeyPlayerHideAIChat);
+    SGModRow *hideDislike = SGShownRow(SGL(@"settings.player.dislike_button", @"Dislike button"), nil, SGRKeyPlayerHideDislike);
+    SGModRow *hideChat = SGShownRow(SGL(@"settings.player.chat_button", @"AI Chat button"), nil, SGRKeyPlayerHideAIChat);
     SGSearchKeywords(hideDislike, SGL(@"settings.player.hide_dislike.keywords", @"X minus hide song don't play"));
     SGSearchKeywords(hideChat, @"Spotify AI Chat Martini");
     hideDislike.changed = hideChat.changed = ^(BOOL on) {
@@ -1325,13 +1380,12 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
         SGRPlayerLookChanged();
         [weakPlayerPage.preview reloadLook];
     };
-    // Add button stores only its own key; nothing stored keeps Star add button's switch (SGRPlayerAddStyleFrom).
     NSArray<NSString *> *addStyles = @[SGL(@"settings.player.add_button.off", @"Off"), SGL(@"settings.player.add_button.star", @"Star"),
                                        SGL(@"settings.player.add_button.spotify", @"Spotify"), SGL(@"settings.player.add_button.heart", @"Heart")];
     SGModRow *addButton = SGWithNew(SGMenuRow(SGL(@"settings.player.add_button.title", @"Add button"), addStyles,
-        ^NSString *{ return addStyles[(NSUInteger)SGRPlayerAddStyleFrom(SGInt(SGRKeyPlayerAddStyle, -1), SGHidden(SGRKeyPlayerStarAdd))]; },
+        ^NSString *{ return addStyles[(NSUInteger)SGRPreferredAddStyle()]; },
         ^(NSInteger i) {
-            SGRestartWillChange(SGRKeyPlayerAddStyle, ^id { return @(SGRPlayerAddStyleFrom(SGInt(SGRKeyPlayerAddStyle, -1), SGHidden(SGRKeyPlayerStarAdd))); });
+            SGRestartWillChange(SGRKeyPlayerAddStyle, ^id { return @(SGRPreferredAddStyle()); });
             SGSetInt(SGRKeyPlayerAddStyle, i);
             [weakPlayerPage.preview reloadLook];
         }), @"playerAddButton");
@@ -1349,37 +1403,52 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
     SGModRow *landscape = SGWithNew(SGOptionRow(SGL(@"settings.player.landscape.title", @"Landscape player"),
                                                 SGL(@"settings.player.landscape.subtitle", @"Turn your iPhone while the player is open, even with the lyrics closed."),
                                                 SGRKeyPlayerLandscape), @"playerLandscape");
-    SGModRow *fullCover = SGSwitchRow(SGL(@"settings.player.landscape.full_cover.title", @"Apple Music layout"),
-                                      SGL(@"settings.player.landscape.full_cover.subtitle", @"The cover fills the landscape height, its edge mirrored and blurred toward the lyrics."),
-                                      SGRKeyLandscapeFullCover);
-    fullCover.defaultOn = YES;
     SGModRow *size = SGMenuRow(SGL(@"settings.player.lyric_line.size", @"Lyrics line size"), lineSizes,
         ^NSString *{ return lineSizes[SGRPlayerLineSmall() ? 1 : 0]; }, ^(NSInteger i) { SGRSetPlayerLineSmall(i == 1); });
     size.waitsOn = SGRKeyPlayerLyricLine;
+    SGModRow *progressLine = SGNeedsRestart(SGOptionRow(SGL(@"settings.player.lyric_line.progress", @"Show lyrics above the progress bar"),
+        nil, SGRKeyPlayerLyricLineProgress));
+    progressLine.waitsOn = SGRKeyPlayerLyricLine;
+    SGModRow *choruses = SGSwitchRow(SGL(@"settings.player.chorus.title", @"Show choruses"),
+        SGL(@"settings.player.chorus.subtitle", @"Mark each chorus on the progress bar and jump to the next one when the lyrics name the chorus."), SGRKeyPlayerChoruses);
+    choruses.changed = ^(BOOL on) { SGRChorusRead(); };
 
     queueStyle.needsRestart = YES;
     NSMutableArray<SGModSection *> *sections = [backgroundSections(^SGModPage *{ return weakPlayerPage; },
         ^{ [weakPlayerPage backgroundChanged]; }, ^{ [weakPlayerPage noClipPicked]; }, ^{ [weakPlayerPage.preview holdField]; }) mutableCopy];
+    [sections insertObject:SGSection(nil, @[SGRPlayerStyleRow()]) atIndex:1];
+    [sections insertObject:coverSection(^BOOL {
+        return SGInt(SGRKeyPlayerStyle, SGRPlayerStyleStandard) == SGRPlayerStyleStandard;
+    }, preview) atIndex:2];
     [sections addObjectsFromArray:@[
-        SGNotedSection(SGL(@"settings.player.controls.header", @"Controls"), @[headerGlass, hideContext, SGNeedsRestart(SGSwitchRow(SGL(@"settings.player.volume.title", @"Volume"), nil, SGRKeyPlayerVolume)),
-                                      SGNeedsRestart(SGOptionRow(SGL(@"settings.player.follows_cover.title", @"Follow the cover"), nil, SGRKeyPlayerFollowsCover)),
+        SGSection(SGL(@"settings.player.controls.header", @"Controls"), @[headerGlass, hideContext,
+                                      SGNeedsRestart(SGSwitchRow(SGL(@"settings.player.volume_slider", @"Volume slider"),
+                                          SGL(@"settings.player.volume_slider.subtitle", @"Under the controls, for the device that is playing"), SGRKeyPlayerVolume)),
+                                      SGNeedsRestart(SGOptionRow(SGL(@"settings.player.tint_buttons", @"Buttons in the cover’s color"),
+                                          SGL(@"settings.player.tint_buttons.subtitle", @"Like, shuffle and repeat"), SGRKeyPlayerFollowsCover)),
+                                      addButton, hideDislike, hideChat, musicIcons, deviceSymbols, litDevice]),
+        SGSection(SGL(@"settings.player.player_screen.header", @"Player screen"), @[
                                       SGWithNew(SGNeedsRestart(SGOptionRow(SGL(@"settings.player.lyric_line.title", @"Lyrics Line"),
                                                   SGL(@"settings.player.lyric_line.subtitle", @"The line being sung, under the cover. Tap it to open the lyrics."),
                                                   SGRKeyPlayerLyricLine)), @"playerLyricLine"),
-                                      size, shrink, coverCD, SGSimplifyTitlesRow(),
+                                      size, progressLine, choruses, shrink,
+                                      SGSwitchRow(SGL(@"settings.player.skip_animation.title", @"Animate song changes"),
+                                                  SGL(@"settings.player.skip_animation.subtitle", @"The title follows your finger when you swipe the cover."), SGRKeyPlayerTrackDepth),
+                                      coverCD, SGSimplifyTitlesRow(),
                                       SGWithNew(SGNeedsRestart(SGSwitchRow(SGL(@"settings.player.rolling_digits.title", @"Rolling time digits"),
                                                   SGL(@"settings.player.rolling_digits.subtitle", @"The digits that change under the progress bar roll into place."),
                                                   SGRKeyPlayerRollingDigits)), @"playerRollingDigits"),
-                                      addButton, hideDislike, hideChat, musicIcons, deviceSymbols, litDevice, queueStyle,
+                                      queueStyle,
                                       SGSwitchRow(SGL(@"settings.player.queue_history.title", @"Show recently played songs in queue"), nil, SGRKeyPlayerQueueHistory),
                                       SGNeedsRestart(SGSwitchRow(SGL(@"settings.podcast.title", @"Podcast pages and player"),
                                                   SGL(@"settings.podcast.subtitle", @"Glass show and episode pages. Tap Transcript in the player to search, jump to chapters, skip 15 seconds or change speed. Restart Spotify to apply."),
                                                   SGRKeyPodcast)),
                                       SGNeedsRestart(SGOptionRow(SGL(@"settings.player.music_close.title", @"Music-like player close"),
                                                   SGL(@"settings.player.music_close.subtitle", @"Tap to close into the mini player in stages. If you drag down, the player follows your finger. Restart Spotify to apply."),
-                                                  SGRKeyPlayerMusicClose))],
-                       SGL(@"settings.player.controls.footer", @"Volume puts a slider under the controls for this iPhone, or the speaker's while Spotify plays on another device. "
-                       @"Follow the cover paints the like, shuffle and repeat in the color of the song playing. Music app icons and Color the device button apply immediately. Some other controls require restarting Spotify.")),
+                                                  SGRKeyPlayerMusicClose)),
+                                      SGSwitchRow(SGL(@"settings.player.music_drag_up.title", @"Drag up to open"),
+                                                  SGL(@"settings.player.music_drag_up.subtitle", @"Drag the mini player up to open the full player."),
+                                                  SGRKeyPlayerPullUp)]),
         SGSection(SGL(@"settings.player.elements.header", @"Player elements"), @[
             elementRow(SGL(@"settings.player.elements.queue", @"Queue search bar"), SGRKeyQueueSearchStyle,
                        SGL(@"settings.player.queue.jump", @"Jump to Now Playing")),
@@ -1387,9 +1456,7 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
                        SGL(@"settings.player.elements.options.keywords", @"Translate menu")),
             elementRow(SGL(@"settings.player.elements.timestamp", @"Lyrics scroll timestamp"), SGRKeyLyricsTimestampStyle,
                        SGL(@"settings.player.elements.timestamp.keywords", @"Time while scrolling"))
-        ]),
-        SGNotedSection(SGL(@"settings.player.mini_player.header", @"Mini player"), SGRNowPlayingBarRows(),
-                       SGL(@"settings.player.mini_player.footer", @"Apple Music style moves the mini player between two tabs as you scroll down."))]];
+        ])]];
     if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone) {
         [sections addObject:SGSection(SGL(@"settings.player.landscape.title", @"Landscape player"), @[
             landscape,
@@ -1401,7 +1468,6 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
                 @[SGL(@"settings.player.landscape.split", @"Side by side"), SGL(@"settings.player.landscape.cinema", @"Cinema")], 0),
             SGChoiceRow(SGL(@"settings.player.landscape.side", @"Artwork in side-by-side mode"), nil, SGRKeyLandscapeRight,
                 @[SGL(@"settings.player.landscape.left", @"Left"), SGL(@"settings.player.landscape.right", @"Right")], 0),
-            fullCover,
             SGOptionRow(SGL(@"settings.player.landscape.clock", @"Show clock"), nil, SGRKeyLandscapeClock),
             SGOptionRow(SGL(@"settings.player.landscape.progress", @"Playback progress"), nil, SGRKeyLandscapeProgress),
             SGOptionRow(SGL(@"settings.player.landscape.first", @"Show lyrics when available"), nil, SGRKeyLandscapeLyricsFirst),

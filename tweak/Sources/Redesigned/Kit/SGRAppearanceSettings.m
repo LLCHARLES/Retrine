@@ -10,9 +10,11 @@
 #import "SGRMotionPolicy.h"
 #import "SGRRefinements.h"
 #import "SGRHeaderInfo.h"
+#import "SGRSideways.h"
 #import "SGRHeroVeil.h"
 #import "SGRPlayingBarsView.h"
 #import "SGRAnimatedCovers.h"
+#import "Redesigned/Theme/AppLook.h"
 #import "Redesigned/Navigation/PageZoom.h"
 #import "Redesigned/Album/SGRCoverBeside.h"
 #import "Shared/ContextMenu/MenuSettings.h"
@@ -98,7 +100,9 @@ NSArray<SGModSection *> *SGRAppearanceSections(void) {
         SGWithSymbol(touch, @"hand.tap"),
     ]];
     NSString *glassTitle = SGL(@"settings.appearance.glass.header", @"Glass");
-    [sections addObject:SGNotedSection(glassTitle, glass, SGRestartNote)];
+    NSString *glassNote = systemGlass ? [@[SGL(@"settings.appearance.glass.bar_note", @"Choose the tab bar’s glass color in Tab bar & mini player."), SGRestartNote]
+        componentsJoinedByString:@" "] : SGRestartNote;
+    [sections addObject:SGNotedSection(glassTitle, glass, glassNote)];
     [sections addObject:SGMenuSection(YES)];
     NSString *standard = SGL(@"settings.appearance.motion.standard", @"Standard");
     NSArray *motionModes = @[standard, SGL(@"settings.appearance.motion.snappy", @"Snappy"),
@@ -118,6 +122,7 @@ NSArray<SGModSection *> *SGRAppearanceSections(void) {
     ])];
     NSString *theme = SGL(@"settings.theme.title", @"Theme");
     [sections addObject:SGSection(theme, @[
+        SGRLookRow(),
         SGWithSymbol(SGSearchIdentified(SGPageRow(SGL(@"settings.theme.choose", @"Choose or edit a theme"),
             ^UIViewController *{ return SGRThemeSettingsPage(); }), SGRKeyTheme), @"circle.lefthalf.filled")
     ])];
@@ -166,6 +171,11 @@ NSArray<SGModSection *> *SGRAppearanceSections(void) {
             SGL(@"settings.appearance.scrolled_title.subtitle", @"Show the small title between Back and More on playlists, albums, artists and profiles"),
             SGRKeyPageTitleWhenScrolled), @"textformat"),
     ] mutableCopy];
+    if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone) {
+        [pages addObject:SGWithSymbol(SGNeedsRestart(SGOptionRow(SGL(@"settings.appearance.landscape.title", @"Landscape app"),
+            SGL(@"settings.appearance.landscape.subtitle", @"Every page turns with the phone, not only the player. Restart to apply"),
+            SGRKeyAppLandscape)), @"rotate.right")];
+    }
     if (systemGlass) {
         [pages addObject:SGWithSymbol(SGNeedsRestart(SGOptionRow(SGL(@"settings.appearance.page_zoom.title", @"Open pages from their artwork"),
             SGL(@"settings.appearance.page_zoom.subtitle", @"Albums and playlists grow from the cover you tap and return to it when you go back. Restart to apply"),

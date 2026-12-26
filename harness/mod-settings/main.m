@@ -39,10 +39,19 @@ SGFlagCatalog SGGetFlagCatalog(void) {
 }
 #import "Shared/Gestures/Gestures.h"
 #import "App/About/About.h"
+#import "App/RootHeader.h"
+#import "App/Onboarding/Onboarding.h"
+#import "Redesigned/Kit/SGRLayout.h"
+#import "Shared/AutoMix/AutoMix.h"
+#import "Shared/VitrineDJ/VitrineDJ.h"
 #import "App/Pages.h"
 #import "Shared/LocalFiles/LocalAudioImport.h"
 #import "Shared/LocalFiles/LocalMusicStore.h"
 #import "../harness-wait.h"
+#if SG_PIXIE_HARNESS
+void SGLoadPixie(void);
+void SGCheckPixie(UINavigationController *navigation);
+#endif
 #import <stdatomic.h>
 
 extern atomic_uint playbackReads;
@@ -195,8 +204,8 @@ static NSUInteger searchPlacesChecks(void) {
     [page loadViewIfNeeded];
     SGSettingsIndex *index = [SGSettingsIndex new];
     NSArray *headings = @[SGL(@"settings.main.look.header", @"Look & navigation"), SGL(@"settings.main.screens.header", @"Screens"),
-        SGL(@"settings.main.audio.header", @"Audio & playback"), SGL(@"settings.main.outside.header", @"Outside Spotify & devices"),
-        SGL(@"settings.main.privacy.header", @"Privacy, network & downloads"), SGL(@"settings.main.advanced.header", @"Advanced & about")];
+        SGL(@"settings.main.sound", @"Audio, playback & vibrations"), SGL(@"settings.main.outside.header", @"Outside Spotify & devices"),
+        SGL(@"settings.main.privacy.header", @"Privacy, network & downloads"), SGL(@"settings.main.advanced.header", @"More")];
     NSMutableArray *namedSections = [NSMutableArray array];
     for (SGModSection *section in page.sections) if (section.title.length) [namedSections addObject:section.title];
     check([namedSections isEqual:headings], @"six root headings in navigation order");
@@ -389,15 +398,26 @@ static void refactorChecks(void) {
     if (@available(iOS 26.0, *)) lockScreenSizeChoiceChecks();
     UITableViewController *gestures = (id)SGGesturesSettingsPage();
     UITableView *gestureTable = gestures.tableView;
-    NSIndexPath *split = [NSIndexPath indexPathForRow:0 inSection:1];
-    NSIndexPath *hold = [NSIndexPath indexPathForRow:0 inSection:3];
+    NSIndexPath *split = [NSIndexPath indexPathForRow:1 inSection:0];
+    NSIndexPath *hold = [NSIndexPath indexPathForRow:0 inSection:1];
     for (NSNumber *enabled in @[@NO, @YES]) {
         SGSetEnabled(SGKeyGestures, enabled.boolValue);
         SGSetInt(SGKeyGestureSplit, 1);
         UITableViewCell *choice = [gestures tableView:gestureTable cellForRowAtIndexPath:split];
-        HARNESS_CHECK(choice.userInteractionEnabled == enabled.boolValue);
-        HARNESS_CHECK([gestures tableView:gestureTable cellForRowAtIndexPath:hold].userInteractionEnabled);
-        [gestures tableView:gestureTable didSelectRowAtIndexPath:split];
+        UIButton *menu = (id)SGEndWithoutInfo(choice.accessoryView);
+        HARNESS_CHECK([menu isKindOfClass:UIButton.class] && menu.showsMenuAsPrimaryAction);
+        HARNESS_CHECK(choice.userInteractionEnabled && menu.enabled == enabled.boolValue && menu.userInteractionEnabled == enabled.boolValue);
+        UITableViewCell *edge = [gestures tableView:gestureTable cellForRowAtIndexPath:hold];
+        UISwitch *toggle = (id)edge.accessoryView;
+        HARNESS_CHECK([((UIListContentConfiguration *)edge.contentConfiguration).text isEqual:SGL(@"settings.gestures.hold.edge", @"Hold edge to change speed")]);
+        HARNESS_CHECK(edge.userInteractionEnabled && [toggle isKindOfClass:UISwitch.class] && toggle.enabled && toggle.userInteractionEnabled);
+        if (enabled.boolValue) {
+            UIAction *twoColumns = (id)menu.menu.children.firstObject;
+            HARNESS_CHECK([twoColumns.title isEqual:SGL(@"settings.gestures.split.two_columns", @"Two columns")]);
+            [twoColumns performWithSender:menu target:nil];
+        } else {
+            [gestures tableView:gestureTable didSelectRowAtIndexPath:split];
+        }
         HARNESS_CHECK(SGGestureSplit() == (enabled.boolValue ? 0 : 1));
     }
     // The Mod page keeps its action's symbol when row decoration is shared with Settings.
@@ -447,6 +467,25 @@ static void refactorChecks(void) {
     UINavigationController *root = [[UINavigationController alloc] initWithRootViewController:home];
     SGOpenModSettings(home.view);
     HARNESS_CHECK([root.topViewController.title isEqualToString:@"Retrine"]);
+    SGModPage *page = (SGModPage *)root.topViewController;
+    page.view.traitOverrides.displayScale = 2;
+    SGRootHeader *header = (id)SGFirstView(page.tableView.tableHeaderView, ^BOOL(UIView *v) {
+        return [v isKindOfClass:SGRootHeader.class];
+    });
+    HARNESS_CHECK([header.accessibilityLabel hasPrefix:@"Retrine. "]);
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    id originalDJ = [defaults objectForKey:SGKeyVitrineDJ], originalMix = [defaults objectForKey:SGKeyAutoMix];
+    SGSetEnabled(SGKeyVitrineDJ, YES);
+    SGSetEnabled(SGKeyAutoMix, YES);
+    [header refresh];
+    HARNESS_CHECK([header.accessibilityLabel hasSuffix:SGL(@"settings.root.status.both_on", @"The DJ and AutoMix are on.")]);
+    [defaults setObject:originalDJ forKey:SGKeyVitrineDJ];
+    [defaults setObject:originalMix forKey:SGKeyAutoMix];
+    SGPrefsChanged();
+    SGModRow *layout = nil;
+    for (SGModSection *section in page.sections) for (SGModRow *row in section.rows)
+        if ([row.searchIdentifier isEqual:SGRKeyHomeLayout]) layout = row;
+    HARNESS_CHECK(layout && layout.visible() == SGRedesignedUIStored() && [layout.page() isKindOfClass:SGLayoutChoiceController.class]);
 
     // A deeper stack in the first child's subtree wins over a shallower later sibling.
     UIViewController *container = [UIViewController new], *wrapper = [UIViewController new];
@@ -460,7 +499,7 @@ static void refactorChecks(void) {
     [later didMoveToParentViewController:container];
     SGOpenModSettings(container.view);
     HARNESS_CHECK([first.topViewController.title isEqualToString:@"Retrine"]);
-    HARNESS_CHECK(links.count >= 5);
+    HARNESS_CHECK(links.count == 5);
     HARNESS_CHECK([links[1].title isEqual:@"Discord"]);
     HARNESS_CHECK([links[2].title isEqual:@"Telegram"]);
     HARNESS_CHECK([links[3].title isEqual:SGL(@"settings.mod.licenses.title", @"Licenses")]);
@@ -557,6 +596,48 @@ static NSString *styleName(UIUserInterfaceStyle style) {
 }
 @end
 
+static void rowChecks(void) {
+    NSString *key = [@"spotifyglass.harness." stringByAppendingString:NSUUID.UUID.UUIDString];
+    SGModRow *hidden = SGHiddenAtFirstRow(@"Art", nil, key);
+    SGModRow *pick = SGPickRow(@"Size", nil, [key stringByAppendingString:@".size"], @[@"Small", @"Large"], 1);
+    pick.choiceNotes = @[@"Compact", @"Full"];
+    pick.dimsWithout = key;
+    SGModRow *erase = SGEraseRow(@"Remove", nil, ^{ HARNESS_FAIL(@"Unavailable row ran"); });
+    erase.lacks = ^BOOL { return YES; };
+    SGModRow *font = SGPictureRow(@"Font", @[@"Default", @"Imported"], ^NSInteger { return 1; }, ^(NSInteger index) {},
+        ^UIImage *(NSInteger index, CGSize size) { return [UIImage systemImageNamed:@"textformat"]; });
+    font.preview = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 250, 64)];
+    font.value = ^NSString *{ return @"Imported"; };
+    font.canDelete = ^BOOL(NSInteger index) { return index == 1; };
+    __block NSInteger deleted = NSNotFound;
+    font.deleteChoice = ^(NSInteger index) { deleted = index; };
+    SGModPage *page = [[SGModPage alloc] initWithTitle:@"Rows" intro:nil
+        sections:@[SGSection(nil, @[hidden, pick, erase, font])] footer:nil];
+    UITableView *table = page.tableView;
+    table.frame = CGRectMake(0, 0, 390, 844);
+    [table reloadData];
+    [table layoutIfNeeded];
+    UITableViewCell *(^cell)(NSInteger) = ^UITableViewCell *(NSInteger row) {
+        return [table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:row inSection:0]];
+    };
+    UISwitch *toggle = (UISwitch *)cell(0).accessoryView;
+    HARNESS_CHECK([toggle isKindOfClass:UISwitch.class] && !toggle.on);
+    UIButton *menu = (UIButton *)cell(1).accessoryView;
+    HARNESS_CHECK(menu.enabled && menu.userInteractionEnabled && cell(1).contentView.alpha < 1);
+    UIAction *selected = (UIAction *)menu.menu.children.lastObject;
+    HARNESS_CHECK(selected.state == UIMenuElementStateOn && [selected.title isEqual:@"Large"] && [selected.subtitle isEqual:@"Full"]);
+    [table.delegate tableView:table didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:2 inSection:0]];
+    HARNESS_CHECK([font.preview isDescendantOfView:cell(3)] && CGRectGetHeight(font.preview.frame) == 64);
+    NSMutableArray<UIControl *> *cards = [NSMutableArray array];
+    findViews(cell(3), UIControl.class, cards);
+    for (UIControl *card in cards) {
+        UIAccessibilityCustomAction *remove = card.accessibilityCustomActions.firstObject;
+        if (!remove) continue;
+        HARNESS_CHECK(card.contextMenuInteractionEnabled && remove.actionHandler(remove));
+    }
+    HARNESS_CHECK(deleted == 1);
+}
+
 static void pageStyleChecks(void) {
     UIColor *dynamic = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
         return traits.userInterfaceStyle == UIUserInterfaceStyleDark ? UIColor.redColor : UIColor.blueColor;
@@ -631,8 +712,8 @@ static UIView *numberCard(void) {
     [self leadWithPreview:self.card below:nil];
 }
 - (CGFloat)layOutHeaderForWidth:(CGFloat)width {
-    CGFloat side = self.tableView.layoutMargins.left;
-    self.card.frame = CGRectMake(side, 8, width - 2 * side, 150);
+    UIEdgeInsets margins = self.tableView.layoutMargins;
+    self.card.frame = CGRectMake(margins.left, 8, width - margins.left - margins.right, 150);
     return CGRectGetMaxY(self.card.frame);
 }
 @end
@@ -681,7 +762,7 @@ static UIViewController *samplerPage(void) {
         SGNotedSection(@"Waiting", @[gate, waiting, waitingSlider], @"The rows under the switch wait for it."),
         SGSection(@"Choices", @[pictures, info,
             SGMenuRow(@"Menu", @[@"Spotify", @"Artwork"], ^NSString *{ return @"Spotify"; }, ^(NSInteger i) {}),
-            SGChoiceRow(@"List", nil, sample(@"list"), @[@"Small", @"Medium", @"Large"], 1), page]),
+            SGPickRow(@"List", nil, sample(@"list"), @[@"Small", @"Medium", @"Large"], 1), page]),
         SGSection(@"Restart", @[restart, SGActionRow(@"Reset", nil, ^{})]),
     ] footer:nil];
     made = sampler;
@@ -789,6 +870,9 @@ static void addBars(UIWindow *window) {
     BOOL bars = NO, rtl = NO;
     for (NSString *arg in [args subarrayWithRange:NSMakeRange(1, args.count - 1)]) {
         if ([arg isEqualToString:@"redesign"]) SGSetEnabled(SGKeyRedesign, YES);
+#if SG_PIXIE_HARNESS
+        else if ([arg isEqualToString:@"pixie"]) SGLoadPixie();
+#endif
         else if ([arg isEqualToString:@"bars"]) bars = YES;
         else if ([arg isEqualToString:@"rtl"]) rtl = YES;
         else if ([arg isEqualToString:@"warning"]) SGHarnessWarning = YES;
@@ -872,6 +956,12 @@ static void addBars(UIWindow *window) {
         SGCheckSearchPull(self.nav);
         return;
     }
+#if SG_PIXIE_HARNESS
+    if ([action isEqualToString:@"pixie-check"]) {
+        SGCheckPixie(self.nav);
+        return;
+    }
+#endif
     if ([action isEqualToString:@"prompt-check"]) {
         extern void SGCheckTranslationPromptUI(UINavigationController *);
         SGCheckTranslationPromptUI(self.nav);
@@ -918,6 +1008,8 @@ static void addBars(UIWindow *window) {
         for (UIButton *button in buttons) if ([button.accessibilityIdentifier isEqualToString:@"retrine.settings.search.close"]) [button sendActionsForControlEvents:UIControlEventTouchUpInside];
     } else if ([verb isEqualToString:@"gated"]) {
         [self.nav pushViewController:gatedPage() animated:NO];
+    } else if ([verb isEqualToString:@"row-checks"]) {
+        rowChecks();
     } else if ([verb isEqualToString:@"alerts"]) {
         [self.nav pushViewController:alertsPage() animated:NO];
     } else if ([verb isEqualToString:@"info"]) {
@@ -1011,6 +1103,29 @@ static void addBars(UIWindow *window) {
         [drawer removeFromSuperview];
         fprintf(stderr, "[harness] rows PASS: restored 17, preserved 42, reattached 73/129, drawer 56\n");
         if ([NSProcessInfo.processInfo.arguments.lastObject isEqual:@"rows"]) exit(0);
+    } else if ([verb isEqualToString:@"styles"]) {
+        SGSetInt(SGKeyLockScreenArtwork, SGLockArtworkLyrics);
+        NSArray *rows = SGLockScreenMotionRows();
+        SGModRow *style = nil;
+        for (SGModRow *row in rows) {
+            if ([row.title isEqual:SGL(@"settings.lockscreen.lyrics_style.title", @"Lyrics style")]) style = row;
+        }
+        HARNESS_CHECK(style.picture && style.segmentIndex && style.setSegmentIndex && style.visible() && style.segments.count == 5);
+        SGModPage *page = [[SGModPage alloc] initWithTitle:@"Lock screen" intro:nil sections:@[
+            SGSection(@"Lock screen artwork", rows),
+        ] footer:nil];
+        CFTimeInterval start = CACurrentMediaTime();
+        [self.nav pushViewController:page animated:NO];
+        [self.nav.view layoutIfNeeded];
+        NSLog(@"[harness] styles: the page laid out in %.0f ms", (CACurrentMediaTime() - start) * 1000);
+        HarnessWhen(@"five lyrics style previews", ^BOOL {
+            NSMutableArray *cards = [NSMutableArray array];
+            findViews(page.tableView, NSClassFromString(@"SGPictureCard"), cards);
+            for (UIControl *card in cards) if (![[card valueForKey:@"picture"] image]) return NO;
+            return cards.count == 5;
+        }, ^{
+            NSLog(@"[harness] styles PASS");
+        });
     } else if ([verb isEqualToString:@"needs"]) {
         [self.nav pushViewController:[[SGModPage alloc] initWithTitle:@"Lock screen" intro:nil sections:@[
             SGSection(@"Lock screen artwork", @[SGLockScreenArtworkNeedsRow()]),

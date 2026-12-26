@@ -28,6 +28,7 @@ UIColor *SGSponsorBlockCategoryColor(NSString *category) { return UIColor.system
 NSArray<NSString *> *SGSponsorBlockCategoryTitles(void) { return SGSponsorBlockCategories(); }
 NSString *SGL(NSString *key, NSString *english) { return english; }
 UIColor *SGGreen(void) { return UIColor.systemGreenColor; }
+UIColor *SGAccentMark(void) { return UIColor.systemOrangeColor; }
 BOOL SGAccessibilityTextSize(void) { return UIContentSizeCategoryIsAccessibilityCategory(UIApplication.sharedApplication.preferredContentSizeCategory); }
 UIViewController *SGTopController(void) {
     UIViewController *top = UIApplication.sharedApplication.delegate.window.rootViewController;
@@ -188,13 +189,36 @@ static void checkOutcomes(void) {
 
 static void checkAccessibility(void) {
     openEditor(episode);
+    check(editor().navigationItem.leftBarButtonItem.enabled, @"leading Close button");
     UILabel *clock = findView(editor().tableView.tableHeaderView, ^BOOL(UIView *view) { return [view isKindOfClass:UILabel.class]; });
     check(clock && clock.bounds.size.height >= floor(clock.font.lineHeight), @"clock not cut");
     for (NSArray *wanted in @[@[@2, @"Category"], @[@3, @"Action"]]) {
         NSIndexPath *path = [NSIndexPath indexPathForRow:[wanted[0] integerValue] inSection:1];
         UIButton *button = (id)[editor() tableView:editor().tableView cellForRowAtIndexPath:path].accessoryView;
         check([button.accessibilityLabel isEqualToString:wanted[1]] && button.accessibilityValue.length, @"named menu button");
+        check([button.tintColor isEqual:UIColor.systemOrangeColor], @"menu uses the active accent");
     }
+}
+
+static void checkToast(SGSponsorBlockSegment *segment) {
+    NSString *message = @"Ein gesponserter Abschnitt in dieser Podcast-Folge wurde übersprungen.";
+    __block BOOL undone = NO;
+    UITraitCollection *large = [UITraitCollection traitCollectionWithPreferredContentSizeCategory:UIContentSizeCategoryAccessibilityExtraExtraExtraLarge];
+    [large performAsCurrentTraitCollection:^{
+        check(SGSponsorBlockShowToast(segment, message, @"Rückgängig", ^{ undone = YES; }), @"show translated toast");
+    }];
+    UIWindow *window = SGTopController().view.window;
+    UILabel *label = findView(window, ^BOOL(UIView *view) {
+        return [view isKindOfClass:UILabel.class] && [((UILabel *)view).text isEqual:message];
+    });
+    UIButton *button = findView(window, ^BOOL(UIView *view) {
+        return [view isKindOfClass:UIButton.class] && [((UIButton *)view).currentTitle isEqual:@"Rückgängig"];
+    });
+    check(label && button && label.superview == button.superview, @"toast message and action are visible together");
+    CGRect needed = [label textRectForBounds:CGRectMake(0, 0, label.bounds.size.width, CGFLOAT_MAX) limitedToNumberOfLines:0];
+    check(needed.size.height <= label.bounds.size.height && !CGRectIntersectsRect(label.frame, button.frame), @"full message fits beside action");
+    [button sendActionsForControlEvents:UIControlEventTouchUpInside];
+    check(undone && !label.window, @"Undo acts and dismisses");
 }
 
 static void checkActions(void) {
@@ -210,9 +234,40 @@ static void checkActions(void) {
     SGSponsorBlockFetchSegments(episode, [NSSet setWithArray:SGSponsorBlockCategories()], NO, ^(NSArray *segments) { fetched = segments; });
     waitFor(@"playback fetch", ^BOOL{ return fetched != nil; });
     check(fetched.count == 2 && [[fetched valueForKey:@"actionType"] isEqualToArray:@[@"skip", @"skip"]], @"playback gets Skip only");
+    __block NSArray<SGSponsorBlockSegment *> *saved;
+    SGSponsorBlockSavedSegments(episode, [NSSet setWithArray:SGSponsorBlockCategories()], ^(NSArray *segments) { saved = segments; });
+    waitFor(@"saved playback answer", ^BOOL{ return saved != nil; });
+    check(saved.count == 2 && saved.firstObject.start == 60 && saved.firstObject.end == 90 &&
+          [saved.firstObject.uuid isEqual:@"mock-sponsor-skip"] && [saved.lastObject.category isEqual:@"selfpromo"], @"saved skip segments");
+    saved = nil;
+    SGSponsorBlockSavedSegments(episode, [NSSet setWithObject:@"intro"], ^(NSArray *segments) { saved = segments; });
+    waitFor(@"other category selection", ^BOOL{ return saved != nil; });
+    check(!saved.count, @"saved segments cannot cross category selections");
+    checkToast(fetched.firstObject);
     tap(page, 3, 0);
     waitFor(@"vote choices", ^BOOL{ return [SGTopController() isKindOfClass:UIAlertController.class] && !SGTopController().transitionCoordinator; });
     check(!mockLast().count, @"opening a vote sends nothing");
+}
+
+static void voteWrong(NSString *kind, NSString *result, NSInteger remaining) {
+    openEditor(episode);
+    UITableViewController *page = editor();
+    waitFor(@"vote list loaded", ^BOOL { return [page.tableView numberOfRowsInSection:3] == 4; });
+    NSInteger row = 0;
+    for (; row < 4; row++) {
+        NSIndexPath *path = [NSIndexPath indexPathForRow:row inSection:3];
+        if ([cellText([page tableView:page.tableView cellForRowAtIndexPath:path]) containsString:kind]) break;
+    }
+    tap(page, 3, row);
+    waitFor(@"can vote", ^BOOL { return [SGTopController() isKindOfClass:UIAlertController.class] && !SGTopController().transitionCoordinator; });
+    UIAlertController *choices = (id)SGTopController();
+    UIAlertAction *wrong = nil;
+    for (UIAlertAction *choice in choices.actions) if ([choice.title isEqual:@"This segment is wrong"]) wrong = choice;
+    void (^run)(UIAlertAction *) = [wrong valueForKey:@"handler"];
+    check(run != nil, @"wrong vote available");
+    [choices dismissViewControllerAnimated:NO completion:^{ run(wrong); }];
+    waitFor(result, ^BOOL { return [SGTopController().title isEqual:result]; });
+    waitFor(@"server result reflected in open editor", ^BOOL { return [page.tableView numberOfRowsInSection:3] == remaining; });
 }
 
 static void checkID(void) {
@@ -261,6 +316,8 @@ static void checkID(void) {
             checkID();
             checkOutcomes();
             checkSending();
+            voteWrong(@"Mute · ", @"Vote not confirmed", 4);
+            voteWrong(@"Skip · ", @"Vote sent", 3);
             check(SGSponsorBlockForgetUserIDs(), @"clear test Keychain");
             puts("PASS SponsorBlock editor");
             fflush(stdout);

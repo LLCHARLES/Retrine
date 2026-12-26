@@ -6,6 +6,7 @@
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/Kit/SGRPagePreview.h"
 #import "Redesigned/Kit/SGRHeaderInfo.h"
+#import "Redesigned/Kit/SGRDiscView.h"
 #import "Redesigned/Kit/SGRMiniatures.h"
 #import "Playlist.h"
 #import "Shared/SongStats/SongStats.h"
@@ -22,6 +23,10 @@ static const CGFloat kPill = 24, kPillPad = 9, kPillGlyph = 11, kPillWord = 18, 
 static SGRPagePreview *playlistPreview(NSString *coverName, NSString *pillsName, NSString *sortMixName) {
     SGRPagePreview *card = [[SGRPagePreview alloc] initWithLabel:SGL(@"settings.playlist.preview.a11y", @"Preview of a playlist")];
     SGRPreviewHeader *header = SGRPreviewAddHeader(card, kCover, @"arrow.up.left.and.arrow.down.right", @"shuffle", @"plus");
+    SGRDiscView *disc = [SGRDiscView new];
+    disc.covered = YES;
+    disc.artwork = SGRPreviewArt(kCover);
+    header.disc = disc;
 
     // Add, Sort, Edit and Mix over the first track.
     NSArray<NSString *> *pillGlyphs = @[@"plus", @"arrow.up.arrow.down", @"pencil", @"wand.and.stars"];
@@ -56,12 +61,20 @@ static SGRPagePreview *playlistPreview(NSString *coverName, NSString *pillsName,
         return @[@(SGEnabled(SGRKeyPlaylistCoverViewer)), @(SGEnabled(SGRKeyPlaylistHideCuration)), @(SGEnabled(SGRKeyPlaylistMenuSortMix)),
                  @(SGRPageFullCover(SGRKeyPlaylistFullCover)), @(SGEnabled(SGRKeyPlaylistCreatorLine)),
                  @(SGEnabled(SGRKeyPlaylistCreatorPicture)), @(SGEnabled(SGRKeyPlaylistDescription)),
-                 @(SGRedesignAvailable() && SGHidden(SGRKeyPlaylistGlassChips))];
+                 @(SGRedesignAvailable() && SGHidden(SGRKeyPlaylistGlassChips)), @(SGRPageStyleFor(SGRKeyPlaylistHeaderStyle)),
+                 @(SGInt(SGRKeyPlaylistDisc, SGRPlaylistDiscOff))];
     };
     card.apply = ^(SGRPagePreview *preview, NSArray<NSNumber *> *state) {
         BOOL viewer = state[0].boolValue, hidePills = state[1].boolValue, sortMix = state[2].boolValue;
-        if (header.fullCover != state[3].boolValue) [preview revealPart:header.part];
-        header.fullCover = state[3].boolValue;
+        SGRPageStyle style = state[8].integerValue;
+        SGRPlaylistDisc look = style == SGRPageClassic ? state[9].integerValue : SGRPlaylistDiscOff;
+        BOOL full = style == SGRPageClassic && !look && state[3].boolValue;
+        SGRDiscPrint print = look == SGRPlaylistVinyl ? SGRDiscVinyl : SGRDiscSilver;
+        if (header.fullCover != full || header.pageStyle != style || disc.covered != !look || disc.print != print) [preview revealPart:header.part];
+        disc.print = print;
+        disc.covered = !look;
+        header.pageStyle = style;
+        header.fullCover = full;
         [header setCreatorLine:state[4].boolValue picture:state[5].boolValue description:state[6].boolValue];
         if (header.badge.alpha != viewer) [preview revealPart:header.part];
         header.badge.alpha = viewer;
@@ -86,9 +99,19 @@ UIViewController *SGRPlaylistSettingsPage(void) {
         SGL(@"settings.playlist.glass_chips.subtitle", @"Liked Songs' genres and a playlist's Add, Mix and Edit on Liquid Glass"),
         SGRKeyPlaylistGlassChips);
     chips.visible = ^BOOL { return SGRedesignAvailable(); };
+    SGModRow *style = SGAppliesAtOnce(SGChoiceRow(SGL(@"settings.playlist.header_style", @"Header style"), nil, SGRKeyPlaylistHeaderStyle,
+        @[SGL(@"settings.album.header_classic", @"Classic"), SGL(@"settings.album.header_round", @"Round"),
+          SGL(@"settings.album.header_beside", @"Beside")], SGRPageStyleFor(SGRKeyPlaylistHeaderStyle)));
+    SGModRow *cover = SGRCoverPictureRow(SGL(@"settings.playlist.cover_layout", @"Cover layout"), SGRKeyPlaylistFullCover);
+    SGModRow *disc = SGAppliesAtOnce(SGChoiceRow(SGL(@"settings.album.disc.print", @"Disc style"), nil, SGRKeyPlaylistDisc,
+        @[SGL(@"settings.album.disc.none", @"None"), SGL(@"settings.album.disc.title", @"CD cover"),
+          SGL(@"settings.album.disc.vinyl", @"Vinyl")], SGInt(SGRKeyPlaylistDisc, SGRPlaylistDiscOff)));
+    disc.visible = ^BOOL { return SGRPageStyleFor(SGRKeyPlaylistHeaderStyle) == SGRPageClassic; };
+    cover.visible = ^BOOL { return SGRPageStyleFor(SGRKeyPlaylistHeaderStyle) == SGRPageClassic &&
+        SGInt(SGRKeyPlaylistDisc, SGRPlaylistDiscOff) == SGRPlaylistDiscOff; };
     return SGRPagePreviewPage(SGL(@"settings.playlist.title", @"Playlists"), playlistPreview(coverName, pillsName, sortMixName), SGRestartNote, @[
         SGSection(SGL(@"settings.playlist.cover.header", @"Cover"), @[
-            SGRCoverPictureRow(SGL(@"settings.playlist.cover_layout", @"Cover layout"), SGRKeyPlaylistFullCover),
+            style, disc, cover,
             SGSwitchRow(coverName, SGL(@"settings.playlist.full_screen_cover.subtitle", @"Tap the picture at the top of a playlist to zoom in or share it"),
                         SGRKeyPlaylistCoverViewer),
             SGAppliesAtOnce(SGSwitchRow(SGL(@"settings.playlist.motion", @"Animated covers"),

@@ -1,10 +1,14 @@
 // Portions adapted from SpyGdev/Clover, commit 3c1fc529d5a4b653ba562360229e7c3407057da1 (GPL-3.0).
 #import "SGRShaderPlayer.h"
+#import "SGRShaderElements.h"
+#import "Redesigned/Player/PlayerCoverCD.h"
 #import "Shared/ShaderPort/SGPortHost.h"
+#import "Shared/ShaderPort/SGPortBarPalette.h"
 #import "Shared/Player/PlayerState.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRAccent.h"
 #import "Redesigned/Player/Player.h"
+#import "Redesigned/Theme/PlayerSkin.h"
 #import "Core/SGCore.h"
 
 static NSMapTable<UIView *, UIView *> *landscapeCovers;
@@ -64,16 +68,33 @@ void SGPortOwnField(UIView *shader, UIView *field) {
     }
 }
 
-CGRect SGRShaderCover(UIView *view) {
+static char layoutKey;
+
+static SGRShaderLayout *playerLayout(UIView *field) {
+    SGRShaderLayout *layout = [SGRShaderLayout new];
+    UIView *player = field;
+    while (player && !SGClassNamed(player.class, @"SPTNowPlayingView")) player = player.superview;
+    if (player) [layout collect:player];
+    objc_setAssociatedObject(field, &layoutKey, layout, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return layout;
+}
+
+void SGRShaderElements(UIView *view, SGPortFrame *frame, SGPortRenderer *renderer) {
     UIView *field = view.superview;
-    if (field == SGRPlayerField()) return SGRPlayerCoverFrameIn(view);
-    UIView *cover = [landscapeCovers objectForKey:field];
-    return cover ? [view convertRect:cover.bounds fromView:cover] : CGRectNull;
+    SGRShaderLayout *layout = objc_getAssociatedObject(field, &layoutKey) ?: playerLayout(field);
+    if (field == SGRPlayerField()) [layout bind:SGRPlayerShowingCover() slot:0];
+    [layout sample:view frame:frame];
+    SPTPlayerOptions *options = SGPlayerState().options;
+    if (options && frame->states[13].x) frame->states[13].z = options.shufflingContext;
+    if (options && frame->states[14].x) frame->states[14].z = options.repeatingContext || options.repeatingTrack;
+    SGRPlayerCoverCDView *disc = field == SGRPlayerField() ? SGRPlayerShowingDisc() : (id)layout.disc;
+    [renderer takeDisc:!frame->states[0].x || CGRectIsNull(SGRShaderVisibleRect(disc,view)) ? nil : disc.artwork
+                  logo:CGRectIsNull(SGRShaderVisibleRect(layout.logo,view)) ? nil : layout.logo.image];
 }
 
 BOOL SGRShaderHostVisible(UIView *host, SGShaderPortSpot spot) {
     if (spot == SGShaderPortSpotTabBar && SGRPlayerIsVisible()) return NO;
-    return !SGRPlayerLandscapeCovers(host.window) && (host != SGRPlayerField() || SGRPlayerIsVisible());
+    return !SGRPlayerLandscapeCovers(host.window) && (host != SGRPlayerField() || (SGRPlayerIsVisible() && !SGRPlayerSkinShowing()));
 }
 
 static UIImage *artwork(NSString *track, NSString **identity) {
@@ -89,7 +110,7 @@ static void maskCover(UIView *view, BOOL hide) {
         if (mask && view.layer.mask == mask) view.layer.mask = nil;
         [coverMasks removeObjectForKey:view];
     } else if (!view.layer.mask) {
-        mask = [CALayer layer];
+        mask = [SGRShaderCoverMask layer];
         [coverMasks setObject:mask forKey:view];
         view.layer.mask = mask;
     }
@@ -114,7 +135,7 @@ static void restoreCarousel(void) {
 // empty layer mask alone does not remove Spotify's artwork from hit testing.
 static void suppressCell(UICollectionView *list, UIView *cell) {
     if (!list.layer.mask) {
-        listMask = [CALayer layer];
+        listMask = [SGRShaderCoverMask layer];
         list.layer.mask = listMask;
     }
     // The host may already own the list mask during a motion transition.
@@ -169,12 +190,19 @@ void SGRShaderFieldLayout(UIView *field) {
     if (field != SGRPlayerField() && ![landscapeCovers objectForKey:field]) return;
     BOOL lyrics = field == SGRPlayerField() ? SGRPlayerLyricsOpen() : ![bareFields containsObject:field];
     SGPortShader *pick = SGShaderPortOn() && lyrics ? SGShaderPortPick(SGShaderPortSpotLyrics) : nil;
+    if (field == SGRPlayerField() && SGShaderPortOn() && SGShaderPortPick(SGShaderPortSpotPlayer))
+        playerLayout(field);
     SGShaderPortAttach(field, pick && !pick.linePass ? SGShaderPortSpotLyrics : SGShaderPortSpotPlayer, YES);
     if (SGShaderPortReplacesCover(field)) SGPortCoverChanged(field);
 }
 
-void SGRShaderLandscape(UIView *field, UIView *cover, BOOL bare) {
-    [landscapeCovers setObject:cover forKey:field];
+void SGRShaderLandscape(UIView *field, NSDictionary<NSNumber *, UIView *> *views, BOOL bare) {
+    [landscapeCovers setObject:views[@0] forKey:field];
+    SGRShaderLayout *layout = [SGRShaderLayout new];
+    for (NSNumber *slot in views) [layout bind:views[slot] slot:slot.unsignedIntegerValue];
+    for (UIView *view in field.superview.subviews)
+        if ([view isKindOfClass:SGRPlayerCoverCDView.class]) layout.disc = view;
+    objc_setAssociatedObject(field, &layoutKey, layout, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if (bare) [bareFields addObject:field];
     else [bareFields removeObject:field];
     SGRShaderFieldLayout(field);
@@ -182,6 +210,7 @@ void SGRShaderLandscape(UIView *field, UIView *cover, BOOL bare) {
 
 static void updatePalette(SGShaderPortFeed *feed, UIImage *image) {
     feed.color0 = feed.color1 = feed.color2 = nil;
+    feed.barPrimary = feed.barSecondary = nil;
     if (!image.CGImage) return;
     uint8_t pixels[16] = {0};
     CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
@@ -194,14 +223,27 @@ static void updatePalette(SGShaderPortFeed *feed, UIImage *image) {
     feed.color0 = [UIColor colorWithRed:pixels[0] / 255.0 green:pixels[1] / 255.0 blue:pixels[2] / 255.0 alpha:1];
     feed.color1 = [UIColor colorWithRed:pixels[4] / 255.0 green:pixels[5] / 255.0 blue:pixels[6] / 255.0 alpha:1];
     feed.color2 = [UIColor colorWithRed:pixels[8] / 255.0 green:pixels[9] / 255.0 blue:pixels[10] / 255.0 alpha:1];
+    enum { side = 24 };
+    uint8_t thumbnail[side*side*4];
+    space = CGColorSpaceCreateDeviceRGB();
+    ctx = CGBitmapContextCreate(thumbnail,side,side,8,4*side,space,kCGImageAlphaPremultipliedLast | (CGBitmapInfo)kCGBitmapByteOrder32Big);
+    CGColorSpaceRelease(space);
+    if (!ctx) return;
+    CGContextSetBlendMode(ctx,kCGBlendModeCopy);
+    CGContextDrawImage(ctx,CGRectMake(0,0,side,side),image.CGImage);
+    CGContextRelease(ctx);
+    SGBarPalette bar = SGBarCoverPalette(thumbnail,side*side);
+    feed.barPrimary = [UIColor colorWithRed:bar.primary.r green:bar.primary.g blue:bar.primary.b alpha:1];
+    feed.barSecondary = [UIColor colorWithRed:bar.secondary.r green:bar.secondary.g blue:bar.secondary.b alpha:1];
 }
 
 static void refreshFeed(void) {
     SGShaderPortFeed *feed = SGShaderPortCurrentFeed();
-    if (!SGShaderPortOn()) {
+    if (!SGShaderPortOn() && !(SGRedesignedUI() && SGShaderPortPick(SGShaderPortSpotTabBar).bundledTabEffect)) {
         feed.artwork = nil;
         feed.artworkID = nil;
         feed.color0 = feed.color1 = feed.color2 = nil;
+        feed.barPrimary = feed.barSecondary = nil;
         feed.trackURI = nil;
         feed.labels = nil;
         return;
@@ -228,7 +270,7 @@ static void refreshFeed(void) {
 @end
 @implementation SGRShaderFeedObserver
 - (void)playerStateDidChange:(SPTPlayerState *)state {
-    if (SGShaderPortOn()) refreshFeed();
+    if (SGShaderPortOn() || [NSUserDefaults.standardUserDefaults boolForKey:SGKeyShaderPortAmbience]) refreshFeed();
 }
 @end
 

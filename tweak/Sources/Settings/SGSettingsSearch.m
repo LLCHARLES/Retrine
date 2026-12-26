@@ -43,7 +43,7 @@ static char kCapsulePane, kClosePane;
     _capsule = [UIView new];
     [self addSubview:_capsule];
     _field = [UITextField new];
-    _field.font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleBody] scaledFontForFont:[UIFont systemFontOfSize:17] maximumPointSize:24];
+    _field.font = SGCappedFont(SGSearchFont(), 24);
     _field.adjustsFontForContentSizeCategory = YES;
     _field.textColor = SGPagePrimary();
     _field.tintColor = SGGreen();
@@ -188,8 +188,7 @@ static void dress(UIView *host, const void *pane) {
     _bar.field.tintColor = accent;
     _bar.field.keyboardAppearance = SGPageKeyboard();
     [_bar setNeedsLayout];
-    self.tableView.backgroundColor = SGPageBackground();
-    self.tableView.separatorColor = SGPageColors.hairline ?: [UIColor colorWithWhite:1 alpha:0.1];
+    SGDressTable(self.tableView);
     self.overrideUserInterfaceStyle = _bar.overrideUserInterfaceStyle;
     [self.tableView reloadData];
     _clear.tintColor = accent;
@@ -282,9 +281,13 @@ static void dress(UIView *host, const void *pane) {
     UIView *host = _bar.superview;
     if (!host) return;
     CGSize room = host.bounds.size;
-    CGFloat width = [self searchWidthIn:host];
+    CGFloat x, width;
+    if (!SGPageBarSpan(host, self.owner.tableView, kBarWidest, &x, &width)) {
+        width = [self searchWidthIn:host];
+        x = (room.width - width) / 2;
+    }
     if (width <= 0) return;
-    CGRect frame = CGRectMake((room.width - width) / 2, room.height - [self liftOver:_floatingRoom] - kBarHeight, width, kBarHeight);
+    CGRect frame = CGRectMake(x, room.height - [self liftOver:_floatingRoom] - kBarHeight, width, kBarHeight);
     if (!CGRectEqualToRect(_bar.frame, frame)) _bar.frame = frame;
 }
 
@@ -336,6 +339,7 @@ static void dress(UIView *host, const void *pane) {
     if (self.active) {
         // The results are a sibling, not the navigation controller's scroll view, so UIKit can give them no top inset.
         results.frame = UIEdgeInsetsInsetRect(table.frame, UIEdgeInsetsMake(table.adjustedContentInset.top, 0, 0, 0));
+        SGFitPageColumn(self);
         results.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentAlways;
         table = results;
     }
@@ -484,7 +488,7 @@ static void dress(UIView *host, const void *pane) {
 
 // The recents' heading sits over their card; the results have none, only the gap a section with no heading keeps.
 - (CGFloat)tableView:(UITableView *)table heightForHeaderInSection:(NSInteger)section {
-    if (section == 0) return _recents.count ? MAX(44, SGSectionHeaderHeight()) : CGFLOAT_MIN;
+    if (section == 0) return _recents.count ? SGSectionHeaderHeight() : CGFLOAT_MIN;
     return SGSectionGap;
 }
 
@@ -501,13 +505,18 @@ static void dress(UIView *host, const void *pane) {
     _clear = clear;
     [clear setTitle:SGL(@"settings.search.recent.clear", @"Clear") forState:UIControlStateNormal];
     clear.titleLabel.font = SGSubtitleFont();
-    clear.tintColor = SGGreen();
-    [clear sizeToFit];
-    CGFloat width = MAX(44, clear.bounds.size.width);
-    clear.frame = CGRectMake(header.bounds.size.width - 16 - width, 0, width, MAX(44, header.bounds.size.height));
-    clear.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleTopMargin;
+    clear.tintColor = SGAccentMark();
+    clear.translatesAutoresizingMaskIntoConstraints = NO;
     [clear addTarget:self action:@selector(clearRecents) forControlEvents:UIControlEventTouchUpInside];
     [header addSubview:clear];
+    [NSLayoutConstraint activateConstraints:@[
+        [clear.trailingAnchor constraintEqualToAnchor:header.trailingAnchor constant:-16],
+        [clear.centerYAnchor constraintEqualToAnchor:header.centerYAnchor],
+        [clear.widthAnchor constraintGreaterThanOrEqualToConstant:44],
+        [clear.heightAnchor constraintGreaterThanOrEqualToConstant:44],
+        [header.heightAnchor constraintGreaterThanOrEqualToAnchor:clear.heightAnchor],
+        [header.subviews.firstObject.trailingAnchor constraintLessThanOrEqualToAnchor:clear.leadingAnchor constant:-8],
+    ]];
     return header;
 }
 
@@ -526,7 +535,7 @@ static void dress(UIView *host, const void *pane) {
     UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
     content.image = hit.symbol ? (hit.tint ? SGTileImageTinted(hit.symbol, hit.tint) : SGTileImage(hit.symbol)) : nil;
     cell.contentConfiguration = content;
-    cell.separatorInset = UIEdgeInsetsMake(0, hit.symbol ? SGTileRowInset : 16, 0, 0);
+    SGSeparatorFrom(cell, hit.symbol ? SGTileRowInset : 16);
     cell.accessoryView = SGChevronView();
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     return cell;

@@ -6,6 +6,8 @@
 #import "Shared/TrackColors/TrackColorSettings.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 #import "Shared/Fonts/Fonts.h"
+#import "App/SGFontPreview.h"
+#import "App/RedesignHelp.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Sing/Sing.h"
 #import "Redesigned/Kit/SGRBridges.h"
@@ -76,6 +78,7 @@ void SGTapPerform(NSString *place, SGTapKind kind) {}
 void SGStartPageGiveUp(void) {}
 PAGE(SGLocalFilesSettingsPage)
 PAGE(SGAlbumSettingsPage) PAGE(SGArtistSettingsPage) PAGE(SGPlaylistSettingsPage)
+PAGE(SGPodcastsSettingsPage)
 PAGE(SGRHomeSettingsPage)
 PAGE(SGVibrationsSettingsPage)
 UIViewController *SGSingSettingsPage(void) {
@@ -101,7 +104,14 @@ NSString *SGUpdateVersion(void) { return nil; }
 BOOL SGBuildIsBeta(void) { return NO; }
 NSArray<SGUpdateChange *> *SGWhatsNewChanges(void) { return @[]; }
 void SGShowOnboarding(void) {}
+UIView *SGRHomePreviewFeed(void) { return nil; }
+UIButton *SGOnboardingButton(NSString *title) {
+    UIButton *button = [UIButton buttonWithConfiguration:UIButtonConfiguration.filledButtonConfiguration primaryAction:nil];
+    button.translatesAutoresizingMaskIntoConstraints = NO;
+    return button;
+}
 void SGShowWhatsNew(void) {}
+void SGShowRedesignHelp(void) {}
 void SGExportSettings(void) {}
 void SGImportSettings(UIViewController *presenter) {}
 void SGShareDiagnostics(UIViewController *presenter) {}
@@ -128,7 +138,8 @@ ROW(SGSpicyLyricsKeyRow) ROW(SGDeezerARLRow)
 ROW(SGClaudeKeyRow) ROW(SGOpenAIKeyRow)
 void SGLockScreenStarWillChange(void) {}
 void SGKaraokeReaderWillChange(void) {}
-ROW(SGLyricsTranslationLanguageRow) ROW(SGLyricsWordTimingRow) ROW(SGRLyricsTextSizesRow) ROW(SGLyricsDelayRow)
+ROW(SGLyricsTranslationLanguageRow) ROW(SGLyricsWordTimingRow) ROW(SGRLyricsTextSizesRow)
+NSArray<SGModRow *> *SGLyricsDelayRows(void) { return @[SGStatRow(@"General delay", ^NSString *{ return @"0 ms"; })]; }
 ROW(SGBingTranslateRow) ROW(SGDeepLKeyRow) ROW(SGGoogleTranslateRow) ROW(SGLyricsCulturalNotesRow)
 ROW(SGLyricsFuriganaRow) ROW(SGLyricsJapaneseReadingRow) ROW(SGLyricsLanguageRulesRow) ROW(SGLyricsPiPRow)
 ROW(SGLyricsAlphabetRow)
@@ -162,10 +173,16 @@ NSArray *SGDJMatchSettingsSections(void) { return @[]; }
 SGModSection *SGDJLabsSection(void) { return nil; }
 SGModSection *SGSponsorBlockSettingsSection(void) { return SGSection(nil, @[]); }
 SGModSection *SGRPlayerButtonsSection(void) { return SGSection(nil, @[]); }
+BOOL SGRLibraryPinnedRowAvailable(void) { return NO; }
+void SGRLibraryRestorePinLayout(void) {}
 void SGMotionCacheBytes(void (^done)(uint64_t bytes)) { done(0); }
 void SGMotionCacheClear(void (^done)(BOOL complete)) { done(YES); }
 SGAppFont SGAppFontChosen(void) { return SGAppFontSpotify; }
-NSArray<SGModRow *> *SGAppFontRows(void) { return @[]; }
+SGModSection *SGAppFontSection(UIView<SGFontPreview> *preview) { return SGSection(nil, @[]); }
+@implementation SGFontPreview
+@synthesize refreshFonts;
+- (void)showFont:(UIFont *(^)(CGFloat size, BOOL bold))make {}
+@end
 @implementation SGTrackColorPage @end
 NSArray<SGModSection *> *SGNativeAppearanceSections(void) { return @[]; }
 NSArray<SGModSection *> *SGRAppearanceSections(void) { return @[]; }

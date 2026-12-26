@@ -11,6 +11,8 @@
 #import "Settings/SGPageStyle.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Sing.h"
+#import "SGSingCache.h"
+#import "Shared/ModelDownload/SGModelPicker.h"
 #import "SGSingModelPicker.h"
 
 UIView *SGSingCardView(void);   // SGSingCard.m
@@ -42,11 +44,23 @@ BOOL SGSingButtonShown(void) {
     return SGFlag(SGKeySingButton, SGSingOSSupported());
 }
 
+static SGModRow *savedRow(void) {
+    return SGStatActionRow(SGL(@"settings.karaoke.saved.title", @"Saved Karaoke"),
+                           SGL(@"settings.karaoke.saved.subtitle", @"Songs you've sung before start sooner and use less battery."),
+                           ^NSString *{ return SGSingCacheSummary() ?: SGL(@"settings.karaoke.saved.none", @"None"); }, ^{
+        if (!SGSingCacheSummary()) return;
+        SGModelAsk(SGL(@"settings.karaoke.saved.delete", @"Delete saved Karaoke?"),
+                   SGL(@"settings.karaoke.saved.message", @"The voice model will process each song again the next time you sing it. Your songs in Spotify will stay."),
+                   SGL(@"common.delete", @"Delete"), YES, ^{ SGSingForgetSongs(); });
+    });
+}
+
 UIViewController *SGSingSettingsPage(void) {
     SGModRow *sing = SGOptionRow(SGL(@"settings.karaoke.title", @"Karaoke"), nil, SGKeySing);
     sing.changed = ^(BOOL on) { SGSetSingOn(on); };
     // Only the redesign's lyrics have the mic.
-    SGModRow *button = SGSwitchRow(SGL(@"settings.karaoke.togglebutton.title", @"Toggle from lyrics"), SGL(@"settings.karaoke.togglebutton.subtitle", @"The mic in the corner of the lyrics"), SGKeySingButton);
+    SGModRow *button = SGSwitchRow(SGL(@"settings.karaoke.lyrics_button", @"Karaoke button in the lyrics"), SGL(@"settings.karaoke.togglebutton.subtitle", @"The mic in the corner of the lyrics"), SGKeySingButton);
+    SGSearchKeywords(button, SGL(@"settings.karaoke.togglebutton.title", @"Toggle from lyrics"));
     button.defaultOn = SGSingOSSupported();
     button.changed = ^(BOOL on) { [NSNotificationCenter.defaultCenter postNotificationName:SGSingButtonDidChangeNotification object:nil]; };
     button.visible = ^BOOL { return SGRedesignedUIStored(); };
@@ -68,11 +82,11 @@ UIViewController *SGSingSettingsPage(void) {
         return row;
     };
     NSArray *parts = @[SGL(@"settings.karaoke.part.all", @"All vocals"), SGL(@"settings.karaoke.part.first", @"First singer"), SGL(@"settings.karaoke.part.second", @"Second singer")];
-    SGModRow *part = SGChoiceRow(SGL(@"settings.karaoke.part.title", @"Your part"), nil, SGKeySingPart, parts, 0);
+    SGModRow *part = SGPickRow(SGL(@"settings.karaoke.part.title", @"Your part"), nil, SGKeySingPart, parts, 0);
     part.searchKeywords = [parts componentsJoinedByString:@" "];
     part.choiceNotes = @[SGL(@"settings.karaoke.part.all_note", @"The vocals go down for the whole song"), SGL(@"settings.karaoke.part.first_note", @"The singer heard first goes down for you, and the other stays"),
                          SGL(@"settings.karaoke.part.second_note", @"The singer heard second goes down for you, and the other stays")];
-    part.choiceFooter = SGL(@"settings.karaoke.part.footer", @"For duets whose lyrics say who sings each line. Lines everyone sings count as yours, and any other song plays as with All vocals.");
+    part.info = SGL(@"settings.karaoke.part.footer", @"For duets whose lyrics say who sings each line. Lines everyone sings count as yours, and any other song plays as with All vocals.");
     part.chosen = ^(NSInteger index) { SGSingPartChanged(); };
     SGModRow *backing = SGOptionRow(SGL(@"settings.karaoke.backing.title", @"Keep backing vocals"), SGL(@"settings.karaoke.backing.subtitle", @"They come back between the lines you sing"), SGKeySingKeepBacking);
     SGModRow *breaks = SGOptionRow(SGL(@"settings.karaoke.breaks.title", @"Rest in long breaks"), SGL(@"settings.karaoke.breaks.subtitle", @"Less heat and battery, but singing the lyrics leave out is heard there"), SGKeySingBreaks);
@@ -87,10 +101,10 @@ UIViewController *SGSingSettingsPage(void) {
     // A fact about the iPhone, which does not change while the page shows.
     stage.visible = ^BOOL { return SGSingOSSupported(); };
     NSArray *unitNames = SGSingComputeUnitNames();
-    SGModRow *units = SGChoiceRow(SGL(@"settings.karaoke.computeunits.title", @"Runs on"), nil, SGKeySingComputeUnits, unitNames, 0);
+    SGModRow *units = SGPickRow(SGL(@"settings.karaoke.computeunits.title", @"Runs on"), nil, SGKeySingComputeUnits, unitNames, 0);
     units.searchKeywords = [unitNames componentsJoinedByString:@" "];
     units.choiceNotes = @[SGL(@"settings.karaoke.computeunits.note.auto", @"The Neural Engine, the fastest, with the CPU while it loads"), SGL(@"settings.karaoke.computeunits.note.cpu", @"Slower and warmer, and a little less memory")];
-    units.choiceFooter = SGL(@"settings.karaoke.computeunits.footer", @"Karaoke loads the voice model on the CPU first and starts with it. On Automatic a second copy then loads on "
+    units.info = SGL(@"settings.karaoke.computeunits.footer", @"Karaoke loads the voice model on the CPU first and starts with it. On Automatic a second copy then loads on "
                          @"the Neural Engine and takes over, in the background too. The iPhone prepares it the first time after Retrine "
                          @"is installed or updated, for a minute or so, and Karaoke runs on the CPU until then, unless Prepare after "
                          @"updates did it already. If it does not load, "
@@ -109,6 +123,7 @@ UIViewController *SGSingSettingsPage(void) {
         SGNotedSection(SGL(@"settings.karaoke.model.instruments", @"Instruments"), @[instrument(SGL(@"settings.karaoke.drums", @"Drums"), SGKeySingDrums), instrument(SGL(@"settings.karaoke.bass", @"Bass"), SGKeySingBass), instrument(SGL(@"settings.karaoke.other", @"Other"), SGKeySingOther)],
                        SGL(@"settings.karaoke.levels.footer", @"How loud each part plays while Karaoke is on: 0% takes it out, 100% leaves it as recorded. Other is "
                        @"everything but the vocals, the drums and the bass.")),
+        SGNotedSection(nil, @[savedRow()], SGL(@"settings.karaoke.saved.footer", @"Saves the voice model's results, not audio. Above 500 MB, songs you haven't sung in the longest time are removed first.")),
         SGSection(nil, @[stage]),
         SGNotedSection(SGL(@"settings.karaoke.advanced.header", @"Advanced"), @[units, prepare],
                        SGL(@"settings.karaoke.advanced.footer", @"Karaoke turns a song's vocals down to sing over, or the rest down to hear the vocals alone, with a voice model that "

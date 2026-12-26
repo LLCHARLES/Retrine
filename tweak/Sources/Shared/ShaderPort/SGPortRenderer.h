@@ -2,6 +2,7 @@
 // One renderer per live surface or movie job. Snapshot UIKit/player state on main; the movie
 // writer can then render the same pipeline on a serial queue without touching a view or player.
 #import "SGShaderPort.h"
+#import "SGPortInput.h"
 #import "SGPortLine.h"
 #import <Metal/Metal.h>
 
@@ -17,7 +18,15 @@ typedef struct {
     float beatConfidence, tapX, tapY, tapAge, tapStreak, tapCount, newTaps;
     float trackSeed, sinceTrackChange, focusX, focusY, focusRadius;
     float margin, anchor, em, timing, inBreak;
+    double displayTarget;
+    float lyricHz;
+    BOOL lyricTextOnly;
     simd_float4 safeArea, gyro;
+    SGPortRail rail;
+    simd_float4 barHits, miniRect, splitRect;
+    float miniRadius, splitRadius, keys[12];
+    SGPortContactFrame contacts;
+    simd_float4 rects[SGPortElements], states[SGPortElements];
 } SGPortFrame;
 
 SGPortFrame SGPortSnapshot(CGSize size, CGFloat scale);
@@ -46,10 +55,12 @@ SGPortFailure SGPortCommandFailure(NSError *error);
 @property (nonatomic, readonly) BOOL wantsWordAtlas;
 @property (nonatomic, readonly) BOOL feedback, wantsClip, wantsText;
 @property (nonatomic, readonly) BOOL wantsAudio, wantsSound;
+@property (nonatomic, readonly) BOOL wantsSpectrum, wantsWave, wantsKeys;
 @property (nonatomic, copy) NSArray<SGPortLine *> *lines;
 @property (nonatomic, strong) id<MTLTexture> clip;
 // Optional full-screen drawable behind the controls. Lines stay in their own stage.
 @property (nonatomic, strong) id<MTLTexture> backdrop;
+@property (nonatomic, strong) id<MTLTexture> split;
 @property (nonatomic) CGRect stagePixels;
 @property (nonatomic) float backgroundScale;
 @property (nonatomic) float headroom;
@@ -65,6 +76,7 @@ SGPortFailure SGPortCommandFailure(NSError *error);
 - (instancetype)initWithShader:(SGPortShader *)shader job:(NSProgress *)job;
 // Mutable feeds are used on main only. A clip receives its own immutable snapshot.
 - (void)takeFeed:(SGShaderPortFeed *)feed;
+- (void)takeDisc:(UIImage *)disc logo:(UIImage *)logo;
 - (void)takeLyrics:(NSString *)line;
 // Previous, current, next and following. Player word times are absolute seconds.
 - (void)takeLyricRows:(NSArray<NSArray<SGPortWord *> *> *)rows timing:(float)timing;

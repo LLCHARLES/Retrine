@@ -35,10 +35,12 @@ class Handler(BaseHTTPRequestHandler):
             prefix = urlsplit(self.path).path.rsplit("/", 1)[1]
             if hashlib.sha256(EPISODE.encode()).hexdigest().startswith(prefix):
                 asked = json.loads(parse_qs(urlsplit(self.path).query).get("actionTypes", ['["skip"]'])[0])
-                segments = [{"segment": [s, e], "category": c, "actionType": a, "UUID": f"mock-{c}-{a}"}
+                with self.server.lock:
+                    voted_out = self.server.voted_out.copy()
+                segments = [{"segment": [s, e], "category": c, "actionType": a, "UUID": f"{'drop' if a == 'mute' else 'mock'}-{c}-{a}"}
                             for s, e, c, a in ((60, 90, "sponsor", "skip"), (200, 230, "selfpromo", "skip"),
                                                (300, 330, "intro", "mute"), (0, 0, "sponsor", "full"))
-                            if a in asked]
+                            if a in asked and f"mock-{c}-{a}" not in voted_out]
                 return self.answer(200, json.dumps([{"videoID": EPISODE, "segments": segments}]))
         self.answer(404, "Not Found")
 
@@ -75,6 +77,9 @@ class Handler(BaseHTTPRequestHandler):
         if target.startswith("refuse"):
             status = int(target[6:].lstrip("-")[:3])
             return self.answer(status, REFUSALS[status])
+        if query.get("type") == "0":
+            with self.server.lock:
+                self.server.voted_out.add(target)
         self.answer(200, "[]" if url.path == "/api/skipSegments" else "")
 
     def log_message(self, *args):
@@ -86,6 +91,7 @@ def mock():
     with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
         server.last = {}
         server.lock = threading.Lock()
+        server.voted_out = set()
         server.release = threading.Event()
         thread = threading.Thread(target=server.serve_forever)
         thread.start()

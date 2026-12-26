@@ -59,15 +59,21 @@ xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fo
     "$SRC"/Shared/Lyrics/LyricsLanguage.m -framework NaturalLanguage -Wl,-dead_strip \
     "$SRC"/Redesigned/Kit/SGRGlass.m "$SRC"/Redesigned/Kit/SGRGlyph.m "$SRC"/Redesigned/Kit/SGRRestyle.m \
     "$SRC"/Redesigned/Kit/SGRActionRow.m "$SRC"/Redesigned/Kit/SGRDownload.m "$HEADER_INFO" "$SRC"/Redesigned/Kit/SGRHeroVeil.m "$SRC"/Redesigned/Kit/SGRStretchHero.m \
+    "$SRC"/Redesigned/Kit/SGRSideways.m \
     "$SRC"/Redesigned/Kit/SGRedesign.m "$SRC"/Redesigned/Kit/SGRHeaderClip.m -I"$SRC/Redesigned/Kit" \
+    "$SRC"/Redesigned/Artist/ArtistPhotoShape.m "$SRC"/Redesigned/Artist/ArtistLogoEffect.m "$SRC"/Redesigned/Artist/ArtistLogoEffectHost.m \
     "$SRC"/Redesigned/Artist/ArtistArtwork.m "$SRC"/Shared/AnimatedArtwork/SGMotionClip.m "$SRC"/Shared/AdBlock/Protobuf.m \
     "$SRC"/Redesigned/Artist/ArtistLogoBinding.m "$(dirname "$0")/logo-editor-fixture.m" \
+    "$SRC"/Redesigned/Kit/SGRLogoPicture.m "$SRC"/Redesigned/Kit/SGRLogoMotion.m "$SRC"/Redesigned/Kit/SGRLogoTrim.m \
+    "$SRC"/Redesigned/ArtworkStudio/SGRArtworkBinding.m \
     "$SRC"/Shared/AnimatedArtwork/SGArtistLogos.m "$SRC"/Shared/AnimatedArtwork/SGArtistLogoMedia.m \
+    "$SRC"/Shared/AnimatedArtwork/SGFanart.m "$SRC"/Shared/AnimatedArtwork/SGFanartKey.m "$SRC"/Core/SGKeychain.m -framework Security \
     "$SRC"/Shared/ArtworkManager/SGArtworkStudio.m "$SRC"/Shared/ArtworkManager/SGArtworkRender.m \
     "$SRC"/Shared/ArtworkManager/SGArtworkItems.m "$SRC"/Shared/ArtworkManager/SGFolderCovers.m "$SRC"/Shared/AnimatedArtwork/SGCoverMedia.m \
     -framework PhotosUI -framework UniformTypeIdentifiers -framework ImageIO -lz \
     "$SRC"/Redesigned/Kit/SGRRollingDigits.m "$SRC"/Redesigned/Kit/SGRRefinements.m "$SRC"/Redesigned/Kit/SGRCoverRead.m \
-    -framework UIKit -framework QuartzCore -framework Metal -framework CoreGraphics -framework CoreImage -framework Foundation -framework Symbols -framework CoreText -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework Vision \
+    -framework UIKit -framework QuartzCore -framework Metal -framework CoreMotion -framework CoreGraphics -framework CoreImage -framework Foundation -framework Symbols -framework CoreText -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework Vision \
+    "$SRC/Core/SGFolderLimit.m" "$SRC/Shared/AnimatedArtwork/SGCatalogStore.m" \
     "$SRC/Core/SGDataRoot.m" -o "$OUT/ArtistHarness.app/ArtistHarness"
 
 cat > "$OUT/ArtistHarness.app/Info.plist" <<'PLIST'

@@ -18,6 +18,7 @@ double SGSponsorBlockMinimum(void);
 enum { SGSponsorBlockMaxMinimum = 60 };
 NSString *SGSponsorBlockValidServer(id value); // nil for an invalid HTTPS base
 NSString *SGSponsorBlockServer(void); // validated, including the default
+#define SGSponsorBlockServerDidChangeNotification @"SGSponsorBlockServerDidChange"
 dispatch_block_t SGSponsorBlockRecordSkip(NSUserDefaults *store, double seconds);
 void SGSponsorBlockResetStats(NSUserDefaults *store);
 
@@ -38,9 +39,11 @@ UIColor *SGSponsorBlockCategoryColor(NSString *category);
 // nil means a failed/malformed response; 404 is an empty, successful result.
 NSArray<SGSponsorBlockSegment *> *SGSponsorBlockParse(NSData *data, NSInteger status, NSString *episodeID, NSString *server, BOOL editor);
 typedef void (^SGSponsorBlockReply)(NSArray<SGSponsorBlockSegment *> *segments);
+// Playback may deliver a saved answer first, then the server's answer or nil on failure.
 typedef void (^SGSponsorBlockFetch)(NSString *episodeID, NSSet<NSString *> *categories, SGSponsorBlockReply reply);
 // Network and parsing off main; completion on main.
 void SGSponsorBlockFetchSegments(NSString *episodeID, NSSet<NSString *> *categories, BOOL editor, SGSponsorBlockReply reply);
+void SGSponsorBlockSavedSegments(NSString *episodeID, NSSet<NSString *> *categories, SGSponsorBlockReply reply);
 
 typedef dispatch_block_t SGSponsorBlockAction;
 typedef struct { double position, timestamp, rate; BOOL playing; } SGSponsorBlockReading;
@@ -68,6 +71,8 @@ typedef dispatch_block_t (^SGSponsorBlockSchedule)(double delay, dispatch_block_
 @property (nonatomic, readonly) double episodeDuration;
 @property (nonatomic, readonly, copy) NSString *episode;
 - (void)invalidateEpisode:(NSString *)episode;
+- (void)serverChanged;
+- (double)stepBackFrom:(double)from to:(double)to;
 - (void)observeURI:(NSString *)uri position:(double)position duration:(double)duration
           playing:(BOOL)playing enabled:(BOOL)enabled;
 @end
@@ -81,6 +86,7 @@ double SGSponsorBlockEpisodeDuration(void);
 @class SGSponsorBlockDraft;
 NSArray<SGSponsorBlockDraft *> *SGSponsorBlockVisibleDrafts(void);
 void SGSponsorBlockReload(NSString *episode);
+double SGSponsorBlockStepBack(double from, double to);
 // The marks on a progress slider (SponsorBlockMarkers.m); main thread, from slider hooks a look installs only when
 // SGSponsorBlockMarkersEnabled(). Shown: the slider entered a window, `opacity` its look's for the marks. Laid out:
 // after the slider's own layout pass.

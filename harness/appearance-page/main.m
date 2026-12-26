@@ -31,6 +31,9 @@
 #import "Redesigned/Pages/Pages.h"
 #import "Shared/ContextMenu/MenuLayout.h"
 #import "Shared/Fonts/Fonts.h"
+#import "App/SGFontPreview.h"
+
+extern void (^harnessCover)(UIImage *);
 
 @protocol SPTPageController <NSObject>
 - (NSString *)spt_pageIdentifier;
@@ -344,7 +347,45 @@ static SGModRow *thumbed(SGModRow *row) {
 - (UIViewController *)appearancePage {
     NSArray *sections = SGFlag(SGKeyRedesign, NO) ? SGRAppearanceSections() : SGNativeAppearanceSections();
     return [[SGTrackColorPage alloc] initWithTitle:@"Appearance" intro:nil
-        sections:[sections arrayByAddingObject:SGSection(@"Font & app icon", SGAppFontRows())] footer:nil];
+        sections:[sections arrayByAddingObject:SGAppFontSection([SGFontPreview new])] footer:nil];
+}
+
+- (void)checkFontPreview {
+    UITableView *table = self.table;
+    NSIndexPath *path = [NSIndexPath indexPathForRow:0 inSection:table.numberOfSections - 1];
+    [table scrollToRowAtIndexPath:path atScrollPosition:UITableViewScrollPositionTop animated:NO];
+    [table layoutIfNeeded];
+    UITableViewCell *cell = [table cellForRowAtIndexPath:path];
+    NSMutableArray<UIControl *> *tiles = [NSMutableArray array];
+    findViews(cell.contentView, NSClassFromString(@"SGPictureCard"), tiles);
+    HARNESS_CHECK(tiles.count >= 6 && tiles[SGRedesignedUIStored() ? SGAppFontSystem : SGAppFontSpotify].selected);
+    NSMutableArray<SGFontPreview *> *previews = [NSMutableArray array];
+    findViews(cell.contentView, SGFontPreview.class, previews);
+    SGFontPreview *preview = previews.firstObject;
+    HARNESS_CHECK(preview.window && preview.bounds.size.height > 0);
+    NSMutableArray<UILabel *> *labels = [NSMutableArray array];
+    findViews(preview, UILabel.class, labels);
+    NSPredicate *track = [NSPredicate predicateWithFormat:@"text == 'Preview song'"];
+    NSArray<UILabel *> *titles = [labels filteredArrayUsingPredicate:track];
+    HARNESS_CHECK(titles.count == 2);
+    [tiles[SGAppFontMono] sendActionsForControlEvents:UIControlEventTouchUpInside];
+    HARNESS_CHECK(SGAppFontChosen() == SGAppFontMono && tiles[SGAppFontMono].selected && SGRestartCount());
+    for (UILabel *title in titles) HARNESS_CHECK(title.font.fontDescriptor.symbolicTraits & UIFontDescriptorTraitMonoSpace);
+    [tiles[SGAppFontSpotify] sendActionsForControlEvents:UIControlEventTouchUpInside];
+    HARNESS_CHECK(SGAppFontChosen() == SGAppFontSpotify && tiles[SGAppFontSpotify].selected);
+    __weak SGFontPreview *gone;
+    harnessCover = nil;
+    @autoreleasepool {
+        SGFontPreview *shortLived = [SGFontPreview new];
+        gone = shortLived;
+        [self.window addSubview:shortLived];
+        [shortLived removeFromSuperview];
+    }
+    HARNESS_CHECK(harnessCover && !gone);
+    harnessCover([UIImage systemImageNamed:@"music.note"]);
+    harnessCover = nil;
+    puts("PASS Appearance font selection, preview and delayed artwork after close");
+    exit(0);
 }
 
 - (UIViewController *)picturePage {
@@ -418,6 +459,12 @@ static SGModRow *thumbed(SGModRow *row) {
         : [args containsObject:@"looks"] ? [self looksPage] : [args containsObject:@"pictures"] ? [self picturePage] : [self appearancePage]];
     self.window.rootViewController = self.nav;
     [self.window makeKeyAndVisible];
+    if ([args containsObject:@"font-preview"]) {
+        HarnessWhen(@"Appearance", ^BOOL { return self.table.window && self.table.numberOfSections; }, ^{
+            [self checkFontPreview];
+        });
+        return YES;
+    }
     if ([args containsObject:@"add-songs"] || [args containsObject:@"header-back"]) {
         extern void HarnessAddSongs(UIView *, BOOL);
         HarnessAddSongs(self.nav.view, NO);
@@ -682,11 +729,21 @@ static SGModRow *thumbed(SGModRow *row) {
     } else if ([verb isEqualToString:@"dismiss"]) {
         [self.nav dismissViewControllerAnimated:YES completion:nil];
     } else if ([verb isEqualToString:@"import"]) {
-        id picker = [NSClassFromString(@"SGFontPicker") new];
+        UIDocumentPickerViewController *open = (id)self.nav.presentedViewController;
+        id picker = open ? open.delegate : [NSClassFromString(@"SGFontPicker") new];
         NSMutableArray<NSURL *> *urls = [NSMutableArray array];
         for (NSString *path in [value componentsSeparatedByString:@","]) [urls addObject:[NSURL fileURLWithPath:path]];
-        [picker documentPicker:[[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeFont] asCopy:YES] didPickDocumentsAtURLs:urls];
+        [picker documentPicker:open ?: [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeFont] asCopy:YES] didPickDocumentsAtURLs:urls];
     } else if ([verb isEqualToString:@"delete"]) {
+        if ([value containsString:@":"]) {
+            NSArray<NSString *> *at = [value componentsSeparatedByString:@":"];
+            NSMutableArray<UIControl *> *tiles = [NSMutableArray array];
+            findViews([table cellForRowAtIndexPath:[self pathFrom:at[0]]].contentView, NSClassFromString(@"SGPictureCard"), tiles);
+            HARNESS_CHECK(tiles.count > (NSUInteger)at[1].integerValue);
+            UIAccessibilityCustomAction *erase = tiles[(NSUInteger)at[1].integerValue].accessibilityCustomActions.firstObject;
+            HARNESS_CHECK(erase.actionHandler && erase.actionHandler(erase));
+            return;
+        }
         UIContextualAction *action = [table.delegate tableView:table trailingSwipeActionsConfigurationForRowAtIndexPath:[self pathFrom:value]].actions.firstObject;
         NSLog(@"[harness] swipe on %@ offers %@", value, action.title ?: @"nothing");
         if (action) action.handler(action, [UIView new], ^(BOOL done) {});
@@ -697,9 +754,8 @@ static SGModRow *thumbed(SGModRow *row) {
                 NSLog(@"[harness] stored %@ = %@", key, [all[key] isKindOfClass:NSNumber.class] && [all[key] integerValue] >= 0 ? [NSString stringWithFormat:@"%06lX", (long)[all[key] integerValue]] : all[key]);
         }
         NSLog(@"[harness] in effect: native #%06lX, redesign #%06lX", (long)SGAccentRGB(), (long)SGRAccentRGB());
-        // What Fonts.x's launch would get: the file registered again, and a font made from its name.
-        NSString *name = SGRegisterCustomFont();
-        NSLog(@"[harness] the launch registers %@, which makes %@", name, name ? [UIFont fontWithName:name size:13] : nil);
+        SGRegisterCustomFont();
+        NSLog(@"[harness] the launch finds %@", [SGCustomFontFaces() valueForKey:@"postscriptName"]);
         for (NSInteger section = 0; section < table.numberOfSections; section++) {
             NSMutableArray<NSString *> *rows = [NSMutableArray array];
             for (NSInteger row = 0; row < [table numberOfRowsInSection:section]; row++) {

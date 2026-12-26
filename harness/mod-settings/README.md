@@ -92,6 +92,9 @@ Without `redesign` the root shows the field at once and keeps it through the loo
 flips and a push and pop. It logs `search pull PASS` or fails at the first check. It writes `search-hidden.png`,
 `search-pulled.png` and `search-editing.png` into the app's Documents.
 
+`styles` on iOS 26 or later chooses Lyrics and displays the Lyrics style row. It logs the time to lay out
+the page and `styles PASS` when all five preview cards have their images.
+
 `needs` pushes the Lock screen page's artwork section as iOS 18 to 25 get it (the real
 `AnimatedArtworkSettings.m`'s `SGLockScreenArtworkNeedsRow`), and `tap=<section>.<row>` selects a row and logs the
 alert it brings up: "Full-screen artwork", "Needs iOS 26", and an alert naming the iOS version.

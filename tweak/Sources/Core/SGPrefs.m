@@ -15,7 +15,9 @@ NSSet<NSString *> *SGPrivatePreferenceKeys(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         keys = [NSSet setWithArray:@[SGKeyDriverToken, SGKeyDriverTokenRotated, SGKeyDriverTokenLegacyRotation,
-                                    SGKeyVitrineDJMemory, SGKeyVitrineDJQueues,
+                                    SGKeyVitrineDJMemory, SGKeyVitrineDJQueues, @"spotifyglass.vitrineDJ.name",
+                                    SGKeyLyricsOutputDelays, @"spotifyglass.albumPlaces", @"spotifyglass.episodePause",
+                                    @"spotifyglass.sleepTimer.repeatHeld", @"spotifyglass.stats.others.asked",
                                     SGKeySponsorBlockUserIDServer, SGKeySponsorBlockDrafts, @"spotifyglass.sponsorblock.userID",
                                     @"spotifyglass.musixmatch.token", @"spotifyglass.motion.token",
                                     @"spotifyglass.redesign.lyrics.lineCorrections"]];
@@ -25,6 +27,32 @@ NSSet<NSString *> *SGPrivatePreferenceKeys(void) {
 
 BOOL SGPrivatePreferenceKey(NSString *key) {
     return [SGPrivatePreferenceKeys() containsObject:key];
+}
+
+static NSUInteger keptIndex(NSArray *list, NSString *identifier) {
+    return [list indexOfObjectPassingTest:^BOOL(id entry, NSUInteger index, BOOL *stop) {
+        return [entry isKindOfClass:NSDictionary.class] && [entry[@"id"] isEqual:identifier];
+    }];
+}
+
+NSDictionary *SGKeptFor(NSString *key, NSString *identifier) {
+    NSArray *list = [NSUserDefaults.standardUserDefaults arrayForKey:key];
+    NSUInteger index = keptIndex(list, identifier);
+    return index < list.count ? list[index] : nil;
+}
+
+void SGKeepFor(NSString *key, NSString *identifier, NSDictionary *entry, NSUInteger limit) {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    NSMutableArray *list = [NSMutableArray arrayWithArray:[defaults arrayForKey:key]];
+    NSUInteger index = keptIndex(list, identifier);
+    if (index != NSNotFound) [list removeObjectAtIndex:index];
+    if (entry) {
+        NSMutableDictionary *named = [entry mutableCopy];
+        named[@"id"] = identifier;
+        [list addObject:named];
+        if (list.count > limit) [list removeObjectsInRange:NSMakeRange(0, list.count - limit)];
+    }
+    [defaults setObject:list forKey:key];
 }
 
 void SGPrefsChanged(void) {
@@ -132,7 +160,7 @@ void SGSetInt(NSString *key, NSInteger value) {
 NSString *const SGFlagOverridePrefix = @"spotifyglass.flag.";
 
 id SGFlagOverride(NSString *key) {
-    return [NSUserDefaults.standardUserDefaults objectForKey:[SGFlagOverridePrefix stringByAppendingString:key]];
+    return readScalar([SGFlagOverridePrefix stringByAppendingString:key]);
 }
 
 void (^SGRestartMayHaveChanged)(void);
@@ -186,10 +214,16 @@ void SGRestartPrepareExit(void) {
 }
 
 void SGRestartSpotify(void) {
+    SGRestartSpotifyAfter(nil);
+}
+
+void SGRestartSpotifyAfter(void (^last)(void)) {
     atomic_store(&restartPending, YES);
     [NSUserDefaults.standardUserDefaults synchronize];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         SGRestartPrepareExit();
+        if (last) last();
+        [NSUserDefaults.standardUserDefaults synchronize];
         exit(0);
     });
 }

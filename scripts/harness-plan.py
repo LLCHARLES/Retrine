@@ -55,6 +55,22 @@ TWEAK = "tweak/Sources"
 # bug while it is written; they run by hand, not on every push.
 HARNESSES = [
     {"name": "Clover shaders", "dir": "shader-port", "theos": True,
+     "inputs": ["tweak/Sources/Redesigned/ShaderPort/SGRShaderPlayer.m",
+                "tweak/layout/Library/Application Support/Retrine.bundle/CloverLyrics/Iris.json",
+                "tweak/layout/Library/Application Support/Retrine.bundle/CloverLyrics/Levels.json",
+                "tweak/layout/Library/Application Support/Retrine.bundle/CloverLyrics/Trace.json",
+                "tweak/layout/Library/Application Support/Retrine.bundle/CloverLyrics/Visualiser.metal",
+                "tweak/layout/Library/Application Support/Retrine.bundle/TabBarEffects/Rail.metalh",
+                "tweak/layout/Library/Application Support/Retrine.bundle/TabBarEffects/retrine.tab.metaballs.json",
+                "tweak/layout/Library/Application Support/Retrine.bundle/TabBarEffects/retrine.tab.metaballs.metal",
+                "tweak/layout/Library/Application Support/Retrine.bundle/TabBarEffects/retrine.tab.orbit.json",
+                "tweak/layout/Library/Application Support/Retrine.bundle/TabBarEffects/retrine.tab.orbit.metal",
+                "tweak/layout/Library/Application Support/Retrine.bundle/TabBarEffects/retrine.tab.ripple.json",
+                "tweak/layout/Library/Application Support/Retrine.bundle/TabBarEffects/retrine.tab.ripple.metal",
+                "tweak/layout/Library/Application Support/Retrine.bundle/TabBarEffects/retrine.tab.sheen.json",
+                "tweak/layout/Library/Application Support/Retrine.bundle/TabBarEffects/retrine.tab.sheen.metal",
+                "tweak/layout/Library/Application Support/Retrine.bundle/TabBarEffects/retrine.tab.waveform.json",
+                "tweak/layout/Library/Application Support/Retrine.bundle/TabBarEffects/retrine.tab.waveform.metal"],
      "run": "bash harness/shader-port/check.sh && bash harness/shader-port/native-cards.sh && bash harness/shader-port/draft.sh && bash vendor/clover-wgsl/smoke.sh"},
     {"name": "DJ queue", "dir": "dj-queue", "theos": True,
      "run": "sh harness/dj-queue/check.sh"},
@@ -135,6 +151,8 @@ HARNESSES = [
      "run": "bash harness/ui-refinements/badge-check.sh"},
     {"name": "Settings search", "dir": "settings-search",
      "run": "sh harness/settings-search/build.sh"},
+    {"name": "Home feed preview filtering", "dir": "home-feed",
+     "run": "sh harness/home-feed/build.sh"},
     {"name": "Home podcasts", "dir": "home-podcasts", "theos": True,
      "run": "bash harness/home-podcasts/check.sh"},
     {"name": "Home header", "dir": "home-header", "theos": True,
@@ -145,8 +163,24 @@ HARNESSES = [
      "run": "sh harness/home/check.sh"},
     {"name": "Library and page headers", "dir": "library", "theos": True,
      "run": "sh harness/library/header-check.sh"},
+    {"name": "Compact library layout", "dir": "library", "theos": True, "weight": 16, "simulator": True,
+     "builders": ["harness/library/build.sh"], "run": "sh harness/library/compact-check.sh"},
+    {"name": "Redesigned page previews", "dir": "page-previews", "theos": True, "weight": 8, "simulator": True,
+     "run": "sh harness/page-previews/build.sh"},
+    {"name": "Page settings alert appearance", "dir": "mod-settings", "theos": True, "weight": 8, "simulator": True,
+     "builders": ["harness/mod-settings/build.sh"], "run": "sh harness/mod-settings/light-check.sh"},
+    {"name": "Pixie settings", "dir": "pixie-settings", "theos": True, "weight": 8, "simulator": True,
+     "builders": ["harness/mod-settings/build.sh"],
+     "inputs": ["NativeDownloads/tools/settings_fixture.py", "NativeDownloads/src/UI/PixieManagerSettings.m",
+                "NativeDownloads/src/UI/PixiePageController.m", "NativeDownloads/src/UI/RetrineLook.m",
+                "NativeDownloads/src/UI/Localization.m", "NativeDownloads/src/UI/ArtistDownloadComponents.m",
+                "NativeDownloads/src/Library/OfflineLibraryUI.m", "NativeDownloads/src/Library/OfflineLibraryChrome.m",
+                "NativeDownloads/src/Library/OfflineLibraryProgress.m"],
+     "run": "sh harness/pixie-settings/check.sh"},
     {"name": "Settings bars inset", "dir": "settings-bars",
      "run": "sh harness/settings-bars/build.sh && sh harness/report/build.sh"},
+    {"name": "Settings column", "dir": "settings-column",
+     "run": "sh harness/settings-column/build.sh"},
     {"name": "Ad block hubs", "dir": "adblock", "theos": True,
      "run": "sh harness/adblock/build.sh"},
     {"name": "Free fonts registration", "dir": "fonts",
@@ -165,6 +199,8 @@ HARNESSES = [
      "run": "bash harness/artist-profile/check.sh"},
     {"name": "Artist photo", "dir": "artist-artwork", "theos": True,
      "run": "sh harness/artist-artwork/photo-check.sh"},
+    {"name": "Artist logo effects", "dir": "artist-logo", "theos": True,
+     "run": "bash harness/artist-logo/effect-check.sh"},
     {"name": "Artist cut-out Play", "dir": "artist",
      "run": "bash harness/artist/cutout-check.sh"},
     {"name": "Album credits", "dir": "album-credits",
@@ -245,6 +281,12 @@ HARNESSES = [
      "run": "sh harness/now-playing/build.sh"},
     {"name": "Palette", "dir": "palette",
      "run": "sh harness/palette/build.sh && harness/palette/build/palette-check"},
+    {"name": "Page bar titles", "dir": "bar-title",
+     "run": "sh harness/bar-title/build.sh"},
+    {"name": "Wide album and playlist layout", "dir": "wide-pages",
+     "run": "sh harness/wide-pages/build.sh"},
+    {"name": "Redesigned layout tokens", "dir": "tokens",
+     "run": "sh harness/tokens/check.sh"},
     {"name": "Player field palette", "dir": "palette",
      "run": "bash harness/palette/field-check.sh"},
     {"name": "Pitch", "dir": "pitch",
@@ -253,10 +295,14 @@ HARNESSES = [
      "run": "sh harness/song-audio/restore-check.sh"},
     {"name": "Library Add thumbnail reuse", "dir": "library", "theos": True,
      "run": "sh harness/library/action-check.sh"},
+    {"name": "Player chorus", "dir": "chorus",
+     "run": "sh harness/chorus/build.sh"},
     {"name": "Player title notification", "dir": "player", "theos": True,
      "run": "sh harness/player/title-notification-check.sh"},
     {"name": "Player title style", "dir": "player", "theos": True,
      "run": "sh harness/player/title-style-check.sh"},
+    {"name": "Player layout diagnostics", "dir": "player-layout",
+     "run": "sh harness/player-layout/check.sh"},
     {"name": "Player repeat transitions", "dir": "player",
      "run": "sh harness/player/repeat-check.sh"},
     {"name": "Player speed label", "dir": "player",
@@ -266,8 +312,14 @@ HARNESSES = [
     {"name": "Player lyrics layout", "dir": "player", "theos": True, "weight": 24, "simulator": True, "mixed": True,
      "builders": ["harness/player/build.sh", "harness/now-playing-bar/check.sh"],
      "run": "sh harness/player/lyrics-layout-check.sh"},
+    {"name": "Native player footer", "dir": "native-player", "theos": True, "weight": 8, "simulator": True,
+     "builders": ["harness/native-player/build.sh"], "run": "python3 harness/native-player/check.py"},
+    {"name": "Player morph", "dir": "morph", "theos": True, "weight": 12, "simulator": True,
+     "builders": ["harness/morph/build.sh"], "run": "sh harness/morph/check.sh"},
+    {"name": "Player appearance and gestures", "dir": "player", "theos": True, "weight": 12, "simulator": True,
+     "builders": ["harness/player/build.sh"], "run": "python3 harness/player/ui-check.py artwork controls immersive lyric-line-progress seek timerow"},
     {"name": "Player lyrics open", "dir": "player", "theos": True, "weight": 9, "simulator": True,
-     "builders": ["harness/player/build.sh"], "run": "python3 harness/player/ui-check.py lyrics-open lyrics-open-offline lyrics-placeholder lyrics-placeholder-line offline-lyrics-toggle"},
+     "builders": ["harness/player/build.sh"], "run": "python3 harness/player/ui-check.py lyrics-open lyrics-open-offline lyrics-placeholder lyrics-placeholder-line offline-lyrics-toggle styled landscape landscape-owner landscape-motion"},
     {"name": "Player Connect volume", "dir": "player", "theos": True,
      "run": "sh harness/player/volume-check.sh"},
     {"name": "Player volume layout", "dir": "player",
@@ -298,6 +350,8 @@ HARNESSES = [
      "run": "sh harness/player/dj-title-slot-check.sh"},
     {"name": "Player floating pills", "dir": "player", "theos": True,
      "run": "sh harness/player/floating-pills-check.sh"},
+    {"name": "Now playing bar at launch", "dir": "bar-at-launch", "theos": True,
+     "run": "sh harness/bar-at-launch/build.sh"},
     {"name": "Queue history", "dir": "queue-history",
      "run": "sh harness/queue-history/check.sh"},
     {"name": "Queue toast", "dir": "queue-toast", "theos": True,
@@ -323,6 +377,10 @@ HARNESSES = [
      "run": "sh harness/haptics-page/volume-check.sh"},
     {"name": "Player lyric line", "dir": "player-lyric-line",
      "run": "sh harness/player-lyric-line/build.sh"},
+    {"name": "Progress lyric line", "dir": "lyric-line",
+     "run": "sh harness/lyric-line/build.sh"},
+    {"name": "Player sides", "dir": "player-sides",
+     "run": "sh harness/player-sides/build.sh"},
     {"name": "Player lyric preview margin", "dir": "player-lyric-line", "theos": True,
      "run": "sh harness/player-lyric-line/margin-check.sh"},
     {"name": "Playlist chip row", "dir": "playlist", "theos": True,
@@ -355,7 +413,11 @@ HARNESSES = [
      "run": "sh harness/song-audio/build.sh"},
     {"name": "Signing sheet", "dir": "signing",
      "run": "bash harness/signing/check.sh"},
-    {"name": "Sing model-free", "dir": "sing",
+    {"name": "Updater certificates", "dir": "updater-cert",
+     "run": "bash harness/updater-cert/check.sh"},
+    {"name": "Updater signing", "dir": "updater-sign",
+     "run": "bash harness/updater-sign/check.sh"},
+    {"name": "Sing model-free", "dir": "sing", "theos": True,
      "run": "sh harness/sing/build.sh && sh harness/sing/check.sh"},
     {"name": "Sing parts", "dir": "sing", "run": "sh harness/sing/parts/run.sh"},
     {"name": "Sing settings", "dir": "sing", "theos": True,
@@ -372,6 +434,12 @@ HARNESSES = [
      "builders": ["harness/stage-page/build.sh"], "run": "sh harness/stage-page/check.sh"},
     {"name": "Sleep timer", "dir": "sleep-timer",
      "run": "sh harness/sleep-timer/build.sh && harness/sleep-timer/build/sleep-timer"},
+    {"name": "Podcast chapters", "dir": "podcast-chapters",
+     "run": "sh harness/podcast-chapters/build.sh"},
+    {"name": "Episode step", "dir": "episode-step", "theos": True,
+     "run": "sh harness/episode-step/build.sh"},
+    {"name": "Go back", "dir": "go-back",
+     "run": "sh harness/go-back/build.sh"},
     {"name": "Spicy lyrics", "dir": "spicy-lyrics",
      "run": "sh harness/spicy-lyrics/build.sh"},
     {"name": "SponsorBlock", "dir": "sponsorblock", "theos": True,
@@ -386,7 +454,9 @@ HARNESSES = [
                 "tweak/layout/Library/Application Support/Retrine.bundle/ru.lproj/Localizable.strings",
                 "tweak/layout/Library/Application Support/Retrine.bundle/zh-Hans.lproj/Localizable.strings",
                 "tweak/layout/Library/Application Support/Retrine.bundle/cs.lproj/Localizable.strings",
-                "tweak/layout/Library/Application Support/Retrine.bundle/uk.lproj/Localizable.strings"],
+                "tweak/layout/Library/Application Support/Retrine.bundle/uk.lproj/Localizable.strings",
+                "tweak/layout/Library/Application Support/Retrine.bundle/pl.lproj/Localizable.strings",
+                "tweak/layout/Library/Application Support/Retrine.bundle/it.lproj/Localizable.strings"],
      "run": "sh harness/onboarding/sponsorblock-check.sh"},
     {"name": "Trim silence", "dir": "trim-silence", "theos": True,
      "run": "sh harness/trim-silence/build.sh"},
@@ -394,6 +464,10 @@ HARNESSES = [
      "run": "sh harness/ui-refinements/menu-check.sh"},
     {"name": "Update offline", "dir": "update",
      "run": "sh harness/update/offline-check.sh"},
+    {"name": "Updater kit", "dir": "updater-kit",
+     "inputs": ["scripts/prebuilt_kit.py"], "run": "sh harness/updater-kit/check.sh"},
+    {"name": "Updater OTA", "dir": "updater-ota",
+     "run": "sh harness/updater-ota/check.sh"},
     {"name": "Update page", "dir": "update", "weight": 8, "simulator": True,
      "inputs": ["tweak/layout/Library/Application Support/Retrine.bundle/en.lproj/Localizable.strings",
                 "tweak/layout/Library/Application Support/Retrine.bundle/ko.lproj/Localizable.strings"],
@@ -1866,6 +1940,10 @@ def script_preference_domains(script_rel):
         if bundles and names:
             if not any(marker in output for marker in (".app/", "$APP/", "${APP}/")):
                 raise ValueError("cannot associate output %s with its bundle in %s" % (output, script_rel))
+            # The relaunches share one bundle per run, never a preference domain across runs.
+            if (script_rel == "harness/sing/download/background/check.sh" and bundles == ["$ID"]
+                    and re.findall(r"^ID=(.*)$", text, re.M) == ["app.retrine.test.models.$(uuidgen)"]):
+                continue
             if any("$" in bundle for bundle in bundles):
                 raise ValueError("unresolved bundle identifier in " + script_rel)
             domains.update(bundles)
@@ -2958,7 +3036,9 @@ RECEIPT_OVERRIDES = set("""
 
 
 def receipt_runtime(simulator):
-    runtime = ["sim" if simulator else "host", platform.machine(), platform.release()]
+    runtime = ["sim" if simulator else "host", platform.machine()]
+    if not simulator:
+        runtime.append(platform.release())
     if simulator or sys.platform == "darwin":
         version = subprocess.check_output(["xcodebuild", "-version"], text=True)
         build = re.search(r"^Build version (\S+)", version, re.MULTILINE)
@@ -3012,7 +3092,7 @@ def receipt_snapshots(harnesses):
             directory = harness["dir"]
             _, deps, _ = derive_deps(harness, shared_dir=counts[directory] > 1)
             files = {p for p in paths if p.startswith(f"harness/{directory}/")}
-            files.update(shared, paths.intersection(deps), ["tweak/Makefile"])
+            files.update(shared, paths.intersection(deps))
             inputs = {}
             for rel in sorted(files):
                 if rel == PLANNER_PATH or (SKIP_PARTS | {"__pycache__"}).intersection(rel.split("/")):

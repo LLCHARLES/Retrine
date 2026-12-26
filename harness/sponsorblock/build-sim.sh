@@ -26,6 +26,7 @@ xcrun -sdk iphonesimulator clang -target "$(uname -m)-apple-ios17.0-simulator" -
     -I"$SRC" -DSG_VERSION=\"harness\" -DSG_SPONSORBLOCK_MOCK=1 sim.m ../scene.m \
     "$SRC"/Shared/SponsorBlock/SGSponsorBlockEditor.m "$SRC"/Shared/SponsorBlock/SGSponsorBlockContribute.m \
     "$SRC"/Shared/SponsorBlock/SponsorBlockAPI.m "$SRC"/Shared/SponsorBlock/SponsorBlockModel.m \
+    "$SRC"/Shared/AnimatedArtwork/SGCatalogStore.m "$SRC"/Core/SGDataRoot.m "$SRC"/Core/SGFolderLimit.m \
     "$SRC"/Shared/SponsorBlock/SponsorBlockPrefs.m "$SRC"/Core/SGKeychain.m "$SRC"/Core/SGPrefs.m \
     -framework UIKit -framework Security -framework CoreGraphics -framework Foundation -framework QuartzCore \
     -Wl,-sectcreate,__TEXT,__entitlements,"$OUT/entitlements.plist" -o "$APP/SponsorBlockHarness"

@@ -91,6 +91,17 @@ void SGPlacePageBar(UIViewController *page) {}
 - (UIWindow *)window { return self.open ? (UIWindow *)self : nil; }
 @end
 
+@interface SGStageView (Harness)
+- (void)dragged:(UILongPressGestureRecognizer *)drag;
+@end
+@interface Finger : NSObject
+@property (nonatomic, strong) UIView *view;
+@property (nonatomic) UIGestureRecognizerState state;
+@end
+@implementation Finger
+- (CGPoint)locationInView:(UIView *)view { return self.view.center; }
+@end
+
 @interface LightTheme : NSObject <SGPageTheme>
 @end
 @implementation LightTheme
@@ -206,6 +217,17 @@ int main(void) {
         play(YES);
         pass(1.2);
         SAY(!separates() && SGStageCurrentState() == SGSingStateWaiting, @"Stage on, everything home and no page: the model rests (%@)", SGStageStatusText());
+        [page layoutIfNeeded];
+        UIView *band = [[page valueForKey:@"marks"] lastObject];
+        CGPoint place = band.center;
+        band.center = CGPointMake(place.x + 30, place.y - 20);
+        Finger *finger = [Finger new];
+        finger.view = band;
+        for (NSNumber *state in @[@(UIGestureRecognizerStateBegan), @(UIGestureRecognizerStateEnded)]) {
+            finger.state = state.integerValue;
+            [page dragged:(id)finger];
+        }
+        SAY(place.x > 0 && hypot(band.center.x - place.x, band.center.y - place.y) < 0.5, @"a part tapped on its way back arrives home");
         show(page, YES);
         pass(3);
         SAY(separates() && SGStageCurrentState() == SGSingStateSinging, @"the page opened: the parts are told apart before one is dragged (%@)", SGStageStatusText());
@@ -267,6 +289,24 @@ int main(void) {
         SGSetStageHead(NO);
         pass(0.5);
         SAY(!separates() && !sg_listening.count, @"Head tracking off: it rests, nothing listens");
+
+        sg_song.timestamp = [NSDate dateWithTimeIntervalSinceNow:-1];
+        sg_song.positionAsOfTimestamp = 0.1;
+        commanded(@"a seek", 0);
+        checkLanding((id)sg_song);
+        SAY(SGSingCommandRead().at != 0, @"a report near the start from before the seek is not its landing");
+        sg_song.timestamp = [NSDate date];
+        sg_song.positionAsOfTimestamp = 0;
+        checkLanding((id)sg_song);
+        SAY(!SGSingCommandRead().at, @"the next one is");
+        SGSetSingOn(YES);
+        SAY(!SGSingCanRetry(), @"nothing failed: no retry");
+        sg_refused = kOverAirPlay;
+        SAY(SGSingCurrentState() == SGSingStateFailed && !SGSingCanRetry(), @"over AirPlay: no retry");
+        sg_refused = nil;
+        sg_stopKind = SGSingStopBehind;
+        SAY(SGSingCanRetry(), @"stopped by itself: retry offered");
+        SGSetSingOn(NO);
 
         puts("VoiceOver with Stage off");
         SGSetStageOn(NO);

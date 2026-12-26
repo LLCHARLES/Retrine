@@ -20,6 +20,8 @@
 #define SGKeyShaderPortLockScreen @"spotifyglass.shaderport.lockscreen"
 #define SGKeyShaderPortHDR @"spotifyglass.shaderport.hdr"
 #define SGKeyShaderPortAmbience @"spotifyglass.shaderport.ambience"
+#define SGKeyShaderPortHeatOverride @"spotifyglass.shaderport.heatOverride"
+#define SGKeyShaderPortCardTrace @"spotifyglass.shaderport.cardTrace"
 
 typedef NS_ENUM(NSInteger, SGShaderPortSpot) {
     SGShaderPortSpotPlayer = 0,
@@ -28,7 +30,12 @@ typedef NS_ENUM(NSInteger, SGShaderPortSpot) {
     SGShaderPortSpotLockScreen = 3,
 };
 
-@class SGModSection;
+typedef NS_OPTIONS(NSUInteger, SGPortPlates) {
+    SGPlateBehind = 1, SGPlateGlass = 2, SGPlateFront = 4
+};
+
+@class SGModSection, SGModRow;
+SGModRow *SGShaderPortBarRow(void);
 #define SGCloverSymbol @"suit.club.fill"
 UIImage *SGCloverTile(void);
 NSArray<SGModSection *> *SGShaderPortSections(void);
@@ -52,11 +59,16 @@ void SGShaderPortChanged(void);
 @property (nonatomic, copy) NSString *identifier;   // package id, or standalone file stem
 @property (nonatomic, copy) NSString *name;         // shown in the pickers
 @property (nonatomic) SGShaderPortSpot spot;
+@property (nonatomic) SGPortPlates plates;
+@property (nonatomic) BOOL usesPress;
 @property (nonatomic, copy) NSString *source;       // the MSL text, read whole
 @property (nonatomic, copy) NSArray<SGPortShaderParam *> *params;
 @property (nonatomic, copy) NSDictionary *manifest;
 @property (nonatomic, copy) NSDictionary *lockStyle;
 @property (nonatomic) BOOL builtInPrism;
+@property (nonatomic) BOOL bundledLyricVisualiser, bundledTabEffect;
+@property (nonatomic, readonly) BOOL pairedBar;
+@property (nonatomic, readonly) BOOL usesSceneVideo;
 @property (nonatomic) BOOL workshop;
 @property (nonatomic, copy) NSDictionary<NSNumber *, NSURL *> *imageFiles;
 @property (nonatomic) BOOL linePass, backgroundPass;
@@ -72,6 +84,7 @@ void SGShaderPortChanged(void);
 @interface SGShaderPortFeed : NSObject
 @property (nonatomic, strong) UIColor *accent;      // nil: the engine's neutral
 @property (nonatomic, strong) UIColor *color0, *color1, *color2;
+@property (nonatomic, strong) UIColor *barPrimary, *barSecondary;
 @property (nonatomic, strong) UIImage *artwork;
 @property (nonatomic, copy) NSString *trackURI;
 @property (nonatomic, copy) NSString *artworkID;
@@ -82,6 +95,10 @@ void SGShaderPortChanged(void);
 @end
 
 BOOL SGShaderPortOn(void);
+NSURL *SGPortSceneVideoURL(SGPortShader *shader);
+void SGPortChooseSceneVideo(SGPortShader *shader);
+void SGPortRemoveSceneVideo(SGPortShader *shader);
+extern NSNotificationName const SGPortSceneVideoChanged;
 SGPortShader *SGShaderPortTabAmbience(void);
 SGPortShader *SGShaderPortLockPick(void);
 BOOL SGShaderPortNeedsLockLyrics(void);
@@ -89,6 +106,10 @@ void SGShaderPortSetPick(SGShaderPortSpot spot, NSString *identifier);
 
 // The folder the files import into, created on first scan.
 NSString *SGShaderPortImportDir(void);
+NSString *SGShaderPortFileName(SGPortShader *shader, NSString *original);
+NSString *SGShaderPortLogName(SGPortShader *shader);
+NSUInteger SGShaderPortImports(void);
+NSArray<NSURL *> *SGShaderPortFontFolders(void);
 NSArray<NSURL *> *SGShaderPortFontFiles(void);
 // Built-ins are always available. Cold reads start a scan; the completed snapshot is announced on main.
 NSArray<SGPortShader *> *SGShaderPortLibrary(void);
@@ -96,7 +117,9 @@ BOOL SGShaderPortLibraryLoading(void);
 void SGShaderPortWhenReady(dispatch_block_t ready);
 void SGShaderPortReloadLibrary(void);
 SGPortShader *SGShaderPortRead(NSURL *url, SGShaderPortSpot folderSpot);
-void SGShaderPortImport(void);
+#define SGPortBarPackages @"TabBarPackages"
+#define SGPortBarMetal @"TabBarMetal"
+void SGShaderPortImport(BOOL forBar, dispatch_block_t refreshed);
 // The library of one spot, in file-name order.
 NSArray<SGPortShader *> *SGShaderPortShadersForSpot(SGShaderPortSpot spot);
 // The picked shader of a spot, nil for off, pending, broken or gone.

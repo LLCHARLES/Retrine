@@ -243,17 +243,22 @@ static NSString *textOf(UIView *view) {
     return [text isKindOfClass:NSString.class] ? [text stringByReplacingOccurrencesOfString:@"\uFFFC" withString:@""] : nil;
 }
 
+static CGRect screenFrame(UIView *view) {
+    if ([view isKindOfClass:UIWindow.class]) return [(UIWindow *)view convertRect:view.bounds toWindow:nil];
+    return [view.window convertRect:[view convertRect:view.bounds toView:nil] toWindow:nil];
+}
+
 static BOOL isShown(UIView *view) {
-    if (!view.window) return NO;
     for (UIView *v = view; v; v = v.superview) {
         if (v.hidden || v.alpha < 0.01) return NO;
     }
+    if ([view isKindOfClass:UIWindow.class]) {
+        UIWindowScene *scene = ((UIWindow *)view).windowScene;
+        return scene && !CGRectIsEmpty(view.bounds) && CGRectIntersectsRect(screenFrame(view), scene.screen.bounds);
+    }
+    if (!view.window) return NO;
     CGRect frame = [view convertRect:view.bounds toView:nil];
     return frame.size.width > 0 && frame.size.height > 0 && CGRectIntersectsRect(frame, view.window.bounds);
-}
-
-static CGRect screenFrame(UIView *view) {
-    return [view.window convertRect:[view convertRect:view.bounds toView:nil] toWindow:nil];
 }
 
 static CGPoint screenCenter(UIView *view) {

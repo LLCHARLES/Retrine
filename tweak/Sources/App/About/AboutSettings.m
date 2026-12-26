@@ -7,6 +7,7 @@
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
 #import "Shared/AnimatedArtwork/SGArtistLogos.h"
+#import "Shared/AnimatedArtwork/SGFanart.h"
 #import "Shared/ArtistProfile/SGArtistProfileStore.h"
 #import "Shared/ListeningStats/ListeningStats.h"
 #import "Shared/AutoMix/AutoMix.h"
@@ -23,22 +24,26 @@
 #endif
 
 // Reset preferences, not the history of which introductions have already been shown.
-static void resetAll(void) {
-    // Spotify's own settings that AutoMix and Lossless changed go back first, while the keys that hold them are there.
-    SGAutoMixApply(NO);
-    SGLosslessLowerQuality(NO);
+static void sweepSettings(void) {
     NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
     NSUInteger removed = 0;
     for (NSString *key in [store persistentDomainForName:NSBundle.mainBundle.bundleIdentifier].allKeys) {
         if (![key hasPrefix:@"spotifyglass."]) continue;
         if ([key isEqualToString:SGKeyOnboardingSeen] || [key isEqualToString:SGKeyWhatsNewSeen]) continue;
-        if ([key isEqual:SGKeyVitrineDJQueues]) continue;
+        // The DJ notebooks survive a settings reset, so their per-account forget cutoffs must survive too.
+        if ([key isEqual:SGKeyVitrineDJQueues] || [key isEqual:SGKeyVitrineDJMemory]) continue;
         [store removeObjectForKey:key];
         removed++;
     }
     [store setBool:YES forKey:SGKeyStock];
     SGLog(@"reset: removed %lu keys", (unsigned long)removed);
-    SGRestartSpotify();
+}
+
+static void resetAll(void) {
+    // Restore Spotify's settings while the keys that hold them are still there.
+    SGAutoMixApply(NO);
+    SGLosslessLowerQuality(NO);
+    SGRestartSpotifyAfter(^{ sweepSettings(); });
 }
 
 static void confirmReset(void) {
@@ -54,11 +59,11 @@ static void confirmReset(void) {
 // Reset all leaves the Keychain alone, so a key outlives a reset; this takes every item Retrine keeps there,
 // by each service's own name, and keeps the settings.
 static void confirmClearKeychain(void) {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"settings.mod.keychain.alert.title", @"Clear Keychain?")
-                                                                  message:[@[SGL(@"settings.mod.keychain.alert.message", @"Removes lyrics and translation keys, the Deezer ARL, and the WireGuard profile and proxy credentials. WireGuard and proxy settings are cleared. Spotify restarts if either connection is active."),
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"settings.mod.keychain.alert.title", @"Delete saved keys?")
+                                                                  message:[@[SGL(@"settings.mod.keychain.alert.message", @"Retrine removes lyrics and translation keys, the personal fanart.tv key, the Deezer ARL, and the WireGuard profile and proxy credentials. WireGuard and proxy settings are cleared. Spotify restarts if either connection is active."),
                                                                              SGL(@"sponsorblock.clear", @"This also removes all private SponsorBlock IDs. They cannot be recovered.")] componentsJoinedByString:@"\n\n"]
                                                            preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"settings.mod.keychain.action.clear", @"Clear Keychain") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"settings.mod.keychain.action.clear", @"Delete") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
         // Every service is asked even after one refuses, so a locked Keychain leaves as little as possible behind.
         BOOL cleared = YES;
         cleared &= SGGeminiForgetKey();
@@ -67,6 +72,7 @@ static void confirmClearKeychain(void) {
         cleared &= SGDeepLForgetKey();
         cleared &= SGSpicyLyricsForgetKey();
         cleared &= SGDeezerForgetKey();
+        cleared &= SGFanartSaveKey(nil);
         cleared &= SGSponsorBlockForgetUserIDs();
         BOOL networkCleared = SGWGForgetAllCredentials();
         cleared &= networkCleared;
@@ -268,13 +274,14 @@ UIViewController *SGAboutPage(void) {
           SGL(@"settings.mod.language.chinese", @"简体中文"),
           SGL(@"settings.mod.language.czech", @"Čeština"),
           SGL(@"settings.mod.language.ukrainian", @"Українська"),
-          SGL(@"settings.mod.language.polish", @"Polski")], 0);
+          SGL(@"settings.mod.language.polish", @"Polski"),
+          SGL(@"settings.mod.language.italian", @"Italiano")], 0);
     language.needsRestart = YES;
-    SGModRow *reset = SGWithSymbol(SGActionRow(SGL(@"settings.mod.reset.title", @"Reset all settings"), nil, ^{ confirmReset(); }), @"trash");
-    reset.color = SGRed();
+    SGModRow *reset = SGWithSymbol(SGEraseRow(SGL(@"settings.mod.reset.title", @"Reset all settings"), nil, ^{ confirmReset(); }), @"trash");
     // Reset all removes the settings; the keys live in the Keychain, which it leaves alone, so this takes them.
-    SGModRow *clearKeys = SGWithSymbol(SGActionRow(SGL(@"settings.mod.keychain.title", @"Clear Keychain"), nil, ^{ confirmClearKeychain(); }), @"key");
-    clearKeys.color = SGRed();
+    SGModRow *clearKeys = SGEraseRow(SGL(@"settings.mod.keychain.delete.title", @"Delete saved keys"),
+                                    SGL(@"settings.mod.keychain.delete.subtitle", @"API keys, SponsorBlock IDs and network credentials"), ^{ confirmClearKeychain(); });
+    SGFormerly(SGWithSymbol(clearKeys, @"key"), SGL(@"settings.mod.keychain.title", @"Clear Keychain"));
     NSString *spotify = SGSpotifyVersion();
     if ([SGSpotifyLikelyWorksVersions containsObject:spotify]) spotify = [spotify stringByAppendingString:SGL(@"settings.mod.spotify_version.likely_works", @", likely works")];
     else if (![SGSpotifySupportedVersions containsObject:spotify]) spotify = [NSString stringWithFormat:SGL(@"settings.mod.spotify_version.made_for", @"%@, made for %@"), spotify, SGSpotifyMadeFor];

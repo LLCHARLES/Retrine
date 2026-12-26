@@ -1,18 +1,22 @@
-// The redesign's Artists page: Apple Music's logo in place of the name on an artist's page, its animated artwork and
-// photo, and what the redesign takes off the page. It leads with a preview of an artist's page
-// (Kit/SGRPagePreview.h) that follows them.
+// The redesign's Artists page: Apple Music's logo in place of the name on an artist's page and the effect on it, its
+// animated artwork, its photo and how the header sets it, and what the redesign takes off the page. It leads with a
+// preview of an artist's page (Kit/SGRPagePreview.h) that follows them.
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGPage.h"
 #import "Settings/SGPageStyle.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
+#import "Shared/AnimatedArtwork/SGFanart.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/Kit/SGRPagePreview.h"
 #import "Redesigned/Kit/SGRActionRow.h"
 #import "Redesigned/Kit/SGRHeaderInfo.h"
 #import "Redesigned/Kit/SGRMiniatures.h"
+#import "Redesigned/Kit/SGRRestyle.h"
 #import "Artist.h"
 #import "ArtistDiscography.h"
+#import "ArtistLogoEffect.h"
+#import "ArtistPhotoShape.h"
 #import "ArtistHiddenReleases.h"
 #import "Shared/SongStats/PopularSettings.inc"
 
@@ -193,6 +197,48 @@ static void showCutOut(UIView *play, UIColor *fill) {
     cut.backgroundColor = fill;
 }
 
+// The logo's effect over the card's wordmark, one still frame of it, drawn while the wordmark is in sight: the card runs
+// no clock.
+@interface SGRArtistPreviewEffect : SGRLogoEffectView
+@end
+
+@implementation SGRArtistPreviewEffect
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    UIImageView *mark = (UIImageView *)self.superview;
+    CGSize size = mark.image.size;
+    if (size.width <= 0 || size.height <= 0) return;
+    CGFloat margin = SGRLogoEffectMargin(self.effect);
+    CGRect room = CGRectInset(self.bounds, margin, margin);
+    // As the wordmark's own view fits it.
+    CGFloat fit = MIN(room.size.width / size.width, room.size.height / size.height);
+    CGRect frame = CGRectMake(CGRectGetMidX(room) - size.width * fit / 2, CGRectGetMidY(room) - size.height * fit / 2, size.width * fit, size.height * fit);
+    CGFloat white = 1;
+    [SGRPrimary() getWhite:&white alpha:NULL];
+    [self showImage:mark.image frame:frame room:room ink:SGRPrimary() paper:white < 0.5];
+}
+@end
+
+static void showEffect(UIImageView *mark, SGRLogoEffect effect) {
+    SGRArtistPreviewEffect *view = mark.subviews.firstObject;
+    if (effect == SGRLogoEffectOff) {
+        [view removeFromSuperview];
+        mark.tintColor = SGRPrimary();
+        return;
+    }
+    if (!view) {
+        view = [SGRArtistPreviewEffect new];
+        view.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        __weak UIImageView *weakMark = mark;
+        view.drawn = ^{ if (weakMark.subviews.count) weakMark.tintColor = UIColor.clearColor; };
+        [mark addSubview:view];
+    }
+    view.effect = effect;
+    CGFloat margin = SGRLogoEffectMargin(effect);
+    [UIView performWithoutAnimation:^{ view.frame = CGRectInset(mark.bounds, -margin, -margin); }];
+    [view setNeedsLayout];
+}
+
 // An artist as the redesign lays it out, from the top: the photo (Apple Music's while asked for, a badge on it while
 // its animated artwork is) with the name, or the logo, the listeners and the controls, Play cut out while round Play
 // is (Kit/SGRHeaderInfo.h); the Music, Video and Merch strip, the Release countdown and the Artist pick while they are
@@ -239,6 +285,8 @@ static SGRPagePreview *artistPreview(NSDictionary<NSString *, NSString *> *names
     card.state = ^id<NSObject> {
         NSMutableDictionary *state = [NSMutableDictionary dictionary];
         state[SGRKeyArtistLogo] = @(SGEnabled(SGRKeyArtistLogo));
+        state[SGRKeyArtistLogoEffect] = @(SGRArtistLogoEffect());
+        state[SGRKeyArtistPhotoStyle] = @(SGRArtistPhotoStyleNow());
         NSArray *sources = SGArtistSourceOrder();
         state[SGRKeyArtistMotion] = @(SGEnabled(SGRKeyArtistMotion));
         state[SGRKeyArtistApplePhoto] = @([sources.firstObject isEqual:SGArtworkApple]);
@@ -253,9 +301,17 @@ static SGRPagePreview *artistPreview(NSDictionary<NSString *, NSString *> *names
         state[SGKeyArtistFollowHeart] = @(SGFlag(SGKeyArtistFollowHeart, NO));
         return state;
     };
+    card.moved = ^{
+        SGRArtistPreviewEffect *view = header.logoView.subviews.firstObject;
+        view.shown = SGRViewInViewport(header.logoView, CGRectNull);
+    };
     card.apply = ^(SGRPagePreview *preview, NSDictionary *state) {
         BOOL (^on)(NSString *) = ^BOOL(NSString *key) { return [state[key] boolValue]; };
         BOOL logo = on(SGRKeyArtistLogo), motion = on(SGRKeyArtistMotion), applePhoto = on(SGRKeyArtistApplePhoto);
+        SGRLogoEffect effect = logo ? (SGRLogoEffect)[state[SGRKeyArtistLogoEffect] integerValue] : SGRLogoEffectOff;
+        SGRArtistPhotoStyle style = (SGRArtistPhotoStyle)[state[SGRKeyArtistPhotoStyle] integerValue];
+        CGFloat aspect = SGRArtistPhotoAspect(style), rounding = SGRArtistPhotoRounding(style);
+        SGRArtistPreviewEffect *shownEffect = header.logoView.subviews.firstObject;
         // The photo shown, and the page's field and the header's dissolve in its color, as ArtistHeader.x takes it.
         NSUInteger photo = applePhoto ? kApplePhoto : kPhoto;
         UIView *play = previewPlay(header.part);
@@ -263,16 +319,22 @@ static SGRPagePreview *artistPreview(NSDictionary<NSString *, NSString *> *names
         BOOL cutShown = cutIn(play) != nil;
         NSString *symbol = SGArtistFollowSymbol(on(SGKeyArtistFollowHeart), NO);
         UIImage *icon = [UIImage systemImageNamed:symbol withConfiguration:follow.image.configuration];
-        if (header.showsLogo != logo || header.badge.alpha != motion || header.cover != photo || cutShown != (fill != nil) || ![follow.image isEqual:icon]) {
+        if (shownEffect.effect != effect || header.coverAspect != aspect || header.coverRounding != rounding || header.showsLogo != logo || header.badge.alpha != motion || header.cover != photo || cutShown != (fill != nil) || ![follow.image isEqual:icon]) {
             [preview revealPart:header.part];
         }
         follow.image = icon;
         header.showsLogo = logo;
+        showEffect(header.logoView, effect);
+        header.fullCover = style == SGRArtistPhotoClassic;
+        header.coverAspect = aspect;
+        header.coverRounding = rounding;
         header.badge.alpha = motion;
         header.cover = photo;
         showCutOut(play, fill);
         NSMutableArray<NSString *> *headerNames = [NSMutableArray array];
+        if (style != SGRArtistPhotoClassic) [headerNames addObject:names[SGRKeyArtistPhotoStyle]];
         if (logo) [headerNames addObject:SGL(@"settings.artist.preview.logos", @"Artist logos")];
+        if (effect != SGRLogoEffectOff) [headerNames addObject:names[SGRKeyArtistLogoEffect]];
         for (NSString *key in @[SGRKeyArtistMotion, SGRKeyArtistApplePhoto, SGRKeyArtistCutOutPlay, SGKeyArtistFollowHeart]) if (on(key)) [headerNames addObject:names[key]];
         header.part.accessibilityLabel = SGRPreviewList(headerNames);
         [preview setPart:tabs shown:!on(SGRKeyArtistHideTabs)];
@@ -284,17 +346,54 @@ static SGRPagePreview *artistPreview(NSDictionary<NSString *, NSString *> *names
     return card;
 }
 
+static void fanartPrompt(void) {
+    NSString *title = SGL(@"settings.artist.fanart.title", @"Fanart.tv logos");
+    NSString *message = SGFanartProjectKey()
+        ? SGL(@"settings.artist.fanart.project_message", @"Retrine includes a project key. You can add your own personal key here. Remove it to go back to the project key.")
+        : SGL(@"settings.artist.fanart.message", @"Add your personal key to check MusicBrainz for the artist’s Spotify link and fanart.tv for a logo. Remove the key to turn this off.");
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
+    __weak UIAlertController *weak = alert;
+    NSString *(^input)(void) = ^{ return [weak.textFields.firstObject.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]; };
+    UIViewController *presenter = SGTopController();
+    void (^store)(NSString *) = ^(NSString *key) {
+        if (!SGFanartSaveKey(key)) {
+            SGPresentInformation(presenter, title, SGL(@"settings.artist.fanart.error", @"Couldn’t update the key in Keychain. Try again."));
+        }
+    };
+    UIAlertAction *save = [UIAlertAction actionWithTitle:SGL(@"common.save", @"Save") style:UIAlertActionStyleDefault
+        handler:^(UIAlertAction *action) { store(input()); }];
+    save.enabled = NO;
+    __weak UIAlertAction *weakSave = save;
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.placeholder = SGL(@"settings.artist.fanart.placeholder", @"Personal API key");
+        field.secureTextEntry = YES;
+        field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+        field.autocorrectionType = UITextAutocorrectionTypeNo;
+        [field addAction:[UIAction actionWithHandler:^(UIAction *action) {
+            weakSave.enabled = SGFanartValidKey(input());
+        }] forControlEvents:UIControlEventEditingChanged];
+    }];
+    [alert addAction:save];
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"settings.artist.fanart.get", @"Get a personal key")
+        style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) { SGOpenURL(@"https://fanart.tv/get-an-api-key/"); }]];
+    if (SGFanartHasPersonalKey()) [alert addAction:[UIAlertAction actionWithTitle:SGL(@"common.remove", @"Remove")
+        style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) { store(nil); }]];
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"common.cancel", @"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    SGPresentDark(alert);
+    [presenter presentViewController:alert animated:YES completion:nil];
+}
+
 UIViewController *SGRArtistSettingsPage(void) {
     NSArray<SGModRow *> *appleMusic = @[
         SGRWithLooks(SGAppliesAtOnce(SGSwitchRow(SGL(@"settings.artist.logos.title", @"Use Apple Music logos"), SGL(@"settings.artist.logos.subtitle", @"Touch and hold an artist’s name or logo to choose your own."), SGRKeyArtistLogo)), SGRMiniatureArtistName, SGRMiniatureArtistLogo),
         SGAppliesAtOnce(SGSwitchRow(SGL(@"settings.artist.motion.title", @"Animated artist artwork"), nil, SGRKeyArtistMotion)),
     ];
     NSArray<SGModRow *> *hide = @[
-        SGSwitchRow(SGL(@"settings.artist.hide.videos.title", @"Videos"), SGL(@"settings.artist.hide.videos.subtitle", @"In the Music list, and in the Video tab"), SGRKeyArtistHideVideos),
-        SGSwitchRow(SGL(@"settings.artist.hide.tabs.title", @"Music, Video and Merch tabs"), SGL(@"settings.artist.hide.tabs.subtitle", @"Without them the Music list is the page"), SGRKeyArtistHideTabs),
-        SGHideRow(SGL(@"settings.artist.hide.pick.title", @"Artist pick"), nil, SGRKeyArtistHidePick),
-        SGHideRow(SGL(@"settings.artist.hide.countdown.title", @"Release countdown"), SGL(@"settings.artist.hide.countdown.subtitle", @"The pre-save of an upcoming release"), SGRKeyArtistHideCountdown),
-        SGHideRow(SGL(@"settings.artist.hide.about.title", @"About"), nil, SGRKeyArtistHideAbout),
+        SGHiddenAtFirstRow(SGL(@"settings.artist.hide.videos.title", @"Videos"), SGL(@"settings.artist.hide.videos.subtitle", @"In the Music list, and in the Video tab"), SGRKeyArtistHideVideos),
+        SGHiddenAtFirstRow(SGL(@"settings.artist.hide.tabs.title", @"Music, Video and Merch tabs"), SGL(@"settings.artist.hide.tabs.subtitle", @"Without them the Music list is the page"), SGRKeyArtistHideTabs),
+        SGShownRow(SGL(@"settings.artist.hide.pick.title", @"Artist pick"), nil, SGRKeyArtistHidePick),
+        SGShownRow(SGL(@"settings.artist.hide.countdown.title", @"Release countdown"), SGL(@"settings.artist.hide.countdown.subtitle", @"The pre-save of an upcoming release"), SGRKeyArtistHideCountdown),
+        SGShownRow(SGL(@"settings.artist.hide.about.title", @"About"), nil, SGRKeyArtistHideAbout),
     ];
     // Round Play's only row; the cut-out waits on it.
     SGModRow *roundPlay = SGOptionRow(SGL(@"settings.appearance.round_artist_play.title", @"Round artist Play"),
@@ -307,7 +406,49 @@ UIViewController *SGRArtistSettingsPage(void) {
     accentPlay.visible = ^BOOL { return SGFlag(SGRKeyArtistRoundPlay, NO) && SGFlag(SGRKeyArtistCutOutPlay, NO); };
     NSArray<SGModRow *> *play = @[roundPlay, cutOut, accentPlay];
     SGModRow *follow = SGOptionRow(SGL(@"settings.artist.follow_heart.title", @"Heart icon for Follow"), nil, SGKeyArtistFollowHeart);
+    void (^applyLook)(NSInteger) = ^(NSInteger index) {
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRArtistLookDidChange object:nil];
+    };
+    SGModRow *style = SGSearchIdentified(SGChoiceRow(SGL(@"settings.artist.header_style.title", @"Header style"), nil, SGRKeyArtistPhotoStyle,
+        @[SGL(@"settings.artist.header_style.classic", @"Classic"), SGL(@"settings.artist.header_style.portrait", @"Portrait"),
+          SGL(@"settings.artist.header_style.circle", @"Circle")], SGRArtistPhotoClassic), SGRKeyArtistPhotoStyle);
+    style.choiceNotes = @[SGL(@"settings.artist.header_style.classic.note", @"The photo across the top of the page"),
+                          SGL(@"settings.artist.header_style.portrait.note", @"The photo as a tall card over a blur of itself"),
+                          SGL(@"settings.artist.header_style.circle.note", @"The photo in a circle over a blur of itself")];
+    style.chosen = applyLook;
+    // In SGRLogoEffect's order.
+    SGModRow *effect = SGSearchIdentified(SGChoiceRow(SGL(@"settings.artist.logo_effect.title", @"Logo effect"),
+        SGL(@"settings.artist.logo_effect.subtitle", @"On artist logos, yours too"), SGRKeyArtistLogoEffect, @[
+        SGL(@"common.off", @"Off"),
+        SGL(@"settings.artist.logo_effect.sheen", @"Sheen"),
+        SGL(@"settings.artist.logo_effect.chrome", @"Chrome"),
+        SGL(@"settings.artist.logo_effect.gold", @"Gold foil"),
+        SGL(@"settings.artist.logo_effect.holographic", @"Holographic"),
+        SGL(@"settings.artist.logo_effect.neon", @"Neon glow"),
+        SGL(@"settings.artist.logo_effect.glass", @"Frosted glass"),
+        SGL(@"settings.artist.logo_effect.emboss", @"Emboss"),
+        SGL(@"settings.artist.logo_effect.rainbow", @"Rainbow"),
+        SGL(@"settings.artist.logo_effect.sparkle", @"Sparkle"),
+        SGL(@"settings.artist.logo_effect.pearl", @"Mother-of-pearl"),
+    ], SGRLogoEffectOff), SGRKeyArtistLogoEffect);
+    effect.chosen = applyLook;
+    SGModRow *tilt = SGSwitchRow(SGL(@"settings.artist.logo_tilt.title", @"Reacts to tilt"),
+        SGL(@"settings.artist.logo_tilt.subtitle", @"The logo effect’s light moves as you tilt the phone"), SGRKeyArtistLogoTilt);
+    tilt.visible = ^BOOL { return SGRArtistLogoEffect() != SGRLogoEffectOff; };
+    tilt.changed = ^(BOOL on) { applyLook(on); };
+    SGModRow *logos = SGAppliesAtOnce(SGSwitchRow(SGL(@"settings.artist.fanart.title", @"Fanart.tv logos"),
+        SGL(@"settings.artist.fanart.lookup", @"Find missing logos using the artist’s public Spotify link, MusicBrainz and fanart.tv."), SGKeyFanartLogos));
+    logos.changed = ^(BOOL on) { [NSNotificationCenter.defaultCenter postNotificationName:SGFanartKeyDidChange object:nil]; };
+    SGModRow *keyRow = SGStatActionRow(SGL(@"settings.artist.fanart.placeholder", @"Personal API key"),
+        SGL(@"settings.artist.fanart.subtitle", @"Find a logo when there’s no custom or Apple Music logo."),
+        ^NSString *{
+            if (SGFanartHasPersonalKey()) return SGL(@"common.on", @"On");
+            return SGFanartProjectKey() ? SGL(@"settings.artist.fanart.optional", @"Optional") : SGL(@"common.off", @"Off");
+        }, ^{ fanartPrompt(); });
+    keyRow.waitsOn = SGKeyFanartLogos;
     NSArray<SGModRow *> *header = @[
+        SGAppliesAtOnce(style), SGAppliesAtOnce(effect), SGAppliesAtOnce(tilt),
+        logos, keyRow,
         SGSearchIdentified(SGArtistSourcesRow(), SGKeyArtistPhotoSources),
         SGOptionRow(SGL(@"settings.artist.adaptive_photo.title", @"Picture-aware photo"),
             SGL(@"settings.artist.adaptive_photo.subtitle", @"Picks the page colour from the photo, leaving faces out"), SGRKeyArtistAdaptivePhoto),
@@ -318,6 +459,8 @@ UIViewController *SGRArtistSettingsPage(void) {
     // The card names what it shows by the rows' own titles, by their keys.
     NSMutableDictionary<NSString *, NSString *> *names = [NSMutableDictionary dictionary];
     names[follow.key] = follow.title;
+    names[SGRKeyArtistPhotoStyle] = style.title;
+    names[SGRKeyArtistLogoEffect] = effect.title;
     names[SGRKeyArtistApplePhoto] = SGL(@"settings.artist.apple_photo.title", @"Apple Music artist photo");
     for (NSArray<SGModRow *> *rows in @[appleMusic, play, hide]) for (SGModRow *row in rows) names[row.key] = row.title;
     SGModRow *hiddenReleases = SGPageRow(SGL(@"settings.artist.hidden_releases.title", @"Hidden releases"),
@@ -335,8 +478,7 @@ UIViewController *SGRArtistSettingsPage(void) {
                        SGL(@"settings.artist.cut_out_play.footer", @"The triangle is cut out of the button.")),
         SGSection(SGL(@"settings.artist.header.header", @"Header"), header),
         SGPopularSettings(),
-        SGNotedSection(SGL(@"settings.artist.hide_on_page.header", @"Hide on an artist's page"), hide,
-                       SGL(@"settings.artist.hide_on_page.footer", @"Videos and the tabs start hidden; switch one off to show it. The rest start shown.")),
+        SGSection(SGL(@"settings.visibility.on_page", @"On the page"), hide),
         SGNotedSection(SGL(@"settings.artist.releases.header", @"Releases"), @[
             SGAppliesAtOnce(SGOptionRow(SGL(@"settings.artist.releases.featured.title", @"Include featured releases"),
                 SGL(@"settings.artist.releases.featured.subtitle", @"Show guest appearances in Latest releases on artist pages and in Home › Following."), SGRKeyFeaturedReleases)),

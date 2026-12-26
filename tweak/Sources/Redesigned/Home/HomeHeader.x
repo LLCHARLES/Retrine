@@ -17,7 +17,7 @@
 // the header in a right to left language. The pills stay in the stack with no alpha rather than hidden,
 // the way the redesign takes any view out of a stack Spotify arranges (Kit/SGRRestyle.h).
 //
-// The title is Spotify's own name for the tab, read off its tab bar item (id=TabBar.Item.Home, 10.txt:3100),
+// The title is Spotify's own name for the tab, read off its tab bar item by page identity,
 // so it follows the app's language.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
@@ -29,16 +29,15 @@
 #import "Redesigned/Theme/SGRTheme.h"
 #import "Redesigned/Player/Player.h"
 #import "Home.h"
+#import "Redesigned/Kit/SGRFocus.h"
+#import "Shared/Navigation/BarTabs.h"
 #import "HomeFollowing.h"
 #import "Shared/Home/SGHomeFeed.h"
 #import "Redesigned/Radio/RadioBrowser.h"
 #import "SGRPageAmbient.h"
 #import "Redesigned/ContextMenu/SGRDropdownController.h"
 
-// Tries at finding the tab's name before settling for the English one: a miss walks the window.
-static const NSUInteger kTitleTries = 8;
-
-static char kTitleKey, kCompactTitleKey, kTabKey, kPillGlassKey, kGlassKey, kButtonsKey, kConnectKey, kTintKey, kWatchKey;
+static char kTitleKey, kCompactTitleKey, kPillGlassKey, kGlassKey, kButtonsKey, kConnectKey, kTintKey, kWatchKey;
 // The title row's pill: a glass capsule around the filter button and the avatar, 44pt tall, as the reference has
 // it; the menu drives Spotify's own filter chips, hidden in the stack, and offers the device picker when Spotify
 // has one (a now playing bar) and the large shelf's Show all while its heading is gone (HomeTopPicks.x).
@@ -94,22 +93,15 @@ static const CGFloat kTintHeight = 480;
 @end
 static NSString *sg_tabName;
 
-static NSString *tabName(UIWindow *window) {
-    NSString *fallback = SGL(@"settings.tabbar.tab.home", @"Home");
-    if (sg_tabName || !window) return sg_tabName ?: fallback;
-    static NSUInteger tries;
-    if (tries >= kTitleTries) return fallback;
-    tries++;
-    UIView *item = SGRFindByIdentifier(window, @"TabBar.Item.Home", &kTabKey);
+static NSString *tabName(void) {
+    if (sg_tabName) return sg_tabName;
+    UIView *item = SGBarTab(@"tab:home");
     __block NSString *name = nil;
     if (item) SGFirstView(item, ^BOOL(UIView *v) {
         if ([v isKindOfClass:UILabel.class] && ((UILabel *)v).text.length) name = ((UILabel *)v).text;
         return name != nil;
     });
-    if (!name) {
-        if (tries == kTitleTries) SGLog(@"redesign home: the Home tab's name not found, the title stays English");
-        return fallback;
-    }
+    if (!name) return SGL(@"settings.tabbar.tab.home", @"Home");
     sg_tabName = [name copy];
     SGLog(@"redesign home: title \"%@\" from the tab bar", sg_tabName);
     return sg_tabName;
@@ -307,6 +299,22 @@ static void syncPodcastChips(UIStackView *stack) {
     }
 }
 
+static char kFocusFiltersKey;
+@interface SGRHomeFilters : UISegmentedControl
+@property (nonatomic, copy) NSArray<UIControl *> *sources;
+@end
+
+@implementation SGRHomeFilters
+- (void)chooseFilter {
+    NSInteger i = self.selectedSegmentIndex;
+    if (i < 0 || i >= (NSInteger)self.sources.count) return;
+    UIControl *chip = self.sources[i];
+    if (![chip isDescendantOfView:sg_stack]) return;
+    if ([chip.accessibilityIdentifier isEqual:kFollowingChip]) requestFollowing(sg_stack, NO);
+    else activateChip(chip);
+}
+@end
+
 static NSArray<UIMenuElement *> *menuElements(void) {
     NSMutableArray<UIMenuElement *> *elements = [NSMutableArray array];
     NSMutableArray<UIMenuElement *> *filters = [NSMutableArray array];
@@ -316,8 +324,10 @@ static NSArray<UIMenuElement *> *menuElements(void) {
     UIControl *following = chipNamed(available, kFollowingChip);
     BOOL offeredFollowing = NO;
     UIControl *selected = SGBelowiOS26() ? selectedChip(sg_stack, available, NULL) : nil;
+    SGRHomeFilters *strip = objc_getAssociatedObject(sg_header, &kFocusFiltersKey);
     for (UIControl *chip in available) {
         if (hidePodcasts && isPodcastChip(chip)) continue;
+        if (!strip.hidden && [strip.sources containsObject:chip] && (following || ![chip.accessibilityIdentifier isEqual:kMusicChip])) continue;
         BOOL isFollowing = [chip.accessibilityIdentifier isEqual:kFollowingChip];
         if (isFollowing && offeredFollowing) continue;
         __weak UIControl *weakChip = chip;
@@ -355,6 +365,10 @@ static NSArray<UIMenuElement *> *menuElements(void) {
         }]];
     }
     if (more.count) [elements addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:more]];
+    if (SGRFocus()) {
+        UIMenu *options = SGRHomeOptionsMenu((UICollectionView *)SGRHomePreviewFeed());
+        if (options) [elements addObject:options];
+    }
     return elements;
 }
 
@@ -384,7 +398,7 @@ static SGRHomePillButtons *buttonsIn(UIView *header) {
     SGRHomePillButtons *buttons = objc_getAssociatedObject(header, &kButtonsKey);
     if (!buttons) {
         buttons = [SGRHomePillButtons new];
-        buttons.filter = pillButton(@"line.3.horizontal.decrease", SGL(@"settings.home.filter", @"Filter Home"));
+        buttons.filter = pillButton(SGRFocus() ? @"slider.horizontal.3" : @"line.3.horizontal.decrease", SGL(@"settings.home.filter", @"Filter Home"));
         buttons.filter.accessibilityIdentifier = SGRHomeFilterAnchorID;
         buttons.filter.menu = [UIMenu menuWithChildren:@[[UIDeferredMenuElement elementWithUncachedProvider:^(void (^completion)(NSArray<UIMenuElement *> *)) {
             completion(menuElements());
@@ -1455,6 +1469,7 @@ static void liftFeed(UIView *page, UIView *element, UIScrollView *feed) {
 }
 
 static __weak UIScrollView *sg_feed;
+UIView *SGRHomePreviewFeed(void) { return [sg_feed isKindOfClass:UICollectionView.class] ? sg_feed : nil; }
 static void shapeEdge(UIScrollView *feed);
 
 static void revealCompactTitle(UILabel *title) {
@@ -1480,6 +1495,7 @@ static void followScroll(UIScrollView *scroll) {
     // Past the title's height the whole row has faded out and stops rising.
     CGAffineTransform up = CGAffineTransformMakeTranslation(0, -MIN(scrolled, faded));
     rise(title, up, alpha);
+    if (SGRFocus()) rise(objc_getAssociatedObject(sg_header, &kFocusFiltersKey), up, alpha);
     revealCompactTitle(title);
     UIView *glass = objc_getAssociatedObject(sg_header, &kGlassKey);
     if (glass) {
@@ -1673,11 +1689,66 @@ static void layoutHeader(UIViewController *page);
 
 // The title row around the avatar where the stack has laid it out. With the Home look off, the avatar stands alone in
 // the stack and the title ends before it; it rises and fades with the title either way.
+static BOOL placeFilters(UIView *header, UIStackView *stack, UILabel *title, CGRect frame) {
+    SGRHomeFilters *strip = objc_getAssociatedObject(header, &kFocusFiltersKey);
+    NSArray *available = chips(stack);
+    UIControl *active = followingChosen(stack) ? chipNamed(available, kFollowingChip) : selectedChip(stack, available, NULL);
+    UIControl *home = chipNamed(available, kDefaultChip);
+    UIFont *font = SGCategoryCappedFont(UIFontTextStyleFootnote, UIFontWeightSemibold, UIContentSizeCategoryExtraExtraExtraLarge);
+    CGFloat remaining = frame.size.width;
+    NSMutableArray<UIControl *> *visible = [NSMutableArray array];
+    BOOL hidePodcasts = SGHidden(SGRKeyHomeHidePodcasts);
+    for (NSInteger priority = 0; priority < 3; priority++) {
+        for (UIControl *chip in available) {
+            if ((chip == active ? 0 : chip == home ? 1 : 2) != priority ||
+                !chip.accessibilityLabel.length || (hidePodcasts && isPodcastChip(chip))) continue;
+            CGFloat width = MAX(44, ceil([chip.accessibilityLabel sizeWithAttributes:@{NSFontAttributeName:font}].width) + 18);
+            if (width > remaining) continue;
+            [visible addObject:chip];
+            remaining -= width;
+        }
+    }
+    if (visible.count < 2 || (active && ![visible containsObject:active])) {
+        strip.hidden = YES;
+        return NO;
+    }
+    [visible sortUsingComparator:^NSComparisonResult(UIControl *a, UIControl *b) {
+        return [available indexOfObject:a] < [available indexOfObject:b] ? NSOrderedAscending : NSOrderedDescending;
+    }];
+    if (!strip) {
+        strip = [[SGRHomeFilters alloc] initWithItems:@[]];
+        strip.apportionsSegmentWidthsByContent = YES;
+        [strip addTarget:strip action:@selector(chooseFilter) forControlEvents:UIControlEventValueChanged];
+        [header addSubview:strip];
+        objc_setAssociatedObject(header, &kFocusFiltersKey, strip, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (![strip.sources isEqual:visible]) {
+        strip.sources = visible;
+        [strip removeAllSegments];
+        for (UIControl *chip in visible)
+            [strip insertSegmentWithTitle:chip.accessibilityLabel atIndex:strip.numberOfSegments animated:NO];
+    }
+    NSDictionary *attributes = @{NSFontAttributeName:font, NSForegroundColorAttributeName:SGRPrimary()};
+    if (![[strip titleTextAttributesForState:UIControlStateNormal] isEqual:attributes])
+        [strip setTitleTextAttributes:attributes forState:UIControlStateNormal];
+    strip.selectedSegmentTintColor = [UIColor colorWithWhite:1 alpha:0.22];
+    [visible enumerateObjectsUsingBlock:^(UIControl *chip, NSUInteger index, BOOL *stop) {
+        if (![[strip titleForSegmentAtIndex:index] isEqual:chip.accessibilityLabel])
+            [strip setTitle:chip.accessibilityLabel forSegmentAtIndex:index];
+        [strip setEnabled:chip.enabled forSegmentAtIndex:index];
+    }];
+    strip.selectedSegmentIndex = active ? (NSInteger)[visible indexOfObject:active] : UISegmentedControlNoSegment;
+    strip.hidden = NO;
+    place(strip, frame);
+    rise(strip, title.transform, title.alpha);
+    return YES;
+}
+
 static void placeRow(UIView *header, UIStackView *stack, UIView *face, UILabel *title) {
     CGRect safe = SGRHeaderBounds(header);
     // Keep the original right-hand Home stack on phones without side exclusions.
     BOOL inset = !CGRectEqualToRect(safe, header.bounds);
-    BOOL rtl = inset && header.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    BOOL rtl = (inset || (SGRFocus() && SGRHomeLook())) && header.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     UISemanticContentAttribute direction = rtl ? UISemanticContentAttributeForceLeftToRight : UISemanticContentAttributeForceRightToLeft;
     if (stack.semanticContentAttribute != direction) {
         stack.semanticContentAttribute = direction;
@@ -1699,6 +1770,7 @@ static void placeRow(UIView *header, UIStackView *stack, UIView *face, UILabel *
     CGFloat width = MAX(0, trailing - SGRSideMargin);
     CGFloat height = ceil(title.font.lineHeight);
     place(title, CGRectMake(SGRHeaderX(safe, rtl, SGRSideMargin, width), round(CGRectGetMidY(untransformed(stack)) - height / 2), width, height));
+    if (SGRFocus() && SGRHomeLook()) title.hidden = placeFilters(header, stack, title, untransformed(title));
     if (SGBelowiOS26() || !SGRHomeLook() || keepTitle()) return;
     UILabel *compact = objc_getAssociatedObject(header, &kCompactTitleKey);
     if (!compact) {
@@ -1800,7 +1872,7 @@ static void layoutHeader(UIViewController *page) {
         face.accessibilityElementsHidden = NO;
     }
     UILabel *title = SGRLargeTitleIn(header, &kTitleKey);
-    NSString *text = tabName(header.window);
+    NSString *text = tabName();
     if (SGBelowiOS26()) {
         UIControl *chip = selectedChip(stack, chips(stack), NULL);
         if (![chip.accessibilityIdentifier isEqualToString:kDefaultChip] && chip.accessibilityLabel.length)
@@ -2006,6 +2078,7 @@ void SGRInstallHomeThemeAppearance(void) {
             if (hidden == hidingPodcasts) return;
             hidingPodcasts = hidden;
             syncPodcastChips(sg_stack);
+            if (SGRFocus()) [sg_header setNeedsLayout];
         });
     }];
 }

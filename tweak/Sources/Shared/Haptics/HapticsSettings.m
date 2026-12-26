@@ -117,7 +117,8 @@ static SGModRow *strengthRow(NSString *key, void (^changed)(void)) {
 static NSArray<SGModSection *> *sections(SGVibrationsPreview *preview, void (^explain)(void)) {
     SGMigrateMusicHaptics();
     __weak SGVibrationsPreview *weakPreview = preview;
-    SGModRow *controls = SGSwitchRow(SGL(@"settings.vibrations.controls.title", @"Controls"), nil, SGKeyControlHaptics);
+    SGModRow *controls = SGSearchKeywords(SGSwitchRow(SGL(@"settings.vibrations.buttons", @"Buttons and controls"), nil, SGKeyControlHaptics),
+        SGL(@"settings.vibrations.controls.title", @"Controls"));
     controls.changed = ^(BOOL on) { [weakPreview reload]; };
     SGModRow *controlStrength = strengthRow(SGKeyControlStrength, ^{
         // Felt as it is set, and seen: a tap at the new strength with each step, and its ripple.
@@ -140,7 +141,7 @@ static NSArray<SGModSection *> *sections(SGVibrationsPreview *preview, void (^ex
         [weakPreview rippleAt:SGHapticsStrength(SGKeyMusicStrength) / 2];
     });
     musicStrength.waitsOn = SGKeyMusicHaptics;
-    SGModRow *follows = SGChoiceRow(SGL(@"settings.vibrations.follows.title", @"Follows"), nil, SGKeyMusicFollows, followsNames(), SGMusicFollowsEverything);
+    SGModRow *follows = SGPickRow(SGL(@"settings.vibrations.follows.title", @"Follows"), nil, SGKeyMusicFollows, followsNames(), SGMusicFollowsEverything);
     follows.choiceNotes = followsNotes();
     follows.chosen = ^(NSInteger index) { SGMusicHapticsSettingsChanged(); };
     follows.waitsOn = SGKeyMusicHaptics;
@@ -165,10 +166,11 @@ static NSArray<SGModSection *> *sections(SGVibrationsPreview *preview, void (^ex
     SGModRow *systemOff = SGActionRow(SGL(@"settings.vibrations.system_off.title", @"Music Haptics is off in iOS"), SGL(@"settings.vibrations.system_off.subtitle", @"Tap to turn it on in Settings"), explain);
     systemOff.visible = ^BOOL { return SGMusicHapticsInBackground() && !SGSystemMusicHapticsOn(); };
 
-    return @[
-        SGSection(nil, @[SGWithSymbol(controls, @"hand.tap"), controlStrength]),
-        SGSection(nil, @[SGWithSymbol(music, @"waveform"), musicStrength, follows, background, unlisted, status, systemOff]),
-    ];
+    SGModSection *buttons = SGSection(nil, @[SGWithSymbol(controls, @"hand.tap"), controlStrength]);
+    buttons.searchTitle = controls.title;
+    SGModSection *vibrations = SGSection(nil, @[SGWithSymbol(music, @"waveform"), musicStrength, follows, background, unlisted, status, systemOff]);
+    vibrations.searchTitle = music.title;
+    return @[buttons, vibrations];
 }
 
 #pragma mark - the page
@@ -187,6 +189,7 @@ static NSArray<SGModSection *> *sections(SGVibrationsPreview *preview, void (^ex
 }
 
 - (void)systemMusicHapticsChanged:(NSNotification *)note {
+    [self.preview reload];
     [self refreshVisibility];
 }
 

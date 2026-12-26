@@ -119,7 +119,7 @@ static void load(void) {
             [defaults setBool:YES forKey:kChineseMigrated];
         }
         NSInteger choice = [defaults integerForKey:SGKeyLanguage];
-        NSArray<NSString *> *languages = @[@"en", @"ko", @"es", @"vi", @"ru", @"zh-Hans", @"cs", @"uk", @"pl"];
+        NSArray<NSString *> *languages = @[@"en", @"ko", @"es", @"vi", @"ru", @"zh-Hans", @"cs", @"uk", @"pl", @"it"];
         NSString *wanted = choice > 0 && (NSUInteger)choice <= languages.count ? languages[choice - 1] : appLanguage();
         // An explicit choice must not silently fall back to English just because one bundle lacks the
         // language (an old copy left inside the app shadows the deb's). Try every location and keep the

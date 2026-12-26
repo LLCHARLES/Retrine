@@ -1,4 +1,5 @@
 #import "SGDiagnosticRedaction.h"
+#import "Core/SGLog.h"
 #import "Core/SGPrefs.h"
 #import "Shared/SponsorBlock/SponsorBlock.h"
 
@@ -43,5 +44,5 @@ NSString *SGRedactDiagnostics(NSString *text, NSDictionary<NSString *, id> *pref
     }];
     for (NSString *term in ordered)
         [safe replaceOccurrencesOfString:term withString:@"[redacted]" options:0 range:NSMakeRange(0, safe.length)];
-    return safe;
+    return SGLogLine(safe);
 }

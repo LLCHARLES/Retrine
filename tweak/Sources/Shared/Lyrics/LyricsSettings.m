@@ -47,8 +47,8 @@ SGModRow *SGDeleteSavedLyricsRow(dispatch_block_t openOfflineSettings) {
 
 NSArray<SGModSection *> *SGLyricsSourcesSections(BOOL namingSource) {
     SGModRow *offline = SGSwitchRow(SGL(@"settings.lyrics.offline.title", @"Keep lyrics for offline listening"),
-        SGL(@"settings.lyrics.offline.subtitle", @"Saved lyrics play without a connection."), SGKeyLyricsOffline);
-    SGModRow *sources = SGPageRow(SGL(@"settings.lyrics.sources.row.title", @"Sources"), ^UIViewController *{ return SGLyricsSourcesPage(); });
+        SGL(@"settings.lyrics.offline.subtitle", @"Saved lyrics work offline. Deleting them also clears the sources you picked for each song."), SGKeyLyricsOffline);
+    SGModRow *sources = SGPageRow(SGL(@"settings.lyrics.sources.page", @"Lyrics sources"), ^UIViewController *{ return SGLyricsSourcesPage(); });
     sources.value = ^NSString *{
         // The first one asked and how many follow it, short enough to sit beside the title.
         NSArray<NSString *> *order = SGLyricsOrder();
@@ -64,10 +64,10 @@ NSArray<SGModSection *> *SGLyricsSourcesSections(BOOL namingSource) {
         NSUInteger count = SGImportedLRCFiles().count;
         return count ? @(count).stringValue : SGL(@"settings.lyrics.imported_lrc.value.none", @"None");
     };
-    SGModRow *words = SGOptionRow(SGL(@"settings.lyrics.prefer_words.title", @"Prefer word-by-word timing"), SGL(@"settings.lyrics.prefer_words.subtitle", @"In In order mode, keep looking past line-timed lyrics"), SGKeyLyricsPreferWordTiming);
+    SGModRow *words = SGAppliesAtOnce(SGOptionRow(SGL(@"settings.lyrics.prefer_words.title", @"Prefer word-by-word timing"), SGL(@"settings.lyrics.prefer_words.note", @"When asking in order, try each source for word timing before settling for whole lines."), SGKeyLyricsPreferWordTiming));
     NSMutableArray *files = [NSMutableArray arrayWithObjects:imported, offline, SGDeleteSavedLyricsRow(nil), nil];
     SGModRow *fill = SGSwitchRow(SGL(@"settings.lyrics.fill_words.title", @"Fill in censored words"),
-        SGL(@"settings.lyrics.fill_words.subtitle", @"Use other enabled sources to fill in words hidden by asterisks"), SGKeyLyricsFillWords);
+        SGL(@"settings.lyrics.fill_words.subtitle", @"Use other enabled sources to fill in words hidden by asterisks or dashes"), SGKeyLyricsFillWords);
     fill.changed = ^(BOOL on) { SGLyricsFillWordsChanged(); };
     NSMutableArray<SGModRow *> *rows = [NSMutableArray arrayWithObjects:sources, SGLyricsTypesRow(), words, fill,
         SGNeedsRestart(SGSwitchRow(SGL(@"settings.lyrics.all_tracks.title", @"Lyrics for every track"), SGL(@"settings.lyrics.all_tracks.subtitle", @"Even where Spotify has none"), SGKeyLyricsAllTracks)), nil];
@@ -106,12 +106,12 @@ SGModRow *SGLockScreenLyricsRow(void) {
 }
 
 SGModRow *SGLyricsTranslationLanguageRow(void) {
-    SGModRow *row = SGChoiceRow(SGL(@"settings.lyrics.translation_language.title", @"Translation language"), nil, SGKeyLyricsTranslationLanguage, SGLyricsTranslationLanguageNames(), 0);
+    SGModRow *row = SGPickRow(SGL(@"settings.lyrics.translation_language.title", @"Translation language"), nil, SGKeyLyricsTranslationLanguage, SGLyricsTranslationLanguageNames(), 0);
     row.chosen = ^(NSInteger index) {
         SGLyricsTitleSettingsChanged();
         [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsTranslationsDidChangeNotification object:nil];
     };
-    row.choiceFooter = SGL(@"settings.lyrics.translation_language.footer", @"A language brings Musixmatch's community translations to lyrics that have none, "
+    row.info = SGL(@"settings.lyrics.translation_language.footer", @"A language brings Musixmatch's community translations to lyrics that have none, "
                        @"which sends Musixmatch each song's ID. Any shows the first translation the lyrics come with. "
                        @"It is also the language the lyrics' translate menu translates into, offered only for songs in another one; "
                        @"with Any, the iPhone's own language.");
@@ -167,10 +167,25 @@ SGModRow *SGLyricsWordTimingRow(void) {
 }
 
 // Read wherever lines are timed, so it applies as the thumb moves.
-SGModRow *SGLyricsDelayRow(void) {
-    return SGSliderRow(SGL(@"settings.lyrics.delay.title", @"Delay"), nil, 0, 1000, 25, ^double { return SGInt(SGKeyLyricsDelay, 0); },
-                       ^(double value) { SGSetInt(SGKeyLyricsDelay, lround(value)); },
+static SGModRow *delayRow(NSString *title, double (^get)(void), void (^set)(double)) {
+    return SGSliderRow(title, nil, 0, 1000, 25, get, set,
                        ^NSString *(double value) { return [NSString stringWithFormat:SGL(@"settings.lyrics.delay.format", @"%ld ms"), lround(value)]; });
+}
+
+NSArray<SGModRow *> *SGLyricsDelayRows(void) {
+    SGModRow *general = delayRow(SGL(@"settings.lyrics.delay.title", @"General delay"),
+        ^double { return SGInt(SGKeyLyricsDelay, 0); }, ^(double value) { SGSetInt(SGKeyLyricsDelay, lround(value)); });
+    SGModRow *output = SGStatRow(SGL(@"settings.lyrics.delay.output", @"Playing on"), ^NSString *{ return SGLyricsOutputName(); });
+    NSArray *choices = @[SGL(@"settings.lyrics.delay.mode.general", @"General"), SGL(@"menu.custom", @"Custom")];
+    SGModRow *mode = SGMenuRow(SGL(@"settings.lyrics.delay.mode", @"Delay for this output"), choices,
+        ^NSString *{ return choices[SGLyricsOutputDelayMs() >= 0]; }, ^(NSInteger index) {
+            SGLyricsSetOutputDelayMs(index ? SGLyricsDelayMs() : -1);
+        });
+    output.visible = mode.visible = ^BOOL { return SGLyricsOutputName() != nil; };
+    SGModRow *custom = delayRow(SGL(@"settings.lyrics.delay.custom", @"Custom delay"),
+        ^double { return SGLyricsDelayMs(); }, ^(double value) { SGLyricsSetOutputDelayMs(lround(value)); });
+    custom.visible = ^BOOL { return SGLyricsOutputDelayMs() >= 0; };
+    return @[general, output, mode, custom];
 }
 
 SGModRow *SGLyricsFuriganaRow(void) {

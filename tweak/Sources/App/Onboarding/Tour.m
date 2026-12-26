@@ -1,6 +1,7 @@
 #import "Core/SGCore.h"
 #import "Settings/SGPageStyle.h"
 #import "Onboarding.h"
+#import "Redesigned/Kit/SGRLayout.h"
 #import "App/About/About.h"
 #import "App/Pages.h"
 #import "Shared/AdBlock/AdBlock.h"
@@ -37,10 +38,10 @@ UIButton *SGOnboardingButton(NSString *title) {
     if (@available(iOS 26.0, *)) config = [UIButtonConfiguration prominentGlassButtonConfiguration];
     else config = [UIButtonConfiguration filledButtonConfiguration];
     config.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
-    config.baseBackgroundColor = SGGreen();
+    config.baseBackgroundColor = SGAccentFill();
     config.baseForegroundColor = SGOnAccent();
     config.contentInsets = NSDirectionalEdgeInsetsMake(15, 20, 15, 20);
-    config.attributedTitle = [[NSAttributedString alloc] initWithString:title attributes:@{NSFontAttributeName: [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold]}];
+    config.attributedTitle = [[NSAttributedString alloc] initWithString:title attributes:@{NSFontAttributeName: tourFont(UIFontTextStyleBody, 17, UIFontWeightSemibold)}];
     UIButton *button = [UIButton buttonWithConfiguration:config primaryAction:nil];
     button.translatesAutoresizingMaskIntoConstraints = NO;
     return button;
@@ -159,7 +160,7 @@ static UIView *tipsCard(NSArray<UIView *> *rows) {
     self.clipsToBounds = YES;
     self.layer.cornerRadius = kCardRadius;
     self.layer.cornerCurve = kCACornerCurveContinuous;
-    self.layer.borderColor = SGGreen().CGColor;
+    self.layer.borderColor = SGAccentMark().CGColor;
     [self addSubview:_glass];
     [self addSubview:row];
     [NSLayoutConstraint activateConstraints:@[
@@ -179,7 +180,7 @@ static UIView *tipsCard(NSArray<UIView *> *rows) {
     [super setSelected:selected];
     _check.image = [UIImage systemImageNamed:selected ? @"checkmark.circle.fill" : @"circle"
                            withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:22 weight:UIImageSymbolWeightRegular]];
-    _check.tintColor = selected ? SGGreen() : SGGrey();
+    _check.tintColor = selected ? SGAccentMark() : SGGrey();
     self.layer.borderWidth = selected ? 2 : 0;
 }
 
@@ -387,6 +388,11 @@ static BOOL adFree(void) {
     UILabel *_footer;
     NSArray<UIView *> *_page;   // what comes in under the logo, in order
     BOOL _landed;
+    BOOL _chooseLayout;
+}
+
+- (void)offerLayout {
+    _chooseLayout = ![NSUserDefaults.standardUserDefaults objectForKey:SGRKeyHomeLayout];
 }
 
 - (instancetype)init {
@@ -406,7 +412,7 @@ static BOOL adFree(void) {
 
     UIButtonConfiguration *config = [UIButtonConfiguration plainButtonConfiguration];
     config.contentInsets = NSDirectionalEdgeInsetsMake(4, 32, 4, 0);
-    config.baseForegroundColor = SGGreen();
+    config.baseForegroundColor = SGAccentMark();
     config.attributedTitle = [[NSAttributedString alloc] initWithString:SGL(@"settings.onboarding.report_bug", @"Report a bug") attributes:@{NSFontAttributeName: tourFont(UIFontTextStyleFootnote, 13, UIFontWeightSemibold)}];
     _report =[UIButton buttonWithConfiguration:config primaryAction:[UIAction actionWithHandler:^(UIAction *action) {
         SGOpenURL([SGRepoURL stringByAppendingString:@"/issues"]);
@@ -449,7 +455,7 @@ static BOOL adFree(void) {
 // What people miss in Mod Settings, as pointers only: the tour has no way into a page but holding Home.
 - (UIView *)tipsView {
     UIStackView *split = cardRow(@"rectangle.split.2x1", SGL(@"settings.onboarding.split_tabs.title", @"Organize your tabs"),
-                                 SGL(@"settings.onboarding.split_tabs.subtitle", @"Move a tab to “Apart, on the right” to give it a separate bar.\nLook & navigation › Tab bar"), nil);
+                                 SGL(@"settings.onboarding.tabbar.note", @"Move a tab to “Apart, on the right” to give it a separate bar.\nLook & navigation › Tab bar & mini player"), nil);
     _splitTip = split;
     UIStackView *lyrics = cardRow(@"quote.bubble", SGL(@"settings.main.lyrics.title", @"Lyrics"), @"", nil);
     // The row's text stack is its last arranged view, the gray line that stack's; updateNote writes the look's.
@@ -499,14 +505,14 @@ static BOOL adFree(void) {
     // Spotify without its ads: one switch for Hide ads, Hide upsells and Spoof Premium. Off leaves each as it
     // is; the tour again shows on only while all three are. They are read at launch, so on ends in a restart.
     _ads = [UISwitch new];
-    _ads.onTintColor = SGGreen();
+    _ads.onTintColor = SGAccentFill();
     _ads.on = adFree();
     _adsCard = [[SGLookCard alloc] initWithSymbol:@"speaker.slash" title:SGL(@"settings.onboarding.ads.title", @"No ads")
-                                         subtitle:SGL(@"settings.onboarding.ads.subtitle", @"No ads, no Premium upsells, and Premium spoofed.") accessory:_ads];
+                                         subtitle:SGL(@"settings.onboarding.ads.offers", @"No ads, no Premium offers, and Premium spoofed.") accessory:_ads];
     [_adsCard addTarget:self action:@selector(toggleAds) forControlEvents:UIControlEventTouchUpInside];
     _adsCard.isAccessibilityElement = YES;
     _adsCard.accessibilityLabel = SGL(@"settings.onboarding.ads.title", @"No ads");
-    _adsCard.accessibilityHint = SGL(@"settings.onboarding.ads.subtitle", @"No ads, no Premium upsells, and Premium spoofed.");
+    _adsCard.accessibilityHint = SGL(@"settings.onboarding.ads.offers", @"No ads, no Premium offers, and Premium spoofed.");
     _adsCard.accessibilityValue = _ads.on ? SGL(@"common.on", @"On") : SGL(@"common.off", @"Off");
     if (@available(iOS 17.0, *)) _adsCard.accessibilityTraits = UIAccessibilityTraitToggleButton;
     else _adsCard.accessibilityTraits = UIAccessibilityTraitButton;
@@ -520,7 +526,7 @@ static BOOL adFree(void) {
     adsNote.layoutMarginsRelativeArrangement = YES;
 
     _sponsor = [UISwitch new];
-    _sponsor.onTintColor = SGGreen();
+    _sponsor.onTintColor = SGAccentFill();
     _sponsor.on = SGHidden(SGKeySponsorBlock);
     NSString *sponsorTitle = SGL(@"settings.sponsorblock.title", @"SponsorBlock");
     NSString *sponsorHint = SGL(@"settings.onboarding.sponsorblock.subtitle", @"Skip listener-marked podcast segments. Undo plays the segment instead.");
@@ -532,7 +538,7 @@ static BOOL adFree(void) {
     _sponsorCard.accessibilityValue = _sponsor.on ? SGL(@"common.on", @"On") : SGL(@"common.off", @"Off");
     _sponsorCard.accessibilityTraits = _adsCard.accessibilityTraits;
     UILabel *sponsorText = [UILabel new];
-    sponsorText.text = [NSString stringWithFormat:SGL(@"settings.onboarding.sponsorblock.note", @"Sends a five-digit episode hash prefix and selected categories to %@. Change the server and categories under Privacy, network & downloads › Premium, ads & privacy › SponsorBlock."), SGSponsorBlockServer()];
+    sponsorText.text = [NSString stringWithFormat:SGL(@"settings.onboarding.sponsorblock.podcasts", @"Sends a five-digit episode hash prefix and selected categories to %@. Change the server and categories under Screens › Podcasts › SponsorBlock."), SGSponsorBlockServer()];
     UIStackView *sponsorNote = noteLine(SGSymbolView(@"info.circle.fill", 15, UIImageSymbolWeightSemibold, 22), sponsorText);
     sponsorNote.arrangedSubviews.firstObject.tintColor = SGGrey();
 
@@ -663,6 +669,7 @@ static BOOL adFree(void) {
 - (void)refresh {
     UIButtonConfiguration *config = _primary.configuration;
     NSString *title = self.needsRestart ? SGL(@"settings.onboarding.restart", @"Restart Spotify") : SGL(@"settings.onboarding.start", @"Start listening");
+    if (_chooseLayout && _redesigned.selected) title = SGL(@"settings.home.layout.title", @"App layout");
     config.attributedTitle = [[NSAttributedString alloc] initWithString:title attributes:@{NSFontAttributeName: SGCategoryCappedFont(UIFontTextStyleBody, UIFontWeightSemibold, kBarLargestTextSize)}];
     _primary.configuration = config;
     _footer.font = SGCategoryCappedFont(UIFontTextStyleFootnote, UIFontWeightRegular, kBarLargestTextSize);
@@ -675,8 +682,7 @@ static BOOL adFree(void) {
 
 // Below iOS 26 the note above the button has said what the redesign risks there, so picking it and
 // going on is the warning accepted (SGSetRedesignedUI stores that).
-- (void)finish {
-    BOOL restart = self.needsRestart;
+- (void)completeTour:(BOOL)restart {
     SGSetEnabled(SGKeyOnboardingSeen, YES);
     SGSetRedesignedUI(_redesigned.selected);
     if (_ads.on) for (NSString *key in adKeys()) SGSetEnabled(key, YES);
@@ -686,6 +692,20 @@ static BOOL adFree(void) {
         return;
     }
     [self dismissViewControllerAnimated:YES completion:^{ SGShowSigningFixIfPending(); }];
+}
+
+- (void)finish {
+    if (!_chooseLayout || !_redesigned.selected) {
+        [self completeTour:self.needsRestart];
+        return;
+    }
+    SGLayoutChoiceController *picker = SGLayoutChoicePage(YES);
+    picker.restartRequired = self.needsRestart;
+    __weak typeof(self) weakSelf = self;
+    picker.finishTour = ^(BOOL restart) {
+        [weakSelf dismissViewControllerAnimated:NO completion:^{ [weakSelf completeTour:restart]; }];
+    };
+    [self presentViewController:picker animated:YES completion:nil];
 }
 
 @end
@@ -698,15 +718,19 @@ BOOL SGOnboardingShowing(void) {
     return sg_tour != nil || SGWhatsNewShowing();
 }
 
-void SGShowOnboarding(void) {
+static void showTour(BOOL firstLaunch) {
     if (sg_tour) return;
     UIViewController *top = SGTopController();
     // Presenting from an alert lands nowhere; the tour waits for it to go.
     if (!top || [top isKindOfClass:UIAlertController.class]) {
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ SGShowOnboarding(); });
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ showTour(firstLaunch); });
         return;
     }
     SGOnboardingController *tour = [SGOnboardingController new];
+    if (firstLaunch) [tour offerLayout];
     sg_tour = tour;
     [top presentViewController:tour animated:YES completion:nil];
 }
+
+void SGShowOnboarding(void) { showTour(NO); }
+void SGShowFirstOnboarding(void) { showTour(YES); }

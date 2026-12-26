@@ -3,6 +3,7 @@
 #import <Foundation/Foundation.h>
 #import <pthread.h>
 #import "Core/SGPrefs.h"
+#import "Core/SGFileName.h"
 #import "../harness-fail.h"
 
 #define CHECK(cond) do { if (!(cond)) { fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #cond); exit(1); } } while (0)
@@ -30,6 +31,9 @@ int main(void) {
             HARNESS_CHECK(SGPrivatePreferenceKey(key));
         HARNESS_CHECK(!SGPrivatePreferenceKey(@"spotifyglass.redesign"));
         HARNESS_CHECK(!SGPrivatePreferenceKey(@"spotifyglass.motion.sources"));
+        HARNESS_CHECK(SGIsFileName(@"a..b.jpg") && SGIsFileName(@".hidden"));
+        for (id name in @[@"", @"..", @".", @"../a", @"/a", @"a/", @"a/b", @"a\0b", @1])
+            HARNESS_CHECK(!SGIsFileName(name));
 
         NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
         NSString *flag = @"spotifyglass.test.flag", *choice = @"spotifyglass.test.int";
@@ -99,7 +103,10 @@ int main(void) {
                 HARNESS_CHECK(!SGFlag(flag, NO));
                 [store setObject:invalid forKey:choice];
                 HARNESS_CHECK(SGInt(choice, 7) == 7);
+                [store setObject:invalid forKey:@"spotifyglass.flag.test.flag"];
+                HARNESS_CHECK(!SGFlagOverride(@"test.flag"));
             }
+            [store removeObjectForKey:@"spotifyglass.flag.test.flag"];
             [store setObject:@{} forKey:SGKeyStock];
             HARNESS_CHECK(SGEnabled(flag));
             [store setBool:YES forKey:SGKeyStock];
@@ -168,9 +175,25 @@ int main(void) {
 
         for (NSString *key in @[flag, choice]) [store removeObjectForKey:key];
         CHECK(!SGRestartPending());
-        SGRestartSpotify();
+        __block BOOL saved = NO, reset = NO;
+        [NSNotificationCenter.defaultCenter addObserverForName:SGWillRestartNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+            CHECK(NSThread.isMainThread && !reset);
+            saved = YES;
+        }];
+        atexit_b(^{
+            if (!reset) {
+                fputs("FAIL restart did not finish the reset\n", stderr);
+                _Exit(1);
+            }
+            puts("prefs: ok");
+        });
+        SGRestartSpotifyAfter(^{
+            CHECK(saved && NSThread.isMainThread);
+            reset = YES;
+        });
         dispatch_sync(dispatch_get_global_queue(0, 0), ^{ CHECK(SGRestartPending()); });
-        puts("prefs: ok");
+        [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:5]];
+        HARNESS_FAIL(@"Restart did not exit");
     }
     return 0;
 }

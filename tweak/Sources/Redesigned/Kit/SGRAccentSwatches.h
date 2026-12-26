@@ -3,3 +3,5 @@
 #import "Settings/SGModPage.h"
 
 SGModRow *SGRAccentRow(void);
+enum { SGRGlassColorNone = -1, SGRGlassColorAccent = -2 };
+SGModRow *SGRGlassColorRow(NSString *title, NSString *key, NSString *accentKey, NSString *asideKey, dispatch_block_t changed);

@@ -48,7 +48,7 @@ def main(tmp, mutation):
             "notification-only": ("|| !current() || edit.superseded)", "|| !current())", "bulk-retired queued menu opened", "menu-order"),
             "tap-choice": ("if (!me || choice != me->_choice || !current()", "if (!me || !current()", "pre-commit tap opened a post-commit menu", "menu-order"),
             "unavailable": ("if (!edit) { [me storeUnavailable]; return; }", "", "unavailable store requested Apple", "binding"),
-            "transient": ("if (definitive || bound->_source != LogoApple)", "if (!logo)", "transient lookup erased the same artist’s Apple logo", "lifecycle"),
+            "transient": ("if (definitive || (bound->_source != LogoApple && bound->_source != LogoFanart))", "if (!logo)", "transient lookup erased the same artist’s Apple logo", "lifecycle"),
         }
         store_mutants = {
             "race": ("_epoch != bulkEpoch || ", "", "stale import resurrected"),
@@ -108,6 +108,13 @@ def main(tmp, mutation):
                 raise RuntimeError(f"unexpected mutation outcome: {result.returncode}: {result.stderr}")
             print(f"Mutation caught: {expected}")
         return
+    for case, status in (("album-before", 77), ("album-after", 78), ("album-fail", 0), ("album-stale", 0)):
+        private = sandbox(case)
+        run(exe, private, "album-seed")
+        result = subprocess.run([exe, private, case], timeout=60)
+        if result.returncode != status:
+            raise RuntimeError(f"{case}: expected exit {status}, got {result.returncode}")
+        run(exe, private, "album-new" if case == "album-after" else "album-old")
     layout = sandbox("layout")
     run(exe, layout, "seed-layout")
     run(exe, layout, "layout")
@@ -120,7 +127,7 @@ def main(tmp, mutation):
     attributes = {"name":"Echo", "editorialArtwork":{"musicContentColorLogoTrimmed":logo}}
     (cold/"catalog.json").write_text(json.dumps({"results":{"artists":{"data":[{"attributes":attributes}]}}}))
     run(exe, cold, "cold-catalog", env={**os.environ, "RETRINE_TEST_ROOT":str(cold/"catalog")})
-    for mode in ("freshness", "lifecycle", "menu-order", "binding", "storage", "writes", "unaccounted", "corruption", "rollback", "equal", "higher", "missing-manifest", "directory-swap",
+    for mode in ("freshness", "lifecycle", "fanart", "menu-order", "binding", "storage", "writes", "unaccounted", "corruption", "rollback", "equal", "higher", "missing-manifest", "directory-swap",
                  "restored-mtime", "matching-clock", "initial-stat", "xattr",
                  "directory-rename", "retire-retry", "decode-isolation", "admitted-original", "admitted-empty",
                  "queued-reads", "queued-stat-failure", "before-vision", "after-vision", "coordinated-copy", "before-rename", "after-rename"):

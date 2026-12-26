@@ -104,6 +104,8 @@ SGMotionTicket *SGMotionRequestFile(NSURL *remote, void (^done)(NSURL *file));
 SGMotionTicket *SGMotionPeekFile(NSURL *remote, void (^done)(NSURL *file));
 NSURL *SGMotionHandoffAddress(NSURL *file);
 SGMotionTicket *SGMotionRequestAlbumCover(NSString *artist, NSString *album, CGFloat pixels, void (^done)(NSURL *file));
+// Smallest square stream. A temporary failure is not a definitive absence. Main queue.
+SGMotionTicket *SGMotionSmallCover(NSString *artist, NSString *album, void (^done)(NSURL *file, BOOL answered));
 SGMotionTicket *SGMotionRequestClip(NSString *uri, NSURL *canvas, NSString *artist, NSString *album, CGFloat pixels,
                                    void (^done)(NSURL *file, NSString *source));
 // When the artist credit is a song's, pass that song's full title as evidence.
@@ -161,6 +163,8 @@ SGMotionTicket *SGMotionRequestAlbumSongClip(NSString *uri, NSURL *canvas, NSStr
                         found:(void (^)(NSString *uri, NSURL *file))found;
 // The track is walked again from the player's last state: a setting it depends on changed.
 - (void)restart;
+@property (nonatomic, copy) void (^waiting)(NSString *uri);
+@property (nonatomic, copy) void (^fetchedAhead)(NSString *uri, NSURL *file);
 // Relinquish pending work until a new track or an explicit restart.
 - (void)suspend;
 // Re-evaluates speculative next-track fetching when owner demand changes.

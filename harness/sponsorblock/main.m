@@ -229,6 +229,24 @@ static BOOL emptyResponse(void) {
     return YES;
 }
 
+static BOOL changeServer(void) {
+    SBProbe *p = probe(200);
+    p.deferReply = YES;
+    [p at:10];
+    SGSponsorBlockReply old = p.pendingReply;
+    [p.session serverChanged];
+    [p at:10];
+    CHECK(p.requests.count == 2, "same episode refetched on new server while old request pending");
+    old(SGSponsorBlockParse(fixture, 200, kEpisode, nil, NO));
+    CHECK(!p.seeks.count && !p.session.visibleSegments.count, "old server cannot publish or skip");
+    p.pendingReply(SGSponsorBlockParse(fixture, 200, kEpisode, nil, NO));
+    CHECK([p.seeks isEqual:@[@20.05]], "new server supplies the skip");
+    [p.session serverChanged];
+    [p at:10];
+    CHECK(!p.session.visibleSegments.count && p.requests.count == 3, "changing server discards cached ranges");
+    return YES;
+}
+
 static BOOL staleReplyAndUndo(void) {
     SBProbe *p = probe(200);
     p.deferReply = YES;
@@ -384,6 +402,29 @@ static BOOL manualAndOwnSeeks(void) {
     return YES;
 }
 
+static BOOL rewindAfterPause(void) {
+    SBProbe *automatic = probe(200);
+    [automatic at:10];
+    CHECK([automatic.session stepBackFrom:21 to:16] == 21, "an in-flight skip wins over rewind");
+    [automatic at:21];
+    CHECK([automatic.session stepBackFrom:24 to:14] == 20, "rewind stops at a skipped segment's end");
+    SBProbe *undo = probe(200);
+    [undo at:10];
+    [undo at:20.05];
+    undo.undo();
+    [undo at:9.75];
+    [undo at:24];
+    CHECK([undo.session stepBackFrom:24 to:14] == 14, "Undo permits rewinding through a segment");
+    SBProbe *manual = [[SBProbe alloc] initWithStatus:200 rules:@{@"sponsor": @(SGBlockAuto)} minimum:1 respect:YES body:fixture];
+    [manual at:6];
+    [manual at:14];
+    [manual at:24];
+    CHECK([manual.session stepBackFrom:24 to:14] == 14, "manual playthrough permits a rewind");
+    [manual at:14];
+    CHECK(!manual.seeks.count && manual.ask, "landing inside that segment still asks instead of auto-skipping");
+    return YES;
+}
+
 static BOOL resetStats(void) {
     SBProbe *p = probe(200);
     [p at:12]; SGSponsorBlockResetStats(p.stats);
@@ -483,6 +524,24 @@ static BOOL boundedRevisits(void) {
                      position:0 duration:120 playing:YES enabled:YES];
     [p at:10];
     CHECK((p.requests.count == 10 && [p.seeks isEqual:@[@20.05, @20.05]]), "evicted episode refetches without retaining old handled UUIDs");
+    return YES;
+}
+
+static BOOL savedWhileRefreshing(void) {
+    SBProbe *p = probe(200);
+    p.deferReply = YES;
+    [p at:5];
+    p.pendingReply(SGSponsorBlockParse(fixture, 200, kEpisode, nil, NO));
+    p.pendingReply(nil);
+    [p at:10];
+    CHECK([p.seeks isEqual:@[@20.05]], "saved segment skips when a refresh fails");
+    SBProbe *removed = probe(200);
+    removed.deferReply = YES;
+    [removed at:5];
+    removed.pendingReply(SGSponsorBlockParse(fixture, 200, kEpisode, nil, NO));
+    removed.pendingReply(@[]);
+    [removed at:10];
+    CHECK(!removed.seeks.count && !removed.session.visibleSegments.count, "live empty answer replaces saved segments");
     return YES;
 }
 
@@ -705,11 +764,11 @@ int main(int argc, const char *argv[]) {
         NSArray *keys = @[SGKeySponsorBlockUserIDServer, SGKeySponsorBlockDrafts];
         for (NSString *key in keys) [NSUserDefaults.standardUserDefaults removeObjectForKey:key];
         BOOL (*tests[])(void) = {contributions, parsing, categories, segmentStart, undoOnce, staleReports, offAndMusic,
-                                failure, emptyResponse, staleReplyAndUndo, safetyBoundaries, requestPrivacy,
+                                failure, emptyResponse, changeServer, staleReplyAndUndo, safetyBoundaries, requestPrivacy,
                                 overlappingStaleReport, pendingSkipTarget, mergedChain, adjacentChain,
                                 mergedUndo, laterSegmentAfterUndo, customServer, migration, behaviorsAndMarkers,
-                                manualAndOwnSeeks, resetStats, sparsePlayback, pauseCancelsWake, delayedLanding,
-                                promptPreservesUndo, responseCaps, boundedRevisits, staleReplyDropped, expiredUndoLanding,
+                                manualAndOwnSeeks, rewindAfterPause, resetStats, sparsePlayback, pauseCancelsWake, delayedLanding,
+                                promptPreservesUndo, responseCaps, boundedRevisits, savedWhileRefreshing, staleReplyDropped, expiredUndoLanding,
                                 privateServerDiagnostic, scrubBeforeLanding, liveLandingInsideAsk, promptRequiresFreshState,
                                 staleReportKeepsWake, landingVisibleAfterCheck};
         NSUInteger failed = 0;

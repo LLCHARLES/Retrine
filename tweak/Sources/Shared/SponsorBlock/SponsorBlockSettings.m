@@ -36,7 +36,7 @@ static UIViewController *categoriesPage(void) {
         }, ^(NSInteger index) { SGSetInt(key, index); }), key)];
     }
     return [[SGModPage alloc] initWithTitle:categoriesTitle() intro:SGRestartNote sections:@[SGSection(nil, rows)]
-        footer:SGL(@"settings.sponsorblock.behavior_note", @"Ask offers a Skip button. Show only marks the progress bar without interrupting playback. Off leaves the category out of the request.")];
+        footer:SGL(@"settings.sponsorblock.categories_help", @"Auto-skip jumps to the end of the segment. Ask offers a Skip button. Show only marks the segment on the progress bar. Off leaves the category out of the request.")];
 }
 
 static NSString *privacyText(void) {
@@ -62,8 +62,11 @@ static void editServer(SGModSection *section) {
     UIAlertAction *save = [UIAlertAction actionWithTitle:SGL(@"common.save", @"Save") style:UIAlertActionStyleDefault
         handler:^(UIAlertAction *action) {
             NSString *valid = SGSponsorBlockValidServer(field.text);
+            NSString *before = SGSponsorBlockServer();
             if (!field.text.length) [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeySponsorBlockServer];
             else if (valid) [NSUserDefaults.standardUserDefaults setObject:valid forKey:SGKeySponsorBlockServer];
+            if (![before isEqual:SGSponsorBlockServer()])
+                [NSNotificationCenter.defaultCenter postNotificationName:SGSponsorBlockServerDidChangeNotification object:nil];
             section.footer = privacyText();
             if ([owner isKindOfClass:SGModPage.class]) [((SGModPage *)owner).tableView reloadData];
         }];
@@ -92,7 +95,7 @@ static SGModSection *contributeSection(void (^reload)(void)) {
     }), @"person.badge.key");
 
     NSString *pasteTitle = SGL(@"sponsorblock.paste", @"Use an existing ID");
-    SGModRow *paste = SGWithSymbol(SGActionRow(pasteTitle, nil, ^{
+    SGModRow *paste = SGWithSymbol(SGWithStyle(SGActionRow(pasteTitle, nil, ^{
         NSString *server = SGSponsorBlockServer();
         NSString *message = [NSString stringWithFormat:SGL(@"sponsorblock.paste_note", @"Paste your private SponsorBlock user ID. Keep it secret.\nServer: %@"),
                              SGSponsorBlockServerName(server)];
@@ -117,10 +120,10 @@ static SGModSection *contributeSection(void (^reload)(void)) {
         [alert addAction:save];
         [alert addAction:[UIAlertAction actionWithTitle:SGL(@"common.cancel", @"Cancel") style:UIAlertActionStyleCancel handler:nil]];
         presentDarkAlert(alert);
-    }), @"key");
+    }), SGActionStyleEdit), @"key");
 
     NSString *resetTitle = SGL(@"sponsorblock.reset", @"Reset ID");
-    SGModRow *reset = SGWithSymbol(SGActionRow(resetTitle, nil, ^{
+    SGModRow *reset = SGWithSymbol(SGEraseRow(resetTitle, nil, ^{
         NSString *server = SGSponsorBlockServer();
         NSString *message = [NSString stringWithFormat:SGL(@"sponsorblock.reset_note", @"A new ID is made at your next submission or vote. The old one cannot be recovered, so your past submissions stop being yours.\n\nServer: %@"),
                              SGSponsorBlockServerName(server)];
@@ -141,19 +144,26 @@ static SGModSection *contributeSection(void (^reload)(void)) {
         SGL(@"sponsorblock.contribute_note", @"Adds SponsorBlock to the player’s ⋯ menu for episodes and a vote button to the skip banner. What you send is public."));
 }
 
+static NSString *secondsText(double seconds) {
+    return [NSString localizedStringWithFormat:SGL(@"settings.sponsorblock.seconds", @"%.0f s"), seconds];
+}
+
 static UIViewController *settingsPage(void) {
     NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
     SGModRow *enabled = SGOptionRow(SGL(@"settings.sponsorblock.enabled", @"Skip podcast segments"),
         SGL(@"settings.sponsorblock.subtitle", @"Community-marked segments from SponsorBlock. Music is unchanged."), SGKeySponsorBlock);
     SGModRow *categories = SGSearchIdentified(SGPageRow(categoriesTitle(), ^{ return categoriesPage(); }), @"page.sponsorblock.categories");
     categories.searchKeywords = [SGSponsorBlockCategoryTitles() componentsJoinedByString:@"\n"];
-    SGModRow *duration = SGSliderRow(SGL(@"settings.sponsorblock.minimum", @"Minimum segment duration"), nil,
+    SGModRow *duration = SGSliderRow(SGL(@"settings.sponsorblock.shortest", @"Shortest segment to skip"), nil,
         0, SGSponsorBlockMaxMinimum, 1, ^{ return SGSponsorBlockMinimum(); },
         ^(double seconds) { [store setDouble:seconds forKey:SGKeySponsorBlockMinimum]; },
-        ^NSString *(double seconds) { return [NSString stringWithFormat:SGL(@"settings.sponsorblock.seconds", @"%.0f s"), seconds]; });
+        ^NSString *(double seconds) { return secondsText(seconds); });
+    SGFormerly(duration, SGL(@"settings.sponsorblock.minimum", @"Minimum segment duration"));
+    SGModRow *manual = SGSwitchRow(SGL(@"settings.sponsorblock.ask_after_seek", @"Ask after seeking or resuming"),
+        SGL(@"settings.sponsorblock.respect_note", @"Ask before skipping when you seek or resume inside a segment."), SGKeySponsorBlockRespectManual);
+    SGFormerly(manual, SGL(@"settings.sponsorblock.respect", @"Respect manual seeks"));
     SGModSection *rules = SGSection(SGL(@"settings.sponsorblock.rules", @"Playback rules"), @[
-        SGSwitchRow(SGL(@"settings.sponsorblock.respect", @"Respect manual seeks"),
-                    SGL(@"settings.sponsorblock.respect_note", @"Ask before skipping when you seek or resume inside a segment."), SGKeySponsorBlockRespectManual),
+        manual,
         SGSearchIdentified(duration, SGKeySponsorBlockMinimum),
         SGSwitchRow(SGL(@"settings.sponsorblock.haptic", @"Vibrate on skip"),
                     SGL(@"settings.sponsorblock.haptic_note", @"Uses Vibrations > Controls."), SGKeySponsorBlockHaptics),
@@ -163,14 +173,14 @@ static UIViewController *settingsPage(void) {
         SGSearchIdentified(SGStatRow(SGL(@"settings.sponsorblock.count", @"Segments skipped"),
             ^{ return @([store integerForKey:SGKeySponsorBlockCount]).stringValue; }), SGKeySponsorBlockCount),
         SGSearchIdentified(SGStatRow(SGL(@"settings.sponsorblock.saved", @"Time saved"),
-            ^{ return [NSString stringWithFormat:SGL(@"settings.sponsorblock.seconds", @"%.0f s"), [store doubleForKey:SGKeySponsorBlockSaved]]; }), SGKeySponsorBlockSaved),
-        SGSearchIdentified(SGActionRow(SGL(@"settings.sponsorblock.reset", @"Reset statistics"), nil,
+            ^{ return secondsText([store doubleForKey:SGKeySponsorBlockSaved]); }), SGKeySponsorBlockSaved),
+        SGSearchIdentified(SGEraseRow(SGL(@"settings.sponsorblock.reset", @"Reset statistics"), nil,
             ^{ SGSponsorBlockResetStats(store); }), @"sponsorblock.reset")
     ]);
     SGModSection *privacy = SGNotedSection(nil, @[], privacyText());
     __weak SGModSection *weakPrivacy = privacy;
-    privacy.rows = @[SGSearchIdentified(SGActionRow(SGL(@"settings.sponsorblock.server", @"SponsorBlock server"), nil,
-        ^{ editServer(weakPrivacy); }), SGKeySponsorBlockServer)];
+    privacy.rows = @[SGSearchIdentified(SGWithStyle(SGActionRow(SGL(@"settings.sponsorblock.server", @"SponsorBlock server"), nil,
+        ^{ editServer(weakPrivacy); }), SGActionStyleEdit), SGKeySponsorBlockServer)];
     __block __weak SGModPage *weakPage = nil;
     SGModSection *contribute = contributeSection(^{ [weakPage.tableView reloadData]; });
     SGModPage *page = [[SGModPage alloc] initWithTitle:SGL(@"settings.sponsorblock.title", @"SponsorBlock") intro:SGRestartNote

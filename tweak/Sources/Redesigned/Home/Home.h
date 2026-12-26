@@ -22,6 +22,7 @@
 // Every hook installs only while Redesigned UI is on (SGRedesignedUI).
 // Threading: main thread only.
 #import <UIKit/UIKit.h>
+#import "Redesigned/Kit/SGRLayout.h"
 
 // The Home look (the first row of the Home page): Top picks and the color behind it, the title's glass pill with the
 // filter menu and the page's color. Off, none of those hooks install and Home has the plain title. On until switched
@@ -29,6 +30,8 @@
 #define SGRKeyHomeLook @"spotifyglass.redesign.home.look"
 #define SGRKeyHomePlayingColour @"spotifyglass.redesign.home.playingColor"
 BOOL SGRHomeLook(void);
+BOOL SGRHomeShowcase(void);
+UIView *SGRHomePreviewFeed(void);
 void SGRInstallHomeThemeAppearance(void);
 // HomeHeader publishes the enclosing Home as object and its active Following list (if any) in userInfo.
 #define SGRHomeFilterResolved @"SGRHomeFilterResolved"
@@ -93,6 +96,9 @@ UICollectionView *SGRHomeShelfList(UIView *shelf);
 id SGRHomeFeedReceipt(UICollectionView *list);
 NSArray *SGRHomeFeedModel(UICollectionView *list);
 BOOL SGRHomeTopPicksActive(void);
+BOOL SGRHomeCanEditShelves(UICollectionView *list);
+void SGRHomePinShelf(UICollectionView *list, NSString *identity);
+UIMenu *SGRHomeOptionsMenu(UICollectionView *list);
 CGFloat SGRHomeTopPicksHeight(UICollectionViewLayout *layout, id receipt, NSInteger section);
 NSString *SGRHomeShelfHideKey(NSString *identity);
 BOOL SGRHomeShelfHidden(NSString *identity);
@@ -112,7 +118,10 @@ void SGRHomeStyleTile(UIView *tile);
 // tile's surface and glass otherwise.
 void SGRHomeUnstyleTile(UIView *button);
 // A tile's corner radius: 14, measured off the reference's 48pt pills (41px at 3px/pt), continuous.
-extern const CGFloat SGRHomeTileRadius;
+extern CGFloat SGRHomeTileRadius;
+extern CGFloat SGRHomeCardRadius;
+UIImageView *SGRHomeLargeCardCover(UIView *card);
+void SGRHomeNoteMovingCard(UIView *card, BOOL entered);
 
 // The surface color a cover gives a tile or a card (Kit/SGRPalette.h, +tintForImage:), kept by the image while it
 // lives: from the cache at once, else worked out off the main thread. nil when the image has no bitmap to read.

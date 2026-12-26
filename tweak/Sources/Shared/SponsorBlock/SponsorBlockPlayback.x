@@ -1,5 +1,6 @@
 #import "Core/SGCore.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/SleepTimer.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/Haptics/Haptics.h"
 #import "SponsorBlock.h"
@@ -14,6 +15,9 @@
 @end
 static __weak id<SGSponsorBlockSnackbar> sg_presenter;
 static SGSponsorBlockSession *sg_session;
+double SGSponsorBlockStepBack(double from, double to) {
+    return sg_session ? [sg_session stepBackFrom:from to:to] : to;
+}
 BOOL SGSponsorBlockMarkersEnabled(void) {
     // Overlay ctors can run before this file's ctor.
     static dispatch_once_t once; static BOOL enabled;
@@ -36,6 +40,11 @@ NSArray<SGSponsorBlockDraft *> *SGSponsorBlockVisibleDrafts(void) {
 static BOOL canSeek(void) {
     return sg_presenter != nil && [SGPlayer() respondsToSelector:@selector(seekTo:)];
 }
+
+static void (^const seekPlayer)(double) = ^(double seconds) {
+    if (seconds > SGPlayerState().position) SGSleepTimerNoteSkip();
+    [(id<SPTPlayer>)SGPlayer() seekTo:seconds];
+};
 
 static SGSponsorBlockReading reading(SPTPlayerState *state) {
     NSDate *stamp = state.timestamp;
@@ -134,13 +143,18 @@ static BOOL methodMatches(Class cls, SEL selector, const char *result, NSArray<N
         sg_session = [[SGSponsorBlockSession alloc] initWithBehaviors:behaviors minimum:SGSponsorBlockMinimum()
             respectManual:SGEnabled(SGKeySponsorBlockRespectManual)
             fetch:^(NSString *episode, NSSet *selected, SGSponsorBlockReply reply) {
-                SGSponsorBlockFetchSegments(episode, selected, NO, ^(NSArray *segments) {
+                __block BOOL answered = NO;
+                SGSponsorBlockSavedSegments(episode, selected, ^(NSArray *segments) {
+                    if (answered || !segments.count) return;
                     if (!canSeek()) [sg_observer playerStateDidReport:SGPlayerState()];
                     reply(segments);
                 });
-            } seek:^(double seconds) {
-                [(id<SPTPlayer>)SGPlayer() seekTo:seconds];
-            } record:^dispatch_block_t(double seconds) {
+                SGSponsorBlockFetchSegments(episode, selected, NO, ^(NSArray *segments) {
+                    answered = segments != nil;
+                    if (!canSeek()) [sg_observer playerStateDidReport:SGPlayerState()];
+                    reply(segments);
+                });
+            } seek:seekPlayer record:^dispatch_block_t(double seconds) {
                 if (haptics) SGPlayFeedback(SGFeedbackSkip);
                 return SGSponsorBlockRecordSkip(store, seconds);
             } notice:^(BOOL ask, SGSponsorBlockSegment *segment, SGSponsorBlockAction action) {
@@ -156,6 +170,11 @@ static BOOL methodMatches(Class cls, SEL selector, const char *result, NSArray<N
         sg_session.readLive = ^BOOL(NSString *episode, SGSponsorBlockReading *sample) { return readLive(episode, sample); };
         sg_observer = [SGSponsorBlockObserver new];
         sg_session.trimmedSeconds = ^{ return SGPlayerTrimmedSeconds(); };
+        [NSNotificationCenter.defaultCenter addObserverForName:SGSponsorBlockServerDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+            SGSponsorBlockDismissToast();
+            [sg_session serverChanged];
+            [sg_observer playerStateDidReport:SGPlayerState()];
+        }];
         [NSNotificationCenter.defaultCenter addObserverForName:SGPlayerSilenceTrimmedNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
             [sg_observer playerStateDidReport:SGPlayerState()];
         }];

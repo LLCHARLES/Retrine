@@ -1,6 +1,5 @@
 // The card is built again for every step, from stack views that follow the widget's SwiftUI stacks one for one
-// (FamilyView, LyricsView, QueueView, PanelView and its pages), at the sizes its text styles have at the default
-// text size: it is a picture of the lock screen, so it does not grow with the page's text. The new card
+// (FamilyView, LyricsView, QueueView, PanelView and its pages). The new card
 // crossfades over the old one. The step timer runs only while the page shows and Spotify is in front.
 #import "Core/SGCore.h"
 #import "LiveActivity.h"
@@ -20,9 +19,19 @@ static UIColor *dim(CGFloat alpha) { return [UIColor colorWithWhite:1 alpha:alph
 static UIColor *sampleTint(void) { return [UIColor colorWithRed:0x54 / 255.0 green:0x2C / 255.0 blue:0x32 / 255.0 alpha:1]; }
 static UIColor *sampleAccent(void) { return [UIColor colorWithRed:0xD7 / 255.0 green:0xB0 / 255.0 blue:0xB5 / 255.0 alpha:1]; }
 
-// The text styles the widget uses, at the default text size.
 static UIFont *font(CGFloat size, UIFontWeight weight) { return [UIFont systemFontOfSize:size weight:weight]; }
-static const CGFloat kHeadline = 17, kTitle3 = 20, kTitle2 = 22, kSubheadline = 15, kFootnote = 13, kCaption = 12, kCaption2 = 11;
+static CGFloat styleSize(UIFontTextStyle style) {
+    UIContentSizeCategory size = UIApplication.sharedApplication.preferredContentSizeCategory;
+    if (UIContentSizeCategoryIsAccessibilityCategory(size)) size = UIContentSizeCategoryExtraExtraExtraLarge;
+    return [UIFont preferredFontForTextStyle:style compatibleWithTraitCollection:[UITraitCollection traitCollectionWithPreferredContentSizeCategory:size]].pointSize;
+}
+#define kHeadline styleSize(UIFontTextStyleHeadline)
+#define kTitle3 styleSize(UIFontTextStyleTitle3)
+#define kTitle2 styleSize(UIFontTextStyleTitle2)
+#define kSubheadline styleSize(UIFontTextStyleSubheadline)
+#define kFootnote styleSize(UIFontTextStyleFootnote)
+#define kCaption styleSize(UIFontTextStyleCaption1)
+#define kCaption2 styleSize(UIFontTextStyleCaption2)
 
 // A made-up song.
 static NSString *const kTitle = @"Paper Lanterns", *const kArtist = @"The Quiet Harbor";
@@ -202,12 +211,14 @@ static UIView *lyricsView(Look look, NSInteger step) {
         UILabel *sung = label(line.line, lineFont(look), UIColor.whiteColor, 2, edge);
         sung.adjustsFontSizeToFitWidth = YES;
         sung.minimumScaleFactor = 0.7;
+        [sung setContentCompressionResistancePriority:UILayoutPriorityDefaultHigh + 1 forAxis:UILayoutConstraintAxisVertical];
         NSMutableArray<UIView *> *views = [NSMutableArray arrayWithObject:sung];
         if (look.translation) {
             [views addObject:label(line.translation, font(kSubheadline, UIFontWeightMedium), dim(0.7), 2, edge)];
             views.lastObject.tag = PartTranslation;
         }
         [views addObject:label(line.next, font(kSubheadline, UIFontWeightSemibold), dim(0.6), 1, edge)];
+        [views.lastObject setContentCompressionResistancePriority:UILayoutPriorityDefaultHigh - 1 forAxis:UILayoutConstraintAxisVertical];
         return stack(views, UILayoutConstraintAxisVertical, 4);
     }
     // A track with no lyrics: under Note, the track at its own size over a line saying so; under Track, the
@@ -453,6 +464,11 @@ static NSString *stepName(NSInteger view, NSInteger step) {
         .progress = SGEnabled(SGKeyLiveActivityProgressBar),
         .explicitBadge = SGFlag(SGKeyLiveActivityExplicitBadge, NO),
     };
+}
+
+- (void)traitCollectionDidChange:(UITraitCollection *)previous {
+    [super traitCollectionDidChange:previous];
+    if (_card && ![previous.preferredContentSizeCategory isEqual:self.traitCollection.preferredContentSizeCategory]) [self show];
 }
 
 - (void)reload {

@@ -11,16 +11,18 @@ static void checkSpectrum(void) {
     float samples[4096], bins[128], wave[256], bands[SGPortBands];
     for (int i=0; i<4096; i++) samples[i] = .7*sin(2*M_PI*440*i/48000.);
     SGRSpectrumPrepare();
+    SGRShaderDetailReader(YES,YES,YES);
     SGRSpectrumFeed(samples,4096,48000);
-    uint64_t generation = SGRShaderSound(0,bands,bins,wave);
+    uint64_t generation = SGRShaderSound(0,bands,bins,wave,NULL);
     CHECK(generation);
-    CHECK(wave[0] == samples[3584] && wave[255] == samples[4092]);
+    CHECK(wave[0] == samples[3840] && wave[255] == samples[4095]);
     int peak = 0;
     for (int i=1; i<128; i++) if (bins[i]>bins[peak]) peak = i;
     CHECK(peak >= 47 && peak <= 51 && bins[peak] > .5);
     bins[peak] = .125;
     wave[0] = 0;
-    CHECK(SGRShaderSound(generation,bands,bins,wave) == generation && bins[peak] == .125 && wave[0] == 0);
+    CHECK(SGRShaderSound(generation,bands,bins,wave,NULL) == generation && bins[peak] == .125 && wave[0] == 0);
+    SGRShaderDetailReader(NO,YES,YES);
 }
 
 static SGPortLine *fixture(id<MTLDevice> device, NSDictionary *manifest) {
@@ -105,7 +107,7 @@ static void checkBindings(void) {
         "return float4(last+p.x,p.y+cloverSoundTexture.read(uint2(127,0)).x,"
         "p.z+p.w+cloverSoundTexture.read(uint2(255,1)).x,1);}";
     s.params = paramsFromArray(@[@{@"id":@"tint",@"type":@"color",@"default":@"#204010",@"slot":@12},
-                                 @{@"id":@"gain",@"default":@.25,@"slot":@15}]);
+                                 @{@"id":@"gain",@"default":@.25,@"slot":@15}],s);
     withoutCommandQueue(^{
         SGPortRenderer *failed = [[SGPortRenderer alloc] initWithShader:s];
         CHECK(failed.problem && failed.failure == SGPortFailureRetryable);
@@ -181,7 +183,7 @@ static void checkState(NSString *path) {
     shader.identifier = @"smoke.wgsl";
     shader.source = @(source);
     clover_free(source);
-    shader.params = paramsFromArray(@[@{@"id":@"increment", @"slot":@4, @"default":@0.6}]);
+    shader.params = paramsFromArray(@[@{@"id":@"increment", @"slot":@4, @"default":@0.6}],shader);
     SGPortRenderer *renderer = [[SGPortRenderer alloc] initWithShader:shader];
     if (renderer.problem) HARNESS_FAIL(@"state pipeline: %@", renderer.problem);
     NSData *first = render(renderer, 0, NO), *second = render(renderer, 0, NO);

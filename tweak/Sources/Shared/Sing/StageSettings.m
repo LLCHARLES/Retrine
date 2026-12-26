@@ -53,6 +53,7 @@ UIViewController *SGStageSettingsPage(BOOL linksToKaraoke) {
     SGModRow *status = SGStatActionRow(SGL(@"settings.stage.status", @"Status"), nil, ^NSString *{ return SGStageStatusText(); }, ^{
         SGPresentInformation(page, SGL(@"settings.stage.title", @"Stage"), SGStageStatusDetail() ?: SGStageStatusText());
     });
+    SGWithStyle(status, SGActionStylePlain);
     status.visible = ^BOOL {
         SGSingState state = SGStageCurrentState();
         return state != SGSingStateOff && state != SGSingStateSinging;

@@ -577,7 +577,21 @@ static void tapRow(UIViewController *menu) {
         tapRow(menu);
     });
     after(5, ^{
-        NSArray<UISlider *> *found = sliders(findBlock(menu.view));
+        UIView *block = findBlock(menu.view);
+        NSArray<UISlider *> *found = sliders(block);
+        block.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
+        [block setNeedsLayout];
+        [block layoutIfNeeded];
+        UILabel *name = [block valueForKey:@"_speedName"];
+        UIButton *value = [block valueForKey:@"_speedValue"];
+        check(CGRectGetMinX(name.frame) >= CGRectGetMaxX(value.frame), @"RTL puts the speed label to the right of its reset");
+        block.semanticContentAttribute = UISemanticContentAttributeUnspecified;
+        [block setNeedsLayout];
+        [found[1] accessibilityDecrement];
+        [found[2] accessibilityIncrement];
+        check(sg_pitch == -1 && found[2].value == 5, @"VoiceOver moves one semitone and five percent");
+        [found[0] accessibilityIncrement];
+        check(fabs(found[0].value - (sg_speedAllowed ? 1.05 : 1)) < 0.001, @"VoiceOver moves speed one step only when enabled");
         // A disabled slider takes no finger, so `nospeed` leaves speed alone.
         if (sg_speedAllowed) {
             found[0].value = 1.27;

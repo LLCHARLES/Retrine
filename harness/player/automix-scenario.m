@@ -679,6 +679,7 @@ static void countLayoutsAndMoves(Class sliderClass) {
 #pragma mark - motion on the same scripted clock
 
 extern void (^SGRHarnessMixLookup)(NSString *, void (^)(NSURL *, NSString *));
+extern UIView *SGRHarnessVideoSurface(void);
 @protocol MixVideoSurface
 - (void)videoSurfaceDidAttachVideo:(id)surface;
 - (void)videoSurfaceDidDetachVideo:(id)surface;
@@ -832,10 +833,11 @@ static void movingArtwork(SPTPlayerTrack *a, SPTPlayerTrack *b, SPTPlayerTrack *
     });
     readyField();
     id<MixVideoSurface> video = [NSClassFromString(@"_TtC22NowPlaying_ElementsKit14VideoElementUI") new];
-    stepOnFrame(^{ [video videoSurfaceDidAttachVideo:nil]; });
+    UIView *surface = SGRHarnessVideoSurface();
+    stepOnFrame(^{ [video videoSurfaceDidAttachVideo:surface]; });
     stepUntil(@"native video unmasked the pager", ^BOOL { return !fieldViews().count && !SGRPlayerCoverList().layer.mask; }, ^{
         expect(@"video takeover releases both views and clock", !first.superview && !second.superview && !mixLink);
-        [video videoSurfaceDidDetachVideo:nil];
+        [video videoSurfaceDidDetachVideo:surface];
         SGRSelectPlayerBackground(SGRPlayerBackgroundFluid, nil, nil);
     });
     stepOnFrame(^{ begin(tall, bad, YES); });

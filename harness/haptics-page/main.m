@@ -138,6 +138,13 @@ static void findViews(UIView *root, Class kind, NSMutableArray *found) {
         [table setContentOffset:CGPointMake(0, max) animated:NO];
     } else if ([verb isEqualToString:@"ios"]) {
         SGSetSystemMusicHapticsOn([value isEqualToString:@"on"]);
+    } else if ([verb isEqualToString:@"coverage"]) {
+        UIView *preview = [self.nav.topViewController valueForKey:@"preview"];
+        NSString *hint = preview.accessibilityHint;
+        SGMusicHapticsSetSystemCovers(YES);
+        HARNESS_CHECK([preview.accessibilityHint containsString:@"iOS"] && ![hint isEqual:preview.accessibilityHint]);
+        SGMusicHapticsSetSystemCovers(NO);
+        HARNESS_CHECK([preview.accessibilityHint isEqual:hint]);
     } else if ([verb isEqualToString:@"expect"]) {
         NSString *got = [NSString stringWithFormat:@"%@,%@", SGMusicHapticsOn() ? @"on" : @"off", SGMusicHapticsInBackground() ? @"on" : @"off"];
         NSLog(@"[harness] %@ Music Haptics, In the Background read %@ (want %@), the old choice %@", [got isEqualToString:value] ? @"  ok  " : @"FAILED",

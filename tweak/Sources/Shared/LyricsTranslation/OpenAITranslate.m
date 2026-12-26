@@ -92,12 +92,19 @@ NSArray<NSString *> *SGLyricsAIListIn(id content, NSUInteger count, SGLyricsRepl
     }
     if ([parsed count] != count) return nil;
     NSUInteger size = 0;
-    for (id line in parsed) {
+    NSMutableArray *normalized = nil;
+    for (NSUInteger i = 0; i < count; i++) {
+        id line = parsed[i];
+        if (line == NSNull.null && format == SGLyricsReplyJSON) {
+            if (!normalized) normalized = [parsed mutableCopy];
+            normalized[i] = @"";
+            continue;
+        }
         if (![line isKindOfClass:NSString.class] || [line length] > 64000) return nil;
         size += [line length];
         if (size > 128000) return nil;
     }
-    return parsed;
+    return normalized && !size ? nil : normalized ?: parsed;
 }
 
 #pragma mark - the key and settings

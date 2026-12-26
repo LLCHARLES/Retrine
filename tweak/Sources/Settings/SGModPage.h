@@ -1,6 +1,14 @@
 // A page of sections of rows, the shape of every feature's settings page.
 #import "SGPage.h"
 
+typedef NS_ENUM(NSInteger, SGActionStyle) {
+    SGActionStyleDo,
+    SGActionStyleEdit,
+    SGActionStyleLeave,
+    SGActionStyleErase,
+    SGActionStylePlain,
+};
+
 // A row is a switch when it has a key (or a readSwitch), a link to another page when it has a page and a slider when it has
 // a number. A flag row
 // switches one of Spotify's remote-config flags: on forces it (off for a forceOff row, which is how
@@ -32,10 +40,12 @@
 @property (nonatomic, copy) void (^whenPageReady)(dispatch_block_t ready);
 @property (nonatomic, copy) NSString *(^value)(void);
 @property (nonatomic, copy) void (^action)(void);
+@property (nonatomic) SGActionStyle actionStyle;
 @property (nonatomic, copy) NSString *warning;
 @property (nonatomic, copy) void (^changed)(BOOL on);   // after the switch is stored; the page reloads
 @property (nonatomic, strong) UIColor *color;   // title, subtitle and symbol, for a warning row
 @property (nonatomic, copy) NSString *symbol;
+@property (nonatomic) BOOL showsSymbol;
 @property (nonatomic, strong) UIImage *tileImage;
 @property (nonatomic, strong) UIColor *tint;   // the square under the symbol, gray when nil (SGWithTile)
 // A switch row that changes the whole app draws SGGlowSwitch instead of a UISwitch.
@@ -46,8 +56,9 @@
 // these instead of the key.
 @property (nonatomic, copy) BOOL (^readSwitch)(void);
 @property (nonatomic, copy) void (^storeSwitch)(BOOL on);
-// An ⓘ button beside the row's switch, whose tap reads this out under the row's title.
+// The ⓘ beside the row's control shows info under the title or opens custom help.
 @property (nonatomic, copy) NSString *info;
+@property (nonatomic, copy) void (^help)(void);
 // What a switch row changes, drawn: its ⓘ shows the two pictures, Off and On, in place of `info`, and a tap on one
 // sets the switch.
 @property (nonatomic, copy) UIImage *(^looks)(BOOL on, CGSize size);
@@ -58,6 +69,8 @@
 // The key of a switch row on the same page this row works under: while that switch is off the row stays
 // where it is, grayed out, and a tap on it nudges the switch.
 @property (nonatomic, copy) NSString *waitsOn;
+@property (nonatomic, copy) BOOL (^lacks)(void);
+@property (nonatomic, copy) NSString *dimsWithout;   // dimmed but still editable
 @property (nonatomic) BOOL needsRestart;
 @property (nonatomic) BOOL appliesAtOnce;
 @property (nonatomic, copy) void (^willChange)(void);
@@ -78,6 +91,8 @@
 @property (nonatomic, copy) NSNumber *neutral;
 // A menu row's (SGMenuRow): the names its pull-down menu offers, the current one being whichever `value` reads.
 @property (nonatomic, copy) NSArray<NSString *> *menu;
+@property (nonatomic, copy) NSString *menuKey;
+@property (nonatomic) NSInteger menuFallback;
 @property (nonatomic, copy) NSArray<NSString *> *segments;
 @property (nonatomic, copy) NSInteger (^segmentIndex)(void);
 @property (nonatomic, copy) void (^setSegmentIndex)(NSInteger index);
@@ -85,6 +100,10 @@
 @property (nonatomic, copy) UIImage *(^thumbnail)(CGSize size);
 // A picture row's (SGPictureRow), with `segments`, `segmentIndex` and `setSegmentIndex`: the drawing on each card.
 @property (nonatomic, copy) UIImage *(^picture)(NSInteger index, CGSize size);
+@property (nonatomic, strong) UIView *preview;
+@property (nonatomic, copy) BOOL (^canDelete)(NSInteger index);
+@property (nonatomic, copy) void (^deleteChoice)(NSInteger index);
+@property (nonatomic) BOOL picturesLead;
 // A picture row whose pictures are app icons: small squares with a home screen icon's corners, their names in small type.
 @property (nonatomic) BOOL iconPictures;
 // `picture` is slow to draw and safe off the main thread: the page opens at once and each card fills in as it is drawn.
@@ -123,6 +142,7 @@
 // Refresh dynamic rows and their displayed values without reloading the table.
 - (void)tick;
 - (void)leadWithPreview:(UIView *)preview below:(NSArray<UIView *> *)below;
+- (BOOL)previewStays;
 - (void)ringInPreview:(UIView *(^)(void))part;
 - (CGFloat)layOutHeaderForWidth:(CGFloat)width;
 // Rows draw their symbol on a colored tile; off, the default, they show none. Mod Settings' main page has them.
@@ -147,6 +167,8 @@ SGModRow *SGHideRow(NSString *title, NSString *subtitle, NSString *key);     // 
 // A part of Spotify the mod can take away, named for the part and shown on: turning it off stores YES under
 // `hideKey`, the way SGHideRow does, so a reset (stock) shows the part again.
 SGModRow *SGShownRow(NSString *title, NSString *subtitle, NSString *hideKey);
+SGModRow *SGHiddenAtFirstRow(NSString *title, NSString *subtitle, NSString *hideKey);
+SGModRow *SGFormerly(SGModRow *row, NSString *name);
 // A switch for something the mod adds rather than takes away: off until it is asked for.
 SGModRow *SGOptionRow(NSString *title, NSString *subtitle, NSString *key);
 // The same switch for a value kept elsewhere (an entry of a dictionary): `get` reads it as the row is drawn, `set`
@@ -155,8 +177,11 @@ SGModRow *SGOptionRow(NSString *title, NSString *subtitle, NSString *key);
 SGModRow *SGBlockSwitchRow(NSString *title, NSString *subtitle, BOOL (^get)(void), void (^set)(BOOL on));
 SGModRow *SGFlagRow(NSString *title, NSString *key);   // forces one of Spotify's flags on
 SGModRow *SGKillRow(NSString *title, NSString *key);   // forces a flag Spotify ships on off
+SGModRow *SGShownFlagRow(NSString *title, NSString *key);
 SGModRow *SGStatRow(NSString *title, NSString *(^value)(void));
 SGModRow *SGActionRow(NSString *title, NSString *subtitle, void (^action)(void));
+SGModRow *SGEraseRow(NSString *title, NSString *subtitle, void (^action)(void));
+SGModRow *SGWithStyle(SGModRow *row, SGActionStyle style);
 // Red, with a warning symbol: something is wrong and tapping the row says what to do about it.
 SGModRow *SGWarningRow(NSString *title, NSString *subtitle, void (^action)(void));
 SGModRow *SGPageRow(NSString *title, UIViewController *(^page)(void));
@@ -172,6 +197,7 @@ SGModRow *SGSliderRow(NSString *title, NSString *subtitle, double minimum, doubl
 // lists `choices`, a checkmark against the one `value` reads, and picking one runs `chosen` with its index,
 // after which the page reads every row again.
 SGModRow *SGMenuRow(NSString *title, NSArray<NSString *> *choices, NSString *(^value)(void), void (^chosen)(NSInteger index));
+SGModRow *SGPickRow(NSString *title, NSString *subtitle, NSString *key, NSArray<NSString *> *choices, NSInteger fallback);
 SGModRow *SGPictureRow(NSString *title, NSArray<NSString *> *choices, NSInteger (^get)(void), void (^set)(NSInteger index),
                        UIImage *(^picture)(NSInteger index, CGSize size));
 SGModRow *SGNeedsRestart(SGModRow *row);
@@ -188,6 +214,7 @@ SGModSection *SGSection(NSString *title, NSArray<SGModRow *> *rows);
 SGModSection *SGNotedSection(NSString *title, NSArray<SGModRow *> *rows, NSString *footer);
 // Gives a row its leading symbol, drawn on a gray tile unless the row has a color of its own.
 SGModRow *SGWithSymbol(SGModRow *row, NSString *symbol);
+SGModRow *SGWithPartSymbol(SGModRow *row, NSString *symbol);
 // The same on a tile of `color`, the way Settings colors the icon of each of its rows.
 SGModRow *SGWithTile(SGModRow *row, NSString *symbol, UIColor *color);
 // Gives the row the words the search finds it by besides its title, subtitle and the pages above it: what the
@@ -197,7 +224,7 @@ SGModRow *SGSearchKeywords(SGModRow *row, NSString *keywords);
 // own: a page row, a menu or an action. It does not change with the language, and a look's own setting names the
 // look in it (SGModRow.searchIdentifier).
 SGModRow *SGSearchIdentified(SGModRow *row, NSString *identifier);
-// A small blue "New" capsule after the row's title until the row is first used: a page row's page opened, a
+// A small "New" capsule after the row's title until the row is first used: a page row's page opened, a
 // switch flipped, a menu's item picked, any other row tapped. From then on `identifier` reads YES in the
 // dictionary under SGKeySeenNew and the mark is gone for good. A slider row shows no mark.
 SGModRow *SGWithNew(SGModRow *row, NSString *identifier);

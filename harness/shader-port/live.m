@@ -9,12 +9,14 @@ static BOOL covered, playerVisible, failEncoding, reducedMotion, reducedTranspar
 extern BOOL harnessPlaying;
 BOOL SGRedesignedUI(void) { return YES; }
 void SGRNeedSpectrumReader(BOOL need) { readers += need ? 1 : -1; }
-CGRect SGRShaderCover(UIView *host) { return CGRectNull; }
+void SGRShaderElements(UIView *host, SGPortFrame *frame, SGPortRenderer *renderer) {}
 BOOL SGRShaderHostVisible(UIView *host, SGShaderPortSpot spot) {
     return !covered && !(spot == SGShaderPortSpotTabBar && playerVisible);
 }
 NSNotificationName const SGRPlayerVisibilityDidChangeNotification = @"fixture.visibility";
 static AVPlayerItem *motionItem;
+NSNotificationName const SGPortSceneVideoChanged = @"scene-video";
+NSURL *SGPortSceneVideoURL(SGPortShader *shader) { return nil; }
 AVPlayerItem *SGRShaderMotionItem(void) { return motionItem; }
 void SGPortOwnField(UIView *shader, UIView *field) {}
 void SGPortCoverChanged(UIView *field) {}
@@ -116,7 +118,10 @@ static __weak SGPortRenderer *drawnRenderer;
 #define UIAccessibilityIsReduceTransparencyEnabled() reducedTransparency
 #define SGPortRenderer OffscreenRenderer
 #define CADisplayLink FrameClock
+static CFTimeInterval advanceSeconds;
+#define CACurrentMediaTime() (CACurrentMediaTime()+advanceSeconds)
 #import "Shared/ShaderPort/SGShaderPortEngine.m"
+#undef CACurrentMediaTime
 #undef CADisplayLink
 #undef SGPortRenderer
 #undef UIAccessibilityIsReduceMotionEnabled
@@ -185,6 +190,15 @@ static __weak SGPortRenderer *drawnRenderer;
 - (void)setHidden:(BOOL)value { self.surfaceHidden = value; }
 @end
 
+static dispatch_block_t heldGPUError(TestSurface *view, MTLCommandBufferError code) {
+    injected = [NSError errorWithDomain:MTLCommandBufferErrorDomain code:code userInfo:nil];
+    [view requestFrame];
+    HARNESS_AWAIT(deliverFailure != nil);
+    dispatch_block_t completion = deliverFailure;
+    deliverFailure = nil;
+    return completion;
+}
+
 static BOOL SGRKaraokeReadsRightToLeft(NSString *text) { return NO; }
 #import "Redesigned/ShaderPort/SGRShaderAtlas.inc"
 
@@ -211,6 +225,7 @@ static uint8_t maskAlpha(CALayer *mask, CGFloat y) {
 
 enum { SGRLyricsPlacePlayer = 1 };
 static UIView *SGRPlayerField(void) { return nil; }
+static CAFrameRateRange lyricsFrameRate(void) { return CAFrameRateRangeMake(30,60,60); }
 @interface TestPage : UIView <SGPortLyricsHost, UIScrollViewDelegate>
 @property NSInteger sizePlace;
 @property UIView *shaderCanvas;
@@ -223,6 +238,7 @@ static UIView *SGRPlayerField(void) { return nil; }
     NSArray<SGKaraokeLine *> *_lines;
     NSInteger _focus, _openBreak;
     CGFloat _fontSize, _margin;
+    double _clock, _clockTime, _stillSince, _seekAt;
     BOOL _browsing, _sweepsEstimates, _plain;
     CAGradientLayer *_fade;
     UIView *_sing, *_extrasBox, *_rotateBox, *_statusBox, *_study;
@@ -449,24 +465,28 @@ static UIView *SGRPlayerField(void) { return nil; }
 - (void)exerciseFailure:(SGPortShader *)shader {
     TestPage *other = [[TestPage alloc] initWithFrame:self.bounds];
     TestSurface *first = [self attach:shader], *second = [other attach:shader];
-    HARNESS_AWAIT(((TestLayer *)first.layer).texture && ((TestLayer *)second.layer).texture);
+    TestLayer *a = (id)first.layer, *b = (id)second.layer;
+    HARNESS_AWAIT(a.texture && b.texture);
     drainMain();
-    injected = [NSError errorWithDomain:MTLCommandBufferErrorDomain code:MTLCommandBufferErrorNotPermitted userInfo:nil];
-    SGPortLyricsChanged(self);
-    HARNESS_AWAIT(deliverFailure != nil);
-    deliverFailure();
-    deliverFailure = nil;
+    heldGPUError(first, MTLCommandBufferErrorNotPermitted)();
     drainMain();
     HARNESS_CHECK(!shader.problem && first.superview && second.superview);
-    injected = [NSError errorWithDomain:MTLCommandBufferErrorDomain code:MTLCommandBufferErrorInvalidResource userInfo:nil];
-    SGPortLyricsChanged(self);
-    HARNESS_AWAIT(deliverFailure != nil);
+    dispatch_block_t fault = heldGPUError(first, MTLCommandBufferErrorInvalidResource);
+    NSUInteger failedFrame = submissions;
+    a.texture = b.texture = nil;
+    fault();
+    HARNESS_AWAIT(shader.problem || (a.texture && submissions > failedFrame));
+    HARNESS_CHECK(!shader.problem && !first.hidden && first.superview == self);
+    NSUInteger recovered = submissions;
+    SGPortLyricsChanged(other);
+    HARNESS_AWAIT(b.texture && submissions > recovered);
+    HARNESS_CHECK(!second.hidden && second.superview == other);
+    dispatch_block_t repeat = heldGPUError(second, MTLCommandBufferErrorInvalidResource);
     harnessPlaying = YES;
     [first playerStateDidChange:SGPlayerState()];
     [second playerStateDidChange:SGPlayerState()];
     HARNESS_CHECK(links == 2);
-    deliverFailure();
-    deliverFailure = nil;
+    repeat();
     drainMain();
     HARNESS_CHECK(shader.problem && !links && !first.superview && !second.superview);
     NSUInteger stopped = submissions;
@@ -713,7 +733,90 @@ static void checkProfiles(void) {
     HARNESS_CHECK(!links && !readers);
 }
 
+// The Catalyst command-line runner has no UIApplication. Keep UIKit's hierarchy offscreen.
+@interface RailFixture : NSObject <SGPortRailHost>
+@property(nonatomic) SGPortPlates plate;
+@property UIView *canvas;
+@property Screen *window;
+@end
+@implementation RailFixture
+- (id)forwardingTargetForSelector:(SEL)selector { return self.canvas; }
+- (SGPortRail)railAt:(CFTimeInterval)now { return (SGPortRail){}; }
+@end
+
+static void checkLayers(void) {
+    SGShaderPortSpot spot = SGShaderPortSpotTabBar;
+    RailFixture *behind = [RailFixture new], *glass = [RailFixture new], *front = [RailFixture new];
+    behind.plate = SGPlateBehind;
+    glass.plate = SGPlateGlass;
+    front.plate = SGPlateFront;
+    for (RailFixture *fixture in @[behind,glass,front]) {
+        fixture.canvas = [[UIView alloc] initWithFrame:CGRectMake(0,0,320,60)];
+        fixture.window = [Screen new];
+    }
+    for (NSString *identifier in @[@"builtin:rail.tide",@"builtin:rail.signal",@"off"]) {
+        SGShaderPortSetPick(spot,identifier);
+        for (RailFixture *fixture in @[behind,glass,front]) {
+            SGShaderPortAttach((id)fixture,spot,NO);
+            if ([identifier isEqual:@"builtin:rail.tide"]) HARNESS_CHECK(fixture.canvas.subviews.count == 1);
+            else if ([identifier isEqual:@"builtin:rail.signal"]) HARNESS_CHECK(fixture.canvas.subviews.count == (fixture == glass));
+            else HARNESS_CHECK(!fixture.canvas.subviews.count);
+        }
+    }
+}
+
+@interface LightingFixture : UIView <SGPortBarLighting, SGPortRailHost>
+@property (nonatomic) Screen *display;
+@property (nonatomic) UIView *mini;
+@end
+@implementation LightingFixture
+- (UIWindow *)window { return (id)self.display; }
+- (UIView *)sg_miniPlayerGlass { return self.mini; }
+- (UIView *)sg_splitPlate { return nil; }
+- (BOOL)secondary { return NO; }
+- (SGPortPlates)plate { return SGPlateGlass; }
+- (SGPortRail)railAt:(CFTimeInterval)now { return (SGPortRail){.rect={0,0,200,60}}; }
+@end
+
+static void checkPairedGlass(void) {
+    LightingFixture *host = [[LightingFixture alloc] initWithFrame:CGRectMake(0,0,200,60)];
+    LightingFixture *glass = [[LightingFixture alloc] initWithFrame:CGRectMake(0,-50,200,40)];
+    host.mini = glass;
+    [host addSubview:glass];
+    Screen *display = [Screen new];
+    display.activationState = UISceneActivationStateForegroundActive;
+    SGPortShader *shader = [SGPortShader new];
+    shader.source = SGShaderPortTabAmbience().source;
+    shader.spot = SGShaderPortSpotTabBar;
+    shader.bundledTabEffect = YES;
+    shader.fps = 24;
+    TestSurface *view = [[TestSurface alloc] initWithShader:shader];
+    [host addSubview:view];
+    view.frame = host.bounds;
+    ((TestLayer *)view.layer).render = YES;
+    harnessPlaying = YES;
+    glass.display = display;
+    view.display = display;
+    display.bounds = CGRectMake(0,-50,200,110);
+    HARNESS_AWAIT(links == 1 || shader.problem);
+    HARNESS_CHECK(!shader.problem && readers == 1);
+    NSUInteger frames = submissions, requests = drawableRequests;
+    advanceSeconds = 1;
+    [view step:lastClock];
+    HARNESS_CHECK(submissions==frames+1 && drawableRequests==requests+2);
+    glass.hidden = YES;
+    advanceSeconds = 2;
+    [view step:lastClock];
+    HARNESS_CHECK(submissions==frames+2 && drawableRequests==requests+3);
+    glass.display = nil;
+    [view removeFromSuperview];
+    advanceSeconds = 0;
+    harnessPlaying = NO;
+    HARNESS_CHECK(!links && !readers);
+}
+
 static void checkAmbience(void) {
+    harnessPlaying = NO;
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     UIView *host = [[UIView alloc] initWithFrame:CGRectMake(0,0,200,80)];
     SGShaderPortAttach(host, SGShaderPortSpotTabBar, NO);
@@ -727,6 +830,12 @@ static void checkAmbience(void) {
     view.display.activationState = UISceneActivationStateForegroundActive;
     HARNESS_AWAIT(links == 1 || view.shader.problem);
     HARNESS_CHECK(!view.shader.problem && !view.hidden);
+    advanceSeconds = 3;
+    [view step:lastClock];
+    HARNESS_CHECK(lastClock.preferredFrameRateRange.maximum == 5);
+    SGPortWakeRail(host);
+    HARNESS_CHECK(lastClock.preferredFrameRateRange.maximum > 5);
+    advanceSeconds = 0;
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     for (int i = 0; i < 5; i++) {
         BOOL *flags[] = {&playerVisible, &covered, &reducedMotion, &reducedTransparency, NULL};
@@ -749,6 +858,67 @@ static void checkAmbience(void) {
     HARNESS_CHECK(!links && !readers && !host.subviews.count);
 }
 
+static void checkBarLyrics(void) {
+    extern void (^harnessLyricsRequested)(NSString *);
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    [defaults setBool:NO forKey:SGKeyShaderPort];
+    NSString *track = SGKaraokePlayingTrack();
+    HARNESS_CHECK(track.length && !SGShaderPortOn());
+    NSArray *saved = SGKaraokeLinesForTrack(track);
+    harnessLines(nil);
+    harnessLyricsRequested = ^(NSString *uri) { HARNESS_FAIL(@"Bar requested missing lyrics for %@",uri); };
+    SGPortShader *shader = [SGPortShader new];
+    shader.spot = SGShaderPortSpotTabBar;
+    shader.source = @"#include <metal_stdlib>\nusing namespace metal;\n"
+        "vertex float4 port_vertex(uint i [[vertex_id]]) {return float4(float2((i<<1)&2u,i&2u)*2-1,0,1);}\n"
+        "fragment float4 port_fragment(texture2d<float> cloverLyricsTexture [[texture(5)]]) {"
+        "return cloverLyricsTexture.read(uint2(0));}";
+    UIView *host = [[UIView alloc] initWithFrame:CGRectMake(0,0,120,64)];
+    TestSurface *view = [[TestSurface alloc] initWithShader:shader];
+    [host addSubview:view];
+    view.frame = host.bounds;
+    ((TestLayer *)view.layer).render = YES;
+    view.display = [Screen new];
+    HARNESS_AWAIT(links == 1 || shader.problem);
+    HARNESS_CHECK(!shader.problem);
+    NSUInteger before = submissions;
+    advanceSeconds = 1;
+    [view step:lastClock];
+    HARNESS_CHECK(submissions == before+1);
+    HARNESS_CHECK(drawnRenderer.wantsLyrics);
+    [view removeFromSuperview];
+    advanceSeconds = 0;
+    harnessLyricsRequested = nil;
+    harnessLines(saved);
+    [defaults setBool:YES forKey:SGKeyShaderPort];
+}
+
+static void checkPower(void) {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    HARNESS_CHECK(![defaults boolForKey:SGKeyShaderPortHeatOverride]);
+    int expected[2][4] = {{60,20,0,0},{60,60,60,0}};
+    for (int ignore=0; ignore<2; ignore++) {
+        [defaults setBool:ignore forKey:SGKeyShaderPortHeatOverride];
+        for (int power=0; power<2; power++) {
+            Power.processInfo.lowPowerModeEnabled = power;
+            for (int heat=0; heat<4; heat++) {
+                Power.processInfo.thermalState = heat;
+                NSInteger fps = SGCloverPaused() ? 0 : SGLimits(SGQuality,SGShaderHeat()).fps;
+                HARNESS_CHECK(fps == (power ? 0 : expected[ignore][heat]));
+            }
+        }
+    }
+    Power.processInfo.thermalState = NSProcessInfoThermalStateNominal;
+    Power.processInfo.lowPowerModeEnabled = NO;
+    [defaults removeObjectForKey:SGKeyShaderPortHeatOverride];
+    SGPortLoad load = {};
+    for (int i=0; i<7; i++) HARNESS_CHECK(!SGPortMeasure(&load,.025,60));
+    HARNESS_CHECK(SGPortMeasure(&load,.025,60) && SGPortBudgetRate(load,60) == 40);
+    for (int i=0; i<100; i++) HARNESS_CHECK(!SGPortMeasure(&load,.018,40));
+    for (int i=0; i<89; i++) HARNESS_CHECK(!SGPortMeasure(&load,.005,40));
+    HARNESS_CHECK(SGPortMeasure(&load,.005,40) && SGPortBudgetRate(load,60) == 60);
+}
+
 static void checkClipConsumer(UIView *host) {
     SGPortShader *video = [SGPortShader new];
     video.workshop = YES;
@@ -765,6 +935,8 @@ static void checkClipConsumer(UIView *host) {
     view.display = [Screen new];
     HARNESS_AWAIT(SGShaderPortReplacesCover(host) || video.problem);
     HARNESS_CHECK(!video.problem && SGShaderPortFieldCoverage(host) == SGShaderPortVideo);
+    video.manifest = @{@"sceneClip":@YES};
+    HARNESS_CHECK(SGShaderPortFieldCoverage(host) == SGShaderPortFieldAndCover);
     SGShaderPortAttach(host, SGShaderPortSpotPlayer, YES);
 }
 
@@ -833,15 +1005,6 @@ static void checkPreparation(SGShaderPortSpot spot) {
     NSLog(@"Spot %ld: offscreen skipped, cancelled stale result, cached resume; prepare %.2f ms, library %.2f ms, pipeline %.2f ms",
         (long)spot, (compiled.prepareNS-before.prepareNS)/1e6, (compiled.libraryNS-before.libraryNS)/1e6,
         (compiled.pipelineNS-before.pipelineNS)/1e6);
-}
-
-static dispatch_block_t heldGPUError(TestSurface *view, MTLCommandBufferError code) {
-    injected = [NSError errorWithDomain:MTLCommandBufferErrorDomain code:code userInfo:nil];
-    [view requestFrame];
-    HARNESS_AWAIT(deliverFailure != nil);
-    dispatch_block_t completion = deliverFailure;
-    deliverFailure = nil;
-    return completion;
 }
 
 static void checkRecovery(SGPortShader *shader) {
@@ -927,6 +1090,9 @@ static void checkRecovery(SGPortShader *shader) {
     [view playerStateDidChange:SGPlayerState()];
     HARNESS_AWAIT(SGShaderPortFieldCoverage(host) != SGShaderPortUncovered);
     HARNESS_CHECK(!beforeDelivery && !shader.problem && SGPortCompilation().preparations == attempts + 4);
+    heldGPUError(view, MTLCommandBufferErrorInvalidResource)();
+    HARNESS_AWAIT(SGPortCompilation().preparations == attempts + 5 && SGShaderPortFieldCoverage(host) != SGShaderPortUncovered);
+    HARNESS_CHECK(!shader.problem);
     [view removeFromSuperview];
     [peer removeFromSuperview];
     harnessReport(SGURIString(original.URI), original.trackTitle);
@@ -992,7 +1158,11 @@ void checkSurfaces(void) {
     checkPreparation(SGShaderPortSpotPlayer);
     checkPreparation(SGShaderPortSpotLyrics);
     checkHDR();
+    checkPower();
     checkAmbience();
+    checkPairedGlass();
+    checkLayers();
+    checkBarLyrics();
 
     NSURL *here = [[NSURL fileURLWithPath:@(__FILE__)] URLByDeletingLastPathComponent];
     SGPortShader *line = SGShaderPortRead([here URLByAppendingPathComponent:@"fixtures/lyrics/line.metal"], SGShaderPortSpotLyrics);

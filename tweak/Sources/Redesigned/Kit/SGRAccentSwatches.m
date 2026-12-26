@@ -3,63 +3,84 @@
 #import "SGRAccent.h"
 #import "SGRAccentSwatches.h"
 
-// The preset is read off the color stored, so the hooks keep the one key they read and a color set before stays in
-// effect: -1 is Spotify's own green, any color not listed here is a custom one. The custom color is put aside while
-// a preset is in place, so the picker opens on it again.
-static const NSInteger kColors[] = {-1, 0x0091FF, SGAppleMusicRed, SGRDefaultAccent, 0xFF9F0A, 0xBF5AF2};
-static const NSInteger kCustom = sizeof(kColors) / sizeof(kColors[0]);   // the circle after the presets
+@interface SGRSwatches : NSObject
+@property (nonatomic, copy) NSString *title, *key, *accentKey, *asideKey;
+@property (nonatomic, copy) NSArray<NSNumber *> *colors;
+@property (nonatomic, copy) NSArray<NSString *> *names;
+@property (nonatomic, copy) dispatch_block_t changed;
+@end
 
-static NSArray<NSString *> *names(void) {
-    return @[@"Spotify", @"Apple Music", SGL(@"settings.appearance.accent.classic", @"Apple Music (Classic)"), @"Retrine",
-             SGL(@"settings.appearance.accent.orange", @"Orange"), SGL(@"settings.home.gradient.tint.purple", @"Purple"),
-             SGL(@"settings.appearance.accent.choice.custom", @"Custom")];
+@implementation SGRSwatches
+- (BOOL)accent { return [_key isEqual:SGRKeyAccent]; }
+- (NSInteger)stored {
+    if (_accentKey && SGHidden(_accentKey)) return SGRGlassColorAccent;
+    return SGInt(_key, self.accent ? SGRDefaultAccent : SGRGlassColorNone);
 }
-
-static NSInteger stored(void) {
-    return SGInt(SGRKeyAccent, SGRDefaultAccent);
+- (NSUInteger)chosen {
+    NSInteger rgb = self.stored;
+    NSUInteger index = [_colors indexOfObject:@(rgb)];
+    if (index != NSNotFound) return index;
+    return rgb < 0 || rgb > 0xFFFFFF ? 0 : _colors.count;
 }
-
-static NSInteger chosenIndex(void) {
-    NSInteger rgb = stored();
-    if (rgb < 0 || rgb > 0xFFFFFF) return 0;
-    for (NSInteger i = 1; i < kCustom; i++) if (kColors[i] == rgb) return i;
-    return kCustom;
+- (void)store:(NSInteger)rgb {
+    if (self.accent) SGSetInt(_key, rgb);
+    else {
+        NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
+        // The original key is RGB-only. Older readers get a snapshot; this version follows the live accent.
+        if (rgb == SGRGlassColorAccent) {
+            [store setBool:YES forKey:_accentKey];
+            rgb = SGRAccentRGB();
+        } else [store removeObjectForKey:_accentKey];
+        if (rgb == SGRGlassColorNone) [store removeObjectForKey:_key];
+        else [store setInteger:rgb forKey:_key];
+        SGPrefsChanged();
+    }
+    _changed();
 }
-
-static void setAccent(NSInteger rgb) {
-    SGSetInt(SGRKeyAccent, rgb);
-    SGRAccentPreferencesChanged();
-}
-
-static void choosePreset(NSInteger index) {
-    NSInteger current = stored(), next = kColors[index];
+- (void)choosePreset:(NSUInteger)index {
+    NSInteger current = self.stored, next = _colors[index].integerValue;
     if (next == current) return;
-    if (chosenIndex() == kCustom) SGSetInt(SGRKeyAccentCustom, current);
-    setAccent(next);
+    if (self.chosen == _colors.count) SGSetInt(_asideKey, current);
+    [self store:next];
 }
-
-static void pickCustom(void (^picked)(void)) {
-    NSInteger aside = SGInt(SGRKeyAccentCustom, -1);
-    NSInteger initial = chosenIndex() == kCustom || aside < 0 || aside > 0xFFFFFF ? SGRPickedAccentRGB() : aside;
+- (void)pickCustom:(dispatch_block_t)picked {
+    NSInteger aside = SGInt(_asideKey, -1);
+    NSInteger initial = self.chosen == _colors.count ? self.stored :
+        aside >= 0 && aside <= 0xFFFFFF ? aside : self.accent ? SGRPickedAccentRGB() : SGRAccentRGB();
+    void (^apply)(NSInteger) = ^(NSInteger rgb) {
+        SGSetInt(self.asideKey, rgb);
+        [self store:rgb];
+        picked();
+    };
+    if (!self.accent) {
+        SGPickColor(_title, initial, apply);
+        return;
+    }
     NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
     NSArray *recent = SGRAccentRecentFrom([store objectForKey:SGRKeyAccentRecent]);
     SGRPickAccent(SGL(@"settings.appearance.accent_picker.title", @"Accent color"), initial, recent, ^(NSInteger rgb) {
         [store setObject:SGRAccentRecentAdding(recent, rgb, SGRPickedAccentRGB()) forKey:SGRKeyAccentRecent];
-        setAccent(rgb);
-        SGSetInt(SGRKeyAccentCustom, rgb);
-        picked();
+        apply(rgb);
     });
 }
+@end
 
-// Drawn into an image, past the accent hooks on layer colors (see SGColorRGB). `fill` nil is the rainbow circle,
-// which carries a plus until a custom color is chosen and that color in its middle after.
-static UIImage *circle(UIColor *fill, BOOL chosen) {
+// Drawn into an image, past the accent hooks on layer colors (see SGColorRGB).
+static UIImage *circle(UIColor *fill, BOOL custom, BOOL chosen) {
     CGFloat side = 40, middle = side / 2, radius = 15;
     return [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(side, side)] imageWithActions:^(UIGraphicsImageRendererContext *context) {
         CGPoint center = CGPointMake(middle, middle);
-        if (fill) {
+        if (!custom && fill) {
             [fill setFill];
             [[UIBezierPath bezierPathWithArcCenter:center radius:radius startAngle:0 endAngle:2 * M_PI clockwise:YES] fill];
+        } else if (!custom) {
+            CGFloat reach = (radius - 1) * M_SQRT1_2;
+            UIBezierPath *line = [UIBezierPath bezierPathWithArcCenter:center radius:radius - 1 startAngle:0 endAngle:2 * M_PI clockwise:YES];
+            [line moveToPoint:CGPointMake(middle - reach, middle + reach)];
+            [line addLineToPoint:CGPointMake(middle + reach, middle - reach)];
+            line.lineWidth = 2;
+            [SGGrey() setStroke];
+            [line stroke];
         } else {
             for (int i = 0; i < 36; i++) {
                 UIBezierPath *wedge = [UIBezierPath bezierPathWithArcCenter:center radius:radius startAngle:i * M_PI / 18
@@ -68,7 +89,7 @@ static UIImage *circle(UIColor *fill, BOOL chosen) {
                 [[UIColor colorWithHue:i / 36.0 saturation:0.85 brightness:1 alpha:1] setFill];
                 [wedge fill];
             }
-            [chosen ? SGColorRGB(SGRPickedAccentRGB()) : UIColor.blackColor setFill];
+            [chosen ? fill : UIColor.blackColor setFill];
             [[UIBezierPath bezierPathWithArcCenter:center radius:10 startAngle:0 endAngle:2 * M_PI clockwise:YES] fill];
             if (!chosen) {
                 [UIColor.whiteColor setFill];
@@ -89,6 +110,7 @@ static UIImage *circle(UIColor *fill, BOOL chosen) {
 // The title, the chosen color's name across from it (under it at the accessibility sizes), and the circles.
 @interface SGRAccentCell : UITableViewCell
 @property (nonatomic, copy) void (^changed)(void);
+@property (nonatomic, strong) SGRSwatches *swatches;
 - (void)show;
 @end
 
@@ -98,8 +120,8 @@ static UIImage *circle(UIColor *fill, BOOL chosen) {
     NSMutableArray<UIButton *> *_circles;
 }
 
-- (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)identifier {
-    if (!(self = [super initWithStyle:style reuseIdentifier:identifier])) return nil;
+- (instancetype)initWithSwatches:(SGRSwatches *)swatches {
+    if (!(self = [super initWithStyle:UITableViewCellStyleDefault reuseIdentifier:swatches.key])) return nil;
     self.selectionStyle = UITableViewCellSelectionStyleNone;
     _title = [UILabel new];
     _title.textColor = SGPagePrimary();
@@ -116,10 +138,9 @@ static UIImage *circle(UIColor *fill, BOOL chosen) {
     // shortcut: seven equal columns, 44 pt wide from a 375 pt screen up; wrap them if more colors are added.
     row.distribution = UIStackViewDistributionFillEqually;
     _circles = [NSMutableArray array];
-    for (NSInteger i = 0; i <= kCustom; i++) {
+    for (NSUInteger i = 0; i < swatches.names.count; i++) {
         UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
         button.tag = i;
-        button.accessibilityLabel = names()[(NSUInteger)i];
         [button addTarget:self action:@selector(tapped:) forControlEvents:UIControlEventTouchUpInside];
         [button.heightAnchor constraintEqualToConstant:44].active = YES;
         [row addArrangedSubview:button];
@@ -143,22 +164,26 @@ static UIImage *circle(UIColor *fill, BOOL chosen) {
 }
 
 - (void)show {
-    NSInteger chosen = chosenIndex();
-    NSString *hex = [NSString stringWithFormat:@"#%06lX", (long)SGRPickedAccentRGB()];
+    NSUInteger chosen = _swatches.chosen, custom = _swatches.colors.count;
+    NSString *hex = chosen == custom ? [NSString stringWithFormat:@"#%06lX", (long)_swatches.stored] : nil;
     BOOL large = SGAccessibilityTextSize();
     _heading.axis = large ? UILayoutConstraintAxisVertical : UILayoutConstraintAxisHorizontal;
     _title.font = SGTitleFont();
-    _title.text = SGL(@"settings.appearance.accent_color.title", @"Accent color");
+    _title.text = _swatches.title;
     _name.font = SGTitleFont();
     _name.textColor = SGGrey();
-    _name.textAlignment = large ? NSTextAlignmentNatural : NSTextAlignmentRight;
-    _name.text = chosen == kCustom ? hex : names()[(NSUInteger)chosen];
-    for (NSInteger i = 0; i <= kCustom; i++) {
-        UIButton *button = _circles[(NSUInteger)i];
-        UIColor *fill = i == kCustom ? nil : SGColorRGB(kColors[i] < 0 ? SGSpotifyGreen : kColors[i]);
-        [button setImage:circle(fill, i == chosen) forState:UIControlStateNormal];
+    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    _name.textAlignment = large ? NSTextAlignmentNatural : rtl ? NSTextAlignmentLeft : NSTextAlignmentRight;
+    _name.text = hex ?: _swatches.names[chosen];
+    for (NSUInteger i = 0; i <= custom; i++) {
+        UIButton *button = _circles[i];
+        button.accessibilityLabel = _swatches.names[i];
+        NSInteger rgb = i == custom ? _swatches.stored : _swatches.colors[i].integerValue;
+        if (rgb == SGRGlassColorAccent) rgb = SGRAccentRGB();
+        if (rgb < 0 && _swatches.accent) rgb = SGSpotifyGreen;
+        [button setImage:circle(rgb < 0 ? nil : SGColorRGB(rgb), i == custom, i == chosen) forState:UIControlStateNormal];
         button.selected = i == chosen;
-        button.accessibilityValue = i == kCustom && i == chosen ? hex : nil;
+        button.accessibilityValue = i == chosen ? hex : nil;
     }
 }
 
@@ -168,25 +193,26 @@ static UIImage *circle(UIColor *fill, BOOL chosen) {
         [weakSelf show];
         if (weakSelf.changed) weakSelf.changed();
     };
-    if (button.tag == kCustom) {
-        pickCustom(redraw);
+    if ((NSUInteger)button.tag == _swatches.colors.count) {
+        [_swatches pickCustom:redraw];
         return;
     }
-    choosePreset(button.tag);
+    [_swatches choosePreset:button.tag];
     redraw();
 }
 
 @end
 
-static UITableViewCell *accentCell(UITableView *table) {
-    SGRAccentCell *cell = [table dequeueReusableCellWithIdentifier:@"accent"]
-        ?: [[SGRAccentCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"accent"];
+static UITableViewCell *accentCell(UITableView *table, SGRSwatches *swatches) {
+    SGRAccentCell *cell = [table dequeueReusableCellWithIdentifier:swatches.key]
+        ?: [[SGRAccentCell alloc] initWithSwatches:swatches];
+    cell.swatches = swatches;
     cell.backgroundColor = SGCardBackground();
     cell.separatorInset = UIEdgeInsetsMake(0, 16, 0, 0);
     // The other rows' switches wear the accent: they are read again, this one stays for VoiceOver to stay on.
     __weak UITableView *weakTable = table;
     __weak SGRAccentCell *weakCell = cell;
-    cell.changed = ^{
+    if (swatches.accent) cell.changed = ^{
         NSMutableArray<NSIndexPath *> *others = [weakTable.indexPathsForVisibleRows mutableCopy];
         NSIndexPath *own = weakCell ? [weakTable indexPathForCell:weakCell] : nil;
         if (own) [others removeObject:own];
@@ -196,11 +222,42 @@ static UITableViewCell *accentCell(UITableView *table) {
     return cell;
 }
 
-SGModRow *SGRAccentRow(void) {
+static SGModRow *swatchRow(SGRSwatches *swatches) {
     SGModRow *row = [SGModRow new];
-    row.title = SGL(@"settings.appearance.accent_color.title", @"Accent color");
-    row.searchIdentifier = SGRKeyAccent;
-    row.searchKeywords = [[names() arrayByAddingObject:SGL(@"settings.appearance.accent_preset.title", @"Accent color preset")] componentsJoinedByString:@" "];
-    row.cell = ^UITableViewCell *(UITableView *table) { return accentCell(table); };
+    row.title = swatches.title;
+    row.searchIdentifier = swatches.key;
+    NSArray *names = swatches.names;
+    if (swatches.accent) names = [names arrayByAddingObject:SGL(@"settings.appearance.accent_preset.title", @"Accent color preset")];
+    row.searchKeywords = [names componentsJoinedByString:@" "];
+    row.cell = ^UITableViewCell *(UITableView *table) { return accentCell(table, swatches); };
+    return row;
+}
+
+SGModRow *SGRAccentRow(void) {
+    SGRSwatches *swatches = [SGRSwatches new];
+    swatches.title = SGL(@"settings.appearance.accent_color.title", @"Accent color");
+    swatches.key = SGRKeyAccent;
+    swatches.asideKey = SGRKeyAccentCustom;
+    swatches.colors = @[@(-1), @0x0091FF, @(SGAppleMusicRed), @(SGRDefaultAccent), @0xFF9F0A, @0xBF5AF2];
+    swatches.names = @[@"Spotify", @"Apple Music", SGL(@"settings.appearance.accent.classic", @"Apple Music (Classic)"), @"Retrine",
+                       SGL(@"settings.appearance.accent.orange", @"Orange"), SGL(@"settings.home.gradient.tint.purple", @"Purple"),
+                       SGL(@"settings.appearance.accent.choice.custom", @"Custom")];
+    swatches.changed = ^{ SGRAccentPreferencesChanged(); };
+    SGModRow *row = swatchRow(swatches);
     return SGWithSymbol(row, @"paintpalette");
+}
+
+SGModRow *SGRGlassColorRow(NSString *title, NSString *key, NSString *accentKey, NSString *asideKey, dispatch_block_t changed) {
+    SGRSwatches *swatches = [SGRSwatches new];
+    swatches.title = title;
+    swatches.key = key;
+    swatches.accentKey = accentKey;
+    swatches.asideKey = asideKey;
+    swatches.colors = @[@(SGRGlassColorNone), @(SGRGlassColorAccent), @0x0091FF, @(SGAppleMusicRed), @0xFF9F0A, @0xBF5AF2];
+    swatches.names = @[SGL(@"settings.appearance.glass_tint.none", @"None"), SGL(@"settings.appearance.accent_color.title", @"Accent color"),
+                       SGL(@"settings.home.gradient.tint.blue", @"Blue"), SGL(@"settings.home.gradient.tint.red", @"Red"),
+                       SGL(@"settings.appearance.accent.orange", @"Orange"), SGL(@"settings.home.gradient.tint.purple", @"Purple"),
+                       SGL(@"settings.appearance.accent.choice.custom", @"Custom")];
+    swatches.changed = changed;
+    return swatchRow(swatches);
 }

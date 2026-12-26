@@ -1,5 +1,6 @@
 #import "Core/SGLocalize.h"
 #import "Settings/SGModPage.h"
+#import "Settings/SGPageStyle.h"
 #import "Privacy.h"
 
 SGModSection *SGPrivacySection(void) {
@@ -9,7 +10,7 @@ SGModSection *SGPrivacySection(void) {
     ]);
 }
 
-SGModSection *SGPrivacyCountersSection(void) {
+SGModSection *SGPrivacyCountersSection(dispatch_block_t reset) {
     NSMutableArray<SGModRow *> *counts = [NSMutableArray array];
     for (NSString *label in SGBlockedLabels()) {
         [counts addObject:SGStatRow(label, ^NSString *{
@@ -19,6 +20,11 @@ SGModSection *SGPrivacyCountersSection(void) {
     [counts addObject:SGStatRow(SGL(@"settings.privacy.telemetry_total.title", @"Total"), ^NSString *{
         return @(SGBlockedCount(nil)).stringValue;
     })];
-    [counts addObject:SGActionRow(SGL(@"settings.privacy.reset_telemetry.action", @"Reset the telemetry counters"), nil, ^{ SGResetBlocked(); })];
+    [counts addObject:SGEraseRow(SGL(@"settings.privacy.reset_telemetry.action", @"Reset the telemetry counters"), nil, ^{
+        SGAskToErase(SGL(@"settings.privacy.reset_telemetry.confirm", @"Reset the telemetry counters?"), SGL(@"settings.privacy.reset.note", @"They start again from 0."), SGL(@"common.reset", @"Reset"), ^{
+            SGResetBlocked();
+            reset();
+        });
+    })];
     return SGSection(SGL(@"settings.privacy.telemetry_stats.header", @"Telemetry blocked so far"), counts);
 }

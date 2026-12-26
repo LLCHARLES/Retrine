@@ -6,6 +6,22 @@
 #import "Redesigned/Kit/SGRAccent.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Shared/Fonts/Fonts.h"
+#import "Shared/Player/SGLastTrack.h"
+#import "Shared/Player/PlayerState.h"
+#import "Shared/ListeningStats/ListeningStats.h"
+
+@implementation SGShownTrack
+- (NSString *)title { return @"Preview song"; }
+- (NSString *)artist { return @"Preview artist"; }
+- (NSString *)uri { return @"spotify:track:preview"; }
+@end
+void (^harnessCover)(UIImage *);
+void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {}
+SPTPlayerState *SGPlayerState(void) { return nil; }
+SGPlayLog *SGListeningLog(void) { return nil; }
+SGShownTrack *SGShownTrackNow(void) { return [SGShownTrack new]; }
+void SGShownTrackArtwork(SGShownTrack *track, void (^done)(UIImage *)) { harnessCover = done; }
+UIImage *SGPlaceholderArtwork(UIColor *tint) { return [UIImage systemImageNamed:@"music.note"]; }
 
 BOOL harnessSolidGlass;
 BOOL SGRPageFullCover(NSString *key) { return SGHidden(key); }
@@ -35,14 +51,17 @@ void SGRefreshExplicitBadges(void) {}
 void SGRRefreshExplicitBadges(void) {}
 
 SGAppFont SGAppFontChosen(void) {
-    NSInteger font = SGInt(SGKeyAppFont, SGAppFontSpotify);
+    NSInteger font = SGInt(SGKeyAppFont, SGRedesignedUIStored() ? SGAppFontSystem : SGAppFontSpotify);
     return font >= SGAppFontSpotify && font <= SGAppFontLibrary ? font : SGAppFontSpotify;
 }
 
 NSArray<NSString *> *SGAppFontNames(void) {
-    return @[@"Default", @"San Francisco", @"SF Rounded", @"New York", @"SF Mono"];
+    return @[SGRedesignedUIStored() ? @"Spotify Mix" : @"Default", @"San Francisco", @"SF Rounded", @"New York", @"SF Mono"];
 }
 
 NSArray<NSString *> *SGAppFontFamilies(void) {
     return @[@"Avenir Next", @"Georgia"];
 }
+
+// Theme/LookPictures.m: the App look row, whose pictures the harness does not draw.
+SGModRow *SGRLookRow(void) { return [SGModRow new]; }
