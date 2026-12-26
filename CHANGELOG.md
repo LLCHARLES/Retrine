@@ -25,27 +25,27 @@
 * 배경 중첩 탐색·아티스트 선제가공·좋아요 반복 순회 완화 ([#338](https://github.com/oneulddu/Retrine/issues/338)) ([b5fb0c4](https://github.com/oneulddu/Retrine/commit/b5fb0c4d3a3b54ae014c102efd0db856f8563bd3))
 
 <!-- en -->
-**English**
+**简体中文**
 
-### Fixes
+### 修复
 
-* Improved Retrine DJ preference learning and track selection, request, and playback flows ([9eab12f](https://github.com/oneulddu/Retrine/commit/9eab12f1a907ec37e4da5bd0e12c5c887bec3833))
-* Improved lyrics and translation saving, and lock screen track switching ([053d606](https://github.com/oneulddu/Retrine/commit/053d6062aaa039c30e592ea0ab97a669a77799c9))
-* Improved artist animated artwork matching when top songs overlap for artists with the same name ([#362](https://github.com/oneulddu/Retrine/issues/362)) ([53eb0f8](https://github.com/oneulddu/Retrine/commit/53eb0f8752628f07ad2ac4b601b46728617b2d47))
-* Fixed visible rectangular corners on the redesigned mini-player glass shadow ([#361](https://github.com/oneulddu/Retrine/issues/361)) ([16fabb8](https://github.com/oneulddu/Retrine/commit/16fabb840af7080fe68daa84235b1c740335a5a1))
-* Improved navigation, accessibility, and cover display on redesigned pages and the tab bar ([7698078](https://github.com/oneulddu/Retrine/commit/769807868482bd99a412e05d4c2e37cad500ff6e))
-* Fixed a crash in the Deep Water player style when using custom fonts ([#363](https://github.com/oneulddu/Retrine/issues/363)) ([7afd37c](https://github.com/oneulddu/Retrine/commit/7afd37c7ea1341ac165638dba64ff82a2b3bbb96))
-* Support Retrine in-app updates using user certificates ([a9e847b](https://github.com/oneulddu/Retrine/commit/a9e847b12424d041d83b70e6945527f0584f7efa))
-* Improved settings display, font preview, mini player, and Pixie screen ([68cc18d](https://github.com/oneulddu/Retrine/commit/68cc18dc9306f7de4eb30cdbaee2619cc8203fe6))
-* Audio and karaoke playback adjustments and improved listening statistics ([f7732a9](https://github.com/oneulddu/Retrine/commit/f7732a9c642209c9d1f9a89a9b5f1492cd765407))
-* Fixed UIWindow frame and visibility determination in the diagnostic driver. ([#360](https://github.com/oneulddu/Retrine/issues/360)) ([2d266e5](https://github.com/oneulddu/Retrine/commit/2d266e5de055296d79fe8175b35ce83cc298c692))
-* Real-time player customization, and landscape mode and mini-player improvements ([4f92cf3](https://github.com/oneulddu/Retrine/commit/4f92cf30a52cde5168acb821a63f193544b6b040))
-* Removed causes of unnecessary re-executions in the harness receipt cache ([f9eff61](https://github.com/oneulddu/Retrine/commit/f9eff6185e54bb9d4884e927c4fcb5bb85e28886))
-* Improved home refresh, restart stability, and shader pack importing ([93157bc](https://github.com/oneulddu/Retrine/commit/93157bc395db2a5b614191f045f5ff00a2c22f02))
+* 改进 Retrine DJ 的偏好学习和选曲、点歌、播放流程 ([9eab12f](https://github.com/oneulddu/Retrine/commit/9eab12f1a907ec37e4da5bd0e12c5c887bec3833))
+* 改进歌词和翻译的保存，以及锁屏切歌 ([053d606](https://github.com/oneulddu/Retrine/commit/053d6062aaa039c30e592ea0ab97a669a77799c9))
+* 改进同名艺人热门歌曲重叠时动态封面的匹配 ([#362](https://github.com/oneulddu/Retrine/issues/362)) ([53eb0f8](https://github.com/oneulddu/Retrine/commit/53eb0f8752628f07ad2ac4b601b46728617b2d47))
+* 修复 Redesigned 迷你播放器玻璃阴影露出矩形边角的问题 ([#361](https://github.com/oneulddu/Retrine/issues/361)) ([16fabb8](https://github.com/oneulddu/Retrine/commit/16fabb840af7080fe68daa84235b1c740335a5a1))
+* 改进 Redesigned 页面和标签栏的导航、无障碍和封面显示 ([7698078](https://github.com/oneulddu/Retrine/commit/769807868482bd99a412e05d4c2e37cad500ff6e))
+* 修复使用自定义字体时深水播放器样式闪退的问题 ([#363](https://github.com/oneulddu/Retrine/issues/363)) ([7afd37c](https://github.com/oneulddu/Retrine/commit/7afd37c7ea1341ac165638dba64ff82a2b3bbb96))
+* 支持用用户证书在 Retrine 内更新 ([a9e847b](https://github.com/oneulddu/Retrine/commit/a9e847b12424d041d83b70e6945527f0584f7efa))
+* 改进设置显示、字体预览、迷你播放器和 Pixie 界面 ([68cc18d](https://github.com/oneulddu/Retrine/commit/68cc18dc9306f7de4eb30cdbaee2619cc8203fe6))
+* 调整音频和卡拉 OK 播放，改进聆听统计 ([f7732a9](https://github.com/oneulddu/Retrine/commit/f7732a9c642209c9d1f9a89a9b5f1492cd765407))
+* 修复诊断驱动中 UIWindow 的 frame 和可见性判断 ([#360](https://github.com/oneulddu/Retrine/issues/360)) ([2d266e5](https://github.com/oneulddu/Retrine/commit/2d266e5de055296d79fe8175b35ce83cc298c692))
+* 播放器实时自定义，以及横屏和迷你播放器改进 ([4f92cf3](https://github.com/oneulddu/Retrine/commit/4f92cf30a52cde5168acb821a63f193544b6b040))
+* 去掉 harness 回执缓存中不必要的重复执行 ([f9eff61](https://github.com/oneulddu/Retrine/commit/f9eff6185e54bb9d4884e927c4fcb5bb85e28886))
+* 改进主页刷新、重启稳定性和着色器包导入 ([93157bc](https://github.com/oneulddu/Retrine/commit/93157bc395db2a5b614191f045f5ff00a2c22f02))
 
-### Performance
+### 性能
 
-* Optimized background overlapping search, artist pre-processing, and reduced repetitive like traversals. ([#338](https://github.com/oneulddu/Retrine/issues/338)) ([b5fb0c4](https://github.com/oneulddu/Retrine/commit/b5fb0c4d3a3b54ae014c102efd0db856f8563bd3))
+* 优化后台嵌套搜索、艺人预处理，减少喜欢的重复遍历 ([#338](https://github.com/oneulddu/Retrine/issues/338)) ([b5fb0c4](https://github.com/oneulddu/Retrine/commit/b5fb0c4d3a3b54ae014c102efd0db856f8563bd3))
 
 ## [1.0.5-beta.3](https://github.com/oneulddu/Retrine/compare/v1.0.5-beta.2...v1.0.5-beta.3) (2026-12-25)
 
@@ -78,34 +78,34 @@
 * 플레이어 진입 시 행 밖 제목 오프셋으로 제목이 사라지던 문제 수정 ([#356](https://github.com/oneulddu/Retrine/issues/356)) ([de31c04](https://github.com/oneulddu/Retrine/commit/de31c046057859da3c8fe627c67e2f465d7d8423))
 
 <!-- en -->
-**English**
+**简体中文**
 
-### Fixes
+### 修复
 
-* Clarified animated CD cover description and added status logs ([65315e7](https://github.com/oneulddu/Retrine/commit/65315e7bd23b6922720078d89e6220e27fac4b77))
-* Fixed touch area and saved state for landscape player shader ([84f82a0](https://github.com/oneulddu/Retrine/commit/84f82a002e9b9990e5c60352b10829767bdaea8a))
-* Added landscape player, app look, player styles, and app rotation ([dcfa81f](https://github.com/oneulddu/Retrine/commit/dcfa81f461f9c70093d30f939dbcaf17761b5d3f))
-* Improved lyrics PiP and restart indicator in landscape player ([4bbaec5](https://github.com/oneulddu/Retrine/commit/4bbaec53050b27bc285809d0a9fb87024e30bef6))
-* Fixed an issue where logo effects replayed behind overlaid screens ([8a25671](https://github.com/oneulddu/Retrine/commit/8a256713b613d5d11ebca73baf0c6342b2780ef3))
-* Ported karaoke instrument volume, duet, Combined model, and stage ([1d82a31](https://github.com/oneulddu/Retrine/commit/1d82a31a66d3b8d4596448c1463e9f54992c0b5c))
-* Fixed an issue where all measured row heights were recalculated when scrolling a list ([#347](https://github.com/oneulddu/Retrine/issues/347)) ([4b13c01](https://github.com/oneulddu/Retrine/commit/4b13c010c26e61b97187ae84fef811a191e025c3))
-* Fixed truncated stage venue names and karaoke text ([e2bac45](https://github.com/oneulddu/Retrine/commit/e2bac450d618235ab98d6567057ea6d7a927c122))
-* Ported settings screen, video PiP, and SponsorBlock submissions ([bf8f0e2](https://github.com/oneulddu/Retrine/commit/bf8f0e2c7c893a5b57c6e284d365b50b47f982d8))
-* Fixed an issue where artist logo effects failed to render on physical devices ([6e6f2b1](https://github.com/oneulddu/Retrine/commit/6e6f2b1e1e9fd3b654cf062b829efbceb678e746))
-* Added artist logo effects and header styles ([b72a5cb](https://github.com/oneulddu/Retrine/commit/b72a5cb69d0cbb236e6df23bedcb366731518d12))
-* Mitigated loading delays and unnecessary re-fetching on artist profiles and full releases. ([#347](https://github.com/oneulddu/Retrine/issues/347)) ([38637d7](https://github.com/oneulddu/Retrine/commit/38637d7ed8303644092beabc5a5a42269c0c8707))
-* Added album CD effects and album/playlist header styles ([39d0dc9](https://github.com/oneulddu/Retrine/commit/39d0dc93134b74333f7e14946bd5136dfec06ca6))
-* Fixed freezes caused by repeated line wrap calculations in album rows. ([#347](https://github.com/oneulddu/Retrine/issues/347)) ([3c28224](https://github.com/oneulddu/Retrine/commit/3c28224eb01c5f0c4b6e71a88a70461aef19c94f))
-* Ported design for album, podcast, likes, and search pages ([539f51e](https://github.com/oneulddu/Retrine/commit/539f51e80c6e7e9eab8d756a35379088236ff696))
-* Fixed artwork text color not restoring when using App Look and themes. ([#354](https://github.com/oneulddu/Retrine/issues/354)) ([62649f5](https://github.com/oneulddu/Retrine/commit/62649f564f6fc631bfe088a7cae36c04a1964ce2))
-* Added poster, record, and chat styles to lock screen lyrics ([30baad1](https://github.com/oneulddu/Retrine/commit/30baad130db9a37cdf226aa6d561b6fa2dddbb69))
-* Reduced artist line wrap jumping and play count delays on redesigned album tracks. ([#347](https://github.com/oneulddu/Retrine/issues/347)) ([85db781](https://github.com/oneulddu/Retrine/commit/85db781a5ac267f1f21f7dfe04b24e2d6466d84b))
-* Expanded the touch target of the redesigned player queue button based on a 44pt glyph. ([#351](https://github.com/oneulddu/Retrine/issues/351)) ([424ee0a](https://github.com/oneulddu/Retrine/commit/424ee0a5e955bf4f8e550131cf21c0236ce66488))
-* Added multi-layer tab bar shaders and fine adjustments for lyrics. ([cb59734](https://github.com/oneulddu/Retrine/commit/cb597346db9ccd084a4a629ce9db2df713bf159b))
-* Fixed capsule corner and Liquid beads rendering in tab bar shaders. ([1100677](https://github.com/oneulddu/Retrine/commit/1100677ffaece6692588ed989034e5cb24d9e84f))
-* Fixed an issue where tab switching and navigating back were slow when using a theme ([#347](https://github.com/oneulddu/Retrine/issues/347)) ([dcef64d](https://github.com/oneulddu/Retrine/commit/dcef64dbda4c8a49594ae00581f7fbbcb8f1d0ee))
-* Enhanced player 3D track transitions and drag morphing ([008186b](https://github.com/oneulddu/Retrine/commit/008186b8cb71703dff6e857d5778d1d62c6e2950))
-* Fixed an issue where the title disappeared due to an out-of-row title offset upon entering the player. ([#356](https://github.com/oneulddu/Retrine/issues/356)) ([de31c04](https://github.com/oneulddu/Retrine/commit/de31c046057859da3c8fe627c67e2f465d7d8423))
+* 说明 CD 上动态封面的含义并新增状态日志 ([65315e7](https://github.com/oneulddu/Retrine/commit/65315e7bd23b6922720078d89e6220e27fac4b77))
+* 修复横屏播放器着色器的触控区域和保存状态 ([84f82a0](https://github.com/oneulddu/Retrine/commit/84f82a002e9b9990e5c60352b10829767bdaea8a))
+* 新增横屏播放器、应用外观、播放器样式和应用旋转 ([dcfa81f](https://github.com/oneulddu/Retrine/commit/dcfa81f461f9c70093d30f939dbcaf17761b5d3f))
+* 改进横屏播放器的歌词画中画和重启提示 ([4bbaec5](https://github.com/oneulddu/Retrine/commit/4bbaec53050b27bc285809d0a9fb87024e30bef6))
+* 修复叠加界面后方标志效果重播的问题 ([8a25671](https://github.com/oneulddu/Retrine/commit/8a256713b613d5d11ebca73baf0c6342b2780ef3))
+* 移植卡拉 OK 乐器音量、双人合唱、Combined 模型和 Stage ([1d82a31](https://github.com/oneulddu/Retrine/commit/1d82a31a66d3b8d4596448c1463e9f54992c0b5c))
+* 修复滚动列表时所有已测行高都被重新计算的问题 ([#347](https://github.com/oneulddu/Retrine/issues/347)) ([4b13c01](https://github.com/oneulddu/Retrine/commit/4b13c010c26e61b97187ae84fef811a191e025c3))
+* 修复 Stage 场馆名被截断和卡拉 OK 文案 ([e2bac45](https://github.com/oneulddu/Retrine/commit/e2bac450d618235ab98d6567057ea6d7a927c122))
+* 移植设置界面、视频画中画和 SponsorBlock 提交 ([bf8f0e2](https://github.com/oneulddu/Retrine/commit/bf8f0e2c7c893a5b57c6e284d365b50b47f982d8))
+* 修复真机上艺人标志效果不渲染的问题 ([6e6f2b1](https://github.com/oneulddu/Retrine/commit/6e6f2b1e1e9fd3b654cf062b829efbceb678e746))
+* 新增艺人标志效果和页眉样式 ([b72a5cb](https://github.com/oneulddu/Retrine/commit/b72a5cb69d0cbb236e6df23bedcb366731518d12))
+* 缓解艺人主页和全部发行版的加载延迟与不必要的重新搜索 ([#347](https://github.com/oneulddu/Retrine/issues/347)) ([38637d7](https://github.com/oneulddu/Retrine/commit/38637d7ed8303644092beabc5a5a42269c0c8707))
+* 新增专辑 CD 效果和专辑、歌单页眉样式 ([39d0dc9](https://github.com/oneulddu/Retrine/commit/39d0dc93134b74333f7e14946bd5136dfec06ca6))
+* 修复专辑行重复计算换行导致卡住的问题 ([#347](https://github.com/oneulddu/Retrine/issues/347)) ([3c28224](https://github.com/oneulddu/Retrine/commit/3c28224eb01c5f0c4b6e71a88a70461aef19c94f))
+* 移植专辑、播客、喜欢和搜索页的设计 ([539f51e](https://github.com/oneulddu/Retrine/commit/539f51e80c6e7e9eab8d756a35379088236ff696))
+* 修复使用应用外观和主题时封面文字颜色不恢复的问题 ([#354](https://github.com/oneulddu/Retrine/issues/354)) ([62649f5](https://github.com/oneulddu/Retrine/commit/62649f564f6fc631bfe088a7cae36c04a1964ce2))
+* 锁屏歌词新增海报、唱片和聊天样式 ([30baad1](https://github.com/oneulddu/Retrine/commit/30baad130db9a37cdf226aa6d561b6fa2dddbb69))
+* 减少 Redesigned 专辑曲目艺人换行跳动和播放量延迟 ([#347](https://github.com/oneulddu/Retrine/issues/347)) ([85db781](https://github.com/oneulddu/Retrine/commit/85db781a5ac267f1f21f7dfe04b24e2d6466d84b))
+* 按 44pt 图标扩大 Redesigned 播放器队列按钮的触控区域 ([#351](https://github.com/oneulddu/Retrine/issues/351)) ([424ee0a](https://github.com/oneulddu/Retrine/commit/424ee0a5e955bf4f8e550131cf21c0236ce66488))
+* 新增多层标签栏着色器和歌词细调 ([cb59734](https://github.com/oneulddu/Retrine/commit/cb597346db9ccd084a4a629ce9db2df713bf159b))
+* 修复标签栏着色器的胶囊边角和 Liquid beads 显示 ([1100677](https://github.com/oneulddu/Retrine/commit/1100677ffaece6692588ed989034e5cb24d9e84f))
+* 修复使用主题时切换标签和返回变慢的问题 ([#347](https://github.com/oneulddu/Retrine/issues/347)) ([dcef64d](https://github.com/oneulddu/Retrine/commit/dcef64dbda4c8a49594ae00581f7fbbcb8f1d0ee))
+* 增强播放器立体切歌和拖动变形 ([008186b](https://github.com/oneulddu/Retrine/commit/008186b8cb71703dff6e857d5778d1d62c6e2950))
+* 修复进入播放器时行外标题偏移导致标题消失的问题 ([#356](https://github.com/oneulddu/Retrine/issues/356)) ([de31c04](https://github.com/oneulddu/Retrine/commit/de31c046057859da3c8fe627c67e2f465d7d8423))
 
 ## [1.0.5-beta.2](https://github.com/oneulddu/Retrine/compare/v1.0.5-beta.1...v1.0.5-beta.2) (2026-12-24)
 
