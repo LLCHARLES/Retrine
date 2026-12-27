@@ -687,8 +687,11 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     _title.frame = CGRectMake(left, textTop, textWidth, titleHeight);
     _artist.frame = CGRectMake(left, textTop + titleHeight, textWidth, artistHeight);
 
-    _scrubber.frame = [self linesOverControls] ? CGRectMake(start, height - self.view.safeAreaInsets.bottom - kBarTouch - actionHeight, end - start, kBarTouch)
-                             : CGRectMake(left, bar - kBarTouch / 4, column, kBarTouch);
+    // Own layer: over an inset still-cover card the scrubber matches the card's width, time labels inside it.
+    _scrubber.frame = [self linesOverControls]
+        ? (card ? CGRectMake(CGRectGetMinX(slot), height - self.view.safeAreaInsets.bottom - kBarTouch - actionHeight, CGRectGetWidth(slot), kBarTouch)
+                : CGRectMake(start, height - self.view.safeAreaInsets.bottom - kBarTouch - actionHeight, end - start, kBarTouch))
+        : CGRectMake(left, bar - kBarTouch / 4, column, kBarTouch);
     _line.frame = CGRectMake(left, round((CGRectGetMaxY(_artist.frame) + bar - sung) / 2), column, sung);
     [_scrubber layoutIfNeeded];
     CGRect played = [_scrubber.played convertRect:_scrubber.played.bounds toView:_chorus.superview];
