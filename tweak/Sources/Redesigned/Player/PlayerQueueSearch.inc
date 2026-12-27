@@ -61,7 +61,6 @@ static const CGFloat kQueueSearchHeight = 48;
         else _searchMaterial.effect = effect;
         _searchMaterial.userInteractionEnabled = NO;
         _searchMaterial.frame = _searchBar.bounds;
-        _searchMaterial.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         [_searchBar insertSubview:_searchMaterial atIndex:0];
     } else if (!glass) {
         [_searchMaterial removeFromSuperview];
@@ -180,5 +179,10 @@ static const CGFloat kQueueSearchHeight = 48;
     BOOL rtl = _searchBar.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     _search.frame = CGRectMake(margin + (rtl ? button : 0), (kQueueSearchHeight - kMusicControlsHeight) / 2,
                                MAX(0, width - button), kMusicControlsHeight);
+    // Own layer: the material is the search field's own size, rounded -- no black bar around it.
+    _searchMaterial.frame = _search.frame;
+    _searchMaterial.layer.cornerRadius = kMusicControlsHeight / 2;
+    _searchMaterial.layer.cornerCurve = kCACornerCurveContinuous;
+    _searchMaterial.clipsToBounds = YES;
     _jump.frame = CGRectMake(rtl ? margin : margin + width - button, 0, button, kQueueSearchHeight);
 }
