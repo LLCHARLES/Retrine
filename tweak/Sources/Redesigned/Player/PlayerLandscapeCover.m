@@ -20,7 +20,7 @@ static const CGFloat kFadeFrom = 0.55;
 @implementation SGRLandscapeCover {
     UIImageView *_still;
     CAGradientLayer *_fade;
-    UIView *_clip;
+    UIView *_clip, *_mirror;
     NSURL *_file;
     AVQueuePlayer *_player;
     AVPlayerLooper *_looper;
@@ -94,8 +94,39 @@ static const CGFloat kFadeFrom = 0.55;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     _fade.frame = self.bounds;
-    _clip.frame = self.bounds;
-    _clip.layer.sublayers.firstObject.frame = _clip.bounds;
+    if (_clip && self.bounds.size.width > self.bounds.size.height * 1.5) {
+        // Own layer: m1's mirror -- the clip square at the leading edge, its flipped copy carrying the
+        // picture on toward the column under the same fade. A tall clip (3:4) stands larger, centred
+        // a quarter across, as m1 places it.
+        CGSize size = _player.currentItem.presentationSize;
+        CGFloat aspect = size.height > 0 ? size.width / size.height : 1;
+        CGFloat tall = self.bounds.size.height;
+        CGRect square;
+        if (aspect > 0 && aspect < 0.9) {
+            CGFloat height = tall * 1.16, width = height * aspect;
+            square = CGRectMake(tall * 0.51 - width / 2, -tall * 0.015, width, height);
+        } else square = CGRectMake(0, 0, tall, tall);
+        _clip.frame = square;
+        _clip.layer.sublayers.firstObject.frame = _clip.bounds;
+        if (!_mirror) {
+            _mirror = [UIView new];
+            _mirror.clipsToBounds = YES;
+            AVPlayerLayer *layer = [AVPlayerLayer playerLayerWithPlayer:_player];
+            layer.videoGravity = AVLayerVideoGravityResizeAspectFill;
+            layer.masksToBounds = YES;
+            [_mirror.layer addSublayer:layer];
+            [self insertSubview:_mirror belowSubview:_clip];
+        }
+        _mirror.hidden = NO;
+        _mirror.bounds = CGRectMake(0, 0, square.size.width, square.size.height);
+        _mirror.center = CGPointMake(CGRectGetMaxX(square) + square.size.width / 2, CGRectGetMidY(square));
+        _mirror.transform = CGAffineTransformMakeScale(-1, 1);
+        _mirror.layer.sublayers.firstObject.frame = _mirror.bounds;
+    } else {
+        _mirror.hidden = YES;
+        _clip.frame = self.bounds;
+        _clip.layer.sublayers.firstObject.frame = _clip.bounds;
+    }
     [CATransaction commit];
 }
 
@@ -146,6 +177,8 @@ static const CGFloat kFadeFrom = 0.55;
 - (void)dropClip {
     [_looper disableLooping];
     [_player pause];
+    [_mirror removeFromSuperview];
+    _mirror = nil;
     _looper = nil;
     _player = nil;
     _file = nil;
