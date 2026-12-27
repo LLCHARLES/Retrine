@@ -1538,7 +1538,15 @@ static void followPlayer(void) {
         if (!belongs() || closedOntoTurningApp()) SGRPlayerShowLandscape(NO);
     } else if ((spotifyTurns() || (sg_generatingOrientation && onItsSide())) && !sg_shut && belongs() && SGPlayerIsOpen()
                && (SGFlag(SGRKeyPlayerLandscape, NO) || (SGRPlayerLyricsOpen() && SGEnabled(SGRKeyLyricsLandscape)))
-               && (SGRAppTurns() || !SGRPlayerIsTransitioning()) && !SGRPlayerCoveredBySheet()) {
+               && !SGRPlayerCoveredBySheet()) {
+        // Own layer: never open over the player's own opening transition. First entry sideways, tapping
+        // the mini player, the landscape window's geometry request relaid Spotify's collection views
+        // mid-transition and a supplementary dequeue came back empty (UICollectionView exception).
+        // Wait for the transition, then look again.
+        if (SGRPlayerIsTransitioning()) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ followPlayer(); });
+            return;
+        }
         SGRPlayerShowLandscape(YES);
     }
 }
