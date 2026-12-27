@@ -5,13 +5,13 @@
 
 ### Fixes
 
-* a wrong saved scene no longer keeps Spotify black and crashing ([#727](https://github.com/My-Name-Is-Jeff/vitrine/issues/727)) ([1e43aaa](https://github.com/My-Name-Is-Jeff/vitrine/commit/1e43aaa5c0332e90b21fcf787cb91925dd2dcb94))
-* **player:** the Water style opens with a font of your own ([#720](https://github.com/My-Name-Is-Jeff/vitrine/issues/720)) ([bd05437](https://github.com/My-Name-Is-Jeff/vitrine/commit/bd054370b03ac9251ae5331b6c3576a5e127ebdc))
-* **playlist:** the Select chip stays put while the page scrolls ([#729](https://github.com/My-Name-Is-Jeff/vitrine/issues/729)) ([3647930](https://github.com/My-Name-Is-Jeff/vitrine/commit/36479307a1e614ab54007ffc21a13bd321850c32))
-* **redesign:** Search titles stay above their cards ([#726](https://github.com/My-Name-Is-Jeff/vitrine/issues/726)) ([a3f2e15](https://github.com/My-Name-Is-Jeff/vitrine/commit/a3f2e157c304815aa8cb69725b747e8f07e74441))
-* **redesign:** Search's filter chips are below the clock with the field in the tab bar ([#731](https://github.com/My-Name-Is-Jeff/vitrine/issues/731)) ([310e72d](https://github.com/My-Name-Is-Jeff/vitrine/commit/310e72dc60e38e8cceb65be899027d1b1015eacb))
-* **redesign:** Search's lists scroll to their end with the field in the tab bar ([#730](https://github.com/My-Name-Is-Jeff/vitrine/issues/730)) ([e42f3fc](https://github.com/My-Name-Is-Jeff/vitrine/commit/e42f3fc35e24ce0b9cb0d7e04b9dda949e666de2))
-* UX tweaks: fewer pop-ups, clearer wording and better VoiceOver and Switch Control support ([#725](https://github.com/My-Name-Is-Jeff/vitrine/issues/725)) ([49645c9](https://github.com/My-Name-Is-Jeff/vitrine/commit/49645c98105d04808eb8c79ff6d697018cef9dab))
+* 保存的场景出错时，不再让 Spotify 一直黑屏闪退 ([#727](https://github.com/My-Name-Is-Jeff/vitrine/issues/727)) ([1e43aaa](https://github.com/My-Name-Is-Jeff/vitrine/commit/1e43aaa5c0332e90b21fcf787cb91925dd2dcb94))
+* **播放器：** Water 样式打开时使用你自己的字体 ([#720](https://github.com/My-Name-Is-Jeff/vitrine/issues/720)) ([bd05437](https://github.com/My-Name-Is-Jeff/vitrine/commit/bd054370b03ac9251ae5331b6c3576a5e127ebdc))
+* **歌单：** 页面滚动时「选择」标签保持不动 ([#729](https://github.com/My-Name-Is-Jeff/vitrine/issues/729)) ([3647930](https://github.com/My-Name-Is-Jeff/vitrine/commit/36479307a1e614ab54007ffc21a13bd321850c32))
+* **重新设计：** 搜索页标题保持在卡片上方 ([#726](https://github.com/My-Name-Is-Jeff/vitrine/issues/726)) ([a3f2e15](https://github.com/My-Name-Is-Jeff/vitrine/commit/a3f2e157c304815aa8cb69725b747e8f07e74441))
+* **重新设计：** 搜索框放在标签栏时，筛选标签位于时钟下方 ([#731](https://github.com/My-Name-Is-Jeff/vitrine/issues/731)) ([310e72d](https://github.com/My-Name-Is-Jeff/vitrine/commit/310e72dc60e38e8cceb65be899027d1b1015eacb))
+* **重新设计：** 搜索框放在标签栏时，搜索列表能滚到末尾 ([#730](https://github.com/My-Name-Is-Jeff/vitrine/issues/730)) ([e42f3fc](https://github.com/My-Name-Is-Jeff/vitrine/commit/e42f3fc35e24ce0b9cb0d7e04b9dda949e666de2))
+* 体验调整：弹窗更少、文案更清楚，VoiceOver 和开关控制支持更好 ([#725](https://github.com/My-Name-Is-Jeff/vitrine/issues/725)) ([49645c9](https://github.com/My-Name-Is-Jeff/vitrine/commit/49645c98105d04808eb8c79ff6d697018cef9dab))
 
 ## [1.0.0-beta.29](https://github.com/My-Name-Is-Jeff/vitrine/compare/v1.0.0-beta.28...v1.0.0-beta.29) (2026-12-26)
 
