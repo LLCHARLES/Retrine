@@ -17,6 +17,8 @@ static void markQueueGlyphInk(BOOL animated, BOOL inkOnly) {
     markActive(queue, SGRPlayerFooterGlyph(queue, @"queue"), shown, animated, inkOnly);
 }
 
+void SGRPlayerMarkQueueGlyph(void) { markQueueGlyph(YES); }
+
 SGRGlyphButton *SGRPlayerQueueGlyphIn(UIView *host, BOOL djFooter) {
     SGRGlyphButton *glyph = objc_getAssociatedObject(host, &kQueueGlyphKey);
     if (!glyph) {

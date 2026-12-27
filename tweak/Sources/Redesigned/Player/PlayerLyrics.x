@@ -755,7 +755,7 @@ UIView *SGRPlayerTrackMetadata(void) {
 }
 
 BOOL SGRPlayerQueueShown(void) {
-    return sg_wide ? !sg_open : sg_open && sg_queuePage;
+    return SGRPlayerLandscapeQueueShown() || (sg_wide ? !sg_open : sg_open && sg_queuePage);
 }
 
 // Puts the overlay's own views where the measurements say, without animating. The thumbnail is laid out

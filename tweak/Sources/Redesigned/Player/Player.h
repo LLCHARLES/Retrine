@@ -325,6 +325,8 @@ void SGRPlayerLyricsChanged(void);
 SGRGlyphButton *SGRPlayerLyricsGlyphIn(UIView *host);
 SGRGlyphButton *SGRPlayerLyricsGlyphInWindow(UIWindow *window);
 SGRGlyphButton *SGRPlayerQueueGlyphIn(UIView *host, BOOL djFooter);
+// Redraws the queue glyph's active disc for the queue as now shown (PlayerFooter.x).
+void SGRPlayerMarkQueueGlyph(void);
 // An Endless_DJMusicImpl class of the AI DJ's player by its Swift name, under the mangled spelling or the
 // dotted one the trees print; nil when the app has neither.
 static inline Class SGRDJClass(NSString *name) {
@@ -479,6 +481,8 @@ void SGRPlayerLandscapeLinesChanged(void);
 void SGRPlayerLandscapeCoverStyleChanged(void);
 void SGRPlayerLandscapeVideoChanged(void);
 void SGRPlayerLandscapeBackgroundChanged(void);
+// The landscape screen shows the queue page in its column (PlayerLandscape.x).
+BOOL SGRPlayerLandscapeQueueShown(void);
 UIView *SGRPlayerSpotifyView(void);
 BOOL SGRPlayerCoveredBySheet(void);
 BOOL SGRPlayerVideoShowing(void);

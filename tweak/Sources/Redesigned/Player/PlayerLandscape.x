@@ -70,7 +70,9 @@ static const CGFloat kFooterGap = 4;
 static const CGFloat kPlaySize = 38, kSkipSize = 28, kJumpSize = 26, kModeSize = 18, kFootSize = 20, kMoreSize = 20, kAddSize = 22;
 static const NSTimeInterval kLandscapeRest = 4, kProgressTick = 0.5;
 static const double kJump = 15;   // seconds, an episode's two buttons
-static char kAddKey, kShuffleKey, kRepeatKey, kCloseKey, kQueueKey;
+static char kAddKey, kShuffleKey, kRepeatKey, kCloseKey;
+// Own layer: the Connect sheet is on its way from the landscape footer (see the presentation hook).
+static CFTimeInterval sg_connectBy;
 
 static UIWindow *sg_window;
 static __weak UIWindow *sg_opaqueWindow;
@@ -165,6 +167,7 @@ static id<SPTPlayer> player(void) {
 #pragma mark - the screen
 
 @interface SGRLandscapeLyricsController : UIViewController <SGPlayerStateObserver, UIGestureRecognizerDelegate>
+- (BOOL)queueShown;
 @end
 
 @implementation SGRLandscapeLyricsController {
@@ -196,7 +199,8 @@ static id<SPTPlayer> player(void) {
     UILabel *_routeName;
     UIView *_stage;                  // the lines' own view: the karaoke view dims every sibling it has
     SGRKaraokeView *_lyrics;         // made the first time they are open, and kept
-    BOOL _lines, _skipFirst;
+    UIViewController *_queuePage;    // the portrait player's Music queue page, in the column (own layer)
+    BOOL _lines, _skipFirst, _queueMode;
     BOOL _alone;                     // and the buttons are away
     BOOL _touching, _episode;
     NSString *_uri;                  // the track _artist is of
@@ -338,6 +342,11 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     _lyricsButton.onTap = ^{
         SGRLandscapeLyricsController *screen = weakSelf;
         if (!screen) return;
+        if (screen->_queueMode) {
+            [screen showQueue:NO];
+            if (!SGRPlayerLyricsOpen()) tapped();
+            return;
+        }
         if (screen->_lines && !SGRPlayerLyricsOpen()) {
             screen->_skipFirst = YES;
             [screen showLyrics];
@@ -346,18 +355,27 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
             tapped();
         }
     };
-    _route = [self button:@"airplayaudio" size:kFootSize label:SGL(@"settings.home.pill.devices", @"Devices") in:view tap:^(SGRLandscapeLyricsController *screen) { SGRPlayerOpenConnect(); }];
+    _route = [self button:@"airplayaudio" size:kFootSize label:SGL(@"settings.home.pill.devices", @"Devices") in:view tap:^(SGRLandscapeLyricsController *screen) {
+        // Own layer: Connect opens in landscape, as m1's AirPlay picker does in its landscape window. Spotify
+        // presents its sheet from the portrait player, under this landscape-only key window, and the presentation
+        // hook used to tear this screen down mid-presentation, which crashed. Mark the sheet as expected: the
+        // hook re-presents it from this screen instead, so it comes up sideways over the player and this window
+        // stays key. No turn back.
+        (void)screen;
+        sg_connectBy = CACurrentMediaTime() + 2;
+        SGRPlayerOpenConnect();
+    }];
     _routeName = [UILabel new];
     _routeName.textAlignment = NSTextAlignmentCenter;
     _routeName.isAccessibilityElement = NO;
     [view addSubview:_routeName];
-    _queue = [self button:@"list.bullet" size:kFootSize label:SGL(@"settings.player.ipad.queue", @"Queue") in:view tap:^(SGRLandscapeLyricsController *screen) {
-        UIControl *queue = spotifyControl(@"QueueButtonNowPlaying", &kQueueKey);
-        if (queue) SGRActivate(queue);
-        else SGOpenSpotifyURI([NSURL URLWithString:@"spotify:now-playing:queue"]);   // the AI DJ's player has no button of Spotify's
-    }];
-    _queue.glyph.tintColor = SGRSecondary();
-    SGRPlayerFooterGlyph(_queue, @"queue");
+    // Own layer: the portrait footer's queue glyph (active disc and press included), opening the portrait
+    // player's Music queue page in the column instead of Spotify's queue in the portrait window.
+    _queue = SGRPlayerQueueGlyphIn(view, NO);
+    _queue.onTap = ^{
+        SGRLandscapeLyricsController *screen = weakSelf;
+        if (screen) [screen showQueue:!screen->_queueMode];
+    };
     [self applyFonts];
     _more = SGRPlayerMenuIn(view, ^{ [weakSelf turnBack]; });
 
@@ -528,7 +546,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
 }
 
 - (BOOL)linesOverControls {
-    return _lines && !_sides.two;
+    return _lines && !_queueMode && !_sides.two;
 }
 
 - (void)updateLine {
@@ -612,7 +630,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
         CGFloat outer = _right ? safe.right : safe.left;
         CGFloat inner = round(wide * kColumnLeft) - kButton / 2;
         CGFloat upper = safe.top + kButton, lower = tall - safe.bottom - actionHeight;
-        if ([self linesOverControls] && !_scrubber.hidden) lower -= kBarTouch;
+        // Own layer: the lyrics scrubber overlays the card's foot, as over a clip; the card does not shrink for it.
         side = MAX(0, MIN(inner - outer, lower - upper) - 2 * kCardGap) * scale;
         CGFloat leading = (outer + inner - side) / 2;
         slot = CGRectMake(_right ? wide - leading - side : leading, (upper + lower - side) / 2, side, side);
@@ -639,7 +657,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     _laidOutSize = self.view.bounds.size;
 
     // The glyphs stand on the column's two edges, the 44pt squares they are touched in past them.
-    CGFloat headMiddle = _sides.two ? coverFoot + SGRSideHead : _lines ? round(kLinesHeadRow * rows) : row(kHeadRow);
+    CGFloat headMiddle = _sides.two ? coverFoot + SGRSideHead : _lines || _queueMode ? round(kLinesHeadRow * rows) : row(kHeadRow);
     CGFloat bar = _sides.two ? coverFoot + SGRSideBar : row(kBarRow);
     CGFloat titleHeight = ceil(_title.font.lineHeight), artistHeight = ceil(_artist.font.lineHeight);
     CGFloat sung = [SGRProgressLyricLine rowHeight];
@@ -684,6 +702,11 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     _routeName.frame = CGRectMake(left + kButton, foot + kFootSize / 2 + 4, column - 2 * kButton, ceil(_routeName.font.lineHeight));
 
     [self placeStage];
+    if (_queuePage) {
+        CGFloat queueTop = round(kLinesTop * rows);
+        _queuePage.view.frame = _sides.two ? _stage.frame
+            : CGRectMake(left, queueTop, column, MAX(0, foot - kButton / 2 - kFooterGap - queueTop));
+    }
 #if SG_CLOVER
     NSMutableDictionary *views = [@{@0:_cover, @1:_title, @2:_artist, @4:_close, @5:_more,
         @6:_scrubber, @8:_scrubber.played, @9:_scrubber.left, @10:_play, @11:_previous, @12:_next,
@@ -1017,7 +1040,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
 - (void)performAction:(UIButton *)button {
     [self restartRest];
     switch ((SGRLandscapeAction)button.tag) {
-        case SGRLandscapeQueue: SGRPlayerShowQueue(button, NO); break;
+        case SGRLandscapeQueue: [self showQueue:!_queueMode]; break;
         case SGRLandscapeSave: {
             UIControl *save = SGRPlayerSaveControl();
             if (!save.enabled) return;
@@ -1078,7 +1101,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     [self runProgress];
     [self showModes];
     void (^change)(void) = ^{
-        stage.alpha = lines ? 1 : 0;
+        stage.alpha = lines && !_queueMode ? 1 : 0;
         [self showButtons:YES];
         [view setNeedsLayout];
         [view layoutIfNeeded];
@@ -1095,13 +1118,60 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     SGLog(@"redesign player: landscape %@", lines ? @"with the lyrics" : @"with the controls");
 }
 
+// Own layer: the portrait player's Music queue page in the column, as m1's landscape has it: the head row
+// stays, the page takes the lines'/controls' place, and the footer's queue glyph marks itself active the
+// portrait way (SGRPlayerMarkQueueGlyph, through SGRPlayerQueueShown).
+- (BOOL)queueShown { return _queueMode; }
+
+- (void)showQueue:(BOOL)on {
+    if (on == _queueMode) return;
+    _queueMode = on;
+    if (_alone) [self setAlone:NO];
+    UIView *view = self.view;
+    if (on && !_queuePage) {
+        _queuePage = SGRPlayerQueuePage();
+        SGRPlayerQueuePageConfigure(_queuePage, 0, nil);
+        [self addChildViewController:_queuePage];
+        _queuePage.view.alpha = 0;
+        [view insertSubview:_queuePage.view aboveSubview:_controls];
+        [_queuePage didMoveToParentViewController:self];
+    }
+    if (on) {
+        [view insertSubview:_queuePage.view aboveSubview:_controls];
+        [UIView performWithoutAnimation:^{ [view setNeedsLayout]; [view layoutIfNeeded]; }];
+    }
+    [self updateBar];
+    void (^change)(void) = ^{
+        self->_queuePage.view.alpha = on ? 1 : 0;
+        self->_stage.alpha = !on && self->_lines ? 1 : 0;
+        [self showButtons:YES];
+        [view setNeedsLayout];
+        [view layoutIfNeeded];
+    };
+    void (^done)(BOOL) = ^(BOOL finished) {
+        if (!self->_queueMode) [self->_queuePage.view removeFromSuperview];
+        SGRPlayerQueueVisibilityChanged(self->_queuePage);
+    };
+    if (view.window) SGRAnimateLayout(view, change, done);
+    else {
+        change();
+        done(YES);
+    }
+    SGRPlayerQueueVisibilityChanged(_queuePage);
+    SGRPlayerMarkQueueGlyph();
+    [self restartRest];
+    SGLog(@"redesign player: landscape %@", on ? @"with the queue" : @"without the queue");
+}
+
 - (void)makeLyrics {
     _lyrics = [[SGRKaraokeView alloc] initWithFrame:_stage.bounds];
     _lyrics.sizePlace = SGRLyricsPlaceFullScreen;
 #if SG_CLOVER
     _lyrics.shaderCanvas = _field;
 #endif
-    _lyrics.keepsSing = YES;
+    // The mic stays at rest by the Keep the mic setting, or while Sing is on, as in the portrait player
+    // (showButtons sets it each time the controls go or return).
+    _lyrics.keepsSing = SGFlag(SGRKeyLyricsKeepMic, YES) || SGSingCurrentState() >= SGSingStateWaiting;
     __weak SGRLandscapeLyricsController *weakSelf = self;
     _lyrics.browsingBegan = ^{
         SGRLandscapeLyricsController *screen = weakSelf;
@@ -1120,16 +1190,19 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     // Own layer: the add button and the menu stay up while the lines rest.
     _add.alpha = _more.alpha = 1;
     NSArray<UIView *> *fading = [@[_refuse, _lyricsButton, _route, _routeName, _queue, _close, _scrubber, _chorus] arrayByAddingObjectsFromArray:_actions];
-    _controls.alpha = shown && ![self linesOverControls] ? 1 : 0;
+    _controls.alpha = shown && ![self linesOverControls] && !_queueMode ? 1 : 0;
     if (SGRLyricsHideMode() != SGRLyricsHideControls) fading = [fading arrayByAddingObjectsFromArray:@[_title, _artist]];
     for (UIView *view in fading) view.alpha = shown ? 1 : 0;
     // Its own mark of whether there are lyrics to open, over the alpha just written.
     if (shown && !_lyricsButton.enabled) _lyricsButton.enabled = NO;
+    // Own layer: the mic follows Keep the mic here as in the portrait lyrics -- kept at rest while the
+    // setting is on, hiding with the controls while it is off, and staying either way while Sing is on.
+    _lyrics.keepsSing = SGFlag(SGRKeyLyricsKeepMic, YES) || SGSingCurrentState() >= SGSingStateWaiting;
     _lyrics.extrasHidden = !shown;
 }
 
 - (void)setAlone:(BOOL)alone {
-    if (alone == _alone || (alone && (_sides.two || (!_lines && !_tapOnly) || UIAccessibilityIsVoiceOverRunning()))) return;
+    if (alone == _alone || (alone && (_queueMode || _sides.two || (!_lines && !_tapOnly) || UIAccessibilityIsVoiceOverRunning()))) return;
     _alone = alone;
     _wake.enabled = alone;
     _hide.enabled = !alone;
@@ -1215,9 +1288,9 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)recognizer shouldReceiveTouch:(UITouch *)touch {
     // The swipe down: on the lines a finger scrolls.
-    if (recognizer != _wake && recognizer != _hide) return ![touch.view isDescendantOfView:_stage];
+    if (recognizer != _wake && recognizer != _hide) return ![touch.view isDescendantOfView:_stage] && ![touch.view isDescendantOfView:_queuePage.view];
     for (UIView *view = touch.view; view; view = view.superview) {
-        if ([view isKindOfClass:UIControl.class] || view == _volume || view == _line) return NO;
+        if ([view isKindOfClass:UIControl.class] || view == _volume || view == _line || view == _queuePage.view) return NO;
         if (view == _lyrics) return recognizer == _wake && (_tapOnly || _lyrics.untimed);
     }
     return YES;
@@ -1292,6 +1365,10 @@ static void requestOrientations(UIWindowScene *scene, UIInterfaceOrientationMask
 
 static SGRLandscapeLyricsController *shownScreen(void) {
     return (SGRLandscapeLyricsController *)sg_window.rootViewController;
+}
+
+BOOL SGRPlayerLandscapeQueueShown(void) {
+    return [shownScreen() queueShown];
 }
 
 void SGRPlayerLandscapeLinesChanged(void) {
@@ -1470,11 +1547,35 @@ static void syncOrientationWatch(void) {
 // Something of Spotify's came up in a window under the screen: a device picker, the queue, an alert.
 %hook UIViewController
 - (void)presentViewController:(UIViewController *)presented animated:(BOOL)animated completion:(void (^)(void))completion {
+    // Own layer: the Connect sheet expected from the landscape footer. Present it from this screen, in the
+    // landscape key window, instead of from Spotify's portrait window underneath: the sheet then lays out
+    // sideways (the delegate answers landscape for this window), the window is never torn down under the
+    // presentation, and dismissing the sheet lands back on the landscape player.
+    UIViewController *screen = sg_window.rootViewController;
+    if (sg_window && sg_connectBy && CACurrentMediaTime() < sg_connectBy && !SGRSystemMenuHolds(presented)
+        && self.viewIfLoaded.window != sg_window && screen && !screen.presentedViewController) {
+        sg_connectBy = 0;
+        UIPopoverPresentationController *popover = presented.popoverPresentationController;
+        if (popover && popover.sourceView && popover.sourceView.window != sg_window) {
+            popover.sourceView = screen.view;
+            popover.sourceRect = CGRectMake(CGRectGetMidX(screen.view.bounds), CGRectGetMaxY(screen.view.bounds), 1, 1);
+            popover.permittedArrowDirections = 0;
+        }
+        SGLog(@"redesign player: Connect sheet presented in landscape (%@)", NSStringFromClass(presented.class));
+        [screen presentViewController:presented animated:animated completion:completion];
+        return;
+    }
+    if (sg_connectBy && CACurrentMediaTime() >= sg_connectBy) sg_connectBy = 0;
     %orig;
     if (!sg_window || SGRSystemMenuHolds(presented)) return;
     // Where it came up, not where it was asked for: the ⋯ menu takes Spotify's sheet into an unseen window of its own.
     UIWindow *window = presented.presentingViewController.viewIfLoaded.window;
-    if (window && window != sg_window && window.windowLevel == UIWindowLevelNormal) SGRPlayerShowLandscape(NO);
+    // Own layer: not inside the presentation itself. Closing this screen here dismissed its own presented
+    // controllers, requested portrait and handed the key back while UIKit was still presenting Spotify's
+    // sheet underneath, which crashed (the Connect sheet from the landscape footer). Let the presentation
+    // settle first, then turn back.
+    if (window && window != sg_window && window.windowLevel == UIWindowLevelNormal)
+        dispatch_async(dispatch_get_main_queue(), ^{ if (sg_window) SGRPlayerShowLandscape(NO); });
 }
 
 // And went, by a swipe as well: a phone still on its side has the player back on its side.
