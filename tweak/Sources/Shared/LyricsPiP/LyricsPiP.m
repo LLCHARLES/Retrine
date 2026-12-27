@@ -18,6 +18,7 @@
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/Player/PlayerSettings.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/PlayerVoice.h"
 #import "LyricsPiP.h"
 #import "SGLyricsPiPFrame.h"
 
@@ -268,7 +269,7 @@ static UIWindow *spotifysWindow(void) {
     SGLog(@"lyrics pip: did not start, possible %d, %@", _pip.pictureInPicturePossible, error);
     BOOL asked = _asked;
     [self end];
-    if (asked) SGShowNotice(nil, SGL(@"Picture in Picture did not start"), SGL(@"Another app may be using it. Close that window and try again."));
+    if (asked) SGShowNotice(nil, SGL(@"Picture in Picture Did Not Start"), SGL(@"Another app may be using it. Close that window and try again."));
 }
 
 - (void)observeValueForKeyPath:(NSString *)path ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
@@ -442,7 +443,7 @@ static SGLyricsPiPScene *message(NSString *title, NSString *artist, NSString *no
 
 // Lays out what `lines` have at `ms`, or without them a message. NO when that is the picture there already.
 - (BOOL)layOut:(NSArray<SGKaraokeLine *> *)lines at:(NSInteger)ms {
-    SPTPlayerState *state = SGPlayerState();
+    SPTPlayerState *state = SGPlayerVoiceShown(SGPlayerState());
     SGLyricsPiPScene *(^scene)(void);
     NSString *key;
     _changed = NO;
