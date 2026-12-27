@@ -1387,6 +1387,8 @@ static SGRLandscapeLyricsController *shownScreen(void) {
 
 BOOL SGRPlayerLandscapeQueueShown(void) {
     return [shownScreen() queueShown];
+}
+
 SGRArtworkField *SGRLandscapeLyricsField(void) {
     return [shownScreen() lyricsField];
 }
