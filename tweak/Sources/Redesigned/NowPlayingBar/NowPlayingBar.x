@@ -38,6 +38,7 @@
 #import "Redesigned/Navbar/Navbar.h"
 #import "Redesigned/Navbar/BarVisualState.h"
 #import "Redesigned/Navbar/BarTint.h"
+#import "Core/SGAccentWash.h"
 #import "Redesigned/Kit/SGRPlayingColour.h"
 #import "Redesigned/Navbar/TabBarLegacy.h"
 #import "Redesigned/Kit/SGRAccent.h"
@@ -87,8 +88,9 @@ static void refreshMiniTint(void) {
     }
     NSInteger mode = SGInt(SGRKeyMiniTintMode, SGRMiniTintDefault);
     UIColor *color = mode == SGRMiniTintCustom ? SGColorRGB(SGRMiniTintRGB()) :
-                     mode == SGRMiniTintArtwork ? SGRPalette.playingColour : nil;
-    SGRPlaceBarFilm(pane, SGRBarFilmColor(color), sg_glassRadius, NO);
+                     mode == SGRMiniTintArtwork ? SGRPalette.playingColour : SGAccentWash(0.10);
+    UIColor *film = mode == SGRMiniTintDefault && color && !SGRThemeEnabled() ? color : SGRBarFilmColor(color);
+    SGRPlaceBarFilm(pane, film, sg_glassRadius, NO);
 }
 static __weak UIView *sg_cardArtwork;
 static SGRBarSwipe *sg_swipe;
@@ -116,6 +118,41 @@ UIView *SGRNowPlayingArtworkView(void) {
 // sits over the card in the same view, so it sinks with it; the glass itself never fades (SGRGlass.h).
 static BOOL sg_cardPressed;
 
+#import "Redesigned/Radio/RadioNowPlaying.h"
+#import "Redesigned/Radio/RadioPlayer.h"
+
+static __weak UIView *sg_radioMini;
+static __weak UIView *sg_radioHiddenContent;
+
+UIView *SGRNowPlayingRadioMini(void) {
+    return sg_radioMini;
+}
+
+static void radioBarChanged(void) {
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRRadioBarDidChange object:nil];
+}
+
+static void placeRadioMini(UIView *host, UIView *bar, UIView *mini, CGRect frame, CGFloat radius) {
+    if (mini && mini != sg_radioMini) SGRObserveVisibility(mini, ^{ radioBarChanged(); });
+    if (sg_radioMini.superview != host || sg_radioMini != mini) [sg_radioMini removeFromSuperview];
+    if (sg_radioHiddenContent != bar || !mini) {
+        sg_radioHiddenContent.accessibilityElementsHidden = NO;
+        sg_radioHiddenContent = nil;
+    }
+    sg_radioMini = mini;
+    if (!mini) return;
+    if (bar != host && !bar.accessibilityElementsHidden) {
+        bar.accessibilityElementsHidden = YES;
+        sg_radioHiddenContent = bar;
+    }
+    if (mini.superview != host) [host addSubview:mini];
+    else if (host.subviews.lastObject != mini) [host bringSubviewToFront:mini];
+    BOOL moved = !CGRectEqualToRect(mini.frame, frame);
+    mini.frame = frame;
+    mini.layer.cornerRadius = radius;
+    if (moved) radioBarChanged();
+}
+
 static void pressCard(BOOL pressed, BOOL animated) {
     UIView *host = sg_container.viewIfLoaded;
     UIView *glass = sg_cardGlass;
@@ -140,11 +177,15 @@ static void pressCard(BOOL pressed, BOOL animated) {
 }
 
 // The card at rest at once, pressed or springing back: the player grows from the card at rest.
-static void settleCard(void) {
-    [sg_swipe reset];
+static void settlePress(void) {
     UIView *host = sg_container.viewIfLoaded;
     if (!host || (!sg_cardPressed && ![host.layer animationForKey:@"sublayerTransform"])) return;
     pressCard(NO, NO);
+}
+
+static void settleCard(void) {
+    [sg_swipe reset];
+    settlePress();
 }
 
 // Touches on the card press it; the card's own buttons (play, devices, add) and the Jam strip do not. Spotify's
@@ -180,12 +221,15 @@ static void watchCard(UIView *host, CGRect card, CGFloat radius) {
 }
 
 static CGFloat cardRadius(CGFloat height) {
+    if (SGCurrentVisualMode() == SGModePixelCity) return 2;
+    if (SGAeroMode()) return MIN(16, height/2);
     if (SGRLookNow().square) return 2;
     return sg_capsule || (SGBelowiOS26() && sg_inline) ? height / 2 : MIN(kCardRadius, height / 2);
 }
 
 CGRect SGRNowPlayingCardFrameIn(UIView *host, CGFloat *radius) {
-    settleCard();
+    // Playlist layout measures the card while a native skip is still awaiting its player report.
+    settlePress();
     UIView *glass = sg_cardGlass;
     if (!glass.superview || !glass.window || !host) return CGRectNull;
     if (radius) *radius = cardRadius(glass.bounds.size.height);
@@ -325,6 +369,13 @@ static CGFloat capsuleSquareRadius(CGFloat radius, CGFloat inset) {
 
 // The cover's corners for the Player page's Artwork shape (SGRKeyBarArtworkShape), on a card `cardHeight` high.
 static CGFloat artworkRadius(CGFloat width, CGFloat cardHeight) {
+    if (SGCurrentVisualMode() == SGModePixelCity) return 2;
+    if (SGCurrentVisualMode() == SGModeBubbles) return width / 2;
+    if (SGAeroMode()) return MIN(8, width * 0.2);
+    if (SGCurrentVisualMode()) {
+        CGFloat radius = SGRModeCoverRadius(width);
+        return sg_capsule ? MAX(radius, capsuleSquareRadius(cardHeight / 2, (cardHeight - width) / 2)) : radius;
+    }
     if (SGRLookNow().square) return 2;
     if (SGInt(SGRKeyBarArtworkShape, SGRBarDefaultArtworkShape(sg_container.viewIfLoaded.window)) != SGRBarArtworkShapeRoundedSquare) return width / 2;
     if (sg_compact) return kArtworkSquareRadius * width / kCompactArtworkPt;
@@ -651,6 +702,7 @@ static const CGFloat kNextGlyphSize = 15;
 // Spotify's row is 40 pt high, so a hit test that reaches Next only through the row never sees the target's top and
 // bottom 2 pt.
 static UIView *nextButtonHit(UIView *host, CGPoint point, UIEvent *event) {
+    if (sg_radioMini.window) return nil;
     UIView *next = sg_nextButton;
     if (!next.window || ![next isDescendantOfView:host]) return nil;
     // As UIKit's own hit test would: nothing hidden, faded out or closed to touches between Next and the host.
@@ -710,7 +762,7 @@ static void placeNextButton(UIView *bar, SGRBarButtons layout) {
         objc_setAssociatedObject(bar, &kNextKey, next, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     sg_nextButton = next;
-    UIColor *ink = SGRBarTextInk(NO);
+    UIColor *ink = SGAeroMode() ? SGColorRGB(SGCurrentVisualMode() == SGModeAeroDay ? 0x0068B7 : 0x55CCFF) : SGRBarTextInk(NO);
     if (![next.tintColor isEqual:ink]) next.tintColor = ink;
     if (item.bounds.size.width >= 1) next.itemSize = item.bounds.size;
     NSArray<UIView *> *arranged = row.arrangedSubviews;
@@ -991,6 +1043,7 @@ static void showPlayerOptions(void) {
     SPTPlayerOptions *options = state.options;
     BOOL shuffling = options.shufflingContext, track = options.repeatingTrack, context = options.repeatingContext;
     UIColor *lit = SGRThemeEnabled() ? SGRBarSelectedInk() : SGRAccentColor() ?: SGColorRGB(SGRAccentRGB());
+    if (SGCurrentVisualMode() && SGRThemeEnabled()) lit = SGRThemeForPage(nil).accent;
     BOOL playable = state.track != nil;
     NSString *on = SGL(@"common.on", @"On"), *off = SGL(@"common.off", @"Off");
     UIColor *shuffleTint = shuffling ? lit : SGRBarTextInk(NO), *repeatTint = track || context ? lit : SGRBarTextInk(NO);
@@ -1243,7 +1296,7 @@ static CGRect capsuleIn(UIView *page) {
 
 static UIView *capsuleHit(UIView *page, CGPoint point, UIEvent *event) {
     if (!CGRectContainsPoint(capsuleIn(page), point)) return nil;
-    UIView *bar = sg_container.childViewControllers.firstObject.viewIfLoaded;
+    UIView *bar = sg_radioMini ?: sg_container.childViewControllers.firstObject.viewIfLoaded;
     return [bar hitTest:[page convertPoint:point toView:bar] withEvent:event];
 }
 
@@ -1576,6 +1629,8 @@ static UIColor *artistsInk(void) {
 // Capped at Large, so a bar made at one text size and shown at another needs them made again.
 static UIFont *barFont(UIFontTextStyle style, UIFontWeight weight, NSString *family) {
     UIFont *font = SGCategoryCappedFont(style, weight, UIContentSizeCategoryLarge);
+    if (SGCurrentVisualMode() == SGModePixelCity && !family.length)
+        return [UIFont monospacedSystemFontOfSize:font.pointSize weight:weight];
     if (!family.length) return font;
     UIFontDescriptor *descriptor = [UIFontDescriptor fontDescriptorWithFontAttributes:@{
         UIFontDescriptorFamilyAttribute: family,
@@ -1972,6 +2027,16 @@ CGFloat SGRNowPlayingInlineHeight(UIWindow *window) {
     return 0;
 }
 
+static CGFloat compactHeight(UIWindow *window, CGFloat available, BOOL *enabled) {
+    BOOL on = SGFlag(SGRKeyBarCompact, SGRBarCompactByDefault(window));
+    if (enabled) *enabled = on;
+    return on && available >= 2*kCardRadius ? 2*kCardRadius : 0;
+}
+
+CGFloat SGRNowPlayingCompactHeight(UIWindow *window, CGFloat available) {
+    return compactHeight(window, sg_card.window == window ? sg_card.bounds.size.height : available, NULL);
+}
+
 static void placeInline(UIViewController *container, SGRBarButtons layout) {
     UIView *view = container.view;
     UIView *bar = container.childViewControllers.firstObject.viewIfLoaded;
@@ -2059,7 +2124,9 @@ static void styleNowPlayingBar(UIViewController *container) {
     UIView *card = sg_card;
     if (!card || !isGoodCard(card, bar, marker) || [strip isDescendantOfView:card]) card = sg_card = chooseCard(bar, marker, strip);
     UIView *duration = SGBarDuration(bar);
-    BOOL hideProgress = SGHidden(SGRHideBarProgress);
+    UIView *mini = SGRRadioMiniPlayer(sg_radioMini);
+    if (!mini && sg_radioMini) placeRadioMini(nil, nil, nil, CGRectZero, 0);
+    BOOL hideProgress = mini || SGHidden(SGRHideBarProgress);
     if (!hideProgress && !duration.subviews.count) duration = nil;
     UIView *line = duration ?: (card ? unnamedProgress(card) : nil);
     if (duration) sg_progress = nil;
@@ -2090,7 +2157,12 @@ static void styleNowPlayingBar(UIViewController *container) {
         SGLog(@"now playing bar: %@", capsule ? @"the iPad capsule" : @"the card");
     }
     SGRBarButtons layout = buttonRow(bar);
-    if (SGRThemeStyle && SGRBarStyle() == UIUserInterfaceStyleLight)
+    if (SGCurrentVisualMode()) {
+        layout.buttons.tintColor = SGRBarTextInk(NO);
+        layout.play.tintColor = UIColor.whiteColor;
+        if (SGCurrentVisualMode() != SGModeBubbles && SGCurrentVisualMode() != SGModePixelCity)
+            SGRModeControl(layout.play, SGRModePlay, 36);
+    } else if (SGRThemeStyle && SGRBarStyle() == UIUserInterfaceStyleLight)
         SGRThemePlayerButton(layout.play, SGRBarTextInk(NO));
     else if (capsule) layout.play.tintColor = SGRBarTextInk(NO);
     placeInline(container, layout);
@@ -2112,13 +2184,13 @@ static void styleNowPlayingBar(UIViewController *container) {
     if (frame.size.height < 30 || frame.size.width < SGRBarMinimumWidthPt) return;
 
     BOOL legacy = SGBelowiOS26();
-    sg_compact = SGFlag(SGRKeyBarCompact, SGRBarCompactByDefault(bar.window));
-    BOOL compact = (legacy && !capsule && sg_inline) || (sg_compact && frame.size.height >= 2*kCardRadius);
+    CGFloat compact = compactHeight(bar.window, frame.size.height, &sg_compact);
+    if (legacy && !capsule && sg_inline) compact = 2*kCardRadius;
     if (compact) {
-        frame.origin.y = CGRectGetMidY(frame) - kCardRadius;
-        frame.size.height = 2*kCardRadius;
+        frame.origin.y = CGRectGetMidY(frame) - compact / 2;
+        frame.size.height = compact;
     }
-    BOOL roundCard = (capsule || compact) && !SGRLookNow().square;
+    BOOL roundCard = (capsule || compact) && !SGRLookNow().square && !SGAeroMode() && SGCurrentVisualMode() != SGModePixelCity;
     CGFloat radius = cardRadius(frame.size.height);
     if (card) {
         roundView(card, radius);
@@ -2128,7 +2200,7 @@ static void styleNowPlayingBar(UIViewController *container) {
         if (compact) card.layer.cornerCurve = kCACornerCurveCircular;
         if (!duration && line && !line.hidden) placeUnnamedProgress(line, container.view, frame);
     }
-    Class pagerClass = NSClassFromString(@"_TtC18NowPlaying_BarImpl25InformationCollectionView");
+    Class pagerClass = SGClassOnce(NSClassFromString(@"_TtC18NowPlaying_BarImpl25InformationCollectionView"));
     UIScrollView *pager = (id)SGFirstView(card, ^BOOL(UIView *v) { return [v isKindOfClass:pagerClass]; });
     [sg_swipe followPager:pager artwork:sg_cardArtwork];
 
@@ -2146,6 +2218,7 @@ static void styleNowPlayingBar(UIViewController *container) {
     refreshMiniTint();
     SGRLookDressCard(glass, bar, radius);
     placeStripGlass(container.view, strip, frame, stripAbove);
+    if (mini) placeRadioMini(container.view, bar, mini, frame, radius);
     watchCard(container.view, frame, radius);
 
     static dispatch_once_t once;
@@ -2168,7 +2241,7 @@ static void styleNowPlayingBar(UIViewController *container) {
         styleNowPlayingBar(container);
         return;
     }
-    if (child.viewIfLoaded.superview == container.view && [child isKindOfClass:NSClassFromString(@"_TtC18NowPlaying_BarImpl27NowPlayingBarViewController")]) {
+    if (child.viewIfLoaded.superview == container.view && [child isKindOfClass:SGClassOnce(NSClassFromString(@"_TtC18NowPlaying_BarImpl27NowPlayingBarViewController"))]) {
         [child.view setNeedsLayout];
     } else styleNowPlayingBar(container);
 }
@@ -2279,6 +2352,10 @@ static SGRBarOptionsWatcher *sg_optionsWatcher;
     };
     %init;
     sg_swipe = [SGRBarSwipe new];
+    [NSNotificationCenter.defaultCenter addObserverForName:SGRRadioDidChange object:nil queue:nil usingBlock:^(NSNotification *note) {
+        UIViewController *container = sg_container;
+        if (container.isViewLoaded) styleNowPlayingBar(container);
+    }];
     [NSNotificationCenter.defaultCenter addObserverForName:SGPageThemeDidChange object:nil queue:nil usingBlock:^(NSNotification *note) {
         for (SGRBarText *text in sg_barTexts.allObjects) {
             text.title.textColor = SGRLookNow().barInk ?: SGRBarTextInk(NO);
@@ -2288,7 +2365,7 @@ static SGRBarOptionsWatcher *sg_optionsWatcher;
         refreshMiniTint();
         [sgr_nowPlayingRoot setNeedsLayout];
     }];
-    for (NSString *name in @[SGRKeyMiniTintMode, SGRPlayingColourDidChangeNotification,
+    for (NSString *name in @[SGRKeyMiniTintMode, SGRPlayingColourDidChangeNotification, SGAccentWashDidChangeNotification,
                              UIAccessibilityReduceTransparencyStatusDidChangeNotification]) {
         [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue
             usingBlock:^(NSNotification *note) { refreshMiniTint(); }];

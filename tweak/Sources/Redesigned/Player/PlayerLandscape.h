@@ -6,9 +6,7 @@
 // one, else the cover.
 @interface SGRLandscapeCover : UIView
 @property (nonatomic) BOOL framed;
-// Own layer: with no clip the still cover sits as an inset card (michaelmelita1's design) instead of
-// filling the edge; the controller lays the card out and dims the field behind it.
-@property (nonatomic) BOOL card;
+// Own layer: hasClip gates the upstream inset option to the still cover only.
 @property (nonatomic, readonly) BOOL hasClip;
 @property (nonatomic, copy) void (^clipChanged)(void);
 - (void)fadeFromRight:(BOOL)right enabled:(BOOL)enabled;

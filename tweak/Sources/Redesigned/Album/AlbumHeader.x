@@ -27,6 +27,7 @@
 #import <AVFoundation/AVFoundation.h>
 #import <CoreImage/CoreImage.h>
 #import "Core/SGCore.h"
+#import "Redesigned/Kit/SGRModeFinish.h"
 #import "Settings/SGPageStyle.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRPass.h"
@@ -51,6 +52,7 @@
 #import "Album.h"
 #import "AlbumNotes.h"
 #import "AlbumCountdown.h"
+#import "Redesigned/Artist/ArtistReleaseOverrides.h"
 #import "AlbumSpotifyCounts.h"
 #import "Redesigned/ContextMenu/PageURI.h"
 #import "SGRCoverBeside.h"
@@ -978,6 +980,7 @@ static NSString *discMotionHold(void) {
     BOOL roundCover = _pageStyle == SGRPageRound;
     CGFloat radius = roundCover ? card.size.width / 2 : _disc ? kSleeveRadius : SGRRadiusHeaderCover;
     if ((beside && !sidewaysDisc) || _fullCover) {
+        SGRModeRemoveReflection(_extension ?: _picture);
         (_extension ?: _picture).layer.cornerRadius = 0;
         if (beside) {
             self.content.transform = CGAffineTransformIdentity;
@@ -994,6 +997,10 @@ static NSString *discMotionHold(void) {
         holder.layer.cornerRadius = radius;
         holder.layer.cornerCurve = roundCover ? kCACornerCurveCircular : kCACornerCurveContinuous;
         holder.clipsToBounds = YES;
+        if (SGCurrentVisualMode() && !_disc) {
+            SGRModeFinishCover(holder);
+            radius = holder.layer.cornerRadius;
+        }
         if (_extension) _picture.frame = _extension.bounds;
         _shadow.hidden = bleeds;
     }
@@ -2213,6 +2220,14 @@ static void followHeaderPrefs(UIView *header) {
         genre = SGFlag(SGRKeyAlbumGenre, NO);
         countdown = SGEnabled(SGRKeyAlbumCountdown);
         downloadMenu = SGFlag(SGKeyAlbumDownloadMenu, NO);
+        [NSNotificationCenter.defaultCenter addObserverForName:SGRArtistReleaseOverridesDidChange object:nil queue:nil
+                                                    usingBlock:^(NSNotification *note) {
+            for (UIView *known in headers.allObjects) {
+                UIView *page = SGRAlbumPageOf(known);
+                if (page && ![known.accessibilityIdentifier isEqual:kPrereleaseHeaderID] &&
+                    SGSpotifyValidURI(headerURI(known, page), @"album")) applyHeader(known, page);
+            }
+        }];
         [NSNotificationCenter.defaultCenter addObserverForName:SGRAlbumReleaseDateDidChange object:nil queue:nil
                                                     usingBlock:^(NSNotification *note) {
             if (!countdown) return;
@@ -2302,6 +2317,7 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, UIView *headerItem
     NSString *albumURI = SGSpotifyValidURI(uri, @"album") ? uri : nil;
     SGRAlbumNotesUpdate(header, page, *artist, *album, albumURI);
     SGRAlbumCountdownUpdate(page, headerItem, uri, *parts, SGRAlbumKnownReleaseDate(albumURI));
+    if (albumURI) *parts = SGRReleaseMetadata(*parts, SGRAlbumReleaseOverride(albumURI));
     UIFont *font = !measureBeside && SGFlag(SGRKeyAlbumGenre, NO) ?
         SGCategoryCappedFont(UIFontTextStyleFootnote, UIFontWeightSemibold, UIContentSizeCategoryAccessibilityMedium) : nil;
     if (show || local) [info showTitle:*album creator:*artist length:SGRAlbumJoinedMetadata(*parts, page) ?: (local ? @" " : nil) about:nil];

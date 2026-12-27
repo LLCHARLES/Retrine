@@ -27,23 +27,32 @@ static dispatch_queue_t updateQueue(void) {
 
 // File providers may move or hydrate the selected file. Keep access open only for the coordinated read.
 static BOOL readDocument(NSURL *url, BOOL (^read)(NSURL *)) {
-    if (![url startAccessingSecurityScopedResource]) return NO;
+    BOOL scoped = [url startAccessingSecurityScopedResource];
     __block BOOL success = NO;
     NSFileCoordinator *coordinator = [[NSFileCoordinator alloc] initWithFilePresenter:nil];
     [coordinator coordinateReadingItemAtURL:url options:0 error:nil byAccessor:^(NSURL *local) {
         success = read(local);
     }];
-    [url stopAccessingSecurityScopedResource];
+    if (scoped) [url stopAccessingSecurityScopedResource];
     return success;
 }
 
-static NSData *readCredential(NSURL *url) {
-    __block NSData *data;
-    readDocument(url, ^BOOL(NSURL *local) {
-        data = [NSData dataWithContentsOfURL:local];
-        return data != nil;
-    });
-    return data;
+static NSString *importMessage(SGUpdaterImportError error) {
+    switch (error) {
+        case SGUpdaterImportNone: return nil;
+        case SGUpdaterImportP12:
+            return SGL(@"updater.import_p12", @"Check the .p12 password or export the signing identity again with its private key.");
+        case SGUpdaterImportProfile:
+            return SGL(@"updater.import_profile", @"Choose a valid, unexpired iOS provisioning profile signed by Apple.");
+        case SGUpdaterImportCertificate:
+            return SGL(@"updater.import_certificate", @"Choose a .p12 with one valid signing certificate that matches this profile.");
+        case SGUpdaterImportTrust:
+            return SGL(@"updater.import_trust", @"Could not verify the certificate chain. Connect to the internet or include the Apple WWDR intermediate in the .p12.");
+        case SGUpdaterImportAccess:
+            return SGL(@"updater.import_access", @"This app cannot access its private Keychain group. Check the app’s signing entitlements.");
+        case SGUpdaterImportKeychain:
+            return SGL(@"updater.import_keychain", @"Could not save to Keychain. Set a device passcode, unlock the device and try again.");
+    }
 }
 
 static NSString *certificateDetails(SGUpdaterCertificate *certificate) {
@@ -474,18 +483,37 @@ static void glass(UIView *host) {
     else next();
 }
 
+- (void)pickCredential:(NSString *)extension completion:(void (^)(NSData *))completion {
+    __weak typeof(self) weakSelf = self;
+    [self pick:extension completion:^(NSURL *url) {
+        NSProgress *progress = [weakSelf start:SGL(@"updater.importing", @"Checking certificate…")];
+        dispatch_async(updateQueue(), ^{
+            __block NSData *data;
+            readDocument(url, ^BOOL(NSURL *local) {
+                data = [NSData dataWithContentsOfURL:local];
+                return data != nil;
+            });
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [weakSelf finish:data || progress.cancelled ? nil :
+                    SGL(@"updater.import_file", @"Could not read the file. Download it in Files and select it again.")];
+                if (data && !progress.cancelled) completion(data);
+            });
+        });
+    }];
+}
+
 - (void)addCertificate {
     __weak typeof(self) weakSelf = self;
-    [self pick:@"p12" completion:^(NSURL *p12) {
-        [weakSelf pick:@"mobileprovision" completion:^(NSURL *profile) {
+    [self pickCredential:@"p12" completion:^(NSData *p12) {
+        [weakSelf pickCredential:@"mobileprovision" completion:^(NSData *profile) {
             [weakSelf prompt:p12 profile:profile];
         }];
     }];
 }
 
-- (void)prompt:(NSURL *)p12 profile:(NSURL *)profile {
+- (void)prompt:(NSData *)p12 profile:(NSData *)profile {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"updater.password", @"Certificate password")
-        message:p12.lastPathComponent preferredStyle:UIAlertControllerStyleAlert];
+        message:nil preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) { field.secureTextEntry = YES; }];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"common.cancel", @"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     __weak UITextField *input = alert.textFields.firstObject;
@@ -493,12 +521,10 @@ static void glass(UIView *host) {
         NSString *password = input.text ?: @"";
         input.text = nil;
         NSProgress *progress = [self start:SGL(@"updater.importing", @"Checking certificate…")];
-        progress.localizedAdditionalDescription = @"";
         dispatch_async(updateQueue(), ^{
-            NSData *identity = readCredential(p12);
-            NSData *provision = identity && !progress.cancelled ? readCredential(profile) : nil;
-            SGUpdaterCertificate *added = identity && provision && !progress.cancelled ?
-                [SGUpdaterCertificate importP12:identity password:password profile:provision progress:progress] : nil;
+            SGUpdaterImportError failure = SGUpdaterImportNone;
+            SGUpdaterCertificate *added = [SGUpdaterCertificate importP12:p12 password:password profile:profile
+                                                                 progress:progress error:&failure];
             // Keep subsequent Keychain reads behind the main-thread decision and any rollback.
             __block BOOL rollback = NO;
             dispatch_sync(dispatch_get_main_queue(), ^{
@@ -511,12 +537,7 @@ static void glass(UIView *host) {
                     self->_selected = added;
                     [self updateCertificates];
                 }
-                NSString *error = nil;
-                if (progress.cancelled && progress.localizedAdditionalDescription.length)
-                    error = SGL(@"updater.remove_error", @"Could not remove the certificate.");
-                else if (!added && !progress.cancelled)
-                    error = SGL(@"updater.import_error", @"Check the .p12 password and choose a matching, valid profile.");
-                [self finish:error];
+                [self finish:progress.cancelled ? nil : importMessage(failure)];
             });
             if (rollback) {
                 BOOL removed = [added remove];

@@ -153,7 +153,7 @@ UIColor *SGRInkFor(UIView *view, CGFloat alpha, CGFloat lightAlpha, BOOL *plusL)
 }
 BOOL SGFlag(NSString *key, BOOL fallback) {
     if ([key hasPrefix:SGRKeyPlayerLandscape]) return [NSUserDefaults.standardUserDefaults boolForKey:key];
-    if ([key isEqual:SGRKeyPlayerCoverCD]) return YES;
+    if ([key isEqual:SGRKeyPlayerCoverCD]) return [[NSUserDefaults.standardUserDefaults objectForKey:key] ?: @YES boolValue];
     if ([key isEqual:SGKeyLyricsSimplifyTitles]) return simplify;
     if ([key isEqual:SGKeyLyricsTranslateTitles]) return translations;
     return fallback;
@@ -197,8 +197,12 @@ void SGRPlayerOpenConnect(void) {}
 void SGRPlayerShowRoute(SGRGlyphView *glyph) {}
 NSString *SGRPlayerRouteName(void) { return nil; }
 UIColor *SGRPlayerLitColor(void) { return UIColor.systemGreenColor; }
-CGFloat SGRPlayerCoverScale(void) { return 1; }
-CGFloat SGRPlayerCoverRadius(void) { return SGRRadiusArtwork; }
+CGFloat SGRPlayerCoverScale(void) {
+    return [[NSUserDefaults.standardUserDefaults objectForKey:SGRKeyPlayerCoverSize] ?: @100 doubleValue] / 100;
+}
+CGFloat SGRPlayerCoverRadius(void) {
+    return [NSUserDefaults.standardUserDefaults integerForKey:SGRKeyPlayerCoverShape] ? 0 : SGRRadiusArtwork;
+}
 SGRSavedMark SGRSavedMarkChosen(void) { return SGInt(SGRKeySavedMark, SGRSavedMarkSpotify); }
 SGSingState SGSingCurrentState(void) { return 0; }
 void SGPlayFeedback(SGFeedback feedback) {}
@@ -245,6 +249,7 @@ UIColor *SGRAccentColor(void) { return nil; }
 SGRPlayerBackgroundKind SGRPlayerBackground(void) {
     return [NSUserDefaults.standardUserDefaults integerForKey:SGRKeyPlayerBackground];
 }
+SGRPlayerBackgroundKind SGRPlayerRenderedBackground(void) { return SGRPlayerBackground(); }
 BOOL SGRPlayerTrackHasNoClip(void) { return [SGURIString(state.track.URI) isEqual:@"spotify:track:no-clip"]; }
 BOOL SGRPlayerNoClipHoldEnabled(void) { return NO; }
 void SGRPlayerConfigureField(SGRArtworkField *field, BOOL withoutClip) {

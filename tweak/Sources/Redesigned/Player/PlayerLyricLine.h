@@ -49,7 +49,7 @@ static inline NSInteger SGRPlayerCompactRows(CGFloat available, CGFloat row, CGF
 
 // Geometry owned by the portrait cover layout; CGRectNull for unknown cover hierarchies.
 CGRect SGRPlayerNormalCover(UIView *host, UIView *tilt, CGFloat maxSide);
-void SGRPlayerReserveCover(UIView *tilt, CGFloat side);
+void SGRPlayerReserveCover(UIView *tilt, CGFloat side, BOOL animated);
 BOOL SGRPlayerReservingCover(void);
 // A retained, empty floating strip applies to the player's pages, not just
 // whichever page is crossing the middle of the pager during a skip.

@@ -458,7 +458,33 @@ static void checkTurns(CGSize launch, CGSize turned) {
     closePage(page);
 }
 
+@interface DetachedHome : UIView
+@property (nonatomic) BOOL inspected;
+@property (nonatomic) BOOL visitedResponder;
+@end
+@implementation DetachedHome
+- (UIResponder *)nextResponder {
+    _visitedResponder = YES;
+    return super.nextResponder;
+}
+- (NSArray<UIView *> *)subviews {
+    _inspected = YES;
+    return super.subviews;
+}
+@end
+
 static void checkWindows(void) {
+    DetachedHome *offscreen = [DetachedHome new];
+    offscreen.inspected = NO;
+    UIView *unshown = nil;
+    HARNESS_CHECK(!shownPage(offscreen, &unshown) && !offscreen.inspected);
+    UIViewController *other = [UIViewController new];
+    UICollectionViewCell *row = [UICollectionViewCell new];
+    [offscreen addSubview:other.view];
+    [other.view addSubview:row];
+    offscreen.visitedResponder = NO;
+    SGRHomeContentChanged(row);
+    HARNESS_CHECK(!offscreen.visitedResponder);
     HarnessHomePage *page = openPage(kPortrait, YES);
     for (NSUInteger i = 0; i < sizeof kWindows / sizeof kWindows[0]; i++) {
         resize(page, kWindows[i]);
@@ -1058,9 +1084,11 @@ static void checkRadioShelf(void) {
     UIView *shelf = SGFirstView(list, ^BOOL(UIView *view) { return [view.accessibilityIdentifier isEqual:@"radio.shelf"]; });
     HARNESS_CHECK(shelf.window && CGRectGetMaxY(shelf.frame) == 0 && shelf.bounds.size.width == list.bounds.size.width);
     HARNESS_CHECK(list.contentInset.top == initial + 180);
+    HARNESS_CHECK(list.contentOffset.y == -list.adjustedContentInset.top);
     SGSetInt(SGRKeyRadioPlacement, SGRRadioTab);
     [NSNotificationCenter.defaultCenter postNotificationName:SGRRadioPlacementChanged object:nil];
     HARNESS_CHECK(!shelf.superview && list.contentInset.top == initial);
+    HARNESS_CHECK(list.contentOffset.y == -list.adjustedContentInset.top);
     for (Class controller in @[_TtC16Home_EvoPageImpl39HomeIAEvoLoadableResourceViewController.class,
                                _TtC16Home_EvoPageImpl33EvoLoadableResourceViewController.class]) {
         arrive(page, @[]);
@@ -1973,6 +2001,8 @@ static void checkAlternateLayout(NSInteger layout) {
         return [v isKindOfClass:UISegmentedControl.class] && !v.hidden;
     });
     HARNESS_CHECK(strip.numberOfSegments == 2 && strip.selectedSegmentIndex == 0);
+    arrive(page, @[cardShelf(kOtherHeading, kOtherCard, size.width, YES, [UIImageView new])]);
+    HARNESS_CHECK(page.feedList.contentInset.top == 16 && page.feedList.contentOffset.y == -page.feedList.adjustedContentInset.top);
     strip.selectedSegmentIndex = 1;
     [strip sendActionsForControlEvents:UIControlEventValueChanged];
     HARNESS_CHECK([actions isEqual:@[@"Music"]]);

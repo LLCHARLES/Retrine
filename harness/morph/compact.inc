@@ -331,7 +331,26 @@ static void afterFrames(void (^block)(void)) {
         pane.frame = card.bounds;
         [root insertSubview:pane belowSubview:card];
         sg_pane = pane;
-        card.backgroundColor = UIColor.greenColor;
+        if (!opening && !interactive) {
+            card.traitOverrides.displayScale = 1;
+            pane.contentView.backgroundColor = UIColor.blackColor;
+            UIView *cap = [[UIView alloc] initWithFrame:CGRectMake(0,0,60,56)];
+            cap.backgroundColor = UIColor.greenColor;
+            [card addSubview:cap];
+            UIView *row = [[UIView alloc] initWithFrame:CGRectMake(60,38,300,8)];
+            row.backgroundColor = UIColor.greenColor;
+            [card addSubview:row];
+            // Enlarge a partially covered glyph edge so it can be sampled through the arrival blur.
+            UIView *edge = [[UIView alloc] initWithFrame:CGRectMake(172,20,8,12)];
+            edge.backgroundColor = [UIColor colorWithWhite:1 alpha:.5];
+            [card addSubview:edge];
+            UIView *rail = [[UIView alloc] initWithFrame:CGRectMake(72,48,240,6)];
+            rail.backgroundColor = [UIColor colorWithWhite:1 alpha:.2];
+            UIView *played = [[UIView alloc] initWithFrame:CGRectMake(0,0,144,6)];
+            played.backgroundColor = UIColor.whiteColor;
+            [rail addSubview:played];
+            [card addSubview:rail];
+        } else card.backgroundColor = UIColor.greenColor;
         UIView *title = [[UIView alloc] initWithFrame:CGRectMake(72,20,100,12)];
         title.backgroundColor = UIColor.whiteColor;
         title.userInteractionEnabled = NO;
@@ -735,6 +754,19 @@ static void afterFrames(void (^block)(void)) {
             return self.face.layer.presentationLayer && self.face.layer.presentationLayer.bounds.size.height < 57;
         }, ^{
             [self checkLanding];
+            // renderInContext: alone omits the render server's filter on the controls.
+            UIView *landing = self.landingControls.superview;
+            HARNESS_CHECK(landing.window);
+            UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
+            format.scale = 1;
+            UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithBounds:landing.bounds format:format];
+            UIImage *frame = [renderer imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+                HARNESS_CHECK([landing drawViewHierarchyInRect:landing.bounds afterScreenUpdates:YES]);
+            }];
+            UIImageView *picture = [[UIImageView alloc] initWithImage:frame];
+            checkCoverPixel(picture.layer, CGPointMake(176,26),128,128,128,@"title edge retains partial coverage");
+            checkCoverPixel(picture.layer, CGPointMake(120,51),255,255,255,@"played rail");
+            checkCoverPixel(picture.layer, CGPointMake(270,51),51,51,51,@"unplayed rail stays dim");
             [self checkTapFlight:music];
         });
     });

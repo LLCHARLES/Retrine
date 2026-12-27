@@ -54,8 +54,13 @@ typedef NS_ENUM(NSInteger, SGRPlayerBackgroundKind) {
     SGRPlayerBackgroundVisualiser, // a spectrum of the song over Fluid held still (PlayerVisualiser.m)
     SGRPlayerBackgroundBlack,      // pure black, nothing of the artwork (PlayerBackdrop.m)
     SGRPlayerBackgroundPhoto,      // a photo of the user's own, darkened for the text over it (PlayerBackdrop.m)
+    SGRPlayerBackgroundScene,
 };
 SGRPlayerBackgroundKind SGRPlayerBackground(void);
+SGRPlayerBackgroundKind SGRPlayerRenderedBackground(void);
+#define SGRKeyPlayerControlsBlur @"spotifyglass.redesign.player.controlsBlur"
+void SGRPlayerRefreshControlsBlur(void);
+void SGRPlayerPlaceControlsBlur(UIView *background, CGFloat titleTop, CGFloat bottom);
 void SGRSelectPlayerBackground(SGRPlayerBackgroundKind kind, UIViewController *host, dispatch_block_t changed);
 // Whether the kind is drawn from the artwork (Still to Visualizer), not black or a photo.
 static inline BOOL SGRPlayerBackgroundFromArtwork(SGRPlayerBackgroundKind kind) {
@@ -394,6 +399,7 @@ void SGRPlayerPaintCover(UIView *stack);
 #define SGRKeyPlayerHideContext @"spotifyglass.redesign.player.hideContext"
 #define SGRKeyPlayerHideDislike @"spotifyglass.redesign.player.hideDislike"
 #define SGRKeyPlayerHideAIChat @"spotifyglass.redesign.player.hideAIChat"
+#define SGRKeyPlayerHideLyricsRotate @"spotifyglass.redesign.player.hideLyricsRotate"
 #define SGRPlayerDislikeIdentifier @"feedback_headunit_right_ban_button_accessibility_identifier"
 #define SGRPlayerContextChangedNotification @"SGRPlayerContextChanged"
 // The Music app's glyphs in the footer row (PlayerFooter.x) and the AI DJ's (DJPlayer.x): AirPlay audio for Connect and a
@@ -403,6 +409,7 @@ void SGRPlayerPaintCover(UIView *stack);
 // once (SGRPlayerLookChanged).
 #define SGRKeyPlayerMusicIcons @"spotifyglass.redesign.player.musicIcons"
 #define SGRKeyPlayerDeviceSymbols @"spotifyglass.redesign.player.deviceSymbols"
+#define SGRKeyPlayerDeviceSpeakerIcon @"spotifyglass.redesign.player.deviceSpeakerIcon"
 #define SGRKeyPlayerLitDevice @"spotifyglass.redesign.player.litDevice"
 // Not a setting: each Bluetooth output's Apple product ID read over Bluetooth LE, by port UID (PlayerRouteModel.m). Left
 // out of exported settings, since it describes this phone's accessories.
@@ -444,6 +451,7 @@ void SGRPlayerMusicIconsChanged(void);
 #define SGRKeyPlayerLandscape @"spotifyglass.redesign.player.landscape"
 #define SGRKeyLandscapeCinema SGRKeyPlayerLandscape @".cinema"
 #define SGRKeyLandscapeRight SGRKeyPlayerLandscape @".right"
+#define SGRKeyLandscapeInset SGRKeyPlayerLandscape @".inset"
 #define SGRKeyLandscapeClock SGRKeyPlayerLandscape @".clock"
 #define SGRKeyLandscapeProgress SGRKeyPlayerLandscape @".progress"
 #define SGRKeyLandscapeLyricsFirst SGRKeyPlayerLandscape @".lyricsFirst"

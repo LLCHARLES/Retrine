@@ -414,7 +414,8 @@ static CABasicAnimation *openingMatch(CAAnimation *source, NSString *keyPath, id
     [self prepareShadow:glass.layer.shadowOpacity ? glass.layer : cardSource.layer];
     _blur = [NSClassFromString(@"CAFilter") filterWithType:@"gaussianBlur"];
     [_blur setValue:@"sgrMorphArrival" forKey:@"name"];
-    [_blur setValue:@YES forKey:@"inputNormalizeEdges"];
+    // Normalizing the transparent mini controls makes glyph edges and the unplayed rail opaque.
+    [_blur setValue:@(route.opening) forKey:@"inputNormalizeEdges"];
 
     _mask = [CALayer layer];
     if (carryPlayer) {

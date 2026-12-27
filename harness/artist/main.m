@@ -799,9 +799,15 @@ static void verifyTitle(UIView *root, BOOL rtl) {
     root.view.backgroundColor = [UIColor colorWithRed:0.07 green:0.07 blue:0.07 alpha:1];
     BOOL checkHiddenReleases = [NSProcessInfo.processInfo.arguments containsObject:@"verify-hidden-releases"];
     BOOL discography = [NSProcessInfo.processInfo.arguments containsObject:@"verify-discography"];
+    BOOL full = fullReleasesFixture();
     if (discography) ((MockArtistPageController *)root).fixtureURI = [NSURL URLWithString:@"spotify:playlist:37i9dQZF1DXcBWIGoYBM5M"];
     UINavigationController *navigation = nil;
-    if (checkHiddenReleases) {
+    if (full) {
+        missingCover = NO;
+        installDiscCovers();
+        navigation = [[UINavigationController alloc] initWithRootViewController:root];
+        self.window.rootViewController = navigation;
+    } else if (checkHiddenReleases) {
         // Wonder saved hidden from an earlier session, and the page opens before Spotify names its artist: neither
         // its controller nor its ⋯ carries it yet (verifyHiddenReleases gives the ⋯ the artist).
         [NSUserDefaults.standardUserDefaults setObject:@{kHiddenArtist: @{kAlbumWonder: @[@"Wonder", @"Shawn Mendes"]}}
@@ -912,7 +918,7 @@ static void verifyTitle(UIView *root, BOOL rtl) {
         list.frame = frame;
     }
     [listView addSubview:list];
-    if (discography) {
+    if (discography || full) {
         [list removeFromSuperview];
         list = scrollList(listView, 64);
         list.frame = listView.bounds;
@@ -993,6 +999,10 @@ static void verifyTitle(UIView *root, BOOL rtl) {
         return YES;
     }
 
+    if (full) {
+        verifyReleasesPage(navigation, list);
+        return YES;
+    }
     if (discography) {
         verifyDiscography(list, self.source, header);
         return YES;

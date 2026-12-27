@@ -7,6 +7,9 @@
 #import "../reduce-motion-fixture.h"
 #import "../harness-fail.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/SGPlayingArtwork.h"
+#import "Shared/AnimatedArtwork/SGAlbumCovers.h"
+#import "Redesigned/Kit/SGRBridges.h"
 #import "Shared/Fonts/Fonts.h"
 #include "repeat.inc"
 
@@ -101,11 +104,37 @@ void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {
     if (!stateObservers) stateObservers = [NSHashTable weakObjectsHashTable];
     [stateObservers addObject:observer];
 }
-NSNotificationName const SGRNowPlayingArtworkDidChangeNotification = @"harness.artwork";
+NSNotificationName const SGCurrentArtworkDidChange = @"harness.currentArtwork";
+NSNotificationName const SGRArtworkSceneDidChangeNotification = @"harness.scene";
+static void (^bindBarArtwork)(NSString *, NSString *, NSSet *);
+void SGInstallPlayingArtworkHosts(BOOL (^active)(void), void (^bind)(NSString *, NSString *, NSSet *), void (^resume)(BOOL)) {
+    bindBarArtwork = [bind copy];
+}
+BOOL SGPlayingArtworkActive(void) { return YES; }
+BOOL SGRArtworkSceneCanPrepare(UIWindow *window) { return YES; }
+BOOL SGPlayerVoice(void) { return NO; }
+void SGSuspendPlayingArtwork(BOOL background) {}
+void SGResumePlayingArtwork(void) {}
+void SGRefreshPlayingArtwork(void) {
+    SPTPlayerTrack *track = sg_state.track;
+    bindBarArtwork(track.URI, nil, [NSSet setWithArray:SGAlbumCoverMetadataKeys(track.metadata)]);
+}
+void SGAlbumCoverMarkOwnedImageView(UIImageView *view) {}
+void SGAlbumCoverBindHost(UIImageView *view, NSString *owner, NSString *albumURI) {}
+NSString *SGAlbumCoverStillToken(NSString *albumURI) { return nil; }
+NSString *SGPlayingArtworkSource(SPTPlayerTrack *track, NSURL **url) { return nil; }
+void SGOfferVerifiedArtwork(UIImage *image, NSString *trackURI, NSURL *url, SGArtworkQuality quality) {}
+void SGOfferPlayingArtwork(UIImage *image, NSString *trackURI, SGArtworkQuality quality) {
+    if (![SGAlbumCoverMetadataKeys(sg_state.track.metadata) containsObject:SGAlbumCoverDigest(image)]) return;
+    playingCover = image;
+    coverOwner = sg_state.track.URI;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGCurrentArtworkDidChange object:nil];
+}
+UIImage *SGCurrentArtwork(void) { return [coverOwner isEqual:sg_state.track.URI] ? playingCover : nil; }
 CGFloat (^SGPlayerBarDrop)(void);
 CGRect (^SGPlayerBarRow)(UIView *host);
 void SGPlayerBarMoved(void) {}
-UIImage *SGRNowPlayingArtwork(NSString **uri, NSString **identity) {
+UIImage *SGDisplayedArtwork(NSString **uri, NSString **identity) {
     if (uri) *uri = coverOwner;
     if (identity) *identity = playingCover ? coverOwner : nil;
     return playingCover;
@@ -1657,6 +1686,7 @@ static void runDisabled(void) {
     checkPagedMarquee(NO);
     checkPagedMarquee(YES);
     checkBarTransitions();
+    checkLateBarArtwork();
     checkSwipes();
     checkNextButton();
     checkConnectButton();

@@ -2,6 +2,9 @@
 #import <OSLog/OSLog.h>
 #import <sys/utsname.h>
 #import "Core/SGCore.h"
+#import "Core/SGPowerMode.h"
+#import "Core/SGVisualMode.h"
+#import "Core/SGAccentWash.h"
 #import "Core/SGDataRoot.h"
 #import "Shared/AdBlock/AdBlock.h"
 #import "Shared/AnimatedArtwork/SGArtworkSources.h"
@@ -9,6 +12,7 @@
 #import "Shared/LockScreenLyrics/SGLyricsClip.h"
 #import "Shared/ArtworkManager/SGArtworkStudio.h"
 #import "Shared/AppBackground/SGAppBackgroundStore.h"
+#import "Shared/AppBackground/SGParticles.h"
 #import "Shared/AudioEffects/AudioEffects.h"
 #import "Shared/AudioEffects/AudioEffectsPresets.h"
 #import "Shared/CustomVideo/CustomVideo.h"
@@ -51,6 +55,7 @@
 #import "Redesigned/Artist/ArtistReleaseOverrides.h"
 #import "Redesigned/Home/SGRPageAmbient.h"
 #import "Redesigned/Home/Home.h"
+#import "Redesigned/Home/HomeSizing.h"
 #import "Redesigned/Library/SGRLikedArtwork.h"
 #import "Shared/LikedSongs/LikedSearch.h"
 #import "Shared/LikedSongs/ArtistList.h"
@@ -91,7 +96,7 @@ static BOOL isSetting(NSString *key) {
         ([key hasPrefix:@"spotifyglass.dsp."] && [key hasSuffix:@".file"])) return NO;
     for (NSString *local in @[@"spotifyglass.adblock.counts", @"spotifyglass.privacy.counts", @"spotifyglass.update.",
                               @"spotifyglass.signing.", @"spotifyglass.onboarding.", @"spotifyglass.navbar.stock",
-                              @"spotifyglass.redesign.navbar.stock", SGKeyAutoMixSaved,
+                              @"spotifyglass.redesign.navbar.stock", SGKeyAutoMixSaved, @"spotifyglass.automix.pairs",
                               @"spotifyglass.lossless.savedQuality", @"spotifyglass.liveActivity.startedAt",
                               @"spotifyglass.font.file", @"spotifyglass.font.name", @"spotifyglass.font.retired", @"spotifyglass.localFiles.",
                               @"spotifyglass.localfiles.imported", SGKeyDSPUserPresets, SGKeyDSPOutputs]) {
@@ -302,6 +307,7 @@ static BOOL streamSwitch(NSString *key) {
 }
 
 static Class settingClass(NSString *key, NSDictionary *registered) {
+    if ([key isEqual:SGKeyVisualMode] || [key isEqual:SGKeyModePlayerBackground]) return NSNumber.class;
     if ([key isEqual:SGRKeyArtistReleaseOverrides]) return NSDictionary.class;
     if ([key isEqual:SGKeyAppBackgroundMode] || [key isEqual:SGKeyAppBackgroundRGB]) return NSNumber.class;
     if (streamSwitch(key) || [key isEqual:SGKeyPopularLimit]) return NSNumber.class;
@@ -426,8 +432,19 @@ static BOOL songRecords(NSDictionary *songs) {
     return YES;
 }
 
+static BOOL validParticleRange(id value, SGParticleRange range) {
+    if (![value isKindOfClass:NSNumber.class] || CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID()) return NO;
+    double n = [value doubleValue];
+    return isfinite(n) && n >= range.minimum && n <= range.maximum && n == floor(n);
+}
+
 static BOOL importable(NSString *key, id value, NSDictionary *registered) {
     if (!isSetting(key)) return NO;
+    if ([key hasPrefix:SGAccentWashKeyPrefix]) {
+        NSString *rgb = [key substringFromIndex:SGAccentWashKeyPrefix.length];
+        return rgb.length == 6 && [rgb rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"0123456789ABCDEF"].invertedSet].location == NSNotFound &&
+            ([value isEqual:@0] || [value isEqual:@1]);
+    }
     NSString *textLook = @"spotifyglass.redesign.lyricsTextLook.";
     NSString *pipBackground = @"spotifyglass.lyrics.pip.background.";
     NSString *lockBackground = SGLyricsBackgroundLockScreen @".";
@@ -476,6 +493,14 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
     if ([key isEqual:SGRKeyLyricsColors]) return SGRLyricsColorsValid(value);
     if ([key isEqual:SGKeyTrackColors]) return SGTrackColorsValid(value);
     if ([key isEqual:SGRKeyRadioPlacement]) return SGBackgroundValidNumber(value, SGRRadioHome);
+    if ([key isEqual:SGRKeyHomeTopPicksStyle]) return SGBackgroundValidNumber(value, SGRHomeTopPicksStylePoster);
+    if ([key isEqual:SGKeyParticles] || [key isEqual:SGKeyParticleCustom]) return [value isEqual:@0] || [value isEqual:@1];
+    if ([key isEqual:SGKeyParticlePreset]) return SGBackgroundValidNumber(value, SGParticleCount - 1);
+    if ([key isEqual:SGKeyParticleRGB]) return SGBackgroundValidNumber(value, 0xFFFFFF);
+    if ([key isEqual:SGKeyParticleSpeed]) return validParticleRange(value, SGParticleSpeed);
+    if ([key isEqual:SGKeyParticleDensity]) return validParticleRange(value, SGParticleDensity);
+    if ([key isEqual:SGKeyParticleSize]) return validParticleRange(value, SGParticleSize);
+    if ([key isEqual:SGKeyParticleOpacity]) return validParticleRange(value, SGParticleOpacity);
     if ([key isEqual:SGKeyQueueToastStyle]) return SGBackgroundValidNumber(value, SGQueueToastHidden);
     if ([key isEqual:SGKeyQueueToastSeconds]) return SGBackgroundValidNumber(value, SGQueueToastMaxSeconds);
     if ([key isEqual:SGKeyLikedColor]) return [value isEqual:@(-1)] || SGBackgroundValidNumber(value, 0xFFFFFF);
@@ -491,11 +516,16 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
         [key isEqual:SGRKeyAlbumDiscVideo] || [key isEqual:SGRKeyArtistLogoTilt] ||
         [key isEqual:SGKeyQueueToastSwipe] || [key isEqual:SGKeyLiveActivityExplicitBadge] ||
         [key isEqual:SGRKeyPlayerHideDislike] || [key isEqual:SGRKeyPlayerHideAIChat] ||
-        [key isEqual:SGRKeyPlayerDeviceSymbols] || [key isEqual:SGKeyShaderPort] || [key isEqual:SGKeyShaderPortHeatOverride] ||
+        [key isEqual:SGRKeyPlayerHideLyricsRotate] || [key isEqual:SGRKeyLandscapeInset] ||
+        [key isEqual:SGKeyOptimizeLowPower] || [key isEqual:SGRKeyPlayerControlsBlur] ||
+        [key isEqual:SGRKeyPlayerDeviceSymbols] || [key isEqual:SGRKeyPlayerDeviceSpeakerIcon] ||
+        [key isEqual:SGKeyShaderPort] || [key isEqual:SGKeyShaderPortHeatOverride] ||
         [key isEqual:SGKeyShaderPortCardTrace])
         return [value isEqual:@0] || [value isEqual:@1];
     Class kind = settingClass(key, registered);
     if (!kind || ![value isKindOfClass:kind]) return NO;
+    if ([key isEqual:SGKeyVisualMode]) return SGBackgroundValidNumber(value, SGModeCount - 1);
+    if ([key isEqual:SGKeyModePlayerBackground]) return SGBackgroundValidNumber(value, SGRPlayerBackgroundScene);
     if ([key isEqual:SGRKeyLook]) return SGBackgroundValidNumber(value, SGRLookBubbles);
     if ([key isEqual:SGRKeyPlayerStyle]) return SGBackgroundValidNumber(value, SGRPlayerStyleWater);
     if ([key isEqual:SGKeyLockScreenLyricsStyle]) return SGBackgroundValidNumber(value, SGLyricsClipChat);

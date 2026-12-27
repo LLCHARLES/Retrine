@@ -79,6 +79,7 @@ static void checkShortcuts(_TtC19Home_FunkisPageImpl20FunkisViewController *home
     list.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
     [list registerClass:_TtC12Element_List18CollectionViewCell.class forCellWithReuseIdentifier:@"shelf"];
     __block BOOL opened = NO;
+    __block UIImageView *pendingCover;
     FixtureTopCard *cards = [FixtureTopCard new];
     UICollectionViewDiffableDataSource *source = [[UICollectionViewDiffableDataSource alloc] initWithCollectionView:list
         cellProvider:^UICollectionViewCell *(UICollectionView *collection, NSIndexPath *path, id item) {
@@ -123,6 +124,20 @@ static void checkShortcuts(_TtC19Home_FunkisPageImpl20FunkisViewController *home
                 [button addSubview:line];
             }
             if (path.section == 2) {
+                if (pendingCover) {
+                    UIView *dj = [[UIView alloc] initWithFrame:CGRectOffset(pendingCover.bounds, 48, 0)];
+                    dj.accessibilityIdentifier = @"Encore.ImageView";
+                    [dj addSubview:[[UIImageView alloc] initWithFrame:dj.bounds]];
+                    UIImageView *overlay = [[UIImageView alloc] initWithFrame:dj.bounds];
+                    overlay.accessibilityIdentifier = @"SGR.DJArtwork";
+                    overlay.image = [UIImage systemImageNamed:@"headphones"];
+                    [dj addSubview:overlay];
+                    [shelf addSubview:dj];
+                    UIView *holder = [[UIView alloc] initWithFrame:pendingCover.bounds];
+                    holder.accessibilityIdentifier = @"Encore.ImageView";
+                    [holder addSubview:pendingCover];
+                    [shelf addSubview:holder];
+                }
                 UIButton *info = [[UIButton alloc] initWithFrame:CGRectMake(0, 20, 44, 44)];
                 info.accessibilityIdentifier = @"Encore.Button.Tertiary";
                 [heading addSubview:info];
@@ -217,7 +232,14 @@ static void checkShortcuts(_TtC19Home_FunkisPageImpl20FunkisViewController *home
     __weak UIControl *target = following;
     UIAction *choose = [UIAction actionWithHandler:^(UIAction *action) { selectChip(target, YES); }];
     [following addAction:choose forControlEvents:UIControlEventPrimaryActionTriggered];
+    NSArray *before = home.view.subviews;
     [toggle sendActionsForControlEvents:UIControlEventPrimaryActionTriggered];
+    UIView *outgoing = home.view.subviews.lastObject;
+    HARNESS_CHECK(![before containsObject:outgoing] && outgoing.window && outgoing.alpha == 1);
+    list.hidden = YES;
+    [home viewDidLayoutSubviews];
+    HARNESS_CHECK(outgoing.window && outgoing.alpha == 1 && CGRectContainsPoint(outgoing.frame, CGPointMake(160, 160)));
+    list.hidden = NO;
     [toggle sendActionsForControlEvents:UIControlEventPrimaryActionTriggered];
     [home viewDidLayoutSubviews];
     BOOL (^mounted)(void) = ^BOOL {
@@ -236,7 +258,7 @@ static void checkShortcuts(_TtC19Home_FunkisPageImpl20FunkisViewController *home
         apply(30);
         waitFor(@"Following replaces shortcuts in the same feed", ^BOOL {
             [list layoutIfNeeded];
-            return toggle.selected && mounted() && !SGRHomeShelfList(headingButton(list, 2).superview.superview);
+            return !outgoing.window && toggle.selected && mounted() && !SGRHomeShelfList(headingButton(list, 2).superview.superview);
         });
         feed = homeFeed;
         apply(40);
@@ -275,6 +297,36 @@ static void checkShortcuts(_TtC19Home_FunkisPageImpl20FunkisViewController *home
         waitFor(@"Following replaces the scrolled partial snapshot", ^BOOL { return toggle.selected && mounted(); });
         list.contentOffset = CGPointMake(0, -list.adjustedContentInset.top);
     }
+    if (feed != followingFeed) {
+        feed = followingFeed;
+        apply(50);
+        waitFor(@"Following before return to All", ^BOOL { return toggle.selected && mounted(); });
+    }
+    UIControl *allChip = chip(@"home-feed-default");
+    selectChip(allChip, NO);
+    [following.superview addSubview:allChip];
+    __weak UIControl *allTarget = allChip;
+    [allChip addAction:[UIAction actionWithHandler:^(UIAction *action) {
+        selectChip(target, NO);
+        selectChip(allTarget, YES);
+    }] forControlEvents:UIControlEventPrimaryActionTriggered];
+    CFTimeInterval returnStarted = CACurrentMediaTime();
+    [toggle sendActionsForControlEvents:UIControlEventPrimaryActionTriggered];
+    UIView *returning = home.view.subviews.lastObject;
+    pendingCover = [[UIImageView alloc] initWithFrame:CGRectMake(0, 0, 40, 40)];
+    feed = mainFeed;
+    apply(60);
+    [home viewDidLayoutSubviews];
+    HARNESS_CHECK(!mounted() && pendingCover.window && returning.window && returning.alpha == 1);
+    UIImageView *djArt = (id)SGFirstView(list, ^BOOL(UIView *v) {
+        return [v.accessibilityIdentifier isEqual:@"SGR.DJArtwork"];
+    });
+    HARNESS_CHECK(djArt.image && djArt.window && CGRectIntersectsRect([djArt convertRect:djArt.bounds toView:list], list.bounds));
+    pendingCover.image = [UIImage systemImageNamed:@"music.note"];
+    waitFor(@"All revealed on artwork arrival", ^BOOL { return !returning.window; });
+    HARNESS_CHECK(CACurrentMediaTime() - returnStarted < 1.5);
+    pendingCover = nil;
+    [allChip removeFromSuperview];
     [following removeAction:choose forControlEvents:UIControlEventPrimaryActionTriggered];
     [prefs removeObjectForKey:SGRKeyHomeFollowingButton];
     [prefs removeObjectForKey:SGRKeyFeaturedReleases];

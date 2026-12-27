@@ -1,9 +1,12 @@
 #import "SGAppBackground.h"
+#import "SGParticles.h"
 #import "SGAppBackgroundStore.h"
 #import "SGAppBackgroundView.h"
 #import "Shared/Player/SGPlayingArtwork.h"
 #import "Core/SGCore.h"
 #import "Core/SGTopController.h"
+
+static char drawerBackgroundKey;
 
 CGColorRef (*SGBackgroundPaint)(CALayer *, CGColorRef);
 static NSMapTable<UIView *, SGAppBackgroundView *> *hosts;
@@ -31,11 +34,22 @@ CGColorRef SGBackgroundUnderlyingFill(UIView *view) {
 @property (nonatomic, readonly) UIView *accentPage;
 @end
 
+static UIView *fieldPage(UIView *view) {
+    return [view isKindOfClass:objc_lookUpClass("SGRArtworkField")] ? [(id<SGPageField>)view accentPage] : nil;
+}
+
+static void setDecorationHidden(UIView *view, BOOL hidden) {
+    view.hidden = hidden;
+    // SGRBarTitle attaches the field's shade to the page, not to the field.
+    CALayer *shade = objc_getAssociatedObject(fieldPage(view), sel_registerName("sgr_barShade"));
+    shade.hidden = hidden;
+}
+
 static BOOL decoration(UIView *view) {
     return [view isKindOfClass:objc_lookUpClass("SGHomeGradientView")] ||
         [view isKindOfClass:objc_lookUpClass("SGRHomeTintView")] ||
         [view isKindOfClass:objc_lookUpClass("SGRPageAmbient")] ||
-        ([view isKindOfClass:objc_lookUpClass("SGRArtworkField")] && [(id<SGPageField>)view accentPage]);
+        fieldPage(view) != nil;
 }
 
 static BOOL pageVeil(UIView *view) {
@@ -50,7 +64,13 @@ static BOOL libraryCard(NSString *identifier) {
         [identifier isEqual:@"Components.UI.ImportMusicCardLibrary"];
 }
 
-static BOOL excluded(UIView *view) {
+static BOOL hostsParticleDrawer(UIViewController *owner, UIViewController *drawer) {
+    for (UIViewController *vc = drawer; vc; vc = vc.parentViewController)
+        if (vc == owner) return YES;
+    return NO;
+}
+
+static BOOL excluded(UIView *view, UIViewController *drawer) {
     if (SGIsGlassSurface(view) || [view isKindOfClass:UIImageView.class] ||
         [view isKindOfClass:UILabel.class] || [view isKindOfClass:UITextView.class] ||
         [view isKindOfClass:objc_lookUpClass("SGRPlayerBackground")] ||
@@ -67,11 +87,13 @@ static BOOL excluded(UIView *view) {
     UIResponder *owner = view.nextResponder;
     if (![owner isKindOfClass:UIViewController.class]) return NO;
     if ([owner isKindOfClass:objc_lookUpClass("SGPage")] || [owner isKindOfClass:UIAlertController.class] ||
-        [owner isKindOfClass:objc_lookUpClass("_TtC18Search_FeatureImpl20HeaderViewController")]) return YES;
+        [owner isKindOfClass:SGClassOnce(objc_lookUpClass("_TtC18Search_FeatureImpl20HeaderViewController"))]) return YES;
     Class cls = owner.class;
     if (SGClassNamed(cls, @"NowPlaying") || SGClassNamed(cls, @"NPV") || SGClassNamed(cls, @"Lyrics") ||
         SGClassNamed(cls, @"Settings") || SGClassNamed(cls, @"Sheet") || SGClassNamed(cls, @"Menu")) return YES;
-    return [(UIViewController *)owner presentingViewController] != nil;
+    if (SGCurrentVisualMode() && SGDrawerContentController(cls)) return NO;
+    UIViewController *controller = (UIViewController *)owner;
+    return controller.presentingViewController && !hostsParticleDrawer(controller, drawer);
 }
 
 static BOOL searchSwitcher(UIView *view) {
@@ -96,8 +118,8 @@ static BOOL candidate(UIView *view, CGColorRef color) {
     return [view isMemberOfClass:UIView.class] || [view isKindOfClass:UIScrollView.class] ||
         [view isKindOfClass:UICollectionReusableView.class] || [view isKindOfClass:UITableViewCell.class] ||
         SGBrowsingPage(view) || SGClassNamed(view.class, @"CellContentView") ||
-        [view isKindOfClass:objc_lookUpClass("_TtC21YourLibrary_CommonKit22YourLibraryContentView")] ||
-        [view isKindOfClass:objc_lookUpClass("_TtC21YourLibrary_CommonKit47YourLibrarySwipeableCollectionViewCellContainer")] ||
+        [view isKindOfClass:SGClassOnce(objc_lookUpClass("_TtC21YourLibrary_CommonKit22YourLibraryContentView"))] ||
+        [view isKindOfClass:SGClassOnce(objc_lookUpClass("_TtC21YourLibrary_CommonKit47YourLibrarySwipeableCollectionViewCellContainer"))] ||
         libraryCard(identifier) || [identifier hasSuffix:@".Row.Library"] ||
         SGClassNamed(view.class, @"ListRow") || SGClassNamed(view.class, @"Shelf") ||
         [identifier hasPrefix:@"Components.UI.RetrievalRowElementUI"] || [identifier isEqual:@"Encore.ListRow"] ||
@@ -112,7 +134,7 @@ static BOOL participating(UIView *view) {
     // Before a page's first attachment, there is no host. Don't ask every ancestor
     // for its accessibility metadata for each surface painted during construction.
     if (![hosts objectForKey:view] && !participating(view.superview)) return NO;
-    if (excluded(view) || decoration(view)) return NO;
+    if (excluded(view, nil) || decoration(view)) return NO;
     if (checked) [returning setObject:@YES forKey:view];
     return YES;
 }
@@ -150,7 +172,7 @@ static void bind(UIView *view) {
     if (decoration(view)) {
         if (!view.hidden) {
             [decorations addObject:view];
-            view.hidden = YES;
+            setDecorationHidden(view, YES);
         }
     } else {
         CGColorRef color = view.layer.backgroundColor;
@@ -183,11 +205,15 @@ static void restore(UIView *view) {
     }
     if ([decorations containsObject:view]) {
         [decorations removeObject:view];
-        view.hidden = NO;
+        setDecorationHidden(view, NO);
     }
     SGAppBackgroundView *host = [hosts objectForKey:view];
     if (host) {
         [hosts removeObjectForKey:view];
+        if ([view isKindOfClass:UICollectionView.class]) {
+            UICollectionView *list = (id)view;
+            if (list.backgroundView == host) list.backgroundView = objc_getAssociatedObject(host, &drawerBackgroundKey);
+        }
         [host removeFromSuperview];
         [NSNotificationCenter.defaultCenter postNotificationName:SGBackgroundHostDidChange object:view];
     }
@@ -202,16 +228,27 @@ void SGBackgroundRefreshRoot(UIView *root) {
     [[hosts objectForKey:root] refresh:objc_getAssociatedObject(page, SGBackgroundCanvasKey()) ?: SGPageColors];
 }
 
+static BOOL isPageRoot(UIView *view) {
+    NSString *page = SGBrowsingPage(view);
+    return page && (![view isKindOfClass:UIScrollView.class] ||
+                    ([page isEqual:@"drawer"] && [view isKindOfClass:UICollectionView.class]));
+}
+
 static void scan(UIView *view, BOOL inside) {
-    if (excluded(view)) return;
+    if (excluded(view, nil)) return;
     // The artwork hold covers the page with a separate opaque layer until its first reveal.
     BOOL veil = inside && pageVeil(view);
-    if (veil || (!inside && SGBrowsingPage(view) && ![view isKindOfClass:UIScrollView.class])) {
+    if (veil || (!inside && isPageRoot(view))) {
         inside = YES;
         if (![hosts objectForKey:view]) {
             SGAppBackgroundView *back = [[SGAppBackgroundView alloc] initWithFrame:view.bounds];
             [hosts setObject:back forKey:view];
             if (veil) [view addSubview:back];
+            else if ([view isKindOfClass:UICollectionView.class]) {
+                UICollectionView *list = (id)view;
+                objc_setAssociatedObject(back, &drawerBackgroundKey, list.backgroundView, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                list.backgroundView = back;
+            }
             else [view insertSubview:back atIndex:0];
             SGBackgroundRefreshRoot(view);
             [NSNotificationCenter.defaultCenter postNotificationName:SGBackgroundHostDidChange object:view];
@@ -223,8 +260,12 @@ static void scan(UIView *view, BOOL inside) {
 }
 
 static BOOL canHost(UIView *view) {
-    for (UIView *v = view.superview; v; v = v.superview)
-        if (excluded(v) || SGBrowsingPage(v)) return NO;
+    BOOL drawer = [SGBrowsingPage(view) isEqual:@"drawer"];
+    for (UIView *v = view.superview; v; v = v.superview) {
+        if (drawer) {
+            if ([SGBrowsingPage(v) isEqual:@"drawer"] && isPageRoot(v)) return NO;
+        } else if (excluded(v, nil) || SGBrowsingPage(v)) return NO;
+    }
     return YES;
 }
 
@@ -241,8 +282,8 @@ static void moved(UIView *view) {
         BOOL returningPage = [returning objectForKey:view] != nil;
         [returning removeObjectForKey:view];
         BOOL hosted = [hosts objectForKey:view] != nil;
-        BOOL allowed = !excluded(view);
-        BOOL page = allowed && ![view isKindOfClass:UIScrollView.class] && SGBrowsingPage(view);
+        BOOL allowed = !excluded(view, nil);
+        BOOL page = allowed && isPageRoot(view);
         BOOL root = page && canHost(view);
         BOOL veil = allowed && pageVeil(view) && participating(view.superview);
         if (hosted && !root && !veil) {
@@ -262,17 +303,57 @@ static void moved(UIView *view) {
     updating = NO;
 }
 
+BOOL SGParticlePageRoot(UIView *view) {
+    BOOL drawerPage = SGDrawerPage(view);
+    if (!drawerPage && !SGBrowsingPage(view)) return NO;
+    UIResponder *owner = view.nextResponder;
+    UIViewController *drawer = drawerPage && [owner isKindOfClass:UIViewController.class] &&
+        SGDrawerContentController(owner.class) ? (UIViewController *)owner : nil;
+    for (UIView *v = view; v; v = v.superview) {
+        if (v != view && (SGDrawerPage(v) || SGBrowsingPage(v))) return NO;
+        if (excluded(v, drawer)) return NO;
+    }
+    return YES;
+}
+
+static void (*particlePage)(UIView *);
+static void (*attachment)(UIView *);
+
+static void particleMoved(UIView *view) {
+    if (SGBackgroundPaint) moved(view);
+    if (!NSThread.isMainThread || !view.window) return;
+    if (SGParticlePageRoot(view)) particlePage(view);
+    // Collection views can attach their content without forwarding their own window callback.
+    else if ([view.superview isKindOfClass:UICollectionView.class] && SGParticlePageRoot(view.superview))
+        particlePage(view.superview);
+}
+
 %group SGBackgroundAttachments
 %hook UIView
 - (void)didMoveToWindow {
     %orig;
-    if (SGBackgroundPaint) moved(self);
+    if (attachment) attachment(self);
 }
 %end
 %end
 
+static void updateAttachment(void) {
+    attachment = particlePage ? particleMoved : SGBackgroundPaint ? moved : NULL;
+    if (!attachment) return;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        %init(SGBackgroundAttachments);
+    });
+}
+
+void SGBackgroundObserveParticlePages(void (*attach)(UIView *)) {
+    particlePage = attach;
+    updateAttachment();
+}
+
 static void stop(void) {
     SGBackgroundPaint = NULL;
+    updateAttachment();
     [returning removeAllObjects];
     for (CALayer *layer in awaitingSize.allObjects) stopSizing(layer);
     for (UIView *view in fills.keyEnumerator.allObjects) restore(view);
@@ -299,10 +380,10 @@ static void reconcile(void) {
         returning = [NSMapTable weakToStrongObjectsMapTable];
         awaitingSize = [NSHashTable weakObjectsHashTable];
         sizing = [SGBackgroundSizing new];
-        %init(SGBackgroundAttachments);
     }
     updating = YES;
     SGBackgroundPaint = repaint;
+    updateAttachment();
     UIWindow *window = SGAppWindow();
     if (window) scan(window, NO);
     updating = NO;
@@ -327,5 +408,6 @@ static void reconcile(void) {
         [center addObserverForName:UIAccessibilityDarkerSystemColorsStatusDidChangeNotification object:nil
             queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) { refreshAll(); }];
         SGBackgroundReload();
+        if (!SGBackgroundPaint && SGBackgroundEffectiveMode() == SGBackgroundScene) reconcile();
     });
 }

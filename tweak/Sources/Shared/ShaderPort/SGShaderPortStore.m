@@ -444,31 +444,6 @@ SGPortShader *SGShaderPortTabAmbience(void) {
     return ambient;
 }
 
-static SGPortShader *barEffect(NSString *identifier, NSString *name, SGPortPlates plates, NSString *inputs, NSString *effect) {
-    SGPortShader *shader = [SGPortShader new];
-    shader.identifier = [@"builtin:rail." stringByAppendingString:identifier];
-    shader.name = name;
-    shader.spot = SGShaderPortSpotTabBar;
-    shader.plates = plates;
-    shader.usesPress = [inputs containsString:@"railPress"];
-    shader.fps = 30;
-    shader.scale = .65;
-    shader.params = paramsFromArray(@[@{@"id":@"light", @"label":SGL(@"clover.library.intensity", @"Intensity"),
-                                        @"default":@.78, @"step":@.02}], shader);
-    shader.source = [NSString stringWithFormat:
-        @"#include <metal_stdlib>\nusing namespace metal;\n"
-         "struct U { float2 viewSize; float4 railRect, railSelection; float railPlane, railFold; "
-         "float4 paramSlots[4]; %@ };\n"
-         "struct V { float4 position [[position]]; float2 uv; };\n"
-         "vertex V port_vertex(uint i [[vertex_id]]) { float2 p=float2((i<<1)&2,i&2); return {float4(2*p-1,0,1),p}; }\n"
-         "fragment float4 port_fragment(V v [[stage_in]],constant U& u [[buffer(0)]]) {"
-         "float2 p=v.uv*u.viewSize; float2 q=(p-u.railRect.xy)/max(u.railRect.zw,float2(1));"
-         "float4 s=u.railSelection;"
-         "float3 ink=mix(float3(.12,.85,1),float3(.97,.34,.76),saturate(q.x));"
-         "%@ float alpha=saturate(light)*u.paramSlots[0].x; return float4(ink*alpha,alpha); }\n",inputs,effect];
-    return shader;
-}
-
 static NSArray<NSURL *> *contents(NSURL *folder) {
     NSError *error = nil;
     NSArray *items = [NSFileManager.defaultManager contentsOfDirectoryAtURL:folder includingPropertiesForKeys:nil
@@ -516,21 +491,6 @@ static NSArray<SGPortShader *> *builtins(void) {
         card.spot = SGShaderPortSpotLockScreen;
         card.lockStyle = @{};
         shaders = @[prism(SGShaderPortSpotPlayer), SGShaderPortTabAmbience(),
-                    barEffect(@"tide", SGL(@"clover.library.tide", @"Tidal rings"), SGPlateBehind | SGPlateGlass | SGPlateFront, @"float4 railPress;",
-                        @"float4 h=u.railPress; float d=distance(p,h.xy); float radius=14+min(h.w,1.f)*160;"
-                         "float ring=exp(-abs(d-radius)/6)*(1-smoothstep(.25f,1.f,h.w));"
-                         "float light=ring*(u.railPlane==1?.55:1.)+h.z*exp(-d/32);"),
-                    barEffect(@"signal", SGL(@"clover.library.signal", @"Sound ribbon"), SGPlateGlass, @"float bass, mid, treble, time;",
-                        @"float k=q.x*40; float y=.5+(.04+u.bass*.27)*sin(k+u.time*4)+u.mid*.19*cos(k*2)+u.treble*.09*sin(k*5);"
-                         "float light=exp(-abs(q.y-y)*18)*(.2+u.bass+u.mid);"),
-                    barEffect(@"beads", SGL(@"clover.library.beads", @"Liquid beads"), SGPlateGlass, @"float railOrigin;",
-                        @"float2 delta=(q-float2(mix(u.railOrigin,s.w,smoothstep(0.f,.46f,s.z)),.5))*float2(u.railRect.z/u.railRect.w,1);"
-                         "float a=length(delta), b=length(delta-float2(.32*cos(s.z*11),.16*sin(s.z*11))*(1-smoothstep(0.f,.7f,s.z)));"
-                         "float light=smoothstep(1.5f,2.7f,1/(a*a+.04)+.48/(b*b+.03));"),
-                    barEffect(@"glint", SGL(@"clover.library.glint", @"Silver glint"), SGPlateFront, @"",
-                        @"float sweep=mix(-.3f,1.3f,smoothstep(0.f,.8f,s.z));"
-                         "float d=q.x+.16*(q.y-.5); ink=float3(1);"
-                         "float light=exp(-abs(d-sweep)*18)+exp(-abs(d-u.railFold)*10)*4*u.railFold*(1-u.railFold);"),
                     prism(SGShaderPortSpotLyrics), prism(SGShaderPortSpotLockScreen), card,
                     nativeCard(@"match", SGL(@"settings.clover.match", @"Match Player")),
                     nativeCard(@"Messages", SGL(@"settings.lockscreen.lyrics_layout.choice.messages", @"Messages")),
@@ -541,7 +501,7 @@ static NSArray<SGPortShader *> *builtins(void) {
 }
 
 NSString *SGShaderPortLogName(SGPortShader *shader) {
-    return shader && [builtins() containsObject:shader] ? shader.identifier : @"an imported shader";
+    return shader && (shader.bundledTabEffect || [builtins() containsObject:shader]) ? shader.identifier : @"an imported shader";
 }
 
 static NSArray<SGPortShader *> *scan(void) {
@@ -561,10 +521,20 @@ static NSArray<SGPortShader *> *scan(void) {
     NSURL *tabs = [resources URLByAppendingPathComponent:@"TabBarEffects"];
     NSString *header = tabs ? [NSString stringWithContentsOfURL:[tabs URLByAppendingPathComponent:@"Rail.metalh"]
         encoding:NSUTF8StringEncoding error:nil] : nil;
-    if (header.length) for (NSString *effect in @[@"metaballs", @"orbit", @"ripple", @"sheen", @"waveform"]) {
-        NSURL *url = [tabs URLByAppendingPathComponent:[NSString stringWithFormat:@"retrine.tab.%@.metal",effect]];
-        SGPortShader *shader = readShader(url, SGShaderPortSpotTabBar, nil, header);
-        byID[[NSString stringWithFormat:@"%ld:%@", (long)shader.spot, shader.identifier]] = shader;
+    if (header.length) {
+        NSDictionary *names = @{
+            @"retrine.tab.metaballs":SGL(@"clover.library.metaballs", @"Metaballs"),
+            @"retrine.tab.orbit":SGL(@"clover.library.orbit", @"Orbit Cat"),
+            @"retrine.tab.ripple":SGL(@"clover.library.ripple", @"Ripple"),
+            @"retrine.tab.sheen":SGL(@"clover.library.sheen", @"Sheen"),
+            @"retrine.tab.waveform":SGL(@"clover.library.waveform", @"Waveform")
+        };
+        for (NSString *identifier in names) {
+            NSURL *url = [tabs URLByAppendingPathComponent:[identifier stringByAppendingPathExtension:@"metal"]];
+            SGPortShader *shader = readShader(url, SGShaderPortSpotTabBar, nil, header);
+            shader.name = names[identifier];
+            byID[[NSString stringWithFormat:@"%ld:%@", (long)shader.spot, shader.identifier]] = shader;
+        }
     }
     NSMutableArray<SGPortShader *> *library = [byID.allValues mutableCopy];
     [library sortUsingComparator:^NSComparisonResult(SGPortShader *a, SGPortShader *b) {
@@ -656,11 +626,19 @@ static NSString *pickKey(SGShaderPortSpot spot) {
     }
 }
 
+static NSString *tabIdentifier(NSString *identifier) {
+    if ([identifier isEqual:@"builtin:rail.tide"]) return @"retrine.tab.ripple";
+    if ([identifier isEqual:@"builtin:rail.signal"]) return @"retrine.tab.waveform";
+    if ([identifier isEqual:@"builtin:rail.beads"]) return @"retrine.tab.metaballs";
+    if ([identifier isEqual:@"builtin:rail.glint"]) return @"retrine.tab.sheen";
+    return identifier;
+}
+
 NSString *SGShaderPortPickIdentifier(SGShaderPortSpot spot) {
     NSString *picked = [NSUserDefaults.standardUserDefaults stringForKey:pickKey(spot)];
     if (spot == SGShaderPortSpotTabBar) {
         if (![NSUserDefaults.standardUserDefaults boolForKey:SGKeyShaderPortAmbience]) return @"off";
-        if (!picked.length) return SGShaderPortTabAmbience().identifier;
+        return picked.length ? tabIdentifier(picked) : SGShaderPortTabAmbience().identifier;
     }
     return picked.length ? picked : @"off";
 }
@@ -692,6 +670,7 @@ NSString *SGShaderPortPickName(SGShaderPortSpot spot) {
 }
 
 void SGShaderPortSetPick(SGShaderPortSpot spot, NSString *identifier) {
+    if (spot == SGShaderPortSpotTabBar) identifier = tabIdentifier(identifier);
     if (![SGShaderPortPickIdentifier(spot) isEqual:(identifier.length ? identifier : @"off")]) {
         NSString *key = pickKey(spot);
         NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;

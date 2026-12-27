@@ -137,7 +137,7 @@ void SGRLibraryThemeControl(UIView *view) {
     if ([identifier isEqual:SGRLibraryListIdentifier]) SGRLibraryThemeList(view);
     else if ([identifier isEqual:kSortID] || [identifier isEqual:kViewID] || SGRLibraryHeaderAction(identifier))
         themeControl(view, NO, NO);
-    else if ([view isKindOfClass:objc_lookUpClass("_TtC21YourLibrary_CommonKit35YourLibraryHeaderContentFiltersView")])
+    else if ([view isKindOfClass:SGClassOnce(objc_lookUpClass("_TtC21YourLibrary_CommonKit35YourLibraryHeaderContentFiltersView"))])
         SGRLibraryThemeFilters(view);
 }
 

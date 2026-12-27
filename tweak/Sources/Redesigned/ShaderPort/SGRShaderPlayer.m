@@ -172,7 +172,7 @@ void SGPortCoverChanged(UIView *field) {
         restoreCarousel();
         maskedList = list;
     }
-    Class cellClass = NSClassFromString(@"_TtC28NowPlaying_ContentLayersImpl16CoverArtCellImpl");
+    Class cellClass = SGClassOnce(NSClassFromString(@"_TtC28NowPlaying_ContentLayersImpl16CoverArtCellImpl"));
     for (UIView *cell in list.visibleCells)
         if ([cell isKindOfClass:cellClass]) suppressCell(list, cell);
 }

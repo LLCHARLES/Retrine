@@ -102,6 +102,7 @@ static void preloadNext(NSEnumerator *artists, dispatch_block_t completion) {
 
 @implementation SGRArtistLogoBinding {
     __weak SGRHeaderInfo *_info;
+    __weak UIView *_pendingTitle;
     NSString *_uri, *_name;
     BOOL (^_current)(NSString *, NSString *);
     SGRLogoChoose _choose;
@@ -155,16 +156,22 @@ static void preloadNext(NSEnumerator *artists, dispatch_block_t completion) {
 - (BOOL)ownsInfo:(SGRHeaderInfo *)info {
     return info && info == _info && objc_getAssociatedObject(info, &ownerKey) == self;
 }
+- (void)releaseTitle {
+    _pendingTitle.maskView = nil;
+    _pendingTitle = nil;
+}
 - (void)detach {
     _ticket++;
     _confirmed = NO;
     _state = LogoDirty;
     if ([self ownsInfo:_info]) {
+        [self releaseTitle];
         _info.chooseLogo = nil;
         if (SGRLogoMoves(_info)) SGRStopLogo(_info);
     }
 }
 - (void)showName {
+    [self releaseTitle];
     _source = LogoName;
     SGRStopLogo(_info);
     [UIView performWithoutAnimation:^{ [self->_info showTitleImage:nil]; }];
@@ -213,7 +220,7 @@ static void preloadNext(NSEnumerator *artists, dispatch_block_t completion) {
         };
     }
     [UIView performWithoutAnimation:^{ [self loadIfNeeded]; }];
-    if (_source == LogoName && _state != LogoSettled) [self showName];
+    if (_source == LogoName && _state == LogoDirty) [self showName];
 }
 
 - (void)fanartChanged:(NSNotification *)note {
@@ -234,7 +241,7 @@ static void preloadNext(NSEnumerator *artists, dispatch_block_t completion) {
 
 - (void)storeUnavailable {
     _state = LogoSettled;
-    if (_source != LogoName) [self showName];
+    [self showName];
 }
 
 - (void)loadIfNeeded {
@@ -247,7 +254,10 @@ static void preloadNext(NSEnumerator *artists, dispatch_block_t completion) {
         SGRArtistLogoBinding *me = weak;
         if (!me || choice != me->_choice) return NO;
         if (![me currentTicket:ticket uri:uri name:name]) {
-            if (ticket == me->_ticket) me->_state = LogoDirty;
+            if (ticket == me->_ticket) {
+                [me releaseTitle];
+                me->_state = LogoDirty;
+            }
             return NO;
         }
         if (edit.superseded) { [me changed]; return NO; }
@@ -266,14 +276,25 @@ static void preloadNext(NSEnumerator *artists, dispatch_block_t completion) {
                 if (!logo.image) { [bound showName]; return; }
                 bound->_source = LogoCustom;
                 SGRStopLogo(bound->_info);
-                [bound->_info showTitleImage:logo.image trimRect:logo.ink adjustments:logo.adjustments];
+                [UIView performWithoutAnimation:^{
+                    [bound->_info showTitleImage:logo.image trimRect:logo.ink adjustments:logo.adjustments];
+                    [bound releaseTitle];
+                }];
                 SGRPlayLogo(bound->_info, logo.look, SGArtworkReadDesign(logo.record), logo.edit.adjustments, logo.accent);
                 SGRArtistLogoEffectApply(bound->_info);
             };
-            if (cached) present(cached);
-            else prepareLogo(edit, present);
+            SGRPreparedLogo *ready = cached ?: preparedLogo(uri);
+            if (ready) { present(ready); return; }
+            if (me->_source == LogoName) {
+                // Reserve the line only for a confirmed choice. Scrolling owns its alpha.
+                me->_pendingTitle = me->_info.titleView;
+                me->_pendingTitle.maskView = [UIView new];
+            }
+            prepareLogo(edit, present);
             return;
         }
+        [me releaseTitle];
+        __block BOOL remote = NO;
         void (^apply)(UIImage *, BOOL, LogoSource) = ^(UIImage *logo, BOOL definitive, LogoSource source) {
             if (!accept(edit)) return;
             SGRArtistLogoBinding *bound = weak;
@@ -282,7 +303,9 @@ static void preloadNext(NSEnumerator *artists, dispatch_block_t completion) {
                 if (definitive || (bound->_source != LogoApple && bound->_source != LogoFanart)) [bound showName];
             } else {
                 bound->_source = source;
-                [bound->_info showTitleImage:logo];
+                if (source == LogoApple && !remote) {
+                    [UIView performWithoutAnimation:^{ [bound->_info showTitleImage:logo]; }];
+                } else [bound->_info showTitleImage:logo];
             }
         };
         void (^fallback)(BOOL) = ^(BOOL appleDefinitive) {
@@ -293,6 +316,7 @@ static void preloadNext(NSEnumerator *artists, dispatch_block_t completion) {
         if (me->_source == LogoCustom) [me showName];
         if (!SGEnabled(SGRKeyArtistLogo)) { fallback(YES); return; }
         SGMotionArtistLogoLookup(name, UIScreen.mainScreen.bounds.size.width * UIScreen.mainScreen.scale,
+            ^{ remote = YES; },
             ^(UIImage *logo, BOOL definitive) {
                 if (!accept(edit)) return;
                 SGRArtistLogoBinding *bound = weak;
@@ -300,7 +324,8 @@ static void preloadNext(NSEnumerator *artists, dispatch_block_t completion) {
                 else fallback(definitive);
             });
     };
-    SGArtistLogoEdit *known = cached.edit ?: [SGArtistLogoEdit knownAutomaticForArtist:uri];
+    SGArtistLogoEdit *known = cached.edit ?: [SGArtistLogoEdit knownChoiceForArtist:uri];
+    if (_source == LogoName && !cached && _info.titleImageView.image) [self showName];
     if (known) load(known);
     else SGRFetchLogoSnapshot(uri, load);
 }

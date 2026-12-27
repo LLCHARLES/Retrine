@@ -220,7 +220,15 @@ SGLockArtwork SGLockScreenArtwork(void) {
 }
 CGFloat SGMotionPixels(void) { return 32; }
 NSString *SGURIString(id uri) { return [uri isKindOfClass:NSString.class] ? uri : [uri absoluteString]; }
-SPTPlayerState *SGPlayerState(void) { return state; }
+static dispatch_block_t onStateRead;
+SPTPlayerState *SGPlayerState(void) {
+    if (NSThread.isMainThread && onStateRead) {
+        dispatch_block_t read = onStateRead;
+        onStateRead = nil;
+        read();
+    }
+    return state;
+}
 NSInteger SGKaraokePositionMs(void) { return position; }
 void harnessPosition(NSInteger value) { position = value; }
 void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {
@@ -671,6 +679,7 @@ static void background(NSDictionary *values) {
     [NSNotificationCenter.defaultCenter postNotificationName:NSUserDefaultsDidChangeNotification object:nil];
 }
 
+extern void harnessEvictPreviews(void);
 #include "publication-check.inc"
 
 NSNotificationName const SGPlayerSpeedDidChangeNotification = @"spotifyglass.player.speedChanged";
@@ -689,7 +698,6 @@ void HarnessArtDispatch(dispatch_queue_t queue, dispatch_block_t block) {
     }
 }
 extern void harnessAfterClipRequests(dispatch_block_t marker);
-extern void harnessEvictPreviews(void);
 extern int64_t harnessRowDelay;
 extern BOOL harnessPlaying;
 extern double harnessRate;
@@ -1096,6 +1104,30 @@ static void skipRaceChecks(void) {
           && forwarded[0][animKey] != nil && forwarded[0][animKey] != artA
           && [video(forwarded[0][animKey]) isEqual:fileB],
           @"case 1: zero A resends and first forwarded B dictionary immediately carries B's offer");
+
+    if (getenv("LSL")) {
+        harnessPlaying = YES;
+        harnessLines(@[lineOf(@"Next line", 0, 10000)]);
+        state = harnessState(@"spotify:track:next", @"Next");
+        sourceFile = fileA;
+        report();
+        HARNESS_AWAIT(posterCallbacks.count > 0);
+        finishPoster();
+        onStateRead = ^{
+            publishOffMainWhileMainBlocked(@{MPMediaItemPropertyTitle: @"Next", MPMediaItemPropertyArtist: @"Artist",
+                MPNowPlayingInfoPropertyElapsedPlaybackTime: @0, MPNowPlayingInfoPropertyPlaybackRate: @1},
+                @"Spotify publishes the new track during the outgoing metadata resend");
+        };
+        SGNowPlayingResend(nil, nil);
+        drainMain();
+        reportOnly();
+        check([harnessSystem()[MPMediaItemPropertyArtist] isEqual:@"Next line"],
+              @"the new artist-row lyric survives the outgoing metadata resend");
+        check(artwork() && [video(artwork()) isEqual:fileA],
+              @"the new full-screen artwork survives the outgoing metadata resend");
+        harnessPlaying = NO;
+        harnessLines(@[]);
+    }
 
     // 1b. Gate 1 + Gate 2: player-first skip to no-Canvas Track B: A playback update retains A; copied B strips A.
     choose(SGLockArtworkOff);

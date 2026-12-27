@@ -113,13 +113,13 @@
 "clover.import.unsupported" = "File non supportato. Per WGSL, seleziona l'intero ZIP della bozza anziché un singolo file al suo interno.";
 "clover.import.use" = "Usa ora";
 
-"clover.library.beads" = "Perle liquide";
+"clover.library.metaballs" = "Gocce fluide";
 "clover.library.contract" = "Contratto shader non supportato.";
 "clover.library.fragment" = "Nessuna funzione fragment nel file.";
-"clover.library.glint" = "Bagliore d'argento";
+"clover.library.sheen" = "Riflesso";
 "clover.library.image" = "Slot immagine o nome file non valido.";
 "clover.library.images" = "Immagini mancanti: %@";
-"clover.library.intensity" = "Intensità";
+"clover.library.orbit" = "Gatto in orbita";
 "clover.library.kind" = "Tipo di shader sconosciuto.";
 "clover.library.layers" = "Scegli almeno un livello valido: behind, glass o front.";
 "clover.library.lyrics" = "Testi sincronizzati (integrato)";
@@ -128,9 +128,9 @@
 "clover.library.prism" = "Prisma (integrato)";
 "clover.library.read" = "Impossibile leggere il file.";
 "clover.library.sidecar" = "File sidecar JSON non valido.";
-"clover.library.signal" = "Nastro sonoro";
+"clover.library.waveform" = "Forma d’onda";
 "clover.library.style" = "Stile della schermata di blocco non valido o non supportato.";
-"clover.library.tide" = "Anelli di marea";
+"clover.library.ripple" = "Cerchi sull’acqua";
 "clover.library.vertex" = "Nessuna funzione vertex nel file (lo shader deve fornire la propria).";
 
 "clover.lock.cache" = "Controllo cache…";
@@ -533,6 +533,19 @@
 "podcast.unavailable" = "Nessuna trascrizione disponibile per questo episodio.";
 
 "radio.all" = "Tutte";
+"radio.collapse" = "Riduci il lettore";
+"radio.country" = "Paese";
+"radio.empty" = "Nessuna stazione trovata";
+"radio.language" = "Lingua";
+"radio.local" = "Locali";
+"radio.local_first" = "Prima le stazioni locali";
+"radio.next" = "Stazione successiva";
+"radio.now_playing" = "In riproduzione";
+"radio.previous" = "Stazione precedente";
+"radio.region" = "Regione";
+"radio.route" = "AirPlay";
+"radio.search" = "Cerca stazioni";
+"radio.stations" = "Stazioni";
 
 "radio.ambient" = "Ambient";
 
@@ -745,6 +758,24 @@
 "settings.appearance.accent.classic" = "Apple Music (Classico)";
 "settings.appearance.accent.custom_hex" = "Personalizzato #%06lX";
 "settings.appearance.accent.header" = "Colore principale";
+"settings.appearance.tint.title" = "Colora gli sfondi";
+"settings.appearance.tint.detail" = "Applica una leggera sfumatura del colore principale agli sfondi. L’impostazione viene salvata per ogni colore.";
+"settings.main.optimized.title" = "Modalità ottimizzata";
+"settings.main.optimized.detail" = "Riduce gli effetti visivi quando il dispositivo si scalda o si attiva il risparmio energetico. La musica e i testi sincronizzati continuano normalmente.";
+"settings.player.controls_blur" = "Sfoca lo sfondo dei controlli";
+"settings.visual_mode.title" = "Stile visivo";
+"settings.visual_mode.normal" = "Normale";
+"settings.visual_mode.day" = "Aero di giorno";
+"settings.visual_mode.night" = "Aero di notte";
+"settings.visual_mode.pixel" = "Città in pixel";
+"settings.visual_mode.bubbles" = "Bolle";
+"settings.visual_mode.night_city" = "Città di notte";
+"settings.visual_mode.periapsis" = "Periapside";
+"settings.visual_mode.rain" = "Pioggia digitale";
+"settings.visual_mode.aurora" = "Aurora boreale";
+"settings.visual_mode.sundown" = "Route 66";
+"settings.visual_mode.footer" = "Riavvia Spotify per applicare le modifiche. Per vedere lo sfondo dello stile, scegli Predefinito in Sfondo. Normale ripristina il tuo tema.";
+"settings.visual_mode.wallpaper" = "Sfondo dello stile";
 "settings.appearance.accent.mode.automatic" = "Automatico";
 "settings.appearance.accent.mode.picked" = "Scelto";
 "settings.appearance.accent.mode.subtitle" = "Automatico segue la pagina in primo piano, poi la copertina in riproduzione. Scelto ripristina il tuo colore";
@@ -888,6 +919,8 @@
 "settings.artist.disc.partial" = "Sono stati cercati solo alcuni brani e collaborazioni.";
 "settings.artist.disc.reset" = "Ripristina dettagli uscita";
 "settings.artist.disc.reset_order" = "Ripristina ordine uscite artista";
+"settings.artist.disc.select_releases" = "Seleziona uscite";
+"settings.artist.disc.select_songs" = "Seleziona brani";
 "settings.artist.disc.type" = "Tipo di uscita";
 "settings.artist.disc.unlink" = "Scollega album";
 "settings.artist.fanart.error" = "Impossibile aggiornare la chiave nel Portachiavi. Riprova.";
@@ -4100,6 +4133,9 @@
 "settings.player.buttons.video" = "Video";
 "settings.player.cards" = "Schede sotto il lettore";
 "settings.player.chat_button" = "Pulsante Chat AI";
+"settings.player.landscape.rotate" = "Pulsante per la modalità orizzontale";
+"settings.player.landscape.rotate.subtitle" = "Accanto alle opzioni del testo. Nasconderlo non influisce sulla rotazione automatica.";
+"settings.player.landscape.rotate.keywords" = "Espandi schermo intero ruota testo";
 "settings.player.chorus.subtitle" = "Segna ogni ritornello sulla barra di avanzamento e salta al successivo quando il testo indica il ritornello.";
 "settings.player.chorus.title" = "Mostra ritornelli";
 "settings.player.connect_bottom_sheet.title" = "Connetti come foglio inferiore";
@@ -4116,6 +4152,9 @@
 "settings.player.device_symbols.keywords" = "AirPods Beats Bluetooth Connetti cuffie altoparlante";
 "settings.player.device_symbols.subtitle" = "Mostra il dispositivo connesso invece dell'icona AirPlay.";
 "settings.player.device_symbols.title" = "Icone uscita audio";
+"settings.player.device_speaker_icon.title" = "Icona dell’altoparlante integrato";
+"settings.player.device_speaker_icon.subtitle" = "Mostra un iPhone o un iPad al posto di AirPlay quando usi l’altoparlante integrato o la capsula auricolare.";
+"settings.player.device_speaker_icon.keywords" = "AirPlay iPhone iPad auricolare uscita audio";
 "settings.player.disable_canvas.title" = "Disattiva Canvas";
 "settings.player.dislike_button" = "Pulsante Non mi piace";
 "settings.player.elements.header" = "Elementi lettore";
@@ -4178,6 +4217,7 @@
 "settings.player.landscape.button1" = "Pulsante 1";
 "settings.player.landscape.button2" = "Pulsante 2";
 "settings.player.landscape.cinema" = "Cinema";
+"settings.player.landscape.inset" = "Margine intorno alla copertina nella vista affiancata";
 "settings.player.landscape.clock" = "Mostra orologio";
 "settings.player.landscape.first" = "Mostra testi quando disponibili";
 "settings.player.landscape.layout" = "Layout";
@@ -5650,7 +5690,19 @@
 
 "updater.files" = "Scegli un file .p12 e il relativo .mobileprovision";
 
-"updater.import_error" = "Controlla la password del .p12 e scegli un profilo valido e corrispondente.";
+"updater.import_access" = "L’app non può accedere al proprio gruppo privato del portachiavi. Controlla le autorizzazioni di firma dell’app.";
+
+"updater.import_certificate" = "Scegli un file .p12 con un solo certificato di firma valido corrispondente a questo profilo.";
+
+"updater.import_file" = "Impossibile leggere il file. Scaricalo nell’app File e selezionalo di nuovo.";
+
+"updater.import_keychain" = "Impossibile salvare nel portachiavi. Imposta un codice, sblocca il dispositivo e riprova.";
+
+"updater.import_p12" = "Controlla la password del file .p12 o esporta di nuovo il certificato di firma con la chiave privata.";
+
+"updater.import_profile" = "Scegli un profilo di provisioning iOS valido, firmato da Apple e non scaduto.";
+
+"updater.import_trust" = "Impossibile verificare la catena di certificati. Connettiti a internet o includi il certificato intermedio Apple WWDR nel file .p12.";
 
 "updater.importing" = "Verifica certificato…";
 
@@ -5716,3 +5768,27 @@
 "settings.lyricssources.spicy.simplify.title" = "Converti il cinese tradizionale in semplificato";
 "settings.player.simplify_chinese.subtitle" = "Titoli e artisti nella libreria, nella ricerca, nel lettore e nella schermata di blocco";
 "settings.player.simplify_chinese.title" = "Testo dell'interfaccia in cinese semplificato";
+
+"settings.home.card_style.auto" = "Segui il layout dell'app";
+"settings.home.card_style.sleeve" = "Custodia vinile";
+"settings.home.card_style.stacked" = "A strati";
+"settings.home.card_style.title" = "Stile scheda";
+
+"settings.particles.aurora" = "Aurora boreale";
+"settings.particles.color" = "Colore particelle";
+"settings.particles.custom" = "Usa colore personalizzato";
+"settings.particles.density" = "Densità";
+"settings.particles.fire" = "Fuoco";
+"settings.particles.galaxy" = "Galassia";
+"settings.particles.magic" = "Magia";
+"settings.particles.nature" = "Natura";
+"settings.particles.note" = "Le particelle appaiono nelle pagine di navigazione e si mettono in pausa con Riduci movimento, Risparmio energetico o Modalità ottimizzata.";
+"settings.particles.opacity" = "Opacità";
+"settings.particles.preset" = "Preimpostazione";
+"settings.particles.rain" = "Pioggia";
+"settings.particles.reset" = "Ripristina colore preimpostato";
+"settings.particles.sakura" = "Sakura";
+"settings.particles.size" = "Dimensione";
+"settings.particles.snow" = "Neve";
+"settings.particles.speed" = "Velocità";
+"settings.particles.title" = "Particelle di sfondo";

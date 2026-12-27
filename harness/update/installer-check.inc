@@ -33,9 +33,13 @@ static dispatch_block_t cancelImport;
 - (BOOL)withCredentials:(BOOL (^)(NSData *, NSString *, NSData *))use {
     return use(NSData.data, @"", NSData.data);
 }
-+ (instancetype)importP12:(NSData *)p12 password:(NSString *)password profile:(NSData *)profile progress:(NSProgress *)progress {
++ (instancetype)importP12:(NSData *)p12 password:(NSString *)password profile:(NSData *)profile
+                 progress:(NSProgress *)progress error:(SGUpdaterImportError *)error {
     HARNESS_CHECK(progress && !progress.cancelled && p12.length && profile.length && !NSThread.isMainThread);
-    if (importCase == InvalidPair) return nil;
+    if (importCase == InvalidPair) {
+        *error = SGUpdaterImportP12;
+        return nil;
+    }
     stored = [self new];
     if (importCase == CancelAfterInsert) dispatch_async(dispatch_get_main_queue(), cancelImport);
     return stored;
@@ -163,6 +167,7 @@ static void pickCredential(UIViewController *stack, NSURL *url, dispatch_block_t
         UIDocumentPickerViewController *picker = (id)stack.presentedViewController;
         HARNESS_CHECK(picker.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark);
         [picker.delegate documentPicker:picker didPickDocumentsAtURLs:@[url]];
+        if (!next) return;
         HarnessWhen(@"next import step", ^BOOL {
             return stack.presentedViewController && stack.presentedViewController != picker && !stack.presentedViewController.transitionCoordinator;
         }, next);
@@ -179,33 +184,22 @@ static void exerciseImport(UITableViewCell *cell, UISlider *slider, ImportCase s
         [cancel sendActionsForControlEvents:UIControlEventTouchUpInside];
     };
     NSURL *fixture = [NSBundle.mainBundle.bundleURL URLByAppendingPathComponent:@"Info.plist"];
+    NSFileManager *files = NSFileManager.defaultManager;
+    NSURL *first = [files.temporaryDirectory URLByAppendingPathComponent:NSUUID.UUID.UUIDString];
+    HARNESS_CHECK([files copyItemAtURL:fixture toURL:first error:nil]);
     [control(cell, @"Add certificate") sendActionsForControlEvents:UIControlEventTouchUpInside];
-    pickCredential(stack, fixture, ^{
+    pickCredential(stack, first, ^{
+        HARNESS_CHECK([files removeItemAtURL:first error:nil]);
         pickCredential(stack, fixture, ^{
             UIAlertController *alert = (id)stack.presentedViewController;
             HARNESS_CHECK([alert isKindOfClass:UIAlertController.class] && alert.textFields.firstObject.secureTextEntry);
             UIAlertAction *add = alert.actions.lastObject;
             void (^confirm)(UIAlertAction *) = [add valueForKey:@"handler"];
             HARNESS_CHECK(confirm);
-            Method start = class_getInstanceMethod(fixture.class, @selector(startAccessingSecurityScopedResource));
-            Method stop = class_getInstanceMethod(fixture.class, @selector(stopAccessingSecurityScopedResource));
-            IMP originalStart = method_getImplementation(start), originalStop = method_getImplementation(stop);
-            IMP allow = imp_implementationWithBlock(^BOOL(NSURL *url) {
-                return url == fixture || ((BOOL (*)(id, SEL))originalStart)(url, @selector(startAccessingSecurityScopedResource));
-            });
-            IMP release = imp_implementationWithBlock(^(NSURL *url) {
-                if (url != fixture) ((void (*)(id, SEL))originalStop)(url, @selector(stopAccessingSecurityScopedResource));
-            });
-            method_setImplementation(start, allow);
-            method_setImplementation(stop, release);
             confirm(add);
             HARNESS_CHECK(!slider.enabled);
             [stack dismissViewControllerAnimated:NO completion:nil];
             HarnessWhen(@"credential transaction finished", ^BOOL { return slider.enabled && !stack.presentedViewController; }, ^{
-                method_setImplementation(start, originalStart);
-                method_setImplementation(stop, originalStop);
-                imp_removeBlock(allow);
-                imp_removeBlock(release);
                 cancelImport = nil;
                 if (scenario == ImportWildcard) {
                     HARNESS_CHECK(stored && [certificate.configuration.subtitle containsString:@"Wildcard Team"]);
@@ -275,7 +269,14 @@ static void checkInstaller(UITableView *table) {
                 return sheet.viewIfLoaded.window && !sheet.transitionCoordinator && visibleNote(sheet.view, @"Beta fix");
             }, ^{
                 HARNESS_CHECK(!visibleNote(stack.presentedViewController.view, @"Stable fix"));
-                [stack dismissViewControllerAnimated:NO completion:^{ exerciseImport(cell, slider, InvalidPair); }];
+                [stack dismissViewControllerAnimated:NO completion:^{
+                    NSURL *missing = [NSFileManager.defaultManager.temporaryDirectory URLByAppendingPathComponent:NSUUID.UUID.UUIDString];
+                    [control(cell, @"Add certificate") sendActionsForControlEvents:UIControlEventTouchUpInside];
+                    pickCredential(stack, missing, nil);
+                    HarnessWhen(@"unreadable credential", ^BOOL {
+                        return slider.enabled && !stack.presentedViewController && visibleNote(cell, @"Could not read the file");
+                    }, ^{ exerciseImport(cell, slider, InvalidPair); });
+                }];
             });
         });
     });

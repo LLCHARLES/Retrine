@@ -23,6 +23,7 @@
 #import "Redesigned/ContextMenu/ContextMenu.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SongMenu.h"
+#import "Shared/Player/TrackArtists.h"
 #import "Shared/SponsorBlock/SGSponsorBlockEditor.h"
 #import "Shared/Player/TrackReleasesSheet.h"
 #import "Shared/ContextMenu/MenuLayout.h"
@@ -329,7 +330,7 @@ static NSArray<UIMenuElement *> *playerItems(__weak UIButton *button) {
                 }]];
         BOOL blocked = SGSongBlocked(uri);
         NSString *title = track.trackTitle;
-        NSString *artist = track.artistName;
+        NSString *artist = SGTrackArtists(track, track.metadata);
         UIAction *block = [UIAction actionWithTitle:blocked ? SGL(@"settings.songblock.unblock", @"Unblock This Song") : SGL(@"settings.songblock.block", @"Block This Song")
                                               image:symbol(blocked ? @"hand.raised.slash" : @"hand.raised") identifier:SGMenuBlockSong
                                             handler:^(UIAction *action) {

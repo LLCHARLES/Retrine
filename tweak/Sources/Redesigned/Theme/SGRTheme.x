@@ -1,4 +1,9 @@
 #import "SGRTheme.h"
+#import "Core/SGVisualMode.h"
+#import "Redesigned/Kit/SGRAurora.h"
+#import "Redesigned/Kit/SGRSundown.h"
+#import "Redesigned/Kit/SGRNightCity.h"
+#import "Redesigned/Kit/SGRPeriapsis.h"
 #import "LookKit.h"
 #import "AppLook.h"
 #import "Shared/AppBackground/SGAppBackground.h"
@@ -32,27 +37,60 @@ static BOOL applying, painting, pending;
 static char sourceKey, inkRoleKey;
 typedef UIColor *(^SGRInkRole)(SGRThemePalette *);
 
+static NSDictionary *modePreset(void) {
+    if (!SGCurrentVisualMode()) return nil;
+    NSDictionary *lake = @{@"canvas":@0x061C36, @"card":@0x123659, @"glass":@0x123451,
+                           @"primary":@0xF6FBFF, @"secondary":@0xBBDDF5, @"accent":@0x75DAFF};
+    switch (SGCurrentVisualMode()) {
+        case SGModeAeroDay:
+            return @{@"base":SGRThemeLight, @"roles":@{@"canvas":@0xD4EBFF, @"card":@0xF1FAFF, @"glass":@0xD4E9FC,
+                     @"primary":@0x092541, @"secondary":@0x25465F, @"accent":@0x005B90},
+                     @"pages":@{@"player":lake}};
+        case SGModeAeroNight:
+            return @{@"base":SGRThemeDark, @"roles":lake};
+        case SGModePixelCity:
+            return @{@"base":SGRThemeDark, @"roles":@{@"canvas":@0x0E1220, @"card":@0x1D2943,
+                     @"glass":@0x192039, @"primary":@0xFFFDF6, @"secondary":@0xCFD8E8, @"accent":@0xFFD048}};
+        case SGModeBubbles:
+            return @{@"base":SGRThemeDark, @"roles":@{@"canvas":@0x00141F, @"card":@0x12303C,
+                     @"glass":@0x10303E, @"primary":@0xF3FEFF, @"secondary":@0xB2DBDF, @"accent":@0x8DEEDC}};
+        case SGModeAurora:
+            return @{@"base":SGRThemeDark, @"roles":SGRAuroraRoles()};
+        case SGModeSundown:
+            return @{@"base":SGRThemeDark, @"roles":SGRSundownRoles()};
+        case SGModeNightCity:
+            return @{@"base":SGRThemeDark, @"roles":SGRNightCityRoles()};
+        case SGModePeriapsis:
+            return @{@"base":SGRThemeDark, @"roles":SGRPeriapsisRoles()};
+        case SGModeDigitalRain:
+            return @{@"base":SGRThemeDark, @"roles":@{@"canvas":@0x010906, @"card":@0x062619,
+                     @"glass":@0x041D13, @"primary":@0xF2FFF5, @"secondary":@0xB5E7CD, @"accent":@0x62FF91}};
+        default: return nil;
+    }
+}
+
 SGRThemePalette *SGRThemePreview(NSString *page) {
     return SGRThemeForPage(page) ?: SGRThemeResolve(SGRThemePreset(SGRThemeDocument()[@"active"]), page, field, SGRIncreaseContrast());
 }
 
-// Main-thread tree walks; a class absent on first use can still load later.
+// Tweak classes may load later, but the app's Swift classes are fixed at launch.
+#define ThemeAppClass(key, name) static Class key(void) { return SGClassOnce(objc_lookUpClass(name)); }
 #define ThemeClass(key, name) static Class key(void) { \
     static Class cls; \
     if (!cls) cls = objc_lookUpClass(name); \
     return cls; \
 }
-ThemeClass(controlsClass, "_TtC20NowPlaying_ModesImpl28PlaybackControlsElementsUnit")
-ThemeClass(folderHeaderClass, "_TtC22YourLibrary_FolderImpl16FolderHeaderView")
+ThemeAppClass(controlsClass, "_TtC20NowPlaying_ModesImpl28PlaybackControlsElementsUnit")
+ThemeAppClass(folderHeaderClass, "_TtC22YourLibrary_FolderImpl16FolderHeaderView")
 ThemeClass(styleCellClass, "SGRLyricsStyleCell")
 ThemeClass(karaokeClass, "SGRKaraokeView")
 ThemeClass(lyricsPageClass, "SGRLyricsPage")
 ThemeClass(textStyleClass, "SGRLyricsTextStylePage")
-ThemeClass(scrollClass, "_TtC21NowPlaying_ScrollImpl23NPVScrollViewController")
-ThemeClass(tapScrollClass, "_TtC21NowPlaying_ScrollImpl28NPVTapToScrollViewController")
-ThemeClass(playerBackgroundClass, "_TtC21NowPlaying_ScrollImpl27NPVBackgroundViewController")
-ThemeClass(searchHeaderClass, "_TtC18Search_FeatureImpl20HeaderViewController")
-ThemeClass(settingsClass, "_TtC21Settings_PlatformImpl26SettingsListViewController")
+ThemeAppClass(scrollClass, "_TtC21NowPlaying_ScrollImpl23NPVScrollViewController")
+ThemeAppClass(tapScrollClass, "_TtC21NowPlaying_ScrollImpl28NPVTapToScrollViewController")
+ThemeAppClass(playerBackgroundClass, "_TtC21NowPlaying_ScrollImpl27NPVBackgroundViewController")
+ThemeAppClass(searchHeaderClass, "_TtC18Search_FeatureImpl20HeaderViewController")
+ThemeAppClass(settingsClass, "_TtC21Settings_PlatformImpl26SettingsListViewController")
 ThemeClass(appBackgroundClass, "SGAppBackgroundView")
 ThemeClass(ambientClass, "SGRPageAmbient")
 ThemeClass(glassClass, "SGRGlassShape")
@@ -66,11 +104,12 @@ ThemeClass(fieldClass, "SGRArtworkField")
 ThemeClass(overlayClass, "SGRPlayerLyricsOverlay")
 ThemeClass(encoreIconClass, "SPTEncoreIconView")
 ThemeClass(homeTintClass, "SGRHomeTintView")
-ThemeClass(libraryRowClass, "_TtC21YourLibrary_CommonKit47YourLibrarySwipeableCollectionViewCellContainer")
-ThemeClass(libraryHeaderClass, "_TtC28YourLibrary_YourLibraryXImpl21YourLibraryHeaderView")
-ThemeClass(homeHeadingButtonClass, "_TtCOOOE11Home_ECMKitO19LegacyUI_ECMCoreKit10Components18SectionHeadingHome2UI7Private28NoIntrinsicContentSizeButton")
+ThemeAppClass(libraryRowClass, "_TtC21YourLibrary_CommonKit47YourLibrarySwipeableCollectionViewCellContainer")
+ThemeAppClass(libraryHeaderClass, "_TtC28YourLibrary_YourLibraryXImpl21YourLibraryHeaderView")
+ThemeAppClass(homeHeadingButtonClass, "_TtCOOOE11Home_ECMKitO19LegacyUI_ECMCoreKit10Components18SectionHeadingHome2UI7Private28NoIntrinsicContentSizeButton")
 ThemeClass(glyphClass, "SGRGlyphView")
-ThemeClass(pageHostingClass, "_TtC33Navigation_PageAPIIntegrationImpl35IdentifiedPageHostingViewController")
+ThemeAppClass(pageHostingClass, "_TtC33Navigation_PageAPIIntegrationImpl35IdentifiedPageHostingViewController")
+#undef ThemeAppClass
 #undef ThemeClass
 
 // These anchors scope ink without giving a header, shelf or track row an opaque background.
@@ -779,6 +818,11 @@ static void headerCoverageChanged(UIView *page) {
     }
 }
 
+static UIColor *transportInk(NSString *identifier) {
+    SGRThemePalette *player = SGRThemeForPage(@"player");
+    return SGCurrentVisualMode() == SGModePixelCity && [identifier isEqual:SGRPlayerPlayID] ? player.canvas : player.primary;
+}
+
 static UIColor *componentInk(UIView *view, SGRThemePalette *palette) {
     if (queryInput(view)) return palette.primary;
     BOOL label = [view isKindOfClass:UILabel.class];
@@ -788,7 +832,7 @@ static UIColor *componentInk(UIView *view, SGRThemePalette *palette) {
     for (UIView *host = view; host; host = host.superview) {
         NSString *identifier = host.accessibilityIdentifier;
         if (label && [identifier isEqual:SGRPlayerTitleID]) return SGRThemeForPage(@"player").primary;
-        if (icon && SGRPlayerIsTransport(identifier) && inPlayer(host)) return SGRThemeForPage(@"player").primary;
+        if (icon && SGRPlayerIsTransport(identifier) && inPlayer(host)) return transportInk(identifier);
         if (icon && SGRLibraryHeaderAction(identifier)) return SGRThemeForPage(@"library").primary;
         if ([identifier hasPrefix:@"SearchBarSearch"]) return label ? nil : palette.primary;
         if (icon && ([identifier isEqual:@"Components.UI.AutocompleteRowSearch"] ||
@@ -819,7 +863,7 @@ static void attach(UIView *view) {
         return;
     }
     if (SGRPlayerIsTransport(view.accessibilityIdentifier)) {
-        if (inPlayer(view)) SGRThemePlayerButton(view, SGRThemeForPage(@"player").primary);
+        if (inPlayer(view)) SGRThemePlayerButton(view, transportInk(view.accessibilityIdentifier));
         return;
     }
     refreshPlayerOption(view);
@@ -1251,7 +1295,7 @@ static SGRThemeFollower *follower;
             if (SGRThemeEnabled()) apply();
         }];
         [center addObserverForName:SGRThemeStored object:nil queue:nil usingBlock:^(NSNotification *note) {
-            if (!bindings && ![SGRThemeDocument()[@"active"] isEqual:SGRThemeDark]) {
+            if (!bindings && (SGCurrentVisualMode() || ![SGRThemeDocument()[@"active"] isEqual:SGRThemeDark])) {
                 bindings = [NSMapTable weakToWeakObjectsMapTable];
                 %init(SGRThemePaintHooks);
                 SGRInstallHomeThemeAppearance();
@@ -1268,7 +1312,7 @@ static SGRThemeFollower *follower;
                                                   UIAccessibilityReduceTransparencyStatusDidChangeNotification])
                     [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *change) { apply(); }];
             }
-            preset = SGRThemePreset(SGRThemeDocument()[@"active"]);
+            preset = modePreset() ?: SGRThemePreset(SGRThemeDocument()[@"active"]);
             if (![preset[@"base"] isEqual:SGRThemeArtwork]) follower = nil;
             else if (!follower) {
                 follower = [SGRThemeFollower new];
@@ -1276,6 +1320,7 @@ static SGRThemeFollower *follower;
             }
             refreshArtwork(YES);
         }];
-        if ([NSUserDefaults.standardUserDefaults objectForKey:SGRKeyTheme]) [center postNotificationName:SGRThemeStored object:nil];
+        if (SGCurrentVisualMode() || [NSUserDefaults.standardUserDefaults objectForKey:SGRKeyTheme])
+            [center postNotificationName:SGRThemeStored object:nil];
     });
 }

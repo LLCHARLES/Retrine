@@ -8,6 +8,7 @@
 #import "memory.h"
 #import "learn.h"
 int DJHybridChecks(void);
+void DJPickerChecks(void);
 #import "Shared/ListeningStats/SGPlayLog.h"
 #import "Shared/VitrineDJ/SGDJMessages.h"
 
@@ -213,6 +214,7 @@ int main(int argc, const char **argv) {
             }
             return 0;
         }
+        DJPickerChecks();
         double (^first)(void) = ^{ return 0.0; };
         double (^last)(void) = ^{ return 0.999999; };
 

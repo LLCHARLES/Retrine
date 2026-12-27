@@ -497,16 +497,16 @@ static BOOL adFree(void) {
     for (SGLookCard *card in @[_redesigned, _legacy]) [card addTarget:self action:@selector(picked:) forControlEvents:UIControlEventTouchUpInside];
     // The first launch offers the redesign where it is at home; below iOS 26 it waits to be asked for.
     // The tour again from the Mod page shows the stored look.
-    BOOL redesigned = SGFlag(SGKeyOnboardingSeen, NO) ? SGRedesignedUIStored() : glass;
+    BOOL seen = SGFlag(SGKeyOnboardingSeen, NO);
+    BOOL redesigned = seen ? SGRedesignedUIStored() : glass;
     _redesigned.selected = redesigned;
     _legacy.selected = !redesigned;
     _note = [self noteView];
 
-    // Spotify without its ads: one switch for Hide ads, Hide upsells and Spoof Premium. Off leaves each as it
-    // is; the tour again shows on only while all three are. They are read at launch, so on ends in a restart.
+    // No ads starts on the first time. On later visits it reflects all three switches; off leaves them alone.
     _ads = [UISwitch new];
     _ads.onTintColor = SGAccentFill();
-    _ads.on = adFree();
+    _ads.on = !seen || adFree();
     _adsCard = [[SGLookCard alloc] initWithSymbol:@"speaker.slash" title:SGL(@"settings.onboarding.ads.title", @"No ads")
                                          subtitle:SGL(@"settings.onboarding.ads.offers", @"No ads, no Premium offers, and Premium spoofed.") accessory:_ads];
     [_adsCard addTarget:self action:@selector(toggleAds) forControlEvents:UIControlEventTouchUpInside];

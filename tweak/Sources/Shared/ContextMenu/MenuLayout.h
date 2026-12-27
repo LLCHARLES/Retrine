@@ -14,6 +14,7 @@
 #define SGKeyTrackMenuCatalog @"spotifyglass.track.menuCatalog"
 #define SGRSpotifyIDPrefix @"spotify.id:"
 #define SGRMenuBulkTranslate @"bulkTranslate"
+#define SGRMenuLyricsSwitch @"retrine.player.lyricsSwitch"
 #define SGMenuTrackColors @"trackColors"
 #define SGMenuTrackReleases @"trackReleases"
 #define SGMenuBlockSong @"blockSong"

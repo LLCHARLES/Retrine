@@ -579,14 +579,15 @@ BOOL SGRCoverBesideEligible(UIView *space) {
     CGFloat side = MIN(maximumCover, available.size.width * coverShare);
     if (fitHeight) side = MIN(side, available.size.height);
     CGFloat column = available.size.width - side - gap;
-    CGFloat extra = ((!more.hidden && more) ? SGRGlassCircleSize : 0) +
-                    ((!download.hidden && download) ? SGRGlassCircleSize : 0);
-    CGFloat rowWidth = MAX(kPlayWidth, [_play sgr_width]) + 2 * (SGRActionHeight + kRowSpacing);
-    if (_download && !_download.hidden) rowWidth += SGRActionHeight + kRowSpacing;
-    if (extra) rowWidth += kRowSpacing + extra;
-    CGFloat content = [self sgr_contentHeightForTextWidth:MAX(0, column)];
-    BOOL beside = eligible && side > 0 && column >= rowWidth &&
-        content <= side && side <= available.size.height;
+    BOOL beside = eligible && side > 0 && side <= available.size.height;
+    if (beside) {
+        CGFloat extra = ((!more.hidden && more) ? SGRGlassCircleSize : 0) +
+                        ((!download.hidden && download) ? SGRGlassCircleSize : 0);
+        CGFloat rowWidth = MAX(kPlayWidth, [_play sgr_width]) + 2 * (SGRActionHeight + kRowSpacing);
+        if (_download && !_download.hidden) rowWidth += SGRActionHeight + kRowSpacing;
+        if (extra) rowWidth += kRowSpacing + extra;
+        beside = column >= rowWidth && [self sgr_contentHeightForTextWidth:column] <= side;
+    }
     if (!beside && _besideFonts) [self sgr_besideTypography:NO traits:space.traitCollection];
     _beside = beside;
     if (beside) {

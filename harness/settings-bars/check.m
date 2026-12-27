@@ -83,6 +83,38 @@ static CGFloat inset(UITableView *table) {
     if (since != (expected)) HARNESS_FAIL(@"%s: %lu walks, expected %lu", what, (unsigned long)since, (unsigned long)(expected)); \
 } while (0)
 
+@interface PlayerInsetTable : UITableView
+@end
+@implementation PlayerInsetTable
+- (UIEdgeInsets)safeAreaInsets { return UIEdgeInsetsMake(0, 0, 147, 0); }
+@end
+
+static void checkInlinePlayer(void) {
+    UIWindow *window = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, 400, 800)];
+    window.traitOverrides.displayScale = 2;
+    UITableView *table = [[PlayerInsetTable alloc] initWithFrame:window.bounds];
+    [window addSubview:table];
+    UIView *tabs = addBar(window, kTabBar, CGRectMake(0, 717, 400, 83));
+    UIView *player = addBar(window, kNowPlaying, CGRectMake(0, 653, 400, 64));
+    UIView *card = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 400, 56)];
+    [player addSubview:card];
+    SGPlayerBarDrop = ^CGFloat { return card.transform.ty; };
+    for (NSNumber *banner in @[@0, @56]) {
+        CGFloat height = banner.doubleValue;
+        table.frame = CGRectMake(0, 0, 400, 800 - height);
+        tabs.frame = CGRectMake(0, 717 - height, 400, 83);
+        player.frame = CGRectMake(0, 653 - height, 400, 64);
+        CGFloat floating;
+        CGFloat expanded = SGBarBottomInsetForView(table, &floating);
+        HARNESS_CHECK(floating == 0);
+        card.transform = CGAffineTransformMakeTranslation(0, 67);
+        HARNESS_CHECK(SGBarBottomInsetForView(table, &floating) == expanded && floating == -64);
+        card.transform = CGAffineTransformIdentity;
+        HARNESS_CHECK(SGBarBottomInsetForView(table, &floating) == expanded && floating == 0);
+    }
+    SGPlayerBarDrop = nil;
+}
+
 static void runChecks(void) {
     @autoreleasepool {
         CountingWindow *window = [[CountingWindow alloc] initWithFrame:CGRectMake(0, 0, 400, 800)];
@@ -224,6 +256,7 @@ static void runChecks(void) {
             HARNESS_FAIL(@"objc_copyClassList: %lu, class_getName: %lu, objc_getClassList: %lu (expected zero)",
                          (unsigned long)classScans, (unsigned long)nameLookups, (unsigned long)countQueries);
     }
+    checkInlinePlayer();
     TransitionPresenter *top = (id)SGTopController();
     SGPresentInformation(top, @"Information", @"Details");
     HARNESS_CHECK(top.presented.overrideUserInterfaceStyle == UIUserInterfaceStyleDark);

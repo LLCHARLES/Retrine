@@ -1,12 +1,11 @@
-// Top picks: cards take 60% of the page, and no more than kWidestCard, so the next one shows at the trailing edge.
+// Top picks: the card style determines how much of the next card shows at the trailing edge.
 //
 // A shelf is a Home_CarouselKit.TouchCancellingCollectionView in a cell of the page's list (HomeSections.x), a
 // compositional layout of its own with cards under a 40pt heading (9.1.78: cards 149 by 195, a square picture
 // over 46pt of text; 9.1.90's Recents: 98 by 144, the picture 94 at 2pt in, over 38pt of text). Its sizes are
 // Spotify's, made by the layout's section provider each time the layout is asked for one. So every
 // compositional layout's provider is wrapped, and while the large shelf's provider runs, a size kSmallest or
-// more wide is made as many times wider as the card needs to reach kCardShare of the page, and taller by what
-// the card grows: the card to its new width plus kFooter, the row that holds the cards by the same amount.
+// more wide is scaled to the target card width, and the row grows in height by as much as the card does.
 // The page's cell is made taller by the same amount.
 //
 // The shelf drawn large is the first eligible shelf in feed order, or the one Cards from names. A measured
@@ -14,9 +13,10 @@
 // Cells are reused across shelves, so each measuring sets or clears the mark on the layout it holds.
 //
 // A large card (SGRHomeStyleLargeCard, from HomeCards.x on every layout of the card) keeps Spotify's button, cover
-// and touch. Only editorial artwork wide enough for a showcase takes the footer's place.
+// and touch. Poster and wide editorial artwork on Classic take the footer's place.
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
+#import "Redesigned/Kit/SGRModeFinish.h"
 #import "Settings/SGModPage.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Home.h"
@@ -24,9 +24,10 @@
 #import "HomeArtwork.h"
 #import "HomeCaptions.inc"
 #import "Redesigned/Kit/SGRFocus.h"
+#import "Shared/Home/SGHomeFeed.h"
 #import "Redesigned/Theme/SGRTheme.h"
 
-static const CGFloat kCardShare = 0.6, kWidestCard = 320, kFooter = 76, kSmallest = 80, kHeading = 40;
+static const CGFloat kSmallest = 80, kHeading = 40;
 static const CGFloat kFooterGap = 2, kWideAspect = 4.0 / 3.0;
 // How far under the page's title the large shelf's cards sit, once its heading has gone.
 // The reference's cards start 2pt above the feed's top (110pt on a 393pt phone against the feed's 112).
@@ -59,13 +60,10 @@ static BOOL sg_showHeading;
 @implementation SGRLayoutBox
 @end
 
-static CGFloat targetWidth(void) {
-    if (SGRFocus()) return SGRHomeCoverWidth(sg_containerWidth, SGRGallery());
-    if (SGRHomeShowcase()) return SGRHomeSleeveWidth(sg_containerWidth);
-    static const CGFloat kLargeCard = 200;
-    if (SGRSidewaysWidth(sg_containerWidth)) return kLargeCard;
-    // 60% of an iPad's page held sideways is a card taller than its screen.
-    return MIN(round(sg_containerWidth * kCardShare), kWidestCard);
+static SGRHomeTopPicksStyle cardStyle(void);
+
+static CGSize targetSize(void) {
+    return SGRHomeTopPicksSize(cardStyle(), sg_containerWidth, SGRSidewaysWidth(sg_containerWidth));
 }
 
 // The large shelf's heading goes, and the band it took with it, unless Show Top picks heading keeps both. Its
@@ -98,10 +96,6 @@ static void headingAside(NSCollectionLayoutSection *made, UICollectionViewLayout
     if (layout) objc_setAssociatedObject(layout, &kOffsetKey, band > 0 ? @(band) : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
-static CGFloat resizedHeight(void) {
-    return SGRFocus() ? SGRHomeCoverHeight(sg_containerWidth, SGRGallery()) : SGRHomeSleeveHeight(sg_containerWidth);
-}
-
 static UICollectionViewCompositionalLayoutSectionProvider wrapped(UICollectionViewCompositionalLayoutSectionProvider provider, SGRLayoutBox *box) {
     return ^NSCollectionLayoutSection *(NSInteger section, id<NSCollectionLayoutEnvironment> environment) {
         UICollectionViewCompositionalLayout *layout = box.layout;
@@ -112,8 +106,8 @@ static UICollectionViewCompositionalLayoutSectionProvider wrapped(UICollectionVi
         sg_cardWidth = sg_cardGrow = 0;
         NSCollectionLayoutSection *made = provider(section, environment);
         if (sg_enlarging && made && !sg_showHeading) headingAside(made, layout);
-        if (sg_enlarging && sg_cardWidth > 0 && (SGRFocus() || SGRHomeShowcase())) {
-            CGFloat height = resizedHeight();
+        if (sg_enlarging && sg_cardWidth > 0 && cardStyle() != SGRHomeTopPicksStyleClassic) {
+            CGFloat height = targetSize().height;
             objc_setAssociatedObject(layout, &kMinimumKey, @(height + (sg_showHeading ? kHeading : 0)), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             objc_setAssociatedObject(layout, &kGrowKey, @(sg_cardGrow), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         } else if (layout && sg_cardGrow > 0) objc_setAssociatedObject(layout, &kGrowKey, @(sg_cardGrow), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -283,17 +277,17 @@ static UICollectionViewLayoutAttributes *placed(UICollectionViewLayoutAttributes
 + (instancetype)sizeWithWidthDimension:(NSCollectionLayoutDimension *)width heightDimension:(NSCollectionLayoutDimension *)height {
     if (!width.isAbsolute || width.dimension < kSmallest || sg_containerWidth <= 0) return %orig;
     BOOL sized = height.isAbsolute || height.isEstimated;
-    BOOL resize = sg_enlarging && (SGRFocus() || SGRHomeShowcase());
+    BOOL resize = sg_enlarging && cardStyle() != SGRHomeTopPicksStyleClassic;
     if (resize && !sized) return %orig;
     // The cards come first, then the row that holds them all (1634 by 195 on the phone): the row is as many cards
     // wide, so it widens as much, but grows in height only as much as a card does.
     if (sg_cardWidth == 0 || width.dimension < sg_cardWidth) {
         sg_cardWidth = width.dimension;
-        if (resize) sg_cardGrow = resizedHeight() - height.dimension;
-        else if (sized) sg_cardGrow = MAX(0, targetWidth() + kFooter - height.dimension);
+        if (resize) sg_cardGrow = targetSize().height - height.dimension;
+        else if (sized) sg_cardGrow = MAX(0, targetSize().height - height.dimension);
     }
     if (!sg_enlarging || !sized || (resize ? height.dimension + sg_cardGrow <= 0 : sg_cardGrow <= 0)) return %orig;
-    CGFloat scale = targetWidth() / sg_cardWidth;
+    CGFloat scale = targetSize().width / sg_cardWidth;
     NSCollectionLayoutDimension *wider = [NSCollectionLayoutDimension absoluteDimension:round(width.dimension * scale)];
     NSCollectionLayoutDimension *taller = height.isAbsolute || resize ? [NSCollectionLayoutDimension absoluteDimension:height.dimension + sg_cardGrow]
                                                             : [NSCollectionLayoutDimension estimatedDimension:height.dimension + sg_cardGrow];
@@ -365,8 +359,7 @@ static void topLost(UICollectionView *list) {
     sg_blocksKnown = NO;
     sg_largeShelf = nil;
     SGRHomeTintForList(list).color = nil;
-    static Class shelf;
-    if (!shelf) shelf = NSClassFromString(@"_TtC16Home_CarouselKit29TouchCancellingCollectionView");
+    Class shelf = SGHomeShelfClass();
     for (UICollectionViewCell *cell in list.visibleCells) {
         UIView *root = cell.contentView.subviews.firstObject.subviews.firstObject;
         if (shelf && [root isKindOfClass:shelf]) SGRHomeMeasureAgain(root);
@@ -480,8 +473,7 @@ static CGFloat resolvedRowEnd(UICollectionViewLayout *layout) {
 
 %hook _TtC12Element_List18CollectionViewCell
 - (UICollectionViewLayoutAttributes *)preferredLayoutAttributesFittingAttributes:(UICollectionViewLayoutAttributes *)attributes {
-    static Class shelf;
-    if (!shelf) shelf = NSClassFromString(@"_TtC16Home_CarouselKit29TouchCancellingCollectionView");
+    Class shelf = SGHomeShelfClass();
     UIView *content = ((UICollectionViewCell *)self).contentView.subviews.firstObject;
     // Home's sections only, as HomeSections.x tells them: a shelf on another page is not Home's top.
     if (!SGClassNamed(object_getClass(content), @"Home_EvoPageImpl13HomeStructure")) return %orig;
@@ -684,6 +676,13 @@ UIControl *SGRHomeTopPicksShowAll(NSString **title) {
 static char kPartsKey, kCoverKey;
 CGFloat SGRHomeCardRadius = 16;
 
+static SGRHomeTopPicksStyle cardStyle(void) {
+    static dispatch_once_t once;
+    static SGRHomeTopPicksStyle style;
+    dispatch_once(&once, ^{ style = SGRHomeTopPicksStyleEffective(SGRHomeStoredTopPicksStyle(), SGRLaunchLayout()); });
+    return style;
+}
+
 @interface SGRHomeCardSample : NSObject
 @property (nonatomic, strong) UIImage *image;
 @property (nonatomic, strong) UIColor *color;
@@ -700,7 +699,7 @@ CGFloat SGRHomeCardRadius = 16;
 @property (nonatomic, strong) CAGradientLayer *shade, *cap;
 @property (nonatomic, strong) CALayer *record, *back, *middle;
 @property (nonatomic, strong) SGRHomeCardSample *sample;
-@property (nonatomic) BOOL editorial, themed;
+@property (nonatomic) BOOL editorial, themed, overArtwork;
 @property (nonatomic, copy) NSArray<UILabel *> *theirs;   // Spotify's labels made transparent, to bring back
 @end
 @implementation SGRLargeCardParts
@@ -751,6 +750,7 @@ static void restore(UIView *card, SGRLargeCardParts *parts) {
 }
 
 static void setColor(SGRLargeCardParts *parts, UIColor *color, BOOL animated) {
+    if (parts.themed) return;
     color = color ?: SGRStockElevated(UIColor.blackColor);
     if ([parts.surface.backgroundColor isEqual:color]) return;
     if (!animated || !parts.surface.window) {
@@ -823,12 +823,17 @@ static CAGradientLayer *textShade(UIImageView *cover, BOOL upper) {
     return shade;
 }
 
+static void stockCaptions(SGRLargeCardParts *parts) {
+    parts.title.textColor = UIColor.whiteColor;
+    parts.eyebrow.textColor = parts.detail.textColor =
+        parts.overArtwork || cardStyle() == SGRHomeTopPicksStyleSleeve ? UIColor.whiteColor : SGRStockSecondary();
+}
+
 void SGRHomeResetLargeCard(UIView *card) {
     SGRLargeCardParts *parts = objc_getAssociatedObject(card, &kPartsKey);
     if (!parts.themed) return;
     parts.themed = NO;
-    parts.title.textColor = UIColor.whiteColor;
-    parts.eyebrow.textColor = parts.detail.textColor = SGRStockSecondary();
+    stockCaptions(parts);
     setColor(parts, parts.sample.color, NO);
 }
 
@@ -866,13 +871,17 @@ static void layoutSleeve(UIView *card, SGRLargeCardParts *parts) {
 
 static void layoutCard(UIView *card, SGRLargeCardParts *parts) {
     CGFloat side = CGRectGetWidth(card.bounds), height = CGRectGetHeight(card.bounds);
-    BOOL stack = SGRFocus() && !SGRGallery(), poster = SGRHomeShowcase();
-    UIImage *image = SGRFocus() || poster ? SGRHomeSquareCover(parts.source) : parts.source.image;
+    SGRHomeTopPicksStyle style = cardStyle();
+    BOOL stack = style == SGRHomeTopPicksStyleStacked;
+    UIImage *image = style == SGRHomeTopPicksStyleClassic ? parts.source.image : SGRHomeSquareCover(parts.source);
     UIView *holder = parts.source.superview;
     if (holder.alpha != (image ? 0 : 1)) holder.alpha = image ? 0 : 1;
     if (parts.cover.image != image) parts.cover.image = image;
-    BOOL showcase = !SGRFocus() && !poster && parts.editorial && image.CGImage && !image.isSymbolImage &&
-        image.size.width >= kWideAspect * image.size.height && image.size.height * image.scale >= height;
+    BOOL showcase = style == SGRHomeTopPicksStylePoster ||
+        (style == SGRHomeTopPicksStyleClassic && parts.editorial && image.CGImage && !image.isSymbolImage &&
+         image.size.width >= kWideAspect * image.size.height && image.size.height * image.scale >= height);
+    BOOL inkChanged = parts.overArtwork != showcase;
+    parts.overArtwork = showcase;
     if (SGRThemeStyle) {
         parts.themed = YES;
         SGRThemePalette *palette = SGRThemeForPage(@"home");
@@ -881,7 +890,8 @@ static void layoutCard(UIView *card, SGRLargeCardParts *parts) {
         SGRThemeStyle(parts.eyebrow, showcase ? UIColor.whiteColor : palette.secondary, nil);
         SGRThemeStyle(parts.detail, showcase ? UIColor.whiteColor : palette.secondary, nil);
     } else if (parts.themed) SGRHomeResetLargeCard(card);
-    if (poster) {
+    else if (inkChanged) stockCaptions(parts);
+    if (style == SGRHomeTopPicksStyleSleeve) {
         layoutSleeve(card, parts);
         tintCard(card, parts.source);
         return;
@@ -894,6 +904,7 @@ static void layoutCard(UIView *card, SGRLargeCardParts *parts) {
         [CATransaction commit];
     }
     parts.cover.frame = CGRectMake(0, stack ? 8 : 0, side, showcase ? height : side);
+    SGRModeFinishCover(parts.cover);
     CGFloat inset = stack ? 0 : kFooterInset;
     CGFloat width = MAX(0, side - 2 * inset);
     CGFloat eyebrow = parts.eyebrow.text.length ? ceil(parts.eyebrow.font.lineHeight) : 0;
@@ -946,9 +957,10 @@ static BOOL styleLargeCard(UIView *card) {
     for (UIView *sub in holder.subviews) {
         if ([sub isKindOfClass:UIImageView.class]) cover = (UIImageView *)sub;
     }
-    BOOL stack = SGRFocus();
+    SGRHomeTopPicksStyle style = cardStyle();
+    BOOL stack = style == SGRHomeTopPicksStyleStacked, sleeve = style == SGRHomeTopPicksStyleSleeve;
     if (![card.accessibilityIdentifier isEqual:@"Components.UI.HomeCard"] || !SGRHomeInTopPicks(card) ||
-        (!stack && !SGRHomeShowcase() && card.bounds.size.height < card.bounds.size.width + kFooter)) {
+        (style == SGRHomeTopPicksStyleClassic && card.bounds.size.height < card.bounds.size.width + SGRHomeClassicFooter)) {
         if (parts) restore(card, parts);
         return NO;
     }
@@ -960,7 +972,7 @@ static BOOL styleLargeCard(UIView *card) {
         parts.eyebrow = footerLabel(SGCategoryCappedFont(UIFontTextStyleCaption2, UIFontWeightSemibold, UIContentSizeCategoryLarge), SGRStockSecondary());
         parts.title = footerLabel(SGCategoryCappedFont(UIFontTextStyleBody, UIFontWeightBold, UIContentSizeCategoryLarge), UIColor.whiteColor);
         parts.detail = footerLabel(SGCategoryCappedFont(UIFontTextStyleFootnote, UIFontWeightRegular, UIContentSizeCategoryLarge), SGRStockSecondary());
-        if (stack && !SGRGallery()) {
+        if (stack) {
             parts.surface.hidden = YES;
             parts.title.font = SGCategoryCappedFont(UIFontTextStyleSubheadline, UIFontWeightSemibold, UIContentSizeCategoryLarge);
             parts.back = [CALayer layer];
@@ -968,7 +980,7 @@ static BOOL styleLargeCard(UIView *card) {
             parts.back.backgroundColor = [UIColor colorWithWhite:0.21 alpha:1].CGColor;
             parts.middle.backgroundColor = [UIColor colorWithWhite:0.32 alpha:1].CGColor;
             parts.back.cornerRadius = parts.middle.cornerRadius = 7;
-        } else if (SGRHomeShowcase()) {
+        } else if (sleeve) {
             parts.title.font = SGCategoryCappedFont(UIFontTextStyleTitle2, UIFontWeightBold, UIContentSizeCategoryLarge);
             parts.detail.textColor = parts.eyebrow.textColor = UIColor.whiteColor;
         }
@@ -998,12 +1010,12 @@ static BOOL styleLargeCard(UIView *card) {
         if (now.source == view && [view isDescendantOfView:strongCard]) layoutCard(strongCard, now);
     });
     CALayer *layer = card.layer;
-    CGFloat radius = stack && !SGRGallery() ? 0 : SGRHomeCardRadius;
+    CGFloat radius = stack ? 0 : SGRHomeCardRadius;
     if (layer.cornerRadius != radius) layer.cornerRadius = radius;
     if (layer.cornerCurve != kCACornerCurveContinuous) layer.cornerCurve = kCACornerCurveContinuous;
     if (!layer.masksToBounds) layer.masksToBounds = YES;
     // The card's own corners round the cover's top; its bottom meets the footer square.
-    CGFloat coverRadius = stack && !SGRGallery() ? 8 : SGRHomeShowcase() ? 9 : 0;
+    CGFloat coverRadius = stack ? 8 : sleeve ? 9 : 0;
     if (parts.cover.layer.cornerRadius != coverRadius) parts.cover.layer.cornerRadius = coverRadius;
 
     if (parts.surface.superview != card) [card insertSubview:parts.surface atIndex:0];
@@ -1036,10 +1048,10 @@ static BOOL styleLargeCard(UIView *card) {
     BOOL kindFirst = !parts.editorial && second && ![second.text containsString:@" • "] &&
         (three || lines.firstObject.font.pointSize < second.font.pointSize);
     parts.eyebrow.text = parts.editorial && three ? lines.firstObject.text : nil;
-    if (stack || SGRHomeShowcase()) {
+    if (style != SGRHomeTopPicksStyleClassic && !(parts.editorial && three && style == SGRHomeTopPicksStylePoster)) {
         NSString *title = lines.firstObject.text, *detail = second.text;
-        NSString *kind = SGRHomeSleeveCaption(&title, &detail, SGRHomeShowcase() || SGRGallery());
-        parts.eyebrow.text = SGRHomeShowcase() ? kind ?: SGL(@"settings.home.top_picks.title", @"Top picks") : nil;
+        NSString *kind = SGRHomeSleeveCaption(&title, &detail, !stack);
+        parts.eyebrow.text = sleeve || style == SGRHomeTopPicksStylePoster ? kind ?: SGL(@"settings.home.top_picks.title", @"Top picks") : nil;
         parts.title.text = title;
         parts.detail.text = detail ?: (three ? lines.lastObject.text : kind);
     } else if (kindFirst) {
@@ -1057,10 +1069,10 @@ static BOOL styleLargeCard(UIView *card) {
 }
 
 BOOL SGRHomeInTopPicks(UIView *view) {
-    static Class shelf;
-    if (!shelf) shelf = NSClassFromString(@"_TtC16Home_CarouselKit29TouchCancellingCollectionView");
+    Class shelf = SGHomeShelfClass();
+    if (!shelf) return NO;
     for (UIView *v = view; v; v = v.superview) {
-        if (shelf && [v isKindOfClass:shelf]) return objc_getAssociatedObject(((UICollectionView *)v).collectionViewLayout, &kLargeKey) != nil;
+        if ([v isKindOfClass:shelf]) return objc_getAssociatedObject(((UICollectionView *)v).collectionViewLayout, &kLargeKey) != nil;
     }
     return NO;
 }
@@ -1071,6 +1083,7 @@ SGModRow *SGRHomeTopPicksRow(void) {
 
 %ctor {
     if (!SGRedesignedUI() || !SGRHomeLook() || !SGEnabled(SGRKeyHomeTopPicks)) return;
+    cardStyle();
     sg_showHeading = SGFlag(SGRKeyHomeTopPicksHeading, SGRFocus());
     sg_active = YES;
     [NSNotificationCenter.defaultCenter addObserverForName:SGRHomeShelvesChanged object:nil queue:nil usingBlock:^(NSNotification *note) {

@@ -10,10 +10,12 @@
 //                                  through (Discovery_MediumDensityCardKit.TranscriptView, :500) stays, as it is
 //                                  without the redesign: taken off, the card had nothing to say
 #import "Core/SGCore.h"
+#import "Redesigned/Kit/SGRModeFinish.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Player/Player.h"
 #import "Home.h"
 #import "Redesigned/Kit/SGRFocus.h"
+#import "Shared/Home/SGHomeFeed.h"
 #import "Redesigned/Theme/SGRTheme.h"
 
 // Below this a card's picture is a glyph or a placeholder, not a cover.
@@ -29,6 +31,11 @@ static void roundCorners(UIView *view, CGFloat radius) {
 
 static void roundCover(UIView *card) {
     UIView *holder = SGRFindByIdentifier(card, @"Encore.ImageView", &kImageKey);
+    if (SGCurrentVisualMode()) {
+        if (CGRectIsEmpty(holder.bounds) || holder.bounds.size.width >= 36) SGRModeFinishCover(holder);
+        else SGRModeRemoveReflection(holder);
+        return;
+    }
     if (holder.bounds.size.width < kCoverMinWidth) return;
     for (UIView *sub in holder.subviews) {
         if (![sub isKindOfClass:UIImageView.class]) continue;
@@ -153,6 +160,7 @@ static void style(UIView *button) {
         settle(button);
         SGRHomeStyleLargeCard(button);
         CGFloat radius = SGRHomeShortcutGlass() ? SGRHomeTileRadius : SGRRadiusCover;
+        if (SGCurrentVisualMode() == SGModePixelCity || SGAeroMode()) radius = 2;
         roundCorners(button, radius);
         if (button.superview.layer.cornerRadius > 0) roundCorners(button.superview, radius);
         if (SGRHomeShowcase()) recognizeGrid(button);
@@ -170,8 +178,7 @@ static void style(UIView *button) {
         SGRHomeNoteMovingCard(button, NO);
         return;
     }
-    static Class dj;
-    if (!dj) dj = NSClassFromString(@"_TtC30Discovery_MediumDensityCardKit9DJMDCView");
+    Class dj = SGHomeDJCardClass();
     if (dj && [button.superview isKindOfClass:dj]) {
         roundCorners(button, SGRRadiusCard);
         calmDJ(button);
@@ -218,12 +225,11 @@ static void retextedUnder(UILabel *label, BOOL ours, NSString *beforeText, NSAtt
     if (ours) SGRHomeProbeEnd(SGRHomeProbeLabelsMatched, began);
 }
 
+static Class sg_backing;
 static void relayoutButtonAround(UIView *label) {
-    static Class backing;
-    if (!backing) backing = NSClassFromString(@"_TtC19LegacyUI_ECMCoreKit31InteractableLayoutBackingButton");
     UIView *button = label.superview;
-    for (NSUInteger depth = 0; button && depth < 16 && ![button isKindOfClass:backing]; depth++) button = button.superview;
-    if (![button isKindOfClass:backing]) return;
+    for (NSUInteger depth = 0; button && depth < 16 && ![button isKindOfClass:sg_backing]; depth++) button = button.superview;
+    if (![button isKindOfClass:sg_backing]) return;
     NSString *identifier = button.accessibilityIdentifier;
     if (![identifier isEqualToString:@"Shortcut.Card.Home"] && ![identifier isEqualToString:@"Components.UI.HomeCard"]) return;
     if (SGRThemeEnabled()) themeShelfLabels(button);
@@ -256,7 +262,6 @@ static void updateIndicator(UIView *view) {
 // A whole branch can move between cards (or out of Home) without any of its labels
 // changing superview. Propagate membership on those moves, not on every text write.
 static char kInHomeCard;
-static Class sg_backing;
 static void markCardBranch(UIView *view, BOOL inside) {
     if ([view isKindOfClass:sg_backing]) {
         NSString *identifier = view.accessibilityIdentifier;

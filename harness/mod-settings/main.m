@@ -22,6 +22,7 @@
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
+#import "Core/SGPowerMode.h"
 #import "Settings/SGPage.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
@@ -596,7 +597,29 @@ static NSString *styleName(UIUserInterfaceStyle style) {
 }
 @end
 
-static void rowChecks(void) {
+static void rowChecks(SGModPage *root) {
+    NSUInteger look = [root.sections indexOfObjectPassingTest:^BOOL(SGModSection *section, NSUInteger idx, BOOL *stop) {
+        return [section.title isEqual:SGL(@"settings.main.look.header", @"Look & navigation")];
+    }];
+    HARNESS_CHECK(look != NSNotFound);
+    NSArray<SGModRow *> *rows = root.sections[look].rows;
+    HARNESS_CHECK(rows.count == 5);
+    SGModRow *power = nil;
+    for (SGModRow *row in rows) {
+        HARNESS_CHECK([row.tint isEqual:UIColor.systemIndigoColor]);
+        if ([row.key isEqual:SGKeyOptimizeLowPower]) power = row;
+    }
+    HARNESS_CHECK([power.symbol isEqual:@"battery.75percent"]);
+    UIListContentConfiguration *optimized = nil;
+    for (NSInteger i = 0; i < [root.tableView numberOfRowsInSection:look]; i++) {
+        NSIndexPath *path = [NSIndexPath indexPathForRow:i inSection:look];
+        UITableViewCell *cell = [root tableView:root.tableView cellForRowAtIndexPath:path];
+        UIListContentConfiguration *content = (id)cell.contentConfiguration;
+        if ([content.text isEqual:power.title]) optimized = content;
+    }
+    UIImage *indigo = SGTileImageTinted(@"battery.75percent", UIColor.systemIndigoColor);
+    HARNESS_CHECK(optimized.image && [UIImagePNGRepresentation(optimized.image) isEqual:UIImagePNGRepresentation(indigo)]);
+
     NSString *key = [@"spotifyglass.harness." stringByAppendingString:NSUUID.UUID.UUIDString];
     SGModRow *hidden = SGHiddenAtFirstRow(@"Art", nil, key);
     SGModRow *pick = SGPickRow(@"Size", nil, [key stringByAppendingString:@".size"], @[@"Small", @"Large"], 1);
@@ -1009,7 +1032,7 @@ static void addBars(UIWindow *window) {
     } else if ([verb isEqualToString:@"gated"]) {
         [self.nav pushViewController:gatedPage() animated:NO];
     } else if ([verb isEqualToString:@"row-checks"]) {
-        rowChecks();
+        rowChecks((SGModPage *)self.nav.topViewController);
     } else if ([verb isEqualToString:@"alerts"]) {
         [self.nav pushViewController:alertsPage() animated:NO];
     } else if ([verb isEqualToString:@"info"]) {

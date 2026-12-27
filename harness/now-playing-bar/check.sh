@@ -16,6 +16,7 @@ fi
 SRC=${SRC:-$(cd "$HERE/../../tweak/Sources" && pwd)}
 mkdir -p "$APP/Contents/MacOS"
 "$LOGOS" -c generator=internal "$SRC/Redesigned/NowPlayingBar/NowPlayingBar.x" > "$OUT/NowPlayingBar.gen.m"
+"$LOGOS" -c generator=internal "$SRC/Redesigned/Kit/SGRBridges.x" > "$OUT/SGRBridges.gen.m"
 "$LOGOS" -c generator=internal "$SRC/Redesigned/Kit/SGRAccent.x" > "$OUT/SGRAccent.gen.m"
 # The device button on the full card (SGRBarPlaceConnect), checked with the minimized row's tuck.
 "$LOGOS" -c generator=internal "$SRC/Redesigned/NowPlayingBar/BarConnect.x" > "$OUT/BarConnect.gen.m"
@@ -49,13 +50,14 @@ xcrun clang -target "$TARGET" -fobjc-arc -g -O0 -DSG_MEDIA_CLOCK=SGBarFixtureClo
     -I"$SRC/Shared/Haptics" -I"$SRC/Shared/Player" "$OUT/ControlHaptics.gen.m" "$OUT/PlayerEvents.gen.m" \
     "$SRC/Redesigned/NowPlayingBar/BarSwipe.m" "$SRC/Redesigned/NowPlayingBar/BarSwipeArtwork.m" \
     "$SRC/Redesigned/Player/PlayerTrackMotion.m" \
-    "$@" "$HERE/check.m" "$HERE/../scene.m" "$HERE/stubs.m" "$OUT/BarConnect.gen.m" \
+    "$@" "$HERE/check.m" "$HERE/../scene.m" "$HERE/stubs.m" "$OUT/BarConnect.gen.m" "$OUT/SGRBridges.gen.m" \
     "$SRC/Shared/Connect/ListeningBanner.m" "$OUT/tooltip.o" \
     -L"$(dirname "$(xcrun --find swiftc)")/../lib/swift/$SWIFT_PLATFORM" -L"$SDK/usr/lib/swift" \
     "$SRC/Settings/SGMarquee.m" "$SRC/Redesigned/Kit/SGRTokens.m" "$SRC/Redesigned/Kit/SGRPalette.m" \
     -I"$SRC/Redesigned/Kit" "$SRC/Redesigned/Kit/SGRPlayingColour.m" "$OUT/SGRAccent.gen.m" \
     "$SRC/Redesigned/Kit/SGRAccentContext.m" "$SRC/Redesigned/Theme/SGRThemeStore.m" "$SRC/Core/SGTopController.m" \
     "$SRC/Core/SGLog.m" "$SRC/Core/SGViewTree.m" "$SRC/Core/SGPrefs.m" "$SRC"/Core/SG*Glass*.m \
+    "$SRC/Core/SGVisualMode.m" "$SRC/Core/SGAccentWash.m" \
     -framework UIKit -framework QuartzCore -framework CoreGraphics -framework CoreText -framework Foundation -framework CoreImage \
     -o "$APP/Contents/MacOS/now-playing-bar-check"
 cat > "$APP/Contents/Info.plist" <<'PLIST'

@@ -29,6 +29,7 @@
 // (the creator, and the length line, already in the app's language). Its buttons draw Spotify's glyphs and
 // fire Spotify's own concealed controls, so every action, state and language stays Spotify's.
 #import "Core/SGCore.h"
+#import "Redesigned/Kit/SGRModeFinish.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "PlaylistFocus.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
@@ -428,6 +429,7 @@ static void applyHeader(UIView *layout);
             [hero sgr_updatePresentation];
         }];
         [_surface.layer insertSublayer:_clip.layer above:_picture.layer];
+        [self setNeedsLayout];
         NSURL *still = SGRPlaylistCoverStill(file);
         if (still) _poster = [UIImage imageWithContentsOfFile:still.path];
         if (_poster.CGImage) [_clip showOpeningFrame:_poster];
@@ -522,6 +524,7 @@ static void applyHeader(UIView *layout);
 
 - (void)sgr_updatePresentation {
     BOOL displaysMotion = _clip.layer.opacity == 1;
+    BOOL wasDisc = _discOn;
     _discLook = SGInt(SGRKeyPlaylistDisc, SGRPlaylistDiscOff);
     _discOn = _discLook && (_container || _drawn) && !_pageStyle && CGRectIsEmpty(_besideFrame) && !displaysMotion;
     if (_discOn && !_disc) {
@@ -542,7 +545,8 @@ static void applyHeader(UIView *layout);
     _veil.art = _squareOnly ? @[] : _clip ? @[_picture.layer, _clip.layer] : @[_picture.layer];
     _veil.surface = _squareOnly ? _cover : _surface;
     [_info sgr_updateHeroStatus];
-    [self setNeedsLayout];
+    // A disc follows the title even when the artwork plane hasn't resized.
+    if (_discOn || wasDisc || wasSquare != _squareOnly) [self setNeedsLayout];
 }
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gesture shouldReceiveTouch:(UITouch *)touch {
@@ -620,6 +624,10 @@ static void applyHeader(UIView *layout);
     SGRFadeUnderPlayer(_surface, self.squareOnly || !CGRectIsEmpty(_besideFrame) ? nil : self.superview);
     BOOL round = _pageStyle == SGRPageRound;
     _surface.layer.cornerRadius = round ? bounds.size.width / 2 : _pageStyle || _discOn ? SGRRadiusCover : 0;
+    if (SGCurrentVisualMode()) {
+        if (_discOn || (CGRectIsEmpty(_besideFrame) && !_drawnSquare)) SGRModeRemoveReflection(_surface);
+        else SGRModeFinishCover(_surface);
+    }
     _surface.clipsToBounds = _pageStyle != SGRPageClassic || _discOn;
     self.clipsToBounds = !round;
     self.layer.shadowOpacity = round ? 0.35 : 0;
@@ -810,6 +818,9 @@ static void applyHero(UIView *layout, UIView *cover, UIImage *art, UIView *plane
     if (hero.superview != host) [host insertSubview:hero atIndex:0];
     else if (host.subviews.firstObject != hero) [host sendSubviewToBack:hero];
 
+    SGRPageStyle previousStyle = hero.pageStyle;
+    BOOL previousSquare = hero.drawnSquare, wasStacked = CGRectIsEmpty(hero.besideFrame);
+    CGFloat previousHeight = hero.restHeight;
     hero.info = info;
     hero.pageStyle = style;
     hero.list = list;
@@ -822,6 +833,8 @@ static void applyHero(UIView *layout, UIView *cover, UIImage *art, UIView *plane
     hero.layer.cornerRadius = hero.drawnSquare ? SGRRadiusHeaderCover : info.leading ? SGRRadiusCover : 0;
     BOOL requestedCard = CGRectIsEmpty(frame) && !SGRPlaylistFullCover() &&
         [cover.accessibilityIdentifier isEqualToString:@"Components.Header.UI.ArtworkImage"];
+    if (requestedCard) SGRModeFinishCover(cover);
+    else SGRModeRemoveReflection(cover);
     hero.autoresizingMask = !art && CGRectIsEmpty(frame) ? UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight
                                                   : UIViewAutoresizingNone;
     if (style && CGRectIsEmpty(frame)) {
@@ -838,7 +851,6 @@ static void applyHero(UIView *layout, UIView *cover, UIImage *art, UIView *plane
         if (stretch < 0.5 && (cover ? top > height + 0.5 : scrolled - above < 0.5 && fabs(top + above - height) > 0.5)) {
             height = top + above;
             objc_setAssociatedObject(hero, &kHeroHeightKey, @(height), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            SGLog(@"redesign playlist: hero %.0fpt across the top of the plane", height);
         }
         if (height < kMinHero && !requestedCard) {
             hero.hidden = YES;
@@ -860,6 +872,9 @@ static void applyHero(UIView *layout, UIView *cover, UIImage *art, UIView *plane
     } else [hero followCover:SGRHeaderArtworkIn(cover)];
     hero.fieldColor = SGRPlaylistFieldColor(layout);
     [hero bindContainer:cover requestedCard:requestedCard playlistURI:info.playlistURI];
+    if (hero.hidden || previousStyle != style || previousSquare != hero.drawnSquare ||
+        wasStacked != CGRectIsEmpty(hero.besideFrame) || previousHeight != hero.restHeight || pane || info.leading)
+        [hero setNeedsLayout];
     hero.hidden = NO;
     [hero sgr_refreshMotion];
 }
@@ -1415,8 +1430,7 @@ static void applyScrims(UIView *headerRoot) {
     // A concealed view stays concealed, so the bar is looked for until it is found and then never again:
     // the header lays out on every step of its collapse.
     if (objc_getAssociatedObject(headerRoot, &kBarScrimKey)) return;
-    static Class bar;
-    if (!bar) bar = NSClassFromString(@"_TtC28EncoreConsumerMobile_BaseKit19HeaderNavigationBar");
+    Class bar = SGClassOnce(NSClassFromString(@"_TtC28EncoreConsumerMobile_BaseKit19HeaderNavigationBar"));
     UIView *navigation = firstOfClass(headerRoot, bar);
     for (UIView *sub in navigation.subviews) {
         if (!SGClassNamed(sub.class, @"GradientView")) continue;
@@ -1461,8 +1475,7 @@ static UIView *applyBackground(UIView *layout) {
 // The full bleed picture a mix is given instead of the artwork square: a child of the layout, as wide as the
 // page and at the top of it.
 static UIView *fullbleedIn(UIView *layout) {
-    static Class fullbleed;
-    if (!fullbleed) fullbleed = NSClassFromString(@"_TtC28EncoreConsumerMobile_BaseKit26HeaderFullbleedCentralView");
+    Class fullbleed = SGClassOnce(NSClassFromString(@"_TtC28EncoreConsumerMobile_BaseKit26HeaderFullbleedCentralView"));
     for (UIView *sub in layout.subviews) {
         if ([sub isKindOfClass:fullbleed]) return sub;
     }
@@ -1695,8 +1708,7 @@ static void applyHeader(UIView *layout) {
 // its collapse and a walk of its tree each time would be the redesign's own cost.
 static UIView *layoutIn(UIView *root) {
     if (!root) return nil;
-    static Class content;
-    if (!content) content = NSClassFromString(@"_TtC28EncoreConsumerMobile_BaseKit19HeaderContentLayout");
+    Class content = SGClassOnce(NSClassFromString(@"_TtC28EncoreConsumerMobile_BaseKit19HeaderContentLayout"));
     return SGFindRemembered(root, &kLayoutKey, ^BOOL(UIView *view) {
         return [view isKindOfClass:content];
     });

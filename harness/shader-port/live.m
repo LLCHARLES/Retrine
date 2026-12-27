@@ -242,7 +242,7 @@ static CAFrameRateRange lyricsFrameRate(void) { return CAFrameRateRangeMake(30,6
     BOOL _browsing, _sweepsEstimates, _plain;
     CAGradientLayer *_fade;
     UIView *_sing, *_extrasBox, *_rotateBox, *_statusBox, *_study;
-    BOOL _extrasHidden, _behindMic;
+    BOOL _extrasHidden, _behindMic, _landscapePlayerColumn;
     CGFloat _micScrollClearance;
     CGFloat _anchorTop;
     struct { BOOL study; } _style;
@@ -754,15 +754,17 @@ static void checkLayers(void) {
         fixture.canvas = [[UIView alloc] initWithFrame:CGRectMake(0,0,320,60)];
         fixture.window = [Screen new];
     }
-    for (NSString *identifier in @[@"builtin:rail.tide",@"builtin:rail.signal",@"off"]) {
-        SGShaderPortSetPick(spot,identifier);
+    SGPortShader *shader = SGShaderPortTabAmbience();
+    SGPortPlates original = shader.plates;
+    for (NSNumber *layers in @[@(SGPlateBehind | SGPlateGlass | SGPlateFront), @(SGPlateGlass), @0]) {
+        shader.plates = layers.unsignedIntegerValue;
+        SGShaderPortSetPick(spot,shader.plates ? shader.identifier : nil);
         for (RailFixture *fixture in @[behind,glass,front]) {
             SGShaderPortAttach((id)fixture,spot,NO);
-            if ([identifier isEqual:@"builtin:rail.tide"]) HARNESS_CHECK(fixture.canvas.subviews.count == 1);
-            else if ([identifier isEqual:@"builtin:rail.signal"]) HARNESS_CHECK(fixture.canvas.subviews.count == (fixture == glass));
-            else HARNESS_CHECK(!fixture.canvas.subviews.count);
+            HARNESS_CHECK(fixture.canvas.subviews.count == !!(fixture.plate & shader.plates));
         }
     }
+    shader.plates = original;
 }
 
 @interface LightingFixture : UIView <SGPortBarLighting, SGPortRailHost>

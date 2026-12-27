@@ -49,7 +49,10 @@ static FixtureFiles *filesPicker;
 #undef SGTopController
 NSData *CloverDraftPackage(NSData *zip, NSString **problem) { HARNESS_FAIL(@"unexpected draft"); }
 NSURL *SGDataRoot(NSSearchPathDirectory directory) { return root; }
-NSString *SGL(NSString *key, NSString *english) { return english; }
+static NSBundle *locale;
+NSString *SGL(NSString *key, NSString *english) {
+    return locale ? [locale localizedStringForKey:key value:english table:nil] : english;
+}
 SGPortFrame SGPortSnapshot(CGSize size, CGFloat scale) {
     return (SGPortFrame){.size = size, .scale = scale};
 }
@@ -149,6 +152,43 @@ static void checkColdPicks(void) {
     NSLog(@"Cold picks: built-ins 0 scans, installed %.3f ms before releasing 1 background scan", elapsed * 1000);
 }
 
+static void checkBarPicker(NSURL *korean) {
+    locale = [NSBundle bundleWithURL:korean];
+    SGShaderPortReloadLibrary();
+    HARNESS_AWAIT(!SGShaderPortLibraryLoading());
+    SGShaderPortSpot spot = SGShaderPortSpotTabBar;
+    NSArray *library = SGShaderPortShadersForSpot(spot);
+    NSDictionary *names = @{@"retrine.tab.ripple":@"잔물결", @"retrine.tab.waveform":@"음파",
+        @"retrine.tab.metaballs":@"물방울", @"retrine.tab.sheen":@"빛줄기", @"retrine.tab.orbit":@"궤도를 도는 고양이"};
+    HARNESS_CHECK(library.count == 6 && [library containsObject:SGShaderPortTabAmbience()]);
+    SGModPage *picker = (SGModPage *)SGShaderPortBarRow().page();
+    NSArray<SGModRow *> *rows = picker.sections.lastObject.rows;
+    HARNESS_CHECK(rows.count == 7);
+    for (NSString *identifier in names) {
+        SGShaderPortSetPick(spot, identifier);
+        SGPortShader *shader = SGShaderPortPick(spot);
+        HARNESS_CHECK(shader.bundledTabEffect && [library containsObject:shader]);
+        HARNESS_CHECK([shader.name isEqual:names[identifier]] && [SGShaderPortLogName(shader) isEqual:identifier]);
+        HARNESS_CHECK([[rows valueForKey:@"title"] containsObject:shader.name]);
+    }
+    NSDictionary *aliases = @{@"builtin:rail.tide":@"retrine.tab.ripple", @"builtin:rail.signal":@"retrine.tab.waveform",
+        @"builtin:rail.beads":@"retrine.tab.metaballs", @"builtin:rail.glint":@"retrine.tab.sheen"};
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    for (NSString *legacy in aliases) {
+        NSString *identifier = aliases[legacy];
+        [defaults setObject:legacy forKey:SGKeyShaderPortTabBar];
+        HARNESS_CHECK([SGShaderPortPickIdentifier(spot) isEqual:identifier]);
+        HARNESS_CHECK([SGShaderPortPick(spot).identifier isEqual:identifier]);
+        HARNESS_CHECK([SGShaderPortPickName(spot) isEqual:names[identifier]]);
+        for (SGModRow *row in rows) HARNESS_CHECK(row.checked() == [row.title isEqual:names[identifier]]);
+        SGShaderPortSetPick(spot, nil);
+        SGShaderPortSetPick(spot, legacy);
+        HARNESS_CHECK([[defaults stringForKey:SGKeyShaderPortTabBar] isEqual:identifier]);
+    }
+    SGShaderPortSetPick(spot, nil);
+    locale = nil;
+}
+
 static void checkPack(NSString *path) {
     resources = [NSBundle bundleWithURL:makeFolder(root, @"Retrine.bundle")];
     NSURL *pack = [resources.resourceURL URLByAppendingPathComponent:@"CloverShaders"];
@@ -156,13 +196,12 @@ static void checkPack(NSString *path) {
         withDestinationURL:[NSURL fileURLWithPath:path] error:nil]);
     checkColdPicks();
     NSMutableSet *images = [NSMutableSet set];
-    NSUInteger visualisers = 0, bars = 0;
+    NSUInteger visualisers = 0;
     for (SGPortShader *shader in SGShaderPortLibrary()) {
         if (shader.problem) HARNESS_FAIL(@"%@: %@", shader.name, shader.problem);
         if (shader.builtInPrism) continue;
         if (shader.spot == SGShaderPortSpotTabBar) {
             HARNESS_CHECK(shader.plates && shader.params.count);
-            if (shader.bundledTabEffect) bars++;
             continue;
         }
         if (shader.bundledLyricVisualiser) {
@@ -191,7 +230,7 @@ static void checkPack(NSString *path) {
         }
     }
     HARNESS_CHECK(SGShaderPortShadersForSpot(SGShaderPortSpotPlayer).count == 164);
-    HARNESS_CHECK(visualisers == 3 && bars == 5);
+    HARNESS_CHECK(visualisers == 3);
     HARNESS_CHECK(SGShaderPortShadersForSpot(SGShaderPortSpotLyrics).count == 40);
     HARNESS_CHECK(SGShaderPortShadersForSpot(SGShaderPortSpotLockScreen).count == 33);
     HARNESS_CHECK(images.count == 12 && SGShaderPortFontFiles().count == 46);
@@ -413,7 +452,7 @@ static void checkRailImport(void) {
     HARNESS_CHECK(![[SGShaderPortShadersForSpot(SGShaderPortSpotPlayer) valueForKey:@"identifier"] containsObject:@"Window"]);
     SGShaderPortSetPick(spot,nil);
     for (SGPortShader *shader in SGShaderPortShadersForSpot(spot)) {
-        if (![shader.identifier hasPrefix:@"builtin:rail."] && !shader.bundledTabEffect) continue;
+        if (!shader.bundledTabEffect) continue;
         SGPortRenderer *r = [[SGPortRenderer alloc] initWithShader:shader];
         if (r.problem) HARNESS_FAIL(@"%@ pipeline: %@",shader.name,r.problem);
         MTLTextureDescriptor *d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm width:128 height:32 mipmapped:NO];
@@ -423,17 +462,15 @@ static void checkRailImport(void) {
         for (int i=0;i<3;i++) if (shader.plates & (1<<i)) {
             SGPortFrame frame = {.size={128,32},.scale=1,.bass=.8,
                 .rail={.rect={0,0,128,32},.plane=i,.fold=.5,.selection={1,2,.4,.6},.press={64,16,1,.1}}};
-            if (shader.bundledTabEffect) {
-                SGShaderPortFeed *palette = [SGShaderPortFeed new];
-                palette.barPrimary = UIColor.redColor;
-                palette.barSecondary = UIColor.blueColor;
-                [r takeFeed:palette];
-                r.backdrop = [r.device newTextureWithDescriptor:d];
-                frame.miniRect = (simd_float4){0,40,128,32};
-                frame.barHits = (simd_float4){.75,.6,.45,0};
-                frame.rail.corners.x = frame.miniRadius = 16;
-                frame.beat = .8;
-            }
+            SGShaderPortFeed *palette = [SGShaderPortFeed new];
+            palette.barPrimary = UIColor.redColor;
+            palette.barSecondary = UIColor.blueColor;
+            [r takeFeed:palette];
+            r.backdrop = [r.device newTextureWithDescriptor:d];
+            frame.miniRect = (simd_float4){0,40,128,32};
+            frame.barHits = (simd_float4){.75,.6,.45,0};
+            frame.rail.corners.x = frame.miniRadius = 16;
+            frame.beat = .8;
             id<MTLCommandBuffer> cmd = [r draw:frame into:target opaque:NO];
             [cmd commit]; [cmd waitUntilCompleted];
             HARNESS_CHECK(cmd.status == MTLCommandBufferStatusCompleted);
@@ -442,21 +479,19 @@ static void checkRailImport(void) {
             BOOL lit = NO;
             for (int p=0;p<128*32;p++) lit |= pixels[p] != 0;
             HARNESS_CHECK(lit);
-            if (shader.bundledTabEffect) {
-                uint32_t mini[128*32];
-                [r.backdrop getBytes:mini bytesPerRow:128*4 fromRegion:MTLRegionMake2D(0,0,128,32) mipmapLevel:0];
-                if (!memcmp(mini,pixels,sizeof mini))
-                    HARNESS_FAIL(@"%@ drew identical glass viewports (center 0x%08x)", shader.name, mini[16*128+64]);
-                BOOL visible = NO;
-                for (int p=0;p<128*32;p++) visible |= mini[p] != 0;
-                HARNESS_CHECK(visible);
-                r.backdrop = nil;
-                frame.miniRect = (simd_float4){0};
-                cmd = [r draw:frame into:target opaque:NO];
-                [cmd commit]; [cmd waitUntilCompleted];
-                HARNESS_CHECK(cmd.status == MTLCommandBufferStatusCompleted);
-            }
-            if ([shader.identifier isEqual:@"builtin:rail.beads"]) {
+            uint32_t mini[128*32];
+            [r.backdrop getBytes:mini bytesPerRow:128*4 fromRegion:MTLRegionMake2D(0,0,128,32) mipmapLevel:0];
+            if (!memcmp(mini,pixels,sizeof mini))
+                HARNESS_FAIL(@"%@ drew identical glass viewports (center 0x%08x)", shader.name, mini[16*128+64]);
+            BOOL visible = NO;
+            for (int p=0;p<128*32;p++) visible |= mini[p] != 0;
+            HARNESS_CHECK(visible);
+            r.backdrop = nil;
+            frame.miniRect = (simd_float4){0};
+            cmd = [r draw:frame into:target opaque:NO];
+            [cmd commit]; [cmd waitUntilCompleted];
+            HARNESS_CHECK(cmd.status == MTLCommandBufferStatusCompleted);
+            if ([shader.identifier isEqual:@"retrine.tab.metaballs"]) {
                 // The native selection lens punches out the middle 52 pixels of this 32-pixel-high glass.
                 frame.rail.selection = (simd_float4){0,1,2,.5};
                 cmd = [r draw:frame into:target opaque:NO];
@@ -660,6 +695,7 @@ int main(int argc, char **argv) { @autoreleasepool {
                 withDestinationURL:source error:nil]);
         }
         checkPack(@(argv[3]));
+        checkBarPicker([[NSURL fileURLWithPath:@(argv[5])].URLByDeletingLastPathComponent URLByAppendingPathComponent:@"ko.lproj"]);
         checkRoots();
         checkCardImport();
         checkRailImport();

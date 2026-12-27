@@ -10,7 +10,7 @@
 #import "Home.h"
 #import "HomeFollowing.h"
 
-// One page per visit or explicit More, not one network walk per followed library.
+// Warm only the first page on Home. Further pages require explicit More.
 static const NSUInteger artistsPerPage = 20, retainedReleases = 60;
 static const NSTimeInterval freshnessSeconds = 10 * 60;
 static char followingKey, cacheKey;
@@ -24,6 +24,7 @@ static char followingKey, cacheKey;
 
 @interface SGRFollowingShelf : UIView <UICollectionViewDelegate, UICollectionViewDataSource>
 @property (nonatomic, weak) UICollectionView *list;
+@property (nonatomic, weak) UIView *home;
 @end
 
 @implementation SGRFollowingShelf {
@@ -40,19 +41,31 @@ static char followingKey, cacheKey;
 + (void)resolved:(NSNotification *)note {
     UIView *root = note.object;
     UICollectionView *list = note.userInfo[SGRHomeFollowingListKey];
-    SGRFollowingShelf *old = objc_getAssociatedObject(root, &followingKey);
-    if (list && !SGFlag(SGRKeyFeaturedReleases, NO)) list = nil;
-    if (old && old.list == list && list) return;
-    if (old) {
-        [old stop];
-        SGRHomeSetFollowingShelf(old.list, nil);
-        objc_setAssociatedObject(root, &followingKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    SGRFollowingShelf *shelf = objc_getAssociatedObject(root, &followingKey);
+    if (!SGFlag(SGRKeyFeaturedReleases, NO)) {
+        if (shelf) {
+            shelf.home = nil;
+            [shelf stop];
+            if (shelf.list) SGRHomeSetFollowingShelf(shelf.list, nil);
+            objc_setAssociatedObject(root, &followingKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        return;
     }
-    if (!list) return;
-    SGRFollowingShelf *shelf = [SGRFollowingShelf new];
+    if (!shelf) {
+        shelf = [SGRFollowingShelf new];
+        shelf.home = root;
+        objc_setAssociatedObject(root, &followingKey, shelf, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (shelf.list == list) {
+        if (!list && !shelf->_started) [shelf start];
+        return;
+    }
+    if (shelf.list) SGRHomeSetFollowingShelf(shelf.list, nil);
     shelf.list = list;
-    objc_setAssociatedObject(root, &followingKey, shelf, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    SGRHomeSetFollowingShelf(list, shelf);
+    if (list) {
+        if (!shelf->_cancel && !shelf->_load) [shelf stop];
+        SGRHomeSetFollowingShelf(list, shelf);
+    }
 }
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
@@ -87,11 +100,9 @@ static char followingKey, cacheKey;
 }
 - (void)start {
     SGAccountScope *account = SGAccountScope.current;
-    if (!self.window || _started || !account || account != SGSpclientHeaderAccount()) return;
-    BOOL returning = _account == account && _page.items.count;
+    if (_started || !(_list ? self.window : _home.window) || !account || account != SGSpclientHeaderAccount()) return;
     _account = account;
     _started = YES;
-    if (returning) return;
     SGRFollowingPage *cached = objc_getAssociatedObject(account, &cacheKey);
     if (cached && CACurrentMediaTime() - cached.received < freshnessSeconds) [self show:cached];
     else {
@@ -180,7 +191,7 @@ static char followingKey, cacheKey;
     self.bounds = CGRectMake(0, 0, self.bounds.size.width, height);
     self.accessibilityElementsHidden = !height;
     [self setNeedsLayout];
-    SGRHomeSetFollowingShelf(_list, self);
+    if (_list) SGRHomeSetFollowingShelf(_list, self);
     SGLog(@"following releases: merged=%lu height=%.0f", (unsigned long)page.items.count, height);
 }
 - (void)layoutSubviews {

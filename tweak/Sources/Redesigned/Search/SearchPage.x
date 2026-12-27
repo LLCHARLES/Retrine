@@ -17,6 +17,7 @@
 // its avatar moves to the trailing edge by the row's layout direction, as on Home. The title's text is Spotify's own
 // label's, so it follows the app's language.
 #import "Core/SGCore.h"
+#import "Core/SGPageWash.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRFocus.h"
 #import "Redesigned/Kit/SGRHeaderLayout.h"
@@ -58,7 +59,7 @@ static BOOL findParts(UIView *view) {
         if ([sub isKindOfClass:UICollectionView.class] && [sub.accessibilityIdentifier isEqualToString:SGRSearchListIdentifier]) {
             sg_list = (UICollectionView *)sub;
         }
-        UIView *scrim = SGRChildOfClass(sub, NSClassFromString(@"_TtCO22Reprise_LiquidGlassKit11LiquidGlass12GradientView"));
+        UIView *scrim = SGRChildOfClass(sub, SGClassOnce(NSClassFromString(@"_TtCO22Reprise_LiquidGlassKit11LiquidGlass12GradientView")));
         if (scrim) sg_scrim = scrim;
     }
     UIView *row = findOutsideList(view, @"SearchToolBar.Header");
@@ -212,6 +213,7 @@ static void layoutHeader(UIStackView *row) {
         }
     }
     SGRSearchCloseGap(sg_list);
+    SGApplyPageWash(sg_list, sg_row);
 }
 
 - (void)traitCollectionDidChange:(UITraitCollection *)previous {

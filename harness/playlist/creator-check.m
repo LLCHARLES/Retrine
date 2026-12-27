@@ -261,6 +261,27 @@ static void checkDescriptionHit(SGRPlaylistHeaderInfo *info, UIView *button) {
 }
 @end
 
+static void checkStackedFit(void) {
+    UIView *phone = [[PhonePlaylistBlock alloc] initWithFrame:CGRectMake(0, 0, 390, 540)];
+    phone.traitOverrides.displayScale = 3;
+    SGRHeaderInfo *info = [[SGRHeaderInfo alloc] initWithFrame:phone.bounds];
+    [phone addSubview:info];
+    [info showTitle:@"A long playlist title" creator:nil length:nil about:nil];
+    UIView *title = info.titleView;
+    Method fit = class_getInstanceMethod(UILabel.class, @selector(sizeThatFits:));
+    IMP original = method_getImplementation(fit);
+    IMP measure = imp_implementationWithBlock(^CGSize(UILabel *label, CGSize room) {
+        if (label == title && room.width < 350) HARNESS_FAIL(@"measuring a second column on a phone: %@", NSStringFromCGSize(room));
+        return ((CGSize (*)(id, SEL, CGSize))original)(label, @selector(sizeThatFits:), room);
+    });
+    method_setImplementation(fit, measure);
+    CGRect cover = [info sgr_coverBesideIn:phone available:phone.bounds fitHeight:YES direction:UIUserInterfaceLayoutDirectionLeftToRight
+                             stackedParent:phone stackedFrame:phone.bounds more:nil download:nil refresh:^{}];
+    method_setImplementation(fit, original);
+    imp_removeBlock(measure);
+    HARNESS_CHECK(CGRectIsEmpty(cover) && [info titleHeightForWidth:390] > 0);
+}
+
 @interface FreeTierPlaylistFixtureFTPViewController : _TtC35ListUXPlatform_FreeTierPlaylistImpl17FTPViewController
 @property(nonatomic, copy) NSString *playlistName;
 @property(nonatomic, strong) NSString *playlistDescription;
@@ -374,6 +395,9 @@ static void checkPlaylistCard(void) {
     SGRPlaylistHero *hero = (id)plane.subviews.firstObject;
     CGFloat y = [title convertPoint:CGPointZero toView:layout].y;
     HARNESS_CHECK(!hero.squareOnly && y < 426 && cover.layer.hidden && CGRectGetMaxY(hero.frame) == y + 56);
+    [hero layoutIfNeeded];
+    [layout settle];
+    HARNESS_CHECK(!hero.layer.needsLayout && hero.picture.image == image.image);
     SGSetInt(SGRKeyPlaylistDisc, 2);
     [layout settle];
     [hero layoutIfNeeded];
@@ -561,6 +585,7 @@ static void checkPlaylistCard(void) {
 void checkPlaylistDetails(void) {
     checkFindPills();
     if ([NSUserDefaults.standardUserDefaults boolForKey:@"harness.below26"]) return;
+    checkStackedFit();
     checkPlaylistCard();
     SGRPlaylistHeaderInfo *info = [[SGRPlaylistHeaderInfo alloc] initWithFrame:CGRectZero];
     info.traitOverrides.displayScale = 3;

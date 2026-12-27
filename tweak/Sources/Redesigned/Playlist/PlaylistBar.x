@@ -12,7 +12,7 @@ static void dressBar(UIView *bar) {
     if (!bar.window) return;
     UIView *page = SGRAlbumPageOf(bar) ?: SGRArtistPageOf(bar);
     if (!page) {
-        Class profile = NSClassFromString(@"Profile_CommonImpl.ProfileView");
+        Class profile = SGClassOnce(NSClassFromString(@"Profile_CommonImpl.ProfileView"));
         for (UIView *v = bar.superview; v; v = v.superview)
             if ([v isKindOfClass:profile]) { page = v; break; }
     }
@@ -20,8 +20,9 @@ static void dressBar(UIView *bar) {
     if (!page && ![bar.accessibilityIdentifier isEqual:@"PremiumDestinationPage.HeaderNavigationBar"]) return;
     static char back, title;
     SGRGlassBackButton(SGRFindByIdentifier(bar, @"Components.Header.UI.BackButton", &back));
+    Class gradient = SGClassOnce(NSClassFromString(@"LegacyUI_ECMCoreKit.GradientView"));
     for (UIView *v in bar.subviews) {
-        if ([v isKindOfClass:NSClassFromString(@"LegacyUI_ECMCoreKit.GradientView")]) SGRBlankView(v);
+        if ([v isKindOfClass:gradient]) SGRBlankView(v);
         if (![v isKindOfClass:NSClassFromString(@"SPTEncoreLabel")]) continue;
         UILabel *text = (id)SGRChildOfClass(v, UILabel.class);
         if (!text.text.length || CGRectIsEmpty(v.bounds)) continue;

@@ -202,7 +202,8 @@ static void place(UITableView *table, CGFloat bottom, BOOL animated) {
     UIView *host = sg_nav.viewIfLoaded;
     if (!table.window || table != sg_page.viewIfLoaded) return;
     CGFloat x, width = widthIn(host, table, &x), height = [bar heightForWidth:width];
-    CGFloat covered = MAX(bottom + table.safeAreaInsets.bottom, host.safeAreaInsets.bottom);
+    CGFloat covered = bottom + table.safeAreaInsets.bottom;
+    if (bottom >= 0) covered = MAX(covered, host.safeAreaInsets.bottom);
     CGRect bounds = CGRectMake(0, 0, width, height);
     CGPoint center = CGPointMake(x + width / 2, CGRectGetHeight(host.bounds) - covered - kGap - height / 2);
     if (CGRectEqualToRect(bar.bounds, bounds) && CGPointEqualToPoint(bar.center, center)) return;

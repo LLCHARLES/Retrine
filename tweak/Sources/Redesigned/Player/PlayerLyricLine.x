@@ -122,8 +122,12 @@ static BOOL isPreview(UIView *view) {
     return (preview && [view isKindOfClass:preview]) || (wrapper && [view isKindOfClass:wrapper]);
 }
 
+static BOOL previewAllocated(UIView *preview) {
+    return !preview.hidden && preview.bounds.size.height > 1;
+}
+
 static BOOL previewOccupies(UIView *preview, UIView *root) {
-    return preview.bounds.size.height > 1 && showsIn(preview, root);
+    return previewAllocated(preview) && showsIn(preview, root);
 }
 
 NSArray<CALayer *> *SGRPlayerPreviewLayers(UIView *column, BOOL *showing) {
@@ -229,12 +233,20 @@ static void keepRoomUnderCover(UIView *host) {
     keeping = YES;
     BOOL hides = tilt && SGRPlayerHidesPreview(NO, host.bounds.size.height > host.bounds.size.width, NO);
     settlePreview(host, tilt, hides);
+    // Spotify narrows the square before fading the preview in. A transparent
+    // wrapper beside a full-width square, however, can just be a placeholder.
+    BOOL narrowed = tilt.bounds.size.width < tilt.superview.bounds.size.width;
     BOOL preview = NO;
-    SGRPlayerPreviewLayers(tilt.superview, &preview);
+    for (UIView *sibling in tilt.superview.subviews) {
+        if (isPreview(sibling) && previewAllocated(sibling) && (narrowed || showsIn(sibling, sibling))) {
+            preview = YES;
+            break;
+        }
+    }
     BOOL reclaim = hides && !SGRPlayerMotionShowing() && preview && !floatingStripHasVisibleControl(host);
     CGRect normal = reclaim
         ? SGRPlayerNormalCover(host, tilt, CGRectGetWidth(CGRectInset(host.bounds, 3 * SGRGrid, 0))) : CGRectNull;
-    SGRPlayerReserveCover(CGRectIsNull(normal) ? nil : tilt, CGRectIsNull(normal) ? 0 : normal.size.width);
+    SGRPlayerReserveCover(CGRectIsNull(normal) ? nil : tilt, CGRectIsNull(normal) ? 0 : normal.size.width, NO);
     keeping = NO;
 }
 
@@ -359,11 +371,11 @@ static void placeCoverLine(UIView *host, SGRLyricLineView *line) {
     } else chipTop = visibleChipTop(host, line.chipArea);
     BOOL changed = line.overClip != clip;
     line.overClip = clip;
-    if (!line.normalSide) SGRPlayerReserveCover(nil, 0);
+    if (!line.normalSide) SGRPlayerReserveCover(nil, 0, YES);
     line.room = room;
     BOOL fits = [line placeWithChipTop:chipTop];
     settlePreview(host, tilt, wants && fits);
-    if (!fits) SGRPlayerReserveCover(nil, 0);
+    if (!fits) SGRPlayerReserveCover(nil, 0, YES);
     if (fits && line.normalSide && !clip) SGRPlayerEmptyStripIn(nil);
     else refreshEmptyStrip(host);
 #if SG_DRIVER

@@ -17,6 +17,7 @@ static const NSUInteger SGReleaseShelfLimit = 12;
 @property (nonatomic, copy) NSString *upc;
 @property (nonatomic, strong) NSURL *image;
 @property (nonatomic) SGReleaseKind kind;
+@property (nonatomic) BOOL ep;
 @property (nonatomic) BOOL featured;
 - (void)mergeAlbum:(SGSpotifyRelease *)details creditsOnly:(BOOL)creditsOnly;
 @end
@@ -40,5 +41,7 @@ static inline BOOL SGSpotifyReleaseDayValid(NSUInteger year, NSUInteger month, N
 @property (nonatomic, readonly) NSSet<NSString *> *albums;
 - (void)profile:(NSString *)artist rows:(NSArray<NSString *> *)rows includeFeatured:(BOOL)include
        finished:(void (^)(NSArray<SGSpotifyRelease *> *))finished;
+- (void)discography:(NSString *)artist rows:(NSArray<NSString *> *)rows
+           finished:(void (^)(NSArray<SGSpotifyRelease *> *))finished;
 - (void)following:(NSArray<NSString *> *)artists finished:(void (^)(NSArray<SGSpotifyRelease *> *))finished;
 @end

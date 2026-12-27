@@ -701,14 +701,15 @@ static BOOL holdTrailing(UIStackView *row, CGFloat hold) {
     return YES;
 }
 
-// The ⋯ (PlayerMenu.m): the nearest view on the title's trailing side that is still to be seen and is not arranged; nil
-// where there is none (the AI DJ's row). Never mistakes our auxiliary slot button or DJ bridge for ⋯.
+// The outgoing track's shrinking title snapshot is also a non-arranged sibling on the trailing side.
+// Only a button can be the ⋯ (PlayerMenu.m).
 static UIView *moreIn(UIStackView *row, UIView *element, BOOL rtl) {
     NSArray<UIView *> *arranged = row.arrangedSubviews;
     CGRect own = untransformed(element);
     UIView *more = nil;
     for (UIView *view in row.subviews) {
-        if ([arranged containsObject:view] || isAuxView(view) || view.hidden || view.alpha < 0.01 || view.bounds.size.width < 1) continue;
+        if (![view isKindOfClass:UIButton.class] || [arranged containsObject:view] || isAuxView(view)
+            || view.hidden || view.alpha < 0.01 || view.bounds.size.width < 1) continue;
         CGRect frame = view.frame;
         if (!(rtl ? CGRectGetMaxX(frame) < CGRectGetMaxX(own) : CGRectGetMinX(frame) > CGRectGetMinX(own))) continue;
         if (!more || (rtl ? CGRectGetMaxX(frame) > CGRectGetMaxX(more.frame) : CGRectGetMinX(frame) < CGRectGetMinX(more.frame))) more = view;
@@ -851,8 +852,8 @@ static void widenRow(UIView *titleView, UILabel *title, CGFloat markRoom) {
     // The row's own end when nothing is seen on the title's trailing side.
     CGFloat edge = rtl ? CGRectGetMinX(row.bounds) : CGRectGetMaxX(row.bounds);
     // The ⋯ counted where the menu puts it this pass, its slot (put away, alpha 0) or the row's end, not where it is.
-    for (UIView *view in row.subviews) {
-        if (view == element || view == more || isAuxView(view) || view.hidden || (view.alpha < 0.01 && view != addSlot) || view.bounds.size.width < 1) continue;
+    for (UIView *view in arranged) {
+        if (view == element || view.hidden || (view.alpha < 0.01 && view != addSlot) || view.bounds.size.width < 1) continue;
         CGRect frame = view.frame;
         BOOL trailing = rtl ? CGRectGetMaxX(frame) < CGRectGetMaxX(own) : CGRectGetMinX(frame) > CGRectGetMinX(own);
         CGFloat x = rtl ? CGRectGetMaxX(frame) : CGRectGetMinX(frame);

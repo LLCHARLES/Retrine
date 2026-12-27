@@ -1,5 +1,98 @@
 # Changelog
 
+## [1.0.5-beta.5](https://github.com/oneulddu/Retrine/compare/v1.0.5-beta.4...v1.0.5-beta.5) (2026-12-26)
+
+
+### Fixes
+
+* Clover 가사 비주얼라이저·잠금화면 카드·탭바 셰이더 및 씬 비디오 추가 ([45f1042](https://github.com/oneulddu/Retrine/commit/45f104283f42b3d76432ddde67730980e850cacb))
+* DJ 음성 선택기 닫기 버튼 시인성과 탭 막대 셰이더 중복·번역 수정 ([8ae5275](https://github.com/oneulddu/Retrine/commit/8ae52757e48d2d3ca4a508e7ab2bef3d3f067d5c))
+* iOS 26 화면 전환 중 상세 내비게이션 바 외관 변경 지연 ([#376](https://github.com/oneulddu/Retrine/issues/376)) ([30572bd](https://github.com/oneulddu/Retrine/commit/30572bd1be765587ee2a30fbe4544b82077150fd))
+* phone.py 앱 기동 직후 드라이버 연결 끊김 재시도 추가 ([7582c42](https://github.com/oneulddu/Retrine/commit/7582c42b5cea70c57976377248e68f8970922bdc))
+* PiP 가사 세로 중앙 배치 및 위치 설정 추가 ([#374](https://github.com/oneulddu/Retrine/issues/374)) ([389801a](https://github.com/oneulddu/Retrine/commit/389801ae372d7bc8b871a93f9482c6750330dbc7))
+* Pixie 다운로드 목록 새로고침 시 대기 상태 트랙 누락 수정 ([#370](https://github.com/oneulddu/Retrine/issues/370)) ([5705bf9](https://github.com/oneulddu/Retrine/commit/5705bf92bb6529fb1a7344b9b88561db7bb6469c))
+* Retrine DJ 하이브리드 확장 및 앱 아이콘 스튜디오·팩 추가 ([f4f89c0](https://github.com/oneulddu/Retrine/commit/f4f89c05f4c8944d41e7848357f3c15fc381fb04))
+* Show all 필터 칩 선택 동기화 및 전체 카탈로그 병렬 로딩 개선 ([#288](https://github.com/oneulddu/Retrine/issues/288)) ([ce3251a](https://github.com/oneulddu/Retrine/commit/ce3251a55d7bdd41ffc06b1ecb2c2efa3d3b90a2))
+* 가사 PiP 레이아웃·카라오케·중단 큐잉·핀치 제스처 개선 ([28a55cd](https://github.com/oneulddu/Retrine/commit/28a55cd829c3dcfff3161661c16b92285a73059e))
+* 검색 다중 선택 및 네이티브 전체 디스코그래피 커스텀 지원 ([#327](https://github.com/oneulddu/Retrine/issues/327), [#288](https://github.com/oneulddu/Retrine/issues/288)) ([a12752a](https://github.com/oneulddu/Retrine/commit/a12752ac9ef73be70b0e238eac30b8100acd016c))
+* 곡 크레딧에서 아티스트 탭 시 플레이어·시트 미닫힘 수정 ([#382](https://github.com/oneulddu/Retrine/issues/382)) ([41ee7f7](https://github.com/oneulddu/Retrine/commit/41ee7f7036421ad1565d26bea11dbab4687d5697))
+* 긴 트랙 제목 재사용 시 앨범 행 높이 누적 방지 ([#379](https://github.com/oneulddu/Retrine/issues/379)) ([5f2ea1b](https://github.com/oneulddu/Retrine/commit/5f2ea1b6ebd348da521be8993a73051dffa1c7e0))
+* 내장 스피커 기기 아이콘 표시 옵션 추가 ([#320](https://github.com/oneulddu/Retrine/issues/320)) ([f299d0d](https://github.com/oneulddu/Retrine/commit/f299d0daaf3eab516fa6b86e01ca3a365e53566d))
+* 듣기 통계 상위 아티스트 커스텀 사진 재사용 누락 보완 ([#382](https://github.com/oneulddu/Retrine/issues/382)) ([993774b](https://github.com/oneulddu/Retrine/commit/993774b17ec803a764a6ca33db59098271e6da86))
+* 라디오 LIVE 재생 화면·독립 탭 페이지·지역 방송국 확장 ([#342](https://github.com/oneulddu/Retrine/issues/342), [#343](https://github.com/oneulddu/Retrine/issues/343), [#344](https://github.com/oneulddu/Retrine/issues/344)) ([5716fb8](https://github.com/oneulddu/Retrine/commit/5716fb865011bb20b432e952c81ea480a82e86be))
+* 무료 계정에서 비표준 플레이어 스타일이 숨겨지는 문제 수정 ([#368](https://github.com/oneulddu/Retrine/issues/368)) ([2d5146d](https://github.com/oneulddu/Retrine/commit/2d5146d90de40fb56796cc8518df9fafe62d8d3a))
+* 발매 유형 변경 시 앨범 헤더·최신 발매·전체 목록 반영 ([#288](https://github.com/oneulddu/Retrine/issues/288)) ([c142863](https://github.com/oneulddu/Retrine/commit/c14286390ebbf09fc076180b69dc21efc02c6362))
+* 배경 파티클 오버레이와 홈 추천 카드 스타일 추가 ([#348](https://github.com/oneulddu/Retrine/issues/348), [#355](https://github.com/oneulddu/Retrine/issues/355)) ([0d1f031](https://github.com/oneulddu/Retrine/commit/0d1f031cf8a320587733d31f444a6708b79ac8e5))
+* 시각 모드·강조색 배경 틴트·컨트롤 블러·저전력 최적화 추가 ([fb4eb91](https://github.com/oneulddu/Retrine/commit/fb4eb91fe8dfb213e366650ee4c439cd7fa9d8b5))
+* 아티스트 로고 로딩 중 원본 이름 깜빡임 방지 ([#334](https://github.com/oneulddu/Retrine/issues/334)) ([91a6569](https://github.com/oneulddu/Retrine/commit/91a65698e4b774a34564877d59af40b752ca7ebf))
+* 아티스트 상단 바·팔로잉 전환 깜빡임·미니플레이어 표지 공백 수정 ([#338](https://github.com/oneulddu/Retrine/issues/338)) ([7f6f040](https://github.com/oneulddu/Retrine/commit/7f6f04066def24aeaad4d4c6bfa44dce372747e7))
+* 앨범 검색 다중 선택 원 탭 미작동 수정 ([#378](https://github.com/oneulddu/Retrine/issues/378)) ([439af06](https://github.com/oneulddu/Retrine/commit/439af06b34813a45038b794ff96b6167d0462008))
+* 앱 레이아웃 4종·홈 선반 관리·폴더 사진·Fanart 로고 추가 ([acf6b96](https://github.com/oneulddu/Retrine/commit/acf6b961b0c3b581dabde021fe1980804730ffa8))
+* 앱 복귀 시 풀스크린 스틸과 진행 막대 초기 표시 동기화 ([#376](https://github.com/oneulddu/Retrine/issues/376)) ([9e6831c](https://github.com/oneulddu/Retrine/commit/9e6831cc72ee4ad2ad1b5ed4dd545d79d47635a9))
+* 온디바이스 AutoMix 편집기·무대 확장·노래방 48kHz 지원 통합 ([a7cda4f](https://github.com/oneulddu/Retrine/commit/a7cda4f21cf0b2acc9f7b60f4f2afc626edf0663))
+* 이탈리아어(Italiano) UI·설정·확장 번역 추가 ([db5a6ed](https://github.com/oneulddu/Retrine/commit/db5a6ed365f1bc997f60899af30d582f79338b9f))
+* 잠금화면 메타데이터 재전송 경합 수정 ([#376](https://github.com/oneulddu/Retrine/issues/376)) ([a2717e4](https://github.com/oneulddu/Retrine/commit/a2717e4bec5f1c3a052302a6ba9cd7605e10d92f))
+* 재설계 미니플레이어 곡 전환 시 표지·제목 표시 지연 수정 ([#366](https://github.com/oneulddu/Retrine/issues/366)) ([a8f9411](https://github.com/oneulddu/Retrine/commit/a8f94115a23545a2802b57e44b5ab76d4ff09adc))
+* 재설계 트랙 메뉴에 앨범·공동 아티스트 헤더 표시 ([#378](https://github.com/oneulddu/Retrine/issues/378)) ([40a2879](https://github.com/oneulddu/Retrine/commit/40a2879fac0c1d370292bcdb3e312dc6f6edde79))
+* 재설계 플레이어 푸터 버튼 탭이 상위 팬 제스처에 취소되던 문제 수정 ([#351](https://github.com/oneulddu/Retrine/issues/351)) ([fbcca10](https://github.com/oneulddu/Retrine/commit/fbcca10168ecd8240b9cdd4765c271b37a17c929))
+* 전체 플레이어 커버 회수·앱 복귀 시 레이아웃 튐 방지 ([#377](https://github.com/oneulddu/Retrine/issues/377)) ([7c88a9a](https://github.com/oneulddu/Retrine/commit/7c88a9a763c38e21ac275fff8650d326f5c8ec7a))
+* 좋아요 표시한 곡 추가 버튼 리퀴드 글래스 기본 활성화 복구 ([#378](https://github.com/oneulddu/Retrine/issues/378)) ([f3e9b7f](https://github.com/oneulddu/Retrine/commit/f3e9b7fcb1645145c20abbf7fd468b3b7ae71cca))
+* 트랙 메뉴 순서·숨김 반영 및 Lyrics Line 설정 추가 ([#378](https://github.com/oneulddu/Retrine/issues/378)) ([90aec3b](https://github.com/oneulddu/Retrine/commit/90aec3b8f1006c50f4aee826c13e93b1be8a95d0))
+* 트랙 메뉴 헤더에 피처링 대신 앨범 대표 아티스트 표시 ([#378](https://github.com/oneulddu/Retrine/issues/378)) ([1876f81](https://github.com/oneulddu/Retrine/commit/1876f813d19ba774fa4e50e27c9e3d567172dacb))
+* 플레이리스트 내 미니플레이어 곡 전환 시 튀는 현상·표지 공백 수정 ([#375](https://github.com/oneulddu/Retrine/issues/375)) ([3387083](https://github.com/oneulddu/Retrine/commit/33870837858a5d7a93816d51f91b78fc313faa04))
+* 플레이어 닫힘 전환 시 미니 플레이어 블러 정규화 해제 ([#376](https://github.com/oneulddu/Retrine/issues/376)) ([7209ac2](https://github.com/oneulddu/Retrine/commit/7209ac26d4327de176efe01afc366790dae752fd))
+
+
+### Performance
+
+* 홈 스크롤·페이지 진입 지연과 미캐시 Swift 클래스 조회 수정 ([#338](https://github.com/oneulddu/Retrine/issues/338)) ([1bd1b1b](https://github.com/oneulddu/Retrine/commit/1bd1b1bfb94eaeadd9ef62f10f6f2c7cd32551c8))
+
+<!-- en -->
+**English**
+
+### Fixes
+
+* Added Clover lyrics visualizer, lock screen card, tab bar shader, and scene video ([45f1042](https://github.com/oneulddu/Retrine/commit/45f104283f42b3d76432ddde67730980e850cacb))
+* Fixed DJ voice selector close button visibility, tab bar shader duplication, and translation issues. ([8ae5275](https://github.com/oneulddu/Retrine/commit/8ae52757e48d2d3ca4a508e7ab2bef3d3f067d5c))
+* Delayed detail navigation bar appearance changes during screen transitions on iOS 26 ([#376](https://github.com/oneulddu/Retrine/issues/376)) ([30572bd](https://github.com/oneulddu/Retrine/commit/30572bd1be765587ee2a30fbe4544b82077150fd))
+* Added retry for driver disconnection immediately after phone.py app launch ([7582c42](https://github.com/oneulddu/Retrine/commit/7582c42b5cea70c57976377248e68f8970922bdc))
+* Added vertical centering and position settings for PiP lyrics ([#374](https://github.com/oneulddu/Retrine/issues/374)) ([389801a](https://github.com/oneulddu/Retrine/commit/389801ae372d7bc8b871a93f9482c6750330dbc7))
+* Fixed missing queued tracks when refreshing the Pixie download list ([#370](https://github.com/oneulddu/Retrine/issues/370)) ([5705bf9](https://github.com/oneulddu/Retrine/commit/5705bf92bb6529fb1a7344b9b88561db7bb6469c))
+* Added Retrine DJ Hybrid expansion and App Icon Studio & packs ([f4f89c0](https://github.com/oneulddu/Retrine/commit/f4f89c05f4c8944d41e7848357f3c15fc381fb04))
+* Synchronized Show all filter chip selection and improved parallel loading for the full catalog ([#288](https://github.com/oneulddu/Retrine/issues/288)) ([ce3251a](https://github.com/oneulddu/Retrine/commit/ce3251a55d7bdd41ffc06b1ecb2c2efa3d3b90a2))
+* Improved lyrics PiP layout, karaoke, interruption queuing, and pinch gestures ([28a55cd](https://github.com/oneulddu/Retrine/commit/28a55cd829c3dcfff3161661c16b92285a73059e))
+* Support for search multi-select and native full discography customization ([#327](https://github.com/oneulddu/Retrine/issues/327), [#288](https://github.com/oneulddu/Retrine/issues/288)) ([a12752a](https://github.com/oneulddu/Retrine/commit/a12752ac9ef73be70b0e238eac30b8100acd016c))
+* Fixed the player and sheet not closing when tapping an artist in song credits ([#382](https://github.com/oneulddu/Retrine/issues/382)) ([41ee7f7](https://github.com/oneulddu/Retrine/commit/41ee7f7036421ad1565d26bea11dbab4687d5697))
+* Prevent album row height accumulation when reusing long track titles ([#379](https://github.com/oneulddu/Retrine/issues/379)) ([5f2ea1b](https://github.com/oneulddu/Retrine/commit/5f2ea1b6ebd348da521be8993a73051dffa1c7e0))
+* Added an option to display the built-in speaker device icon ([#320](https://github.com/oneulddu/Retrine/issues/320)) ([f299d0d](https://github.com/oneulddu/Retrine/commit/f299d0daaf3eab516fa6b86e01ca3a365e53566d))
+* Fixed missing reuse of custom photos for top artists in listening stats. ([#382](https://github.com/oneulddu/Retrine/issues/382)) ([993774b](https://github.com/oneulddu/Retrine/commit/993774b17ec803a764a6ca33db59098271e6da86))
+* Radio LIVE playback screen, standalone tab page, and regional station expansion ([#342](https://github.com/oneulddu/Retrine/issues/342), [#343](https://github.com/oneulddu/Retrine/issues/343), [#344](https://github.com/oneulddu/Retrine/issues/344)) ([5716fb8](https://github.com/oneulddu/Retrine/commit/5716fb865011bb20b432e952c81ea480a82e86be))
+* Fixed non-standard player styles being hidden on free accounts ([#368](https://github.com/oneulddu/Retrine/issues/368)) ([2d5146d](https://github.com/oneulddu/Retrine/commit/2d5146d90de40fb56796cc8518df9fafe62d8d3a))
+* Reflect release type changes in the album header, latest releases, and full list ([#288](https://github.com/oneulddu/Retrine/issues/288)) ([c142863](https://github.com/oneulddu/Retrine/commit/c14286390ebbf09fc076180b69dc21efc02c6362))
+* Added background particle overlay and home recommendation card styles ([#348](https://github.com/oneulddu/Retrine/issues/348), [#355](https://github.com/oneulddu/Retrine/issues/355)) ([0d1f031](https://github.com/oneulddu/Retrine/commit/0d1f031cf8a320587733d31f444a6708b79ac8e5))
+* Added visual mode, accent color background tint, control blur, and low-power optimization. ([fb4eb91](https://github.com/oneulddu/Retrine/commit/fb4eb91fe8dfb213e366650ee4c439cd7fa9d8b5))
+* Prevent original name from flickering while artist logo is loading ([#334](https://github.com/oneulddu/Retrine/issues/334)) ([91a6569](https://github.com/oneulddu/Retrine/commit/91a65698e4b774a34564877d59af40b752ca7ebf))
+* Fixed artist top bar, following toggle flickering, and blank mini-player covers ([#338](https://github.com/oneulddu/Retrine/issues/338)) ([7f6f040](https://github.com/oneulddu/Retrine/commit/7f6f04066def24aeaad4d4c6bfa44dce372747e7))
+* Fixed one-tap not working in album search multi-select ([#378](https://github.com/oneulddu/Retrine/issues/378)) ([439af06](https://github.com/oneulddu/Retrine/commit/439af06b34813a45038b794ff96b6167d0462008))
+* Added 4 app layouts, home shelf management, folder photos, and Fanart logos ([acf6b96](https://github.com/oneulddu/Retrine/commit/acf6b961b0c3b581dabde021fe1980804730ffa8))
+* Synchronized the initial display of the fullscreen still and progress bar when returning to the app. ([#376](https://github.com/oneulddu/Retrine/issues/376)) ([9e6831c](https://github.com/oneulddu/Retrine/commit/9e6831cc72ee4ad2ad1b5ed4dd545d79d47635a9))
+* Integrated on-device AutoMix editor, stage expansion, and 48kHz karaoke support ([a7cda4f](https://github.com/oneulddu/Retrine/commit/a7cda4f21cf0b2acc9f7b60f4f2afc626edf0663))
+* Added Italian (Italiano) translations for UI, settings, and extensions ([db5a6ed](https://github.com/oneulddu/Retrine/commit/db5a6ed365f1bc997f60899af30d582f79338b9f))
+* Fixed a race condition in lock screen metadata retransmission. ([#376](https://github.com/oneulddu/Retrine/issues/376)) ([a2717e4](https://github.com/oneulddu/Retrine/commit/a2717e4bec5f1c3a052302a6ba9cd7605e10d92f))
+* Fixed delayed cover art and title display when switching tracks in the redesigned mini-player ([#366](https://github.com/oneulddu/Retrine/issues/366)) ([a8f9411](https://github.com/oneulddu/Retrine/commit/a8f94115a23545a2802b57e44b5ab76d4ff09adc))
+* Display album and collaborating artist headers in the redesigned track menu ([#378](https://github.com/oneulddu/Retrine/issues/378)) ([40a2879](https://github.com/oneulddu/Retrine/commit/40a2879fac0c1d370292bcdb3e312dc6f6edde79))
+* Fixed an issue where redesigned player footer button taps were canceled by parent pan gestures ([#351](https://github.com/oneulddu/Retrine/issues/351)) ([fbcca10](https://github.com/oneulddu/Retrine/commit/fbcca10168ecd8240b9cdd4765c271b37a17c929))
+* Prevent layout jumping when dismissing the full player or returning to the app ([#377](https://github.com/oneulddu/Retrine/issues/377)) ([7c88a9a](https://github.com/oneulddu/Retrine/commit/7c88a9a763c38e21ac275fff8650d326f5c8ec7a))
+* Restored Liquid Glass enabled by default for the Add to Liked Songs button ([#378](https://github.com/oneulddu/Retrine/issues/378)) ([f3e9b7f](https://github.com/oneulddu/Retrine/commit/f3e9b7fcb1645145c20abbf7fd468b3b7ae71cca))
+* Applied track menu reordering and hiding, and added Lyrics Line settings ([#378](https://github.com/oneulddu/Retrine/issues/378)) ([90aec3b](https://github.com/oneulddu/Retrine/commit/90aec3b8f1006c50f4aee826c13e93b1be8a95d0))
+* Display the album artist instead of featured artists in the track menu header ([#378](https://github.com/oneulddu/Retrine/issues/378)) ([1876f81](https://github.com/oneulddu/Retrine/commit/1876f813d19ba774fa4e50e27c9e3d567172dacb))
+* Fixed stuttering and blank cover art when switching tracks in the playlist mini-player ([#375](https://github.com/oneulddu/Retrine/issues/375)) ([3387083](https://github.com/oneulddu/Retrine/commit/33870837858a5d7a93816d51f91b78fc313faa04))
+* Disabled mini-player blur normalization during player close transition ([#376](https://github.com/oneulddu/Retrine/issues/376)) ([7209ac2](https://github.com/oneulddu/Retrine/commit/7209ac26d4327de176efe01afc366790dae752fd))
+
+### Performance
+
+* Fixed home scrolling and page entry delays, and uncached Swift class lookups ([#338](https://github.com/oneulddu/Retrine/issues/338)) ([1bd1b1b](https://github.com/oneulddu/Retrine/commit/1bd1b1bfb94eaeadd9ef62f10f6f2c7cd32551c8))
+
 ## [1.0.5-beta.4](https://github.com/oneulddu/Retrine/compare/v1.0.5-beta.3...v1.0.5-beta.4) (2026-12-25)
 
 

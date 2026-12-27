@@ -178,7 +178,7 @@ static NSArray *defaultOrder(NSString *layoutKey) {
     if (!SGMenuHasMore(layoutKey)) return @[@"spotify"];
     if (![layoutKey isEqual:SGRKeyPlayerMenuLayout]) return @[@"spotify", SGRMenuBulkTranslate];
     return @[@"save", @"hide", @"chapters", @"spotify", @"sound", @"audioEffects", @"songCard", SGMenuTrackReleases, SGMenuBlockSong,
-             @"lyricsPiP", @"queue", @"lyricsSearch", @"lyricsStyle", @"customVideo", @"background", @"lyricsSource", SGMenuTrackColors];
+             @"lyricsPiP", @"queue", @"lyricsSearch", @"lyricsStyle", @"customVideo", @"background", @"lyricsSource", SGMenuTrackColors, SGRMenuLyricsSwitch];
 }
 
 static SGRMenuLayout *normalizedLayout(NSString *layoutKey, NSDictionary *stored) {

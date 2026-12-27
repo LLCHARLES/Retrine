@@ -9,6 +9,10 @@
 #import "Shared/SponsorBlock/SponsorBlock.h"
 #import "../harness-fail.h"
 
+@interface SGOnboardingController : UIViewController
+- (void)completeTour:(BOOL)restart;
+@end
+
 static NSArray<UIView *> *descendants(UIView *view) {
     NSMutableArray *views = [NSMutableArray arrayWithObject:view];
     for (NSUInteger i = 0; i < views.count; i++) [views addObjectsFromArray:((UIView *)views[i]).subviews];
@@ -88,11 +92,58 @@ static void checkLayoutChoice(UIWindow *window) {
     [picker removeFromParentViewController];
 }
 
+static void checkTour(UIViewController *host, BOOL seen) {
+    SGOnboardingController *tour = [SGOnboardingController new];
+    mount(host, tour);
+    UIControl *ads = nil, *card = nil;
+    UIButton *finish = nil;
+    for (UIView *v in descendants(tour.view)) {
+        if ([v isKindOfClass:UIControl.class] && [v.accessibilityLabel isEqual:SGL(@"settings.onboarding.ads.title", @"No ads")]) ads = (UIControl *)v;
+        if ([v isKindOfClass:UIControl.class] && [v.accessibilityLabel isEqual:@"SponsorBlock"]) card = (UIControl *)v;
+        if ([v isKindOfClass:UIButton.class] && [[((UIButton *)v) actionsForTarget:tour forControlEvent:UIControlEventTouchUpInside]
+            containsObject:@"finish"]) finish = (UIButton *)v;
+    }
+    NSString *on = SGL(@"common.on", @"On"), *off = SGL(@"common.off", @"Off");
+    NSString *start = SGL(@"settings.onboarding.start", @"Start listening");
+    NSString *restart = SGL(@"settings.onboarding.restart", @"Restart Spotify");
+    HARNESS_CHECK(ads && card && finish);
+    if (seen) {
+        HARNESS_CHECK([ads.accessibilityValue isEqual:off]);
+        HARNESS_CHECK([finish.configuration.attributedTitle.string isEqual:start]);
+        [tour willMoveToParentViewController:nil];
+        [tour.view removeFromSuperview];
+        [tour removeFromParentViewController];
+        return;
+    }
+    HARNESS_CHECK([ads.accessibilityValue isEqual:on] && [card.accessibilityValue isEqual:off]);
+    checkLayout(ads);
+    checkLayout(card);
+    HARNESS_CHECK([finish.configuration.attributedTitle.string isEqual:restart]);
+    [ads sendActionsForControlEvents:UIControlEventTouchUpInside];
+    HARNESS_CHECK([ads.accessibilityValue isEqual:off]);
+    HARNESS_CHECK([finish.configuration.attributedTitle.string isEqual:start]);
+    [card sendActionsForControlEvents:UIControlEventTouchUpInside];
+    HARNESS_CHECK([card.accessibilityValue isEqual:on] && !SGHidden(SGKeySponsorBlock));
+    HARNESS_CHECK([finish.configuration.attributedTitle.string isEqual:restart]);
+    [NSNotificationCenter.defaultCenter addObserverForName:SGWillRestartNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+        HARNESS_CHECK(SGHidden(SGKeySponsorBlock) && !SGHidden(SGKeyFakePremium));
+        // The production restart exits immediately after notifying observers.
+        fputs("PASS SponsorBlock settings layout and tour opt-in\n", stderr);
+        fflush(stderr);
+    }];
+    [finish sendActionsForControlEvents:UIControlEventTouchUpInside];
+    HARNESS_CHECK(SGRestartPending());
+    fprintf(stderr, "[harness] finish requested restart; waiting for willRestart\n");
+}
+
 void CheckSponsorBlockScreens(UIWindow *window) {
     window.traitOverrides.displayScale = 2;
     checkLayoutChoice(window);
     NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
-    [store removeObjectForKey:SGKeySponsorBlock]; SGPrefsChanged();
+    NSArray<NSString *> *adKeys = @[SGKeyHideAds, SGKeyHideUpsells, SGKeyFakePremium];
+    for (NSString *key in adKeys) [store removeObjectForKey:key];
+    [store removeObjectForKey:SGKeySponsorBlock];
+    SGPrefsChanged();
     SGModRow *entry = SGSponsorBlockSettingsSection().rows.firstObject;
     HARNESS_CHECK(entry.page && entry.searchIdentifier);
     SGModPage *settings = (SGModPage *)entry.page();
@@ -117,28 +168,18 @@ void CheckSponsorBlockScreens(UIWindow *window) {
     renderPage(window.rootViewController, categories);
     HARNESS_CHECK(categories.sections.firstObject.rows.count == 9);
 
-    UIViewController *tour = [NSClassFromString(@"SGOnboardingController") new];
-    mount(window.rootViewController, tour);
-    UIControl *card = nil;
-    UIButton *finish = nil;
-    for (UIView *v in descendants(tour.view)) {
-        if ([v isKindOfClass:UIControl.class] && [v.accessibilityLabel isEqual:@"SponsorBlock"]) card = (UIControl *)v;
-        if ([v isKindOfClass:UIButton.class] && [[((UIButton *)v) actionsForTarget:tour forControlEvent:UIControlEventTouchUpInside]
-            containsObject:@"finish"]) finish = (UIButton *)v;
+    // Exercise persistence without scheduling an exit before the SponsorBlock restart check.
+    SGOnboardingController *first = [SGOnboardingController new];
+    [first loadViewIfNeeded];
+    [first completeTour:NO];
+    HARNESS_CHECK(SGFlag(SGKeyOnboardingSeen, NO));
+    for (NSString *key in adKeys) {
+        HARNESS_CHECK([store boolForKey:key]);
+        [store removeObjectForKey:key];
     }
-    HARNESS_CHECK(card && finish && [card.accessibilityValue isEqual:SGL(@"common.off", @"Off")]);
-    checkLayout(card);
-    HARNESS_CHECK([finish.configuration.attributedTitle.string isEqual:SGL(@"settings.onboarding.start", @"Start listening")]);
-    [card sendActionsForControlEvents:UIControlEventTouchUpInside];
-    HARNESS_CHECK([card.accessibilityValue isEqual:SGL(@"common.on", @"On")] && !SGHidden(SGKeySponsorBlock));
-    HARNESS_CHECK([finish.configuration.attributedTitle.string isEqual:SGL(@"settings.onboarding.restart", @"Restart Spotify")]);
-    [NSNotificationCenter.defaultCenter addObserverForName:SGWillRestartNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
-        HARNESS_CHECK(SGHidden(SGKeySponsorBlock) && !SGHidden(SGKeyFakePremium));
-        // The production restart exits immediately after notifying observers.
-        fputs("PASS SponsorBlock settings layout and tour opt-in\n", stderr);
-        fflush(stderr);
-    }];
-    [finish sendActionsForControlEvents:UIControlEventTouchUpInside];
-    HARNESS_CHECK(SGRestartPending());
-    fprintf(stderr, "[harness] finish requested restart; waiting for willRestart\n");
+    SGPrefsChanged();
+    checkTour(window.rootViewController, YES);
+    [store removeObjectForKey:SGKeyOnboardingSeen];
+    SGPrefsChanged();
+    checkTour(window.rootViewController, NO);
 }

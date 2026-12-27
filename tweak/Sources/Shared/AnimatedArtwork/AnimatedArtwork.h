@@ -69,7 +69,8 @@ void SGMotionAlbumCover(NSString *artist, NSString *album, CGFloat pixels,
 // The artist's logo from Apple Music, a transparent PNG `pixels` wide, or nil. Main queue.
 void SGMotionArtistLogo(NSString *artist, CGFloat pixels, void (^done)(UIImage *logo));
 // A nil, non-definitive result is a failed lookup, not evidence that the artist has no logo.
-void SGMotionArtistLogoLookup(NSString *artist, CGFloat pixels, void (^done)(UIImage *logo, BOOL definitive));
+// uncached runs before waiting for the network, never for a memory or disk hit.
+void SGMotionArtistLogoLookup(NSString *artist, CGFloat pixels, void (^uncached)(void), void (^done)(UIImage *logo, BOOL definitive));
 
 // The width a full-screen clip is downloaded at: three quarters of the screen's pixels. A tall cover at the
 // screen's full width ran to 29 MB a song; at this width it was 7 MB and looks the same in motion.

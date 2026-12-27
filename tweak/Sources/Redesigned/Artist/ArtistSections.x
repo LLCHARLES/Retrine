@@ -24,6 +24,7 @@
 // (ArtistReleaseRow.swift), read again on every pass, so a reused or reloaded cell answers for what it shows now.
 // Holding a release row offers to hide or edit it (SGRArtistAddReleaseHold).
 #import "Core/SGCore.h"
+#import "Redesigned/Kit/SGRModeFinish.h"
 #import "Redesigned/Album/Album.h"
 #import "Redesigned/Kit/SGRAnimatedCovers.h"
 #import "Redesigned/Kit/SGRKit.h"
@@ -32,6 +33,7 @@
 #import "ArtistArtwork.h"
 #import "ArtistDiscography.h"
 #import "ArtistHiddenReleases.h"
+#import "ArtistReleaseOverrides.h"
 #import "Redesigned/Kit/SGRPlayingBarsView.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/SongStats/Popular.h"
@@ -419,19 +421,10 @@ static void popularBars(UICollectionViewCell *cell) {
 
 #pragma mark - releases the user hid
 
-// ArtistReleaseRow.swift, looked up by name like the other Swift readers.
-@interface SGRArtistReleaseRow : NSObject
-+ (id)rowOf:(UIView *)content;
-+ (NSString *)shapeOf:(UIView *)content;
-+ (NSDictionary<NSIndexPath *, id> *)rowsIn:(UICollectionView *)list controller:(UIViewController *)controller;
-@end
-
 static Class releasesController;   // CreatorPages_ReleasesPageImpl.ReleasesViewController, Show all's (9.2.2, 9.2.4)
 static NSHashTable<UICollectionView *> *releaseLists;   // lists asked for an artist's releases, asked again on a change
-static char kOriginKey, kHoldKey;
+static char kHoldKey;
 
-// The artist page a Show all list was opened from: the page in the navigation stack's entry right under the one
-// holding the list's Releases controller. nil for any other list, or a Show all reached some other way.
 static UIViewController *showAllController(UICollectionView *list) {
     if (!releasesController || ![list.accessibilityIdentifier isEqualToString:@"Releases.Page.CollectionView"]) return nil;
     UIResponder *responder = list.nextResponder;
@@ -440,15 +433,7 @@ static UIViewController *showAllController(UICollectionView *list) {
 }
 
 static UIView *showAllOrigin(UICollectionView *list) {
-    UIViewController *controller = showAllController(list);
-    if (!controller) return nil;
-    UINavigationController *navigation = controller.navigationController;
-    UIViewController *entry = controller;
-    while (entry.parentViewController && entry.parentViewController != navigation) entry = entry.parentViewController;
-    NSUInteger index = [navigation.viewControllers indexOfObjectIdenticalTo:entry];
-    if (index == NSNotFound || index == 0) return nil;
-    UIView *below = navigation.viewControllers[index - 1].viewIfLoaded;
-    return below ? SGFindRemembered(below, &kOriginKey, ^BOOL(UIView *view) { return SGRArtistPageOf(view) == view; }) : nil;
+    return SGRArtistReleasesOrigin(showAllController(list));
 }
 
 // The cell's content view is the ElementContentView its content configuration made (9.2.2: CollectionViewCell >
@@ -565,10 +550,10 @@ static NSArray<NSIndexPath *> *discographyRows(UICollectionView *list, SGRReleas
     return nil;
 }
 
-static NSOrderedSet *discographyAlbums(NSArray *paths, NSDictionary *rows, NSIndexPath *latest, BOOL featured) {
+static NSOrderedSet *discographyAlbums(NSArray *paths, NSDictionary *rows, NSIndexPath *latest) {
     NSMutableOrderedSet *albums = [NSMutableOrderedSet orderedSet];
     for (NSIndexPath *path in paths) [albums addObject:rows[path]];
-    if (featured && latest && SGSpotifyValidURI(rows[latest], @"album")) [albums addObject:rows[latest]];
+    if (latest && SGSpotifyValidURI(rows[latest], @"album")) [albums addObject:rows[latest]];
     return albums;
 }
 
@@ -591,7 +576,7 @@ static void concealFirstRun(UICollectionView *list, SGRReleaseSizes *sizes, UICo
     NSMutableArray *paths = [discographyRows(list, sizes, rows, &heading, &latest, &footer) mutableCopy];
     if (!paths.count) return;
     BOOL featured = SGFlag(SGRKeyFeaturedReleases, NO);
-    NSSet *required = discographyAlbums(paths, rows, latest, featured).set;
+    NSSet *required = discographyAlbums(paths, rows, latest).set;
     NSArray *key = discographyKey(artist, required, featured);
     if ([sizes.failures containsObject:key]) return;
     BOOL ready = sizes.host && matchesRequest(sizes.shelves, key);
@@ -610,6 +595,49 @@ static void concealFirstRun(UICollectionView *list, SGRReleaseSizes *sizes, UICo
     }
 }
 
+static void updateLatest(UIView *card, UICollectionViewCell *cell, SGRArtistDiscography *shelves) {
+    if (!latestElement(card)) return;
+    NSString *uri = releaseRow(cell);
+    if (!SGSpotifyValidURI(uri, @"album")) return;
+    UIView *subtitle = itemIdentifier(card, @"EncoreConsumerMobile.View.Granular.Subtitle");
+    NSMutableArray<UILabel *> *labels = [NSMutableArray array];
+    SGForEachView(subtitle ?: card, ^(UIView *view) {
+        if ([view isKindOfClass:UILabel.class] && ((UILabel *)view).text.length && !view.hidden) [labels addObject:(id)view];
+    });
+    if (!subtitle) {
+        if (labels.count < 3) return;
+        [labels removeObjectsInRange:NSMakeRange(0, 2)]; // Latest pretitle and release title
+    }
+    NSDictionary *edit;
+    if (shelves) edit = [shelves editForAlbum:uri];
+    else {
+        NSString *artist = SGRArtistPageArtist(SGRArtistPageOf(cell), NULL);
+        edit = artist ? SGRArtistReleaseOverrides(artist)[@"releases"][uri] : nil;
+    }
+    static char key;
+    NSMutableArray *parts = [NSMutableArray array];
+    for (UILabel *label in labels) {
+        NSArray *saved = objc_getAssociatedObject(label, &key);
+        if (saved && ![label.attributedText isEqual:saved[1]]) saved = nil;
+        [parts addObject:saved ? [saved[0] string] : label.text];
+    }
+    NSArray *values = SGRReleaseMetadata(parts, edit);
+    for (NSUInteger i = 0; i < labels.count; i++) {
+        UILabel *label = labels[i];
+        NSArray *saved = objc_getAssociatedObject(label, &key);
+        NSAttributedString *original = [label.attributedText isEqual:saved[1]] ? saved[0] : label.attributedText;
+        if ([values[i] isEqual:parts[i]]) {
+            if (original != label.attributedText) label.attributedText = original;
+            objc_setAssociatedObject(label, &key, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        } else if (![values[i] isEqual:label.text]) {
+            NSMutableAttributedString *text = [original mutableCopy];
+            [text replaceCharactersInRange:NSMakeRange(0, text.length) withString:values[i]];
+            label.attributedText = text;
+            objc_setAssociatedObject(label, &key, @[original, text], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+    }
+}
+
 static void fitDiscography(UICollectionView *list, SGRReleaseSizes *sizes, NSDictionary *rows, NSString *artist, NSDictionary *hiddenAlbums) {
     NSDictionary *kinds = kindsOf(list);
     NSIndexPath *heading = nil, *latest = nil, *footer = nil;
@@ -618,7 +646,7 @@ static void fitDiscography(UICollectionView *list, SGRReleaseSizes *sizes, NSDic
     NSMutableDictionary *slots = [NSMutableDictionary dictionary];
     for (NSIndexPath *path in paths) slots[path] = rows[path];
     BOOL featured = SGFlag(SGRKeyFeaturedReleases, NO);
-    NSOrderedSet *albums = discographyAlbums(paths, rows, latest, featured);
+    NSOrderedSet *albums = discographyAlbums(paths, rows, latest);
     NSSet *required = albums.set;
     NSArray *key = discographyKey(artist, required, featured);
     if (sizes.shelves && !matchesRequest(sizes.shelves, key)) {
@@ -673,7 +701,8 @@ static void fitDiscography(UICollectionView *list, SGRReleaseSizes *sizes, NSDic
         [owned addObject:host];
         if (footer) [owned addObject:footer];
         if (ready) [sizes.shelves filterHidden:hiddenAlbums ?: @{}];
-        if (latest && (pending ? featured : sizes.shelves.showsLatest) && [required containsObject:rows[latest]]) {
+        if (latest && [required containsObject:rows[latest]] &&
+            (pending ? featured : sizes.shelves.showsLatest || [sizes.shelves albumHidden:rows[latest]])) {
             sizes.nativeLatest = latest;
             [owned addObject:latest];
         }
@@ -694,8 +723,11 @@ static void fitDiscography(UICollectionView *list, SGRReleaseSizes *sizes, NSDic
             [sizes.emptySectionItems addObject:spacer];
     }
     [owned unionSet:sizes.emptySectionItems];
-    for (NSIndexPath *card in sizes.cards)
+    for (NSIndexPath *card in sizes.cards) {
+        UICollectionViewCell *native = [list cellForItemAtIndexPath:card];
+        if (native) updateLatest(sectionCard(native), native, sizes.shelves);
         if (rows[card] && hiddenAlbums[rows[card]]) [owned addObject:card];
+    }
     UICollectionViewLayout *layout = list.collectionViewLayout;
     BOOL compositional = [layout isKindOfClass:UICollectionViewCompositionalLayout.class];
     for (NSIndexPath *path in sizes.natural.allKeys) {
@@ -909,6 +941,7 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
         recordKind(list, path, card ? SGRArtistCellLatest : SGRArtistCellOther);
     }
     styleSection(cell, objc_getAssociatedObject(cell, &kSettledKey) ? nil : card);
+    if (card) updateLatest(card, cell, ((SGRReleaseSizes *)objc_getAssociatedObject(list, &kReleaseSizesKey)).shelves);
 }
 %end
 
@@ -1004,7 +1037,11 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
     if (settled && !objc_getAssociatedObject(cell, &kShelvesKey)) SGRCollapseCell(cell, settled.doubleValue, &kSettledKey);
     watchReleaseHold(cell, onPage);
     if (onPage) {
-        if (SGRThemeStyle) SGRThemeArtistPopularRow(itemIdentifier(cell, loadedRowID));
+        if (SGRThemeStyle || SGCurrentVisualMode()) {
+            UIView *loaded = itemIdentifier(cell, loadedRowID);
+            if (SGRThemeStyle) SGRThemeArtistPopularRow(loaded);
+            if (SGCurrentVisualMode() && loaded) SGRModeFinishCover(itemIdentifier(loaded, @"Encore.ImageView"));
+        }
         popularBars(cell);
         // What the cell paints over the field -- the "You liked" row, every carousel's collection and the
         // fade Popular's "See more" draws over its last track (device, trees/continuous/3.txt 2026-09-18).
@@ -1013,7 +1050,9 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
         clearLikedBadge(cell);
         placeMore(cell);
     } else SGRForgetBarsRow(cell, SGRBarsArtist);
-    styleSection(cell, onPage && !settled ? sectionCard(cell) : nil);
+    UIView *card = onPage && !settled ? sectionCard(cell) : nil;
+    styleSection(cell, card);
+    if (card) updateLatest(card, cell, sizes.shelves);
 }
 
 - (void)didMoveToWindow {
@@ -1045,6 +1084,9 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
     releasesController = NSClassFromString(@"CreatorPages_ReleasesPageImpl.ReleasesViewController");
     releaseLists = [NSHashTable weakObjectsHashTable];
     observeSectionColors();
+    [NSNotificationCenter.defaultCenter addObserverForName:SGRArtistReleaseOverridesDidChange object:nil queue:nil usingBlock:^(NSNotification *note) {
+        refitReleaseLists(nil);
+    }];
     [NSNotificationCenter.defaultCenter addObserverForName:SGRArtistHiddenReleasesDidChange object:nil queue:nil usingBlock:^(NSNotification *note) {
         refitReleaseLists(nil);
     }];

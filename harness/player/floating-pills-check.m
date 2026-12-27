@@ -158,7 +158,7 @@ UIView *SGRPlayerCoverList(void) { return nil; }
 CGRect SGRPlayerNormalCover(UIView *host, UIView *tilt, CGFloat maxSide) {
     return host && tilt && [tilt isDescendantOfView:host] ? CGRectMake(24, 95, maxSide, maxSide) : CGRectNull;
 }
-void SGRPlayerReserveCover(UIView *tilt, CGFloat reserve) {
+void SGRPlayerReserveCover(UIView *tilt, CGFloat reserve, BOOL animated) {
     sg_reservedTilt = tilt;
     sg_reservedSide = reserve;
 }

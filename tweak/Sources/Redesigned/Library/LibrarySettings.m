@@ -117,7 +117,7 @@ SGRPagePreview *SGRLibraryPreview(void) {
 }
 
 SGModSection *SGRLibrarySection(void) {
-    SGModRow *add = SGOptionRow(SGL(@"settings.library.glass_add.title", @"Glass add buttons"),
+    SGModRow *add = SGSwitchRow(SGL(@"settings.library.glass_add.title", @"Glass add buttons"),
                                SGL(@"settings.library.glass_add.subtitle", @"Add songs in a playlist and Import in Local Files on Liquid Glass"), SGRKeyGlassAddButtons);
     add.visible = ^BOOL { return SGRedesignAvailable(); };
     SGModRow *pinned = SGOptionRow(SGL(@"settings.library.pinned_row", @"Pinned items in a row"),

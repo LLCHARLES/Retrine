@@ -1,13 +1,17 @@
-#import <Foundation/Foundation.h>
+#import "App/About/Updater/SGUpdaterPKCS12.m"
 #import <Security/Security.h>
 #import "Core/SGLog.h"
 #include <openssl/cms.h>
 #include <openssl/pkcs12.h>
 
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "updater-cert: failed at %d\n", __LINE__); exit(1); } } while (0)
+#import "P12Fixture.h"
 
 static NSDictionary *stored;
-static NSString *accessGroup = @"TEAM012345.com.example.app";
+static NSString *const accessGroup = @"TEAM012345.app.grizzly7460.jackfruit4345";
+static NSString *appID;
+static NSArray *groups;
+static OSStatus addFailure;
 static BOOL locked, lockAfterInsert;
 static NSProgress *cancelDuringValidation, *cancelDuringInsert;
 
@@ -21,6 +25,7 @@ static OSStatus add(CFDictionaryRef attributes, CFTypeRef *out) {
     CHECK(!cancelDuringValidation);
     NSDictionary *q = (__bridge NSDictionary *)attributes;
     checkScope(q);
+    if (addFailure) return addFailure;
     if (locked) return errSecInteractionNotAllowed;
     CHECK(!stored);
     stored = [q copy];
@@ -56,24 +61,42 @@ static OSStatus erase(CFDictionaryRef attributes) {
 }
 
 static SecCertificateRef anchor;
+static id secondAnchor;
 static BOOL evaluate(SecTrustRef trust, CFErrorRef *error) {
     [cancelDuringValidation cancel];
     if (anchor) {
         SecPolicyRef policy = SecPolicyCreateBasicX509();
         CHECK(SecTrustSetPolicies(trust, policy) == errSecSuccess);
         CFRelease(policy);
-        CHECK(SecTrustSetAnchorCertificates(trust, (__bridge CFArrayRef)@[(__bridge id)anchor]) == errSecSuccess);
+        NSArray *anchors = secondAnchor ? @[(__bridge id)anchor, secondAnchor] : @[(__bridge id)anchor];
+        CHECK(SecTrustSetAnchorCertificates(trust, (__bridge CFArrayRef)anchors) == errSecSuccess);
     }
     return SecTrustEvaluateWithError(trust, error);
 }
 
+@interface FixtureBundle : NSBundle
+@end
+@implementation FixtureBundle
++ (NSBundle *)mainBundle { return [self new]; }
+- (NSString *)bundleIdentifier { return @"app.grizzly7460.jackfruit4345"; }
+@end
+
+static CFTypeRef entitlement(CFStringRef name) {
+    if (CFEqual(name, CFSTR("application-identifier"))) return CFBridgingRetain(appID);
+    if (CFEqual(name, CFSTR("keychain-access-groups"))) return CFBridgingRetain(groups);
+    CHECK(CFEqual(name, CFSTR("com.apple.developer.team-identifier")));
+    return CFBridgingRetain(@"TEAM012345");
+}
+
+#define NSBundle FixtureBundle
 #define SecTaskCreateFromSelf(a) ((SecTaskRef)CFRetain(kCFBooleanTrue))
-#define SecTaskCopyValueForEntitlement(a,b,c) CFBridgingRetain(accessGroup)
+#define SecTaskCopyValueForEntitlement(a,b,c) entitlement(b)
 #define SecTrustEvaluateWithError evaluate
 #define SecItemAdd add
 #define SecItemCopyMatching lookup
 #define SecItemDelete erase
 #import "App/About/Updater/SGUpdaterCertificate.m"
+#undef NSBundle
 #undef SecItemCopyMatching
 #define SecItemCopyMatching(q, out) (exit(1), errSecInteractionNotAllowed)
 #import "App/About/SGDiagnosticRedaction.m"
@@ -83,6 +106,23 @@ static EVP_PKEY *key;
 static X509 *cert;
 static NSData *pfx, *leaf;
 static NSString *pass;
+
+static NSData *multipleIdentities(NSData *other) {
+    const unsigned char *bytes = other.bytes;
+    PKCS12 *container = d2i_PKCS12(NULL, &bytes, other.length);
+    PKCS12 *modern = PKCS12_create(pass.UTF8String, NULL, key, cert, NULL, 0, 0, 0, 0, 0);
+    CHECK(container && modern);
+    STACK_OF(PKCS7) *bags = PKCS12_unpack_authsafes(container);
+    STACK_OF(PKCS7) *more = PKCS12_unpack_authsafes(modern);
+    CHECK(bags && more);
+    while (sk_PKCS7_num(more)) CHECK(sk_PKCS7_push(bags, sk_PKCS7_shift(more)));
+    CHECK(PKCS12_pack_authsafes(container, bags));
+    CHECK(PKCS12_set_mac(container, pass.UTF8String, -1, NULL, 0, 0, NULL));
+    sk_PKCS7_pop_free(bags, PKCS7_free);
+    sk_PKCS7_free(more);
+    PKCS12_free(modern);
+    return exportP12(container);
+}
 
 static void identity(long validity) {
     X509_free(cert);
@@ -104,12 +144,7 @@ static void identity(long validity) {
     PKCS12 *container = PKCS12_create(pass.UTF8String, NULL, key, cert, NULL,
         NID_pbe_WithSHA1And3_Key_TripleDES_CBC, NID_pbe_WithSHA1And3_Key_TripleDES_CBC, 0, 0, 0);
     CHECK(container);
-    bytes = NULL;
-    length = i2d_PKCS12(container, &bytes);
-    CHECK(length > 0);
-    pfx = [NSData dataWithBytes:bytes length:length];
-    OPENSSL_clear_free(bytes, length);
-    PKCS12_free(container);
+    pfx = exportP12(container);
 }
 
 static NSData *signedProfile(NSDictionary *profile) {
@@ -128,12 +163,71 @@ static NSData *signedProfile(NSDictionary *profile) {
 }
 
 static SGUpdaterCertificate *load(NSDictionary *info) {
-    return [SGUpdaterCertificate importP12:pfx password:pass profile:signedProfile(info) progress:nil];
+    return [SGUpdaterCertificate importP12:pfx password:pass profile:signedProfile(info) progress:nil error:NULL];
+}
+
+static void rejects(NSData *data, NSString *password, NSData *profile, SGUpdaterImportError expected) {
+    SGUpdaterImportError failure = SGUpdaterImportNone;
+    CHECK(![SGUpdaterCertificate importP12:data password:password profile:profile progress:nil error:&failure]);
+    CHECK(failure == expected && !stored);
+}
+
+static void checkRoundTrip(NSData *data, NSString *password, NSData *profile) {
+    SGUpdaterCertificate *item = [SGUpdaterCertificate importP12:data password:password profile:profile progress:nil error:NULL];
+    CHECK([item withCredentials:^BOOL(NSData *raw, NSString *secret, NSData *cms) {
+        return [raw isEqual:data] && [secret isEqual:password] && [cms isEqual:profile];
+    }]);
+    CHECK([item remove]);
+}
+
+static void checkOmittedParameters(NSData *profile) {
+    NSString *password = [pass stringByAppendingString:@"한"];
+    const EVP_MD *digests[] = {EVP_sha1(), EVP_sha224(), EVP_sha256(), EVP_sha384(), EVP_sha512()};
+    OmittedParameters variants[] = {CertificatePRF, KeyPRF, BothPRFs, BothPRFs, BothPRFs};
+    for (size_t i = 0; i < sizeof(digests) / sizeof(*digests); i++) {
+        NSData *data = exportP12(omittedP12(key, cert, password, variants[i], digests[i]));
+        checkRoundTrip(data, password, profile);
+    }
+
+    PKCS12 *container = omittedP12(key, cert, password, BothPRFs, EVP_sha256());
+    const ASN1_OCTET_STRING *mac;
+    const ASN1_INTEGER *iterations;
+    const X509_ALGOR *algorithm;
+    PKCS12_get0_mac(&mac, &algorithm, NULL, &iterations, container);
+    CHECK(mac && iterations && algorithm);
+    NSData *digest = [NSData dataWithBytes:mac->data length:mac->length];
+    NSData *data = exportP12(container);
+    rejects(data, pass, profile, SGUpdaterImportP12);
+    rejects([data subdataWithRange:NSMakeRange(0, data.length - 1)], password, profile, SGUpdaterImportP12);
+    NSMutableData *damaged = [data mutableCopy];
+    NSRange range = [data rangeOfData:digest options:NSDataSearchBackwards range:NSMakeRange(0, data.length)];
+    CHECK(range.location != NSNotFound);
+    ((uint8_t *)damaged.mutableBytes)[range.location] ^= 1;
+    rejects(damaged, password, profile, SGUpdaterImportP12);
+    damaged = [data mutableCopy];
+    ((uint8_t *)damaged.mutableBytes)[1] = 0xff;
+    rejects(damaged, password, profile, SGUpdaterImportP12);
+    container = omittedP12(key, cert, password, KeyPRF, EVP_sha256());
+    STACK_OF(PKCS7) *safes = PKCS12_unpack_authsafes(container);
+    CHECK(safes);
+    sk_PKCS7_value(safes, 0)->d.encrypted->enc_data->enc_data->data[0] ^= 1;
+    CHECK(PKCS12_pack_authsafes(container, safes));
+    sk_PKCS7_pop_free(safes, PKCS7_free);
+    rejects(exportP12(container), password, profile, SGUpdaterImportP12);
+    container = omittedP12(key, cert, password, BothPRFs, EVP_sha256());
+    // A valid MAC just over the fallback limit avoids requesting INT_MAX rounds from Security.
+    CHECK(PKCS12_set_mac(container, password.UTF8String, -1, NULL, 0, 1000001, EVP_sha256()));
+    rejects(exportP12(container), password, profile, SGUpdaterImportP12);
+    container = omittedP12(key, cert, password, BothPRFs, EVP_sha256());
+    PKCS12_get0_mac(NULL, &algorithm, NULL, NULL, container);
+    CHECK(X509_ALGOR_set0((X509_ALGOR *)algorithm, OBJ_nid2obj(NID_md5), V_ASN1_NULL, NULL));
+    rejects(exportP12(container), password, profile, SGUpdaterImportP12);
 }
 
 int main(void) {
     @autoreleasepool {
         NSDictionary *defaults = NSUserDefaults.standardUserDefaults.dictionaryRepresentation;
+        appID = accessGroup;
         SGLogRemember(@"settings opened");
         key = EVP_RSA_gen(2048);
         CHECK(key);
@@ -142,6 +236,8 @@ int main(void) {
         NSData *expired = pfx, *oldLeaf = leaf;
         identity(3600);
         NSData *untrusted = pfx, *untrustedLeaf = leaf;
+        X509 *extra = X509_dup(cert);
+        CHECK(extra);
         EVP_PKEY_free(key);
         key = EVP_RSA_gen(2048);
         CHECK(key);
@@ -156,17 +252,32 @@ int main(void) {
             @"CreationDate": [NSDate dateWithTimeIntervalSinceNow:-3600],
             @"DeveloperCertificates": @[leaf], @"ProvisionedDevices": @[@"device"]} mutableCopy];
         NSData *profile = signedProfile(info);
-        CHECK(!load(info));
+        rejects(pfx, pass, profile, SGUpdaterImportProfile);
         anchor = SecCertificateCreateWithData(NULL, (__bridge CFDataRef)leaf);
         CHECK(anchor);
+        checkRoundTrip(berP12(pfx), pass, profile);
+        checkOmittedParameters(profile);
         BOOL (^unexpectedIdentity)(NSDictionary *, SecIdentityRef, NSArray *) =
             ^BOOL(NSDictionary *verified, SecIdentityRef ref, NSArray *chain) { exit(1); };
         info[@"DeveloperCertificates"] = @[untrustedLeaf];
         NSData *untrustedProfile = signedProfile(info);
-        CHECK(![SGUpdaterCertificate importP12:untrusted password:pass profile:untrustedProfile progress:nil]);
-        CHECK(!SGUpdaterValidateIdentity(untrusted, pass, untrustedProfile, unexpectedIdentity));
+        rejects(untrusted, pass, untrustedProfile, SGUpdaterImportTrust);
+        CHECK(!SGUpdaterValidateIdentity(untrusted, pass, untrustedProfile, NULL, unexpectedIdentity));
         info[@"DeveloperCertificates"] = @[leaf];
-        NSDictionary *metadata = SGUpdaterValidateIdentity(pfx, pass, profile, ^BOOL(NSDictionary *verified, SecIdentityRef ref, NSArray *chain) {
+        STACK_OF(X509) *extras = sk_X509_new_null();
+        CHECK(extras && sk_X509_push(extras, extra));
+        PKCS12 *modern = PKCS12_create(pass.UTF8String, NULL, key, cert, extras, 0, 0, 0, 0, 0);
+        CHECK(modern);
+        sk_X509_pop_free(extras, X509_free);
+        SGUpdaterCertificate *withExtra = [SGUpdaterCertificate importP12:exportP12(modern) password:pass profile:profile progress:nil error:NULL];
+        CHECK([withExtra remove]);
+        NSData *multi = multipleIdentities(untrusted);
+        secondAnchor = CFBridgingRelease(SecCertificateCreateWithData(NULL, (__bridge CFDataRef)untrustedLeaf));
+        info[@"DeveloperCertificates"] = @[leaf, untrustedLeaf];
+        rejects(multi, pass, signedProfile(info), SGUpdaterImportCertificate);
+        secondAnchor = nil;
+        info[@"DeveloperCertificates"] = @[leaf];
+        NSDictionary *metadata = SGUpdaterValidateIdentity(multi, pass, profile, NULL, ^BOOL(NSDictionary *verified, SecIdentityRef ref, NSArray *chain) {
             SecCertificateRef actual = NULL;
             CHECK(SecIdentityCopyCertificate(ref, &actual) == errSecSuccess);
             CHECK(CFEqual(actual, anchor) && CFEqual((__bridge CFTypeRef)chain.firstObject, anchor));
@@ -174,23 +285,23 @@ int main(void) {
             return [verified[@"Entitlements"] isEqual:entitlements];
         });
         CHECK([metadata[@"kind"] isEqual:@"development"]);
-        CHECK(!SGUpdaterValidateIdentity(pfx, pass, profile, ^BOOL(NSDictionary *verified, SecIdentityRef ref, NSArray *chain) {
+        CHECK(!SGUpdaterValidateIdentity(pfx, pass, profile, NULL, ^BOOL(NSDictionary *verified, SecIdentityRef ref, NSArray *chain) {
             return NO;
         }));
-        CHECK(![SGUpdaterCertificate importP12:pfx password:pass profile:encode(info) progress:nil]);
+        rejects(pfx, pass, encode(info), SGUpdaterImportProfile);
         NSMutableData *tampered = [profile mutableCopy];
         NSRange range = [profile rangeOfData:[@"com.example" dataUsingEncoding:NSUTF8StringEncoding] options:0 range:NSMakeRange(0, profile.length)];
         CHECK(range.location != NSNotFound);
         ((unsigned char *)tampered.mutableBytes)[range.location] ^= 1;
-        CHECK(![SGUpdaterCertificate importP12:pfx password:pass profile:tampered progress:nil]);
-        CHECK(![SGUpdaterCertificate importP12:pfx password:NSUUID.UUID.UUIDString profile:profile progress:nil]);
-        CHECK(![SGUpdaterCertificate importP12:leaf password:pass profile:profile progress:nil]);
+        rejects(pfx, pass, tampered, SGUpdaterImportProfile);
+        rejects(pfx, NSUUID.UUID.UUIDString, profile, SGUpdaterImportP12);
+        rejects(leaf, pass, profile, SGUpdaterImportP12);
         info[@"DeveloperCertificates"] = @[oldLeaf];
-        CHECK(!load(info));
-        CHECK(![SGUpdaterCertificate importP12:expired password:pass profile:signedProfile(info) progress:nil]);
+        rejects(pfx, pass, signedProfile(info), SGUpdaterImportCertificate);
+        rejects(expired, pass, signedProfile(info), SGUpdaterImportCertificate);
         info[@"DeveloperCertificates"] = @[leaf];
         info[@"ExpirationDate"] = [NSDate dateWithTimeIntervalSinceNow:-60];
-        CHECK(!load(info));
+        rejects(pfx, pass, signedProfile(info), SGUpdaterImportProfile);
         info[@"ExpirationDate"] = [NSDate dateWithTimeIntervalSinceNow:7200];
         for (NSString *bad in @[@"OTHER.com.example", @"TEAM012345.com.*.app", @"TEAM012345.com.ex*", @"TEAM012345..app"]) {
             entitlements[@"application-identifier"] = bad;
@@ -198,28 +309,40 @@ int main(void) {
         }
         entitlements[@"application-identifier"] = @"TEAM012345.com.example.*";
         locked = YES;
-        CHECK(!load(info));
+        rejects(pfx, pass, profile, SGUpdaterImportKeychain);
         locked = NO;
-        CHECK(!stored);
-        NSString *app = accessGroup;
-        accessGroup = @"TEAM012345.*";
-        CHECK(!load(info) && !stored);
-        accessGroup = app;
+        addFailure = errSecAuthFailed;
+        rejects(pfx, pass, profile, SGUpdaterImportKeychain);
+        addFailure = errSecMissingEntitlement;
+        rejects(pfx, pass, profile, SGUpdaterImportAccess);
+        addFailure = errSecSuccess;
+        appID = @"TEAM012345.*";
+        groups = @[@"TEAM012345.shared", @"TEAM012345.*"];
+        rejects(pfx, pass, profile, SGUpdaterImportAccess);
+        groups = @[@"TEAM012345.shared", accessGroup];
+        SGUpdaterCertificate *scoped = load(info);
+        CHECK(scoped && [SGUpdaterCertificate.all.firstObject.identifier isEqual:scoped.identifier]);
+        appID = nil;
+        CHECK([scoped withCredentials:^BOOL(NSData *data, NSString *password, NSData *cms) { return [data isEqual:pfx]; }]);
+        CHECK([scoped remove]);
+        groups = @[@"TEAM012345.shared"];
+        rejects(pfx, pass, profile, SGUpdaterImportAccess);
+        appID = accessGroup;
         cancelDuringValidation = [NSProgress progressWithTotalUnitCount:0];
-        CHECK(![SGUpdaterCertificate importP12:pfx password:pass profile:profile progress:cancelDuringValidation]);
+        CHECK(![SGUpdaterCertificate importP12:pfx password:pass profile:profile progress:cancelDuringValidation error:NULL]);
         CHECK(cancelDuringValidation.cancelled && !stored);
         cancelDuringValidation = nil;
         cancelDuringInsert = [NSProgress progressWithTotalUnitCount:0];
-        CHECK(![SGUpdaterCertificate importP12:pfx password:pass profile:profile progress:cancelDuringInsert]);
+        CHECK(![SGUpdaterCertificate importP12:pfx password:pass profile:profile progress:cancelDuringInsert error:NULL]);
         CHECK(cancelDuringInsert.cancelled && !stored);
         lockAfterInsert = YES;
         cancelDuringInsert = [NSProgress progressWithTotalUnitCount:0];
-        SGUpdaterCertificate *pending = [SGUpdaterCertificate importP12:pfx password:pass profile:profile progress:cancelDuringInsert];
+        SGUpdaterCertificate *pending = [SGUpdaterCertificate importP12:pfx password:pass profile:profile progress:cancelDuringInsert error:NULL];
         CHECK(cancelDuringInsert.cancelled && pending && stored);
         locked = lockAfterInsert = NO;
         CHECK([pending remove] && !stored);
         cancelDuringInsert = nil;
-        SGUpdaterCertificate *item = [SGUpdaterCertificate importP12:pfx password:pass profile:profile progress:nil];
+        SGUpdaterCertificate *item = [SGUpdaterCertificate importP12:pfx password:pass profile:profile progress:nil error:NULL];
         CHECK(item && [item.kind isEqual:@"development"] && item.canKeepWidgets);
         CHECK(item.expiration.timeIntervalSinceNow > 0 && item.expiration.timeIntervalSinceNow <= 3600);
         CHECK([item allowsBundleID:@"com.example.app.widget"]);
@@ -251,7 +374,7 @@ int main(void) {
         entitlements[@"application-identifier"] = @"TEAM012345.*";
         item = load(info);
         CHECK([item.kind isEqual:@"store"] && !item.canKeepExtensions && ![item withCredentials:unexpected]);
-        CHECK(!SGUpdaterValidateIdentity(pfx, pass, signedProfile(info), unexpectedIdentity));
+        CHECK(!SGUpdaterValidateIdentity(pfx, pass, signedProfile(info), NULL, unexpectedIdentity));
         CHECK([item remove]);
         info[@"ProvisionsAllDevices"] = @YES;
         [entitlements removeObjectForKey:@"com.apple.security.application-groups"];

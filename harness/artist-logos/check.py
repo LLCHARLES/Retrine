@@ -126,7 +126,11 @@ def main(tmp, mutation):
     logo = {"url":"https://fixture.invalid/logo.png", "width":1000, "height":1000}
     attributes = {"name":"Echo", "editorialArtwork":{"musicContentColorLogoTrimmed":logo}}
     (cold/"catalog.json").write_text(json.dumps({"results":{"artists":{"data":[{"attributes":attributes}]}}}))
-    run(exe, cold, "cold-catalog", env={**os.environ, "RETRINE_TEST_ROOT":str(cold/"catalog")})
+    catalog_env = {**os.environ, "RETRINE_TEST_ROOT":str(cold/"catalog")}
+    run(exe, cold, "cold-catalog", env=catalog_env)
+    (cold/"catalog").mkdir()
+    (cold/"saved-catalog").rename(cold/"catalog"/"Catalog")
+    run(exe, cold, "disk-catalog", env=catalog_env)
     for mode in ("freshness", "lifecycle", "fanart", "menu-order", "binding", "storage", "writes", "unaccounted", "corruption", "rollback", "equal", "higher", "missing-manifest", "directory-swap",
                  "restored-mtime", "matching-clock", "initial-stat", "xattr",
                  "directory-rename", "retire-retry", "decode-isolation", "admitted-original", "admitted-empty",

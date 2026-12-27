@@ -19,6 +19,7 @@ xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.4-simulator -fo
     -iquote "$SRC/Core" "$SRC"/Core/SGLog.m "$SRC"/Core/SGPrefs.m "$SRC"/Core/SGViewTree.m "$SRC"/Core/SGLocalize.m \
     "$SRC/Diagnostics/SGPlayerLayout.m" "$SRC/Core/SGDataRoot.m" \
     "$SRC/Shared/Player/PodcastChapters.m" "$SRC/Shared/AdBlock/Protobuf.m" \
+    "$SRC/Shared/Player/SongMenuSheet.m" "$SRC/Shared/Player/SongMenuAlbum.m" \
     -include "$(dirname "$0")/focus.h" "$(dirname "$0")/focus.m" \
     "$SRC"/Redesigned/Album/AlbumCoverMenu.m "$(dirname "$0")/cover-fixture.m" -framework PhotosUI -framework UniformTypeIdentifiers \
     "$SRC"/Shared/ContextMenu/MenuLayout.m \

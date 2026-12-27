@@ -31,6 +31,8 @@ UIColor *SGColorRGB(NSInteger rgb) {
 NSString *SGURIString(id uri) { return [uri description]; }
 BOOL sg_harnessLyricsOpened, sg_harnessQueueOpened;
 NSString *const SGRPlayerVisibilityDidChangeNotification = @"harness.visibility";
+NSString *const SGRRadioDidChange = @"harness.radio";
+UIView *SGRRadioMiniPlayer(UIView *existing) { return nil; }
 CGRect SGRSettledPlayerRect(UIWindow *window) { return CGRectNull; }
 BOOL SGRPlayerLandscapeCovers(UIWindow *window) { return NO; }
 @class SGRLook;

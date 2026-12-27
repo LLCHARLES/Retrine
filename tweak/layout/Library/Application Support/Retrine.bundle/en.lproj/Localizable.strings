@@ -94,25 +94,25 @@
 "clover.import.unsupported" = "Unsupported file. For WGSL, select the entire draft ZIP rather than one file from inside it.";
 "clover.import.use" = "Use now";
 
-"clover.library.beads" = "Liquid beads";
 "clover.library.contract" = "Unsupported shader contract.";
 "clover.library.fragment" = "No fragment function in the file.";
-"clover.library.glint" = "Silver glint";
 "clover.library.image" = "Invalid image slot or filename.";
 "clover.library.images" = "Missing images: %@";
-"clover.library.intensity" = "Intensity";
 "clover.library.kind" = "Unknown shader kind.";
 "clover.library.layers" = "Choose at least one valid layer: behind, glass or front.";
 "clover.library.lyrics" = "Synced lyrics (built-in)";
+"clover.library.metaballs" = "Metaballs";
 "clover.library.missing" = "%@ (missing)";
+"clover.library.orbit" = "Orbit Cat";
 "clover.library.package" = "Invalid package or missing generated Metal source.";
 "clover.library.prism" = "Prism (built-in)";
 "clover.library.read" = "The file could not be read.";
+"clover.library.ripple" = "Ripple";
+"clover.library.sheen" = "Sheen";
 "clover.library.sidecar" = "Invalid JSON sidecar.";
-"clover.library.signal" = "Sound ribbon";
 "clover.library.style" = "Invalid or unsupported Lock Screen style.";
-"clover.library.tide" = "Tidal rings";
 "clover.library.vertex" = "No vertex function in the file (the shader must bring its own).";
+"clover.library.waveform" = "Waveform";
 
 "clover.lock.cache" = "Checking cache…";
 "clover.lock.card" = "Card ready";
@@ -536,7 +536,13 @@
 
 "radio.classical" = "Classical";
 
+"radio.collapse" = "Minimize player";
+
+"radio.country" = "Country";
+
 "radio.electronic" = "Electronic";
+
+"radio.empty" = "No stations found";
 
 "radio.energy" = "Energy";
 
@@ -550,9 +556,19 @@
 
 "radio.jazz" = "Jazz";
 
+"radio.language" = "Language";
+
 "radio.live" = "Live";
 
+"radio.local" = "Local";
+
+"radio.local_first" = "Local stations first";
+
 "radio.lofi" = "Lo-fi";
+
+"radio.next" = "Next station";
+
+"radio.now_playing" = "Now playing";
 
 "radio.pause" = "Pause";
 
@@ -564,13 +580,23 @@
 
 "radio.pop" = "Pop";
 
+"radio.previous" = "Previous station";
+
+"radio.region" = "Region";
+
 "radio.retry" = "Retry";
 
 "radio.rock" = "Rock";
 
+"radio.route" = "AirPlay";
+
+"radio.search" = "Search stations";
+
 "radio.shelf" = "Home shelf";
 
 "radio.sleep" = "Sleep";
+
+"radio.stations" = "Stations";
 
 "radio.stop" = "Stop";
 
@@ -834,6 +860,8 @@
 "settings.appearance.swatch.sunset" = "Sunset";
 "settings.appearance.swatch.sunset.spoken" = "Sunset orange";
 "settings.appearance.theme.header" = "Theme";
+"settings.appearance.tint.detail" = "Add a soft tint using your accent color. Each color remembers its own setting.";
+"settings.appearance.tint.title" = "Tint backgrounds";
 "settings.appearance.title" = "Appearance";
 
 "settings.appicon.choice.default" = "Default";
@@ -882,6 +910,8 @@
 "settings.artist.disc.partial" = "Only some songs and collaborations were searched.";
 "settings.artist.disc.reset" = "Reset release details";
 "settings.artist.disc.reset_order" = "Reset artist’s release order";
+"settings.artist.disc.select_releases" = "Select releases";
+"settings.artist.disc.select_songs" = "Select songs";
 "settings.artist.disc.type" = "Release type";
 "settings.artist.disc.unlink" = "Unlink album";
 "settings.artist.fanart.error" = "Couldn’t update the key in Keychain. Try again.";
@@ -1987,6 +2017,10 @@
 "settings.home.ambient.speed" = "Motion speed";
 "settings.home.ambient.subtitle" = "Let the current cover’s colors drift across Home and Your Library";
 "settings.home.ambient.title" = "Flowing background";
+"settings.home.card_style.auto" = "Follow app layout";
+"settings.home.card_style.sleeve" = "Sleeve";
+"settings.home.card_style.stacked" = "Stacked";
+"settings.home.card_style.title" = "Card style";
 "settings.home.cards_from.title" = "Cards from";
 "settings.home.dj.title" = "DJ";
 "settings.home.filter" = "Filter Home";
@@ -3031,6 +3065,8 @@
 "settings.main.look.header" = "Look & navigation";
 "settings.main.lyrics.title" = "Lyrics";
 "settings.main.mod.title" = "Mod";
+"settings.main.optimized.detail" = "Reduce visual effects when your device warms up or enters Low Power Mode. Music and synced lyrics keep playing.";
+"settings.main.optimized.title" = "Optimized mode";
 "settings.main.outside.header" = "Outside Spotify & devices";
 "settings.main.pip.title" = "Picture in Picture";
 "settings.main.player.title" = "Player";
@@ -3245,6 +3281,25 @@
 
 "settings.pages.cover_beside" = "Cover beside the title";
 "settings.pages.cover_beside.subtitle" = "Albums and playlists in wide iPad windows. Applies immediately.";
+
+"settings.particles.aurora" = "Aurora";
+"settings.particles.color" = "Particle color";
+"settings.particles.custom" = "Use custom color";
+"settings.particles.density" = "Density";
+"settings.particles.fire" = "Fire";
+"settings.particles.galaxy" = "Galaxy";
+"settings.particles.magic" = "Magic";
+"settings.particles.nature" = "Nature";
+"settings.particles.note" = "Particles appear on browsing pages and pause with Reduce Motion, Low Power Mode or Optimized Mode.";
+"settings.particles.opacity" = "Opacity";
+"settings.particles.preset" = "Preset";
+"settings.particles.rain" = "Rain";
+"settings.particles.reset" = "Restore preset color";
+"settings.particles.sakura" = "Sakura";
+"settings.particles.size" = "Size";
+"settings.particles.snow" = "Snow";
+"settings.particles.speed" = "Speed";
+"settings.particles.title" = "Background particles";
 
 "settings.pixie.action.cancel_download" = "Cancel download";
 "settings.pixie.action.download_current_album" = "Download current track's album";
@@ -4118,6 +4173,7 @@
 "settings.player.connect_bottom_sheet.title" = "Connect as a bottom sheet";
 "settings.player.connect_sheet_switcher.title" = "Connect sheet from the video switcher";
 "settings.player.controls.header" = "Controls";
+"settings.player.controls_blur" = "Blur behind controls";
 "settings.player.cover.rounded" = "Rounded";
 "settings.player.cover.shape" = "Cover shape";
 "settings.player.cover.size" = "Cover size";
@@ -4126,6 +4182,9 @@
 "settings.player.cover_cd.subtitle" = "Spinning CD beside the album cover";
 "settings.player.cover_cd.title" = "With CD";
 "settings.player.customize" = "Customize Player";
+"settings.player.device_speaker_icon.keywords" = "AirPlay iPhone iPad receiver audio output";
+"settings.player.device_speaker_icon.subtitle" = "Show an iPhone or iPad instead of AirPlay when using the built-in speaker or earpiece.";
+"settings.player.device_speaker_icon.title" = "Built-in speaker icon";
 "settings.player.device_symbols.keywords" = "AirPods Beats Bluetooth Connect headphones speaker";
 "settings.player.device_symbols.subtitle" = "Show the connected device instead of the AirPlay icon.";
 "settings.player.device_symbols.title" = "Audio output icons";
@@ -4193,12 +4252,16 @@
 "settings.player.landscape.cinema" = "Cinema";
 "settings.player.landscape.clock" = "Show clock";
 "settings.player.landscape.first" = "Show lyrics when available";
+"settings.player.landscape.inset" = "Inset artwork in side-by-side mode";
 "settings.player.landscape.layout" = "Layout";
 "settings.player.landscape.left" = "Left";
 "settings.player.landscape.pause" = "Pause";
 "settings.player.landscape.play" = "Play";
 "settings.player.landscape.progress" = "Playback progress";
 "settings.player.landscape.right" = "Right";
+"settings.player.landscape.rotate" = "Landscape button";
+"settings.player.landscape.rotate.keywords" = "Expand full screen rotate lyrics";
+"settings.player.landscape.rotate.subtitle" = "Next to the lyrics options. Hiding it won’t change automatic rotation.";
 "settings.player.landscape.side" = "Artwork in side-by-side mode";
 "settings.player.landscape.split" = "Side by side";
 "settings.player.landscape.subtitle" = "Turn your iPhone while the player is open, even with the lyrics closed.";
@@ -5274,6 +5337,20 @@
 
 "settings.visibility.on_page" = "On the page";
 
+"settings.visual_mode.aurora" = "Aurora";
+"settings.visual_mode.bubbles" = "Bubbles";
+"settings.visual_mode.day" = "Aero Day";
+"settings.visual_mode.footer" = "Restart Spotify to apply. Choose Default in Background to see the wallpaper. Normal restores your theme.";
+"settings.visual_mode.night" = "Aero Night";
+"settings.visual_mode.night_city" = "Night City";
+"settings.visual_mode.normal" = "Normal";
+"settings.visual_mode.periapsis" = "Periapsis";
+"settings.visual_mode.pixel" = "Pixel City";
+"settings.visual_mode.rain" = "Digital Rain";
+"settings.visual_mode.sundown" = "Route 66";
+"settings.visual_mode.title" = "Visual mode";
+"settings.visual_mode.wallpaper" = "Mode wallpaper";
+
 "settings.visualizer.backdrop.title" = "Print strength";
 "settings.visualizer.cut.note" = "One word at a time over the cover, cut to the singing. Needs synced lyrics.";
 "settings.visualizer.ghost.title" = "Words ahead";
@@ -5670,7 +5747,19 @@
 
 "updater.files" = "Choose a .p12 and its .mobileprovision file";
 
-"updater.import_error" = "Check the .p12 password and choose a matching, valid profile.";
+"updater.import_access" = "This app cannot access its private Keychain group. Check the app’s signing entitlements.";
+
+"updater.import_certificate" = "Choose a .p12 with one valid signing certificate that matches this profile.";
+
+"updater.import_file" = "Could not read the file. Download it in Files and select it again.";
+
+"updater.import_keychain" = "Could not save to Keychain. Set a device passcode, unlock the device and try again.";
+
+"updater.import_p12" = "Check the .p12 password or export the signing identity again with its private key.";
+
+"updater.import_profile" = "Choose a valid, unexpired iOS provisioning profile signed by Apple.";
+
+"updater.import_trust" = "Could not verify the certificate chain. Connect to the internet or include the Apple WWDR intermediate in the .p12.";
 
 "updater.importing" = "Checking certificate…";
 

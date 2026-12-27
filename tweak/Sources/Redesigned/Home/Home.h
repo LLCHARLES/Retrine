@@ -16,7 +16,7 @@
 //                      shelf covers, the DJ card at the card radius without its Beta badge, what the DJ says kept
 //     HomeTiles.m      a shortcut tile's picture run across the tile, blurred behind its title
 //     HomeTopPicks.x   Top picks: the shelf nearest the top drawn large and moved above the shortcuts, each card
-//                      the cover over a footer in its color
+//                      styled independently of the Home layout
 //     HomePerf.x       FLEX builds: the frames of each scroll of Home and the time the hooks above took
 //
 // Every hook installs only while Redesigned UI is on (SGRedesignedUI).
@@ -47,6 +47,10 @@ BOOL SGRHomeShortcutGlass(void);
 BOOL SGRHomeShortcutGlassStored(void);
 // Top picks (HomeTopPicks.x): the shelf nearest the top drawn large above the shortcuts. On until switched off.
 #define SGRKeyHomeTopPicks @"spotifyglass.redesign.home.topPicks"
+#define SGRKeyHomeTopPicksStyle @"spotifyglass.redesign.home.topPicksStyle"
+static inline NSInteger SGRHomeStoredTopPicksStyle(void) {
+    return [NSUserDefaults.standardUserDefaults integerForKey:SGRKeyHomeTopPicksStyle];
+}
 // The shelf Top picks draws, by its identity (SGRHomeShelfIdentity); unset, the first shelf.
 #define SGRKeyHomeTopPicksFrom @"spotifyglass.redesign.home.topPicksFrom"
 // The footer of a large card in its cover's color. On until switched off; off, the footer is the plain surface.

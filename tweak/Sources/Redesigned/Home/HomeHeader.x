@@ -35,6 +35,7 @@
 #import "Shared/Home/SGHomeFeed.h"
 #import "Redesigned/Radio/RadioBrowser.h"
 #import "SGRPageAmbient.h"
+#import "Core/SGPageWash.h"
 #import "Redesigned/ContextMenu/SGRDropdownController.h"
 
 static char kTitleKey, kCompactTitleKey, kPillGlassKey, kGlassKey, kButtonsKey, kConnectKey, kTintKey, kWatchKey;
@@ -72,11 +73,32 @@ static const CGFloat kTintHeight = 480;
 @property (nonatomic, weak) UIStackView *pendingStack;
 @property (nonatomic, copy) NSString *pendingChip;
 @property (nonatomic) CFTimeInterval followingDeadline;
+@property (nonatomic, strong) UIView *outgoing;
+@property (nonatomic, weak) UICollectionView *sourceList;
+@property (nonatomic, strong) id sourceReceipt;
+@property (nonatomic, weak) UIImageView *waitingCover;
+- (void)revealFeed:(BOOL)animated;
 @end
 @implementation SGRHomePillButtons
+- (void)revealFeed:(BOOL)animated {
+    UIView *outgoing = _outgoing;
+    if (!outgoing) return;
+    SGRObserveImageForKey(_waitingCover, (__bridge const void *)self, nil);
+    _waitingCover = nil;
+    _sourceList = nil;
+    _sourceReceipt = nil;
+    _outgoing = nil;
+    if (!animated || UIAccessibilityIsReduceMotionEnabled()) [outgoing removeFromSuperview];
+    else [UIView animateWithDuration:CATransaction.animationDuration animations:^{
+        outgoing.alpha = 0;
+    } completion:^(BOOL finished) { [outgoing removeFromSuperview]; }];
+}
 - (void)didMoveToWindow {
     [super didMoveToWindow];
-    if (!self.window) self.pendingStack = nil;
+    if (!self.window) {
+        self.pendingStack = nil;
+        [self revealFeed:NO];
+    }
 }
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     UIView *hit = [super hitTest:point withEvent:event];
@@ -140,7 +162,8 @@ static NSArray<UIControl *> *chips(UIStackView *stack) {
 // The chip in effect: selected, or drawn solid with its glass hidden (home-feed-default, trees 2026-10-11).
 static BOOL chosen(UIControl *chip) {
     if (chip.selected) return YES;
-    Class glass = NSClassFromString(@"_TtCO22Reprise_LiquidGlassKit11LiquidGlass13ChipGlassView");
+    Class glass = SGClassOnce(NSClassFromString(@"_TtCO22Reprise_LiquidGlassKit11LiquidGlass13ChipGlassView"));
+    if (!glass) return NO;
     return SGFirstView(chip, ^BOOL(UIView *v) { return v.hidden && [v isKindOfClass:glass]; }) != nil;
 }
 
@@ -153,7 +176,7 @@ static UIColor *chipAccent(UIView *v) {
 }
 
 static UIColor *paintedPill(UIView *view) {
-    return [view isKindOfClass:NSClassFromString(@"_TtC14Home_PillUIKit8PillView")] ? chipAccent(view) : nil;
+    return [view isKindOfClass:SGClassOnce(NSClassFromString(@"_TtC14Home_PillUIKit8PillView"))] ? chipAccent(view) : nil;
 }
 
 static BOOL filterChosen(UIStackView *stack, NSString *identifier) {
@@ -206,6 +229,7 @@ static UIControl *chipNamed(NSArray<UIControl *> *available, NSString *identifie
 static void activateChip(UIControl *chip) {
     SGRHomePillButtons *buttons = objc_getAssociatedObject(sg_header, &kButtonsKey);
     buttons.pendingStack = nil;
+    [buttons revealFeed:NO];
     if (!chip) return;
     UIView *root = homeRoot(chip);
     SGRActivate(chip);
@@ -223,11 +247,43 @@ static BOOL awaitingFollowing(SGRHomePillButtons *buttons, UIStackView *stack) {
 
 static void sendFollowingChip(SGRHomePillButtons *buttons, UIStackView *stack, UIControl *chip) {
     if (!chip) return;
+    UIView *root = homeRoot(stack);
+    UICollectionView *list = (id)SGRHomePreviewFeed();
+    // Spotify replaces the content controller, sometimes twice (Music, Following).
+    // Keep the last rendered feed below the live header across both activations.
+    if (!buttons.outgoing && [list isDescendantOfView:root] && list.visibleCells.count) {
+        CGRect area = root.bounds;
+        CGFloat top = CGRectGetMaxY([sg_header convertRect:sg_header.bounds toView:root]);
+        area.size.height = CGRectGetMaxY(area) - top;
+        area.origin.y = top;
+        if (area.size.height > 0) {
+            UIView *snapshot = [root resizableSnapshotViewFromRect:area afterScreenUpdates:NO withCapInsets:UIEdgeInsetsZero];
+            if (snapshot) {
+                snapshot.frame = area;
+                snapshot.accessibilityElementsHidden = YES;
+                snapshot.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+                buttons.sourceList = list;
+                buttons.sourceReceipt = SGRHomeFeedReceipt(list);
+                buttons.outgoing = snapshot;
+                [root addSubview:snapshot];
+            }
+        }
+    }
     buttons.pendingStack = stack;
     buttons.pendingChip = chip.accessibilityIdentifier;
     buttons.followingDeadline = CACurrentMediaTime() + kFollowingWait;
-    if (!SGRActivate(chip)) buttons.pendingStack = nil;
-    [homeRoot(stack) setNeedsLayout];
+    if (!SGRActivate(chip)) {
+        buttons.pendingStack = nil;
+        [buttons revealFeed:NO];
+    } else if (buttons.outgoing) {
+        // A failed/empty native page may never produce cells. Use the chip deadline.
+        CFTimeInterval deadline = buttons.followingDeadline;
+        __weak SGRHomePillButtons *weakButtons = buttons;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, kFollowingWait * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+            if (weakButtons.followingDeadline == deadline) [weakButtons revealFeed:YES];
+        });
+    }
+    [root setNeedsLayout];
 }
 
 static void requestFollowing(UIStackView *stack, BOOL toggle) {
@@ -475,7 +531,6 @@ static const NSInteger kFriday = 6;   // NSCalendarUnitWeekday counts Sunday as 
 // Below this opacity (the title's, as it fades) the ring counts as gone and stops turning.
 static const float kFridaySeenOpacity = 0.01f;
 static NSString *const kFridayBrand = @"New Music Friday";
-static NSString *const kFridayBannerClass = @"_TtC19Discovery_BannerKit26FullBleedBannerElementView";
 static NSString *const kShelfHeadingID = @"Components.UI.SectionHeadingHome", *const kHomeCardID = @"Components.UI.HomeCard";
 // A card's picture holder (10.txt:2280-2286), whose image view is Spotify's cover even where Top picks has made the
 // holder transparent and draws a copy of its own.
@@ -552,8 +607,12 @@ static BOOL legacyFeed(void) {
     return SGBelowiOS26() && SGUseLegacyGlass();
 }
 
+static Class fridayBannerClass(void) {
+    return SGClassOnce(NSClassFromString(@"_TtC19Discovery_BannerKit26FullBleedBannerElementView"));
+}
+
 UIImageView *SGRHomeFridayBannerImage(UIView *root) {
-    if (!legacyFeed() || ![root isKindOfClass:NSClassFromString(kFridayBannerClass)]) return nil;
+    if (!legacyFeed() || ![root isKindOfClass:fridayBannerClass()]) return nil;
     UIView *cell = root.superview;
     while (cell && ![cell isKindOfClass:UICollectionViewCell.class]) cell = cell.superview;
     UIView *list = cell.superview;
@@ -779,8 +838,8 @@ static BOOL isFeedPage(UIView *view) {
 // The feed's page in front within `view`, shown in a window: later subviews and their own are drawn over earlier ones,
 // and a branch hidden or fully transparent shows nothing.
 static UIView *frontPageIn(UIView *view) {
-    if (view.hidden || view.alpha <= 0) return nil;
-    if (isFeedPage(view)) return view.window ? view : nil;
+    if (!view.window || view.hidden || view.alpha <= 0) return nil;
+    if (isFeedPage(view)) return view;
     for (UIView *sub in view.subviews.reverseObjectEnumerator) {
         UIView *page = frontPageIn(sub);
         if (page) return page;
@@ -951,8 +1010,7 @@ static UIView *fridayCardIn(UIView *content, UIImageView **cover) {
 
 // The Friday banner's picture in the cell.
 static UIImageView *fridayBannerIn(UIView *content) {
-    static Class banner;
-    if (!banner) banner = NSClassFromString(kFridayBannerClass);
+    Class banner = fridayBannerClass();
     __block UIImageView *picture = nil;
     if (banner) SGFirstView(content, ^BOOL(UIView *part) {
         if (![part isKindOfClass:banner]) return NO;
@@ -1036,7 +1094,7 @@ static UIImageView *slotImage(UIView *page, SGRHomeFridayArt *art, SGRHomeFriday
         UIView *content = visibleAt(list, banner).contentView;
         __block UIImageView *image = nil;
         SGFirstView(content, ^BOOL(UIView *v) {
-            if ([v isKindOfClass:NSClassFromString(kFridayBannerClass)]) image = SGRHomeFridayBannerImage(v);
+            if ([v isKindOfClass:fridayBannerClass()]) image = SGRHomeFridayBannerImage(v);
             return image != nil;
         });
         return image;
@@ -1228,6 +1286,7 @@ static __weak SGRHomeTintView *sg_tintView;
 @interface SGRHomePageTint ()
 @property (nonatomic, copy) NSString *filter;
 @property (nonatomic) BOOL watchingFollowing;
+@property (nonatomic, weak) SGRHomePillButtons *transition;
 @end
 @implementation SGRHomePageTint
 - (void)setColor:(UIColor *)color {
@@ -1318,11 +1377,12 @@ static BOOL findHeader(UIView *view) {
     if (sg_stack && sg_stack.superview == sg_header && [sg_stack isDescendantOfView:view]) return YES;
     SGRHomePillButtons *previous = objc_getAssociatedObject(sg_header, &kButtonsKey);
     previous.pendingStack = nil;
+    [previous revealFeed:NO];
     UIView *scrim = nil, *header = nil;
     UIStackView *stack = nil;
     for (UIView *wrapper in view.subviews) {
         for (UIView *sub in wrapper.subviews) {
-            if ([sub isKindOfClass:NSClassFromString(@"_TtCO22Reprise_LiquidGlassKit11LiquidGlass12GradientView")]) scrim = sub;
+            if ([sub isKindOfClass:SGClassOnce(NSClassFromString(@"_TtCO22Reprise_LiquidGlassKit11LiquidGlass12GradientView"))]) scrim = sub;
             UIStackView *candidate = stackIn(sub);
             for (UIView *part in candidate.arrangedSubviews) {
                 if (!SGRIsAvatar(part) && ![part.accessibilityIdentifier hasPrefix:@"home-feed-"]) continue;
@@ -1376,7 +1436,7 @@ static CGFloat feedAutoTopInset(UIScrollView *feed) {
 
 static void insetFeed(UIScrollView *feed) {
     if (objc_getAssociatedObject(feed, &kWritingInset)) return;
-    CGFloat extra = SGRHomeLook() ? SGRGrid : 0;
+    CGFloat extra = SGRHomeLook() ? 2 * SGRGrid : 0;
     if (SGBelowiOS26()) {
         NSNumber *first = objc_getAssociatedObject(feed, &kFirstTop);
         extra = first ? MAX(0, first.doubleValue - feedAutoTopInset(feed)) + kLegacyFeedGap : 0;
@@ -1627,6 +1687,50 @@ static BOOL hasHomeShortcuts(UICollectionView *list) {
     return NO;
 }
 
+static void scheduleContentProbe(UIView *page);
+
+static void revealFollowingDestination(SGRHomePillButtons *buttons, UIStackView *stack, UICollectionView *list, BOOL following) {
+    if (!buttons.outgoing) return;
+    UIView *root = buttons.outgoing.superview;
+    if (root.subviews.lastObject != buttons.outgoing) [root bringSubviewToFront:buttons.outgoing];
+    BOOL returning = [buttons.pendingChip isEqual:kDefaultChip];
+    if (returning ? !filterChosen(stack, kDefaultChip) : !following) return;
+    if (!list.window || list.hasUncommittedUpdates || !showsUpTo(list, buttons.outgoing.superview) ||
+        (list == buttons.sourceList && SGRHomeFeedReceipt(list) == buttons.sourceReceipt)) return;
+    NSArray *cells = list.visibleCells;
+    if (!cells.count) return;
+    if (returning) {
+        for (UICollectionViewCell *cell in cells) {
+            __block UIImageView *missing = nil;
+            SGFirstView(cell, ^BOOL(UIView *holder) {
+                if (![holder.accessibilityIdentifier isEqual:kCoverHolderID] || !showsUpTo(holder, list)) return NO;
+                UIImageView *pending = nil;
+                for (UIView *view in holder.subviews) {
+                    if (![view isKindOfClass:UIImageView.class] || view.hidden || view.alpha <= 0 ||
+                        !CGRectIntersectsRect([view convertRect:view.bounds toView:list], list.bounds)) continue;
+                    UIImageView *bitmap = (UIImageView *)view;
+                    if (bitmap.image || bitmap.layer.contents) return NO;
+                    if (!pending) pending = bitmap;
+                }
+                missing = pending;
+                return missing != nil;
+            });
+            if (!missing) continue;
+            if (missing != buttons.waitingCover) {
+                const void *key = (__bridge const void *)buttons;
+                SGRObserveImageForKey(buttons.waitingCover, key, nil);
+                buttons.waitingCover = missing;
+                __weak UIView *page = list.superview;
+                SGRObserveImageForKey(missing, key, ^(UIImageView *v) {
+                    if (page && v.image) scheduleContentProbe(page);
+                });
+            }
+            return;
+        }
+    }
+    [buttons revealFeed:YES];
+}
+
 static void publishFilter(UIView *root, UIStackView *stack, UICollectionView *list) {
     // A push can hide or detach the feed without changing its selected chips.
     if (!root.window || root.hidden || root.alpha <= 0) return;
@@ -1651,7 +1755,9 @@ static void publishFilter(UIView *root, UIStackView *stack, UICollectionView *li
             if (list == feedListIn(sg_tintView.superview)) paintTint(sg_tintView, YES);
         }
         binding.filter = filter;
+        revealFollowingDestination(buttons, stack, list, selection != nil);
         binding.watchingFollowing = following;
+        binding.transition = buttons.outgoing ? buttons : nil;
     }
     [NSNotificationCenter.defaultCenter postNotificationName:SGRHomeFilterResolved object:root userInfo:selection];
 }
@@ -1665,6 +1771,7 @@ static void reconcileHome(UIView *root) {
     UIView *page = shownPage(root, &unshown);
     UICollectionView *list = feedListIn(page);
     UIView *header = objc_getAssociatedObject(root, &kHomeRootKey);
+    SGApplyPageWash(list, header);
     publishFilter(root, [header isDescendantOfView:root] ? stackIn(header) : nil, list);
     // A page with no list yet leaves the title to no list: the one before it no longer moves it.
     if (root == sg_pageView && list != sg_feed) {
@@ -1935,7 +2042,7 @@ static void scheduleContentProbe(UIView *page) {
         UICollectionView *list = feedListIn(strongPage);
         if (!list || !strongPage.window) return;
         SGRHomePageTint *binding = objc_getAssociatedObject(list, &kListTintKey);
-        if (binding.watchingFollowing) {
+        if (binding.watchingFollowing || binding.transition.outgoing) {
             UIView *root = homeRoot(strongPage), *unshown = nil;
             UIView *header = objc_getAssociatedObject(root, &kHomeRootKey);
             if ([header isDescendantOfView:root] && shownPage(root, &unshown) == strongPage)
@@ -1948,7 +2055,14 @@ static void scheduleContentProbe(UIView *page) {
 // The page holding a view of what it shows.
 static UIView *feedPageAround(UIView *view) {
     for (UIView *v = view; v; v = v.superview) {
-        if (isFeedPage(v)) return v;
+        UIResponder *owner = v.nextResponder;
+        if (![owner isKindOfClass:UIViewController.class]) continue;
+        if (SGHomeFeedController(owner)) return v;
+        // A section may embed a child controller. Outside Home, stop at the page rather than the window.
+        for (UIViewController *parent = ((UIViewController *)owner).parentViewController; parent; parent = parent.parentViewController) {
+            if (SGHomeFeedController(parent) && [v isDescendantOfView:parent.viewIfLoaded]) return parent.viewIfLoaded;
+        }
+        return nil;
     }
     return nil;
 }
@@ -1961,7 +2075,7 @@ void SGRHomeContentChanged(UIView *view) {
     UIView *page = feedPageAround(view);
     if (!page) return;
     SGRHomePageTint *binding = objc_getAssociatedObject(feedListIn(page), &kListTintKey);
-    if (artwork || binding.watchingFollowing) scheduleContentProbe(page);
+    if (artwork || binding.watchingFollowing || binding.transition.outgoing) scheduleContentProbe(page);
 }
 
 // The feed can come after the header's last pass (its page loads while the header is laid out, a few seconds on

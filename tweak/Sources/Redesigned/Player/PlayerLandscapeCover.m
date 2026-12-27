@@ -74,21 +74,21 @@ static const CGFloat kFadeFrom = 0.55;
     return _file != nil;
 }
 
-- (void)setCard:(BOOL)card {
-    if (_card == card) return;
-    _card = card;
+- (void)setFramed:(BOOL)framed {
+    if (_framed == framed && (!framed || self.layer.shadowRadius == SGRPlayerCoverRadius())) return;
+    _framed = framed;
     [self setNeedsLayout];
 }
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    CGFloat radius = self.card ? 12 : self.framed ? SGRPlayerCoverRadius() : 0;
+    CGFloat radius = self.framed ? SGRPlayerCoverRadius() : 0;
     _still.layer.cornerRadius = _clip.layer.cornerRadius = radius;
     _still.layer.cornerCurve = _clip.layer.cornerCurve = kCACornerCurveContinuous;
-    self.layer.shadowOpacity = self.framed || self.card ? 0.3 : 0;
+    self.layer.shadowOpacity = self.framed ? 0.3 : 0;
     self.layer.shadowRadius = radius;
     self.layer.shadowOffset = CGSizeMake(0, radius / 2);
-    self.layer.shadowPath = self.framed || self.card ? [UIBezierPath bezierPathWithRoundedRect:self.bounds cornerRadius:radius].CGPath : nil;
+    self.layer.shadowPath = self.framed ? [UIBezierPath bezierPathWithRoundedRect:self.bounds cornerRadius:radius].CGPath : nil;
     _still.frame = self.bounds;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];

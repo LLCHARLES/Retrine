@@ -218,13 +218,20 @@ static void verifyInvisibleDraft(UIViewController *root, SGRHeaderInfo *info, NS
     [sheet.view layoutIfNeeded];
     CGRect shown = [previewTitle convertRect:previewTitle.bounds toView:preview.superview];
     HARNESS_CHECK(CGRectGetMinY(shown) >= 0 && CGRectGetMaxY(shown) <= preview.superview.bounds.size.height);
+    void (^removeDraft)(SGArtistLogoEdit *) = ^(SGArtistLogoEdit *stored) {
+        // A pending render also clears titleImage, so observe the saved image before its removal.
+        HARNESS_AWAIT(title.isAccessibilityElement && [info valueForKey:@"titleImage"]);
+        HARNESS_CHECK([stored remove:nil]);
+        HARNESS_AWAIT(![info valueForKey:@"titleImage"] && !title.maskView);
+        [info layoutIfNeeded];
+        HARNESS_CHECK([logoRegion(info,ordinary) isEqual:namePixels]);
+    };
     if (fixture == FaintPixel) {
         SGArtistLogoEdit *stored = [SGArtistLogoEdit beginForArtist:uri error:nil];
         HARNESS_CHECK(stored.adjustments.scale == 0.5 && fabs(stored.trimRect.size.width * 1200 - 1) < 0.001);
         [root dismissViewControllerAnimated:NO completion:nil];
         HARNESS_AWAIT(!root.presentedViewController);
-        HARNESS_CHECK([stored remove:nil]);
-        HARNESS_AWAIT(![info valueForKey:@"titleImage"]);
+        removeDraft(stored);
         return;
     }
     UISlider *slider = [sheet valueForKey:@"scale"];
@@ -239,10 +246,10 @@ static void verifyInvisibleDraft(UIViewController *root, SGRHeaderInfo *info, NS
     slider.value = 2; [slider sendActionsForControlEvents:UIControlEventValueChanged];
     UIBarButtonItem *save = sheet.navigationItem.rightBarButtonItem;
     [UIApplication.sharedApplication sendAction:save.action to:save.target from:save forEvent:nil];
-    HARNESS_AWAIT(!root.presentedViewController && title.isAccessibilityElement);
+    HARNESS_AWAIT(!root.presentedViewController);
     SGArtistLogoEdit *stored = [SGArtistLogoEdit beginForArtist:uri error:nil];
-    HARNESS_CHECK(stored.revisionID && stored.adjustments.scale == 2 && [stored remove:nil]);
-    HARNESS_AWAIT(![info valueForKey:@"titleImage"]);
+    HARNESS_CHECK(stored.revisionID && stored.adjustments.scale == 2);
+    removeDraft(stored);
 }
 static void verifyMovingChoice(UIViewController *root, SGRHeaderInfo *info, NSString *uri) {
     NSURL *pick = [[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:NSUUID.UUID.UUIDString];

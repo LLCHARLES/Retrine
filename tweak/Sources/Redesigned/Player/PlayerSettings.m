@@ -39,6 +39,8 @@
 //
 // Threading: main thread only.
 #import "Core/SGCore.h"
+#import "Core/SGPowerMode.h"
+#import "Core/SGVisualMode.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
@@ -96,14 +98,10 @@ static const CGFloat kChipHeight = 44, kChipGap = 8;
 static const NSTimeInterval kChipTransition = 0.2;
 
 // "Behind the player": the artwork's choices, black, or a photo, in that order.
-static NSArray<NSString *> *behindNames(void) {
-    return @[SGL(@"settings.player.behind.artwork", @"Artwork"), SGL(@"settings.player.behind.black", @"Black"),
-             SGL(@"settings.player.behind.photo", @"Your Photo")];
-}
-
 NSArray<NSString *> *SGRPlayerPrimaryBackgroundNames(void) {
-    return [SGRPlayerBackgroundNames() arrayByAddingObjectsFromArray:@[
+    NSArray *names = [SGRPlayerBackgroundNames() arrayByAddingObjectsFromArray:@[
         SGL(@"settings.player.background.black", @"Pure Black"), SGL(@"settings.player.behind.photo", @"Your Photo")]];
+    return SGCurrentVisualMode() ? [names arrayByAddingObject:SGL(@"settings.visual_mode.wallpaper", @"Mode wallpaper")] : names;
 }
 
 #pragma mark - Song without a clip
@@ -355,6 +353,7 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
     for (id observer in _observers) [center removeObserver:observer];
     _observers = nil;
     if (!active) {
+        SGRPlayerPlaceControlsBlur(_still, 0, 0);
         SGRPlayerMotionPreviewStop();
         SGRPlayerVisualiserPreviewStop();
         [_motion removeFromSuperview];
@@ -387,6 +386,8 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
         [center addObserverForName:NSProcessInfoPowerStateDidChangeNotification object:nil queue:nil usingBlock:background],
         [center addObserverForName:NSProcessInfoThermalStateDidChangeNotification object:nil queue:nil usingBlock:background],
         [center addObserverForName:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil queue:nil usingBlock:background],
+        [center addObserverForName:SGOptimizedModeDidChange object:nil queue:nil usingBlock:background],
+        [center addObserverForName:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil queue:nil usingBlock:background],
     ];
     [self reloadLook];
     [self reloadTrack];
@@ -551,6 +552,7 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
 // SGRPlayerConfigureField draws for a song without a clip: Fluid under the full-screen cover or the Visualizer, whatever
 // Still or Colors was stored before them.
 - (SGRNoClip)demoShows {
+    if (SGOptimizedModeActive()) return SGRNoClipStill;
     if (noClipMotionAllowed()) return noClipStored();
     return SGRPlayerStillOn() || SGRPlayerAnimatedVisualiserOn() ? SGRNoClipFluid : (SGRNoClip)SGRPlayerNoClipBackground();
 }
@@ -597,9 +599,10 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
 // is on screen, and one that comes for a track no longer shown, or after the card went off screen, is dropped.
 - (void)reloadBackgroundAnimated:(BOOL)animated {
     if (!_active) return;
-    SGRPlayerBackgroundKind kind = SGRPlayerBackground();
+    SGRPlayerBackgroundKind kind = SGRPlayerRenderedBackground();
     if (!self.demoAvailable) _demo = NO;   // another background ends the demo
     if (kind != SGRPlayerBackgroundAnimated || _demo) SGRPlayerMotionPreviewStop();
+    if (SGOptimizedModeActive()) SGRPlayerVisualiserPreviewStop();
     SGRNoClip shows = _demo ? [self demoShows] : SGRNoClipStill;
     NSString *track = _track;
     NSUInteger generation = _generation;
@@ -649,9 +652,8 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
 
 - (void)updateAccessibilityValue {
     // Describe what the card actually contains, even while the player's background change is pending.
-    SGRPlayerBackgroundKind kind = SGRPlayerBackground();
-    NSString *name = SGRPlayerBackgroundFromArtwork(kind) ? SGRPlayerBackgroundNames()[(NSUInteger)kind]
-                   : behindNames()[kind == SGRPlayerBackgroundBlack ? 1 : 2];
+    SGRPlayerBackgroundKind kind = SGRPlayerRenderedBackground();
+    NSString *name = kind == SGRPlayerBackgroundBlack ? SGL(@"settings.player.behind.black", @"Black") : SGRPlayerPrimaryBackgroundNames()[kind];
     NSString *value = kind == SGRPlayerBackgroundVisualiser
         ? [NSString stringWithFormat:SGL(@"settings.player.bg_visualizer.format", @"Visualizer background, %@"), SGRVisualiserStyleNames()[[SGRVisualiserStyleIDs() indexOfObject:SGRVisualiserStyle()]]]
         : [name stringByAppendingString:SGL(@"settings.player.bg_suffix", @" background")];
@@ -775,6 +777,7 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
     _chipLabel.frame = CGRectMake(labelX, 0, MAX(0, _chip.bounds.size.width - labelX - 8), chipHeight);
     _title.frame = mixRect(smallTitle, bigTitle, words);
     _artist.frame = mixRect(smallArtist, bigArtist, words);
+    if (_active) SGRPlayerPlaceControlsBlur(_still, CGRectGetMinY(_title.frame), h);
     _more.center = CGPointMake(w - p - kMoreSlot / 2, round((CGRectGetMinY(_title.frame) + CGRectGetMaxY(_artist.frame)) / 2));
     _star.center = CGPointMake(_more.center.x - kMoreSlot, _more.center.y);
 }
@@ -1346,6 +1349,11 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
     deviceSymbols.waitsOn = SGRKeyPlayerMusicIcons;
     deviceSymbols.changed = ^(BOOL on) { SGRPlayerRefreshConnect(); };
     SGSearchKeywords(deviceSymbols, SGL(@"settings.player.device_symbols.keywords", @"AirPods Beats Bluetooth Connect headphones speaker"));
+    SGModRow *speakerIcon = SGOptionRow(SGL(@"settings.player.device_speaker_icon.title", @"Built-in speaker icon"),
+        SGL(@"settings.player.device_speaker_icon.subtitle", @"Show an iPhone or iPad instead of AirPlay when using the built-in speaker or earpiece."), SGRKeyPlayerDeviceSpeakerIcon);
+    speakerIcon.waitsOn = SGRKeyPlayerDeviceSymbols;
+    speakerIcon.changed = deviceSymbols.changed;
+    SGSearchKeywords(speakerIcon, SGL(@"settings.player.device_speaker_icon.keywords", @"AirPlay iPhone iPad receiver audio output"));
     SGModRow *litDevice = SGSwitchRow(SGL(@"settings.player.lit_device.title", @"Color the device button"),
         SGL(@"settings.player.lit_device.subtitle", @"Use the accent color for the active device in Music app icons."), SGRKeyPlayerLitDevice);
     litDevice.changed = ^(BOOL on) { SGRPlayerRefreshConnect(); };
@@ -1414,6 +1422,11 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
     choruses.changed = ^(BOOL on) { SGRChorusRead(); };
 
     queueStyle.needsRestart = YES;
+    SGModRow *controlsBlur = SGOptionRow(SGL(@"settings.player.controls_blur", @"Blur behind controls"), nil, SGRKeyPlayerControlsBlur);
+    controlsBlur.changed = ^(BOOL on) {
+        SGRPlayerRefreshControlsBlur();
+        [weakPlayerPage.preview setNeedsLayout];
+    };
     NSMutableArray<SGModSection *> *sections = [backgroundSections(^SGModPage *{ return weakPlayerPage; },
         ^{ [weakPlayerPage backgroundChanged]; }, ^{ [weakPlayerPage noClipPicked]; }, ^{ [weakPlayerPage.preview holdField]; }) mutableCopy];
     [sections insertObject:SGSection(nil, @[SGRPlayerStyleRow()]) atIndex:1];
@@ -1421,12 +1434,12 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
         return SGInt(SGRKeyPlayerStyle, SGRPlayerStyleStandard) == SGRPlayerStyleStandard;
     }, preview) atIndex:2];
     [sections addObjectsFromArray:@[
-        SGSection(SGL(@"settings.player.controls.header", @"Controls"), @[headerGlass, hideContext,
+        SGSection(SGL(@"settings.player.controls.header", @"Controls"), @[headerGlass, hideContext, controlsBlur,
                                       SGNeedsRestart(SGSwitchRow(SGL(@"settings.player.volume_slider", @"Volume slider"),
                                           SGL(@"settings.player.volume_slider.subtitle", @"Under the controls, for the device that is playing"), SGRKeyPlayerVolume)),
                                       SGNeedsRestart(SGOptionRow(SGL(@"settings.player.tint_buttons", @"Buttons in the cover’s color"),
                                           SGL(@"settings.player.tint_buttons.subtitle", @"Like, shuffle and repeat"), SGRKeyPlayerFollowsCover)),
-                                      addButton, hideDislike, hideChat, musicIcons, deviceSymbols, litDevice]),
+                                      addButton, hideDislike, hideChat, musicIcons, deviceSymbols, speakerIcon, litDevice]),
         SGSection(SGL(@"settings.player.player_screen.header", @"Player screen"), @[
                                       SGWithNew(SGNeedsRestart(SGOptionRow(SGL(@"settings.player.lyric_line.title", @"Lyrics Line"),
                                                   SGL(@"settings.player.lyric_line.subtitle", @"The line being sung, under the cover. Tap it to open the lyrics."),
@@ -1458,8 +1471,15 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
                        SGL(@"settings.player.elements.timestamp.keywords", @"Time while scrolling"))
         ])]];
     if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone) {
+        SGModRow *rotate = SGShownRow(SGL(@"settings.player.landscape.rotate", @"Landscape button"),
+            SGL(@"settings.player.landscape.rotate.subtitle", @"Next to the lyrics options. Hiding it won’t change automatic rotation."),
+            SGRKeyPlayerHideLyricsRotate);
+        SGSearchKeywords(rotate, SGL(@"settings.player.landscape.rotate.keywords", @"Expand full screen rotate lyrics"));
+        rotate.changed = ^(BOOL on) {
+            [NSNotificationCenter.defaultCenter postNotificationName:SGRKeyPlayerHideLyricsRotate object:nil];
+        };
         [sections addObject:SGSection(SGL(@"settings.player.landscape.title", @"Landscape player"), @[
-            landscape,
+            landscape, rotate,
             SGChoiceRow(SGL(@"settings.player.landscape.button1", @"Button 1"), nil, SGRKeyLandscapeButton1,
                 SGRLandscapeActionNames(), SGRLandscapeNone),
             SGChoiceRow(SGL(@"settings.player.landscape.button2", @"Button 2"), nil, SGRKeyLandscapeButton2,
@@ -1468,6 +1488,7 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
                 @[SGL(@"settings.player.landscape.split", @"Side by side"), SGL(@"settings.player.landscape.cinema", @"Cinema")], 0),
             SGChoiceRow(SGL(@"settings.player.landscape.side", @"Artwork in side-by-side mode"), nil, SGRKeyLandscapeRight,
                 @[SGL(@"settings.player.landscape.left", @"Left"), SGL(@"settings.player.landscape.right", @"Right")], 0),
+            SGOptionRow(SGL(@"settings.player.landscape.inset", @"Inset artwork in side-by-side mode"), nil, SGRKeyLandscapeInset),
             SGOptionRow(SGL(@"settings.player.landscape.clock", @"Show clock"), nil, SGRKeyLandscapeClock),
             SGOptionRow(SGL(@"settings.player.landscape.progress", @"Playback progress"), nil, SGRKeyLandscapeProgress),
             SGOptionRow(SGL(@"settings.player.landscape.first", @"Show lyrics when available"), nil, SGRKeyLandscapeLyricsFirst),

@@ -12,6 +12,7 @@
 #import <os/lock.h>
 #import <stdatomic.h>
 #import "Core/SGCore.h"
+#import "Core/SGPowerMode.h"
 #import "Settings/SGPage.h"
 #import "Settings/SGPageStyle.h"
 #import "Settings/SGModPage.h"
@@ -46,6 +47,7 @@
 #endif
 #import "Shared/Haptics/Haptics.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
+#import "Shared/AppBackground/SGParticles.h"
 #import "Shared/LockScreenLyrics/LockScreenLyrics.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
@@ -112,6 +114,14 @@ static inline BOOL isTrackedList(UICollectionView *list) {
 }
 
 // Each part of Spotify on a tile of its own color, as Settings lists its own, so a row is found by its color.
+static BOOL lastOptimized;
+static void refreshOptimizedMode(void) {
+    BOOL active = SGOptimizedModeActive();
+    if (lastOptimized == active) return;
+    lastOptimized = active;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGOptimizedModeDidChange object:nil];
+}
+
 static SGModRow *pageRow(NSString *title, NSString *symbol, UIColor *color, UIViewController *(^page)(void)) {
     return SGWithTile(SGPageRow(title, page), symbol, color);
 }
@@ -270,14 +280,23 @@ static UIViewController *modSettingsPage(void) {
         ^UIViewController *{ return SGLayoutChoicePage(NO); });
     layout.visible = ^BOOL { return SGRedesignedUIStored(); };
     layout.value = ^NSString *{ return layouts[SGRStoredLayout()]; };
+    SGModRow *power = SGSwitchRow(SGL(@"settings.main.optimized.title", @"Optimized mode"),
+        SGL(@"settings.main.optimized.detail", @"Reduce visual effects when your device warms up or enters Low Power Mode. Music and synced lyrics keep playing."),
+        SGKeyOptimizeLowPower);
+    power.changed = ^(BOOL on) { refreshOptimizedMode(); };
+    SGWithTile(power, @"battery.75percent", look);
     [sections addObject:SGNotedSection(SGL(@"settings.main.look.header", @"Look & navigation"), @[
         SGRedesignedUIRow(),
         foundBy(layout, SGRKeyHomeLayout, [layouts componentsJoinedByString:@" "]),
         foundByLook(looked, pageRow(SGL(@"settings.main.appearance.title", @"Appearance"), @"paintpalette.fill", look, ^UIViewController *{ return SGAppearancePage(); }),
                 @"appearance",
-                SGL(@"settings.search.appearance.keywords", @"theme colour color typeface font amoled black dark icon")),
+                [@[SGL(@"settings.search.appearance.keywords", @"theme colour color typeface font amoled black dark icon"),
+                   SGL(@"settings.search.appearance.everywhere.keywords", @"typeface font app icon"),
+                   SGL(@"settings.appearance.accent_color.title", @"Accent color"),
+                   SGL(@"settings.appicon.title", @"App icon")] componentsJoinedByString:@" "]),
         foundByLook(looked, pageRow(SGL(@"settings.tabbar.combined", @"Tab bar & mini player"), @"rectangle.bottomthird.inset.filled", look, ^UIViewController *{ return SGNavbarPage(); }),
                 @"tabbar", [tabs componentsJoinedByString:@" "]),
+        SGAppliesAtOnce(power),
     ], SGRestartNote)];
 
     // Each row opens the screen settings of the look currently selected.
@@ -705,7 +724,9 @@ static void attachDrawerRow(UICollectionView *list) {
 %hook _TtC23SideDrawer_ListPageImpl18ListViewController
 - (void)viewDidLayoutSubviews {
     %orig;
-    SGForEachView(((UIViewController *)self).view, ^(UIView *v) {
+    UIView *root = ((UIViewController *)self).view;
+    SGReconcileParticlePage(root);
+    SGForEachView(root, ^(UIView *v) {
         if (![v isKindOfClass:UICollectionView.class] || !SGClassNamed(v.class, @"SideDrawerListCollectionView")) return;
         sg_drawerList = v.class;
         attachDrawerRow((UICollectionView *)v);
@@ -730,6 +751,13 @@ static void attachDrawerRow(UICollectionView *list) {
 %end
 
 %ctor {
+    lastOptimized = SGOptimizedModeActive();
+    for (NSString *name in @[NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification,
+                             UIApplicationDidBecomeActiveNotification]) {
+        [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
+            dispatch_async(dispatch_get_main_queue(), ^{ refreshOptimizedMode(); });
+        }];
+    }
     if (!SGRedesignedUI()) SGRLibraryRestorePinLayout();
     SGWarmSigningProfile();
     sg_drawerList = SGFileprivateViewClass("_TtC23SideDrawer_ListPageImplP33_EC26843CE7F7B34D401C435D0D00839328SideDrawerListCollectionView", UICollectionView.class);

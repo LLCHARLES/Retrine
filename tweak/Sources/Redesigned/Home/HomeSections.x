@@ -536,8 +536,9 @@ static UICollectionView *listAround(UIView *view) {
     return nil;
 }
 
-static BOOL isSection(UIView *content) {
-    return SGHomeFeedController(listAround(content).delegate);
+static UICollectionView *sectionList(UIView *cell) {
+    UICollectionView *list = listAround(cell);
+    return SGHomeFeedController(list.delegate) ? list : nil;
 }
 
 BOOL SGRHomeCanEditShelves(UICollectionView *list) {
@@ -547,13 +548,17 @@ BOOL SGRHomeCanEditShelves(UICollectionView *list) {
 UICollectionView *SGRHomeShelfList(UIView *shelf) {
     // Without the Home look HomeHeader doesn't resolve Following, so only Settings can edit shelves.
     if (!SGRHomeLook()) return nil;
-    if (![shelf isKindOfClass:NSClassFromString(@"_TtC16Home_CarouselKit29TouchCancellingCollectionView")]) return nil;
-    UIView *cell = shelf.superview;
-    while (cell && ![cell isKindOfClass:UICollectionViewCell.class]) cell = cell.superview;
-    UIView *content = ((UICollectionViewCell *)cell).contentView;
-    if (!isSection(content) || content.subviews.firstObject.subviews.firstObject != shelf || SGRHomeSectionCollapsed(cell)) return nil;
-    UICollectionView *list = listAround(cell);
-    if (isFollowingList(list)) return nil;
+    if (![shelf isKindOfClass:SGHomeShelfClass()]) return nil;
+    UIView *content = shelf.superview.superview;
+    if (content.subviews.firstObject.subviews.firstObject != shelf) return nil;
+    UIView *cell = content.superview;
+    while (cell && ![cell isKindOfClass:UICollectionViewCell.class]) {
+        if ([cell isKindOfClass:UICollectionView.class]) return nil;
+        cell = cell.superview;
+    }
+    if (!cell || ((UICollectionViewCell *)cell).contentView != content || SGRHomeSectionCollapsed(cell)) return nil;
+    UICollectionView *list = sectionList(cell);
+    if (!list || isFollowingList(list)) return nil;
     if (!shelfLists) shelfLists = [NSHashTable weakObjectsHashTable];
     [shelfLists addObject:list];
     return list;
@@ -574,6 +579,7 @@ static SGRHomeKind gridKind(UICollectionView *grid) {
 // The previews (a video or a playlist playing as Home scrolls) are medium density cards, on their own or under a
 // heading; the song suggestions are Spotify's content evaluation carousel. Each stays only when asked for.
 static BOOL containsCard(UIView *root, Class cls) {
+    if (!cls) return NO;
     if ([root isKindOfClass:cls]) return YES;
     if ([root isKindOfClass:UICollectionView.class]) return NO;
     for (UIView *child in root.subviews) if (containsCard(child, cls)) return YES;
@@ -581,8 +587,8 @@ static BOOL containsCard(UIView *root, Class cls) {
 }
 
 static BOOL containsDJCard(UIView *root) {
-    return containsCard(root, NSClassFromString(@"_TtGC13Element_UIKit15LazyElementViewVV22Discovery_DJElementKit12DJMDCElement5Props_")) ||
-        containsCard(root, NSClassFromString(@"_TtC30Discovery_MediumDensityCardKit9DJMDCView"));
+    return containsCard(root, SGClassOnce(NSClassFromString(@"_TtGC13Element_UIKit15LazyElementViewVV22Discovery_DJElementKit12DJMDCElement5Props_"))) ||
+        containsCard(root, SGHomeDJCardClass());
 }
 
 // Decide before constructing cells where the model names the kind. In particular, a hidden music preview
@@ -609,8 +615,12 @@ static SGRHomeKind kindForEntry(id entry, NSMutableArray<NSString *> *shelves) {
 }
 
 // A LazyElementView names the element it will hold before it holds it.
+static Class previewCardClass(void) {
+    return SGClassOnce(NSClassFromString(@"Discovery_MediumDensityCardKit.MediumCardAnimatingLayout"));
+}
+
 static SGRHomeKind stackKind(UIStackView *stack) {
-    if (SGHidden(SGRKeyHomePreviews) && containsCard(stack, NSClassFromString(@"Discovery_MediumDensityCardKit.MediumCardAnimatingLayout")))
+    if (SGHidden(SGRKeyHomePreviews) && containsCard(stack, previewCardClass()))
         return SGRHomeKindKeep;
     return stack.arrangedSubviews.count >= 2 ? SGRHomeKindDrop : SGRHomeKindPending;
 }
@@ -664,17 +674,15 @@ static SGRHomeKind kindOf(UIView *content, NSString **rootName) {
     UIView *root = content.subviews.firstObject.subviews.firstObject;
     if (!root) return SGRHomeKindPending;
     *rootName = root.accessibilityIdentifier ?: @"Home element";
-    if ([root isKindOfClass:NSClassFromString(@"_TtC19Discovery_BannerKit26FullBleedBannerElementView")] &&
-        SGRHomeFridayBannerImage(root)) return SGRHomeKindKeep;
+    if (SGRHomeFridayBannerImage(root)) return SGRHomeKindKeep;
     if (containsDJCard(root)) return SGHidden(SGRKeyHomeHideDJ) ? SGRHomeKindDrop : SGRHomeKindKeep;
-    static Class shelf;
-    if (!shelf) shelf = NSClassFromString(@"_TtC16Home_CarouselKit29TouchCancellingCollectionView");
+    Class shelf = SGHomeShelfClass();
     if (shelf && [root isKindOfClass:shelf]) return shelfKind(root);
     if ([root isKindOfClass:UICollectionView.class]) return gridKind((UICollectionView *)root);
     if ([root isKindOfClass:UIStackView.class]) return stackKind((UIStackView *)root);
-    if ([root isKindOfClass:NSClassFromString(@"_TtC36Home_ContentEvaluationListElementKit38ContentEvaluationListCarouselElementUI")])
+    if ([root isKindOfClass:SGClassOnce(NSClassFromString(@"_TtC36Home_ContentEvaluationListElementKit38ContentEvaluationListCarouselElementUI"))])
         return SGHidden(SGRKeyHomeSongSuggestions) ? SGRHomeKindKeep : SGRHomeKindDrop;
-    if (SGHidden(SGRKeyHomePreviews) && [root isKindOfClass:NSClassFromString(@"Discovery_MediumDensityCardKit.MediumCardAnimatingLayout")])
+    if (SGHidden(SGRKeyHomePreviews) && [root isKindOfClass:previewCardClass()])
         return SGRHomeKindKeep;
     return SGRHomeKindDrop;
 }
@@ -686,10 +694,10 @@ void SGRHomeMeasureAgain(UIView *view) {
     for (UIView *v = cell.superview; v; v = v.superview) {
         if ([v isKindOfClass:UICollectionViewCell.class]) cell = v;
     }
-    if (!cell || !isSection(((UICollectionViewCell *)cell).contentView)) return;
+    UICollectionView *list = sectionList(cell);
+    if (!list) return;
     // The list asks a self-sizing cell for its size again once the cell's item is invalidated in the layout and the
     // cell lays out; the cell's intrinsic size alone was not enough for a cell already sized.
-    UICollectionView *list = listAround(cell);
     SGRHomeSectionsState *state = listState(list, YES);
     [state.refit addObject:(id)cell];
     [state requestDrain];
@@ -711,9 +719,9 @@ static void restoreFollowingCell(UICollectionViewCell *cell) {
 - (UICollectionViewLayoutAttributes *)preferredLayoutAttributesFittingAttributes:(UICollectionViewLayoutAttributes *)attributes {
     UICollectionViewCell *cell = (UICollectionViewCell *)self;
     UIView *content = cell.contentView;
-    if (!isSection(content)) return %orig;
+    UICollectionView *list = sectionList(cell);
+    if (!list) return %orig;
     CFTimeInterval began = SGRHomeProbeBegin();
-    UICollectionView *list = listAround(cell);
     if (isFollowingList(list)) {
         restoreFollowingCell(cell);
         UICollectionViewLayoutAttributes *result = %orig;
@@ -774,7 +782,7 @@ static void restoreFollowingCell(UICollectionViewCell *cell) {
         // Cells are reused across kinds: one collapsed before holds a section to keep now.
         if (collapsed) SGRRestoreCell(cell, &kCollapsedKey);
         if (state && result.size.height > 0 && [root isKindOfClass:UICollectionView.class]) {
-            if ([root isKindOfClass:NSClassFromString(@"_TtC16Home_CarouselKit29TouchCancellingCollectionView")]) {
+            if ([root isKindOfClass:SGHomeShelfClass()]) {
                 state.shelfHeights[@(section)] = @(result.size.height);
                 if (!state.shelfEstimate && !SGRHomeTopPicksHeight(state.layout, state.receipt, section)) {
                     state.dirty = YES;

@@ -3,6 +3,8 @@
 #define SGRedesignedUI() NO
 #define SGRGlassEffect CoverFixtureBarGlassEffect
 #import "Bar.gen.m"
+NSString *const SGRRadioDidChange = @"harness.radio";
+UIView *SGRRadioMiniPlayer(UIView *existing) { return nil; }
 #undef SGRGlassEffect
 #import "Redesigned/Player/Player.h"
 

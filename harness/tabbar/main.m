@@ -13,6 +13,7 @@
 #import "Core/SGUIMode.h"
 #import "Core/SGViewTree.h"
 #import "Core/SGPrefs.h"
+#import "Settings/SGModPage.h"
 #import "Redesigned/Navbar/Navbar.h"
 #import "Redesigned/Navbar/TabBarLegacy.h"
 #import "Redesigned/Radio/RadioBrowser.h"
@@ -961,7 +962,7 @@ static void reportNames(SGHarnessChrome *chrome, NSString *moment) {
     if (cut && [NSProcessInfo.processInfo.arguments containsObject:@"strict"]) HARNESS_FAIL(@"%@", out);
 }
 
-// Whether the bar and the card agree: minimized, the platter is the 62 pt circle 21 pt in and the card is in
+// Whether the bar and the card agree: minimized, the platter is the circle 21 pt in and the card is in
 // its row; expanded, the platter is the whole bar's and the card stands above it. With what the screen shows
 // (the presentation layers) and how many animations are still on the bar, its items and the card.
 static void check(SGHarnessChrome *chrome, NSString *moment) {
@@ -971,7 +972,7 @@ static void check(SGHarnessChrome *chrome, NSString *moment) {
     CGRect circle = [platter convertRect:platter.bounds toView:window];
     CGRect card = SGRNowPlayingCardFrameIn(window, NULL);
     BOOL minimized = SGRTabBarMinimized();
-    BOOL leads = fabs(circle.size.width - 62) < 1 && fabs(circle.origin.x - 21) < 1;
+    BOOL leads = fabs(circle.size.width - (card.size.height == 48 ? 48 : 62)) < 1 && fabs(circle.origin.x - 21) < 1;
     BOOL docked = CGRectGetMinY(card) > CGRectGetMinY(circle) - 1;
     UIView *moved = chrome.npb.subviews.firstObject;
     CALayer *shown = platter.layer.presentationLayer, *shownCard = moved.layer.presentationLayer;
@@ -1566,12 +1567,22 @@ NSArray<NSString *> *SGHarnessVisibleTabs(UITabBar *bar);
 @end
 
 #ifdef HARNESS_COMPOSED
+@interface _TtC19NowPlaying_ViewImpl24NowPlayingViewController : UIViewController
+@end
+@implementation _TtC19NowPlaying_ViewImpl24NowPlayingViewController
+@end
+
 API_AVAILABLE(ios(18.0))
 @interface _TtC23NavigationUI_TabBarImpl21NativeTabBarContainer : UITabBarController <UITabBarControllerDelegate>
 @end
 @implementation _TtC23NavigationUI_TabBarImpl21NativeTabBarContainer
-- (BOOL)tabBarController:(UITabBarController *)controller shouldSelectTab:(UITab *)tab { return YES; }
-- (void)tabBarController:(UITabBarController *)controller didSelectTab:(UITab *)tab previousTab:(UITab *)previous {}
+- (BOOL)tabBarController:(UITabBarController *)controller shouldSelectTab:(UITab *)tab {
+    HARNESS_CHECK(![tab.identifier isEqual:@"retrine.radio"]);
+    return YES;
+}
+- (void)tabBarController:(UITabBarController *)controller didSelectTab:(UITab *)tab previousTab:(UITab *)previous {
+    HARNESS_CHECK(![tab.identifier isEqual:@"retrine.radio"] && ![previous.identifier isEqual:@"retrine.radio"]);
+}
 @end
 
 static void runSystemTabs(UIWindow *window) {
@@ -1607,6 +1618,26 @@ static void runSystemTabs(UIWindow *window) {
             SGRRefreshTabBar();
             HARNESS_CHECK(([controller.tabs isEqual:@[home, search, create]] && [search.title isEqual:@"Search"]));
             HARNESS_CHECK([controller tabBarController:controller shouldSelectTab:home] && sgHarnessSelections == 1);
+            SGSetInt(SGRKeyRadioPlacement, SGRRadioTab);
+            SGRRefreshTabBar();
+            UITab *radio = controller.tabs.lastObject;
+            HARNESS_CHECK([radio.identifier isEqual:@"retrine.radio"]);
+            HARNESS_CHECK([controller tabBarController:controller shouldSelectTab:radio]);
+            controller.selectedTab = radio;
+            [controller tabBarController:controller didSelectTab:radio previousTab:search];
+            UIViewController *page = controller.selectedViewController;
+            HARNESS_CHECK([page.view.accessibilityIdentifier isEqual:@"radio.browser"] && !controller.presentedViewController);
+            SGRRefreshTabBar();
+            HARNESS_CHECK(controller.selectedTab == radio);
+            HARNESS_CHECK([controller tabBarController:controller shouldSelectTab:home]);
+            controller.selectedTab = home;
+            [controller tabBarController:controller didSelectTab:home previousTab:radio];
+            HARNESS_CHECK([controller tabBarController:controller shouldSelectTab:radio]);
+            controller.selectedTab = radio;
+            HARNESS_CHECK(controller.selectedViewController == page);
+            SGSetInt(SGRKeyRadioPlacement, SGRRadioDisabled);
+            SGRRefreshTabBar();
+            HARNESS_CHECK(controller.selectedTab == home && ![controller.tabs containsObject:radio]);
             puts("[harness] PASS system tabs");
             exit(0);
         });
@@ -1755,6 +1786,37 @@ static void checkHomeScroll(SGHarnessChrome *chrome) {
     [feed removeFromSuperview];
 }
 
+static void checkInlineSize(SGHarnessChrome *chrome, BOOL compact) {
+    UIWindow *window = chrome.view.window;
+    CGRect card = SGRNowPlayingCardFrameIn(window, NULL);
+    HARNESS_CHECK(SGRTabBarMinimized() && fabs(card.size.height - (compact ? 48 : 56)) < .5);
+    NSArray<NSValue *> *circles = shownPlatters(chrome);
+    HARNESS_CHECK(circles.count == 2);
+    for (NSValue *value in circles) {
+        CGRect circle = value.CGRectValue;
+        HARNESS_CHECK(fabs(circle.size.width - (compact ? 48 : 62)) < .5 && fabs(circle.size.height - circle.size.width) < .5);
+        HARNESS_CHECK(fabs(CGRectGetMidY(circle) - CGRectGetMidY(card)) < .5);
+        if (compact) {
+            HARNESS_CHECK(fabs(CGRectGetMinY(circle) - CGRectGetMinY(card)) < .5);
+            HARNESS_CHECK(fabs(CGRectGetMaxY(circle) - CGRectGetMaxY(card)) < .5);
+        }
+    }
+    expectEdges(chrome, compact ? @"compact" : @"full height");
+}
+
+static void checkCompactSwitch(SGHarnessChrome *chrome) {
+    SGModRow *compact = nil;
+    for (SGModRow *row in SGRNowPlayingBarRows(chrome.view.window))
+        if ([row.key isEqual:SGRKeyBarCompact]) compact = row;
+    HARNESS_CHECK(compact.changed);
+    checkInlineSize(chrome, YES);
+    for (NSNumber *value in @[@NO, @YES]) {
+        SGSetEnabled(SGRKeyBarCompact, value.boolValue);
+        compact.changed(value.boolValue);
+        checkInlineSize(chrome, value.boolValue);
+    }
+}
+
 static void runEdges(SGHarnessChrome *chrome) {
     expectEdges(chrome, @"at rest");
     NSArray *args = SGHarnessTabArguments();
@@ -1766,6 +1828,9 @@ static void runEdges(SGHarnessChrome *chrome) {
     [chrome.view layoutIfNeeded];
     if (sgJam || [args containsObject:@"rtl"]) {
         HARNESS_CHECK(!SGRTabBarMinimized() && systemBarIn(chrome.tabs.bar).items.count == tabs);
+        HARNESS_CHECK(CGRectIsNull(SGRTabBarInlineSlot(chrome.view, 56)));
+    } else if (SGRTabBarMinimized()) {
+        checkCompactSwitch(chrome);
     }
     expectEdges(chrome, @"minimized, cut");
     SGRSetTabBarMinimized(NO, NO);
@@ -1781,6 +1846,7 @@ static void runEdges(SGHarnessChrome *chrome) {
             dispatch_block_t minimized = ^{
                 settled(chrome, ^{
                     expectEdges(chrome, @"minimized on the spring");
+                    if (SGRTabBarMinimized()) checkInlineSize(chrome, YES);
                     SGRSetTabBarMinimized(NO, YES);
                     settled(chrome, ^{
                         expectEdges(chrome, @"expanded on the spring");
