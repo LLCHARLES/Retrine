@@ -67,6 +67,7 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRFocus.h"
+#import "Redesigned/Kit/SGRBridges.h"
 #import "Redesigned/Kit/SGRHeaderLayout.h"
 #import "Redesigned/Theme/AppLook.h"
 #import "Redesigned/ContextMenu/ContextMenu.h"
@@ -358,7 +359,14 @@ static void pinToRow(UIView *header, UIView *filters, UIView *row) {
 // The top of the safe area of the page `list` is in, which the header's row hangs off. The page's own: the list's is
 // worked out after the page's pass, where Spotify sets the list's inset from the page's.
 static CGFloat safeTop(UIView *list) {
-    return SGRLibraryPageAbove(list).safeAreaInsets.top;
+    // Own layer: while the player is transitioning over this page, answer from the cache instead of
+    // reading (and so flushing) the page's layout mid-transition.
+    static char kSafeTopKey;
+    NSNumber *cached = objc_getAssociatedObject(list, &kSafeTopKey);
+    if (cached && SGRPlayerIsTransitioning()) return cached.doubleValue;
+    CGFloat top = SGRLibraryPageAbove(list).safeAreaInsets.top;
+    objc_setAssociatedObject(list, &kSafeTopKey, @(top), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return top;
 }
 
 // Once folded, a top Spotify writes can include the chips or already exclude them. Only the movement
@@ -708,7 +716,7 @@ static void layoutRoot(UIView *page) {
     if (!header) return;
     // 9.2.0's stack sizes the header on a pass of its own, after the page's, so it is laid out first here: the
     // controls are placed against the header's width.
-    [(header.superview == page ? header : header.superview) layoutIfNeeded];
+    if (!SGRPlayerIsTransitioning()) [(header.superview == page ? header : header.superview) layoutIfNeeded];
     if (SGBelowiOS26() || SGRLibraryCompact()) SGRLibraryClearScrim(header);
 
     NSArray<UIView *> *trailing = placeRoot(header);
@@ -747,7 +755,7 @@ static void layoutFolder(UIView *page) {
     SGApplyPageWash(SGRLibraryListIn(page), header);
     if (!header) return;
     if (SGRThemeStyle) SGRLibraryThemeFilters(filterRow(header));
-    [header layoutIfNeeded];
+    if (!SGRPlayerIsTransitioning()) [header layoutIfNeeded];
     SGRLibraryClearScrim(header);
     if (SGBelowiOS26()) raiseList(page, header);
 

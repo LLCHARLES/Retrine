@@ -471,24 +471,21 @@ static BOOL fireTapRecognizers(UIView *view) {
             id target = object_getIvar(pair, targetIvar);
             SEL action;
             memcpy(&action, (char *)(__bridge void *)pair + ivar_getOffset(actionIvar), sizeof(action));
-            if (!target || !action || ![target isKindOfClass:NSObject.class] || ![target respondsToSelector:action]) continue;
+            if (!target || !action) continue;
             // Own layer: the extracted pair can name a Swift object that answers respondsToSelector: yet
-            // doesNotRecognizeSelector: on the call (landscape AirPlay crash, SIGABRT in OpenConnect).
-            // A real method has a signature and an IMP that is not the forwarding trampoline; anything
-            // else is skipped, and the call itself is fenced so a bad pair can never take the app down.
-            NSMethodSignature *signature = [target methodSignatureForSelector:action];
-            IMP imp = [target methodForSelector:action];
-            if (!signature || !imp || imp == (IMP)_objc_msgForward) continue;
-            @try {
-                if (signature.numberOfArguments == 2) ((void (*)(id, SEL))objc_msgSend)(target, action);
-                else if (signature.numberOfArguments == 3 && *[signature getArgumentTypeAtIndex:2] == '@')
-                    ((void (*)(id, SEL, id))objc_msgSend)(target, action, recognizer);
-                else continue;
-            } @catch (NSException *exception) {
-                SGLog(@"redesign player: Connect tap target %@ action %@ raised %@", NSStringFromClass([target class]),
-                      NSStringFromSelector(action), exception.name);
-                continue;
-            }
+            // doesNotRecognizeSelector: on the call (landscape AirPlay crash, SIGABRT in OpenConnect), and
+            // @try cannot catch a Swift fatalError. So no message is sent to the target to check it: the
+            // runtime is asked for the method itself, and only a real IMP (not the forwarding trampoline)
+            // is called, with the target held strongly across the call.
+            id held = target;
+            Method method = class_getInstanceMethod(object_getClass(held), action);
+            IMP imp = method ? method_getImplementation(method) : NULL;
+            if (!imp || imp == (IMP)_objc_msgForward) continue;
+            NSMethodSignature *signature = [NSMethodSignature signatureWithObjCTypes:method_getTypeEncoding(method)];
+            if (signature.numberOfArguments == 2) ((void (*)(id, SEL))imp)(held, action);
+            else if (signature.numberOfArguments == 3 && *[signature getArgumentTypeAtIndex:2] == '@')
+                ((void (*)(id, SEL, id))imp)(held, action, recognizer);
+            else continue;
             return YES;
         }
     }

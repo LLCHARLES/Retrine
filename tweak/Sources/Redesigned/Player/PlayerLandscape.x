@@ -1442,6 +1442,15 @@ static UIWindow *playerWindow(void) {
 }
 
 void SGRPlayerShowLandscape(BOOL show) {
+    // Own layer: the guard lives here, not only in followPlayer, so every caller waits out the player's
+    // opening transition (first entry sideways from the mini player relaid Spotify's collection views
+    // mid-transition and a supplementary dequeue came back empty).
+    if (show && !sg_window && SGRPlayerIsTransitioning()) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            if (!sg_window) followPlayer();
+        });
+        return;
+    }
     BOOL nativeTurn = spotifyTurns();
     if (show && nativeTurn && !needsSeparateSides()) return;
     // The scene the screen went up in, or for a new one the player's, in front.
