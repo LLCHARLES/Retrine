@@ -141,7 +141,8 @@ static void checkVocalTimeline(void) {
     SGTestAssert(duet.voices.count == 2 && !duet.next.length && [duet.voices.lastObject.text isEqual:@"Duet"],
         @"both overlapping leads survive a simultaneous break marker");
     NSData *early = ink(duet, 2000, YES), *late = ink(duet, 3000, YES);
-    CGRect top = CGRectMake(0, 347, 320, 269), bottom = CGRectMake(320, 78, 320, 269);
+    // The lead includes its echo, so the inter-voice gap is below the block's midpoint.
+    CGRect top = CGRectMake(0, 328, 320, 288), bottom = CGRectMake(320, 78, 320, 250);
     SGTestAssert(light(late, top) > light(early, top) && light(late, bottom) > light(early, bottom) &&
         !light(late, CGRectOffset(top, 320, 0)) && !light(late, CGRectOffset(bottom, -320, 0)),
         @"echo and second singer sweep independently in separate, opposite bands");

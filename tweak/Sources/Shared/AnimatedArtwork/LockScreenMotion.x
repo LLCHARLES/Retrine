@@ -5,7 +5,8 @@
 //
 // The system turns down a clip of another shape than its key's, and a preview still of another shape with
 // it, so a clip that does not fit (a Canvas is mostly 9:16) is cut to the key's shape about its middle, and
-// the still is filled to the size the system asks for. Cuts wait for a video request outside active demand.
+// the still is filled to the size the system asks for. Prepare a tall Canvas before offering its poster:
+// otherwise the first video request has to wait for the entire transcode.
 // Files are kept:
 // the cut by the clip and shape, the cover's clip by the picture
 // the track names, so an album's songs share one.
@@ -33,7 +34,7 @@
 #import "Shared/Player/SGLastTrack.h"
 #import "Shared/LyricsBackground/LyricsBackground.h"
 
-// How far a clip's width over height may be from its key's and still be taken as it is.
+// A near-square source prefers the square key, but its video must still match that key exactly.
 static const CGFloat kSameShape = 0.02;
 // A request also primes the next offer during a run of skips.
 static const NSTimeInterval kMotionDemandWindow = 15;
@@ -309,7 +310,7 @@ static void failedVideo(void) {
 }
 
 static NSURL *cutURL(NSURL *file, CGFloat ratio, NSURL *crop) {
-    return crop ?: SGMotionMadeFile([NSString stringWithFormat:@"cut 2\n%@\n%g", file.lastPathComponent, ratio]);
+    return crop ?: SGMotionMadeFile([NSString stringWithFormat:@"cut 3\n%@\n%g", file.lastPathComponent, ratio]);
 }
 
 static void makeCut(NSURL *file, CGFloat ratio, NSURL *crop, NSURL *shaped, NSProgress *token, void (^done)(NSURL *)) {
@@ -326,7 +327,8 @@ static void prepareCut(NSURL *file, CGFloat ratio, UIImage *poster, NSProgress *
     NSURL *crop = SGAlbumCoverCropURL(file, ratio);
     makeCut(file, ratio, crop, cutURL(file, ratio, crop), token, ^(NSURL *made) {
         if (token.cancelled) return;
-        UIImage *cutPoster = made ? filled(poster, CGSizeMake(round(poster.size.height * ratio), poster.size.height)) : nil;
+        CGSize cut = SGMotionClipCut(poster.size, ratio);
+        UIImage *cutPoster = made && cut.width > 0 ? filled(poster, cut) : nil;
         dispatch_async(dispatch_get_main_queue(), ^{
             if (!token.cancelled) done(made, cutPoster);
         });
@@ -368,7 +370,7 @@ static void prepareNextVideo(NSString *uri, NSURL *file) {
         if (!keyFor(poster.size, &target)) return;
         next.poster = poster;
         next.ratio = target;
-        if (sg_choice == SGLockArtworkMotionLyrics || fabs(poster.size.width / poster.size.height - target) <= kSameShape)
+        if (sg_choice == SGLockArtworkMotionLyrics || poster.size.width == poster.size.height * target)
             next.file = file;
         else cutNextVideo(next);
     });
@@ -408,9 +410,10 @@ static void offerVideo(void) {
     CGFloat ratio;
     NSString *key = keyFor(poster.size, &ratio);
     if (!key) return;
-    BOOL fits = fabs(poster.size.width / poster.size.height - ratio) <= kSameShape;
+    BOOL fits = poster.size.width == poster.size.height * ratio;
     if (sg_loadingPoster) return;
-    if (!fits && mayPrimeVideo()) {
+    NSURL *crop = fits ? nil : SGAlbumCoverCropURL(file, ratio);
+    if (!fits && ((!crop && poster.size.width < poster.size.height * ratio) || mayPrimeVideo())) {
         sg_loadingPoster = YES;
         prepareCut(file, ratio, poster, sg_presentation, ^(NSURL *made, UIImage *cutPoster) {
             if (walk != sg_walk || SGLockScreenArtwork() != sg_choice) return;
@@ -423,7 +426,6 @@ static void offerVideo(void) {
         prioritizeRequest(file);
         return;
     }
-    NSURL *crop = fits ? nil : SGAlbumCoverCropURL(file, ratio);
     NSURL *shaped = fits ? file : cutURL(file, ratio, crop);
     [sg_encodeToken cancel];
     [sg_offered cancel];
@@ -590,7 +592,7 @@ static void offerCover(void) {
     if (sg_loadingCover) return;
     UIImage *cover = sg_fallbackCover;
     // Wait for an in-flight cover download (or native cover arrival) instead of flashing a blank no-cover offer.
-    if (!cover && sg_coverLoading && sg_background.mode != SGLyricsBackgroundSolid) return;
+    if (!cover && sg_coverLoading && SGLyricsBackgroundUsesCover(sg_background.mode)) return;
     CGSize size = SGFluidClipSize(UIScreen.mainScreen.nativeBounds.size.width);
     sg_loadingCover = YES;
     NSUInteger walk = sg_walk;

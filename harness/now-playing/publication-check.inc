@@ -130,7 +130,7 @@ void publicationChecks(void) {
           @"ordinary fallback can be requested inside the animated-preview completion");
     check(second && second != first && sameImage([secondStill imageWithSize:CGSizeMake(24, 32)], secondFrame),
           @"line change publishes the next lyric still with its animated offer");
-    check(secondStill != firstStill, @"a new lyric ID gets a new static artwork object");
+    check(secondStill == firstStill, @"a new lyric frame keeps the widget artwork identity");
     nativeInfo(blue); // Spotify can resend its cover between animated preview and video requests.
     SGNowPlayingSetExtras(@"publication-test", @{MPNowPlayingInfoPropertyInternationalStandardRecordingCode: @"test"}, @"Song");
     check(harnessSystem()[MPMediaItemPropertyArtwork] == secondStill,
@@ -215,11 +215,15 @@ void publicationChecks(void) {
     position = 24000;
     report();
     MPMediaItemArtwork *abaSecond = harnessSystem()[MPMediaItemPropertyArtwork];
+    harnessMetadata(@{@"title": @"Updated title"});
+    NSMutableDictionary *updated = [MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo mutableCopy];
+    updated[MPMediaItemPropertyTitle] = @"Updated title";
+    MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo = updated;
     position = 0;
     report();
     MPMediaItemArtwork *abaReturned = harnessSystem()[MPMediaItemPropertyArtwork];
-    check(abaSecond && abaSecond != abaFirst && abaReturned && abaReturned != abaSecond && abaReturned != abaFirst,
-          @"ABA seek replaces both ordinary artwork offers while the first render is pending");
+    check(abaSecond && abaSecond == abaFirst && abaReturned == abaFirst,
+          @"ABA seek preserves the ordinary artwork while the first render is pending");
     setsBefore = harnessSets();
     check([abaReturned imageWithSize:CGSizeMake(24, 32)] == nil,
           @"ABA second ordinary request after returning to A stays pending without a duplicate queue entry");
@@ -233,7 +237,7 @@ void publicationChecks(void) {
         check(!publicationGateTimedOut, @"ABA held render was released by the fixture");
         check(publicationRenders == rendersBefore + 1, @"ABA return to pending line A renders once");
     }
-    check(harnessSets() == setsBefore + 1, @"ABA return to pending line A republishes ready frame once");
+    check(harnessSets() == setsBefore + 1, @"ABA return to pending line A republishes once under the updated title");
     choose(SGLockArtworkOff);
     publicationFixture = NO;
     [NSFileManager.defaultManager removeItemAtURL:cacheRoot error:nil];

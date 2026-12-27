@@ -17,6 +17,11 @@
 
 static char kSheetHeader;
 
+BOOL SGSongMenuSheetLoading(UIViewController *sheet) {
+    SGSongHeader *header = objc_getAssociatedObject(sheet, &kSheetHeader);
+    return header.lookup.loading;
+}
+
 void SGSongMenuDetach(UIViewController *sheet) {
     SGSongHeader *old = objc_getAssociatedObject(sheet, &kSheetHeader);
     if (!old) return;

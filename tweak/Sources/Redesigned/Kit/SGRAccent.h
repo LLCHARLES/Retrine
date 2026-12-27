@@ -81,6 +81,8 @@ void SGRRefreshExplicitBadges(void);
 // What a UIColor made from these components comes out as: one of Spotify's greens turns into the accent while it is
 // swapped. NO, and the components untouched, for any other color.
 BOOL SGRAccentSwap(CGFloat *r, CGFloat *g, CGFloat *b);
+// A color the accent never takes over, Spotify's greens included: one the user picked for something of its own.
+UIColor *SGRAccentLiteralColor(NSInteger rgb, CGFloat alpha);
 
 // The colors chosen before, newest first, as 0xRRGGBB numbers (SGRAccentHistory.m), shown as swatches over the
 // picker (SGRAccentSheet.m), apart from the native look's. The redesign's own green and Spotify's are never kept.

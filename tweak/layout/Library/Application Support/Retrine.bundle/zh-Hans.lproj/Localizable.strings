@@ -194,6 +194,7 @@
 "common.add" = "添加";
 
 "common.cancel" = "取消";
+"common.close" = "关闭";
 
 "common.delete" = "删除";
 "common.hide" = "隐藏";
@@ -562,6 +563,9 @@
 "menu.icons" = "显示菜单图标";
 
 "menu.icons_hint" = "在菜单条目旁显示图标。更改立即生效。";
+"menu.highlight" = "选中歌曲高亮";
+"menu.highlight_hint" = "打开歌曲菜单时环绕该歌曲的轮廓。更改立即生效。";
+"menu.highlight_keywords" = "轮廓\n颜色\n选择\n强调色";
 
 "menu.keywords" = "重新排序\n更多\n隐藏\nSpotify 选项";
 
@@ -1096,6 +1100,11 @@
 "settings.artist.releases.featured.subtitle" = "在艺人页面和「首页 › 正在关注」的最新发行中显示艺人客串参与的作品。";
 "settings.artist.releases.featured.title" = "包含客串作品";
 "settings.artist.releases.header" = "发行作品";
+"settings.artist.releases.layout" = "发行作品列表布局";
+"settings.artist.releases.selecting" = "仅在选择时使用紧凑布局";
+"settings.artist.releases.compact" = "紧凑";
+"settings.artist.releases.details" = "发行信息";
+"settings.artist.releases.both" = "日期和类型";
 "settings.artist.releases.latest" = "最新发行";
 "settings.artist.share_in_header.title" = "页头中的分享按钮";
 "settings.artist.spotify_own.header" = "Spotify 自带";
@@ -1395,6 +1404,9 @@
 "settings.background.mode.gradient" = "专辑配色渐变";
 "settings.background.mode.monochrome" = "单色专辑封面";
 "settings.background.mode.solid" = "纯色";
+"settings.background.mode.mesh" = "专辑色彩网格";
+"settings.background.mode.vignette" = "电影感暗角";
+"settings.background.mode.black" = "纯黑 (OLED)";
 "settings.background.mode.subtitle" = "当动态封面不可用时采用。";
 "settings.background.mode.title" = "背景";
 
@@ -2307,12 +2319,12 @@
 "settings.localmusic.albums" = "专辑";
 "settings.localmusic.artists" = "艺人";
 "settings.localmusic.browse" = "仅可浏览。在此 Spotify 版本中，这些文件的播放和加入播放队列未经验证。";
-"settings.localmusic.empty" = "没有导入的文件";
+"settings.localmusic.empty" = "未找到本地音频文件";
 "settings.localmusic.failed" = "Spotify 无法播放此内容。";
 "settings.localmusic.folders" = "文件夹";
 "settings.localmusic.free_limit" = "Spotify 免费版限制播放指定歌曲。在 Retrine 设置中模拟 Premium 可解除此限制。";
 "settings.localmusic.go_artist" = "前往艺人";
-"settings.localmusic.imported" = "已导入";
+"settings.localmusic.documents" = "文稿";
 "settings.localmusic.library" = "本地音乐库";
 "settings.localmusic.loading" = "正在加载本地文件…";
 "settings.localmusic.play" = "播放";
@@ -2713,6 +2725,11 @@
 "settings.lyricsstyle.outline" = "描边";
 "settings.lyricsstyle.shimmer" = "微光";
 "settings.lyricsstyle.title" = "歌词样式";
+"settings.lyrics.background.title" = "歌词背景";
+"settings.lyrics.background.player" = "与播放器相同";
+"settings.lyrics.background.animated" = "动态封面";
+"settings.lyrics.background.still" = "静态专辑封面";
+"settings.lyrics.background.colors" = "专辑封面配色";
 
 "settings.lyricstext.choice.lyrics" = "歌词";
 "settings.lyricstext.choice.pronunciation" = "发音";
@@ -2961,24 +2978,16 @@
 "settings.mod.update.app_source.subtitle" = "在 SideStore、AltStore、Feather 或 RyukSign 中接收更新";
 "settings.mod.update.app_source.title" = "添加应用源";
 "settings.mod.update.auto_check.title" = "自动检查";
-"settings.mod.update.beta.subtitle" = "测试版，在 GitHub 上";
-"settings.mod.update.came_out_on" = " 发布于 ";
 "settings.mod.update.changes.header" = "更新内容";
 "settings.mod.update.check_now.title" = "立即检查";
 "settings.mod.update.empty.subtitle" = "轻点以在 GitHub 上查看版本说明";
 "settings.mod.update.empty.title" = "暂无记录";
 "settings.mod.update.get_version.title_prefix" = "版本说明：";
-"settings.mod.update.intro.is_newest" = "此版本 %s 是 GitHub 上的最新发布；它%@。其中包含的更新如下。";
-"settings.mod.update.intro.newer_available" = "%@%@，而当前版本为 %s。期间的所有更新如下。";
-"settings.mod.update.intro.not_checked" = "此版本为 %s。尚未向 GitHub 发起任何请求。";
-"settings.mod.update.intro.up_to_date" = "此版本为 %s。上次检查未发现更新版本。";
-"settings.mod.update.notice.action.get_it" = "在 GitHub 上查看";
 "settings.mod.update.notice.action.not_now" = "稍后";
-"settings.mod.update.notice.action.whats_new" = "更新内容";
-"settings.mod.update.notice.alert.title" = "%@ 已发布";
-"settings.mod.update.notice.beta_explanation" = " 此版本为测试版，是下一个正式版之前的测试构建。";
-"settings.mod.update.notice.current_build" = "此版本为 %s。";
-"settings.mod.update.notice.more_changes" = "\n\n另外还有 %lu 项，见 %@。";
+"settings.mod.update.notice.action.update" = "更新";
+"settings.mod.update.notice.alert.title" = "Retrine 有可用更新";
+"settings.mod.update.notice.more_changes" = "另有 %lu 项改进";
+"settings.mod.update.notice.subtitle" = "可直接在应用内签名并安装。";
 "settings.mod.update.release.subtitle" = "在 GitHub 上";
 "settings.mod.update.status.checking" = "正在检查…";
 "settings.mod.update.status.failed" = "检查失败";
@@ -4064,6 +4073,8 @@
 "settings.player.photo.choose" = "选择照片";
 "settings.player.picture_in_picture.subtitle" = "离开 Spotify 时在小窗口中继续播放 Spotify 视频。从下一个视频开始生效。";
 "settings.player.picture_in_picture.title" = "画中画";
+"settings.player.disable_jam.title" = "停用 Jam";
+"settings.player.disable_jam.subtitle" = "在整个 Spotify 中隐藏用于发起或加入 Jam 的按钮和菜单项。";
 "settings.player.play_next_menu.title" = "上下文菜单中的下一首播放";
 "settings.player.player_screen.header" = "播放器页面";
 "settings.player.preview.a11y" = "播放器预览";
@@ -4113,6 +4124,9 @@
 "settings.player.remember_speed.subtitle" = "Spotify 再次打开时恢复上次的滑块值。";
 "settings.player.remember_speed.title" = "记住速度与音高";
 "settings.player.rolling_digits.subtitle" = "进度条下方变化的数字会滚动切换。";
+"settings.player.marquee.title" = "歌名和艺人名滚动方式";
+"settings.player.marquee.bounce" = "往返滚动";
+"settings.player.marquee.loop" = "循环滚动";
 "settings.player.rolling_digits.title" = "滚动时间数字";
 "settings.player.sheet_style.title" = "面板样式播放器";
 "settings.player.shrink_on_pause.title" = "暂停时缩小封面";
@@ -4345,7 +4359,9 @@
 "settings.signing.mismatch.alert.title" = "锁屏无法打开 Spotify";
 "settings.signing.mismatch.subtitle" = "点按以修复";
 "settings.signing.mismatch.title" = "锁屏无法打开 Spotify";
-"settings.signing.signed_until.subtitle" = "截至 %@。免费 Apple ID 签名有效期为 7 天。";
+"settings.signing.signed_until.refreshed" = "已刷新";
+"settings.signing.signed_until.refreshed.subtitle" = "内嵌描述文件仍显示刷新前的到期日期。请在 SideStore 或 AltStore 中查看当前到期日期。";
+"settings.signing.signed_until.subtitle" = "截至 %@。在 SideStore 或 AltStore 中刷新后，此日期可能不会更新。";
 "settings.signing.signed_until.title" = "签名有效期至";
 
 "settings.sing.button.hint" = "降低人声";
@@ -5362,7 +5378,8 @@
 "updater.beta" = "测试版";
 "updater.bundle" = "Bundle ID";
 "updater.cancelling" = "正在取消…";
-"updater.certificate" = "签名证书";
+"updater.certificate" = "证书";
+"updater.custom" = "自定义 Bundle ID…";
 "updater.cleanup_error" = "无法清除临时文件。请重启 Retrine 后重试。";
 "updater.copy" = "更改 Bundle ID 将安装第二个副本。";
 "updater.details" = "%@ · 过期时间 %@\nBundle ID：%@";
@@ -5383,7 +5400,11 @@
 "updater.installed" = "已安装（%@）";
 "updater.invalid" = "请使用点分格式的 ID，例如 com.example.app。每部分仅允许字母、数字和连字符。";
 "updater.ipa_error" = "请选择可读且已解密的 Spotify .ipa。";
-"updater.mismatch" = "此 Bundle ID 与上方的描述文件不匹配。";
+"updater.mismatch" = "此证书无法为 %@ 签名。请选择其他 Bundle ID 或证书。";
+"updater.newer" = "有可用更新 · Spotify %@";
+"updater.notes" = "发行说明";
+"updater.older" = "旧版本 · Spotify %@";
+"updater.running" = "已安装 · 正在 Spotify %@ 上运行";
 "updater.no_release" = "请先检查版本更新";
 "updater.package_error" = "无法打开已签名的 IPA。请检查可用空间并重试。";
 "updater.packaging" = "正在打包 Retrine…";
@@ -5399,12 +5420,25 @@
 "updater.sign_error" = "签名失败。请检查证书、描述文件和 Bundle ID。";
 "updater.signing" = "正在签名 Retrine…";
 "updater.space" = "无法准备临时存储空间。请检查可用空间。";
-"updater.spotify" = "Spotify 版本";
+"updater.stage.checksum" = "发行版校验和无效。";
+"updater.stage.checksum_download" = "无法下载发行版校验和。";
+"updater.stage.clone" = "无法克隆当前安装的 Retrine。";
+"updater.stage.digests" = "缺少发行版哈希值。请重新检查更新。";
+"updater.stage.directories" = "无法创建专用暂存目录。";
+"updater.stage.download" = "无法下载发行版资源包。";
+"updater.stage.integrity" = "发行版资源包未通过完整性或版本验证。";
+"updater.stage.invalid" = "Bundle ID 或工作目录无效。";
+"updater.stage.ipa" = "已解密的 Spotify IPA 无效或不受支持。";
+"updater.stage.libraries" = "发行版中的库不兼容。";
+"updater.stage.overlays" = "无法应用发行版的覆盖文件或扩展。";
+"updater.stage.package" = "无法打包已签名的 Payload。";
+"updater.stage.shaders" = "已安装的着色器资源与此发行版不兼容。";
 "updater.stable" = "正式版";
 "updater.stage_error" = "无法准备此版本。请检查网络连接和可用空间，或尝试其他版本。";
 "updater.store" = "App Store";
 "updater.store_error" = "App Store 描述文件无法直接安装。";
-"updater.widgets" = "此描述文件安装的 Retrine 不包含小组件。";
+"updater.whats_new" = "%@ 的新功能";
+"updater.widgets" = "不会保留小组件";
 "updater.continue" = "不使用这些功能继续";
 "updater.no_spotify_widget" = "本次安装将不包含 Spotify 小组件。";
 "updater.omitted" = "未包含的扩展：%@";

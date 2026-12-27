@@ -48,10 +48,57 @@ NSBundle *SGResourceBundle(void) { return [NSBundle bundleWithPath:@(getenv("MOD
 @end
 #define NSProcessInfo Conditions
 #import "Core/SGPowerMode.h"
+#import "Redesigned/Kit/SGRMotionBudget.h"
 #undef NSProcessInfo
+#import "Shared/AppBackground/SGAppBackgroundStore.h"
 #import "power.inc"
 BOOL SGRReduceTransparency(void) { return NO; }
+static BOOL lines, reduced;
+BOOL SGRPlayerLyricsOpen(void) { return lines; }
+SGRArtworkField *SGRLandscapeLyricsField(void) { return nil; }
+BOOL SGRReduceMotion(void) { return reduced; }
+#define standardUserDefaults visualModeDefaults
 #import "player.inc"
+#undef standardUserDefaults
+
+static void checkLyrics(void) {
+    LaunchDefaults *store = (id)NSUserDefaults.visualModeDefaults;
+    NSDictionary *saved = store.values.copy;
+    NSString *key = SGCurrentVisualMode() ? SGKeyModePlayerBackground : SGRKeyPlayerBackground;
+    lines = YES;
+    HARNESS_CHECK(lyricsChoice() == SGRLyricsBackgroundPlayer);
+    for (id bad in @[@(-1), @4, @"1", @YES, @1.5, @[]]) {
+        store.values[SGRKeyLyricsBackground] = bad;
+        HARNESS_CHECK(lyricsChoice() == SGRLyricsBackgroundPlayer);
+    }
+    NSInteger last = SGCurrentVisualMode() ? SGRPlayerBackgroundScene : SGRPlayerBackgroundPhoto;
+    for (NSInteger player = 0; player <= last; player++) {
+        SGSetInt(key, player);
+        for (NSInteger choice = 0; choice <= 3; choice++) {
+            SGSetInt(SGRKeyLyricsBackground, choice);
+            lines = YES;
+            HARNESS_CHECK(lyricsChoice() == choice && SGRPlayerBackground() == player);
+            lines = NO;
+            HARNESS_CHECK(lyricsChoice() == SGRLyricsBackgroundPlayer && SGRPlayerRenderedBackground() == player);
+        }
+    }
+    lines = YES;
+    SGSetInt(SGRKeyLyricsBackground, 1);
+    reduced = YES;
+    HARNESS_CHECK(lyricsChoice() == SGRLyricsBackgroundStill);
+    reduced = NO;
+    Conditions.processInfo.thermalState = NSProcessInfoThermalStateFair;
+    HARNESS_CHECK(lyricsChoice() == SGRLyricsBackgroundStill);
+    Conditions.processInfo.thermalState = NSProcessInfoThermalStateNominal;
+    SGSetEnabled(SGKeyOptimizeLowPower, NO);
+    Conditions.processInfo.lowPowerModeEnabled = YES;
+    HARNESS_CHECK(lyricsChoice() == SGRLyricsBackgroundStill);
+    Conditions.processInfo.lowPowerModeEnabled = NO;
+    HARNESS_CHECK(lyricsChoice() == SGRLyricsBackgroundAnimated);
+    lines = NO;
+    store.values = saved.mutableCopy;
+    SGPrefsChanged();
+}
 
 static void checkModes(void) {
     NSArray *files = @[@"AeroDay", @"AeroNight", @"PixelCity", @"Bubbles", @"NightCity",
@@ -142,6 +189,7 @@ static void checkPowerAndBlur(void) {
 int main(void) {
     @autoreleasepool {
         checkModes();
+        if (SGRedesignedUI()) checkLyrics();
         checkWash();
         if (!getenv("MODE_INDEX")) checkPowerAndBlur();
         puts("Visual modes, wash and player checks passed");

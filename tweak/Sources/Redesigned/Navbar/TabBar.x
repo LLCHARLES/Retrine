@@ -1268,7 +1268,7 @@ static void placeBar(SGRSystemTabBar *bar, CGRect frame, CGFloat diameter, BOOL 
     bar.inlineDiameter = diameter;
     CGPoint center = CGPointMake(CGRectGetMidX(frame), CGRectGetMidY(frame));
     CGAffineTransform scale = CGAffineTransformIdentity;
-    if (diameter && diameter != SGRBarApartItemWidthPt) {
+    if (diameter) {
         CGFloat row = inlineRowHeight(bar.superview);
         CGFloat nativeHeight = bar.legacy ? SGRBarApartItemWidthPt : row;
         scale = CGAffineTransformMakeScale(diameter / SGRBarApartItemWidthPt, diameter / nativeHeight);

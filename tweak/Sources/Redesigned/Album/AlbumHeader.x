@@ -543,7 +543,6 @@ static char kScrollContext;
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     _chrome = CGRectNull;
-    self.clipsToBounds = YES;
     self.accessibilityTraits = UIAccessibilityTraitButton | UIAccessibilityTraitImage;
     self.accessibilityLabel = SGL(@"settings.album.cover_viewer.cover", @"Album cover");
     UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(sgr_tapped:)];
@@ -1020,6 +1019,10 @@ static NSString *discMotionHold(void) {
     } else {
         _render.hidden = NO;
     }
+    // Clip the media, not the card's shadow (a sibling of the artwork with a disc).
+    BOOL castsShadow = !_shadow.hidden && _shadow.shadowOpacity > 0;
+    self.clipsToBounds = !castsShadow;
+    _artwork.clipsToBounds = castsShadow;
     [self sgr_fitVeil];
     [_veil artDidLayOut];
     [CATransaction commit];

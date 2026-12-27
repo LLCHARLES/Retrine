@@ -316,8 +316,27 @@ int main(void) {
         feedback.chosen(2);
         expect([timing.value() isEqual:@"Snappy"] && [feedback.value() isEqual:@"Off"], @"choices take effect independently");
         NSArray *menus = [redesignSections[2] rows];
-        expect([[menus valueForKey:@"title"] isEqual:@[@"Player menu", @"Track menu", @"Album menu", @"Playlist menu", @"Show menu icons"]],
-               @"Redesign menu editors share the icon switch");
+        expect([[menus valueForKey:@"title"] isEqual:@[@"Player menu", @"Track menu", @"Album menu", @"Playlist menu", @"Show menu icons",
+                                                      @"Selected track highlight"]],
+               @"Redesign menu editors share the icon switch and the track highlight");
+        SGModRow *highlight = menus.lastObject;
+        expect([highlight.searchIdentifier isEqual:SGRKeyMenuHighlight] && [highlight.value() isEqual:@"Default"] &&
+               [highlight.menu isEqual:@[@"Default", @"Follow Accent", @"Custom"]], @"the track highlight offers Default, Follow Accent and Custom");
+        NSInteger pick = nextPickRGB;
+        nextPickRGB = -1;
+        lastPickLook = nil;
+        highlight.chosen(SGRMenuHighlightCustom);
+        expect([lastPickLook isEqual:@"redesigned"] && !values[SGRKeyMenuHighlight] && !values[SGRKeyMenuHighlightRGB],
+               @"Custom opens the redesign's color sheet and closing it changes nothing");
+        nextPickRGB = 0x3366FF;
+        highlight.chosen(SGRMenuHighlightCustom);
+        expect([values[SGRKeyMenuHighlight] isEqual:@(SGRMenuHighlightCustom)] && [values[SGRKeyMenuHighlightRGB] isEqual:@0x3366FF],
+               @"a picked color is stored with Custom");
+        highlight.chosen(SGRMenuHighlightAccent);
+        expect([values[SGRKeyMenuHighlight] isEqual:@(SGRMenuHighlightAccent)] && [values[SGRKeyMenuHighlightRGB] isEqual:@0x3366FF],
+               @"Follow Accent keeps the custom color for later");
+        [values removeObjectsForKeys:@[SGRKeyMenuHighlight, SGRKeyMenuHighlightRGB]];
+        nextPickRGB = pick;
         NSArray *sheets = [nativeSections[2] rows];
         expect([[sheets valueForKey:@"title"] isEqual:@[@"Track menu", @"Album menu", @"Playlist menu"]],
                @"native look offers the three sheet editors");

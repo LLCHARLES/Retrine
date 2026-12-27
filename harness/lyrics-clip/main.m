@@ -552,7 +552,7 @@ int main(int argc, char **argv) {
             CGImageRelease(posterNext);
             CGImageRelease(posterTold);
         }
-        for (SGLyricsBackgroundMode mode = SGLyricsBackgroundCover; mode <= SGLyricsBackgroundSolid; mode++) {
+        for (SGLyricsBackgroundMode mode = SGLyricsBackgroundCover; mode <= SGLyricsBackgroundMaxMode; mode++) {
             SGLyricsBackgroundStyle backgroundStyle = {mode, .45, 20, 0x18354C};
             CGImageRef selected = SGLyricsBackgroundCreate(cover, size, backgroundStyle);
             NSURL *url = [out URLByAppendingPathComponent:[NSString stringWithFormat:@"background-%ld.mp4", (long)mode]];

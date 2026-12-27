@@ -324,6 +324,7 @@ NSUInteger SGTestDisabledAlerts(void) { return alerts; }
 @property (nonatomic) NSUInteger frames, flushes;
 @property (nonatomic) CGSize raster;
 @property (nonatomic, copy) NSData *pixels;
+@property (nonatomic) CMTime presentationTime;
 @property (nonatomic) BOOL blocked;
 @property (nonatomic, copy) dispatch_block_t ready;
 @property (nonatomic, strong) NSMutableArray *samples;
@@ -335,6 +336,7 @@ NSUInteger SGTestDisabledAlerts(void) { return alerts; }
 - (AVQueuedSampleBufferRenderingStatus)status { return AVQueuedSampleBufferRenderingStatusRendering; }
 - (void)enqueueSampleBuffer:(CMSampleBufferRef)sample {
     [_samples addObject:(__bridge id)sample];
+    _presentationTime = CMSampleBufferGetPresentationTimeStamp(sample);
     SGTestAssert(CMSampleBufferGetImageBuffer(sample) != NULL, @"real engine enqueues a rendered pixel buffer");
     CVPixelBufferRef pixel = CMSampleBufferGetImageBuffer(sample);
     _raster = CGSizeMake(CVPixelBufferGetWidth(pixel), CVPixelBufferGetHeight(pixel));
@@ -354,6 +356,7 @@ NSUInteger SGTestDisabledAlerts(void) { return alerts; }
 @end
 @implementation TestEngine
 - (CMTimebaseRef)clock { return _timebase; }
+- (NSData *)staticBytes { return _staticPixels.bytes; }
 - (void)occupyPool:(CVPixelBufferRef *)pixels {
     for (int i = 0; i < 3; i++) {
         CVReturn result = CVPixelBufferPoolCreatePixelBuffer(NULL, _pool, &pixels[i]);
@@ -526,6 +529,13 @@ static void checkSuspension(void) {
         verse.start = word.start;
         verse.end = word.end;
         verse.words = @[word];
+        if (!i) {
+            word.text = @"Verse";
+            word.end = 1600;
+            SGKaraokeWord *last = [SGKaraokeWord new];
+            last.text = @"0"; last.start = 2000; last.end = 3000;
+            verse.words = @[word, last];
+        }
         [verses addObject:verse];
     }
     testLines = verses;
@@ -539,10 +549,35 @@ static void checkSuspension(void) {
         engine.timer.timeInterval <= 1.0 / 20, @"playing timed words arm bounded refresh");
     TestLayer *layer = engine.testLayer;
     NSData *early = layer.pixels;
+    position = 1750;
+    [engine.timer fire];
+    NSUInteger gapFrames = layer.frames;
+    position = 2050;
+    [engine.timer fire];
+    position = 2101;
+    [engine.timer fire];
+    SGTestAssert(layer.frames == gapFrames, @"word gap and subpixel progress enqueue no frames");
+    controlledPiPTime = CMTimeMake(2101, 1000);
+    position = 2250;
+    [engine refresh];
+    SGTestAssert(layer.frames == gapFrames + 1, @"mid-line drift refresh publishes visible sweep progress");
+    position = 2220;
+    [engine.timer fire];
+    [engine refresh];
+    SGTestAssert(layer.frames == gapFrames + 1, @"small backward jitter cannot reverse a live sweep");
+    position = 2310;
+    layer.blocked = YES;
+    [engine.timer fire];
+    position = 2370;
+    layer.blocked = NO;
+    if (layer.ready) layer.ready();
+    SGTestAssert(layer.frames == gapFrames + 2 && CMTimeCompare(layer.presentationTime, CMTimeMake(2370, 1000)) == 0,
+        @"deferred animated frame uses the latest clock");
     NSUInteger before = selections;
-    position = 2400;
+    position = 2480;
     [engine.timer fire];
     SGTestAssert(![early isEqual:layer.pixels] && before == selections, @"karaoke tick advances pixels without selecting again");
+    position = 2400;
     controlledPiPTime = CMTimeMake(position, 1000);
     layer.samples = [NSMutableArray array];
     app.applicationState = UIApplicationStateBackground;
@@ -551,6 +586,8 @@ static void checkSuspension(void) {
     [engine background:nil];
     SGTestAssert(SGTestPump(^BOOL { return app.expiration != nil; }) && !layer.samples.count,
         @"engaged background starts a task before scheduling");
+    [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationDidReceiveMemoryWarningNotification object:nil];
+    SGTestAssert(!engine.staticBytes, @"memory pressure releases static pixels before task expiry");
     if (app.expiration) app.expiration();
     NSUInteger bytes = 0;
     BOOL timestamps = YES;
@@ -753,6 +790,17 @@ void SGTestLifecycle(void) {
     for (int i = 0; i < 20; i++) [engine refresh];
     SGTestAssert(engine.style == steady, @"unchanged line keeps the same prepared style");
     SGTestAssert(engine.testLayer.frames == frames, @"unchanged content and background do not repeat frames");
+    NSData *base = engine.staticBytes;
+    position += 1000;
+    [engine refresh];
+    SGTestAssert(base && engine.staticBytes == base, @"same-track scrub restores static pixels");
+    position -= 1000;
+    [engine finish];
+    SGLyricsPiPToggle(SGTestSourceView());
+    SGTestAssert(SGTestPump(^BOOL { return engine.shown != nil; }) && engine.staticBytes == base,
+        @"closing and reopening restores static pixels without redrawing");
+    pip = (id)engine.pip;
+    frames = engine.testLayer.frames;
     [engine pictureInPictureControllerDidStartPictureInPicture:(id)pip];
     SGTestAssert(engine.active && !engine.starting && engine.timer == nil, @"paused active session has no render timer");
     extern NSString *SGFixtureAlbum;

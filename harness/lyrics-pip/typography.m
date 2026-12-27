@@ -1,6 +1,7 @@
 // Font storage is an external dependency; font matching, geometry, fitting and pixels are production.
 #import "tests.h"
 #import "Shared/LyricsPiP/LyricsPiPFrame.h"
+#import "Shared/LyricsPiP/LyricsPiPText.h"
 #import "Shared/Fonts/Fonts.h"
 #import "Shared/Fonts/FontLibrary.h"
 #import <ImageIO/ImageIO.h>
@@ -89,7 +90,80 @@ static void checkMetadata(SGLyricsPiPStyle *s, NSArray *content, NSArray *rects)
             for (NSInteger x = center.x - 20; x < center.x + 20; x++)
                 note += pixels[y * stride + x * 4] > 100;
         SGTestAssert(note > 0, @"missing artwork still paints a light note at card center");
+        SGLyricsPiPDrawStaticFrame(bitmap, @[@"", @"", @"", @"", @"", @"أغنية", @"Artist"], s, NULL, NULL);
+        for (NSUInteger i = 5; i <= 6; i++) {
+            CGRect box = [rects[i] CGRectValue];
+            NSUInteger left = 0, right = 0;
+            for (NSInteger y = CGRectGetMinY(box); y < CGRectGetMaxY(box); y++)
+                for (NSInteger x = CGRectGetMinX(box); x < CGRectGetMaxX(box); x++)
+                    if (pixels[(NSInteger)(s.raster.height - 1 - y) * stride + 4 * x] > 100) {
+                        if (x < CGRectGetMidX(box)) left++; else right++;
+                    }
+            SGTestAssert(i == 5 ? right && !left : left && !right, @"metadata respects natural RTL and LTR edges");
+        }
         CGContextRelease(bitmap);
+}
+typedef struct { NSInteger left, right, top, bottom, peak; } InkBand;
+
+static NSUInteger voiceBands(SGLyricsPiPStyle *style, NSArray *voices, InkBand bands[3]) {
+    SGLyricsPiPLyricLayer *layer = [[SGLyricsPiPLyricLayer alloc] initWithContent:@[@"", @""] voices:voices style:style];
+    NSInteger w = style.raster.width, h = style.raster.height;
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGContextRef c = CGBitmapContextCreate(NULL, w, h, 8, w * 4, space, kCGBitmapByteOrder32Big | kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(space);
+    [layer drawIn:c lyricsMs:0 animated:NO];
+    const uint8_t *pixels = CGBitmapContextGetData(c);
+    NSUInteger count = 0;
+    BOOL writing = NO;
+    for (NSInteger y = 0; y < h; y++) {
+        BOOL lit = NO;
+        for (NSInteger x = 0; x < w; x++) {
+            NSInteger value = pixels[(y * w + x) * 4];
+            if (value < 40) continue;
+            if (!writing) {
+                if (count == 3) { CGContextRelease(c); return 4; }
+                bands[count++] = (InkBand){x, x, y, y, value};
+                writing = YES;
+            }
+            lit = YES;
+            InkBand *b = &bands[count - 1];
+            b->left = MIN(b->left, x); b->right = MAX(b->right, x);
+            b->bottom = y; b->peak = MAX(b->peak, value);
+        }
+        writing = lit;
+    }
+    CGContextRelease(c);
+    return count;
+}
+
+static void checkVoices(SGLyricsPiPStyle *style) {
+    SGLyricsPiPVoice *a = [SGLyricsPiPVoice new], *b = [SGLyricsPiPVoice new];
+    a.text = b.text = @"HH";
+    a.translation = b.translation = a.pronunciation = b.pronunciation = @"";
+    b.align = SGKaraokeAlignTrailing;
+    InkBand rows[3] = {0};
+    NSInteger previous = 0;
+    for (NSInteger position = 0; position <= 2; position++) {
+        style.verticalPosition = position;
+        NSUInteger count = voiceBands(style, @[a, b], rows);
+        NSInteger gap = rows[1].top - rows[0].bottom;
+        SGTestAssert(count == 2 && gap >= 16 && gap < 60 && rows[0].left < 40 && rows[1].right > 600 &&
+            rows[0].top > previous && rows[1].bottom < 562, @"duet moves as a compact separated block on opposing edges");
+        previous = rows[0].top;
+    }
+    style.verticalPosition = 1;
+    SGTestAssert(voiceBands(style, @[a], rows) == 1 && rows[0].left < 320 && rows[0].right > 320,
+        @"solo leading voice follows centered preference");
+    SGTestAssert(voiceBands(style, @[b], rows) == 1 && rows[0].right > 600, @"solo second voice stays trailing");
+    SGLyricsPiPSelection *selection = [SGLyricsPiPSelection new];
+    selection.current = a.text; selection.next = @""; selection.voices = @[a];
+    NSArray *key = [selection renderIdentityAnimated:NO];
+    selection.voices = @[b];
+    SGTestAssert(![key isEqual:[selection renderIdentityAnimated:NO]], @"singer change updates otherwise identical solo frames");
+    b.backing = b.translation = @"HH";
+    SGTestAssert(voiceBands(style, @[b], rows) == 3 && rows[1].peak < rows[0].peak && rows[1].peak < rows[2].peak &&
+        rows[1].right < rows[0].right - 6 && rows[1].top - rows[0].bottom < rows[2].top - rows[1].bottom,
+        @"backing ink is softer, inset and grouped with the main vocal");
 }
 static void checkPositions(SGLyricsPiPStyle *s) {
     NSArray *content = @[@"Original", @"Next", @"Credit", @"Pronunciation", @"Translation", @"Song", @"Artist"];
@@ -135,6 +209,7 @@ void SGTestTypography(NSString *directory) {
         @"default is square, centered, with metadata");
     SGTestAssert([s.sizes isEqual:@[@40, @26, @26]] && [s.weights isEqual:@[@2, @0, @0]],
         @"default role sizes and weights preserve original hierarchy");
+    checkVoices(s);
     NSArray *content = @[@"별빛을 따라 걸어요\n바람이 불어오는 밤",
         @"A new day is on its way", @"Sample lyrics · Retrine · Provider credit",
         @"Byeolbicheul ttara georeoyo\nBarami bureooneun bam",

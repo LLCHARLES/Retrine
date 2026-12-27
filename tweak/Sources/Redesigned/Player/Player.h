@@ -58,6 +58,15 @@ typedef NS_ENUM(NSInteger, SGRPlayerBackgroundKind) {
 };
 SGRPlayerBackgroundKind SGRPlayerBackground(void);
 SGRPlayerBackgroundKind SGRPlayerRenderedBackground(void);
+#define SGRKeyLyricsBackground @"spotifyglass.redesign.lyrics.background"
+typedef NS_ENUM(NSInteger, SGRLyricsBackgroundKind) {
+    SGRLyricsBackgroundPlayer, SGRLyricsBackgroundAnimated, SGRLyricsBackgroundStill, SGRLyricsBackgroundColours,
+};
+SGRLyricsBackgroundKind SGRLyricsBackground(void);
+SGRLyricsBackgroundKind SGRActiveLyricsBackground(void);
+void SGRSyncLyricsBackground(void);
+BOOL SGRConfigureLyricsField(SGRArtworkField *field);
+SGRArtworkField *SGRLandscapeLyricsField(void);
 #define SGRKeyPlayerControlsBlur @"spotifyglass.redesign.player.controlsBlur"
 void SGRPlayerRefreshControlsBlur(void);
 void SGRPlayerPlaceControlsBlur(UIView *background, CGFloat titleTop, CGFloat bottom);
@@ -344,6 +353,7 @@ SGRLyricsHide SGRLyricsHideMode(void);
 @class SGModRow;
 // The Lyrics page's choice of it (PlayerSettings.m).
 SGModRow *SGRLyricsHideRow(void);
+SGModRow *SGRLyricsBackgroundRow(void);
 // Whether Sing's mic stays while the lyrics are on their own under either Hide the controls choice; off, it goes with
 // the controls, as the Music app's does (it always stays while Sing is on). On until switched off, as before the
 // switch existed; applies at once.
@@ -489,9 +499,15 @@ BOOL SGRPlayerVideoShowing(void);
 NSURL *SGRPlayerMotionClip(UIImage **poster);
 extern NSNotificationName const SGRPlayerMotionDidChangeNotification;
 UIView *SGRPlayerVolumeRowInked(UIColor *ink, UIColor *empty);
+// A row made by SGRPlayerMakeVolumeRow painted in fixed colors -- the bar's fill and track and the speaker glyphs -- in
+// place of the theme's and the backdrop's, its glyphs and thumbless bar kept, for a screen whose own backdrop the theme
+// does not paint. Called again with new colors, it paints them.
+void SGRPlayerInkVolumeRow(UIView *row, UIColor *ink, UIColor *empty, UIColor *glyphs);
 UIColor *SGRPlayerLitColor(void);
 UIButton *SGRPlayerMenuIn(UIView *host, dispatch_block_t turnBack);
 void SGRPlayerOpenConnect(void);
+// Own layer: m1's route button -- tap opens the system AirPlay picker, long press opens Spotify Connect.
+UIView *SGRPlayerRoutePickerIn(UIView *host);
 NSString *SGRPlayerRouteName(void);
 extern NSNotificationName const SGRPlayerRouteDidChangeNotification;
 

@@ -38,6 +38,9 @@
 "menu.hide" = "곡 숨기기";
 "menu.icons" = "메뉴 아이콘 표시";
 "menu.icons_hint" = "메뉴 항목 옆에 아이콘을 표시해요. 변경 사항은 바로 적용돼요.";
+"menu.highlight" = "선택한 트랙 강조 표시";
+"menu.highlight_hint" = "트랙의 메뉴를 여는 동안 그 트랙 주위에 표시되는 외곽선이에요. 변경 사항은 바로 적용돼요.";
+"menu.highlight_keywords" = "외곽선\n색상\n선택\n강조 색상";
 "menu.keywords" = "순서 변경\n더 보기\n숨기기\nSpotify 옵션";
 "menu.lyrics_pip" = "가사 화면 속 화면";
 "menu.main" = "기본 메뉴";
@@ -543,6 +546,7 @@
 "common.add" = "추가";
 
 "common.cancel" = "취소";
+"common.close" = "닫기";
 
 "common.delete" = "삭제";
 "studio.logo.color" = "사용자 지정 색상";
@@ -1047,6 +1051,11 @@
 "settings.artist.releases.featured.subtitle" = "아티스트 페이지와 홈 › 팔로잉의 최신 릴리스에 피처링으로 참여한 작품도 표시합니다.";
 "settings.artist.releases.featured.title" = "피처링 참여작 포함";
 "settings.artist.releases.header" = "릴리스";
+"settings.artist.releases.layout" = "릴리스 목록 레이아웃";
+"settings.artist.releases.selecting" = "선택할 때만 작게";
+"settings.artist.releases.compact" = "항상 작게";
+"settings.artist.releases.details" = "릴리스 아래 표시할 정보";
+"settings.artist.releases.both" = "발매일과 유형";
 "settings.artist.releases.latest" = "최신 릴리스";
 "settings.artist.logo.choose" = "로고 선택";
 "settings.artist.logo.edit" = "로고 편집";
@@ -1392,6 +1401,9 @@
 "settings.background.mode.gradient" = "앨범 색상 그라디언트";
 "settings.background.mode.monochrome" = "흑백 앨범 커버";
 "settings.background.mode.solid" = "단색";
+"settings.background.mode.mesh" = "앨범 색상 메시";
+"settings.background.mode.vignette" = "시네마틱 비네트";
+"settings.background.mode.black" = "완전한 검정 (OLED)";
 "settings.background.mode.subtitle" = "움직이는 아트워크를 사용할 수 없을 때 사용됩니다.";
 "settings.background.mode.title" = "배경";
 
@@ -2051,12 +2063,12 @@
 "settings.localmusic.albums" = "앨범";
 "settings.localmusic.artists" = "아티스트";
 "settings.localmusic.browse" = "둘러보기만 가능합니다. 이 Spotify 버전에서는 이 파일들의 재생과 대기열 추가가 확인되지 않았습니다.";
-"settings.localmusic.empty" = "가져온 파일 없음";
+"settings.localmusic.empty" = "로컬 오디오 파일을 찾을 수 없습니다";
 "settings.localmusic.failed" = "Spotify에서 재생할 수 없습니다.";
 "settings.localmusic.folders" = "폴더";
 "settings.localmusic.free_limit" = "Spotify 무료 계정에서는 고른 곡을 재생하는 데 제한이 있습니다. Retrine 설정에서 'Premium 위장'을 켜면 풀립니다.";
 "settings.localmusic.go_artist" = "아티스트로 이동";
-"settings.localmusic.imported" = "가져온 파일";
+"settings.localmusic.documents" = "문서";
 "settings.localmusic.library" = "로컬 보관함";
 "settings.localmusic.loading" = "로컬 파일을 불러오는 중…";
 "settings.localmusic.play" = "재생";
@@ -2450,6 +2462,11 @@
 "settings.lyricsstyle.outline" = "윤곽선";
 "settings.lyricsstyle.shimmer" = "반짝임";
 "settings.lyricsstyle.title" = "가사 스타일";
+"settings.lyrics.background.title" = "가사 배경";
+"settings.lyrics.background.player" = "플레이어와 동일";
+"settings.lyrics.background.animated" = "움직이는 앨범 커버";
+"settings.lyrics.background.still" = "정지된 앨범 커버";
+"settings.lyrics.background.colors" = "앨범 커버 색상";
 
 "settings.lyricstext.choice.lyrics" = "가사";
 "settings.lyricstext.choice.pronunciation" = "발음";
@@ -2675,25 +2692,17 @@ Premium, 광고 및 개인정보 페이지에서 포팅된 기능: 광고 숨기
 "settings.mod.update.app_source.sheet.message" = "추가하면 서명에 쓰는 앱에서 새 빌드를 업데이트로 받을 수 있습니다.";
 "settings.mod.update.app_source.subtitle" = "SideStore, AltStore, Feather, RyukSign에서 업데이트 받기";
 "settings.mod.update.app_source.title" = "앱 소스 추가";
-"settings.mod.update.auto_check.title" = "자동으로 확인";
-"settings.mod.update.beta.subtitle" = "베타 버전 · GitHub";
-"settings.mod.update.came_out_on" = " 출시일: ";
+"settings.mod.update.auto_check.title" = "업데이트 자동 확인";
 "settings.mod.update.changes.header" = "변경 사항";
 "settings.mod.update.check_now.title" = "지금 확인";
 "settings.mod.update.empty.subtitle" = "탭하여 GitHub에서 릴리스 보기";
 "settings.mod.update.empty.title" = "작성된 내용 없음";
 "settings.mod.update.get_version.title_prefix" = "릴리스 노트 · ";
-"settings.mod.update.intro.is_newest" = "현재 빌드(%s)는 GitHub의 최신 릴리스입니다.%@. 포함된 변경 사항은 아래와 같습니다.";
-"settings.mod.update.intro.newer_available" = "%@%@, 현재 빌드는 %s입니다. 그 사이의 모든 변경 사항은 아래와 같습니다.";
-"settings.mod.update.intro.not_checked" = "현재 빌드는 %s입니다. 아직 GitHub에서 확인하지 않았습니다.";
-"settings.mod.update.intro.up_to_date" = "현재 빌드는 %s입니다. 마지막으로 확인했을 때 더 새로운 릴리스는 없었습니다.";
-"settings.mod.update.notice.action.get_it" = "GitHub에서 보기";
-"settings.mod.update.notice.action.not_now" = "지금 안 함";
-"settings.mod.update.notice.action.whats_new" = "새로운 기능";
-"settings.mod.update.notice.alert.title" = "%@ 출시됨";
-"settings.mod.update.notice.beta_explanation" = " 이번 버전은 다음 릴리스를 앞둔 테스트 빌드인 베타 버전입니다.";
-"settings.mod.update.notice.current_build" = "현재 빌드는 %s입니다.";
-"settings.mod.update.notice.more_changes" = "\n\n그 외 %lu개의 변경 사항이 %@에 더 있습니다.";
+"settings.mod.update.notice.action.not_now" = "나중에";
+"settings.mod.update.notice.action.update" = "업데이트";
+"settings.mod.update.notice.alert.title" = "Retrine 업데이트 가능";
+"settings.mod.update.notice.more_changes" = "외 %lu건의 개선 사항 포함";
+"settings.mod.update.notice.subtitle" = "앱 안에서 바로 서명하고 설치할 수 있습니다.";
 "settings.mod.update.release.subtitle" = "GitHub";
 "settings.mod.update.status.checking" = "확인 중…";
 "settings.mod.update.status.failed" = "확인 실패";
@@ -3725,6 +3734,8 @@ Premium, 광고 및 개인정보 페이지에서 포팅된 기능: 광고 숨기
 "settings.player.photo.choose" = "사진 선택";
 "settings.player.picture_in_picture.subtitle" = "Spotify를 나가도 동영상을 작은 창에서 계속 재생합니다. 다음 동영상부터 적용됩니다.";
 "settings.player.picture_in_picture.title" = "화면 속 화면";
+"settings.player.disable_jam.title" = "Jam 끄기";
+"settings.player.disable_jam.subtitle" = "Spotify 전체에서 Jam을 시작하거나 참여하는 버튼과 메뉴 항목을 숨겨요.";
 "settings.player.play_next_menu.title" = "컨텍스트 메뉴의 다음에 재생";
 "settings.player.player_screen.header" = "플레이어 화면";
 "settings.player.preview.a11y" = "플레이어 미리보기";
@@ -3751,6 +3762,9 @@ Premium, 광고 및 개인정보 페이지에서 포팅된 기능: 광고 숨기
 "settings.player.queue_flip.title" = "대기열 뒤집기 전환 효과";
 "settings.player.redesigned_header.title" = "재설계 헤더";
 "settings.player.rolling_digits.subtitle" = "진행 막대 아래에서 바뀌는 숫자가 롤링 효과로 제자리에 표시됩니다.";
+"settings.player.marquee.title" = "곡 제목과 아티스트 스크롤";
+"settings.player.marquee.bounce" = "좌우 왕복";
+"settings.player.marquee.loop" = "한 방향 반복";
 "settings.player.rolling_digits.title" = "롤링 시간 숫자";
 "settings.player.sheet_style.title" = "시트 스타일 플레이어";
 "settings.player.shrink_on_pause.title" = "일시 정지 시 커버 축소";
@@ -3981,7 +3995,9 @@ Premium, 광고 및 개인정보 페이지에서 포팅된 기능: 광고 숨기
 "settings.signing.mismatch.alert.title" = "잠금 화면에서 Spotify를 열 수 없음";
 "settings.signing.mismatch.subtitle" = "탭하여 해결 방법 확인";
 "settings.signing.mismatch.title" = "잠금 화면에서 Spotify를 열 수 없음";
-"settings.signing.signed_until.subtitle" = "%@에 만료. 무료 Apple ID는 7일 동안 서명됩니다.";
+"settings.signing.signed_until.refreshed" = "갱신됨";
+"settings.signing.signed_until.refreshed.subtitle" = "앱에 포함된 프로파일에는 갱신 전 만료일이 표시됩니다. 현재 만료일은 SideStore나 AltStore에서 확인하세요.";
+"settings.signing.signed_until.subtitle" = "%@에 만료. SideStore나 AltStore에서 갱신해도 이 날짜는 바뀌지 않을 수 있습니다.";
 "settings.signing.signed_until.title" = "서명 만료일";
 
 "settings.sing.button.hint" = "보컬 음량을 줄입니다";
@@ -5275,7 +5291,7 @@ Premium, 광고 및 개인정보 페이지에서 포팅된 기능: 광고 숨기
 "settings.stats.weekdays" = "요일별 평균 청취 시간";
 "sponsorblock.vote_unknown_note" = "투표가 도착했는지 알 수 없습니다.";
 
-"settings.mod.update.show_betas" = "베타 표시";
+"settings.mod.update.show_betas" = "베타 보기";
 "update.ota.consent" = "로컬 설치에는 신뢰할 수 있는 루트 인증서가 필요합니다. 프로필을 저장하면 로컬 HTTPS용 인증서가 이 기기에 생성됩니다. 전체 신뢰는 기기 전체에 영향을 미칩니다. 이 변경 사항을 이해한 경우에만 계속하세요. 설정을 건너뛰려면 대신 서명된 IPA를 공유하세요.";
 "update.ota.guide" = "파일에 저장한 다음 거기서 프로필을 여세요. 설정 → 일반 → VPN 및 기기 관리에서 “%@”만 설치하세요. 일반 → 정보 → 인증서 신뢰 설정에서 해당 이름에 대한 전체 신뢰를 활성화하세요. 여기로 돌아와 신뢰 상태를 확인하세요. 더 이상 필요하지 않으면 프로필을 제거하세요.";
 "update.ota.install" = "신뢰 확인 및 설치 요청";
@@ -5289,7 +5305,8 @@ Premium, 광고 및 개인정보 페이지에서 포팅된 기능: 광고 숨기
 "updater.beta" = "베타";
 "updater.bundle" = "번들 ID";
 "updater.cancelling" = "취소 중…";
-"updater.certificate" = "서명 인증서";
+"updater.certificate" = "인증서";
+"updater.custom" = "번들 ID 직접 입력…";
 "updater.cleanup_error" = "임시 파일을 지울 수 없습니다. Retrine을 다시 시작해 다시 시도하세요.";
 "updater.copy" = "번들 ID를 변경하면 별도의 앱으로 하나 더 설치됩니다.";
 "updater.details" = "%@ · 만료: %@\n번들 ID: %@";
@@ -5310,7 +5327,11 @@ Premium, 광고 및 개인정보 페이지에서 포팅된 기능: 광고 숨기
 "updater.installed" = "설치됨 (%@)";
 "updater.invalid" = "com.example.app 같은 점으로 구분된 ID를 사용하세요. 각 부분에는 영문자, 숫자, 하이픈만 사용할 수 있습니다.";
 "updater.ipa_error" = "읽을 수 있는 복호화된 Spotify .ipa를 선택하세요.";
-"updater.mismatch" = "이 번들 ID가 위의 프로필과 일치하지 않습니다.";
+"updater.mismatch" = "이 인증서로는 %@에 서명할 수 없습니다. 다른 번들 ID나 인증서를 선택하세요.";
+"updater.newer" = "업데이트 가능 · Spotify %@";
+"updater.notes" = "릴리스 노트";
+"updater.older" = "이전 버전 · Spotify %@";
+"updater.running" = "설치됨 · Spotify %@에서 실행 중";
 "updater.no_release" = "먼저 릴리스를 확인하세요";
 "updater.package_error" = "서명된 IPA를 열 수 없습니다. 여유 공간을 확인하고 다시 시도하세요.";
 "updater.packaging" = "Retrine 패키징 중…";
@@ -5326,12 +5347,25 @@ Premium, 광고 및 개인정보 페이지에서 포팅된 기능: 광고 숨기
 "updater.sign_error" = "서명에 실패했습니다. 인증서, 프로필 및 번들 ID를 확인하세요.";
 "updater.signing" = "Retrine 서명 중…";
 "updater.space" = "임시 저장 공간을 준비할 수 없습니다. 여유 공간을 확인하세요.";
-"updater.spotify" = "Spotify 버전";
+"updater.stage.checksum" = "릴리스 체크섬이 올바르지 않습니다.";
+"updater.stage.checksum_download" = "릴리스 체크섬을 다운로드하지 못했습니다.";
+"updater.stage.clone" = "현재 설치된 Retrine을 복제할 수 없습니다.";
+"updater.stage.digests" = "릴리스 검증에 필요한 해시값이 없습니다. 업데이트를 다시 확인하세요.";
+"updater.stage.directories" = "설치 준비용 비공개 폴더를 만들 수 없습니다.";
+"updater.stage.download" = "릴리스 키트를 다운로드하지 못했습니다.";
+"updater.stage.integrity" = "릴리스 키트의 무결성 또는 버전 검증에 실패했습니다.";
+"updater.stage.invalid" = "번들 ID 또는 작업 폴더가 올바르지 않습니다.";
+"updater.stage.ipa" = "복호화한 Spotify IPA가 올바르지 않거나 지원되지 않습니다.";
+"updater.stage.libraries" = "릴리스에 포함된 라이브러리가 호환되지 않습니다.";
+"updater.stage.overlays" = "릴리스의 오버레이 또는 확장 기능을 적용하지 못했습니다.";
+"updater.stage.package" = "서명된 Payload를 IPA로 묶지 못했습니다.";
+"updater.stage.shaders" = "설치된 셰이더 리소스가 이 릴리스와 호환되지 않습니다.";
 "updater.stable" = "정식";
 "updater.stage_error" = "이 릴리스를 준비할 수 없습니다. 연결과 여유 공간을 확인하거나 다른 버전을 시도하세요.";
 "updater.store" = "App Store";
 "updater.store_error" = "App Store 프로필로는 직접 설치할 수 없습니다.";
-"updater.widgets" = "이 프로필로 설치하면 위젯이 유지되지 않습니다.";
+"updater.whats_new" = "%@의 새로운 기능";
+"updater.widgets" = "위젯이 유지되지 않습니다";
 "updater.continue" = "이 기능 없이 계속";
 "updater.no_spotify_widget" = "이번 설치에는 Spotify 위젯이 포함되지 않습니다.";
 "updater.omitted" = "포함되지 않는 확장 프로그램: %@";

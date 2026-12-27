@@ -38,7 +38,7 @@ static BOOL sg_enabled;
 static void *kPossibleContext = &kPossibleContext;
 
 @interface SGLyricsPiPBackground (Session)
-- (void)refreshForTrack:(NSString *)track size:(CGSize)size background:(SGLyricsBackgroundStyle)style identity:(NSArray *)identity;
+- (void)refreshForTrack:(NSString *)track size:(CGSize)size background:(SGLyricsBackgroundStyle)style identity:(NSArray *)identity info:(BOOL)info;
 @end
 
 @interface SGLyricsPiPHost : UIView
@@ -55,7 +55,7 @@ static void *kPossibleContext = &kPossibleContext;
 @end
 @implementation SGPiPStaticPixels
 - (BOOL)restoreIn:(CGContextRef)c key:(NSArray *)key cover:(UIImage *)cover {
-    if (_cover != cover || ![_key isEqual:key] || CGBitmapContextGetBytesPerRow(c) != _stride ||
+    if (_cover != cover || (_key != key && ![_key isEqual:key]) || CGBitmapContextGetBytesPerRow(c) != _stride ||
         _bytes.length != _stride * CGBitmapContextGetHeight(c)) return NO;
     memcpy(CGBitmapContextGetData(c), _bytes.bytes, _bytes.length);
     return YES;
@@ -77,10 +77,12 @@ static void *kPossibleContext = &kPossibleContext;
     NSString *_fontIdentifier;
     atomic_bool _defaultsPending;
     SGPiPStaticPixels *_staticPixels;
+    NSCache<NSArray *, SGPiPStaticPixels *> *_pixelCache;
+    CGColorSpaceRef _pixelSpace;
     SGLyricsPiPTimeline *_timeline;
     SGLyricsPiPLyricLayer *_lyricLayer;
     NSArray *_staticKey, *_lyricKey, *_shownLyricKey;
-    NSInteger _frameMs;
+    NSInteger _frameMs, _shownMs;
     BOOL _animated, _shownAnimated;
     UIBackgroundTaskIdentifier _task;
     BOOL _suspensionArmed, _queued, _keptAlive;
@@ -197,9 +199,14 @@ extern NSNotificationName const SGKaraokeLookupReadyNotification;
     SGAddPlayerStateObserver(self);
     _task = UIBackgroundTaskInvalid;
     _background = [SGLyricsPiPBackground new];
+    _pixelCache = [NSCache new];
+    _pixelCache.countLimit = 4;
+    _pixelCache.totalCostLimit = 8 * 1024 * 1024;
+    _pixelSpace = CGColorSpaceCreateDeviceRGB();
     __weak SGLyricsPiPEngine *weakSelf = self;
     _background.changed = ^{ [weakSelf scheduleRefresh]; };
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    [center addObserver:self selector:@selector(purgePixels:) name:UIApplicationDidReceiveMemoryWarningNotification object:nil];
     // No queued notification observer: a posting Spotify thread must never wait for main.
     [center addObserver:self selector:@selector(lyricsChanged:) name:SGKaraokeLinesKeptNotification object:nil];
     [center addObserver:self selector:@selector(lyricsChanged:) name:SGPlayerVoiceDidChangeNotification object:nil];
@@ -568,6 +575,7 @@ static NSArray *stylePreferences(void) {
             // also announce progress, before their registered family changes.
             if (![identifier isEqual:@"custom"] &&
                 [self.style.font isEqual:(SGFontLibraryRegisteredFamily(identifier) ?: @"system")]) return;
+            [self purgePixels:note];
             self.shownStyle = nil;
             self.style = nil;
             [self discardSuspension];
@@ -667,11 +675,15 @@ static NSArray *stylePreferences(void) {
     [self enqueueScheduledRefresh];
 }
 
+- (void)purgePixels:(NSNotification *)note {
+    [_pixelCache removeAllObjects];
+    _staticPixels = nil;
+}
+
 - (void)resetFrames {
     [self discardSuspension];
     [_timer invalidate];
     _timer = nil;
-    _staticPixels = nil;
     _lyricLayer = nil;
     _lyricKey = nil;
     _generation++;
@@ -684,7 +696,6 @@ static NSArray *stylePreferences(void) {
 
 - (void)prepareStyle {
     if (_style) return;
-    _staticPixels = nil;
     _lyricKey = nil;
     _stylePreferences = stylePreferences();
     _style = SGLyricsPiPReadStyle();
@@ -736,7 +747,7 @@ static NSArray *stylePreferences(void) {
         _armedDelayMs != SGKaraokeDelayMs()) [self discardSuspension];
     _track = [track copy];
     _artworkTrack = [artworkTrack copy];
-    [_background refreshForTrack:artworkTrack size:_style.raster background:_backdrop identity:_backdropIdentity];
+    [_background refreshForTrack:artworkTrack size:_style.raster background:_backdrop identity:_backdropIdentity info:_style.info];
     _position = position;
     _duration = duration;
     _playing = playing;
@@ -815,29 +826,36 @@ static NSArray *stylePreferences(void) {
         ![_armedMetadata isEqual:meta])) [self discardSuspension];
     if (_suspensionArmed && [self suspensionScheduleCoversPlayback]) return;
     SGLyricsPiPSelection *selection = [_timeline selectionAt:lyricsMs];
+    BOOL continuous = _animated && !jumped && !changedTrack && !seeking && delayMs == _armedDelayMs &&
+        selection.startMs == _armedStartMs && selection.boundaryMs == _armedBoundaryMs;
     _armedDelayMs = delayMs;
     _armedStartMs = selection.startMs;
     _armedBoundaryMs = selection.boundaryMs;
     _animated = _active && _playing && !_seekCompletion && selection.animated;
-    _frameMs = lyricsMs;
-    if (_active && _playing && !_seekCompletion && (_animated || _armedBoundaryMs != NSIntegerMax)) {
+    if (_active && _playing && _speed > 0 && !_seekCompletion && (_animated || _armedBoundaryMs != NSIntegerMax)) {
         __weak SGLyricsPiPEngine *weakSelf = self;
         NSTimeInterval seconds = _animated ? kSweepInterval : (_armedBoundaryMs - lyricsMs) / (1000.0 * _speed);
-        _timer = [NSTimer timerWithTimeInterval:seconds repeats:_animated block:^(NSTimer *timer) {
+        _timer = [NSTimer timerWithTimeInterval:MAX(.01, seconds) repeats:_animated block:^(NSTimer *timer) {
             if (timer == weakSelf.timer) [weakSelf tick];
         }];
+        _timer.tolerance = MIN(.01, _timer.timeInterval * .1);
         [NSRunLoop.mainRunLoop addTimer:_timer forMode:NSRunLoopCommonModes];
     }
     _armedMetadata = meta;
     NSArray *content = [self contentFor:selection];
-    _staticKey = @[_track ?: @"", _artworkTrack ?: @"", _styleIdentity, content[2], meta[0], meta[1], @(_background.revision)];
+    NSArray *staticKey = @[_styleIdentity, _backdropIdentity, _background.image ?: NSNull.null,
+                           _style.info && _background.cover ? _background.cover : NSNull.null, content[2], meta[0], meta[1]];
+    if (![_staticKey isEqual:staticKey]) _staticKey = staticKey;
     NSArray *key = @[_styleIdentity, content[0], content[1], [selection renderIdentityAnimated:_animated]];
     if (![_lyricKey isEqual:key]) {
+        continuous = NO;
         _lyricKey = key;
         _lyricLayer = [[SGLyricsPiPLyricLayer alloc] initWithContent:content voices:selection.voices style:_style];
     }
+    _frameMs = continuous && _animated ? MAX(_frameMs, lyricsMs) : lyricsMs;
     if (_background.image && (![_shown isEqualToArray:content] || _shownBackgroundRevision != _background.revision ||
-        ![_shownStyle isEqual:_styleIdentity] || ![_shownLyricKey isEqual:key] || _animated != _shownAnimated)) {
+        ![_shownStyle isEqual:_styleIdentity] || ![_shownLyricKey isEqual:key] || _animated != _shownAnimated ||
+        (_animated && [_lyricLayer sweepChangedFrom:_shownMs to:_frameMs]))) {
         _pendingFrame = content;
         if (!_waitingLayer && !_poolObserver) [self enqueue:content generation:_generation];
     } else [self cancelFrame];
@@ -851,8 +869,9 @@ static NSArray *stylePreferences(void) {
     NSInteger ms = SGKaraokePositionMs() - _armedDelayMs;
     if (ms < _armedStartMs || ms >= _armedBoundaryMs) { [self scheduleRefresh]; return; }
     if (_suspensionArmed && [self suspensionScheduleCoversPlayback]) return;
-    if (!_shown || !_background.image || !_style || _refreshPending || _waitingLayer || _poolObserver || ms == _frameMs) return;
+    if (!_shown || !_background.image || !_style || _refreshPending || _waitingLayer || _poolObserver || ms <= _frameMs) return;
     _frameMs = ms;
+    if (![_lyricLayer sweepChangedFrom:_shownMs to:ms]) return;
     _pendingFrame = _shown;
     [self enqueue:_shown generation:_generation];
 }
@@ -893,6 +912,10 @@ static NSArray *stylePreferences(void) {
 
 - (void)retryFrame:(NSUInteger)generation {
     if (generation != _generation || !_pendingFrame) return;
+    if (_animated) {
+        NSInteger ms = SGKaraokePositionMs() - _armedDelayMs;
+        _frameMs = MAX(_frameMs, MIN(_armedBoundaryMs - 1, MAX(_armedStartMs, ms)));
+    }
     NSArray *content = _pendingFrame;
     [self cancelFrame];
     _pendingFrame = content;
@@ -936,6 +959,7 @@ static NSArray *stylePreferences(void) {
         _shownStyle = _styleIdentity;
         _shownLyricKey = _lyricKey;
         _shownAnimated = _animated;
+        _shownMs = _frameMs;
         _shownBackgroundRevision = _background.revision;
     }
     CFRelease(sample);
@@ -947,16 +971,20 @@ static NSArray *stylePreferences(void) {
         SGLog(@"lyrics PiP: pixel buffer lock failed");
         return NULL;
     }
-    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
     CGContextRef context = CGBitmapContextCreate(CVPixelBufferGetBaseAddress(pixel), _raster.width,
-        _raster.height, 8, CVPixelBufferGetBytesPerRow(pixel), space,
+        _raster.height, 8, CVPixelBufferGetBytesPerRow(pixel), _pixelSpace,
         kCGBitmapByteOrder32Little | kCGImageAlphaPremultipliedFirst);
-    CGColorSpaceRelease(space);
     if (context) {
-        if (![_staticPixels restoreIn:context key:_staticKey cover:_background.cover]) {
-            SGLyricsPiPDrawStaticFrame(context, content, _style, _background.image.CGImage, _background.cover.CGImage);
+        UIImage *cover = _style.info ? _background.cover : nil;
+        if (_staticPixels.key != _staticKey) {
+            _staticPixels = [_pixelCache objectForKey:_staticKey];
+            if (_staticPixels) _staticKey = _staticPixels.key;
+        }
+        if (![_staticPixels restoreIn:context key:_staticKey cover:cover]) {
+            SGLyricsPiPDrawStaticFrame(context, content, _style, _background.image.CGImage, cover.CGImage);
             _staticPixels = [SGPiPStaticPixels new];
-            [_staticPixels store:context key:_staticKey cover:_background.cover];
+            [_staticPixels store:context key:_staticKey cover:cover];
+            [_pixelCache setObject:_staticPixels forKey:_staticKey cost:_staticPixels.bytes.length];
         }
         [lyrics drawIn:context lyricsMs:ms animated:animated];
         CGContextRelease(context);
@@ -998,12 +1026,13 @@ static NSArray *stylePreferences(void) {
 - (void)queueSuspensionFrames {
     if (!_suspensionArmed || _queued || (!_active && !_starting) || _stopping || !_playing || _seekCompletion ||
         UIApplication.sharedApplication.applicationState != UIApplicationStateBackground ||
-        _pendingLines || _pendingFrame || !_shown || !_staticPixels.bytes.length || !_timeline ||
+        _pendingLines || _pendingFrame || !_shown || !_timeline ||
         !_background.image || !_style || !_speed) return;
     NSInteger ms = CMTimeConvertScale(CMTimebaseGetTime(_timebase), 1000, kCMTimeRoundingMethod_Default).value - _armedDelayMs;
     NSInteger end = ms + kSuspensionHorizonMs;
     if (_duration > 0) end = MIN(end, (NSInteger)(_duration * 1000) - _armedDelayMs);
-    NSUInteger limit = MIN(kQueuedFrameLimit, kQueuedByteLimit / _staticPixels.bytes.length);
+    NSUInteger bytesPerFrame = _raster.width * _raster.height * 4;
+    NSUInteger limit = MIN(kQueuedFrameLimit, kQueuedByteLimit / bytesPerFrame);
     NSArray *changes = [_timeline changesFrom:ms through:end limit:limit];
     NSUInteger remaining = kQueuedByteLimit;
     CFDictionaryRef attributes = CVPixelBufferPoolGetPixelBufferAttributes(_pool);
@@ -1238,6 +1267,7 @@ static NSArray *stylePreferences(void) {
     [_timer invalidate];
     if (_pool) CVPixelBufferPoolRelease(_pool);
     if (_timebase) CFRelease(_timebase);
+    CGColorSpaceRelease(_pixelSpace);
 }
 @end
 

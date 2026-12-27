@@ -1239,6 +1239,7 @@ static SGRVisualiserView *sg_view;
 BOOL SGRPlayerVisualiserMoving(void) { return [sg_view inkMoving]; }
 
 BOOL SGRPlayerVisualiserShowing(void) {
+    if (SGRActiveLyricsBackground()) return NO;
     // A selected Visualizer stays mounted when stopped. A stand-in gives the space back to the cover.
     return SGRPlayerBackground() == SGRPlayerBackgroundVisualiser
         || (SGRPlayerVisualiserFallbackWanted() && powerAllowsRendering());

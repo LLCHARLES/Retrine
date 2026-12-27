@@ -433,6 +433,10 @@ CGImageRef SGLyricsClipMotionFrameWithFont(NSURL *motion, NSString *previous, NS
 }
 static BOOL harnessFailShape;
 static CGFloat harnessLastShapeRatio;
+CGSize SGMotionClipCut(CGSize shown, CGFloat ratio) {
+    HARNESS_CHECK(ratio == 0.75 && shown.height == 32 && (shown.width == 18 || shown.width == 32));
+    return shown.width == 18 ? CGSizeMake(18, 24) : CGSizeMake(24, 32);
+}
 BOOL SGMotionClipShapeWithProgress(NSURL *file, CGFloat ratio, NSURL *out, NSProgress *progress) {
     if (progress.cancelled) return NO;
     return SGMotionClipShape(file, ratio, out);
@@ -585,6 +589,7 @@ static void checkLockMotionCoverage(void) {
     UIImage *tall = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(18, 32) format:format]
         imageWithActions:^(UIGraphicsImageRendererContext *c) { [blue drawAtPoint:CGPointZero]; }];
     finishPosterWith(tall);
+    HARNESS_AWAIT(artwork());
     id old = artwork();
     HARNESS_CHECK(old);
     NSUInteger current = currentLookups, next = aheadLookups;
@@ -1600,7 +1605,7 @@ static UIImage *bandedPoster(CGFloat width, CGFloat band) {
         }];
 }
 
-static void checkFractionalStill(MPMediaItemArtwork *still) {
+static void checkFractionalStill(MPMediaItemArtwork *still, CGSize portrait) {
     for (NSValue *request in @[[NSValue valueWithCGSize:CGSizeMake(23.99, 24)],
                                [NSValue valueWithCGSize:CGSizeMake(23.49, 23.51)]]) {
         UIImage *widget = [still imageWithSize:request.CGSizeValue];
@@ -1608,19 +1613,19 @@ static void checkFractionalStill(MPMediaItemArtwork *still) {
               rowMatches(widget, 1, blue) && rowMatches(widget, 22, blue),
               @"fractional widget requests crop both red bands to an exact square");
     }
-    UIImage *transition = [still imageWithSize:CGSizeMake(24, 32)];
-    check(CGSizeEqualToSize(transition.size, CGSizeMake(24, 32)) &&
-          rowMatches(transition, 1, red) && rowMatches(transition, 30, red),
+    UIImage *transition = [still imageWithSize:portrait];
+    check(CGSizeEqualToSize(transition.size, portrait) &&
+          rowMatches(transition, 1, red) && rowMatches(transition, portrait.height - 2, red),
           @"the transition still retains both portrait bands");
 }
 
 static void checkPortraitPoster(void) {
     MPMediaItemArtwork *still = harnessSystem()[MPMediaItemPropertyArtwork];
-    checkFractionalStill(still);
-    CGSize square = CGSizeMake(32, 32);
+    checkFractionalStill(still, CGSizeMake(18, 24));
+    CGSize square = CGSizeMake(24, 24);
     UIImage *thumbnail = [still imageWithSize:square];
     check(CGSizeEqualToSize(still.bounds.size, square) && CGSizeEqualToSize(thumbnail.size, square) &&
-          rowMatches(thumbnail, 1, blue) && rowMatches(thumbnail, 30, blue),
+          rowMatches(thumbnail, 1, blue) && rowMatches(thumbnail, 22, blue),
           @"portrait poster fills a square to both edges without squeezing the red bands into the widget");
     UIImage *portrait = preview(artwork());
     check(CGSizeEqualToSize(portrait.size, CGSizeMake(24, 32)) && rowMatches(portrait, 1, red) && rowMatches(portrait, 16, blue),
@@ -1700,19 +1705,17 @@ static void lockScreenMotionIssue160Checks(void) {
     supported = @[MPNowPlayingInfoProperty3x4AnimatedArtwork];
     nativeInfo(red);
     UIImage *canvas = bandedPoster(18, 6);
-    track(@"spotify:track:lazy-canvas", SGLockArtworkMotion, videoFileA, @[]);
+    track(@"spotify:track:cold-canvas", SGLockArtworkMotion, videoFileA, @[]);
     HARNESS_AWAIT(posterCallbacks.count);
-    NSUInteger jobs;
-    @synchronized (cacheRoot) { jobs = diskJobs; }
     finishPosterWith(canvas);
     HARNESS_AWAIT(artwork());
+    NSURL *requested = [cacheRoot URLByAppendingPathComponent:name(artwork()).lastPathComponent];
+    check(![requested isEqual:videoFileA] && [NSFileManager.defaultManager fileExistsAtPath:requested.path],
+          @"the first cold Canvas offer has a finished 3:4 video before any preview or video request");
     checkPortraitPoster();
-    @synchronized (cacheRoot) { check(diskJobs == jobs, @"idle Canvas preview does not encode a cut"); }
-    NSURL *requested = video(artwork());
-    check(requested && ![requested isEqual:videoFileA] && [NSFileManager.defaultManager fileExistsAtPath:requested.path],
-          @"the first video request makes the idle Canvas cut");
+    check([video(artwork()) isEqual:requested], @"the first Canvas request returns the ready video");
 
-    track(@"spotify:track:active-canvas", SGLockArtworkMotion, videoFileB, @[]);
+    track(@"spotify:track:active-canvas", SGLockArtworkEverySong, videoFileB, @[]);
     HARNESS_AWAIT(posterCallbacks.count);
     SGLockMotionNoteDemand();
     finishPosterWith(canvas);
@@ -2489,7 +2492,7 @@ void artworkChecks(void) {
     MPMediaItemArtwork *nativeCoverObject = MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo[MPMediaItemPropertyArtwork];
     MPMediaItemArtwork *lyricCover = harnessSystem()[MPMediaItemPropertyArtwork];
     check(nativeCoverObject && nativeCoverObject != lyricCover, @"lyrics supply the ordinary artwork by default");
-    checkFractionalStill(lyricCover);
+    checkFractionalStill(lyricCover, CGSizeMake(24, 32));
     UIImage *widget = [lyricCover imageWithSize:CGSizeMake(24, 24)];
     check(CGSizeEqualToSize(lyricCover.bounds.size, CGSizeMake(32, 32)) &&
           CGSizeEqualToSize(widget.size, CGSizeMake(24, 24)) && sameImage(widget, blue),
@@ -3221,6 +3224,8 @@ void artworkChecks(void) {
     @synchronized (cacheRoot) { heldClip = @"After warning"; }
     harnessPlaying = NO;
     position = 2000; report();
+    check(harnessSystem()[MPMediaItemPropertyArtwork] == mlStill,
+          @"moving lyrics advance without replacing the widget artwork");
     check(sameImage([UIImage imageWithContentsOfFile:video(artwork()).path], blue),
           @"the resumed clip plays over motion on the next line");
     check(dispatch_semaphore_wait(clipEntered, dispatch_time(DISPATCH_TIME_NOW, HarnessWaitSeconds * (int64_t)NSEC_PER_SEC)) == 0,

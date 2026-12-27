@@ -272,6 +272,7 @@ static void checkPagedMarquee(BOOL reduced) {
     harnessMotion = reduced ? reduceMotion : allowMotion;
     UIView *host = [(id)UIApplication.sharedApplication.delegate window].rootViewController.view;
     UIScrollView *pager = [[UIScrollView alloc] initWithFrame:CGRectMake(0, 0, 300, 60)];
+    pager.traitOverrides.displayScale = 2;
     [host addSubview:pager];
     pager.contentSize = CGSizeMake(600, 60);
     UIView *page = makePage(@"A very long neighbouring title that will not fit into the mini bar on one line",
@@ -294,6 +295,17 @@ static void checkPagedMarquee(BOOL reduced) {
         HARNESS_CHECK([label animationForKey:@"sg.marquee"] && label.speed == 1);
     }
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    HARNESS_CHECK(text.title.bounces && text.artists.bounces);
+    SGSetEnabled(SGKeyPlayerMarqueeLoop, YES);
+    [center postNotificationName:SGPlayerMarqueeDidChange object:nil];
+    [text.title layoutIfNeeded];
+    HARNESS_CHECK(!text.title.bounces && !text.artists.bounces &&
+                  text.title.subviews.firstObject.subviews.lastObject.hidden == reduced);
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyPlayerMarqueeLoop];
+    SGPrefsChanged();
+    [center postNotificationName:SGPlayerMarqueeDidChange object:nil];
+    [text.title layoutIfNeeded];
+    HARNESS_CHECK(text.title.bounces && text.artists.bounces && text.title.subviews.firstObject.subviews.lastObject.hidden);
     for (NSString *event in @[UIApplicationWillResignActiveNotification, UIApplicationDidEnterBackgroundNotification]) {
         [center postNotificationName:event object:nil];
         [text layoutSubviews];
@@ -1061,8 +1073,8 @@ static void checkDurationTracking(UIWindow *window) {
     [card addSubview:duration];
     styleNowPlayingBar(container);
     CGRect visible = [line convertRect:line.bounds toView:card];
-    HARNESS_CHECK(card.layer.cornerRadius == 24 && fabs(CGRectGetMinX(visible) - 17.144) < 0.001 &&
-                  fabs(CGRectGetMaxX(visible) - 330.856) < 0.001 && CGRectGetMaxY(visible) == 55);
+    HARNESS_CHECK(card.layer.cornerRadius == 28 && CGRectEqualToRect(visible, CGRectMake(19, 53, 310, 1)));
+    HARNESS_CHECK(line.clipsToBounds && line.layer.cornerRadius == 1);
     HARNESS_CHECK(!duration.hidden);
     CGRect glassFrame = sg_cardGlass.frame, titleFrame = title.frame, playFrame = play.frame;
     line.center = CGPointMake(162, 1);
@@ -1103,11 +1115,10 @@ static void checkDurationTracking(UIWindow *window) {
         SGRDurationFollower *follower = [SGRDurationFollower new];
         [follower follow:duration glass:card];
         visible = [line convertRect:line.bounds toView:card];
-        HARNESS_CHECK(CGRectGetHeight(visible) == 2 && CGRectGetWidth(visible) >= 276 &&
-                      CGRectGetMaxY(visible) == h - 1);
+        HARNESS_CHECK(CGRectEqualToRect(visible, h == 76 ? CGRectMake(27, 73, 298, 1) : CGRectMake(16, 45, 320, 1)));
         CGFloat y = CGRectGetMaxY(visible) - radius;
-        HARNESS_CHECK(fabs(hypot(CGRectGetMinX(visible) - radius, y) - radius) < 0.001 &&
-                      fabs(hypot(CGRectGetMaxX(visible) - (352 - radius), y) - radius) < 0.001);
+        HARNESS_CHECK(hypot(CGRectGetMinX(visible) - radius, y) < radius &&
+                      hypot(CGRectGetMaxX(visible) - (352 - radius), y) < radius);
     }
     sg_capsule = NO;
     sg_inline = nil;
@@ -1120,8 +1131,9 @@ static void checkDurationTracking(UIWindow *window) {
     [duration addSubview:element];
     [[SGRDurationFollower new] follow:duration glass:card];
     CGRect drawn = [card convertRect:[slider trackRectForBounds:slider.bounds] fromView:slider];
-    HARNESS_CHECK(card.bounds.size.height == 48 && fabs(CGRectGetMinX(drawn) - 17.144) < 0.001 &&
-                  fabs(CGRectGetMaxX(drawn) - 334.856) < 0.001 && fabs(CGRectGetMaxY(drawn) - 47) < 0.001);
+    HARNESS_CHECK(card.bounds.size.height == 48 && fabs(CGRectGetMinX(drawn) - 16) < 0.001 &&
+                  fabs(CGRectGetMaxX(drawn) - 336) < 0.001 && fabs(CGRectGetMaxY(drawn) - 46) < 0.001 &&
+                  fabs(CGRectGetHeight(drawn) - 1) < 0.001);
     SGSetEnabled(SGRHideBarProgress, YES);
     SGRNowPlayingBarFollowTabBar();
     HARNESS_CHECK(duration.hidden);
@@ -1144,8 +1156,8 @@ static void checkDurationTracking(UIWindow *window) {
     unset(SGRHideBarProgress);
     SGRNowPlayingBarFollowTabBar();
     HARNESS_CHECK(!stripe.hidden && !suppressedLine);
-    HARNESS_CHECK(fabs(CGRectGetMinX(stripe.frame) - 17.144) < 0.001 &&
-                  fabs(CGRectGetMaxX(stripe.frame) - 334.856) < 0.001 && CGRectGetMaxY(stripe.frame) == 47);
+    HARNESS_CHECK(CGRectEqualToRect(stripe.frame, CGRectMake(16, 45, 320, 1)));
+    HARNESS_CHECK(stripe.clipsToBounds && stripe.layer.cornerRadius == .5);
     unset(SGRKeyBarCompact);
     [container willMoveToParentViewController:nil];
     [container.view removeFromSuperview];
@@ -1154,13 +1166,15 @@ static void checkDurationTracking(UIWindow *window) {
     UIView *pane = [[UIView alloc] initWithFrame:CGRectMake(20, 10, 200, 48)];
     UIView *slot = [[UIView alloc] initWithFrame:host.bounds];
     UIView *track = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 300, 2)];
+    pane.traitOverrides.displayScale = slot.traitOverrides.displayScale = 3;
     [host addSubview:pane];
     [host addSubview:slot];
     [slot addSubview:track];
     sg_durationFollower = [SGRDurationFollower new];
     [sg_durationFollower follow:slot glass:pane];
-    HARNESS_CHECK(CGRectGetMaxY(track.frame) == 57 && CGRectGetMidX(track.frame) == 120);
-    HARNESS_CHECK(fabs(CGRectGetMinX(track.frame) - 37.144) < 0.001 && fabs(CGRectGetMaxX(track.frame) - 202.856) < 0.001);
+    CGPoint midpoint = CGPointMake(150, 1);
+    HARNESS_CHECK(CGRectGetMaxY(track.frame) == 56 && [track convertPoint:midpoint toView:slot].x == 120);
+    HARNESS_CHECK(fabs(CGRectGetMinX(track.frame) - 36) < 0.001 && fabs(CGRectGetMaxX(track.frame) - 204) < 0.001);
     pane.center = CGPointMake(140, 34);
     [sg_durationFollower follow:slot glass:pane];
     CAFrameRateRange range = sg_durationFollower.link.preferredFrameRateRange;
@@ -1174,7 +1188,7 @@ static void checkDurationTracking(UIWindow *window) {
     HARNESS_CHECK(!sg_durationFollower.link);
     [center postNotificationName:UISceneDidActivateNotification object:window.windowScene];
     [sg_durationFollower follow:slot glass:pane];
-    HARNESS_CHECK(CGRectGetMidX(track.frame) == 160 && !sg_durationFollower.link);
+    HARNESS_CHECK([track convertPoint:midpoint toView:slot].x == 160 && !sg_durationFollower.link);
     sg_durationFollower = nil;
     [slot removeFromSuperview];
     [pane removeFromSuperview];
@@ -1200,27 +1214,27 @@ static void checkCompactCard(UIWindow *window) {
     SGRBarText *labels = placeAt(plainPage(), 48, NO);
     CGFloat white, alpha;
     HARNESS_CHECK([labels.artists.textColor getWhite:&white alpha:&alpha] && white == 1 && alpha >= .82);
-    if ([sg_cardGlass isKindOfClass:UIVisualEffectView.class] && ![sg_cardGlass conformsToProtocol:@protocol(SGAdaptiveGlass)]) {
-        [sg_cardGlass layoutIfNeeded];
-        UIView *content = ((UIVisualEffectView *)sg_cardGlass).contentView;
-        HARNESS_CHECK([content.backgroundColor getWhite:&white alpha:&alpha] && white == 0 && fabs(alpha - .45) < .001);
-        BarPixel pixels[48][360] = {0};
-        CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
-        CGContextRef context = CGBitmapContextCreate(pixels, 360, 48, 8, sizeof(pixels[0]), space,
-                                                    kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
-        [content.layer renderInContext:context];
-        CGContextRelease(context);
-        CGColorSpaceRelease(space);
-        HARNESS_CHECK(pixels[24][180].a);
-        HARNESS_CHECK(!pixels[2][2].a && !pixels[2][357].a && !pixels[45][2].a && !pixels[45][357].a);
-    }
+    HARNESS_CHECK([sg_cardGlass isKindOfClass:UIVisualEffectView.class]);
+    UIView *content = ((UIVisualEffectView *)sg_cardGlass).contentView;
+    HARNESS_CHECK(!content.backgroundColor || CGColorGetAlpha(content.backgroundColor.CGColor) == 0);
+    HARNESS_CHECK(!content.subviews.count);
+    extern BOOL harnessLegacyBar;
+    harnessLegacyBar = YES;
+    UIVisualEffectView *blur = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterialDark]];
+    blur.traitOverrides.displayScale = 2;
+    sg_cardGlass = blur;
+    refreshMiniTint();
+    HARNESS_CHECK([blur.contentView.backgroundColor getWhite:&white alpha:&alpha] && white == 0 && fabs(alpha - .45) < .001);
+    harnessLegacyBar = NO;
+    sg_cardGlass = objc_getAssociatedObject(container.view, &kGlassKey);
     CGRect art = SGRNowPlayingArtworkFrameIn(container.view, &radius);
-    HARNESS_CHECK(CGRectEqualToRect(art, CGRectMake(12, 12, 32, 32)) && radius == 8);
+    HARNESS_CHECK(CGRectEqualToRect(art, CGRectMake(11, 11, 34, 34)) && fabs(radius - 8) < .001);
     SGSetInt(SGRKeyBarArtworkShape, SGRBarArtworkShapeCircle);
     styleNowPlayingBar(container);
-    HARNESS_CHECK(CGRectEqualToRect(art, SGRNowPlayingArtworkFrameIn(container.view, &radius)) && radius == 16);
+    HARNESS_CHECK(CGRectEqualToRect(art, SGRNowPlayingArtworkFrameIn(container.view, &radius)) && radius == 17);
     SGSetEnabled(SGRKeyBarCompact, NO);
     styleNowPlayingBar(container);
+    HARNESS_CHECK(CGRectEqualToRect(SGRNowPlayingCardFrameIn(container.view, &radius), container.view.bounds) && radius == 28);
     HARNESS_CHECK(CGRectEqualToRect(SGRNowPlayingArtworkFrameIn(container.view, &radius), CGRectMake(8, 8, 40, 40)) && radius == 20);
     unset(SGRKeyBarCompact);
     unset(SGRKeyBarArtworkShape);

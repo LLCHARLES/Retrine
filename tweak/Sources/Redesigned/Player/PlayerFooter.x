@@ -55,6 +55,7 @@
 #import "Shared/Navigation/Links.h"
 #import "Shared/Player/PlayerState.h"
 #import <AVFoundation/AVFoundation.h>
+#import <AVKit/AVKit.h>
 #import <stdatomic.h>
 #import <objc/message.h>
 
@@ -484,6 +485,37 @@ static BOOL fireTapRecognizers(UIView *view) {
 
 void SGRPlayerOpenConnect(void) {
     if (!fireTapRecognizers(sg_connect)) SGRActivate(sg_connect);
+}
+
+// Own layer: m1's route button. An invisible system route picker laid over the AirPlay glyph: a tap opens
+// the system AirPlay picker (which presents fine in the landscape window, where Spotify's Connect sheet
+// crashed), a long press opens Spotify Connect. The glyph underneath stays the one drawn.
+static char kRoutePickerKey;
+@interface SGRRoutePickerHold : NSObject
+- (void)held:(UILongPressGestureRecognizer *)recognizer;
+@end
+@implementation SGRRoutePickerHold
+- (void)held:(UILongPressGestureRecognizer *)recognizer {
+    if (recognizer.state == UIGestureRecognizerStateBegan) SGRPlayerOpenConnect();
+}
+@end
+
+UIView *SGRPlayerRoutePickerIn(UIView *host) {
+    AVRoutePickerView *picker = objc_getAssociatedObject(host, &kRoutePickerKey);
+    if (!picker) {
+        picker = [AVRoutePickerView new];
+        picker.tintColor = UIColor.clearColor;
+        picker.activeTintColor = UIColor.clearColor;
+        picker.prioritizesVideoDevices = NO;
+        picker.accessibilityLabel = SGL(@"settings.home.pill.devices", @"Devices");
+        SGRRoutePickerHold *hold = [SGRRoutePickerHold new];
+        objc_setAssociatedObject(picker, &kRoutePickerKey, hold, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [picker addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:hold action:@selector(held:)]];
+        objc_setAssociatedObject(host, &kRoutePickerKey, picker, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [host addSubview:picker];
+    }
+    [host bringSubviewToFront:picker];
+    return picker;
 }
 
 // The queue's state as Spotify sets it, for the stand-in; Spotify's own glyph is drawn in clear.
@@ -1385,6 +1417,7 @@ static void placeQueueGlyph(UIView *host, UIView *spotifyQueue, CGPoint center) 
 
     SGRPlayerLowerRow(host);
     SGRPlayerCoverConnect(arrangedAround(connect, host), glyph);
+    if (connect && glyph) SGRPlayerRoutePickerIn(host).frame = CGRectMake(round(width * kMiddle) - kFooterPlatter / 2, rowY - kFooterPlatter / 2, kFooterPlatter, kFooterPlatter);
 
     // Lyrics and the redesign's queue glyph dim as the Music app's footer buttons do (footerPress). Connect and Spotify's
     // own queue button keep the platter under the row in the unit's view; their glyphs are Spotify's image views.

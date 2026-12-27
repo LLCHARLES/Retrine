@@ -19,9 +19,7 @@
     _title = [[UILabel alloc] initWithFrame:CGRectMake(0, SGRReleaseCoverSide + SGRGrid, SGRReleaseCoverSide, 19)];
     _title.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
     _detail = [[UILabel alloc] initWithFrame:CGRectMake(0, CGRectGetMaxY(_title.frame), SGRReleaseCoverSide, 17)];
-    _detail.font = [UIFont systemFontOfSize:13];
-    _detail.adjustsFontSizeToFitWidth = YES;
-    _detail.minimumScaleFactor = 0.8;
+    _detail.numberOfLines = 2;
     for (UIView *part in @[_art, _title, _detail]) [self.contentView addSubview:part];
     self.isAccessibilityElement = YES;
     self.accessibilityTraits = UIAccessibilityTraitButton;
@@ -30,7 +28,12 @@
 - (void)dealloc { [_task cancel]; }
 - (void)layoutSubviews {
     [super layoutSubviews];
-    if (!_listRow) return;
+    if (!_listRow) {
+        CGFloat top = CGRectGetMaxY(_title.frame);
+        _detail.frame = CGRectMake(0, top, SGRReleaseCoverSide,
+            ceil([_detail sizeThatFits:CGSizeMake(SGRReleaseCoverSide, CGFLOAT_MAX)].height));
+        return;
+    }
     BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     CGFloat width = self.bounds.size.width, side = self.bounds.size.height - 2 * SGRGrid;
     _art.frame = CGRectMake(rtl ? width - SGRSideMargin - side : SGRSideMargin, SGRGrid, side, side);
@@ -38,9 +41,10 @@
     CGFloat indent = side + 1.5 * SGRGrid;
     CGFloat x = SGRSideMargin + (rtl ? 0 : indent);
     CGFloat textWidth = MAX(0, width - 2 * SGRSideMargin - indent);
-    CGFloat y = (self.bounds.size.height - _title.bounds.size.height - _detail.bounds.size.height) / 2;
+    CGFloat detailHeight = ceil([_detail sizeThatFits:CGSizeMake(textWidth, CGFLOAT_MAX)].height);
+    CGFloat y = (self.bounds.size.height - _title.bounds.size.height - detailHeight) / 2;
     _title.frame = CGRectMake(x, y, textWidth, _title.bounds.size.height);
-    _detail.frame = CGRectMake(x, CGRectGetMaxY(_title.frame), textWidth, _detail.bounds.size.height);
+    _detail.frame = CGRectMake(x, CGRectGetMaxY(_title.frame), textWidth, detailHeight);
 }
 - (void)prepareForReuse {
     [super prepareForReuse];
@@ -51,6 +55,10 @@
 - (void)display:(SGSpotifyRelease *)item detail:(NSString *)detail {
     _title.text = self.accessibilityLabel = item.title;
     _detail.text = self.accessibilityValue = detail;
+    UIFont *font = [UIFont systemFontOfSize:13];
+    _detail.font = !_listRow && [detail sizeWithAttributes:@{NSFontAttributeName:font}].width > SGRReleaseCoverSide
+        ? [UIFont systemFontOfSize:12] : font;
+    [self setNeedsLayout];
     _title.textColor = SGRPrimary();
     _detail.textColor = SGRSecondary();
     [_task cancel];

@@ -8,6 +8,7 @@
 #import "AppLook.h"
 #import "Shared/AppBackground/SGAppBackground.h"
 #import "Shared/AppBackground/SGAppBackgroundStore.h"
+#import "Shared/PlanLabel/PlanLabel.h"
 #import "Core/SGCore.h"
 #import "Core/SGTopController.h"
 #import "Settings/SGModPage.h"
@@ -150,6 +151,7 @@ static UIColor *lyricsBackdrop(void) {
 static NSString *rootPage(UIView *view) {
     NSString *page = SGBrowsingPage(view);
     if (page) return page;
+    if (SGDrawerPage(view)) return @"drawer";
     if (lyricsPreview(view)) return @"";
     UIResponder *owner = view.nextResponder;
     if (![owner isKindOfClass:UIViewController.class]) return nil;
@@ -842,8 +844,27 @@ static UIColor *componentInk(UIView *view, SGRThemePalette *palette) {
     return nil;
 }
 
+static BOOL badgePill(UIView *view) {
+    return [view isMemberOfClass:UIView.class] && view.layer.cornerRadius > 0 && view.subviews.count == 1;
+}
+
+static void releaseBadgePaint(UIView *view) {
+    SGRThemePaint *paint = [bindings objectForKey:view];
+    if (paint) restore(view, paint, NO);
+}
+
 static void attach(UIView *view) {
     if (!view.window) return;
+    if ([view.accessibilityIdentifier isEqual:kSideDrawerBadgeID]) {
+        if (badgePill(view.superview)) releaseBadgePaint(view.superview);
+        releaseBadgePaint(view);
+        return;
+    }
+    if ([view.superview.accessibilityIdentifier isEqual:kSideDrawerBadgeID] ||
+        (badgePill(view) && [view.subviews.firstObject.accessibilityIdentifier isEqual:kSideDrawerBadgeID])) {
+        releaseBadgePaint(view);
+        return;
+    }
     SGRThemePaint *old = [bindings objectForKey:view];
     if ([view.accessibilityIdentifier isEqual:SGRLargeTitleIdentifier]) {
         styleView(view, themeForView(view.superview).primary, nil);
@@ -906,6 +927,31 @@ void SGRThemeViewMoved(UIView *view) {
     painting = NO;
 }
 
+static void badgeIdentifierWillChange(UIView *view, NSString *identifier) {
+    if (!SGRThemeEnabled() || !NSThread.isMainThread) return;
+    BOOL badge = [identifier isEqual:kSideDrawerBadgeID];
+    if (badge == [view.accessibilityIdentifier isEqual:kSideDrawerBadgeID]) return;
+    if (badge) {
+        // PlanLabel snapshots Spotify's colors as soon as the identifier setter returns.
+        BOOL outer = painting;
+        painting = YES;
+        if (badgePill(view.superview)) releaseBadgePaint(view.superview);
+        releaseBadgePaint(view);
+        for (UIView *child in view.subviews) releaseBadgePaint(child);
+        painting = outer;
+    } else {
+        // Either hook can be outermost. Let PlanLabel restore its snapshot before rebinding.
+        __weak UIView *formerBadge = view;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            UIView *badgeView = formerBadge;
+            if (!badgeView.window || [badgeView.accessibilityIdentifier isEqual:kSideDrawerBadgeID]) return;
+            if (badgePill(badgeView.superview)) SGRThemeViewMoved(badgeView.superview);
+            SGRThemeViewMoved(badgeView);
+            for (UIView *child in badgeView.subviews) SGRThemeViewMoved(child);
+        });
+    }
+}
+
 %group SGRThemePaintHooks
 %hook _TtC19NowPlaying_ViewImpl37NowPlayingViewContainerViewController
 - (UIStatusBarStyle)preferredStatusBarStyle {
@@ -922,6 +968,10 @@ void SGRThemeViewMoved(UIView *view) {
 }
 %end
 %hook UIView
+- (void)setAccessibilityIdentifier:(NSString *)identifier {
+    if (![self isKindOfClass:UILabel.class]) badgeIdentifierWillChange(self, identifier);
+    %orig;
+}
 - (void)didMoveToWindow {
     %orig;
     if ([self isKindOfClass:UILabel.class] && SGRLookNow()) return;
@@ -1058,6 +1108,11 @@ void SGRThemeViewMoved(UIView *view) {
 }
 %end
 %hook UILabel
+// PlanLabel can capture the inherited setter before the UIView theme hook is installed.
+- (void)setAccessibilityIdentifier:(NSString *)identifier {
+    badgeIdentifierWillChange(self, identifier);
+    %orig;
+}
 - (void)setTextColor:(UIColor *)color {
     if (SGRThemeEnabled() && NSThread.isMainThread && !painting) {
         SGRThemePaint *paint = labelPaint(self, color, nil);

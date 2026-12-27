@@ -52,6 +52,7 @@
 #import "Redesigned/Player/PlayerElements.h"
 #import "Redesigned/Podcast/Podcast.h"
 #import "Redesigned/Artist/ArtistHiddenReleases.h"
+#import "Redesigned/Artist/ArtistDiscography.h"
 #import "Redesigned/Artist/ArtistReleaseOverrides.h"
 #import "Redesigned/Home/SGRPageAmbient.h"
 #import "Redesigned/Home/Home.h"
@@ -307,7 +308,7 @@ static BOOL streamSwitch(NSString *key) {
 }
 
 static Class settingClass(NSString *key, NSDictionary *registered) {
-    if ([key isEqual:SGKeyVisualMode] || [key isEqual:SGKeyModePlayerBackground]) return NSNumber.class;
+    if ([key isEqual:SGKeyVisualMode] || [key isEqual:SGKeyModePlayerBackground] || [key isEqual:SGRKeyLyricsBackground]) return NSNumber.class;
     if ([key isEqual:SGRKeyArtistReleaseOverrides]) return NSDictionary.class;
     if ([key isEqual:SGKeyAppBackgroundMode] || [key isEqual:SGKeyAppBackgroundRGB]) return NSNumber.class;
     if (streamSwitch(key) || [key isEqual:SGKeyPopularLimit]) return NSNumber.class;
@@ -462,7 +463,7 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
                 n >= 40 && n <= 140 && fmod(n, 10) == 0;
         }
         NSString *field = [key substringFromIndex:[key hasPrefix:pipBackground] ? pipBackground.length : lockBackground.length];
-        if ([field isEqual:@"mode"]) return n >= SGLyricsBackgroundCover && n <= SGLyricsBackgroundSolid && n == floor(n);
+        if ([field isEqual:@"mode"]) return n >= SGLyricsBackgroundCover && n <= SGLyricsBackgroundMaxMode && n == floor(n);
         if ([field isEqual:@"darkness"]) return n >= 0 && n <= 85;
         if ([field isEqual:@"blur"]) return n >= 0 && n <= SGLyricsBackgroundMaxBlur;
         return [field isEqual:@"color"] && n >= 0 && n <= 0xFFFFFF && n == floor(n);
@@ -504,11 +505,14 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
     if ([key isEqual:SGKeyQueueToastStyle]) return SGBackgroundValidNumber(value, SGQueueToastHidden);
     if ([key isEqual:SGKeyQueueToastSeconds]) return SGBackgroundValidNumber(value, SGQueueToastMaxSeconds);
     if ([key isEqual:SGKeyLikedColor]) return [value isEqual:@(-1)] || SGBackgroundValidNumber(value, 0xFFFFFF);
+    if ([key isEqual:SGRKeyMenuHighlight] || [key isEqual:SGRKeyMenuHighlightRGB]) return SGRMenuHighlightValueValid(key, value);
     if ([key isEqual:SGRKeyAlbumHeaderStyle] || [key isEqual:SGRKeyPlaylistHeaderStyle])
         return SGBackgroundValidNumber(value, SGRPageBeside);
     if ([key isEqual:SGRKeyAlbumDiscPrint]) return SGBackgroundValidNumber(value, SGRDiscNone);
     if ([key isEqual:SGRKeyPlaylistDisc]) return SGBackgroundValidNumber(value, SGRPlaylistVinyl);
     if ([key isEqual:SGRKeyArtistPhotoStyle]) return SGBackgroundValidNumber(value, SGRArtistPhotoStyleCount - 1);
+    if ([key isEqual:SGRKeyReleaseLayout]) return SGBackgroundValidNumber(value, SGRReleaseCompact);
+    if ([key isEqual:SGRKeyReleaseDetails]) return SGBackgroundValidNumber(value, SGRReleaseDateAndType);
     if ([key isEqual:SGRKeyArtistLogoEffect]) return SGBackgroundValidNumber(value, SGRLogoEffectCount - 1);
     if ([key isEqual:SGKeyPictureInPicture] || [key isEqual:SGKeySponsorBlockContribute] ||
         [key isEqual:SGRKeyTabTintAccent] || [key isEqual:SGRKeyDiscVinyl] || [key isEqual:SGRKeyRestingCovers] ||
@@ -526,6 +530,7 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
     if (!kind || ![value isKindOfClass:kind]) return NO;
     if ([key isEqual:SGKeyVisualMode]) return SGBackgroundValidNumber(value, SGModeCount - 1);
     if ([key isEqual:SGKeyModePlayerBackground]) return SGBackgroundValidNumber(value, SGRPlayerBackgroundScene);
+    if ([key isEqual:SGRKeyLyricsBackground]) return SGBackgroundValidNumber(value, SGRLyricsBackgroundColours);
     if ([key isEqual:SGRKeyLook]) return SGBackgroundValidNumber(value, SGRLookBubbles);
     if ([key isEqual:SGRKeyPlayerStyle]) return SGBackgroundValidNumber(value, SGRPlayerStyleWater);
     if ([key isEqual:SGKeyLockScreenLyricsStyle]) return SGBackgroundValidNumber(value, SGLyricsClipChat);

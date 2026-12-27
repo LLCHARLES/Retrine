@@ -194,6 +194,7 @@
 "common.add" = "Añadir";
 
 "common.cancel" = "Cancelar";
+"common.close" = "Cerrar";
 
 "common.delete" = "Eliminar";
 "common.hide" = "Ocultar";
@@ -562,6 +563,9 @@
 "menu.icons" = "Mostrar iconos del menú";
 
 "menu.icons_hint" = "Muestra iconos junto a los elementos del menú. Los cambios se aplican al instante.";
+"menu.highlight" = "Resaltado de la canción elegida";
+"menu.highlight_hint" = "El contorno alrededor de una canción mientras su menú está abierto. Los cambios se aplican al instante.";
+"menu.highlight_keywords" = "contorno\ncolor\nselección\nacento";
 
 "menu.keywords" = "reordenar\nmás\nocultar\nopciones de Spotify";
 
@@ -1096,6 +1100,11 @@
 "settings.artist.releases.featured.subtitle" = "Muestra las colaboraciones en Últimos lanzamientos en los perfiles de artistas y en Inicio › Siguiendo.";
 "settings.artist.releases.featured.title" = "Incluir colaboraciones";
 "settings.artist.releases.header" = "Lanzamientos";
+"settings.artist.releases.layout" = "Diseño de la lista de lanzamientos";
+"settings.artist.releases.selecting" = "Compacto al seleccionar";
+"settings.artist.releases.compact" = "Compacto";
+"settings.artist.releases.details" = "Detalles del lanzamiento";
+"settings.artist.releases.both" = "Fecha y tipo";
 "settings.artist.releases.latest" = "Últimos lanzamientos";
 "settings.artist.share_in_header.title" = "Botón Compartir en el encabezado";
 "settings.artist.spotify_own.header" = "Propio de Spotify";
@@ -1395,6 +1404,9 @@
 "settings.background.mode.gradient" = "Degradado de color del álbum";
 "settings.background.mode.monochrome" = "Portada del álbum monocroma";
 "settings.background.mode.solid" = "Color sólido";
+"settings.background.mode.mesh" = "Malla de colores del álbum";
+"settings.background.mode.vignette" = "Viñeta cinematográfica";
+"settings.background.mode.black" = "Negro puro (OLED)";
 "settings.background.mode.subtitle" = "Se usa cuando no hay portada animada disponible.";
 "settings.background.mode.title" = "Fondo";
 
@@ -2307,12 +2319,12 @@
 "settings.localmusic.albums" = "Álbumes";
 "settings.localmusic.artists" = "Artistas";
 "settings.localmusic.browse" = "Solo exploración. La reproducción y la cola no están verificadas para estos archivos en esta versión de Spotify.";
-"settings.localmusic.empty" = "No hay archivos importados";
+"settings.localmusic.empty" = "No se encontraron archivos de audio locales";
 "settings.localmusic.failed" = "Spotify no pudo reproducir esto.";
 "settings.localmusic.folders" = "Carpetas";
 "settings.localmusic.free_limit" = "Spotify Free limita reproducir canciones elegidas. Simular Premium en Configuración de Retrine elimina este límite.";
 "settings.localmusic.go_artist" = "Ir al artista";
-"settings.localmusic.imported" = "Importado";
+"settings.localmusic.documents" = "Documentos";
 "settings.localmusic.library" = "Biblioteca local";
 "settings.localmusic.loading" = "Cargando archivos locales…";
 "settings.localmusic.play" = "Reproducir";
@@ -2713,6 +2725,11 @@
 "settings.lyricsstyle.outline" = "Contorno";
 "settings.lyricsstyle.shimmer" = "Destello";
 "settings.lyricsstyle.title" = "Estilos de letras";
+"settings.lyrics.background.title" = "Fondo de las letras";
+"settings.lyrics.background.player" = "Igual que el reproductor";
+"settings.lyrics.background.animated" = "Portada animada";
+"settings.lyrics.background.still" = "Portada estática";
+"settings.lyrics.background.colors" = "Colores de la portada";
 
 "settings.lyricstext.choice.lyrics" = "Letras";
 "settings.lyricstext.choice.pronunciation" = "Pronunciación";
@@ -2961,24 +2978,16 @@ Portado de él, en la página Premium, anuncios y privacidad: Ocultar anuncios (
 "settings.mod.update.app_source.subtitle" = "Actualizaciones en SideStore, AltStore, Feather o RyukSign";
 "settings.mod.update.app_source.title" = "Añadir fuente de la app";
 "settings.mod.update.auto_check.title" = "Comprobar automáticamente";
-"settings.mod.update.beta.subtitle" = "Una beta, en GitHub";
-"settings.mod.update.came_out_on" = ", publicada el ";
 "settings.mod.update.changes.header" = "Cambios";
 "settings.mod.update.check_now.title" = "Buscar ahora";
 "settings.mod.update.empty.subtitle" = "Toca para leer la versión en GitHub";
 "settings.mod.update.empty.title" = "Sin notas escritas";
 "settings.mod.update.get_version.title_prefix" = "Notas de la versión ";
-"settings.mod.update.intro.is_newest" = "Esta compilación, %s, es la versión más reciente de GitHub%@. Lo que incluye está abajo.";
-"settings.mod.update.intro.newer_available" = "%@%@, y esta compilación es %s. Todo lo que hay entre medias está abajo.";
-"settings.mod.update.intro.not_checked" = "Esta compilación es %s. Aún no se ha consultado GitHub.";
-"settings.mod.update.intro.up_to_date" = "Esta compilación es %s. La última comprobación no encontró una versión más reciente.";
-"settings.mod.update.notice.action.get_it" = "Ver en GitHub";
 "settings.mod.update.notice.action.not_now" = "Ahora no";
-"settings.mod.update.notice.action.whats_new" = "Novedades";
-"settings.mod.update.notice.alert.title" = "%@ está disponible";
-"settings.mod.update.notice.beta_explanation" = " Esta es una beta, una compilación de prueba previa al próximo lanzamiento.";
-"settings.mod.update.notice.current_build" = "Esta compilación es %s.";
-"settings.mod.update.notice.more_changes" = "\n\ny %lu más en %@.";
+"settings.mod.update.notice.action.update" = "Actualizar";
+"settings.mod.update.notice.alert.title" = "Actualización de Retrine disponible";
+"settings.mod.update.notice.more_changes" = "y %lu mejoras más";
+"settings.mod.update.notice.subtitle" = "Firma e instala directamente desde la app.";
 "settings.mod.update.release.subtitle" = "En GitHub";
 "settings.mod.update.status.checking" = "buscando…";
 "settings.mod.update.status.failed" = "error al buscar";
@@ -4064,6 +4073,8 @@ Portado de él, en la página Premium, anuncios y privacidad: Ocultar anuncios (
 "settings.player.photo.choose" = "Elegir foto";
 "settings.player.picture_in_picture.subtitle" = "Mantén los vídeos de Spotify reproduciéndose en una ventana pequeña al salir de Spotify. Se aplica a partir del siguiente vídeo.";
 "settings.player.picture_in_picture.title" = "Imagen en imagen";
+"settings.player.disable_jam.title" = "Desactivar Jam";
+"settings.player.disable_jam.subtitle" = "Oculta en todo Spotify los botones y las opciones de menú para iniciar una Jam o unirte a una.";
 "settings.player.play_next_menu.title" = "Reproducir a continuación en el menú contextual";
 "settings.player.player_screen.header" = "Pantalla del reproductor";
 "settings.player.preview.a11y" = "Vista previa del reproductor";
@@ -4113,6 +4124,9 @@ Portado de él, en la página Premium, anuncios y privacidad: Ocultar anuncios (
 "settings.player.remember_speed.subtitle" = "Restaura tus últimos valores de los deslizadores al volver a abrir Spotify.";
 "settings.player.remember_speed.title" = "Recordar velocidad y tono";
 "settings.player.rolling_digits.subtitle" = "Los dígitos que cambian bajo la barra de progreso ruedan a su posición.";
+"settings.player.marquee.title" = "Desplazamiento del título y del artista";
+"settings.player.marquee.bounce" = "Ida y vuelta";
+"settings.player.marquee.loop" = "Bucle continuo";
 "settings.player.rolling_digits.title" = "Dígitos de tiempo rodantes";
 "settings.player.sheet_style.title" = "Reproductor estilo hoja";
 "settings.player.shrink_on_pause.title" = "Reducir la portada al pausar";
@@ -4345,7 +4359,9 @@ Portado de él, en la página Premium, anuncios y privacidad: Ocultar anuncios (
 "settings.signing.mismatch.alert.title" = "La pantalla de bloqueo no puede abrir Spotify";
 "settings.signing.mismatch.subtitle" = "Toca para ver la solución";
 "settings.signing.mismatch.title" = "La pantalla de bloqueo no puede abrir Spotify";
-"settings.signing.signed_until.subtitle" = "A las %@. Un Apple ID gratuito firma por 7 días.";
+"settings.signing.signed_until.refreshed" = "Renovado";
+"settings.signing.signed_until.refreshed.subtitle" = "El perfil integrado aún muestra la fecha anterior a la renovación. Consulta la fecha de caducidad actual en SideStore o AltStore.";
+"settings.signing.signed_until.subtitle" = "A las %@. Es posible que esta fecha no cambie al renovar la firma en SideStore o AltStore.";
 "settings.signing.signed_until.title" = "Firmado hasta";
 
 "settings.sing.button.hint" = "Reduce la voz";
@@ -5362,7 +5378,8 @@ Portado de él, en la página Premium, anuncios y privacidad: Ocultar anuncios (
 "updater.beta" = "Beta";
 "updater.bundle" = "ID de paquete";
 "updater.cancelling" = "Cancelando…";
-"updater.certificate" = "Certificado de firma";
+"updater.certificate" = "Certificado";
+"updater.custom" = "ID de paquete personalizado…";
 "updater.cleanup_error" = "No se pudieron borrar los archivos temporales. Reinicia Retrine para intentarlo de nuevo.";
 "updater.copy" = "Cambiar el ID de paquete instala una segunda copia.";
 "updater.details" = "%@ · Caduca %@\nID de paquete: %@";
@@ -5383,7 +5400,11 @@ Portado de él, en la página Premium, anuncios y privacidad: Ocultar anuncios (
 "updater.installed" = "Instalado (%@)";
 "updater.invalid" = "Usa un ID con puntos como com.example.app. Solo se permiten letras, números y guiones en cada parte.";
 "updater.ipa_error" = "Elige un .ipa de Spotify legible y descifrado.";
-"updater.mismatch" = "Este ID de paquete no coincide con el perfil anterior.";
+"updater.mismatch" = "Este certificado no permite firmar %@. Elige otro ID de paquete u otro certificado.";
+"updater.newer" = "Actualización disponible · Spotify %@";
+"updater.notes" = "Notas de la versión";
+"updater.older" = "Versión anterior · Spotify %@";
+"updater.running" = "Instalado · En ejecución en Spotify %@";
 "updater.no_release" = "Comprueba las versiones primero";
 "updater.package_error" = "No se pudo abrir el IPA firmado. Comprueba el espacio libre e inténtalo de nuevo.";
 "updater.packaging" = "Empaquetando Retrine…";
@@ -5399,12 +5420,25 @@ Portado de él, en la página Premium, anuncios y privacidad: Ocultar anuncios (
 "updater.sign_error" = "Error al firmar. Comprueba el certificado, el perfil y el ID de paquete.";
 "updater.signing" = "Firmando Retrine…";
 "updater.space" = "No se pudo preparar el almacenamiento temporal. Comprueba el espacio libre.";
-"updater.spotify" = "Versión de Spotify";
+"updater.stage.checksum" = "La suma de verificación de la versión no es válida.";
+"updater.stage.checksum_download" = "No se pudo descargar la suma de verificación de la versión.";
+"updater.stage.clone" = "No se pudo clonar esta instalación de Retrine.";
+"updater.stage.digests" = "Faltan los hashes de la versión. Vuelve a buscar actualizaciones.";
+"updater.stage.directories" = "No se pudieron crear las carpetas privadas de preparación.";
+"updater.stage.download" = "No se pudo descargar el kit de la versión.";
+"updater.stage.integrity" = "El kit no superó la comprobación de integridad o versión.";
+"updater.stage.invalid" = "El ID de paquete o la carpeta de trabajo no son válidos.";
+"updater.stage.ipa" = "El IPA descifrado de Spotify no es válido o no es compatible.";
+"updater.stage.libraries" = "Las bibliotecas de la versión no son compatibles.";
+"updater.stage.overlays" = "No se pudieron aplicar las superposiciones o extensiones de la versión.";
+"updater.stage.package" = "No se pudo empaquetar el Payload firmado.";
+"updater.stage.shaders" = "Los recursos de sombreado instalados no son compatibles con esta versión.";
 "updater.stable" = "Estable";
 "updater.stage_error" = "No se pudo preparar esta versión. Comprueba la conexión y el espacio libre, o prueba otra versión.";
 "updater.store" = "App Store";
 "updater.store_error" = "Los perfiles de App Store no se pueden instalar directamente.";
-"updater.widgets" = "Este perfil instala Retrine sin widgets.";
+"updater.whats_new" = "Novedades de %@";
+"updater.widgets" = "No se conservarán los widgets";
 "updater.continue" = "Continuar sin estas funciones";
 "updater.no_spotify_widget" = "Esta instalación no incluirá el widget de Spotify.";
 "updater.omitted" = "Extensiones no incluidas: %@";

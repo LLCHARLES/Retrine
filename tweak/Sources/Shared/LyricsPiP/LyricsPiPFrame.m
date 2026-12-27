@@ -51,6 +51,11 @@ static CGFloat sg_height(NSString *text, CGFloat width, CGFloat size, CTParagrap
 @property (nonatomic) BOOL rtl;
 @end
 @implementation SGPiPSweep
+- (CGFloat)widthAt:(NSInteger)ms {
+    if (ms < _start) return 0;
+    if (ms >= _end) return _box.size.width;
+    return floor(_box.size.width * (ms - _start) / (_end - _start));
+}
 @end
 
 @interface SGPiPInk : NSObject
@@ -73,14 +78,16 @@ static CGFloat sg_height(NSString *text, CGFloat width, CGFloat size, CTParagrap
         CGContextSetAlpha(c, 1);
         CGContextBeginPath(c);
         for (SGPiPSweep *span in _sweeps) {
-            if (ms < span.start) continue;
+            CGFloat width = [span widthAt:ms];
+            if (!width) continue;
             CGRect box = span.box;
-            if (ms < span.end) {
-                CGFloat width = box.size.width * (ms - span.start) / (span.end - span.start);
-                if (span.rtl) box.origin.x = CGRectGetMaxX(box) - width;
-                box.size.width = width;
-            }
+            if (span.rtl) box.origin.x = CGRectGetMaxX(box) - width;
+            box.size.width = width;
             CGContextAddRect(c, box);
+        }
+        if (CGContextIsPathEmpty(c)) {
+            CGContextRestoreGState(c);
+            return;
         }
         CGContextClip(c);
         CGContextSetTextPosition(c, _origin.x, _origin.y);
@@ -121,7 +128,7 @@ static void addInk(NSMutableArray *ink, CTLineRef line, CGPoint origin, CGRect c
             SGPiPSweep *span = [SGPiPSweep new];
             span.rtl = rtl;
             span.box = CGRectMake(origin.x + MIN(a, b), clip.origin.y, fabs(b - a), clip.size.height);
-            NSInteger duration = word.end - word.start;
+            NSInteger duration = MAX(0, word.end - word.start);
             span.start = word.start + duration * (NSInteger)(part.location - range.location) / (NSInteger)range.length;
             span.end = word.start + duration * (NSInteger)(NSMaxRange(part) - range.location) / (NSInteger)range.length;
             [item.sweeps addObject:span];
@@ -268,7 +275,7 @@ static NSMutableArray<NSValue *> *frameGeometry(SGLyricsPiPStyle *style, CGRect 
     return rects;
 }
 
-static void lyricRects(NSMutableArray *rects, NSArray *texts, CGRect area, SGLyricsPiPStyle *style,
+static CGFloat lyricRects(NSMutableArray *rects, NSArray *texts, CGRect area, SGLyricsPiPStyle *style,
                        NSInteger align, SGLyricsPiPVoice *voice, NSMutableArray *ink) {
     NSArray *order = texts.count > 8 ? @[@0, @8, @3, @4, @1] : @[@0, @3, @4, @1];
     CGFloat total = 0; NSUInteger count = 0;
@@ -277,7 +284,9 @@ static void lyricRects(NSMutableArray *rects, NSArray *texts, CGRect area, SGLyr
         total += weights[index.unsignedIntegerValue]; count++;
     }
     CGFloat gap = MIN(10, floor(area.size.height / (4 * MAX(1, count))));
-    CGFloat available = area.size.height - gap * MAX(0, (NSInteger)count - 1);
+    BOOL backing = texts.count > 8 && [texts[8] length] && [texts[0] length];
+    CGFloat backingGap = floor(gap * .4), inset = align == 1 ? 0 : 12;
+    CGFloat available = area.size.height - gap * MAX(0, (NSInteger)count - 1) + (backing ? gap - backingGap : 0);
     CGFloat heights[9] = {0}, minimum[9] = {0}, sizes[9] = {0}, slack = available;
     for (NSNumber *index in order) {
         NSUInteger i = index.unsignedIntegerValue;
@@ -285,24 +294,30 @@ static void lyricRects(NSMutableArray *rects, NSArray *texts, CGRect area, SGLyr
         CGFloat cap = floor(available * weights[i] / total);
         CGFloat size = i == 8 ? MAX(1, floor(sizes[0] * .7)) : sizeFor(style, i);
         minimum[i] = MIN(size, MIN(minFor(i), MAX(1, floor(cap / 2))));
-        sizes[i] = sg_layout(texts[i], CGRectMake(0, 0, area.size.width, cap), size, minimum[i],
+        CGFloat width = area.size.width - (i == 8 ? inset : 0);
+        sizes[i] = sg_layout(texts[i], CGRectMake(0, 0, width, cap), size, minimum[i],
             1, nil, style, roleFor(i), &heights[i], align, nil).size;
         slack -= heights[i];
     }
-    CGFloat top = CGRectGetMaxY(area) - floor(slack * style.verticalPosition / 2);
+    CGFloat top = CGRectGetMaxY(area) - (voice ? 0 : floor(slack * style.verticalPosition / 2));
     for (NSNumber *index in order) {
         NSUInteger i = index.unsignedIntegerValue;
         CGFloat height = heights[i];
         if (!height) continue;
         CGRect box = CGRectMake(area.origin.x, top - height, area.size.width, height);
+        if (i == 8) {
+            box.size.width -= inset;
+            if (align == 0) box.origin.x += inset;
+        }
         if (rects) rects[i] = [NSValue valueWithCGRect:box];
         if (ink) {
-            CGFloat white = i == 0 ? 1 : i == 1 ? .58 : i == 3 ? .82 : .72;
+            CGFloat white = i == 0 ? 1 : i == 1 ? .58 : i == 3 ? .82 : i == 8 ? .63 : .72;
             NSArray *words = i == 0 ? voice.words : i == 8 ? voice.backingWords : nil;
             sg_layout(texts[i], box, sizes[i], minimum[i], white, ink, style, roleFor(i), NULL, align, words);
         }
-        top -= height + gap;
+        top -= height + (i == 0 && backing ? backingGap : gap);
     }
+    return area.size.height - slack;
 }
 
 NSArray<NSValue *> *SGLyricsPiPFrameRects(NSArray<NSString *> *content, SGLyricsPiPStyle *style) {
@@ -314,6 +329,7 @@ NSArray<NSValue *> *SGLyricsPiPFrameRects(NSArray<NSString *> *content, SGLyrics
 
 @implementation SGLyricsPiPLyricLayer {
     NSMutableArray<SGPiPInk *> *_ink;
+    CGFloat _offsetY;
 }
 - (instancetype)initWithContent:(NSArray<NSString *> *)content voices:(NSArray<SGLyricsPiPVoice *> *)voices
     style:(SGLyricsPiPStyle *)style {
@@ -322,21 +338,36 @@ NSArray<NSValue *> *SGLyricsPiPFrameRects(NSArray<NSString *> *content, SGLyrics
     CGRect area;
     frameGeometry(style, &area);
     if (!voices.count) lyricRects(nil, content, area, style, style.alignment, nil, _ink);
-    CGFloat height = area.size.height / MAX(1, voices.count);
+    if (!voices.count) return self;
+    BOOL duet = voices.count > 1;
+    CGFloat gap = duet ? MIN(16, floor(area.size.height / (4 * voices.count))) : 0;
+    CGFloat height = floor((area.size.height - gap * (voices.count - 1)) / voices.count);
+    CGFloat inset = duet ? floor(area.size.width * .08) : 0;
+    CGFloat used = 0;
     for (NSUInteger i = 0; i < voices.count; i++) {
         SGLyricsPiPVoice *voice = voices[i];
-        CGRect band = CGRectMake(area.origin.x, CGRectGetMaxY(area) - (i + 1) * height, area.size.width, height);
-        BOOL duet = voices.count > 1;
-        NSInteger align = duet ? (voice.align == SGKaraokeAlignTrailing ? 2 : 0) : style.alignment;
+        NSInteger align = voice.align == SGKaraokeAlignTrailing ? 2 : duet ? 0 : style.alignment;
+        if (i) used += gap;
+        CGRect band = CGRectMake(area.origin.x + (align == 2 ? inset : 0), CGRectGetMaxY(area) - used - height,
+                                 area.size.width - inset, height);
         BOOL supplements = height >= (voice.backing.length ? 150 : 112);
         NSArray *texts = @[voice.text, duet ? @"" : content[1], @"", supplements ? voice.pronunciation : @"",
             supplements ? voice.translation : @"", @"", @"", @"", voice.backing ?: @""];
-        lyricRects(nil, texts, band, style, align, voice, _ink);
+        used += lyricRects(nil, texts, band, style, align, voice, _ink);
     }
+    _offsetY = -floor((area.size.height - used) * style.verticalPosition / 2);
     return self;
 }
+- (BOOL)sweepChangedFrom:(NSInteger)fromMs to:(NSInteger)toMs {
+    for (SGPiPInk *item in _ink) for (SGPiPSweep *span in item.sweeps)
+        if ([span widthAt:fromMs] != [span widthAt:toMs]) return YES;
+    return NO;
+}
 - (void)drawIn:(CGContextRef)context lyricsMs:(NSInteger)ms animated:(BOOL)animated {
+    CGContextSaveGState(context);
+    CGContextTranslateCTM(context, 0, _offsetY);
     for (SGPiPInk *item in _ink) [item draw:context ms:ms animated:animated];
+    CGContextRestoreGState(context);
 }
 @end
 
@@ -348,6 +379,14 @@ static SGLyricsPiPTextFit metadataLine(NSString *text, CGRect box, SGLyricsPiPSt
     NSString *single = [[text componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet] componentsJoinedByString:@" "];
     NSAttributedString *string = sg_attributed(single, size, paragraph, color, style, roleFor(slot));
     CTLineRef line = CTLineCreateWithAttributedString((__bridge CFAttributedStringRef)string);
+    BOOL rtl = NO;
+    for (id value in (__bridge NSArray *)CTLineGetGlyphRuns(line)) {
+        CTRunRef run = (__bridge CTRunRef)value;
+        if (CTRunGetStringRange(run).location == 0) {
+            rtl = (CTRunGetStatus(run) & kCTRunStatusRightToLeft) != 0;
+            break;
+        }
+    }
     BOOL truncated = CTLineGetTypographicBounds(line, NULL, NULL, NULL) > box.size.width;
     if (truncated) {
         NSAttributedString *dots = sg_attributed(@"…", size, paragraph, color, style, roleFor(slot));
@@ -362,7 +401,8 @@ static SGLyricsPiPTextFit metadataLine(NSString *text, CGRect box, SGLyricsPiPSt
         CGContextSaveGState(c);
         CGContextClipToRect(c, box);
         CGContextSetTextMatrix(c, CGAffineTransformIdentity);
-        CGContextSetTextPosition(c, box.origin.x, CGRectGetMidY(box) - (ascent - descent) / 2);
+        CGFloat x = box.origin.x + (rtl ? CTLineGetPenOffsetForFlush(line, 1, box.size.width) : 0);
+        CGContextSetTextPosition(c, x, CGRectGetMidY(box) - (ascent - descent) / 2);
         CGColorRef shadow = CGColorCreateGenericGray(0, .48);
         CGContextSetShadowWithColor(c, CGSizeMake(0, -1), 3, shadow);
         CGColorRelease(shadow);

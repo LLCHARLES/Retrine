@@ -15,6 +15,18 @@ static void checkThemeBackup(NSUserDefaults *store, NSString *suite) {
     HARNESS_CHECK(!exportSettings(@{SGKeyAppBackgroundMode:@4}).count);
     [store removePersistentDomainForName:suite];
     puts("background backup: portable mode/RGB, no photo and invalid values passed");
+    for (NSNumber *mode in @[@0, @1, @2, @3]) {
+        NSDictionary *choice = @{SGRKeyLyricsBackground:mode};
+        NSData *data = [NSJSONSerialization dataWithJSONObject:exportSettings(choice) options:0 error:nil];
+        importSettings([NSJSONSerialization JSONObjectWithData:data options:0 error:nil], store, [store persistentDomainForName:suite]);
+        HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:choice]);
+    }
+    for (id invalid in @[@YES, @(-1), @4, @1.5, @"2"]) {
+        NSDictionary *bad = @{SGRKeyLyricsBackground:invalid};
+        importSettings(bad, store, [store persistentDomainForName:suite]);
+        HARNESS_CHECK(!exportSettings(bad).count && [[store objectForKey:SGRKeyLyricsBackground] isEqual:@3]);
+    }
+    [store removePersistentDomainForName:suite];
     NSString *identifier = @"4606FD8C-28F4-4F62-9941-0AAF06B0E812";
     NSDictionary *preset = @{@"id":identifier, @"name":@"Ocean", @"base":@"artwork",
         @"roles":@{@"card":@0, @"primary":@0xFFFFFF}, @"pages":@{@"home":@{@"accent":@0x117799}}};

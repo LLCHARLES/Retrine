@@ -293,9 +293,9 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
     [_canvas addSubview:_chip];
 
     // The words glide as the player's own do.
-    _title = [SGMarqueeLabel new];
+    _title = [SGMarqueeLabel playerLabel];
     _title.textColor = SGRPrimary();
-    _artist = [SGMarqueeLabel new];
+    _artist = [SGMarqueeLabel playerLabel];
     _artist.textColor = SGRSecondary();
     _more = glyphView(@"ellipsis", kMoreGlyph, UIImageSymbolWeightSemibold);
     _star = glyphView(@"star", kMoreGlyph, UIImageSymbolWeightSemibold);
@@ -1192,6 +1192,21 @@ SGModRow *SGRLyricsKeepMicRow(void) {
     return row;
 }
 
+SGModRow *SGRLyricsBackgroundRow(void) {
+    NSArray *choices = @[SGL(@"settings.lyrics.background.player", @"Same as player"),
+                         SGL(@"settings.lyrics.background.animated", @"Animated artwork"),
+                         SGL(@"settings.lyrics.background.still", @"Static album artwork"),
+                         SGL(@"settings.lyrics.background.colors", @"Album artwork colors")];
+    SGModRow *row = SGMenuRow(SGL(@"settings.lyrics.background.title", @"Lyrics background"), choices,
+        ^NSString *{ return choices[SGRLyricsBackground()]; }, ^(NSInteger index) {
+            SGSetInt(SGRKeyLyricsBackground, index);
+            SGRSyncLyricsBackground();
+        });
+    SGSearchIdentified(row, SGRKeyLyricsBackground);
+    SGSearchKeywords(row, [choices componentsJoinedByString:@" "]);
+    return row;
+}
+
 SGModRow *SGRLyricsBehindMicRow(void) {
     SGModRow *row = SGHideRow(SGL(@"settings.lyrics.behind_mic.title", @"Lyrics behind the mic"),
                               SGL(@"settings.lyrics.behind_mic.subtitle", @"When the controls hide, lyrics fade at the bottom edge instead of above the mic."),
@@ -1320,12 +1335,14 @@ NSArray<SGModSection *> *SGRPlayerSheetSections(SGModPage *(^host)(void)) {
     SGModRow *lyrics = SGMenuRow(SGL(@"settings.lyricsstyle.menu", @"Lyrics Style"), SGRLyricsLookPresetNames(),
         ^NSString *{ return SGRLyricsLookSummary(); }, ^(NSInteger index) { SGRSetLyricsLook(SGRLyricsLookPreset(index), nil); });
     lyrics.visible = ^BOOL { return SGRPlayerLyricsOpen(); };
+    SGModRow *lyricsBackground = SGRLyricsBackgroundRow();
+    lyricsBackground.visible = ^BOOL { return SGRPlayerLyricsOpen() || SGRLandscapeLyricsField() != nil; };
     NSMutableArray<SGModSection *> *sections = [backgroundSections(host, nil, nil, nil) mutableCopy];
     for (SGModSection *section in sections) for (SGModRow *row in section.rows) {
         BOOL (^visible)(void) = row.visible;
         row.visible = ^BOOL { return (sideways() || !SGRPlayerSkinShowing()) && (!visible || visible()); };
     }
-    [sections insertObject:SGSection(nil, @[lyrics, style, styled]) atIndex:0];
+    [sections insertObject:SGSection(nil, @[lyrics, lyricsBackground, style, styled]) atIndex:0];
     [sections insertObject:coverSection(^BOOL {
         return !sideways() && !SGRPlayerPageOpen() && !SGRPlayerSkinShowing() && !SGRPlayerVideoShowing();
     }, nil) atIndex:2];
@@ -1422,6 +1439,16 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
     choruses.changed = ^(BOOL on) { SGRChorusRead(); };
 
     queueStyle.needsRestart = YES;
+    NSArray *scrollStyles = @[SGL(@"settings.player.marquee.bounce", @"Bounce"),
+                              SGL(@"settings.player.marquee.loop", @"Continuous loop")];
+    SGModRow *marquee = SGMenuRow(SGL(@"settings.player.marquee.title", @"Title and artist scrolling"), scrollStyles,
+        ^NSString *{ return scrollStyles[SGPlayerMarqueeLoops()]; }, ^(NSInteger index) {
+            SGSetEnabled(SGKeyPlayerMarqueeLoop, index == 1);
+            [NSNotificationCenter.defaultCenter postNotificationName:SGPlayerMarqueeDidChange object:nil];
+        });
+    SGSearchIdentified(marquee, SGKeyPlayerMarqueeLoop);
+    SGSearchKeywords(marquee, @"marquee");
+    marquee.appliesAtOnce = YES;
     SGModRow *controlsBlur = SGOptionRow(SGL(@"settings.player.controls_blur", @"Blur behind controls"), nil, SGRKeyPlayerControlsBlur);
     controlsBlur.changed = ^(BOOL on) {
         SGRPlayerRefreshControlsBlur();
@@ -1447,7 +1474,7 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
                                       size, progressLine, choruses, shrink,
                                       SGSwitchRow(SGL(@"settings.player.skip_animation.title", @"Animate song changes"),
                                                   SGL(@"settings.player.skip_animation.subtitle", @"The title follows your finger when you swipe the cover."), SGRKeyPlayerTrackDepth),
-                                      coverCD, SGSimplifyTitlesRow(),
+                                      coverCD, SGSimplifyTitlesRow(), marquee,
                                       SGWithNew(SGNeedsRestart(SGSwitchRow(SGL(@"settings.player.rolling_digits.title", @"Rolling time digits"),
                                                   SGL(@"settings.player.rolling_digits.subtitle", @"The digits that change under the progress bar roll into place."),
                                                   SGRKeyPlayerRollingDigits)), @"playerRollingDigits"),

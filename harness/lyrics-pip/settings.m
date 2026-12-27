@@ -197,8 +197,9 @@ void SGTestSettings(void) {
     SGTestAssert(role.sections.count == 3 && role.sections[1].rows[0].minimum == 16 && role.sections[2].rows[0].maximum == 48,
         @"secondary role settings have smaller bounded range");
     NSArray<SGModRow *> *rows = page.sections[3].rows;
-    SGTestAssert(rows.count == 4 && [rows[0].key isEqual:@"spotifyglass.lyrics.pip.background.mode"] && rows[0].menu.count == 5,
-        @"page reuses all five shared background choices under PiP prefix");
+    SGTestAssert(rows.count == 4 && [rows[0].key isEqual:@"spotifyglass.lyrics.pip.background.mode"] && rows[0].menu.count == 8 &&
+        [[rows[0].menu subarrayWithRange:NSMakeRange(5, 3)] isEqual:@[@"Album color mesh", @"Cinematic vignette", @"Pure black (OLED)"]],
+        @"page appends the new shared background choices in stored order");
     SGTestAssert(rows[1].minimum == 0 && rows[1].maximum == 85 && rows[2].minimum == 0 && rows[2].maximum == 100,
         @"darkness and blur expose exact slider ranges");
     // Restore the persistent harness domain after exercising the actual setters.
@@ -322,5 +323,10 @@ void SGTestSettings(void) {
     SGTestAssert(rows[2].visible() && !rows[3].visible(), @"blur control shown only in blur mode");
     SGTestSetting(@"spotifyglass.lyrics.pip.background.mode", @4);
     SGTestAssert(!rows[2].visible() && rows[3].visible(), @"color control shown only in solid mode");
+    for (NSNumber *mode in @[@5, @6, @7]) {
+        SGTestSetting(@"spotifyglass.lyrics.pip.background.mode", mode);
+        SGTestAssert(rows[1].visible() == (mode.integerValue != 7) && !rows[2].visible() && !rows[3].visible(),
+            @"new presets expose only applicable darkness controls");
+    }
     SGTestSetting(@"spotifyglass.lyrics.pip.background.mode", @0);
 }

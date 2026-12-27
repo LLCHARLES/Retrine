@@ -38,6 +38,10 @@ static void resumeCoverAccent(void) {}
 BOOL SGRPlayerTrackHasNoClip(void);
 void SGRPlayerHoldField(void);
 static BOOL fieldHeld(BOOL withoutClip) { return NO; }
+@class SGRArtworkField;
+static BOOL SGRConfigureLyricsField(SGRArtworkField *field) { return NO; }
+static NSInteger SGRActiveLyricsBackground(void) { return 0; }
+static void SGRSyncLyricsBackground(void) {}
 #include "kinds.inc"
 static SGRPlayerBackgroundKind storedNoClip = SGRPlayerBackgroundColours;
 static BOOL stillOn, visualiserOn;

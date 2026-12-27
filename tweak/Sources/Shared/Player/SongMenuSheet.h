@@ -7,6 +7,7 @@
 @end
 
 NSString *SGSongMenuSheetSubtitle(UIViewController *sheet, SGSongMenuModel *model, SPTPlayerTrack *player);
+BOOL SGSongMenuSheetLoading(UIViewController *sheet);
 void SGSongMenuDetach(UIViewController *sheet);
 NSString *SGSongMenuSheetArtist(UIViewController *sheet, NSString *uri, UILabel *label);
 

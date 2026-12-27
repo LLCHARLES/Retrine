@@ -16,6 +16,7 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 #import "Redesigned/ContextMenu/ContextMenu.h"
+BOOL SGJamDisabledAtLaunch(void) { return NO; }
 UIAction *SGRPlayerSkinDeviceItem(void) { return nil; }
 BOOL SGRIsLandscapePlayer(UIWindow *window) { return NO; }
 UIView *SGRPlayerSpotifyView(void) { return nil; }
@@ -286,6 +287,11 @@ void SGRPinnedMoreTaken(void) { sg_pinnedMore = nil; }
 void SGRAnimate(NSInteger motion, void (^animations)(void), void (^completion)(BOOL finished)) {
     [UIView animateWithDuration:0.2 animations:animations completion:completion];
 }
+// SGRAccent.x is not built (chapters-check.m colors the track highlight): Spotify's green, and the color as asked for.
+NSInteger SGRAccentRGB(void) { return 0x1ED760; }
+UIColor *SGRAccentLiteralColor(NSInteger rgb, CGFloat alpha) {
+    return [UIColor colorWithRed:((rgb >> 16) & 0xFF) / 255.0 green:((rgb >> 8) & 0xFF) / 255.0 blue:(rgb & 0xFF) / 255.0 alpha:alpha];
+}
 // SGRGlass.m is not built (group-check.sh runs the group's capsule for real): the source each menu told the Kit its
 // group's menu opened from and closed on.
 static __weak UIView *sg_groupOpened, *sg_groupClosed;
@@ -304,9 +310,16 @@ UIAction *SGRLyricsSearchAction(NSString *trackID) { return nil; }
 // ShareCards.m is not built; with no track playing, the menu offers no song card.
 void SGRShareSongCard(UIView *source) {}
 void SGShowTrackReleases(NSString *track, UIViewController *menu) {}
+static NSString *sg_colorTrack;
 NSDictionary<NSString *, UIAction *> *SGSongMenuActions(UIViewController *sheet, NSString *uri) {
     if (![uri isEqual:[[SGSongMenuModel model:sheet] uri]]) HARNESS_FAIL(@"track actions require the current sheet's URI");
-    return @{};
+    if (!is(@"songs")) return @{};
+    __weak UIViewController *weakSheet = sheet;
+    return @{SGMenuTrackColors: [UIAction actionWithTitle:@"Song text colors" image:nil identifier:SGMenuTrackColors handler:^(UIAction *action) {
+        if (!weakSheet.viewIfLoaded.window || ![uri isEqual:[[SGSongMenuModel model:weakSheet] uri]] || sg_colorTrack)
+            HARNESS_FAIL(@"track colors must fire once on a live matching sheet");
+        sg_colorTrack = uri;
+    }]};
 }
 NSString *SGLyricsPiPMenuTitle(void) { return @"Open lyrics Picture in Picture"; }
 void SGLyricsPiPToggle(UIView *from) { NSLog(@"[harness] lyrics PiP"); }
@@ -1393,6 +1406,9 @@ static BOOL noIcons(UIMenuElement *item) {
 
 - (void)runSongs:(dispatch_block_t)finish {
     SGSetEnabled(SGKeySongMenuAlbum, is(@"songs"));
+    if (is(@"songs")) [NSUserDefaults.standardUserDefaults setObject:
+        @{@"main":@[SGMenuTrackColors, @"spotify.id:1", @"spotify"], @"more":@[], @"hidden":@[@"spotify.id:9"]}
+        forKey:SGKeyTrackMenuLayout];
     NSMutableArray<UIButton *> *buttons = [NSMutableArray array];
     for (NSInteger i = 0; i < 3; i++) {
         UIView *row = i == 0 ? [_TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow new] : [UIView new];
@@ -1477,26 +1493,46 @@ static BOOL noIcons(UIMenuElement *item) {
             });
             return;
         }
-        HarnessWhen(@"Spotify's live song rows and credits", ^BOOL { return menuShows(@"Go to album") && menuShows(@"A, B • Playlist"); }, ^{
-            check(lit(one) && !self.sheetShown, @"first row stays lit under the menu");
-            for (UIView *v in one.subviews) if ([v isKindOfClass:UIButton.class]) [((UIButton *)v).contextMenuInteraction dismissMenu];
+        HarnessWhen(@"album artist request with an existing header", ^BOOL { return giveSong != nil; }, ^{
+            check(!openMenu(), @"playlist waits for the final album artist before opening");
+            giveSong();
+            giveSong = nil;
+        });
+        HarnessWhen(@"Spotify's live song rows", ^BOOL { return menuShows(@"Go to album"); }, ^{
+            void (^checkOrder)(void) = ^{
+                NSMutableArray *titles = [NSMutableArray array];
+                for (UIMenuElement *child in visibleMenu((UIButton *)sg_groupOpened).children) flatten(child, titles);
+                check([titles.firstObject isEqual:@"Song text colors"] && [titles indexOfObject:@"Go to album"] == 1 &&
+                      ![titles containsObject:@"Share"], @"the first track menu applies the configured order and hidden item");
+            };
+            checkOrder();
+            check(lit(one) && !self.sheetShown && menuShowsAll(@[@"A • Playlist", @"Song text colors"]),
+                  @"first playlist menu already has final album credits and track colors");
+            CFTimeInterval shown = CACurrentMediaTime();
+            HarnessWhen(@"playlist opening double-tap interval elapsed", ^BOOL { return CACurrentMediaTime() - shown > 0.5; }, ^{
+                pick(@"Song text colors");
+            });
             HarnessWhen(@"first song closed", ^BOOL { return !openMenu() && self.sheetGone && !lit(one) && !self.presentedViewController; }, ^{
+                check([sg_colorTrack isEqual:@"spotify:track:0000000000000000000001"], @"playlist action targets the first song");
+                sg_colorTrack = nil;
                 [self touch:two];
-                HarnessWhen(@"cached search menu with a pending sheet", ^BOOL {
-                    return self.song == two && self.sheetWindow && !self.mockSheet.loaded && menuShows(@"Go to album") && giveSong;
+                HarnessWhen(@"Search sheet awaiting rows", ^BOOL {
+                    return self.song == two && self.sheetWindow && !self.mockSheet.loaded && giveSong;
                 }, ^{
-                    check(lit(two) && !lit(one), @"the Search row has its own highlight");
-                    check(!menuShows(@"A, B • Playlist"), @"cached rows never carry the previous track's header");
+                    check(lit(two) && !lit(one) && !openMenu(), @"Search highlights without presenting stale rows");
+                    [self.mockSheet giveRows];
+                    [self.mockSheet.view setNeedsLayout];
+                    [self.mockSheet.view layoutIfNeeded];
+                    check(!openMenu(), @"no short menu while the album is unresolved");
                     giveSong();
                     giveSong = nil;
-                    CFTimeInterval opened = CACurrentMediaTime();
-                    HarnessWhen(@"async Search credits before selection outside the double-tap interval", ^BOOL {
-                        return menuShows(@"A • Record") && CACurrentMediaTime() - opened > 0.5;
-                    }, ^{
-                        pick(@"Go to album");
-                        HarnessWhen(@"closed while the song's rows are outstanding", ^BOOL { return !openMenu(); }, ^{
-                            check(!sg_selected && !lit(two), @"a cached pick waits for the live sheet");
-                            [self.mockSheet giveRows];
+                    HarnessWhen(@"first Search menu", ^BOOL { return menuShows(@"Go to album"); }, ^{
+                        checkOrder();
+                        check(menuShowsAll(@[@"A • Record", @"Song text colors"]) && !menuShows(@"A • Playlist"),
+                              @"Search opens with its own header and track colors");
+                        CFTimeInterval opened = CACurrentMediaTime();
+                        HarnessWhen(@"Search opening double-tap interval elapsed", ^BOOL { return CACurrentMediaTime() - opened > 0.5; }, ^{
+                            pick(@"Go to album");
                             [self gone:@"picked Search song" selected:@"Go to album" from:CACurrentMediaTime() finish:^{
                                 check(sg_selectionCount == 1 && self.song == two, @"the second song's action ran once");
                                 finish();
@@ -1833,8 +1869,15 @@ static BOOL noIcons(UIMenuElement *item) {
         pinned.frame = CGRectMake(self.view.bounds.size.width - 60, 62, 44, 44);
         [self.view addSubview:pinned];
         sg_pinnedMore = pinned;
+        if (is(@"pinned-icons")) sg_rowsHeld = YES;
         CFTimeInterval tapped = CACurrentMediaTime();
         [self presentMenuSheet];
+        if (is(@"pinned-icons")) HarnessWhen(@"album sheet presented without rows", ^BOOL {
+            return self.sheetWindow && !self.sheet.isBeingPresented;
+        }, ^{
+            check(!openMenu(), @"album takeover does not present a short loading menu");
+            [self.mockSheet giveRows];
+        });
         waitFor(^BOOL { return openMenu() != nil; }, 3, ^{
             check(openMenu() && !self.sheetShown, @"the pinned ⋯'s sheet is taken over: its menu is up, the sheet unseen");
             UIButton *anchor = nil;
@@ -2893,6 +2936,8 @@ static void resetMenuPrefs(void) {
     [defaults removeObjectForKey:SGRKeyMenuIcons];
     [defaults removeObjectForKey:SGKeySongMenuAlbum];
     [defaults removeObjectForKey:SGRKeyPlayerMenuLayout];
+    [defaults removeObjectForKey:SGKeyTrackMenuLayout];
+    [defaults removeObjectForKey:SGKeyTrackMenuCatalog];
     for (NSString *key in defaults.dictionaryRepresentation.allKeys) {
         if ([key hasPrefix:@"spotifyglass.redesign.player.menuRows"]) [defaults removeObjectForKey:key];
     }

@@ -139,8 +139,7 @@ static NSMutableDictionary *query(NSString *account) {
     NSMutableDictionary *q = [@{(__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
                                 (__bridge id)kSecAttrService: @"app.retrine.updater.identity",
                                 (__bridge id)kSecAttrAccessGroup: app,
-                                (__bridge id)kSecAttrSynchronizable: @NO,
-                                (__bridge id)kSecAttrAccessible: (__bridge id)kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly} mutableCopy];
+                                (__bridge id)kSecAttrSynchronizable: @NO} mutableCopy];
     if (account) q[(__bridge id)kSecAttrAccount] = account;
     return q;
 }
@@ -202,11 +201,16 @@ static NSMutableDictionary *query(NSString *account) {
             return nil;
         }
         NSMutableDictionary *q = [scope mutableCopy];
+        q[(__bridge id)kSecAttrAccessible] = (__bridge id)kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly;
         q[(__bridge id)kSecAttrGeneric] = encode(metadata);
         q[(__bridge id)kSecValueData] = encode(@[p12, password, profile]);
         SGUpdaterCertificate *item = [[self alloc] initWithIdentifier:account metadata:metadata];
         if (!item || progress.cancelled) return nil;
         OSStatus status = SecItemAdd((__bridge CFDictionaryRef)q, NULL);
+        if (status == errSecNotAvailable) {
+            q[(__bridge id)kSecAttrAccessible] = (__bridge id)kSecAttrAccessibleWhenUnlockedThisDeviceOnly;
+            status = SecItemAdd((__bridge CFDictionaryRef)q, NULL);
+        }
         if (status != errSecSuccess) {
             if (error) *error = status == errSecMissingEntitlement ? SGUpdaterImportAccess : SGUpdaterImportKeychain;
             return nil;

@@ -200,6 +200,7 @@
 "common.add" = "Add";
 
 "common.cancel" = "Cancel";
+"common.close" = "Close";
 
 "common.delete" = "Delete";
 
@@ -349,6 +350,12 @@
 "menu.hidden_count" = "%lu hidden";
 
 "menu.hide" = "Hide song";
+
+"menu.highlight" = "Selected track highlight";
+
+"menu.highlight_hint" = "The outline around a track while its menu is open. Changes apply immediately.";
+
+"menu.highlight_keywords" = "outline\ncolor\nselection\naccent";
 
 "menu.icons" = "Show menu icons";
 
@@ -1021,10 +1028,15 @@
 "settings.artist.profile.edit" = "Edit artist photo or video";
 "settings.artist.profile.error" = "Couldn’t update artist artwork. Check the file and available storage.";
 "settings.artist.profile.hint" = "Only for this account on this device. Videos loop silently for up to 30 seconds.";
+"settings.artist.releases.both" = "Date and type";
+"settings.artist.releases.compact" = "Compact";
+"settings.artist.releases.details" = "Release details";
 "settings.artist.releases.featured.subtitle" = "Show guest appearances in Latest releases on artist pages and in Home › Following.";
 "settings.artist.releases.featured.title" = "Include featured releases";
 "settings.artist.releases.header" = "Releases";
 "settings.artist.releases.latest" = "Latest releases";
+"settings.artist.releases.layout" = "Releases list layout";
+"settings.artist.releases.selecting" = "Compact when selecting";
 "settings.artist.share_in_header.title" = "Share button in the header";
 "settings.artist.spotify_own.header" = "Spotify's own";
 "settings.artist.title" = "Artists";
@@ -1336,13 +1348,16 @@
 "settings.background.color.title" = "Background color";
 "settings.background.darkness.subtitle" = "Keeps lyrics readable without hiding album details.";
 "settings.background.darkness.title" = "Darken background";
+"settings.background.mode.black" = "Pure black (OLED)";
 "settings.background.mode.blur" = "Blurred album cover";
 "settings.background.mode.cover" = "Clear album cover";
 "settings.background.mode.gradient" = "Album-color gradient";
+"settings.background.mode.mesh" = "Album color mesh";
 "settings.background.mode.monochrome" = "Monochrome album cover";
 "settings.background.mode.solid" = "Solid color";
 "settings.background.mode.subtitle" = "Used when moving artwork is unavailable.";
 "settings.background.mode.title" = "Background";
+"settings.background.mode.vignette" = "Cinematic vignette";
 
 "settings.clover.beat" = "Beat response";
 "settings.clover.bounce" = "Bounce";
@@ -2497,12 +2512,12 @@
 "settings.localmusic.albums" = "Albums";
 "settings.localmusic.artists" = "Artists";
 "settings.localmusic.browse" = "Browse only. Playback and queueing are not verified for these files in this Spotify version.";
-"settings.localmusic.empty" = "No imported files";
+"settings.localmusic.documents" = "Documents";
+"settings.localmusic.empty" = "No local audio files found";
 "settings.localmusic.failed" = "Spotify could not play this.";
 "settings.localmusic.folders" = "Folders";
 "settings.localmusic.free_limit" = "Spotify Free limits playing chosen songs. Spoof Premium in Retrine Settings lifts this limit.";
 "settings.localmusic.go_artist" = "Go to Artist";
-"settings.localmusic.imported" = "Imported";
 "settings.localmusic.library" = "Local Library";
 "settings.localmusic.loading" = "Loading local files…";
 "settings.localmusic.play" = "Play";
@@ -2608,6 +2623,11 @@
 "settings.lyrics.auto_translation.skip.switch" = "Skipped: switched off in Lyrics › Translation & AI";
 "settings.lyrics.auto_translation.subtitle" = "Translates lyrics that come without a translation";
 "settings.lyrics.auto_translation.title" = "Automatic translation";
+"settings.lyrics.background.animated" = "Animated artwork";
+"settings.lyrics.background.colors" = "Album artwork colors";
+"settings.lyrics.background.player" = "Same as player";
+"settings.lyrics.background.still" = "Static album artwork";
+"settings.lyrics.background.title" = "Lyrics background";
 "settings.lyrics.behind_mic.subtitle" = "When the controls hide, lyrics fade at the bottom edge instead of above the mic.";
 "settings.lyrics.behind_mic.title" = "Lyrics behind the mic";
 "settings.lyrics.break.interlude" = "Interlude";
@@ -3178,24 +3198,16 @@
 "settings.mod.update.app_source.subtitle" = "Updates in SideStore, AltStore, Feather or RyukSign";
 "settings.mod.update.app_source.title" = "Add the app source";
 "settings.mod.update.auto_check.title" = "Check automatically";
-"settings.mod.update.beta.subtitle" = "A beta, on GitHub";
-"settings.mod.update.came_out_on" = " came out on ";
 "settings.mod.update.changes.header" = "Changes";
 "settings.mod.update.check_now.title" = "Check now";
 "settings.mod.update.empty.subtitle" = "Tap to read the release on GitHub";
 "settings.mod.update.empty.title" = "Nothing written down";
 "settings.mod.update.get_version.title_prefix" = "Release notes for ";
-"settings.mod.update.intro.is_newest" = "This build, %s, is GitHub's newest release; it%@. What went into it is below.";
-"settings.mod.update.intro.newer_available" = "%@%@, and this build is %s. Everything in between is below.";
-"settings.mod.update.intro.not_checked" = "This build is %s. Nothing has been asked of GitHub yet.";
-"settings.mod.update.intro.up_to_date" = "This build is %s. The last check found no newer release.";
-"settings.mod.update.notice.action.get_it" = "View on GitHub";
 "settings.mod.update.notice.action.not_now" = "Not now";
-"settings.mod.update.notice.action.whats_new" = "What's new";
-"settings.mod.update.notice.alert.title" = "%@ is out";
-"settings.mod.update.notice.beta_explanation" = " This one is a beta, a test build ahead of the next release.";
-"settings.mod.update.notice.current_build" = "This build is %s.";
-"settings.mod.update.notice.more_changes" = "\n\nand %lu more in %@.";
+"settings.mod.update.notice.action.update" = "Update";
+"settings.mod.update.notice.alert.title" = "Retrine update available";
+"settings.mod.update.notice.more_changes" = "and %lu more improvements";
+"settings.mod.update.notice.subtitle" = "Sign and install directly inside the app.";
 "settings.mod.update.release.subtitle" = "On GitHub";
 "settings.mod.update.show_betas" = "Show betas";
 "settings.mod.update.status.checking" = "checking…";
@@ -4189,6 +4201,8 @@
 "settings.player.device_symbols.subtitle" = "Show the connected device instead of the AirPlay icon.";
 "settings.player.device_symbols.title" = "Audio output icons";
 "settings.player.disable_canvas.title" = "Disable Canvas";
+"settings.player.disable_jam.subtitle" = "Hide buttons and menu items for starting or joining a Jam throughout Spotify.";
+"settings.player.disable_jam.title" = "Disable Jam";
 "settings.player.dislike_button" = "Dislike button";
 "settings.player.elements.header" = "Player elements";
 "settings.player.elements.hidden" = "Hidden";
@@ -4285,6 +4299,9 @@
 "settings.player.lyrics_line.choice.translation" = "Translation";
 "settings.player.lyrics_line.subtitle" = "A line without a translation shows the original";
 "settings.player.lyrics_line.title" = "Lyrics line";
+"settings.player.marquee.bounce" = "Bounce";
+"settings.player.marquee.loop" = "Continuous loop";
+"settings.player.marquee.title" = "Title and artist scrolling";
 "settings.player.mini_player.header" = "Mini player";
 "settings.player.model.forget" = "Don't Specify";
 "settings.player.model.title" = "Model of %@";
@@ -4626,7 +4643,9 @@
 "settings.signing.mismatch.alert.title" = "The lock screen cannot open Spotify";
 "settings.signing.mismatch.subtitle" = "Tap for the fix";
 "settings.signing.mismatch.title" = "The lock screen cannot open Spotify";
-"settings.signing.signed_until.subtitle" = "At %@. A free Apple ID signs for 7 days.";
+"settings.signing.signed_until.refreshed" = "Refreshed";
+"settings.signing.signed_until.refreshed.subtitle" = "The embedded profile still shows the date from before the refresh. Check SideStore or AltStore for the current expiry.";
+"settings.signing.signed_until.subtitle" = "At %@. Refreshing in SideStore or AltStore may not update this date.";
 "settings.signing.signed_until.title" = "Signed until";
 
 "settings.sing.button.hint" = "Turns the vocals down";
@@ -5729,13 +5748,14 @@
 
 "updater.cancelling" = "Cancelling…";
 
-"updater.certificate" = "Signing certificate";
+"updater.certificate" = "Certificate";
 
 "updater.cleanup_error" = "Could not clear temporary files. Restart Retrine to try again.";
 
 "updater.continue" = "Continue without these features";
 
 "updater.copy" = "Changing the bundle ID installs a second copy.";
+"updater.custom" = "Custom Bundle ID…";
 
 "updater.details" = "%@ · Expires %@\nBundle IDs: %@";
 
@@ -5773,11 +5793,14 @@
 
 "updater.ipa_error" = "Choose a readable, decrypted Spotify .ipa.";
 
-"updater.mismatch" = "This bundle ID does not match the profile above.";
+"updater.mismatch" = "This certificate can’t sign %@. Choose another Bundle ID or certificate.";
+"updater.newer" = "Update available · Spotify %@";
 
 "updater.no_release" = "Check for releases first";
 
 "updater.no_spotify_widget" = "This installation will not include the Spotify widget.";
+"updater.notes" = "Release Notes";
+"updater.older" = "Older version · Spotify %@";
 
 "updater.omitted" = "Extensions not included: %@";
 
@@ -5802,6 +5825,7 @@
 "updater.remove_error" = "Could not remove the certificate.";
 
 "updater.removing" = "Removing certificate…";
+"updater.running" = "Installed · Running on Spotify %@";
 
 "updater.sign_error" = "Signing failed. Check the certificate, profile and bundle ID.";
 
@@ -5809,9 +5833,20 @@
 
 "updater.space" = "Could not prepare temporary storage. Check free space.";
 
-"updater.spotify" = "Spotify version";
-
 "updater.stable" = "Stable";
+"updater.stage.checksum" = "Invalid release checksum.";
+"updater.stage.checksum_download" = "Could not download the release checksum.";
+"updater.stage.clone" = "Cannot clone this Retrine installation.";
+"updater.stage.digests" = "Missing release digests. Check for releases again.";
+"updater.stage.directories" = "Cannot create private staging directories.";
+"updater.stage.download" = "Could not download the release kit.";
+"updater.stage.integrity" = "The release kit failed integrity or version checks.";
+"updater.stage.invalid" = "Invalid bundle ID or work directory.";
+"updater.stage.ipa" = "Invalid or unsupported decrypted Spotify IPA.";
+"updater.stage.libraries" = "Incompatible release libraries.";
+"updater.stage.overlays" = "Could not apply release overlays or extensions.";
+"updater.stage.package" = "Could not package the signed Payload.";
+"updater.stage.shaders" = "The installed shader resources are incompatible with this release.";
 
 "updater.stage_error" = "Could not prepare this release. Check the connection and free space, or try another version.";
 
@@ -5819,4 +5854,5 @@
 
 "updater.store_error" = "App Store profiles cannot install directly.";
 
-"updater.widgets" = "This profile installs Retrine without widgets.";
+"updater.whats_new" = "%@ What’s New";
+"updater.widgets" = "Widgets will not be preserved";

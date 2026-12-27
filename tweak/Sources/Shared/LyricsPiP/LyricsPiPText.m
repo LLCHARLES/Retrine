@@ -72,7 +72,7 @@ SGLyricsPiPTextKind SGLyricsPiPTextFor(NSArray<SGKaraokeLine *> *lines, NSIntege
     NSMutableArray *key = [NSMutableArray arrayWithObjects:@(_kind), _current, _next, nil];
     for (SGLyricsPiPVoice *row in _voices) {
         [key addObject:@[row.text, row.backing ?: @"", row.translation, row.pronunciation,
-            @(_voices.count > 1 ? row.align : SGKaraokeAlignLeading)]];
+            @(row.align)]];
         if (animated) [key addObject:@[row.words ?: @[], row.backingWords ?: @[]]];
     }
     return key;

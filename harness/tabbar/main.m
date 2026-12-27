@@ -119,6 +119,7 @@ NSArray<NSString *> *SGHarnessTabArguments(void) {
     return fixtureArguments ?: NSProcessInfo.processInfo.arguments;
 }
 static __weak UIView *sgJamStrip;
+static __weak UIView *sgMockProgress;
 
 // `glyphs`: the tabs' icons are Encore's glyph view, SPTEncoreIconView, made at launch (main) on SGHarnessGlyphView with
 // its `icon` ivar as the Spotify version keeps it, drawing a ring for an outline icon and a solid shape for a filled
@@ -342,6 +343,7 @@ __attribute__((objc_runtime_name("_TtC24MusicApp_ContainerWiring18SpotifyAppDele
     UIView *progress = [[UIView alloc] initWithFrame:CGRectMake(8, 54, 370, 2)];
     progress.backgroundColor = UIColor.whiteColor;
     [card addSubview:progress];
+    sgMockProgress = progress;
 }
 @end
 
@@ -1789,17 +1791,15 @@ static void checkHomeScroll(SGHarnessChrome *chrome) {
 static void checkInlineSize(SGHarnessChrome *chrome, BOOL compact) {
     UIWindow *window = chrome.view.window;
     CGRect card = SGRNowPlayingCardFrameIn(window, NULL);
-    HARNESS_CHECK(SGRTabBarMinimized() && fabs(card.size.height - (compact ? 48 : 56)) < .5);
+    HARNESS_CHECK(SGRTabBarMinimized() && fabs(card.size.height - (compact ? 48 : 62)) < .5);
     NSArray<NSValue *> *circles = shownPlatters(chrome);
     HARNESS_CHECK(circles.count == 2);
     for (NSValue *value in circles) {
         CGRect circle = value.CGRectValue;
         HARNESS_CHECK(fabs(circle.size.width - (compact ? 48 : 62)) < .5 && fabs(circle.size.height - circle.size.width) < .5);
         HARNESS_CHECK(fabs(CGRectGetMidY(circle) - CGRectGetMidY(card)) < .5);
-        if (compact) {
-            HARNESS_CHECK(fabs(CGRectGetMinY(circle) - CGRectGetMinY(card)) < .5);
-            HARNESS_CHECK(fabs(CGRectGetMaxY(circle) - CGRectGetMaxY(card)) < .5);
-        }
+        HARNESS_CHECK(fabs(CGRectGetMinY(circle) - CGRectGetMinY(card)) < .5);
+        HARNESS_CHECK(fabs(CGRectGetMaxY(circle) - CGRectGetMaxY(card)) < .5);
     }
     expectEdges(chrome, compact ? @"compact" : @"full height");
 }
@@ -1820,6 +1820,17 @@ static void checkCompactSwitch(SGHarnessChrome *chrome) {
 static void runEdges(SGHarnessChrome *chrome) {
     expectEdges(chrome, @"at rest");
     NSArray *args = SGHarnessTabArguments();
+    if (![args containsObject:@"regular"] && !sgJam) {
+        UIView *glass = nil;
+        SGRNowPlayingCardSource(&glass);
+        HARNESS_CHECK([glass isKindOfClass:UIVisualEffectView.class]);
+        UIColor *veil = ((UIVisualEffectView *)glass).contentView.backgroundColor;
+        HARNESS_CHECK(!veil || CGColorGetAlpha(veil.CGColor) == 0);
+        CGRect line = [sgMockProgress convertRect:sgMockProgress.bounds toView:glass];
+        HARNESS_CHECK(glass.bounds.size.height == 48 && line.size.height == 1 && CGRectGetMaxY(line) == 46);
+        HARNESS_CHECK(fabs(CGRectGetMinX(line) - 16) < .5 && fabs(CGRectGetMaxX(line) - glass.bounds.size.width + 16) < .5);
+        HARNESS_CHECK(sgMockProgress.clipsToBounds && sgMockProgress.layer.cornerRadius == .5);
+    }
     if ([args containsObject:@"three"]) checkHomeScroll(chrome);
     if ([args containsObject:@"none"] && ![args containsObject:@"regular"] && ![args containsObject:@"rtl"] &&
         ![args containsObject:@"one"] && ![args containsObject:@"three"]) checkPlayerRestore(chrome);

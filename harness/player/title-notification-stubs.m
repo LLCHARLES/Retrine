@@ -152,6 +152,7 @@ UIColor *SGRInkFor(UIView *view, CGFloat alpha, CGFloat lightAlpha, BOOL *plusL)
     return [UIColor.whiteColor colorWithAlphaComponent:alpha];
 }
 BOOL SGFlag(NSString *key, BOOL fallback) {
+    if ([key isEqual:SGKeyPlayerMarqueeLoop]) return [NSUserDefaults.standardUserDefaults boolForKey:key];
     if ([key hasPrefix:SGRKeyPlayerLandscape]) return [NSUserDefaults.standardUserDefaults boolForKey:key];
     if ([key isEqual:SGRKeyPlayerCoverCD]) return [[NSUserDefaults.standardUserDefaults objectForKey:key] ?: @YES boolValue];
     if ([key isEqual:SGKeyLyricsSimplifyTitles]) return simplify;
@@ -250,6 +251,10 @@ SGRPlayerBackgroundKind SGRPlayerBackground(void) {
     return [NSUserDefaults.standardUserDefaults integerForKey:SGRKeyPlayerBackground];
 }
 SGRPlayerBackgroundKind SGRPlayerRenderedBackground(void) { return SGRPlayerBackground(); }
+SGRLyricsBackgroundKind SGRActiveLyricsBackground(void) { return SGRLyricsBackgroundPlayer; }
+BOOL SGRConfigureLyricsField(SGRArtworkField *field) { return NO; }
+void SGRSyncLyricsBackground(void) {}
+void SGRPlayerMotionFieldLaidOut(void) {}
 BOOL SGRPlayerTrackHasNoClip(void) { return [SGURIString(state.track.URI) isEqual:@"spotify:track:no-clip"]; }
 BOOL SGRPlayerNoClipHoldEnabled(void) { return NO; }
 void SGRPlayerConfigureField(SGRArtworkField *field, BOOL withoutClip) {

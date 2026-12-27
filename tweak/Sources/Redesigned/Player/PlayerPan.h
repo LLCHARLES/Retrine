@@ -22,6 +22,9 @@ static inline BOOL SGRPlayerAncestorPan(UIView *view, UIGestureRecognizer *other
         slot = "$__lazy_storage_$_dismissPanGesture";
     else if (cls == SGClassOnce(objc_getClass("_TtC19MainUI_TabBarUIImpl18GestureCoordinator")))
         slot = "$__lazy_storage_$_collapsePanGesture";
+    // Vertical focus lives on the player root and takes priority over both list and dismiss pans.
+    else if (cls == SGClassOnce(objc_getClass("_TtC35NowPlaying_ContentLayerPlatformImpl30VerticalFocusModePanController")))
+        slot = "$__lazy_storage_$_panGestureRecognizer";
     else return NO;
     Ivar pan = class_getInstanceVariable(cls, slot);
     const char *type = pan ? ivar_getTypeEncoding(pan) : NULL;

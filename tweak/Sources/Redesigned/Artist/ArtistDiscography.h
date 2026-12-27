@@ -1,6 +1,16 @@
 #import <UIKit/UIKit.h>
 
 #define SGRKeyFeaturedReleases @"spotifyglass.redesign.artist.featuredReleases"
+#define SGRKeyReleaseLayout @"spotifyglass.redesign.artist.releaseLayout"
+#define SGRKeyReleaseDetails @"spotifyglass.redesign.artist.releaseDetails"
+#define SGRReleasePresentationDidChange @"app.retrine.artist.releasePresentation"
+
+typedef NS_ENUM(NSInteger, SGRReleaseLayout) {
+    SGRReleaseStandard, SGRReleaseCompactSelecting, SGRReleaseCompact
+};
+typedef NS_ENUM(NSInteger, SGRReleaseDetails) {
+    SGRReleaseDate, SGRReleaseType, SGRReleaseDateAndType
+};
 #define SGRReleaseChipsID @"Components.UI.FilterChips"
 #define SGRReleaseChipClass @"EncoreConsumerMobile_BaseKit.FilterChipView"
 

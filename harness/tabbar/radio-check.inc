@@ -28,10 +28,113 @@ static UIView *radioView(UIView *root, NSString *identifier) {
     return SGFirstView(root, ^BOOL(UIView *child) { return [child.accessibilityIdentifier isEqual:identifier]; });
 }
 
-static BOOL radioText(UIView *root, NSString *text) {
+static UIView *radioLabel(UIView *root, NSString *text) {
     return SGFirstView(root, ^BOOL(UIView *v) {
         return [v isKindOfClass:UILabel.class] && [((UILabel *)v).text isEqual:text] && SGShownUnder(v, root);
-    }) != nil;
+    });
+}
+
+static BOOL radioText(UIView *root, NSString *text) {
+    return radioLabel(root, text) != nil;
+}
+
+static CGRect radioPart(UIView *screen, UIView *part, NSString *name) {
+    if (!part || !SGShownUnder(part, screen) || CGRectIsEmpty(part.bounds))
+        HARNESS_FAIL(@"Radio Now Playing %@ missing or empty: %@", name, part);
+    return [screen convertRect:part.bounds fromView:part];
+}
+
+static UIImageView *radioCover(UIView *screen) {
+    return (UIImageView *)SGFirstView(screen, ^BOOL(UIView *v) {
+        return [v isKindOfClass:UIImageView.class] && ((UIImageView *)v).image.size.width >= 1024 &&
+            !CGRectIsEmpty(v.bounds) && !CGSizeEqualToSize(v.bounds.size, screen.bounds.size);
+    });
+}
+
+// The screen's parts inside its safe area, apart, in the Music app's order: cover over (or beside) the title and track,
+// the split LIVE rail, the region, the transport, the volume row and the footer.
+static void checkRadioLayout(UIView *screen) {
+    [screen layoutIfNeeded];
+    BOOL wide = screen.bounds.size.width > screen.bounds.size.height;
+    CGRect safe = CGRectInset(UIEdgeInsetsInsetRect(screen.bounds, screen.safeAreaInsets), -.5, -.5);
+    NSArray<UIView *> *rails = viewsNamed(screen, @"SGRRadioRail");
+    HARNESS_CHECK(rails.count == 2);
+    CGRect first = radioPart(screen, rails[0], @"rail"), second = radioPart(screen, rails[1], @"rail");
+    CGRect leading = CGRectGetMinX(first) < CGRectGetMinX(second) ? first : second;
+    CGRect trailing = CGRectEqualToRect(leading, first) ? second : first;
+    UIView *volume = radioView(screen, @"radio.volume");
+    BOOL withVolume = volume && SGShownUnder(volume, screen);
+    CGRect cover = radioPart(screen, radioCover(screen), @"cover"), title = radioPart(screen, radioLabel(screen, @"WWOZ New Orleans"), @"title");
+    CGRect track = radioPart(screen, radioLabel(screen, @"Quartet"), @"track"), live = radioPart(screen, radioLabel(screen, @"LIVE"), @"LIVE");
+    CGRect region = radioPart(screen, radioView(screen, @"radio.region"), @"region");
+    CGRect toggle = radioPart(screen, radioControl(screen, @"Pause"), @"toggle");
+    CGRect stop = radioPart(screen, radioControl(screen, @"Stop"), @"stop");
+    CGRect route = radioPart(screen, viewsNamed(screen, @"AVRoutePickerView").firstObject, @"AirPlay");
+    CGRect parts[] = {radioPart(screen, radioControl(screen, @"Minimize player"), @"close"), cover, title, track, live, leading,
+        trailing, region, radioPart(screen, radioControl(screen, @"Previous station"), @"previous"), toggle,
+        radioPart(screen, radioControl(screen, @"Next station"), @"next"), stop, route,
+        withVolume ? radioPart(screen, volume, @"volume") : CGRectNull};
+    size_t count = sizeof(parts) / sizeof(*parts) - (withVolume ? 0 : 1);
+    for (size_t i = 0; i < count; i++) {
+        if (!CGRectContainsRect(safe, parts[i]))
+            HARNESS_FAIL(@"Radio Now Playing part %zu %@ outside the safe area %@", i, NSStringFromCGRect(parts[i]), NSStringFromCGRect(safe));
+        for (size_t j = i + 1; j < count; j++) {
+            CGRect common = CGRectIntersection(parts[i], parts[j]);
+            if (!CGRectIsNull(common) && common.size.width > .5 && common.size.height > .5)
+                HARNESS_FAIL(@"Radio Now Playing parts %zu %@ and %zu %@ overlap", i, NSStringFromCGRect(parts[i]), j, NSStringFromCGRect(parts[j]));
+        }
+    }
+    CGRect after = withVolume ? parts[count - 1] : stop;
+    HARNESS_CHECK(CGRectGetMaxY(title) <= CGRectGetMinY(track) && CGRectGetMaxY(track) <= CGRectGetMinY(live));
+    HARNESS_CHECK(CGRectGetMaxY(live) <= CGRectGetMinY(region) && CGRectGetMaxY(region) <= CGRectGetMinY(toggle));
+    HARNESS_CHECK(CGRectGetMaxY(toggle) <= CGRectGetMinY(after) && (!withVolume || CGRectGetMaxY(after) <= CGRectGetMinY(stop)));
+    HARNESS_CHECK(fabs(CGRectGetMidY(stop) - CGRectGetMidY(route)) < .5);
+    HARNESS_CHECK(fabs(leading.size.width - trailing.size.width) < 1 && fabs(CGRectGetMidX(live) - CGRectGetMidX(title)) < 1);
+    HARNESS_CHECK(fabs(CGRectGetMinX(leading) - CGRectGetMinX(title)) < 1 && fabs(CGRectGetMaxX(trailing) - CGRectGetMaxX(title)) < 1);
+    if (wide) HARNESS_CHECK(CGRectGetMaxX(cover) <= CGRectGetMinX(title));
+    else HARNESS_CHECK(CGRectGetMaxY(cover) <= CGRectGetMinY(title) && fabs(CGRectGetMidX(cover) - CGRectGetMidX(title)) < 1);
+}
+
+// LIVE fits its slot, at its own size or shrunk no further than the label lets it, with both sides of the rail left.
+static void checkRadioLive(UIView *screen, UILabel *live) {
+    [screen layoutIfNeeded];
+    CGFloat need = live.intrinsicContentSize.width, room = live.bounds.size.width;
+    HARNESS_CHECK(need <= room + .5 || (live.adjustsFontSizeToFitWidth && need * live.minimumScaleFactor <= room + .5));
+    for (UIView *rail in viewsNamed(screen, @"SGRRadioRail")) HARNESS_CHECK(rail.bounds.size.width >= 3 * 8 - .5);
+}
+
+// Turned sideways on the same screen, two columns, with a long LIVE fitting; turned back, one again.
+static void checkRadioTurn(UIView *screen) {
+    CGRect bounds = screen.bounds;
+    CGAffineTransform transform = screen.transform;
+    UILabel *live = (UILabel *)radioLabel(screen, @"LIVE");
+    checkRadioLayout(screen);
+    checkRadioLive(screen, live);
+    screen.bounds = CGRectMake(0, 0, bounds.size.height, bounds.size.width);
+    screen.transform = CGAffineTransformRotate(transform, M_PI_2);
+    checkRadioLayout(screen);
+    live.text = @"У ПРЯМОМУ ЕФІРІ";
+    [screen setNeedsLayout];
+    checkRadioLive(screen, live);
+    live.text = @"LIVE";
+    screen.bounds = bounds;
+    screen.transform = transform;
+    checkRadioLayout(screen);
+}
+
+// The cover drawn at the Player page's size, 70% and 100%, shrunk further while paused (PlayerArtwork.x), its shadow with it.
+static void checkRadioCover(UIView *screen, BOOL paused) {
+    extern NSInteger sgHarnessCoverSize;
+    extern BOOL SGRReduceMotion(void);
+    const NSInteger sizes[] = {70, 100};
+    for (int i = 0; i < 2; i++) {
+        sgHarnessCoverSize = sizes[i];
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRRadioDidChange object:nil];
+        [screen layoutIfNeeded];
+        CGFloat scale = sizes[i] / 100.0 * (paused && !SGRReduceMotion() ? 0.73 : 1);
+        UIView *cover = radioCover(screen), *shadow = viewsNamed(screen, @"SGRShadowPlate").firstObject;
+        HARNESS_CHECK(fabs(cover.transform.a - scale) < .001 && CGAffineTransformEqualToTransform(shadow.transform, cover.transform));
+    }
 }
 
 static void checkRadioOverlay(UIViewController *owner) {
@@ -158,11 +261,12 @@ static void checkRadioPlayer(UIViewController *owner, UIStackView *row, NSArray 
         HARNESS_CHECK([screen.accessibilityIdentifier isEqual:@"radio.nowPlaying"]);
         HARNESS_CHECK(radioText(screen, @"WWOZ New Orleans") && radioText(screen, @"Quartet") && radioText(screen, @"LIVE"));
         HARNESS_CHECK(!viewsNamed(screen, @"UISlider").count);
-        HARNESS_CHECK(SGFirstView(screen, ^BOOL(UIView *v) {
-            return [v isKindOfClass:UIImageView.class] && ((UIImageView *)v).image.size.width >= 1024 && !CGRectIsEmpty(v.bounds);
-        }));
+        HARNESS_CHECK(radioCover(screen));
+        checkRadioTurn(screen);
+        checkRadioCover(screen, NO);
         radioTap(screen, @"Pause");
         HARNESS_CHECK(SGRRadioPlayer.shared.state == SGRRadioPaused && radioText(screen, @"Paused"));
+        checkRadioCover(screen, YES);
         radioTap(screen, @"Play");
         HARNESS_CHECK(SGRRadioPlayer.shared.active);
         radioTap(screen, @"Next station");

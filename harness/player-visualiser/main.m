@@ -90,6 +90,7 @@ UIImage *SGRNowPlayingArtwork(NSString **trackURI, NSString **identity) {
     return gArtwork;
 }
 SGRPlayerBackgroundKind SGRPlayerBackground(void) { return SGRPlayerBackgroundVisualiser; }
+SGRLyricsBackgroundKind SGRActiveLyricsBackground(void) { return SGRLyricsBackgroundPlayer; }
 @interface HarnessInkField : UIView
 @property (nonatomic, copy) void (^backdropChanged)(NSTimeInterval);
 @end

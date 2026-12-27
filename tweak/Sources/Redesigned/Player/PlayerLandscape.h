@@ -9,6 +9,7 @@
 // Own layer: hasClip gates the upstream inset option to the still cover only.
 @property (nonatomic, readonly) BOOL hasClip;
 @property (nonatomic, copy) void (^clipChanged)(void);
+@property (nonatomic) BOOL suppressesClip;
 - (void)fadeFromRight:(BOOL)right enabled:(BOOL)enabled;
 @end
 

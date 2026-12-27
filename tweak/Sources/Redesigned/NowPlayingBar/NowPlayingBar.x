@@ -36,6 +36,7 @@
 #import "Shared/Player/TrackArtists.h"
 #import "Redesigned/Kit/SGRAnimatedCovers.h"
 #import "Redesigned/Navbar/Navbar.h"
+#import "Redesigned/Navbar/BarGeometry.h"
 #import "Redesigned/Navbar/BarVisualState.h"
 #import "Redesigned/Navbar/BarTint.h"
 #import "Core/SGAccentWash.h"
@@ -57,13 +58,12 @@
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 
 static const CGFloat kCardRadius = 24;
-static const CGFloat kCompactArtworkPt = 32;
+static const CGFloat kCompactArtworkPt = 34;
 // The strip's pane is this much smaller than the strip at each end, so a gap parts it from the card's glass.
 static const CGFloat kStripInset = 4;
 // Pressed, the card sinks to this and a veil this dark goes over it, as the Music app's mini player does.
 static const CGFloat kCardPressScale = 0.97, kCardPressDim = 0.22;
-// Rounded square's corners on the 40pt cover. The cover stands 8pt in from the card's 24pt corner, so a corner of
-// any radius stays inside the card's curve; 8pt is the Music app's mini player's.
+// Rounded square's corners on the phone cover.
 static const CGFloat kArtworkSquareRadius = 8;
 // The cover's largest side: the phone's card's is 40 pt, the iPad's 60 pt.
 static const CGFloat kCardArtworkMax = 48, kCapsuleArtworkMax = 64;
@@ -79,7 +79,7 @@ static void refreshMiniTint(void) {
     if (!pane) return;
     UIUserInterfaceStyle style = SGRBarStyle();
     if (pane.overrideUserInterfaceStyle != style) pane.overrideUserInterfaceStyle = style;
-    if ([pane isKindOfClass:UIVisualEffectView.class] && ![pane conformsToProtocol:@protocol(SGAdaptiveGlass)]) {
+    if (SGBelowiOS26() && [pane isKindOfClass:UIVisualEffectView.class] && ![pane conformsToProtocol:@protocol(SGAdaptiveGlass)]) {
         UIView *content = ((UIVisualEffectView *)pane).contentView;
         // Round the shade itself; clipping the native effect would cut off its shadow.
         content.layer.cornerCurve = kCACornerCurveContinuous;
@@ -224,7 +224,7 @@ static CGFloat cardRadius(CGFloat height) {
     if (SGCurrentVisualMode() == SGModePixelCity) return 2;
     if (SGAeroMode()) return MIN(16, height/2);
     if (SGRLookNow().square) return 2;
-    return sg_capsule || (SGBelowiOS26() && sg_inline) ? height / 2 : MIN(kCardRadius, height / 2);
+    return height / 2;
 }
 
 CGRect SGRNowPlayingCardFrameIn(UIView *host, CGFloat *radius) {
@@ -505,10 +505,15 @@ static void restyleCardContent(UIView *card) {
     }
 }
 
-static CGRect progressFrame(CGRect frame, CGFloat stroke, CGFloat radius) {
-    const CGFloat clearance = 1;
-    // Use the chord at the lower edge of the stroke so neither end of the timeline is clipped.
-    CGFloat inset = radius - sqrt(clearance * (2 * radius - clearance));
+static CGRect progressFrame(CGRect frame) {
+    const CGFloat stroke = 1, clearance = 2;
+    // The full-height inline pane can overhang Spotify's clipped track card.
+    if (sg_inline && sg_card && frame.size.height > sg_card.bounds.size.height)
+        frame = CGRectInset(frame, 0, (frame.size.height - sg_card.bounds.size.height) / 2);
+    CGFloat radius = cardRadius(frame.size.height);
+    // Round the lower chord inward and leave a point between each cap and the glass rim.
+    CGFloat depth = MIN(radius, clearance);
+    CGFloat inset = ceil(radius - sqrt(depth * (2 * radius - depth))) + 1;
     return CGRectMake(CGRectGetMinX(frame) + inset, CGRectGetMaxY(frame) - clearance - stroke,
                       CGRectGetWidth(frame) - 2 * inset, stroke);
 }
@@ -527,7 +532,9 @@ static UIView *unnamedProgress(UIView *card) {
 }
 
 static void placeUnnamedProgress(UIView *progress, UIView *host, CGRect frame) {
-    CGRect target = [progress.superview convertRect:progressFrame(frame, 2, cardRadius(frame.size.height)) fromView:host];
+    CGRect target = [progress.superview convertRect:progressFrame(frame) fromView:host];
+    progress.layer.cornerRadius = target.size.height / 2;
+    progress.clipsToBounds = YES;
     if (!CGRectEqualToRect(progress.frame, target)) {
         progress.frame = target;
         [progress setNeedsLayout];
@@ -984,11 +991,15 @@ static CGRect drawnLine(UIView *track, CGRect bounds) {
     CGFloat width = CGRectGetWidth(line), stroke = CGRectGetHeight(line);
     if (!isfinite(CGRectGetMidX(frame)) || !isfinite(CGRectGetMaxY(frame)) || width <= 0 || stroke <= 0 ||
         CGRectGetHeight(frame) < 20 || CGRectGetWidth(frame) < 40) return NO;
-    CGRect target = progressFrame(frame, stroke, cardRadius(frame.size.height));
-    CGFloat scale = target.size.width / width;
+    CGRect target = progressFrame(frame);
+    CGFloat scale = target.size.width / width, vertical = target.size.height / stroke;
+    if (CGRectEqualToRect(line, bounds)) {
+        track.layer.cornerRadius = stroke / 2;
+        track.clipsToBounds = YES;
+    }
     CGFloat dx = CGRectGetMidX(line) - CGRectGetMidX(bounds), dy = CGRectGetMidY(line) - CGRectGetMidY(bounds);
-    CGAffineTransform transform = CGAffineTransformMake(scale, 0, 0, 1,
-        CGRectGetMidX(target) - t.position.x - scale * dx, CGRectGetMidY(target) - t.position.y - dy);
+    CGAffineTransform transform = CGAffineTransformMake(scale, 0, 0, vertical,
+        CGRectGetMidX(target) - t.position.x - scale * dx, CGRectGetMidY(target) - t.position.y - vertical * dy);
     if (!CGAffineTransformEqualToTransform(track.transform, transform))
         [UIView performWithoutAnimation:^{ track.transform = transform; }];
     return YES;
@@ -1314,7 +1325,10 @@ static char kTextKey;
 static const CGFloat kRowLinesGap = 1, kRowLinesMargin = 6;
 
 @interface SGRBarText : UIView
+@property (nonatomic, weak) UIView *page;
+@property (nonatomic, copy) NSString *nativeLine, *nativeArtist;
 @property (nonatomic, readonly) SGMarqueeLabel *title, *artists;
+@property (nonatomic) CGRect pageFrame;
 @property (nonatomic, copy) NSString *titleFamily, *artistsFamily;
 @property (nonatomic) BOOL inRow;
 // The Player page's Artist under the title when minimized (SGRKeyBarInlineArtist), as placeText read it.
@@ -1568,9 +1582,9 @@ static UIColor *artistsInk(void) {
     [sg_barTexts addObject:self];
     self.userInteractionEnabled = NO;
     self.accessibilityElementsHidden = YES;
-    _title = [SGMarqueeLabel new];
+    _title = [SGMarqueeLabel playerLabel];
     _title.textColor = SGRLookNow().barInk ?: SGRBarTextInk(NO);
-    _artists = [SGMarqueeLabel new];
+    _artists = [SGMarqueeLabel playerLabel];
     _artists.textColor = artistsInk();
     [self addSubview:_title];
     [self addSubview:_artists];
@@ -1662,8 +1676,9 @@ static UIFont *barFont(UIFontTextStyle style, UIFontWeight weight, NSString *fam
     // are parted by a point.
     CGFloat overlap = _inRow ? -kRowLinesGap : 2;
     CGFloat top = round((size.height - titleHeight - (two ? artistsHeight - overlap : 0)) / 2);
-    _title.frame = CGRectMake(0, top, size.width, titleHeight);
-    _artists.frame = CGRectMake(0, top + titleHeight - overlap, size.width, artistsHeight);
+    CGRect line = CGRectIsEmpty(_pageFrame) ? self.bounds : _pageFrame;
+    _title.frame = CGRectMake(line.origin.x, top, line.size.width, titleHeight);
+    _artists.frame = CGRectMake(line.origin.x, top + titleHeight - overlap, line.size.width, artistsHeight);
     _artists.alpha = two ? 1 : 0;
     [self updateScrolling];
 }
@@ -1838,6 +1853,41 @@ static void layoutBarText(SGRBarText *text, CGRect frame) {
     [text layoutIfNeeded];
 }
 
+@interface SGStoredField : NSObject
++ (NSString *)stringField:(NSString *)name on:(id)value;
+@end
+
+static BOOL matchesCredits(NSString *artists, NSString *primary) {
+    return primary.length && ([artists isEqual:primary] ||
+        [artists hasPrefix:[primary stringByAppendingString:@", "]] ||
+        [artists hasPrefix:[primary stringByAppendingString:@" & "]]);
+}
+
+static NSString *pageOwner(UIView *page, NSString *line, NSString *shown, BOOL *requiresOwner) {
+    if (![page isKindOfClass:UICollectionViewCell.class]) return nil;
+    UIView *parent = page.superview;
+    while (parent && ![parent isKindOfClass:UICollectionView.class]) parent = parent.superview;
+    UICollectionView *pager = (id)parent;
+    id source = pager.dataSource;
+    if (![source respondsToSelector:@selector(itemIdentifierForIndexPath:)]) return nil;
+    *requiresOwner = YES;
+    if (!line.length) return nil;
+    NSIndexPath *path = [pager indexPathForCell:(id)page];
+    id item = path ? [source itemIdentifierForIndexPath:path] : nil;
+    if (!item) return nil;
+    NSString *title = [SGStoredField stringField:@"title" on:item];
+    if (!title.length || (![line isEqual:title] && ![line hasPrefix:[title stringByAppendingString:kBullet]])) return nil;
+    // Compare both native lines before translation, lead-only formatting or hiding artists.
+    NSString *artists = line.length > title.length ? [line substringFromIndex:title.length + kBullet.length] : shown;
+    NSString *subtitle = [SGStoredField stringField:@"subtitle" on:item];
+    if (!subtitle || (subtitle.length ? !matchesCredits(artists, subtitle) : artists.length != 0)) return nil;
+    NSString *identifier = [SGStoredField stringField:@"id" on:item];
+    for (NSString *prefix in @[@"current:", @"next:", @"previous:"])
+        if ([identifier hasPrefix:prefix] && identifier.length > prefix.length)
+            return [identifier substringFromIndex:prefix.length];
+    return nil;
+}
+
 static void placeText(UIView *page) {
     ensureBarActivityObserver();
     BOOL active = barIsActiveForView(page);
@@ -1853,11 +1903,15 @@ static void placeText(UIView *page) {
     UIView *unit = SGFirstView(page, ^BOOL(UIView *v) {
         return isBarInfoUnit(v);
     });
-    if (!unit) return;
+    if (!unit) {
+        text.nativeLine = nil;
+        return;
+    }
     // The overlay slides with the unit but centers on the page. A device-line
     // change can move the unit even while metadata updates are suspended.
     CGRect frame = CGRectMake(0, -SGFrameIn(unit, page).origin.y, unit.bounds.size.width, page.bounds.size.height);
     if (!foreground && text.superview == unit && text.title.text.length) {
+        text.nativeLine = nil;
         [UIView performWithoutAnimation:^{ layoutBarText(text, frame); }];
         return;
     }
@@ -1929,6 +1983,9 @@ static void placeText(UIView *page) {
     }
     BOOL inRow = sg_inline != nil;
     BOOL moving = text.superview == unit && text.inRow != inRow;
+    text.page = page;
+    text.nativeLine = line;
+    text.nativeArtist = shown;
     [UIView performWithoutAnimation:^{
         if (text.superview != unit) [unit addSubview:text];
         else if (unit.subviews.lastObject != text) [unit bringSubviewToFront:text];
@@ -1955,16 +2012,6 @@ static SGRBarText *textAtPage(UIScrollView *pager, CGFloat pageX) {
     });
 }
 
-BOOL SGRBarShowsPreview(UIScrollView *pager, UIView *preview) {
-    SGRBarText *source = textAtPage(pager, pager.contentOffset.x), *wanted = (id)preview;
-    return [source.title.text isEqual:wanted.title.text] && [source.artists.text isEqual:wanted.artists.text];
-}
-
-SGRBarLabels SGRBarRenderedLabels(UIScrollView *pager) {
-    SGRBarText *source = textAtPage(pager, pager.contentOffset.x);
-    return (SGRBarLabels){source.title.text, source.artists.text ?: @""};
-}
-
 static UIView *barTextCopy(SGRBarText *source, NSString *title, NSString *artists) {
     SGRBarText *text = [SGRBarText new];
     text.titleFamily = source.titleFamily;
@@ -1977,8 +2024,17 @@ static UIView *barTextCopy(SGRBarText *source, NSString *title, NSString *artist
     return text;
 }
 
+CGRect SGRBarTextFrame(UIScrollView *pager, CGFloat pageX) {
+    SGRBarText *source = textAtPage(pager, pageX);
+    if (!source) return (CGRect){CGPointZero, pager.bounds.size};
+    return CGRectOffset([source convertRect:source.bounds toView:pager], -pageX, 0);
+}
+
 UIView *SGRBarLeavingText(UIScrollView *pager, SGRBarLabels labels) {
-    return barTextCopy(textAtPage(pager, pager.contentOffset.x), labels.title, labels.artists);
+    CGFloat x = pager.contentOffset.x;
+    SGRBarText *text = (id)barTextCopy(textAtPage(pager, x), labels.title, labels.artists);
+    text.pageFrame = SGRBarTextFrame(pager, x);
+    return text;
 }
 
 SGRBarLabels SGRBarTrackLabels(SPTPlayerTrack *track) {
@@ -1991,15 +2047,41 @@ SGRBarLabels SGRBarTrackLabels(SPTPlayerTrack *track) {
     return (SGRBarLabels){title, artists ?: @""};
 }
 
+static BOOL showsTrack(SGRBarText *source, SPTPlayerTrack *track, BOOL allowMissingCredits) {
+    if (!source.title.text.length) return NO;
+    // A diffable snapshot can finish binding the cell after its last marquee layout.
+    BOOL requiresOwner = NO;
+    NSString *owner = pageOwner(source.page, source.nativeLine, source.nativeArtist, &requiresOwner);
+    if (requiresOwner) return [owner isEqual:SGURIString(track.URI)];
+    SGRBarLabels expected = SGRBarTrackLabels(track);
+    if (![source.title.text isEqual:expected.title]) return NO;
+    NSString *artists = source.artists.text;
+    if ([artists isEqual:expected.artists] || (allowMissingCredits && !artists.length)) return YES;
+    return SGInt(SGRKeyBarArtists, SGRBarArtistsAll) == SGRBarArtistsAll && matchesCredits(artists, track.artistName);
+}
+
+SGRBarLabels SGRBarRenderedLabels(UIScrollView *pager, SPTPlayerTrack *track) {
+    SGRBarText *source = textAtPage(pager, pager.contentOffset.x);
+    if (!showsTrack(source, track, YES)) return (SGRBarLabels){0};
+    return (SGRBarLabels){source.title.text, source.artists.text ?: @""};
+}
+
 UIView *SGRBarPreviewText(SPTPlayerTrack *track, UIScrollView *pager, CGFloat pageX) {
-    SGRBarLabels labels = SGRBarTrackLabels(track);
-    if (!labels.title.length) return nil;
     SGRBarText *source = textAtPage(pager, pageX);
-    NSString *artist = track.artistName;
-    if (SGInt(SGRKeyBarArtists, SGRBarArtistsAll) == SGRBarArtistsAll && [source.title.text isEqual:labels.title] &&
-        artist.length && [source.artists.text hasPrefix:[artist stringByAppendingString:@", "]])
-        labels.artists = source.artists.text;
-    return barTextCopy(source, labels.title, labels.artists);
+    if (showsTrack(source, track, NO)) return barTextCopy(source, source.title.text, source.artists.text);
+    SGRBarLabels labels = SGRBarTrackLabels(track);
+    return labels.title.length ? barTextCopy(source, labels.title, labels.artists) : nil;
+}
+
+BOOL SGRBarSyncPreview(UIView *preview, UIScrollView *pager, CGFloat pageX, SPTPlayerTrack *track) {
+    SGRBarText *source = textAtPage(pager, pageX), *copy = (id)preview;
+    if (!showsTrack(source, track, NO)) return NO;
+    if (![source.title.text isEqual:copy.title.text] || ![source.artists.text isEqual:copy.artists.text]) {
+        copy.title.text = source.title.text;
+        copy.artists.text = source.artists.text;
+        [copy setNeedsLayout];
+    }
+    return YES;
 }
 
 // In the minimized tab bar's row (TabBar.x): the bar narrowed to the slot by its edges, so Spotify's content
@@ -2183,21 +2265,21 @@ static void styleNowPlayingBar(UIViewController *container) {
     frame.size.height = MIN(frame.size.height, 80);
     if (frame.size.height < 30 || frame.size.width < SGRBarMinimumWidthPt) return;
 
-    BOOL legacy = SGBelowiOS26();
     CGFloat compact = compactHeight(bar.window, frame.size.height, &sg_compact);
-    if (legacy && !capsule && sg_inline) compact = 2*kCardRadius;
-    if (compact) {
-        frame.origin.y = CGRectGetMidY(frame) - compact / 2;
-        frame.size.height = compact;
+    if (sg_inline || compact) {
+        CGFloat height = compact ?: SGRBarApartItemWidthPt;
+        CGFloat center = sg_inline ? CGRectGetMidY(bar.frame) : CGRectGetMidY(frame);
+        frame.origin.y = center - height / 2;
+        frame.size.height = height;
     }
-    BOOL roundCard = (capsule || compact) && !SGRLookNow().square && !SGAeroMode() && SGCurrentVisualMode() != SGModePixelCity;
     CGFloat radius = cardRadius(frame.size.height);
+    BOOL roundCard = radius == frame.size.height / 2;
     if (card) {
-        roundView(card, radius);
+        roundView(card, MIN(radius, card.bounds.size.height / 2));
         UIView *previous = sg_cardArtwork;
         restyleCardContent(card);
         if (previous && previous != sg_cardArtwork) SGRBarMotionStop();
-        if (compact) card.layer.cornerCurve = kCACornerCurveCircular;
+        if (roundCard) card.layer.cornerCurve = kCACornerCurveCircular;
         if (!duration && line && !line.hidden) placeUnnamedProgress(line, container.view, frame);
     }
     Class pagerClass = SGClassOnce(NSClassFromString(@"_TtC18NowPlaying_BarImpl25InformationCollectionView"));

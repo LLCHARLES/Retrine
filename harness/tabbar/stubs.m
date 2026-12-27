@@ -10,6 +10,7 @@
 #import "Shared/Player/SGLastTrack.h"
 #import "Redesigned/Radio/RadioStream.h"
 #import "Redesigned/Radio/RadioDirectory.h"
+#import "Redesigned/Kit/SGRRestyle.h"
 #import "../harness-fail.h"
 
 SGAppFont SGAppFontDrawn(void) { return SGAppFontSystem; }
@@ -91,6 +92,16 @@ BOOL SGRPlayerIsVisible(void) { return sgHarnessRadioField.window != nil; }
 CGFloat SGRPlayerCoverRadius(void) { return 12; }
 UIFont *SGRPlayerTitleFont(UIContentSizeCategory largest) { return [UIFont boldSystemFontOfSize:22]; }
 UIFont *SGRPlayerArtistFont(UIContentSizeCategory largest) { return [UIFont systemFontOfSize:17]; }
+NSString *const SGRKeyPlayerShrinkOnPause = @"spotifyglass.redesign.player.shrinkOnPause";
+// The Player page's cover size (PlayerArtwork.x), set by the radio check.
+NSInteger sgHarnessCoverSize = 100;
+NSInteger SGRPlayerCoverSize(void) { return sgHarnessCoverSize; }
+// A volume row stand-in of the player's (PlayerVolume.m), so the radio screen lays out with it.
+BOOL SGRPlayerVolumeOn(void) { return YES; }
+UIView *SGRPlayerMakeVolumeRow(void) { return [UIView new]; }
+void SGRPlayerInkVolumeRow(UIView *row, UIColor *ink, UIColor *empty, UIColor *glyphs) {}
+@implementation SGRShadowPlate
+@end
 SGRStation *sgHarnessDiscoveredStation;
 void SGRRadioDiscover(NSString *country, void (^receive)(NSArray<SGRStation *> *)) {
     NSArray *stations = SGRStations(SGRRadioAll);
@@ -141,6 +152,11 @@ id SGPlayerInstance(void) { return nil; }
 @end
 void SGRProgressVisibilityChanged(void) {}
 NSString *SGURIString(id uri) { return [uri description]; }
+@interface SGStoredField : NSObject
+@end
+@implementation SGStoredField
++ (NSString *)stringField:(NSString *)name on:(id)value { return nil; }
+@end
 // The player the card's next button skips on (NowPlayingBar.x): none here, so a tap on it does nothing.
 id SGPlayer(void) { return nil; }
 // Shared/Player/PlayerState.x's observers and repeat, which NowPlayingBar.x reaches for: no player here, so nothing

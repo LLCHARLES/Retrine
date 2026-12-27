@@ -170,6 +170,7 @@
 
 "common.add" = "Thêm";
 "common.cancel" = "Hủy";
+"common.close" = "Đóng";
 "common.delete" = "Xóa";
 "common.hide" = "Ẩn";
 "folderphoto.cancel" = "Hủy";
@@ -507,6 +508,9 @@
 "menu.hide" = "Ẩn bài hát";
 "menu.icons" = "Hiển thị biểu tượng menu";
 "menu.icons_hint" = "Hiển thị biểu tượng cạnh các mục menu. Thay đổi có hiệu lực ngay.";
+"menu.highlight" = "Làm nổi bật bài hát đã chọn";
+"menu.highlight_hint" = "Đường viền quanh bài hát khi menu của bài đang mở. Thay đổi có hiệu lực ngay.";
+"menu.highlight_keywords" = "đường viền\nmàu\nlựa chọn\nmàu nhấn";
 "menu.keywords" = "sắp xếp lại\nthêm\nẩn\ntùy chọn Spotify";
 "menu.lyrics_pip" = "Lời bài hát Hình trong Hình";
 "menu.main" = "Menu chính";
@@ -1018,6 +1022,11 @@
 "settings.artist.releases.featured.subtitle" = "Hiện cả các bản có nghệ sĩ góp giọng trong mục Bản phát hành mới nhất trên trang nghệ sĩ và ở Trang chủ › Đang theo dõi.";
 "settings.artist.releases.featured.title" = "Bao gồm các bản góp giọng";
 "settings.artist.releases.header" = "Bản phát hành";
+"settings.artist.releases.layout" = "Bố cục danh sách bản phát hành";
+"settings.artist.releases.selecting" = "Thu gọn khi chọn";
+"settings.artist.releases.compact" = "Thu gọn";
+"settings.artist.releases.details" = "Thông tin bản phát hành";
+"settings.artist.releases.both" = "Ngày và loại";
 "settings.artist.releases.latest" = "Bản phát hành mới nhất";
 "settings.artist.share_in_header.title" = "Nút Chia sẻ ở phần đầu";
 "settings.artist.spotify_own.header" = "Mặc định của Spotify";
@@ -1317,6 +1326,9 @@
 "settings.background.mode.gradient" = "Dải màu theo album";
 "settings.background.mode.monochrome" = "Ảnh bìa album đơn sắc";
 "settings.background.mode.solid" = "Màu trơn";
+"settings.background.mode.mesh" = "Lưới màu album";
+"settings.background.mode.vignette" = "Tối góc điện ảnh";
+"settings.background.mode.black" = "Đen tuyệt đối (OLED)";
 "settings.background.mode.subtitle" = "Dùng khi không có ảnh bìa động.";
 "settings.background.mode.title" = "Nền";
 
@@ -2229,12 +2241,12 @@
 "settings.localmusic.albums" = "Album";
 "settings.localmusic.artists" = "Nghệ sĩ";
 "settings.localmusic.browse" = "Chỉ để duyệt. Phát lại và thêm vào hàng chờ chưa được xác minh cho các tệp này trên phiên bản Spotify này.";
-"settings.localmusic.empty" = "Chưa có tệp nào được nhập";
+"settings.localmusic.empty" = "Không tìm thấy tệp âm thanh cục bộ";
 "settings.localmusic.failed" = "Spotify không thể phát bài này.";
 "settings.localmusic.folders" = "Thư mục";
 "settings.localmusic.free_limit" = "Spotify Free giới hạn việc phát các bài đã chọn. Bật Giả lập Premium trong Cài đặt Retrine để gỡ bỏ giới hạn này.";
 "settings.localmusic.go_artist" = "Đi tới nghệ sĩ";
-"settings.localmusic.imported" = "Đã nhập";
+"settings.localmusic.documents" = "Tài liệu";
 "settings.localmusic.library" = "Thư viện cục bộ";
 "settings.localmusic.loading" = "Đang tải tệp cục bộ…";
 "settings.localmusic.play" = "Phát";
@@ -2635,6 +2647,11 @@
 "settings.lyricsstyle.outline" = "Viền nét";
 "settings.lyricsstyle.shimmer" = "Lấp lánh";
 "settings.lyricsstyle.title" = "Kiểu lời bài hát";
+"settings.lyrics.background.title" = "Nền lời bài hát";
+"settings.lyrics.background.player" = "Giống trình phát";
+"settings.lyrics.background.animated" = "Ảnh bìa động";
+"settings.lyrics.background.still" = "Ảnh bìa tĩnh";
+"settings.lyrics.background.colors" = "Màu ảnh bìa";
 
 "settings.lyricstext.choice.lyrics" = "Lời bài hát";
 "settings.lyricstext.choice.pronunciation" = "Phiên âm";
@@ -2883,24 +2900,16 @@
 "settings.mod.update.app_source.subtitle" = "Cập nhật trong SideStore, AltStore, Feather hoặc RyukSign";
 "settings.mod.update.app_source.title" = "Thêm nguồn ứng dụng";
 "settings.mod.update.auto_check.title" = "Tự động kiểm tra";
-"settings.mod.update.beta.subtitle" = "Bản beta, trên GitHub";
-"settings.mod.update.came_out_on" = " phát hành vào ";
 "settings.mod.update.changes.header" = "Thay đổi";
 "settings.mod.update.check_now.title" = "Kiểm tra ngay";
 "settings.mod.update.empty.subtitle" = "Chạm để đọc thông tin phát hành trên GitHub";
 "settings.mod.update.empty.title" = "Không có ghi chú";
 "settings.mod.update.get_version.title_prefix" = "Ghi chú phát hành cho ";
-"settings.mod.update.intro.is_newest" = "Bản dựng này, %s, là bản phát hành mới nhất trên GitHub; bản này%@. Các thay đổi có bên dưới.";
-"settings.mod.update.intro.newer_available" = "%@%@, và bản dựng hiện tại là %s. Mọi thay đổi ở giữa có bên dưới.";
-"settings.mod.update.intro.not_checked" = "Bản dựng hiện tại là %s. Chưa kiểm tra trên GitHub.";
-"settings.mod.update.intro.up_to_date" = "Bản dựng hiện tại là %s. Lần kiểm tra gần nhất không thấy bản phát hành mới hơn.";
-"settings.mod.update.notice.action.get_it" = "Xem trên GitHub";
 "settings.mod.update.notice.action.not_now" = "Không phải lúc này";
-"settings.mod.update.notice.action.whats_new" = "Có gì mới";
-"settings.mod.update.notice.alert.title" = "Đã có %@";
-"settings.mod.update.notice.beta_explanation" = " Đây là bản beta, bản dựng thử nghiệm trước bản phát hành tiếp theo.";
-"settings.mod.update.notice.current_build" = "Bản dựng hiện tại là %s.";
-"settings.mod.update.notice.more_changes" = "\n\nvà %lu thay đổi nữa trong %@.";
+"settings.mod.update.notice.action.update" = "Cập nhật";
+"settings.mod.update.notice.alert.title" = "Có bản cập nhật Retrine";
+"settings.mod.update.notice.more_changes" = "và %lu cải tiến khác";
+"settings.mod.update.notice.subtitle" = "Ký và cài đặt ngay trong ứng dụng.";
 "settings.mod.update.release.subtitle" = "Trên GitHub";
 "settings.mod.update.status.checking" = "đang kiểm tra…";
 "settings.mod.update.status.failed" = "kiểm tra thất bại";
@@ -3986,6 +3995,8 @@
 "settings.player.photo.choose" = "Chọn ảnh";
 "settings.player.picture_in_picture.subtitle" = "Giữ video Spotify phát trong cửa sổ nhỏ khi bạn rời khỏi Spotify. Áp dụng từ video tiếp theo.";
 "settings.player.picture_in_picture.title" = "Hình trong hình";
+"settings.player.disable_jam.title" = "Tắt Jam";
+"settings.player.disable_jam.subtitle" = "Ẩn các nút và mục menu để bắt đầu hoặc tham gia Jam trên toàn bộ Spotify.";
 "settings.player.play_next_menu.title" = "Phát tiếp theo trong menu ngữ cảnh";
 "settings.player.player_screen.header" = "Màn hình trình phát";
 "settings.player.preview.a11y" = "Xem trước trình phát";
@@ -4035,6 +4046,9 @@
 "settings.player.remember_speed.subtitle" = "Khôi phục giá trị thanh trượt gần nhất khi mở lại Spotify.";
 "settings.player.remember_speed.title" = "Nhớ Tốc độ & Cao độ";
 "settings.player.rolling_digits.subtitle" = "Các chữ số thay đổi bên dưới thanh tiến trình cuộn vào vị trí.";
+"settings.player.marquee.title" = "Cuộn tên bài hát và nghệ sĩ";
+"settings.player.marquee.bounce" = "Qua lại";
+"settings.player.marquee.loop" = "Lặp liên tục";
 "settings.player.rolling_digits.title" = "Chữ số thời gian cuộn";
 "settings.player.sheet_style.title" = "Trình phát kiểu bảng";
 "settings.player.shrink_on_pause.title" = "Thu nhỏ ảnh bìa khi tạm dừng";
@@ -4267,7 +4281,9 @@
 "settings.signing.mismatch.alert.title" = "Màn hình khóa không thể mở Spotify";
 "settings.signing.mismatch.subtitle" = "Chạm để xem cách sửa";
 "settings.signing.mismatch.title" = "Màn hình khóa không thể mở Spotify";
-"settings.signing.signed_until.subtitle" = "Vào %@. Apple ID miễn phí chỉ ký được trong 7 ngày.";
+"settings.signing.signed_until.refreshed" = "Đã gia hạn";
+"settings.signing.signed_until.refreshed.subtitle" = "Hồ sơ nhúng vẫn hiển thị ngày hết hạn trước khi gia hạn. Hãy xem ngày hết hạn hiện tại trong SideStore hoặc AltStore.";
+"settings.signing.signed_until.subtitle" = "Vào %@. Ngày này có thể không thay đổi sau khi bạn gia hạn trong SideStore hoặc AltStore.";
 "settings.signing.signed_until.title" = "Đã ký đến";
 
 "settings.sing.button.hint" = "Giảm âm lượng giọng hát";
@@ -5284,7 +5300,8 @@
 "updater.beta" = "Beta";
 "updater.bundle" = "Bundle ID";
 "updater.cancelling" = "Đang hủy…";
-"updater.certificate" = "Chứng chỉ ký";
+"updater.certificate" = "Chứng chỉ";
+"updater.custom" = "Bundle ID tùy chỉnh…";
 "updater.cleanup_error" = "Không thể xóa tệp tạm. Hãy khởi động lại Retrine để thử lại.";
 "updater.copy" = "Đổi Bundle ID sẽ cài đặt thêm một bản sao.";
 "updater.details" = "%@ · Hết hạn %@\nBundle ID: %@";
@@ -5305,7 +5322,11 @@
 "updater.installed" = "Đã cài đặt (%@)";
 "updater.invalid" = "Dùng ID có dấu chấm như com.example.app. Mỗi phần chỉ được dùng chữ cái, số và dấu gạch nối.";
 "updater.ipa_error" = "Chọn tệp .ipa Spotify đã giải mã và đọc được.";
-"updater.mismatch" = "Bundle ID này không khớp với hồ sơ ở trên.";
+"updater.mismatch" = "Không thể dùng chứng chỉ này để ký %@. Hãy chọn Bundle ID hoặc chứng chỉ khác.";
+"updater.newer" = "Có bản cập nhật · Spotify %@";
+"updater.notes" = "Ghi chú phát hành";
+"updater.older" = "Phiên bản cũ · Spotify %@";
+"updater.running" = "Đã cài đặt · Đang chạy trên Spotify %@";
 "updater.no_release" = "Hãy kiểm tra bản phát hành trước";
 "updater.package_error" = "Không thể mở IPA đã ký. Kiểm tra dung lượng trống và thử lại.";
 "updater.packaging" = "Đang đóng gói Retrine…";
@@ -5321,12 +5342,25 @@
 "updater.sign_error" = "Ký thất bại. Kiểm tra chứng chỉ, hồ sơ và Bundle ID.";
 "updater.signing" = "Đang ký Retrine…";
 "updater.space" = "Không thể chuẩn bị bộ nhớ tạm. Kiểm tra dung lượng trống.";
-"updater.spotify" = "Phiên bản Spotify";
+"updater.stage.checksum" = "Mã kiểm tra của bản phát hành không hợp lệ.";
+"updater.stage.checksum_download" = "Không thể tải mã kiểm tra của bản phát hành.";
+"updater.stage.clone" = "Không thể sao chép bản Retrine hiện đang cài đặt.";
+"updater.stage.digests" = "Thiếu giá trị băm của bản phát hành. Hãy kiểm tra lại bản cập nhật.";
+"updater.stage.directories" = "Không thể tạo thư mục tạm riêng tư.";
+"updater.stage.download" = "Không thể tải bộ công cụ của bản phát hành.";
+"updater.stage.integrity" = "Bộ công cụ không vượt qua bước kiểm tra tính toàn vẹn hoặc phiên bản.";
+"updater.stage.invalid" = "Bundle ID hoặc thư mục làm việc không hợp lệ.";
+"updater.stage.ipa" = "Tệp IPA Spotify đã giải mã không hợp lệ hoặc không được hỗ trợ.";
+"updater.stage.libraries" = "Thư viện của bản phát hành không tương thích.";
+"updater.stage.overlays" = "Không thể áp dụng lớp phủ hoặc tiện ích mở rộng của bản phát hành.";
+"updater.stage.package" = "Không thể đóng gói Payload đã ký.";
+"updater.stage.shaders" = "Tài nguyên shader đã cài đặt không tương thích với bản phát hành này.";
 "updater.stable" = "Ổn định";
 "updater.stage_error" = "Không thể chuẩn bị bản phát hành này. Kiểm tra kết nối và dung lượng trống, hoặc thử phiên bản khác.";
 "updater.store" = "App Store";
 "updater.store_error" = "Không thể cài đặt trực tiếp bằng hồ sơ App Store.";
-"updater.widgets" = "Hồ sơ này cài đặt Retrine không có tiện ích.";
+"updater.whats_new" = "Điểm mới trong %@";
+"updater.widgets" = "Các tiện ích sẽ không được giữ lại";
 "updater.continue" = "Tiếp tục mà không có các tính năng này";
 "updater.no_spotify_widget" = "Bản cài đặt này sẽ không bao gồm tiện ích Spotify.";
 "updater.omitted" = "Các tiện ích mở rộng không được bao gồm: %@";

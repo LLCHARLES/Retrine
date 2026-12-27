@@ -90,7 +90,9 @@ UIViewController *SGStageSettingsPage(BOOL linksToKaraoke) {
     SGModRow *venue = SGSearchIdentified(SGStatRow(SGL(@"settings.stage.venue", @"Venue"), nil), SGKeyStageVenue);
     return [[SGModPage alloc] initWithTitle:SGL(@"settings.stage.title", @"Stage") intro:nil sections:@[SGSection(nil, @[venue])] footer:nil];
 }
-UIViewController *SGRPlayerSettingsPage(NSArray *more) { return blank(@"SGRPlayerSettingsPage"); }
+UIViewController *SGRPlayerSettingsPage(NSArray *more) {
+    return [[SGModPage alloc] initWithTitle:SGL(@"settings.player.title", @"Player") intro:nil sections:more footer:nil];
+}
 UIViewController *SGRLyricsSettingsPage(NSString *title, NSArray<SGModSection *> *sections) {
     return [[SGModPage alloc] initWithTitle:title intro:nil sections:sections footer:nil];
 }
@@ -148,7 +150,7 @@ ROW(SGLyricsAlphabetRow)
 SGModRow *SGDeleteSavedLyricsRow(dispatch_block_t open) { return SGActionRow(@"Delete saved lyrics", nil, open); }
 ROW(SGLyricsPronunciationNotationRow) ROW(SGRAutoTranslationOrderRow) ROW(SGRAutoTranslationRow)
 ROW(SGRLyricsKeepAwakeRow) ROW(SGRLyricsFullRateRow) ROW(SGSavedTranslationsRow) ROW(SGSimplifyTitlesRow) ROW(SGTranslateEverySongRow)
-ROW(SGRLyricsHideRow) ROW(SGRLyricsKeepMicRow) ROW(SGRLyricsBehindMicRow)
+ROW(SGRLyricsHideRow) ROW(SGRLyricsKeepMicRow) ROW(SGRLyricsBehindMicRow) ROW(SGRLyricsBackgroundRow)
 ROW(SGTranslateTitlesRow) ROW(SGPlanLabelRow)
 ROW(SGAppBackgroundRow)
 ROW(SGParticleSettingsRow)

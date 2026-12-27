@@ -226,6 +226,7 @@
 "common.add" = "Додати";
 
 "common.cancel" = "Скасувати";
+"common.close" = "Закрити";
 
 "common.delete" = "Видалити";
 
@@ -371,6 +372,9 @@
 "menu.icons" = "Показувати значки меню";
 
 "menu.icons_hint" = "Показувати значки біля пунктів меню. Зміни застосовуються одразу.";
+"menu.highlight" = "Підсвічування вибраного треку";
+"menu.highlight_hint" = "Контур навколо треку, поки відкрите його меню. Зміни застосовуються одразу.";
+"menu.highlight_keywords" = "контур\nколір\nвиділення\nакцент";
 
 "menu.keywords" = "порядок\nще\nприховати\nпараметри Spotify";
 
@@ -935,6 +939,11 @@
 "settings.artist.releases.featured.subtitle" = "Показувати гостьові участі серед нових релізів на сторінках виконавців і в розділі «Головна › Підписки».";
 "settings.artist.releases.featured.title" = "Включати гостьові участі";
 "settings.artist.releases.header" = "Релізи";
+"settings.artist.releases.layout" = "Вигляд списку релізів";
+"settings.artist.releases.selecting" = "Компактний під час вибору";
+"settings.artist.releases.compact" = "Компактний";
+"settings.artist.releases.details" = "Відомості про реліз";
+"settings.artist.releases.both" = "Дата й тип";
 "settings.artist.releases.latest" = "Нові релізи";
 "settings.artist.share_in_header.title" = "Кнопка поширення в заголовку";
 "settings.artist.spotify_own.header" = "Власне від Spotify";
@@ -1232,6 +1241,9 @@
 "settings.background.mode.gradient" = "Градієнт у кольорах альбому";
 "settings.background.mode.monochrome" = "Монохромна обкладинка альбому";
 "settings.background.mode.solid" = "Суцільний колір";
+"settings.background.mode.mesh" = "Сітка кольорів альбому";
+"settings.background.mode.vignette" = "Кінематографічна віньєтка";
+"settings.background.mode.black" = "Чистий чорний (OLED)";
 "settings.background.mode.subtitle" = "Використовується, коли рухома обкладинка недоступна.";
 "settings.background.mode.title" = "Фон";
 
@@ -2206,12 +2218,12 @@
 "settings.localmusic.albums" = "Альбоми";
 "settings.localmusic.artists" = "Виконавці";
 "settings.localmusic.browse" = "Лише перегляд. Відтворення та черга для цих файлів не перевірені в цій версії Spotify.";
-"settings.localmusic.empty" = "Немає імпортованих файлів";
+"settings.localmusic.empty" = "Локальних аудіофайлів не знайдено";
 "settings.localmusic.failed" = "Spotify не зміг це відтворити.";
 "settings.localmusic.folders" = "Папки";
 "settings.localmusic.free_limit" = "Spotify Free обмежує відтворення вибраних пісень. «Підміна Premium» у налаштуваннях Retrine знімає це обмеження.";
 "settings.localmusic.go_artist" = "Перейти до виконавця";
-"settings.localmusic.imported" = "Імпортовано";
+"settings.localmusic.documents" = "Документи";
 "settings.localmusic.library" = "Локальна бібліотека";
 "settings.localmusic.loading" = "Завантаження локальних файлів…";
 "settings.localmusic.play" = "Відтворити";
@@ -2620,6 +2632,11 @@
 "settings.lyricsstyle.outline" = "Контур";
 "settings.lyricsstyle.shimmer" = "Мерехтіння";
 "settings.lyricsstyle.title" = "Стилі текстів";
+"settings.lyrics.background.title" = "Фон тексту пісні";
+"settings.lyrics.background.player" = "Як у програвачі";
+"settings.lyrics.background.animated" = "Анімована обкладинка";
+"settings.lyrics.background.still" = "Статична обкладинка";
+"settings.lyrics.background.colors" = "Кольори обкладинки";
 "settings.lyricstext.choice.lyrics" = "Текст";
 "settings.lyricstext.choice.pronunciation" = "Вимова";
 "settings.lyricstext.choice.translation" = "Переклад";
@@ -2872,24 +2889,16 @@ Copyright (c) GD Studio (у README рік не вказано)
 "settings.mod.update.app_source.subtitle" = "Оновлення в SideStore, AltStore, Feather або RyukSign";
 "settings.mod.update.app_source.title" = "Додати джерело застосунку";
 "settings.mod.update.auto_check.title" = "Перевіряти автоматично";
-"settings.mod.update.beta.subtitle" = "Бета-версія, на GitHub";
-"settings.mod.update.came_out_on" = " вийшла ";
 "settings.mod.update.changes.header" = "Зміни";
 "settings.mod.update.check_now.title" = "Перевірити зараз";
 "settings.mod.update.empty.subtitle" = "Торкніться, щоб прочитати реліз на GitHub";
 "settings.mod.update.empty.title" = "Нічого не записано";
 "settings.mod.update.get_version.title_prefix" = "Нотатки релізу для ";
-"settings.mod.update.intro.is_newest" = "Ця збірка, %s, — найновіший реліз на GitHub; вона%@. Що в неї увійшло — нижче.";
-"settings.mod.update.intro.newer_available" = "%@%@, а ця збірка — %s. Усе, що між ними, — нижче.";
-"settings.mod.update.intro.not_checked" = "Ця збірка — %s. До GitHub ще нічого не питали.";
-"settings.mod.update.intro.up_to_date" = "Ця збірка — %s. Остання перевірка не знайшла новішого релізу.";
-"settings.mod.update.notice.action.get_it" = "Переглянути на GitHub";
 "settings.mod.update.notice.action.not_now" = "Не зараз";
-"settings.mod.update.notice.action.whats_new" = "Що нового";
-"settings.mod.update.notice.alert.title" = "%@ вийшла";
-"settings.mod.update.notice.beta_explanation" = " Ця — бета, тестова збірка перед наступним релізом.";
-"settings.mod.update.notice.current_build" = "Ця збірка — %s.";
-"settings.mod.update.notice.more_changes" = "\nі ще %lu у %@.";
+"settings.mod.update.notice.action.update" = "Оновити";
+"settings.mod.update.notice.alert.title" = "Доступне оновлення Retrine";
+"settings.mod.update.notice.more_changes" = "Інші поліпшення: %lu";
+"settings.mod.update.notice.subtitle" = "Підпишіть і встановіть оновлення просто в застосунку.";
 "settings.mod.update.release.subtitle" = "На GitHub";
 "settings.mod.update.status.checking" = "перевірка…";
 "settings.mod.update.status.failed" = "перевірка не вдалася";
@@ -3975,6 +3984,8 @@ Copyright (c) GD Studio (у README рік не вказано)
 "settings.player.photo.choose" = "Вибрати фото";
 "settings.player.picture_in_picture.subtitle" = "Відео Spotify продовжуватимуть відтворюватися у маленькому вікні, коли ви вийдете зі Spotify. Застосовується з наступного відео.";
 "settings.player.picture_in_picture.title" = "Картинка в картинці";
+"settings.player.disable_jam.title" = "Вимкнути Jam";
+"settings.player.disable_jam.subtitle" = "Приховати в усьому Spotify кнопки й пункти меню для запуску Jam і приєднання до нього.";
 "settings.player.play_next_menu.title" = "«Відтворити наступним» у контекстному меню";
 "settings.player.player_screen.header" = "Екран плеєра";
 "settings.player.preview.a11y" = "Попередній перегляд плеєра";
@@ -4030,6 +4041,9 @@ Copyright (c) GD Studio (у README рік не вказано)
 "settings.player.remember_speed.subtitle" = "Відновлювати останні значення повзунків, коли Spotify відкриється знову.";
 "settings.player.remember_speed.title" = "Запам'ятовувати швидкість і висоту тону";
 "settings.player.rolling_digits.subtitle" = "Цифри, що змінюються під смугою прогресу, прокручуються на місце.";
+"settings.player.marquee.title" = "Прокручування назви й виконавця";
+"settings.player.marquee.bounce" = "Туди й назад";
+"settings.player.marquee.loop" = "По колу";
 "settings.player.rolling_digits.title" = "Прокручування цифр часу";
 "settings.player.sheet_style.title" = "Плеєр у стилі панелі";
 "settings.player.shrink_on_pause.title" = "Зменшувати обкладинку під час паузи";
@@ -4283,7 +4297,9 @@ Copyright (c) GD Studio (у README рік не вказано)
 "settings.signing.mismatch.alert.title" = "Екран блокування не може відкрити Spotify";
 "settings.signing.mismatch.subtitle" = "Торкніться, щоб дізнатися виправлення";
 "settings.signing.mismatch.title" = "Екран блокування не може відкрити Spotify";
-"settings.signing.signed_until.subtitle" = "До %@. Безкоштовний Apple ID підписує на 7 днів.";
+"settings.signing.signed_until.refreshed" = "Продовжено";
+"settings.signing.signed_until.refreshed.subtitle" = "У вбудованому профілі залишилася дата до продовження дії підпису. Перевірте поточний термін дії в SideStore або AltStore.";
+"settings.signing.signed_until.subtitle" = "До %@. Після продовження дії підпису в SideStore або AltStore ця дата може не змінитися.";
 "settings.signing.signed_until.title" = "Підписано до";
 "settings.sing.button.hint" = "Приглушує вокал";
 "settings.sing.button.lasterror_format" = "\nОстання спроба не вдалася: %@";
@@ -5333,7 +5349,8 @@ Copyright (c) GD Studio (у README рік не вказано)
 "updater.beta" = "Бета";
 "updater.bundle" = "Bundle ID";
 "updater.cancelling" = "Скасування…";
-"updater.certificate" = "Сертифікат підпису";
+"updater.certificate" = "Сертифікат";
+"updater.custom" = "Власний Bundle ID…";
 "updater.cleanup_error" = "Не вдалося очистити тимчасові файли. Перезапустіть Retrine і спробуйте ще раз.";
 "updater.copy" = "Зміна Bundle ID встановлює другу копію.";
 "updater.details" = "%@ · Дійсний до %@\nBundle ID: %@";
@@ -5354,7 +5371,11 @@ Copyright (c) GD Studio (у README рік не вказано)
 "updater.installed" = "Установлено (%@)";
 "updater.invalid" = "Використовуйте ID з крапками, наприклад com.example.app. У кожній частині дозволені лише літери, цифри та дефіси.";
 "updater.ipa_error" = "Виберіть читабельний розшифрований .ipa Spotify.";
-"updater.mismatch" = "Цей Bundle ID не збігається з профілем вище.";
+"updater.mismatch" = "Цим сертифікатом не можна підписати %@. Виберіть інший Bundle ID або сертифікат.";
+"updater.newer" = "Доступне оновлення · Spotify %@";
+"updater.notes" = "Опис релізу";
+"updater.older" = "Старіша версія · Spotify %@";
+"updater.running" = "Встановлено · Працює в Spotify %@";
 "updater.no_release" = "Спочатку перевірте релізи";
 "updater.package_error" = "Не вдалося відкрити підписаний IPA. Перевірте вільне місце та спробуйте ще раз.";
 "updater.packaging" = "Пакування Retrine…";
@@ -5370,12 +5391,25 @@ Copyright (c) GD Studio (у README рік не вказано)
 "updater.sign_error" = "Помилка підпису. Перевірте сертифікат, профіль і Bundle ID.";
 "updater.signing" = "Підписання Retrine…";
 "updater.space" = "Не вдалося підготувати тимчасове сховище. Перевірте вільне місце.";
-"updater.spotify" = "Версія Spotify";
+"updater.stage.checksum" = "Неправильна контрольна сума релізу.";
+"updater.stage.checksum_download" = "Не вдалося завантажити контрольну суму релізу.";
+"updater.stage.clone" = "Не вдалося створити копію встановленого застосунку Retrine.";
+"updater.stage.digests" = "Бракує хешів релізу. Перевірте наявність оновлень ще раз.";
+"updater.stage.directories" = "Не вдалося створити приватні папки для підготовки встановлення.";
+"updater.stage.download" = "Не вдалося завантажити комплект файлів релізу.";
+"updater.stage.integrity" = "Комплект файлів релізу не пройшов перевірку цілісності або версії.";
+"updater.stage.invalid" = "Неправильний Bundle ID або робоча папка.";
+"updater.stage.ipa" = "Розшифрований IPA Spotify пошкоджений або не підтримується.";
+"updater.stage.libraries" = "Бібліотеки релізу несумісні.";
+"updater.stage.overlays" = "Не вдалося застосувати накладки або розширення релізу.";
+"updater.stage.package" = "Не вдалося запакувати підписаний Payload.";
+"updater.stage.shaders" = "Встановлені ресурси шейдерів несумісні з цим релізом.";
 "updater.stable" = "Стабільна";
 "updater.stage_error" = "Не вдалося підготувати цей реліз. Перевірте з’єднання та вільне місце або спробуйте іншу версію.";
 "updater.store" = "App Store";
 "updater.store_error" = "Профілі App Store не можна встановлювати напряму.";
-"updater.widgets" = "Цей профіль встановлює Retrine без віджетів.";
+"updater.whats_new" = "Що нового у %@";
+"updater.widgets" = "Віджети не збережуться";
 "updater.continue" = "Продовжити без цих функцій";
 "updater.no_spotify_widget" = "Це встановлення не включатиме віджет Spotify.";
 "updater.omitted" = "Невключені розширення: %@";

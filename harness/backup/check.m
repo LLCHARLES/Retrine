@@ -799,6 +799,7 @@ static void checkPlayerPreferenceBackups(NSUserDefaults *store, NSString *suite)
         @"spotifyglass.accent.wash.1ED760":@NO,
         SGRKeyLook:@0, SGRKeyPlayerStyle:@0, SGRKeyAppLandscape:@NO, SGRKeyLibraryPinnedRow:@0, SGKeyLockScreenLyricsStyle:@0,
         SGRKeyAlbumHeaderStyle:@0, SGRKeyPlaylistHeaderStyle:@0, SGRKeyAlbumDiscPrint:@0, SGRKeyArtistPhotoStyle:@0, SGRKeyArtistLogoEffect:@0,
+        SGRKeyReleaseLayout:@0, SGRKeyReleaseDetails:@0,
         SGRKeyAlbumDiscEntrance:@0, SGRKeyAlbumDiscShine:@0, SGRKeyAlbumDiscVideo:@0, SGRKeyArtistLogoTilt:@0,
         SGRKeyTabTintAccent:@NO, SGRKeyTabTintCustom:@0, SGRKeyDiscVinyl:@0, SGRKeyPlaylistDisc:@0, SGRKeyRestingCovers:@NO,
         SGKeyPictureInPicture:@0, SGKeySponsorBlockContribute:@0,
@@ -810,6 +811,7 @@ static void checkPlayerPreferenceBackups(NSUserDefaults *store, NSString *suite)
         @"spotifyglass.accent.wash.1ED760":@YES,
         SGRKeyLook:@4, SGRKeyPlayerStyle:@4, SGRKeyAppLandscape:@1, SGRKeyLibraryPinnedRow:@YES, SGKeyLockScreenLyricsStyle:@4,
         SGRKeyAlbumHeaderStyle:@2, SGRKeyPlaylistHeaderStyle:@2, SGRKeyAlbumDiscPrint:@3, SGRKeyArtistPhotoStyle:@2, SGRKeyArtistLogoEffect:@10,
+        SGRKeyReleaseLayout:@2, SGRKeyReleaseDetails:@2,
         SGRKeyAlbumDiscEntrance:@1, SGRKeyAlbumDiscShine:@YES, SGRKeyAlbumDiscVideo:@1, SGRKeyArtistLogoTilt:@YES,
         SGRKeyTabTintAccent:@1, SGRKeyTabTintCustom:@0xFFFFFF, SGRKeyDiscVinyl:@YES, SGRKeyPlaylistDisc:@2, SGRKeyRestingCovers:@1,
         SGKeyPictureInPicture:@1, SGKeySponsorBlockContribute:@YES,
@@ -839,6 +841,7 @@ static void checkPlayerPreferenceBackups(NSUserDefaults *store, NSString *suite)
         invalid[SGRKeyAlbumHeaderStyle] = invalid[SGRKeyPlaylistHeaderStyle] = invalid[SGRKeyAlbumDiscPrint] = flag;
         invalid[SGRKeyPlaylistDisc] = invalid[SGRKeyTabTintCustom] = flag;
         invalid[SGRKeyArtistPhotoStyle] = invalid[SGRKeyArtistLogoEffect] = flag;
+        invalid[SGRKeyReleaseLayout] = invalid[SGRKeyReleaseDetails] = flag;
         importSettings(invalid, store, upper);
         HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:upper]);
     }
@@ -847,6 +850,7 @@ static void checkPlayerPreferenceBackups(NSUserDefaults *store, NSString *suite)
         @"spotifyglass.accent.wash.1ED760":@2, @"spotifyglass.accent.wash.ZZZZZZ":@YES,
         SGRKeyLook:@5, SGRKeyPlayerStyle:@5, SGRKeyAppLandscape:@2, SGRKeyLibraryPinnedRow:@2, SGKeyLockScreenLyricsStyle:@5,
         SGRKeyAlbumHeaderStyle:@3, SGRKeyPlaylistHeaderStyle:@3, SGRKeyAlbumDiscPrint:@4, SGRKeyArtistPhotoStyle:@3, SGRKeyArtistLogoEffect:@11,
+        SGRKeyReleaseLayout:@3, SGRKeyReleaseDetails:@3,
         SGRKeyAlbumDiscEntrance:@2, SGRKeyAlbumDiscShine:@2, SGRKeyAlbumDiscVideo:@2, SGRKeyArtistLogoTilt:@2,
         SGRKeyTabTintAccent:@2, SGRKeyTabTintCustom:@0x1000000, SGRKeyDiscVinyl:@2, SGRKeyPlaylistDisc:@3, SGRKeyRestingCovers:@2,
         SGKeyPictureInPicture:@2, SGKeySponsorBlockContribute:@2,
@@ -882,6 +886,18 @@ static void checkAppearanceBackups(NSUserDefaults *store, NSString *suite) {
     importSettings(@{SGRKeyMiniTintMode:@3}, store, tints);
     HARNESS_CHECK(([[store persistentDomainForName:suite] isEqual:@{SGRKeyMiniTintMode:@2}]));
     [store removePersistentDomainForName:suite];
+    NSDictionary *highlight = @{SGRKeyMenuHighlight:@2, SGRKeyMenuHighlightRGB:@0x3366FF};
+    json = [NSJSONSerialization dataWithJSONObject:exportSettings(highlight) options:0 error:nil];
+    importSettings([NSJSONSerialization JSONObjectWithData:json options:0 error:nil], store, @{});
+    HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:highlight]);
+    for (id bad in @[@"1", @YES, @(-1), @1.5, @0x1000000]) {
+        NSDictionary *rejected = @{SGRKeyMenuHighlight:bad, SGRKeyMenuHighlightRGB:bad};
+        importSettings(rejected, store, highlight);
+        HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:highlight] && !exportSettings(rejected).count);
+    }
+    importSettings(@{SGRKeyMenuHighlight:@3, SGRKeyMenuHighlightRGB:@0}, store, highlight);
+    HARNESS_CHECK(([[store persistentDomainForName:suite] isEqual:@{SGRKeyMenuHighlight:@2, SGRKeyMenuHighlightRGB:@0}]));
+    [store removePersistentDomainForName:suite];
     NSDictionary *unpinned = @{@"spotifyglass.likedSongs.artistSearchPinned":@0};
     importSettings(exportSettings(unpinned), store, @{});
     HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:unpinned]);
@@ -896,7 +912,8 @@ static void checkAppearanceBackups(NSUserDefaults *store, NSString *suite) {
         @"spotifyglass.album.pullSearch":@NO,
         @"spotifyglass.redesign.lyricsTextLook.pronunciation.brightness":@140,
         @"spotifyglass.redesign.lyricsTextLook.lyrics.weight":@2,
-        @"spotifyglass.lyrics.pip.background.mode":@4, @"spotifyglass.lyrics.pip.background.color":@0xFFFFFF,
+        @"spotifyglass.lyrics.pip.background.mode":@7, @"spotifyglass.lyrics.pip.background.color":@0xFFFFFF,
+        @"spotifyglass.lockscreen.background.mode":@6,
         @"spotifyglass.lockscreen.background.blur":@100, @"spotifyglass.lockscreen.background.darkness":@85};
     importSettings(exportSettings(saved), store, unpinned);
     HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:saved]);
@@ -914,6 +931,7 @@ static void checkAppearanceBackups(NSUserDefaults *store, NSString *suite) {
         @"spotifyglass.redesign.lyricsTextLook.lyrics.brightness":@100,
         @"spotifyglass.redesign.lyricsTextLook.unknown.scale":@100,
         @"spotifyglass.lyrics.pip.background.mode":@1.5, @"spotifyglass.lyrics.pip.background.color":@0x1000000,
+        @"spotifyglass.lockscreen.background.mode":@8,
         @"spotifyglass.lockscreen.background.blur":@101, @"spotifyglass.lockscreen.background.darkness":@86,
         @"spotifyglass.lockscreen.background.other":@1, @"spotifyglass.lyrics.pip.background.other":@1};
     importSettings(invalid, store, saved);

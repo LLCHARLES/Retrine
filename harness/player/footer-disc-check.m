@@ -528,6 +528,28 @@ static void checkSharedBy(UIWindow *window) {
 - (void)tapped { self.taps++; }
 @end
 
+@interface _TtC35NowPlaying_ContentLayerPlatformImpl30VerticalFocusModePanController : NSObject <UIGestureRecognizerDelegate> {
+    UIPanGestureRecognizer *$__lazy_storage_$_panGestureRecognizer;
+}
+@property(nonatomic) NSUInteger pans;
+@end
+
+@implementation _TtC35NowPlaying_ContentLayerPlatformImpl30VerticalFocusModePanController
+- (void)attachTo:(UIView *)view {
+    UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(panned:)];
+    $__lazy_storage_$_panGestureRecognizer = pan;
+    pan.delegate = self;
+    pan.maximumNumberOfTouches = 1;
+    [view addGestureRecognizer:pan];
+}
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)pan shouldBeRequiredToFailByGestureRecognizer:(UIGestureRecognizer *)other {
+    return [other isKindOfClass:UIPanGestureRecognizer.class];
+}
+- (void)panned:(UIPanGestureRecognizer *)pan {
+    if (pan.state == UIGestureRecognizerStateBegan) self.pans++;
+}
+@end
+
 static void footerDrag(UIControl *button, CGPoint start, CGPoint delta, BOOL delivered) {
     UIWindow *window = button.window;
     UITouch *touch = SGHarnessTouchDown(window, start);
@@ -557,9 +579,11 @@ static void checkQueueTouches(UIWindow *window) {
     [player addSubview:list];
     _TtC19MainUI_TabBarUIImpl25CompactGestureCoordinator *coordinator = [_TtC19MainUI_TabBarUIImpl25CompactGestureCoordinator new];
     [coordinator attachTo:player list:list];
+    UIView *npv = [[UIView alloc] initWithFrame:list.bounds];
+    [list addSubview:npv];
     UIView *host = [[UIView alloc] initWithFrame:CGRectMake(0, 140, 400, 44)];
     unit.view = host;
-    [list addSubview:host];
+    [npv addSubview:host];
     [player layoutIfNeeded];
     UIStackView *row = [[UIStackView alloc] initWithFrame:host.bounds];
     [host addSubview:row];
@@ -625,6 +649,26 @@ static void checkQueueTouches(UIWindow *window) {
         footerDrag(queue, start, CGPointMake(0, 52), delivered.boolValue);
         HARNESS_CHECK(coordinator.pans == pans + 1 && coordinator.taps == taps);
     }
+    _TtC35NowPlaying_ContentLayerPlatformImpl30VerticalFocusModePanController *focus =
+        [_TtC35NowPlaying_ContentLayerPlatformImpl30VerticalFocusModePanController new];
+    [focus attachTo:npv];
+    CGPoint start = [icon convertPoint:CGPointMake(9, 9) toView:window];
+    CGPoint edge = [icon convertPoint:CGPointMake(9, 26) toView:host];
+    UITouch *touch = SGHarnessTouchDown(window, start);
+    Pixels pressed = scene(host);
+    HARNESS_CHECK(at(pressed, edge)[3] > 0);
+    free(pressed.bytes);
+    CGPoint end = CGPointMake(start.x, start.y + 15);
+    SGHarnessTouchMove(touch, end);
+    SGHarnessTouchUp(touch, end);
+    HARNESS_CHECK(coordinator.taps == taps + 1 && !focus.pans);
+    Pixels released = scene(host);
+    HARNESS_CHECK(at(released, edge)[3] == 0);
+    free(released.bytes);
+    footerDrag(queue, start, CGPointMake(0, 15), YES);
+    HARNESS_CHECK(coordinator.taps == taps + 2 && !focus.pans);
+    footerDrag(queue, start, CGPointMake(0, 52), NO);
+    HARNESS_CHECK(focus.pans == 1 && coordinator.taps == taps + 2);
     [player removeFromSuperview];
 }
 

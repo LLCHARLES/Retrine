@@ -222,7 +222,7 @@ static __weak SGRPlayerBackdropView *sg_backdrop;
 void SGRPlayerBackdropLaidOut(SGRArtworkField *field) {
     if (!field.window) return;
     SGRPlayerBackdropView *view = objc_getAssociatedObject(field, &kBackdropKey);
-    if (SGRPlayerBackgroundFromArtwork(SGRPlayerBackground())) {
+    if (SGRActiveLyricsBackground() || SGRPlayerBackgroundFromArtwork(SGRPlayerBackground())) {
         sg_backdrop = nil;
         field.backdropCovered = NO;
         if (!view) return;

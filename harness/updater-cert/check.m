@@ -11,22 +11,31 @@ static NSDictionary *stored;
 static NSString *const accessGroup = @"TEAM012345.app.grizzly7460.jackfruit4345";
 static NSString *appID;
 static NSArray *groups;
-static OSStatus addFailure;
+static OSStatus addFailure, fallbackFailure;
+static int addAttempts;
 static BOOL locked, lockAfterInsert;
 static NSProgress *cancelDuringValidation, *cancelDuringInsert;
 
 static void checkScope(NSDictionary *q) {
+    CHECK([q[(__bridge id)kSecClass] isEqual:(__bridge id)kSecClassGenericPassword]);
+    CHECK([q[(__bridge id)kSecAttrService] isEqual:@"app.retrine.updater.identity"]);
     CHECK([q[(__bridge id)kSecAttrAccessGroup] isEqual:accessGroup]);
     CHECK([q[(__bridge id)kSecAttrSynchronizable] isEqual:@NO]);
-    CHECK([q[(__bridge id)kSecAttrAccessible] isEqual:(__bridge id)kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly]);
 }
 
 static OSStatus add(CFDictionaryRef attributes, CFTypeRef *out) {
     CHECK(!cancelDuringValidation);
     NSDictionary *q = (__bridge NSDictionary *)attributes;
     checkScope(q);
-    if (addFailure) return addFailure;
-    if (locked) return errSecInteractionNotAllowed;
+    addAttempts++;
+    if (addFailure == errSecNotAvailable && addAttempts > 1) {
+        CHECK(addAttempts == 2);
+        CHECK([q[(__bridge id)kSecAttrAccessible] isEqual:(__bridge id)kSecAttrAccessibleWhenUnlockedThisDeviceOnly]);
+        if (fallbackFailure) return fallbackFailure;
+    } else {
+        CHECK([q[(__bridge id)kSecAttrAccessible] isEqual:(__bridge id)kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly]);
+        if (addFailure) return addFailure;
+    }
     CHECK(!stored);
     stored = [q copy];
     locked = lockAfterInsert;
@@ -37,6 +46,7 @@ static OSStatus add(CFDictionaryRef attributes, CFTypeRef *out) {
 static OSStatus lookup(CFDictionaryRef attributes, CFTypeRef *out) {
     NSDictionary *q = (__bridge NSDictionary *)attributes;
     checkScope(q);
+    CHECK(!q[(__bridge id)kSecAttrAccessible]);
     if (!stored) return errSecItemNotFound;
     if (q[(__bridge id)kSecAttrAccount]) {
         CHECK([q[(__bridge id)kSecAttrAccount] isEqual:stored[(__bridge id)kSecAttrAccount]]);
@@ -53,6 +63,7 @@ static OSStatus lookup(CFDictionaryRef attributes, CFTypeRef *out) {
 static OSStatus erase(CFDictionaryRef attributes) {
     NSDictionary *q = (__bridge NSDictionary *)attributes;
     checkScope(q);
+    CHECK(!q[(__bridge id)kSecAttrAccessible]);
     CHECK(!q[(__bridge id)kSecValueData]);
     CHECK([q[(__bridge id)kSecAttrAccount] isEqual:stored[(__bridge id)kSecAttrAccount]]);
     if (locked) return errSecInteractionNotAllowed;
@@ -308,23 +319,47 @@ int main(void) {
             CHECK(!load(info));
         }
         entitlements[@"application-identifier"] = @"TEAM012345.com.example.*";
-        locked = YES;
-        rejects(pfx, pass, profile, SGUpdaterImportKeychain);
-        locked = NO;
-        addFailure = errSecAuthFailed;
-        rejects(pfx, pass, profile, SGUpdaterImportKeychain);
-        addFailure = errSecMissingEntitlement;
-        rejects(pfx, pass, profile, SGUpdaterImportAccess);
+        for (NSNumber *failure in @[@(errSecInteractionNotAllowed), @(errSecMissingEntitlement),
+                                    @(errSecAuthFailed), @(errSecDuplicateItem)]) {
+            addFailure = failure.intValue;
+            addAttempts = 0;
+            rejects(pfx, pass, profile, addFailure == errSecMissingEntitlement ? SGUpdaterImportAccess : SGUpdaterImportKeychain);
+            CHECK(addAttempts == 1);
+        }
+        addFailure = errSecNotAvailable;
+        for (NSNumber *failure in @[@(errSecInteractionNotAllowed), @(errSecMissingEntitlement), @(errSecNotAvailable)]) {
+            fallbackFailure = failure.intValue;
+            addAttempts = 0;
+            rejects(pfx, pass, profile, fallbackFailure == errSecMissingEntitlement ? SGUpdaterImportAccess : SGUpdaterImportKeychain);
+            CHECK(addAttempts == 2);
+        }
+        fallbackFailure = errSecSuccess;
         addFailure = errSecSuccess;
         appID = @"TEAM012345.*";
         groups = @[@"TEAM012345.shared", @"TEAM012345.*"];
         rejects(pfx, pass, profile, SGUpdaterImportAccess);
         groups = @[@"TEAM012345.shared", accessGroup];
-        SGUpdaterCertificate *scoped = load(info);
-        CHECK(scoped && [SGUpdaterCertificate.all.firstObject.identifier isEqual:scoped.identifier]);
-        appID = nil;
-        CHECK([scoped withCredentials:^BOOL(NSData *data, NSString *password, NSData *cms) { return [data isEqual:pfx]; }]);
-        CHECK([scoped remove]);
+        for (NSNumber *primary in @[@(errSecSuccess), @(errSecNotAvailable)]) {
+            appID = @"TEAM012345.*";
+            addFailure = primary.intValue;
+            int expectedAttempts = addFailure == errSecSuccess ? 1 : 2;
+            addAttempts = 0;
+            SGUpdaterCertificate *added = load(info);
+            CHECK(added && stored && addAttempts == expectedAttempts);
+            SGUpdaterCertificate *listed = SGUpdaterCertificate.all.firstObject;
+            CHECK([listed.identifier isEqual:added.identifier]);
+            appID = nil;
+            CHECK([listed withCredentials:^BOOL(NSData *data, NSString *password, NSData *cms) {
+                return [data isEqual:pfx] && [password isEqual:pass];
+            }]);
+            CHECK([listed remove] && !stored);
+            addAttempts = 0;
+            cancelDuringInsert = [NSProgress progressWithTotalUnitCount:0];
+            CHECK(![SGUpdaterCertificate importP12:pfx password:pass profile:profile progress:cancelDuringInsert error:NULL]);
+            CHECK(cancelDuringInsert.cancelled && !stored && addAttempts == expectedAttempts);
+            cancelDuringInsert = nil;
+        }
+        addFailure = errSecSuccess;
         groups = @[@"TEAM012345.shared"];
         rejects(pfx, pass, profile, SGUpdaterImportAccess);
         appID = accessGroup;
@@ -332,9 +367,6 @@ int main(void) {
         CHECK(![SGUpdaterCertificate importP12:pfx password:pass profile:profile progress:cancelDuringValidation error:NULL]);
         CHECK(cancelDuringValidation.cancelled && !stored);
         cancelDuringValidation = nil;
-        cancelDuringInsert = [NSProgress progressWithTotalUnitCount:0];
-        CHECK(![SGUpdaterCertificate importP12:pfx password:pass profile:profile progress:cancelDuringInsert error:NULL]);
-        CHECK(cancelDuringInsert.cancelled && !stored);
         lockAfterInsert = YES;
         cancelDuringInsert = [NSProgress progressWithTotalUnitCount:0];
         SGUpdaterCertificate *pending = [SGUpdaterCertificate importP12:pfx password:pass profile:profile progress:cancelDuringInsert error:NULL];

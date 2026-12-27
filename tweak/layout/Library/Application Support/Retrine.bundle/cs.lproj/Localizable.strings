@@ -218,6 +218,7 @@
 "common.add" = "Přidat";
 
 "common.cancel" = "Zrušit";
+"common.close" = "Zavřít";
 
 "common.delete" = "Smazat";
 
@@ -363,6 +364,9 @@
 "menu.icons" = "Zobrazit ikony v nabídce";
 
 "menu.icons_hint" = "Zobrazí ikony vedle položek nabídky. Změny se projeví hned.";
+"menu.highlight" = "Zvýraznění vybrané skladby";
+"menu.highlight_hint" = "Obrys kolem skladby, dokud je otevřená její nabídka. Změny se projeví hned.";
+"menu.highlight_keywords" = "obrys\nbarva\nvýběr\nzvýraznění";
 
 "menu.keywords" = "změnit pořadí\nvíce\nskrýt\nmožnosti Spotify";
 
@@ -939,6 +943,11 @@
 "settings.artist.releases.featured.subtitle" = "Zobrazit hostování mezi nejnovějšími vydáními na stránkách interpretů a v části Domů › Sledovaní.";
 "settings.artist.releases.featured.title" = "Zahrnout vydání s hostováním";
 "settings.artist.releases.header" = "Vydání";
+"settings.artist.releases.layout" = "Rozložení seznamu vydání";
+"settings.artist.releases.selecting" = "Kompaktní při výběru";
+"settings.artist.releases.compact" = "Kompaktní";
+"settings.artist.releases.details" = "Podrobnosti o vydání";
+"settings.artist.releases.both" = "Datum a typ";
 "settings.artist.releases.latest" = "Nejnovější vydání";
 "settings.artist.share_in_header.title" = "Tlačítko sdílení v záhlaví";
 "settings.artist.spotify_own.header" = "Funkce samotného Spotify";
@@ -1242,6 +1251,9 @@
 "settings.background.mode.gradient" = "Přechod v barvách alba";
 "settings.background.mode.monochrome" = "Černobílý obal alba";
 "settings.background.mode.solid" = "Jednobarevné";
+"settings.background.mode.mesh" = "Síť barev alba";
+"settings.background.mode.vignette" = "Filmová vinětace";
+"settings.background.mode.black" = "Čistá černá (OLED)";
 "settings.background.mode.subtitle" = "Použije se, když není k dispozici pohyblivý obal.";
 "settings.background.mode.title" = "Pozadí";
 
@@ -2236,12 +2248,12 @@
 "settings.localmusic.albums" = "Alba";
 "settings.localmusic.artists" = "Interpreti";
 "settings.localmusic.browse" = "Jen k prohlížení. Přehrávání a řazení do fronty není u těchto souborů v této verzi Spotify ověřené.";
-"settings.localmusic.empty" = "Žádné importované soubory";
+"settings.localmusic.empty" = "Nebyly nalezeny žádné místní zvukové soubory";
 "settings.localmusic.failed" = "Spotify to nedokázalo přehrát.";
 "settings.localmusic.folders" = "Složky";
 "settings.localmusic.free_limit" = "Spotify Free omezuje přehrávání vybraných skladeb. Předstírat Premium v nastavení Retrine toto omezení ruší.";
 "settings.localmusic.go_artist" = "Přejít na interpreta";
-"settings.localmusic.imported" = "Importované";
+"settings.localmusic.documents" = "Dokumenty";
 "settings.localmusic.library" = "Místní knihovna";
 "settings.localmusic.loading" = "Načítají se místní soubory…";
 "settings.localmusic.play" = "Přehrát";
@@ -2655,6 +2667,11 @@
 "settings.lyricsstyle.outline" = "Obrys";
 "settings.lyricsstyle.shimmer" = "Třpyt";
 "settings.lyricsstyle.title" = "Styly textu";
+"settings.lyrics.background.title" = "Pozadí textu";
+"settings.lyrics.background.player" = "Stejné jako v přehrávači";
+"settings.lyrics.background.animated" = "Animovaný obal";
+"settings.lyrics.background.still" = "Statický obal alba";
+"settings.lyrics.background.colors" = "Barvy obalu alba";
 
 "settings.lyricstext.choice.lyrics" = "Text skladby";
 "settings.lyricstext.choice.pronunciation" = "Výslovnost";
@@ -2910,24 +2927,16 @@ Copyright (c) GD Studio (README neuvádí rok)
 "settings.mod.update.app_source.subtitle" = "Aktualizace v SideStore, AltStore, Feather nebo RyukSign";
 "settings.mod.update.app_source.title" = "Přidat zdroj aplikace";
 "settings.mod.update.auto_check.title" = "Kontrolovat automaticky";
-"settings.mod.update.beta.subtitle" = "Beta na GitHubu";
-"settings.mod.update.came_out_on" = " vyšla ";
 "settings.mod.update.changes.header" = "Změny";
 "settings.mod.update.check_now.title" = "Zkontrolovat teď";
 "settings.mod.update.empty.subtitle" = "Klepnutím si vydání přečteš na GitHubu";
 "settings.mod.update.empty.title" = "Nic tu není zapsané";
 "settings.mod.update.get_version.title_prefix" = "Poznámky k vydání ";
-"settings.mod.update.intro.is_newest" = "Toto sestavení, %s, je nejnovější vydání na GitHubu; verze%@. Co obsahuje, najdeš níže.";
-"settings.mod.update.intro.newer_available" = "Verze %@%@, toto sestavení je %s. Všechno mezi nimi najdeš níže.";
-"settings.mod.update.intro.not_checked" = "Toto sestavení je %s. GitHubu jsme se zatím na nic neptali.";
-"settings.mod.update.intro.up_to_date" = "Toto sestavení je %s. Poslední kontrola nenašla novější vydání.";
-"settings.mod.update.notice.action.get_it" = "Zobrazit na GitHubu";
 "settings.mod.update.notice.action.not_now" = "Teď ne";
-"settings.mod.update.notice.action.whats_new" = "Co je nového";
-"settings.mod.update.notice.alert.title" = "Vyšla verze %@";
-"settings.mod.update.notice.beta_explanation" = " Tohle je beta, testovací sestavení před dalším vydáním.";
-"settings.mod.update.notice.current_build" = "Toto sestavení je %s.";
-"settings.mod.update.notice.more_changes" = "\n\na dalších %lu v %@.";
+"settings.mod.update.notice.action.update" = "Aktualizovat";
+"settings.mod.update.notice.alert.title" = "Je dostupná aktualizace Retrine";
+"settings.mod.update.notice.more_changes" = "a dalších %lu vylepšení";
+"settings.mod.update.notice.subtitle" = "Podepiš a nainstaluj aktualizaci přímo v aplikaci.";
 "settings.mod.update.release.subtitle" = "Na GitHubu";
 "settings.mod.update.status.checking" = "kontroluje se…";
 "settings.mod.update.status.failed" = "kontrola se nepovedla";
@@ -4018,6 +4027,8 @@ Copyright (c) GD Studio (README neuvádí rok)
 "settings.player.photo.choose" = "Vybrat fotku";
 "settings.player.picture_in_picture.subtitle" = "Přehrávej videa ze Spotify v malém okně, když Spotify opustíš. Platí od dalšího videa.";
 "settings.player.picture_in_picture.title" = "Obraz v obraze";
+"settings.player.disable_jam.title" = "Vypnout Jam";
+"settings.player.disable_jam.subtitle" = "Skrýt v celém Spotify tlačítka a položky nabídky pro zahájení Jamu nebo připojení k němu.";
 "settings.player.play_next_menu.title" = "Přehrát jako další v kontextové nabídce";
 "settings.player.player_screen.header" = "Obrazovka přehrávače";
 "settings.player.preview.a11y" = "Náhled přehrávače";
@@ -4073,6 +4084,9 @@ Copyright (c) GD Studio (README neuvádí rok)
 "settings.player.remember_speed.subtitle" = "Při dalším otevření Spotify obnoví poslední hodnoty posuvníků.";
 "settings.player.remember_speed.title" = "Pamatovat rychlost a výšku tónu";
 "settings.player.rolling_digits.subtitle" = "Měnící se číslice pod ukazatelem průběhu se plynule přetočí.";
+"settings.player.marquee.title" = "Posouvání názvu a interpreta";
+"settings.player.marquee.bounce" = "Tam a zpět";
+"settings.player.marquee.loop" = "Plynulá smyčka";
 "settings.player.rolling_digits.title" = "Přetáčení číslic času";
 "settings.player.sheet_style.title" = "Přehrávač jako okno";
 "settings.player.shrink_on_pause.title" = "Zmenšit obal při pozastavení";
@@ -4333,7 +4347,9 @@ Copyright (c) GD Studio (README neuvádí rok)
 "settings.signing.mismatch.alert.title" = "Zamykací obrazovka nemůže otevřít Spotify";
 "settings.signing.mismatch.subtitle" = "Klepnutím zobrazíš řešení";
 "settings.signing.mismatch.title" = "Zamykací obrazovka nemůže otevřít Spotify";
-"settings.signing.signed_until.subtitle" = "Čas vypršení: %@. S bezplatným Apple ID platí podpis 7 dní.";
+"settings.signing.signed_until.refreshed" = "Obnoveno";
+"settings.signing.signed_until.refreshed.subtitle" = "Ve vloženém profilu je stále datum před obnovením. Aktuální platnost najdete v aplikaci SideStore nebo AltStore.";
+"settings.signing.signed_until.subtitle" = "Čas vypršení: %@. Po obnovení v aplikaci SideStore nebo AltStore se toto datum nemusí změnit.";
 "settings.signing.signed_until.title" = "Podepsáno do";
 
 "settings.sing.button.hint" = "Ztiší vokály";
@@ -5424,7 +5440,8 @@ Copyright (c) GD Studio (README neuvádí rok)
 "updater.beta" = "Beta";
 "updater.bundle" = "ID balíčku";
 "updater.cancelling" = "Rušení…";
-"updater.certificate" = "Podpisový certifikát";
+"updater.certificate" = "Certifikát";
+"updater.custom" = "Vlastní ID balíčku…";
 "updater.cleanup_error" = "Dočasné soubory se nepodařilo vymazat. Restartujte Retrine a zkuste to znovu.";
 "updater.copy" = "Změnou ID balíčku nainstalujete druhou kopii.";
 "updater.details" = "%@ · Vyprší %@\nID balíčků: %@";
@@ -5445,7 +5462,11 @@ Copyright (c) GD Studio (README neuvádí rok)
 "updater.installed" = "Nainstalováno (%@)";
 "updater.invalid" = "Použijte ID oddělené tečkami, například com.example.app. Každá část smí obsahovat jen písmena, číslice a pomlčky.";
 "updater.ipa_error" = "Vyberte čitelné, dešifrované .ipa Spotify.";
-"updater.mismatch" = "Toto ID balíčku neodpovídá profilu výše.";
+"updater.mismatch" = "Tímto certifikátem nelze podepsat %@. Vyber jiné ID balíčku nebo jiný certifikát.";
+"updater.newer" = "Dostupná aktualizace · Spotify %@";
+"updater.notes" = "Poznámky k vydání";
+"updater.older" = "Starší verze · Spotify %@";
+"updater.running" = "Nainstalováno · Běží ve Spotify %@";
 "updater.no_release" = "Nejprve zkontrolujte vydání";
 "updater.package_error" = "Podepsané IPA se nepodařilo otevřít. Zkontrolujte volné místo a zkuste to znovu.";
 "updater.packaging" = "Balení Retrine…";
@@ -5461,12 +5482,25 @@ Copyright (c) GD Studio (README neuvádí rok)
 "updater.sign_error" = "Podepisování selhalo. Zkontrolujte certifikát, profil a ID balíčku.";
 "updater.signing" = "Podepisování Retrine…";
 "updater.space" = "Dočasné úložiště se nepodařilo připravit. Zkontrolujte volné místo.";
-"updater.spotify" = "Verze Spotify";
+"updater.stage.checksum" = "Neplatný kontrolní součet vydání.";
+"updater.stage.checksum_download" = "Nepodařilo se stáhnout kontrolní součet vydání.";
+"updater.stage.clone" = "Tuto instalaci Retrine nelze zkopírovat.";
+"updater.stage.digests" = "Chybí kontrolní otisky vydání. Znovu vyhledej aktualizace.";
+"updater.stage.directories" = "Nelze vytvořit soukromé složky pro přípravu instalace.";
+"updater.stage.download" = "Nepodařilo se stáhnout balíček vydání.";
+"updater.stage.integrity" = "Balíček vydání neprošel kontrolou integrity nebo verze.";
+"updater.stage.invalid" = "Neplatné ID balíčku nebo pracovní složka.";
+"updater.stage.ipa" = "Dešifrovaný soubor IPA Spotify je neplatný nebo nepodporovaný.";
+"updater.stage.libraries" = "Nekompatibilní knihovny vydání.";
+"updater.stage.overlays" = "Nepodařilo se použít překryvy nebo rozšíření vydání.";
+"updater.stage.package" = "Nepodařilo se zabalit podepsaný adresář Payload.";
+"updater.stage.shaders" = "Nainstalované prostředky shaderů nejsou s tímto vydáním kompatibilní.";
 "updater.stable" = "Stabilní";
 "updater.stage_error" = "Toto vydání se nepodařilo připravit. Zkontrolujte připojení a volné místo, nebo zkuste jinou verzi.";
 "updater.store" = "App Store";
 "updater.store_error" = "Profily App Store nelze instalovat přímo.";
-"updater.widgets" = "Tento profil nainstaluje Retrine bez widgetů.";
+"updater.whats_new" = "Novinky ve verzi %@";
+"updater.widgets" = "Widgety se nezachovají";
 "updater.continue" = "Pokračovat bez těchto funkcí";
 "updater.no_spotify_widget" = "Tato instalace nebude obsahovat widget Spotify.";
 "updater.omitted" = "Nezahrnutá rozšíření: %@";

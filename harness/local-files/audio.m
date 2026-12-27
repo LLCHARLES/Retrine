@@ -329,6 +329,22 @@ int main(int argc, char **argv) {
         HARNESS_CHECK([files removeItemAtURL:[documents URLByAppendingPathComponent:@"fresh.m4a"] error:nil]);
         HARNESS_CHECK([files createSymbolicLinkAtURL:[documents URLByAppendingPathComponent:@"fresh.m4a"] withDestinationURL:[documents URLByAppendingPathComponent:@"keep.mp3"] error:nil]);
         expected = @[@"song 2.mp3", @"song 4.mp3"];
+        NSURL *album = makeDirectory(documents, @"Live");
+        put([album URLByAppendingPathComponent:@"song.M4A"], @"DIRECT");
+        put([album URLByAppendingPathComponent:@"notes.txt"], @"notes");
+        put([album URLByAppendingPathComponent:@".skip.wav"], @"hidden");
+        put([makeDirectory(documents, @".hidden") URLByAppendingPathComponent:@"song.mp3"], @"hidden");
+        put([makeDirectory(documents, @"Retrine") URLByAppendingPathComponent:@"effect.wav"], @"effect");
+        HARNESS_CHECK([files createSymbolicLinkAtURL:[documents URLByAppendingPathComponent:@"alias"] withDestinationURL:album error:nil]);
+        NSSet *libraryNames = [NSSet setWithArray:@[@"song.mp3", @"keep.mp3", @"song 2.mp3", @"song 4.mp3", @"Live/song.M4A"]];
+        EXPECT_EQ([NSSet setWithArray:SGLocalMusicFileNames(documents)], libraryNames);
+        NSURL *parentAlias = [root URLByAppendingPathComponent:@"container-alias"];
+        HARNESS_CHECK([files createSymbolicLinkAtURL:parentAlias withDestinationURL:root error:nil]);
+        NSURL *aliasDocuments = [parentAlias URLByAppendingPathComponent:@"Documents" isDirectory:YES];
+        HARNESS_CHECK([aliasDocuments.absoluteString hasSuffix:@"/container-alias/Documents/"]);
+        EXPECT_EQ([NSSet setWithArray:SGLocalMusicFileNames(aliasDocuments)], libraryNames);
+        HARNESS_CHECK(!SGLocalAudioDelete(@"Live/song.M4A", documents, store));
+        EXPECT_EQ(text([album URLByAppendingPathComponent:@"song.M4A"]), @"DIRECT");
         EXPECT_EQ(SGLocalAudioImportedNames(documents, store), expected);
 
         // Delete: only a listed file, and the user's own files stay.

@@ -65,15 +65,14 @@ static const CGFloat kLinesHeadRow = 0.135, kLinesTop = 0.235, kLinesBottom = 0.
 static const CGFloat kSidesAnchor = 0.36, kLyricsButtons = 34, kVolumeInset = 7, kLineGap = 4;
 static const CGFloat kCoverShare = 0.93;   // of the column's left: the picture is no wider than this
 static const CGFloat kCardGap = 8;
+static const CGFloat kArtworkShadePadding = 12;
+static const CGFloat kArtworkShadeOpacity = 0.62;
 static const CGFloat kButton = 44, kBarTouch = 52, kVolumeHeight = 32, kHeadGap = 46, kCloseDrag = 60;
 static const CGFloat kFooterGap = 4;
 static const CGFloat kPlaySize = 38, kSkipSize = 28, kJumpSize = 26, kModeSize = 18, kFootSize = 20, kMoreSize = 20, kAddSize = 22;
 static const NSTimeInterval kLandscapeRest = 4, kProgressTick = 0.5;
 static const double kJump = 15;   // seconds, an episode's two buttons
 static char kAddKey, kShuffleKey, kRepeatKey, kCloseKey;
-// Own layer: the Connect sheet is on its way from the landscape footer (see the presentation hook).
-static CFTimeInterval sg_connectBy;
-
 static UIWindow *sg_window;
 static __weak UIWindow *sg_opaqueWindow;
 
@@ -168,6 +167,7 @@ static id<SPTPlayer> player(void) {
 
 @interface SGRLandscapeLyricsController : UIViewController <SGPlayerStateObserver, UIGestureRecognizerDelegate>
 - (BOOL)queueShown;
+- (SGRArtworkField *)lyricsField;
 @end
 
 @implementation SGRLandscapeLyricsController {
@@ -196,6 +196,7 @@ static id<SPTPlayer> player(void) {
     SGRGlyphButton *_shuffle, *_previous, *_play, *_next, *_repeat;
     UIView *_volume;
     SGRGlyphButton *_lyricsButton, *_route, *_queue;
+    UIView *_routePicker;
     UILabel *_routeName;
     UIView *_stage;                  // the lines' own view: the karaoke view dims every sibling it has
     SGRKaraokeView *_lyrics;         // made the first time they are open, and kept
@@ -276,7 +277,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     [view addSubview:_cover];
     _scrim = [[UIView alloc] initWithFrame:view.bounds];
     _scrim.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    _scrim.backgroundColor = [UIColor colorWithWhite:0 alpha:0.62];
+    _scrim.backgroundColor = [UIColor colorWithWhite:0 alpha:kArtworkShadeOpacity];
     _scrim.userInteractionEnabled = NO;
     [view addSubview:_scrim];
     [self artworkChanged];
@@ -287,9 +288,9 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     _controls.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [view addSubview:_controls];
 
-    _title = [SGMarqueeLabel new];
+    _title = [SGMarqueeLabel playerLabel];
     _title.textColor = UIColor.whiteColor;
-    _artist = [SGMarqueeLabel new];
+    _artist = [SGMarqueeLabel playerLabel];
     [view addSubview:_title];
     [view addSubview:_artist];
     _add = [self button:addSymbol(NO) size:kAddSize label:SGL(@"settings.player.hide.add_to_playlist.title", @"Add to playlist") in:view tap:^(SGRLandscapeLyricsController *screen) {
@@ -308,6 +309,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     _clock.textColor = UIColor.whiteColor;
     _clock.adjustsFontSizeToFitWidth = YES;
     [view addSubview:_clock];
+    _close.layer.cornerRadius = _clock.layer.cornerRadius = kButton / 2;
     _hide = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(rest)];
     _hide.delegate = self;
     [self.view addGestureRecognizer:_hide];
@@ -355,16 +357,9 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
             tapped();
         }
     };
-    _route = [self button:@"airplayaudio" size:kFootSize label:SGL(@"settings.home.pill.devices", @"Devices") in:view tap:^(SGRLandscapeLyricsController *screen) {
-        // Own layer: Connect opens in landscape, as m1's AirPlay picker does in its landscape window. Spotify
-        // presents its sheet from the portrait player, under this landscape-only key window, and the presentation
-        // hook used to tear this screen down mid-presentation, which crashed. Mark the sheet as expected: the
-        // hook re-presents it from this screen instead, so it comes up sideways over the player and this window
-        // stays key. No turn back.
-        (void)screen;
-        sg_connectBy = CACurrentMediaTime() + 2;
-        SGRPlayerOpenConnect();
-    }];
+    _route = [self button:@"airplayaudio" size:kFootSize label:SGL(@"settings.home.pill.devices", @"Devices") in:view tap:^(SGRLandscapeLyricsController *screen) { (void)screen; }];
+    // Own layer: m1's route button over the glyph -- tap system AirPlay picker, long press Spotify Connect.
+    _routePicker = SGRPlayerRoutePickerIn(view);
     _routeName = [UILabel new];
     _routeName.textAlignment = NSTextAlignmentCenter;
     _routeName.isAccessibilityElement = NO;
@@ -423,12 +418,17 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     SGRLyricsHoldAwake(self, NO);
 }
 
+- (SGRArtworkField *)lyricsField {
+    return _lines ? _field : nil;
+}
+
 - (void)syncBackground:(SPTPlayerState *)state {
-    SGRPlayerBackgroundKind kind = SGRPlayerRenderedBackground();
+    BOOL lyrics = SGRConfigureLyricsField(_field);
+    SGRPlayerBackgroundKind kind = lyrics ? SGRPlayerBackgroundStill : SGRPlayerRenderedBackground();
     if (kind != _background) {
         _background = kind;
         [_backdrop removeFromSuperview];
-        _backdrop = SGRPlayerBackdropPreview();
+        _backdrop = lyrics ? nil : SGRPlayerBackdropPreview();
         if (_backdrop) {
             _backdrop.frame = _field.bounds;
             _backdrop.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -436,6 +436,9 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
         }
         _field.backdropCovered = _backdrop != nil;
     }
+    _cover.suppressesClip = lyrics;
+    _cover.hidden = lyrics && _cinema && !_sides.two;
+    if (lyrics) return;
     BOOL withoutClip = SGRPlayerTrackHasNoClip();
     SGRPlayerConfigureField(_field, withoutClip);
     _field.motionHeld = state.isPaused || _backdrop || SGRPlayerMotionClip(NULL) || (withoutClip && SGRPlayerNoClipHoldEnabled());
@@ -502,8 +505,8 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
 
 - (void)landscapeSettingsChanged {
     [self configureActions];
-    [self syncBackground:SGPlayerState()];
     _cinema = SGFlag(SGRKeyLandscapeCinema, NO);
+    [self syncBackground:SGPlayerState()];
     _right = SGFlag(SGRKeyLandscapeRight, NO);
     _inset = SGFlag(SGRKeyLandscapeInset, NO);
     _awake = SGFlag(SGRKeyLandscapeAwake, NO);
@@ -578,6 +581,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     BOOL two = _sides.two;
     _sides = spotifyTurns() ? playerSides(self.view) : (SGRPlayerSides){0};
     if (_sides.two == two) return;
+    [self holdField];
     if (_alone) [self setAlone:NO];
     [self updateBar];
     [self showButtons:YES];
@@ -635,7 +639,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
         CGFloat leading = (outer + inner - side) / 2;
         slot = CGRectMake(_right ? wide - leading - side : leading, (upper + lower - side) / 2, side, side);
         _cover.frame = slot;
-    } else _cover.frame = _cinema ? self.view.bounds : decorate ? slot : CGRectMake(x + picture * (1 - scale) / 2, tall * (1 - scale) / 2, picture * scale, tall * scale);
+    } else _cover.frame = _cinema ? self.view.bounds : decorate ? slot : CGRectMake(x, 0, picture, tall);
     [_cover fadeFromRight:_right enabled:!_cover.framed && !_cinema && !decorate];
     if (decorate) {
         if (!_cd) {
@@ -655,6 +659,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     for (NSUInteger i = 0; i < _actions.count; i++)
         put(_actions[i], start + kButton * (i + 0.5), height - self.view.safeAreaInsets.bottom - kButton / 2);
     _laidOutSize = self.view.bounds.size;
+    if (SGRActiveLyricsBackground() == SGRLyricsBackgroundAnimated) SGRPlayerMotionFieldLaidOut();
 
     // The glyphs stand on the column's two edges, the 44pt squares they are touched in past them.
     CGFloat headMiddle = _sides.two ? coverFoot + SGRSideHead : _lines || _queueMode ? round(kLinesHeadRow * rows) : row(kHeadRow);
@@ -666,7 +671,14 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     CGFloat top = self.view.safeAreaInsets.top + kButton / 2;
     if (!_cover.framed) top = MAX(top, headMiddle);
     put(_close, start + kButton / 2, top);
-    _clock.frame = CGRectMake(start + kButton, top - kButton / 2, MAX(0, end - start - kButton), kButton);
+    // Keep the white controls legible over artwork, including a CD sleeve. Cinema already has a scrim.
+    BOOL shade = !_cover.framed && !_cinema;
+    _close.layer.backgroundColor = _clock.layer.backgroundColor = shade ? _scrim.backgroundColor.CGColor : NULL;
+    _clock.textAlignment = shade ? NSTextAlignmentCenter : NSTextAlignmentNatural;
+    CGFloat clockLeft = start + kButton + (shade ? kCardGap : 0);
+    CGFloat clockWidth = MAX(0, end - clockLeft);
+    if (shade) clockWidth = MIN(clockWidth, ceil(_clock.intrinsicContentSize.width) + 2 * kArtworkShadePadding);
+    _clock.frame = CGRectMake(clockLeft, top - kButton / 2, clockWidth, kButton);
     put(_more, right - kMoreSize / 2, headMiddle);
     put(_add, right - kMoreSize / 2 - kHeadGap, headMiddle);
     UIView *last = _add.hidden ? _more : _add;
@@ -698,6 +710,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     CGFloat inset = ([self linesOverControls] ? SGRPlayerExtrasSide : kFootSize) / 2;
     put(_lyricsButton, left + inset, foot);
     put(_route, left + column / 2, foot);
+    _routePicker.frame = _route.frame;
     put(_queue, right - inset, foot);
     _routeName.frame = CGRectMake(left + kButton, foot + kFootSize / 2 + 4, column - 2 * kButton, ceil(_routeName.font.lineHeight));
 
@@ -991,7 +1004,10 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
 }
 
 - (void)updateClock {
-    _clock.text = [NSDateFormatter localizedStringFromDate:NSDate.date dateStyle:NSDateFormatterNoStyle timeStyle:NSDateFormatterShortStyle];
+    NSString *time = [NSDateFormatter localizedStringFromDate:NSDate.date dateStyle:NSDateFormatterNoStyle timeStyle:NSDateFormatterShortStyle];
+    if ([_clock.text isEqual:time]) return;
+    _clock.text = time;
+    [self.view setNeedsLayout];
 }
 
 - (void)syncActivity {
@@ -1086,6 +1102,8 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
         !_skipFirst && _lyricsFirst && SGRPlayerLyricsAvailable() && SGKaraokeLinesForTrack(SGKaraokePlayingTrack()).count);
     if (lines == _lines) return;
     _lines = lines;
+    SGRSyncLyricsBackground();
+    if (SGRActiveLyricsBackground() == SGRLyricsBackgroundAnimated) SGRPlayerMotionFieldLaidOut();
     _alone = NO;
     _wake.enabled = NO;
     _hide.enabled = YES;
@@ -1189,7 +1207,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     // Keeping the title (Player.h), the title and the artist stay over the lines.
     // Own layer: the add button and the menu stay up while the lines rest.
     _add.alpha = _more.alpha = 1;
-    NSArray<UIView *> *fading = [@[_refuse, _lyricsButton, _route, _routeName, _queue, _close, _scrubber, _chorus] arrayByAddingObjectsFromArray:_actions];
+    NSArray<UIView *> *fading = [@[_refuse, _lyricsButton, _route, _routePicker, _routeName, _queue, _close, _scrubber, _chorus] arrayByAddingObjectsFromArray:_actions];
     _controls.alpha = shown && ![self linesOverControls] && !_queueMode ? 1 : 0;
     if (SGRLyricsHideMode() != SGRLyricsHideControls) fading = [fading arrayByAddingObjectsFromArray:@[_title, _artist]];
     for (UIView *view in fading) view.alpha = shown ? 1 : 0;
@@ -1369,6 +1387,8 @@ static SGRLandscapeLyricsController *shownScreen(void) {
 
 BOOL SGRPlayerLandscapeQueueShown(void) {
     return [shownScreen() queueShown];
+SGRArtworkField *SGRLandscapeLyricsField(void) {
+    return [shownScreen() lyricsField];
 }
 
 void SGRPlayerLandscapeLinesChanged(void) {
@@ -1444,6 +1464,8 @@ void SGRPlayerShowLandscape(BOOL show) {
         UIWindow *window = sg_window;
         BOOL revealed = window.alpha > 0;
         sg_window = nil;
+        SGRSyncLyricsBackground();
+        if (SGRActiveLyricsBackground() == SGRLyricsBackgroundAnimated) SGRPlayerMotionFieldLaidOut();
         sg_manual = sg_waitingForTilt = NO;
         syncOrientationWatch();
         [(SGRLandscapeLyricsController *)window.rootViewController beginClosing];
@@ -1547,25 +1569,6 @@ static void syncOrientationWatch(void) {
 // Something of Spotify's came up in a window under the screen: a device picker, the queue, an alert.
 %hook UIViewController
 - (void)presentViewController:(UIViewController *)presented animated:(BOOL)animated completion:(void (^)(void))completion {
-    // Own layer: the Connect sheet expected from the landscape footer. Present it from this screen, in the
-    // landscape key window, instead of from Spotify's portrait window underneath: the sheet then lays out
-    // sideways (the delegate answers landscape for this window), the window is never torn down under the
-    // presentation, and dismissing the sheet lands back on the landscape player.
-    UIViewController *screen = sg_window.rootViewController;
-    if (sg_window && sg_connectBy && CACurrentMediaTime() < sg_connectBy && !SGRSystemMenuHolds(presented)
-        && self.viewIfLoaded.window != sg_window && screen && !screen.presentedViewController) {
-        sg_connectBy = 0;
-        UIPopoverPresentationController *popover = presented.popoverPresentationController;
-        if (popover && popover.sourceView && popover.sourceView.window != sg_window) {
-            popover.sourceView = screen.view;
-            popover.sourceRect = CGRectMake(CGRectGetMidX(screen.view.bounds), CGRectGetMaxY(screen.view.bounds), 1, 1);
-            popover.permittedArrowDirections = 0;
-        }
-        SGLog(@"redesign player: Connect sheet presented in landscape (%@)", NSStringFromClass(presented.class));
-        [screen presentViewController:presented animated:animated completion:completion];
-        return;
-    }
-    if (sg_connectBy && CACurrentMediaTime() >= sg_connectBy) sg_connectBy = 0;
     %orig;
     if (!sg_window || SGRSystemMenuHolds(presented)) return;
     // Where it came up, not where it was asked for: the ⋯ menu takes Spotify's sheet into an unseen window of its own.

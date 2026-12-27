@@ -141,23 +141,8 @@ static UIView *homeRoot(UIView *view);
 static NSString *const kMusicChip = @"home-feed-music-chip";
 static NSString *const kFollowingChip = @"home-feed-music-following-chip";
 static NSString *const kDefaultChip = @"home-feed-default";
+static NSString *const kPodcastsChip = @"home-feed-podcasts-chip";
 static NSString *sg_followingLabel;
-
-// Spotify's filter chips (All, Music, Podcasts, Audiobooks), controls in the stack's hidden pill scroller, in
-// their order there.
-static NSArray<UIControl *> *chips(UIStackView *stack) {
-    NSMutableArray<UIControl *> *found = [NSMutableArray array];
-    SGForEachView(stack, ^(UIView *v) {
-        if (![v.accessibilityIdentifier hasPrefix:@"home-feed-"] || ![v isKindOfClass:UIControl.class]) return;
-        if ([v.accessibilityIdentifier isEqual:kFollowingChip] && v.accessibilityLabel.length)
-            sg_followingLabel = [v.accessibilityLabel copy];
-        [found addObject:(UIControl *)v];
-    });
-    return [found sortedArrayUsingComparator:^NSComparisonResult(UIView *a, UIView *b) {
-        CGFloat xa = [a convertRect:a.bounds toView:stack].origin.x, xb = [b convertRect:b.bounds toView:stack].origin.x;
-        return xa < xb ? NSOrderedAscending : xa > xb ? NSOrderedDescending : NSOrderedSame;
-    }];
-}
 
 // The chip in effect: selected, or drawn solid with its glass hidden (home-feed-default, trees 2026-10-11).
 static BOOL chosen(UIControl *chip) {
@@ -175,39 +160,75 @@ static UIColor *chipAccent(UIView *v) {
         saturation > 0.16 && brightness > 0.32 && alpha > 0.4 ? color : nil;
 }
 
-static UIColor *paintedPill(UIView *view) {
-    return [view isKindOfClass:SGClassOnce(NSClassFromString(@"_TtC14Home_PillUIKit8PillView"))] ? chipAccent(view) : nil;
+static UIColor *pillAccent(UIControl *chip) {
+    Class pill = SGClassOnce(NSClassFromString(@"_TtC14Home_PillUIKit8PillView"));
+    __block UIColor *color = nil;
+    SGFirstView(chip, ^BOOL(UIView *v) {
+        if ([v isKindOfClass:pill] && [v.accessibilityIdentifier isEqual:chip.accessibilityIdentifier]) color = chipAccent(v);
+        return color != nil;
+    });
+    return color;
 }
 
-static BOOL filterChosen(UIStackView *stack, NSString *identifier) {
-    BOOL legacy = SGBelowiOS26();
-    return SGFirstView(stack, ^BOOL(UIView *v) {
-        return [v.accessibilityIdentifier isEqual:identifier] &&
-            ((legacy && paintedPill(v)) || ([v isKindOfClass:UIControl.class] && chosen((UIControl *)v)));
-    }) != nil;
+static BOOL filterChosen(UIControl *chip) {
+    return chip && (chosen(chip) || (SGBelowiOS26() && pillAccent(chip)));
 }
 
-static BOOL followingChosen(UIStackView *stack) {
-    return filterChosen(stack, kMusicChip) && filterChosen(stack, kFollowingChip) && !filterChosen(stack, kDefaultChip);
+static BOOL preferChip(UIControl *chip, UIControl *previous) {
+    if (chip.enabled != previous.enabled) return chip.enabled;
+    BOOL collapsed = CGRectIsEmpty(chip.bounds);
+    if (collapsed != CGRectIsEmpty(previous.bounds)) return !collapsed;
+    return filterChosen(chip) && !filterChosen(previous);
 }
 
-static UIControl *selectedChip(UIStackView *stack, NSArray<UIControl *> *available, UIColor **accent) {
+// A replacement can overlap its predecessor. The stack's arranged children are deliberately
+// faded by layoutHeader, so only a chip's own visibility inside the pill row matters.
+static NSArray<UIControl *> *chips(UIStackView *stack) {
+    NSMutableDictionary<NSString *, UIControl *> *byID = [NSMutableDictionary dictionary];
+    SGForEachView(stack, ^(UIView *v) {
+        NSString *identifier = v.accessibilityIdentifier;
+        if (![identifier hasPrefix:@"home-feed-"] || ![v isKindOfClass:UIControl.class] || v.hidden) return;
+        if (!v.alpha && ![stack.arrangedSubviews containsObject:v]) return;
+        UIControl *chip = (UIControl *)v, *previous = byID[identifier];
+        if (!previous || preferChip(chip, previous)) byID[identifier] = chip;
+    });
+    NSString *label = byID[kFollowingChip].accessibilityLabel;
+    if (label.length) sg_followingLabel = [label copy];
+    NSArray *order = @[kDefaultChip, kMusicChip, kFollowingChip, kPodcastsChip, @"home-feed-audiobooks-chip"];
+    return [byID.allValues sortedArrayUsingComparator:^NSComparisonResult(UIControl *a, UIControl *b) {
+        NSUInteger i = [order indexOfObject:a.accessibilityIdentifier], j = [order indexOfObject:b.accessibilityIdentifier];
+        if (i == j) return [a.accessibilityIdentifier compare:b.accessibilityIdentifier];
+        return i < j ? NSOrderedAscending : NSOrderedDescending;
+    }];
+}
+
+static UIControl *chipNamed(NSArray<UIControl *> *available, NSString *identifier) {
+    for (UIControl *chip in available) if ([chip.accessibilityIdentifier isEqual:identifier]) return chip;
+    return nil;
+}
+
+static BOOL musicChosen(NSArray *available) {
+    return filterChosen(chipNamed(available, kMusicChip)) && !filterChosen(chipNamed(available, kDefaultChip));
+}
+
+static BOOL followingChosen(NSArray *available) {
+    return musicChosen(available) && filterChosen(chipNamed(available, kFollowingChip));
+}
+
+static UIControl *selectedChip(NSArray<UIControl *> *available, UIColor **accent) {
     if (SGBelowiOS26() && SGUseLegacyGlass()) {
-        __block NSString *identifier = nil;
-        __block UIColor *painted = nil;
-        __block BOOL ambiguous = NO;
-        SGForEachView(stack, ^(UIView *v) {
-            if (![v.accessibilityIdentifier hasPrefix:@"home-feed-"]) return;
-            UIColor *color = paintedPill(v);
-            if (!color) return;
-            if (identifier && ![identifier isEqual:v.accessibilityIdentifier]) ambiguous = YES;
-            identifier = v.accessibilityIdentifier;
+        UIControl *selected = nil;
+        UIColor *painted = nil;
+        for (UIControl *chip in available) {
+            UIColor *color = pillAccent(chip);
+            if (!color) continue;
+            if (selected) { selected = nil; break; }
+            selected = chip;
             painted = color;
-        });
-        if (!ambiguous && identifier) for (UIControl *chip in available) {
-            if (![chip.accessibilityIdentifier isEqual:identifier]) continue;
+        }
+        if (selected) {
             if (accent) *accent = painted;
-            return chip;
+            return selected;
         }
     }
     for (UIControl *chip in available) if (chosen(chip)) {
@@ -219,11 +240,6 @@ static UIControl *selectedChip(UIStackView *stack, NSArray<UIControl *> *availab
 
 static NSString *followingLabel(void) {
     return sg_followingLabel ?: SGL(@"settings.home.following", @"Following");
-}
-
-static UIControl *chipNamed(NSArray<UIControl *> *available, NSString *identifier) {
-    for (UIControl *chip in available) if ([chip.accessibilityIdentifier isEqual:identifier]) return chip;
-    return nil;
 }
 
 static void activateChip(UIControl *chip) {
@@ -239,14 +255,15 @@ static void activateChip(UIControl *chip) {
 static const NSTimeInterval kFollowingWait = 3;
 static BOOL awaitingFollowing(SGRHomePillButtons *buttons, UIStackView *stack) {
     if (!buttons.pendingStack) return NO;
+    NSArray *available = chips(stack);
+    BOOL arrived = [buttons.pendingChip isEqual:kDefaultChip] ? filterChosen(chipNamed(available, kDefaultChip)) : followingChosen(available);
     if (buttons.pendingStack != stack || stack != sg_stack || stack.superview != sg_header || !stack.window ||
-        CACurrentMediaTime() >= buttons.followingDeadline ||
-        ([buttons.pendingChip isEqual:kDefaultChip] ? filterChosen(stack, kDefaultChip) : followingChosen(stack))) buttons.pendingStack = nil;
+        CACurrentMediaTime() >= buttons.followingDeadline || arrived) buttons.pendingStack = nil;
     return buttons.pendingStack != nil;
 }
 
 static void sendFollowingChip(SGRHomePillButtons *buttons, UIStackView *stack, UIControl *chip) {
-    if (!chip) return;
+    if (!chip.enabled) return;
     UIView *root = homeRoot(stack);
     UICollectionView *list = (id)SGRHomePreviewFeed();
     // Spotify replaces the content controller, sometimes twice (Music, Following).
@@ -291,30 +308,27 @@ static void requestFollowing(UIStackView *stack, BOOL toggle) {
     SGRHomePillButtons *buttons = objc_getAssociatedObject(sg_header, &kButtonsKey);
     if (awaitingFollowing(buttons, stack)) return;
     NSArray *available = chips(stack);
-    if (followingChosen(stack)) {
+    if (followingChosen(available)) {
         if (toggle) sendFollowingChip(buttons, stack, chipNamed(available, kDefaultChip));
         return;
     }
-    BOOL music = filterChosen(stack, kMusicChip) && !filterChosen(stack, kDefaultChip);
-    sendFollowingChip(buttons, stack, chipNamed(available, music ? kFollowingChip : kMusicChip));
+    sendFollowingChip(buttons, stack, chipNamed(available, musicChosen(available) ? kFollowingChip : kMusicChip));
 }
 
 // Spotify mounts the subfilters in a later layout. Fire outside that pass, after rechecking the live stack.
 static void finishFollowing(SGRHomePillButtons *buttons, UIStackView *stack) {
     if (!awaitingFollowing(buttons, stack) || ![buttons.pendingChip isEqual:kMusicChip]) return;
-    if (!filterChosen(stack, kMusicChip) || filterChosen(stack, kDefaultChip)) return;
-    if (!chipNamed(chips(stack), kFollowingChip)) return;
+    NSArray *available = chips(stack);
+    if (!musicChosen(available) || !chipNamed(available, kFollowingChip)) return;
     CFTimeInterval deadline = buttons.followingDeadline;
     dispatch_async(dispatch_get_main_queue(), ^{
         if (deadline != buttons.followingDeadline || !awaitingFollowing(buttons, stack)) return;
-        if (!filterChosen(stack, kMusicChip) || filterChosen(stack, kDefaultChip)) return;
-        sendFollowingChip(buttons, stack, chipNamed(chips(stack), kFollowingChip));
+        NSArray *current = chips(stack);
+        if (musicChosen(current)) sendFollowingChip(buttons, stack, chipNamed(current, kFollowingChip));
     });
 }
 
 #pragma mark - podcasts and audiobooks
-
-static NSString *const kPodcastsChip = @"home-feed-podcasts-chip";
 
 static BOOL isPodcastChip(UIView *chip) {
     NSString *identifier = chip.accessibilityIdentifier;
@@ -330,10 +344,6 @@ static void syncPodcastChips(UIStackView *stack) {
     if (!stack) return;
     BOOL hidden = SGHidden(SGRKeyHomeHidePodcasts);
     NSArray<UIControl *> *all = chips(stack);
-    UIControl *fallback = nil;
-    for (UIControl *chip in all) {
-        if ([chip.accessibilityIdentifier isEqualToString:kDefaultChip]) fallback = chip;
-    }
     for (UIControl *chip in all) {
         if (!isPodcastChip(chip)) continue;
         if (!hidden || !chosen(chip)) {
@@ -342,10 +352,13 @@ static void syncPodcastChips(UIStackView *stack) {
         }
         if (sg_leaving == chip) continue;
         sg_leaving = chip;
-        __weak UIControl *weakChip = chip, *weakFallback = fallback;
+        __weak UIControl *weakChip = chip;
         dispatch_async(dispatch_get_main_queue(), ^{
-            UIControl *strongChip = weakChip, *strongFallback = weakFallback;
+            UIControl *strongChip = weakChip;
             if (!SGHidden(SGRKeyHomeHidePodcasts) || !strongChip || !chosen(strongChip)) return;
+            NSArray *current = chips(stack);
+            if (strongChip != chipNamed(current, strongChip.accessibilityIdentifier)) return;
+            UIControl *strongFallback = chipNamed(current, kDefaultChip);
             if (!strongFallback) {
                 SGLog(@"redesign home: the default chip not found, Home stays on a hidden filter");
                 return;
@@ -357,17 +370,35 @@ static void syncPodcastChips(UIStackView *stack) {
 
 static char kFocusFiltersKey;
 @interface SGRHomeFilters : UISegmentedControl
-@property (nonatomic, copy) NSArray<UIControl *> *sources;
+@property (nonatomic, copy) NSArray<NSString *> *identifiers;
+@property (nonatomic) BOOL onFollowing;
 @end
+
+static UIControl *filterTarget(NSArray *available, UIControl *chip, BOOL wasFollowing) {
+    if (![chip.accessibilityIdentifier isEqual:kMusicChip] || !musicChosen(available)) return chip;
+    // Music stays selected under Following. Toggling the parent would return to All.
+    UIControl *following = chipNamed(available, kFollowingChip);
+    if (!following && wasFollowing) return nil;
+    return filterChosen(following) ? following : chip;
+}
+
+static void chooseChip(UIStackView *stack, NSString *identifier, BOOL wasFollowing) {
+    if (!stack || stack != sg_stack) return;
+    if ([identifier isEqual:kFollowingChip]) requestFollowing(stack, NO);
+    else {
+        NSArray *available = chips(stack);
+        UIControl *chip = chipNamed(available, identifier);
+        UIControl *target = filterTarget(available, chip, wasFollowing);
+        if (chip.enabled && target.enabled) activateChip(target);
+        else [stack setNeedsLayout];
+    }
+}
 
 @implementation SGRHomeFilters
 - (void)chooseFilter {
     NSInteger i = self.selectedSegmentIndex;
-    if (i < 0 || i >= (NSInteger)self.sources.count) return;
-    UIControl *chip = self.sources[i];
-    if (![chip isDescendantOfView:sg_stack]) return;
-    if ([chip.accessibilityIdentifier isEqual:kFollowingChip]) requestFollowing(sg_stack, NO);
-    else activateChip(chip);
+    if (self.superview != sg_header || i < 0 || i >= (NSInteger)self.identifiers.count) return;
+    chooseChip(sg_stack, self.identifiers[i], self.onFollowing);
 }
 @end
 
@@ -378,28 +409,26 @@ static NSArray<UIMenuElement *> *menuElements(void) {
     NSArray *available = chips(sg_stack);
     __weak UIStackView *weakStack = sg_stack;
     UIControl *following = chipNamed(available, kFollowingChip);
-    BOOL offeredFollowing = NO;
-    UIControl *selected = SGBelowiOS26() ? selectedChip(sg_stack, available, NULL) : nil;
+    BOOL onFollowing = followingChosen(available);
+    UIControl *selected = SGBelowiOS26() ? selectedChip(available, NULL) : nil;
     SGRHomeFilters *strip = objc_getAssociatedObject(sg_header, &kFocusFiltersKey);
     for (UIControl *chip in available) {
         if (hidePodcasts && isPodcastChip(chip)) continue;
-        if (!strip.hidden && [strip.sources containsObject:chip] && (following || ![chip.accessibilityIdentifier isEqual:kMusicChip])) continue;
-        BOOL isFollowing = [chip.accessibilityIdentifier isEqual:kFollowingChip];
-        if (isFollowing && offeredFollowing) continue;
-        __weak UIControl *weakChip = chip;
+        NSString *identifier = chip.accessibilityIdentifier;
+        if (!strip.hidden && [strip.identifiers containsObject:identifier] && (following || ![identifier isEqual:kMusicChip])) continue;
+        BOOL isFollowing = [identifier isEqual:kFollowingChip];
         UIAction *action = [UIAction actionWithTitle:isFollowing ? followingLabel() : chip.accessibilityLabel ?: @"" image:nil identifier:nil handler:^(UIAction *a) {
-            if (isFollowing) requestFollowing(weakStack, NO);
-            else activateChip(weakChip);
+            chooseChip(weakStack, identifier, onFollowing);
         }];
-        BOOL active = isFollowing ? followingChosen(sg_stack) : SGBelowiOS26() ? chip == selected : chosen(chip);
+        BOOL active = onFollowing ? isFollowing : !isFollowing && (SGBelowiOS26() ? chip == selected : chosen(chip));
+        if (!chip.enabled || !filterTarget(available, chip, onFollowing).enabled)
+            action.attributes = UIMenuElementAttributesDisabled;
         action.state = active ? UIMenuElementStateOn : UIMenuElementStateOff;
         [filters addObject:action];
-        if (isFollowing) offeredFollowing = YES;
-        if (!following && !offeredFollowing && [chip.accessibilityIdentifier isEqual:kMusicChip]) {
+        if (!following && [identifier isEqual:kMusicChip]) {
             [filters addObject:[UIAction actionWithTitle:followingLabel() image:nil identifier:nil handler:^(UIAction *a) {
                 requestFollowing(weakStack, NO);
             }]];
-            offeredFollowing = YES;
         }
     }
     if (filters.count) [elements addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:filters]];
@@ -1101,7 +1130,7 @@ static UIImageView *slotImage(UIView *page, SGRHomeFridayArt *art, SGRHomeFriday
     }
     if (slot == art.music) {
         UIStackView *stack = stackIn(fridayPage(page, NO).holder.superview);
-        if (![selectedChip(stack, chips(stack), NULL).accessibilityIdentifier isEqual:@"home-feed-music-chip"]) return nil;
+        if (![selectedChip(chips(stack), NULL).accessibilityIdentifier isEqual:kMusicChip]) return nil;
         outer = inner = [NSIndexPath indexPathForItem:0 inSection:0];
     } else if (slot != art.cover || !outer || !inner) return nil;
     UIView *content = visibleAt(list, outer).contentView;
@@ -1317,7 +1346,7 @@ static void paintTint(SGRHomeTintView *tint, BOOL animated) {
         SGRHomeFridayArt *art = record.art.list == list ? record.art : nil;
         UIStackView *stack = stackIn(record.holder.superview);
         UIColor *accent = nil;
-        BOOL music = [selectedChip(stack, chips(stack), &accent).accessibilityIdentifier isEqual:@"home-feed-music-chip"];
+        BOOL music = [selectedChip(chips(stack), &accent).accessibilityIdentifier isEqual:kMusicChip];
         if (music && art.banner.color)
             top = SGRFieldColorFor(accent ?: art.banner.color);
         else top = art.banner.color ?: (music ? art.music.color ?: UIColor.blackColor : top);
@@ -1481,8 +1510,9 @@ static void syncRadioShelf(UIView *root, UIStackView *stack, UICollectionView *l
     UIView *shelf = objc_getAssociatedObject(root, &kRadioShelf);
     if (SGRRadioLocation() != SGRRadioHome) list = nil;
     if (list && stack) {
-        NSString *filter = selectedChip(stack, chips(stack), NULL).accessibilityIdentifier ?: kDefaultChip;
-        if (followingChosen(stack) || ![filter isEqual:kDefaultChip]) list = nil;
+        NSArray *available = chips(stack);
+        NSString *filter = selectedChip(available, NULL).accessibilityIdentifier ?: kDefaultChip;
+        if (followingChosen(available) || ![filter isEqual:kDefaultChip]) list = nil;
     }
     UICollectionView *previous = (id)shelf.superview;
     if (previous && previous != list) setFeedShelf(previous, nil, &kRadioShelf);
@@ -1694,7 +1724,7 @@ static void revealFollowingDestination(SGRHomePillButtons *buttons, UIStackView 
     UIView *root = buttons.outgoing.superview;
     if (root.subviews.lastObject != buttons.outgoing) [root bringSubviewToFront:buttons.outgoing];
     BOOL returning = [buttons.pendingChip isEqual:kDefaultChip];
-    if (returning ? !filterChosen(stack, kDefaultChip) : !following) return;
+    if (returning ? !filterChosen(chipNamed(chips(stack), kDefaultChip)) : !following) return;
     if (!list.window || list.hasUncommittedUpdates || !showsUpTo(list, buttons.outgoing.superview) ||
         (list == buttons.sourceList && SGRHomeFeedReceipt(list) == buttons.sourceReceipt)) return;
     NSArray *cells = list.visibleCells;
@@ -1734,7 +1764,8 @@ static void revealFollowingDestination(SGRHomePillButtons *buttons, UIStackView 
 static void publishFilter(UIView *root, UIStackView *stack, UICollectionView *list) {
     // A push can hide or detach the feed without changing its selected chips.
     if (!root.window || root.hidden || root.alpha <= 0) return;
-    BOOL following = followingChosen(stack);
+    NSArray *available = chips(stack);
+    BOOL following = followingChosen(available);
     BOOL shortcuts = list && following && SGRHomeLook() && hasHomeShortcuts(list);
     SGRHomePillButtons *buttons = objc_getAssociatedObject(stack.superview, &kButtonsKey);
     buttons.following.selected = following && !shortcuts;
@@ -1743,7 +1774,7 @@ static void publishFilter(UIView *root, UIStackView *stack, UICollectionView *li
     if (!SGRHomeLook()) return;
     NSDictionary *selection = following && !shortcuts ? @{SGRHomeFollowingListKey: list} : nil;
     if (list && stack) {
-        NSString *filter = selection ? kFollowingChip : shortcuts ? kDefaultChip : selectedChip(stack, chips(stack), NULL).accessibilityIdentifier ?: kDefaultChip;
+        NSString *filter = selection ? kFollowingChip : shortcuts ? kDefaultChip : selectedChip(available, NULL).accessibilityIdentifier ?: kDefaultChip;
         SGRHomePageTint *binding = SGRHomeTintForList(list);
         if (binding.filter && ![binding.filter isEqual:filter]) {
             objc_setAssociatedObject(list, &kListTintKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -1799,7 +1830,7 @@ static void layoutHeader(UIViewController *page);
 static BOOL placeFilters(UIView *header, UIStackView *stack, UILabel *title, CGRect frame) {
     SGRHomeFilters *strip = objc_getAssociatedObject(header, &kFocusFiltersKey);
     NSArray *available = chips(stack);
-    UIControl *active = followingChosen(stack) ? chipNamed(available, kFollowingChip) : selectedChip(stack, available, NULL);
+    UIControl *active = followingChosen(available) ? chipNamed(available, kFollowingChip) : selectedChip(available, NULL);
     UIControl *home = chipNamed(available, kDefaultChip);
     UIFont *font = SGCategoryCappedFont(UIFontTextStyleFootnote, UIFontWeightSemibold, UIContentSizeCategoryExtraExtraExtraLarge);
     CGFloat remaining = frame.size.width;
@@ -1829,20 +1860,21 @@ static BOOL placeFilters(UIView *header, UIStackView *stack, UILabel *title, CGR
         [header addSubview:strip];
         objc_setAssociatedObject(header, &kFocusFiltersKey, strip, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    if (![strip.sources isEqual:visible]) {
-        strip.sources = visible;
-        [strip removeAllSegments];
-        for (UIControl *chip in visible)
-            [strip insertSegmentWithTitle:chip.accessibilityLabel atIndex:strip.numberOfSegments animated:NO];
-    }
+    strip.identifiers = [visible valueForKey:@"accessibilityIdentifier"];
+    strip.onFollowing = [active.accessibilityIdentifier isEqual:kFollowingChip];
+    while (strip.numberOfSegments > visible.count)
+        [strip removeSegmentAtIndex:strip.numberOfSegments - 1 animated:NO];
     NSDictionary *attributes = @{NSFontAttributeName:font, NSForegroundColorAttributeName:SGRPrimary()};
     if (![[strip titleTextAttributesForState:UIControlStateNormal] isEqual:attributes])
         [strip setTitleTextAttributes:attributes forState:UIControlStateNormal];
     strip.selectedSegmentTintColor = [UIColor colorWithWhite:1 alpha:0.22];
     [visible enumerateObjectsUsingBlock:^(UIControl *chip, NSUInteger index, BOOL *stop) {
-        if (![[strip titleForSegmentAtIndex:index] isEqual:chip.accessibilityLabel])
+        if (index == strip.numberOfSegments)
+            [strip insertSegmentWithTitle:chip.accessibilityLabel atIndex:index animated:NO];
+        else if (![[strip titleForSegmentAtIndex:index] isEqual:chip.accessibilityLabel])
             [strip setTitle:chip.accessibilityLabel forSegmentAtIndex:index];
-        [strip setEnabled:chip.enabled forSegmentAtIndex:index];
+        BOOL enabled = chip.enabled && filterTarget(available, chip, strip.onFollowing).enabled;
+        [strip setEnabled:enabled forSegmentAtIndex:index];
     }];
     strip.selectedSegmentIndex = active ? (NSInteger)[visible indexOfObject:active] : UISegmentedControlNoSegment;
     strip.hidden = NO;
@@ -1981,7 +2013,7 @@ static void layoutHeader(UIViewController *page) {
     UILabel *title = SGRLargeTitleIn(header, &kTitleKey);
     NSString *text = tabName();
     if (SGBelowiOS26()) {
-        UIControl *chip = selectedChip(stack, chips(stack), NULL);
+        UIControl *chip = selectedChip(chips(stack), NULL);
         if (![chip.accessibilityIdentifier isEqualToString:kDefaultChip] && chip.accessibilityLabel.length)
             text = chip.accessibilityLabel;
     }

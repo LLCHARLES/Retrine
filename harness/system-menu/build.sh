@@ -17,7 +17,7 @@ xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.4-simulator -fo
     -I"$SRC" -I"$SRC/Redesigned/ContextMenu" -I"$SRC/Redesigned/Player" -isysroot "$SDK" -Wno-deprecated-declarations \
     "$(dirname "$0")/main.m" "$(dirname "$0")/../scene.m" "$(dirname "$0")/../tabbar/touch.m" "$OUT"/gen/*.m "$SRC"/Redesigned/Player/PlayerMenu.m "$SRC"/Redesigned/ContextMenu/FireControl.m "$SRC"/Shared/ContextMenu/SGRContextMenuRows.m \
     -iquote "$SRC/Core" "$SRC"/Core/SGLog.m "$SRC"/Core/SGPrefs.m "$SRC"/Core/SGViewTree.m "$SRC"/Core/SGLocalize.m \
-    "$SRC/Diagnostics/SGPlayerLayout.m" "$SRC/Core/SGDataRoot.m" \
+    "$SRC/Diagnostics/SGPlayerLayout.m" "$SRC/Core/SGDataRoot.m" "$SRC/Settings/SGMarquee.m" \
     "$SRC/Shared/Player/PodcastChapters.m" "$SRC/Shared/AdBlock/Protobuf.m" \
     "$SRC/Shared/Player/SongMenuSheet.m" "$SRC/Shared/Player/SongMenuAlbum.m" \
     -include "$(dirname "$0")/focus.h" "$(dirname "$0")/focus.m" \

@@ -31,6 +31,7 @@ void SGLyricsPiPDrawStaticFrame(CGContextRef context, NSArray<NSString *> *conte
 - (instancetype)initWithContent:(NSArray<NSString *> *)content voices:(NSArray<SGLyricsPiPVoice *> *)voices
     style:(SGLyricsPiPStyle *)style;
 - (void)drawIn:(CGContextRef)context lyricsMs:(NSInteger)ms animated:(BOOL)animated;
+- (BOOL)sweepChangedFrom:(NSInteger)fromMs to:(NSInteger)toMs;
 @end
 NSData *SGLyricsPiPStyledPNG(NSArray<NSString *> *content, SGLyricsPiPStyle *style, CGImageRef cover);
 // The PiP background preferences, read once into a value a render can use on any thread.

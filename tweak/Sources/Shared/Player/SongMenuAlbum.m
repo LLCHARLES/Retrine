@@ -40,6 +40,10 @@ static dispatch_block_t request(NSString *uri, uint64_t kind, NSString *type, vo
     dispatch_block_t _cancel;
 }
 
+- (BOOL)loading {
+    return _cancel != nil;
+}
+
 - (void)dealloc {
     [self cancel];
 }

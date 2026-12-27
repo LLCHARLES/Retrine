@@ -19,7 +19,8 @@ __weak UIView *sgr_nowPlayingRoot;
 NSHashTable<UIView *> *sgr_nowPlayingPainted;
 
 BOOL SGRedesignedUI(void) { return YES; }
-BOOL SGRedesignAvailable(void) { return YES; }
+BOOL harnessLegacyBar;
+BOOL SGRedesignAvailable(void) { return !harnessLegacyBar; }
 NSString *SGL(NSString *key, NSString *english) { return english; }
 NSNotificationName const SGRFieldColorDidChangeNotification = @"harness.field";
 UIColor *SGColorRGB(NSInteger rgb) {

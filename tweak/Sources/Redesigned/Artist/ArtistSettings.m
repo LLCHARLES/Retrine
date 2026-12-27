@@ -463,6 +463,17 @@ UIViewController *SGRArtistSettingsPage(void) {
     names[SGRKeyArtistLogoEffect] = effect.title;
     names[SGRKeyArtistApplePhoto] = SGL(@"settings.artist.apple_photo.title", @"Apple Music artist photo");
     for (NSArray<SGModRow *> *rows in @[appleMusic, play, hide]) for (SGModRow *row in rows) names[row.key] = row.title;
+    SGModRow *layout = SGChoiceRow(SGL(@"settings.artist.releases.layout", @"Releases list layout"), nil, SGRKeyReleaseLayout,
+        @[SGL(@"settings.appearance.motion.standard", @"Standard"),
+          SGL(@"settings.artist.releases.selecting", @"Compact when selecting"),
+          SGL(@"settings.artist.releases.compact", @"Compact")], SGRReleaseCompactSelecting);
+    SGModRow *details = SGChoiceRow(SGL(@"settings.artist.releases.details", @"Release details"), nil, SGRKeyReleaseDetails,
+        @[SGL(@"settings.artist.disc.date", @"Release date"),
+          SGL(@"settings.artist.disc.type", @"Release type"),
+          SGL(@"settings.artist.releases.both", @"Date and type")], SGRReleaseDate);
+    layout.chosen = details.chosen = ^(NSInteger index) {
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRReleasePresentationDidChange object:nil];
+    };
     SGModRow *hiddenReleases = SGPageRow(SGL(@"settings.artist.hidden_releases.title", @"Hidden releases"),
                                          ^UIViewController *{ return [SGRHiddenReleasesPage new]; });
     hiddenReleases.value = ^NSString *{
@@ -480,6 +491,7 @@ UIViewController *SGRArtistSettingsPage(void) {
         SGPopularSettings(),
         SGSection(SGL(@"settings.visibility.on_page", @"On the page"), hide),
         SGNotedSection(SGL(@"settings.artist.releases.header", @"Releases"), @[
+            SGAppliesAtOnce(layout), SGAppliesAtOnce(details),
             SGAppliesAtOnce(SGOptionRow(SGL(@"settings.artist.releases.featured.title", @"Include featured releases"),
                 SGL(@"settings.artist.releases.featured.subtitle", @"Show guest appearances in Latest releases on artist pages and in Home › Following."), SGRKeyFeaturedReleases)),
             hiddenReleases],

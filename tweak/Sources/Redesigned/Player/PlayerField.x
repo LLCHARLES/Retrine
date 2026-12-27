@@ -30,6 +30,8 @@
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/Player/SGPlayingArtwork.h"
 #import "Redesigned/Kit/SGRAnimatedCovers.h"
+#import "Redesigned/Kit/SGRMotionBudget.h"
+#import "Shared/AppBackground/SGAppBackgroundStore.h"
 
 // Past the plane's edges: above for the pull that dismisses the player, below for the bounce at the end
 // of the cards.
@@ -157,6 +159,26 @@ SGRPlayerBackgroundKind SGRPlayerRenderedBackground(void) {
     return SGRPlayerBackgroundFromArtwork(choice) && SGOptimizedModeActive() ? SGRPlayerBackgroundStill : choice;
 }
 
+SGRLyricsBackgroundKind SGRLyricsBackground(void) {
+    id value = [NSUserDefaults.standardUserDefaults objectForKey:SGRKeyLyricsBackground];
+    return SGBackgroundValidNumber(value, SGRLyricsBackgroundColours) ? [value integerValue] : SGRLyricsBackgroundPlayer;
+}
+
+// Both iPad columns share the field. The queue never claims it; landscape can also open its own lines first.
+static SGRLyricsBackgroundKind lyricsChoice(void) {
+    if (!SGRPlayerLyricsOpen() && !SGRLandscapeLyricsField()) return SGRLyricsBackgroundPlayer;
+    SGRLyricsBackgroundKind choice = SGRLyricsBackground();
+    if (choice == SGRLyricsBackgroundAnimated && (SGOptimizedModeActive() || SGRReduceMotion() || SGRMotionHeldForPowerOrHeat()))
+        return SGRLyricsBackgroundStill;
+    return choice;
+}
+
+static SGRLyricsBackgroundKind sg_lyricsBackground;
+
+SGRLyricsBackgroundKind SGRActiveLyricsBackground(void) {
+    return sg_lyricsBackground;
+}
+
 static char kControlsBlur, kControlsStack, kControlsTitle;
 
 @interface SGRPlayerBlurMask : UIView
@@ -231,7 +253,7 @@ static NSUInteger sg_backgroundGeneration;
 
 static void reconcileField(BOOL motionChanged) {
     if (!sg_field) return;
-    if (SGRPlayerBackgroundFromArtwork(SGRPlayerBackground())) SGRPlayerHoldField();
+    if (sg_lyricsBackground || SGRPlayerBackgroundFromArtwork(SGRPlayerBackground())) SGRPlayerHoldField();
     SGRPlayerBackdropLaidOut(sg_field);
     if (motionChanged) SGRPlayerBackgroundDidChange();
     SGRPlayerMotionFieldLaidOut();
@@ -240,13 +262,27 @@ static void reconcileField(BOOL motionChanged) {
     SGRPlayerRefreshControlsBlur();
 }
 
+void SGRSyncLyricsBackground(void) {
+    SGRLyricsBackgroundKind next = lyricsChoice(), old = sg_lyricsBackground;
+    if (next == old) return;
+    sg_lyricsBackground = next;
+    BOOL motionChanged = next == SGRLyricsBackgroundAnimated || old == SGRLyricsBackgroundAnimated ||
+        ((!old || !next) && SGRPlayerBackground() == SGRPlayerBackgroundAnimated);
+    if (sg_field) reconcileField(motionChanged);
+    else {
+        if (motionChanged) SGRPlayerBackgroundDidChange();
+        SGRPlayerLandscapeBackgroundChanged();
+    }
+    SGRBackdropInkFollow(0);
+}
+
 static void commitBackground(SGRPlayerBackgroundKind kind, dispatch_block_t changed) {
     SGRPlayerBackgroundKind old = SGRPlayerBackground();
     if (old == kind) return;
     if (!SGRPlayerBackgroundFromArtwork(kind) && SGRPlayerBackgroundFromArtwork(old))
         SGSetInt(SGRKeyPlayerArtworkBackground, old);
     SGSetInt(SGCurrentVisualMode() ? SGKeyModePlayerBackground : SGRKeyPlayerBackground, kind);
-    BOOL motionChanged = kind == SGRPlayerBackgroundAnimated || old == SGRPlayerBackgroundAnimated;
+    BOOL motionChanged = !sg_lyricsBackground && (kind == SGRPlayerBackgroundAnimated || old == SGRPlayerBackgroundAnimated);
     if (sg_field.window) reconcileField(motionChanged);
     else if (motionChanged) SGRPlayerBackgroundDidChange();
     SGRBackdropInkFollow(0);
@@ -337,11 +373,23 @@ static BOOL fieldHeld(BOOL withoutClip) {
         (withoutClip && SGRPlayerNoClipHoldEnabled());
 }
 
+BOOL SGRConfigureLyricsField(SGRArtworkField *field) {
+    BOOL colours = sg_lyricsBackground == SGRLyricsBackgroundColours;
+    field.fullBleedBackdrop = sg_lyricsBackground && !colours;
+    if (!sg_lyricsBackground) return NO;
+    field.motionHeld = YES;
+    field.flows = colours;
+    field.fluid = NO;
+    field.showsBackdrop = YES;
+    return YES;
+}
+
 void SGRPlayerHoldField(void) {
     if (!sg_field) return;
     SGRPlayerLandscapeBackgroundChanged();
     BOOL withoutClip = SGRPlayerTrackHasNoClip();
     updateFieldVisibility(SGRPlayerIsVisible());
+    if (SGRConfigureLyricsField(sg_field)) return;
     SGRPlayerConfigureField(sg_field, withoutClip);
     sg_field.motionHeld = fieldHeld(withoutClip);
 }
@@ -472,9 +520,9 @@ void SGRPlayerRefreshFieldArtwork(void) {
 static void prepareField(SGRArtworkField *field) {
     field.offscreen = YES;
     field.motionHeld = YES;
-    field.backdropCovered = !SGRPlayerBackgroundFromArtwork(SGRPlayerBackground());
+    field.backdropCovered = !sg_lyricsBackground && !SGRPlayerBackgroundFromArtwork(SGRPlayerBackground());
     // Under black or a photo the field is made as the artwork's last choice, so going back to it needs no restart.
-    SGRPlayerConfigureField(field, SGRPlayerTrackHasNoClip());
+    if (!SGRConfigureLyricsField(field)) SGRPlayerConfigureField(field, SGRPlayerTrackHasNoClip());
     field.bleed = kBleed;
     showArtwork(field, NO);
 }

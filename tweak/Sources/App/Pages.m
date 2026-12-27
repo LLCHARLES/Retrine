@@ -317,7 +317,7 @@ static UIViewController *lyricsPage(void) {
                 SGLyricsAlphabetRow(), SGLyricsJapaneseReadingRow(), SGLyricsFuriganaRow()],
                 SGL(@"settings.lyrics.pronunciation.alphabet.footer", @"Hangul reads Japanese and Chinese offline, replacing the Japanese reading choice. Other languages keep their usual readings. Applies at once."))];
         [sections addObject:SGSection(SGL(@"settings.lyrics.while_open", @"While the lyrics are open"), @[
-                SGRLyricsKeepAwakeRow(), SGRLyricsFullRateRow(),
+                SGRLyricsBackgroundRow(), SGRLyricsKeepAwakeRow(), SGRLyricsFullRateRow(),
                 SGOptionRow(SGL(@"settings.lyrics.break_labels.title", @"Name the breaks"), SGL(@"settings.lyrics.break_labels.subtitle", @"Intro, Interlude or Outro beside the dots"), SGRKeyLyricsBreakLabels),
                 backing,
                 highlight,
@@ -456,6 +456,8 @@ UIViewController *SGPlayerSettingsPage(void) {
         SGWithTile(remember, @"speedometer", UIColor.systemOrangeColor),
         SGWithTile(SGAppliesAtOnce(SGSwitchRow(SGL(@"settings.player.picture_in_picture.title", @"Picture in Picture"),
             SGL(@"settings.player.picture_in_picture.subtitle", @"Keep Spotify videos playing in a small window when you leave Spotify. Applies from the next video."), SGKeyPictureInPicture)), @"pip", UIColor.systemTealColor),
+        SGWithTile(SGNeedsRestart(SGHideRow(SGL(@"settings.player.disable_jam.title", @"Disable Jam"),
+            SGL(@"settings.player.disable_jam.subtitle", @"Hide buttons and menu items for starting or joining a Jam throughout Spotify."), SGKeyHideJam)), @"person.2.slash", UIColor.systemIndigoColor),
     ])];
     if (native) {
         [sections addObject:SGSection(nil, @[

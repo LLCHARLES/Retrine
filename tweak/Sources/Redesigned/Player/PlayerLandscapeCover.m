@@ -28,6 +28,7 @@ static const CGFloat kFadeFrom = 0.55;
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
+    _suppressesClip = SGRActiveLyricsBackground() != SGRLyricsBackgroundPlayer;
     self.userInteractionEnabled = NO;
     self.accessibilityElementsHidden = YES;
     _still = [UIImageView new];
@@ -108,10 +109,18 @@ static const CGFloat kFadeFrom = 0.55;
     [self refresh:YES];
 }
 
+- (void)setSuppressesClip:(BOOL)suppressesClip {
+    if (_suppressesClip == suppressesClip) return;
+    _suppressesClip = suppressesClip;
+    // Yield before the field starts playing; on return let the player's clip selection settle first.
+    if (suppressesClip) [self takePicture];
+    else [self pictureChanged];
+}
+
 - (void)refresh:(BOOL)animated {
     UIImage *poster = nil;
     BOOL voice = SGPlayerVoice();
-    NSURL *file = voice ? nil : SGRPlayerMotionClip(&poster);
+    NSURL *file = voice || _suppressesClip ? nil : SGRPlayerMotionClip(&poster);
     [self showClip:file animated:animated];
     // Until the playing track's own picture is in, the last one stays.
     NSString *owner = nil;
@@ -143,7 +152,8 @@ static const CGFloat kFadeFrom = 0.55;
     UIView *last = _clip;
     [self dropClip];
     _clip = nil;
-    if (last) {
+    if (_suppressesClip) [last removeFromSuperview];
+    else if (last) {
         SGRAnimate(SGRMotionFade, ^{ last.alpha = 0; }, ^(BOOL finished) {
             [last removeFromSuperview];
         });
