@@ -121,7 +121,11 @@ static const CGFloat kFadeFrom = 0.55;
     UIImage *poster = nil;
     BOOL voice = SGPlayerVoice();
     NSURL *file = voice || _suppressesClip ? nil : SGRPlayerMotionClip(&poster);
+    // Own layer: pausing freezes the clip itself, as m1's does; it does not swap to the still cover.
+    // The portrait clip source lets go while paused, so keep the file already playing here.
+    if (!file && _file && !voice && !_suppressesClip && SGPlayerState().isPaused) file = _file;
     [self showClip:file animated:animated];
+    [self playOrHold];
     // Until the playing track's own picture is in, the last one stays.
     NSString *owner = nil;
     UIImage *picture = voice ? SGPlayerVoiceArtwork() : file ? poster : SGRNowPlayingArtwork(&owner, NULL);
