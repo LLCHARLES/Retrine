@@ -644,8 +644,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     } else if (_cover.hasClip && !_cinema && !decorate) {
         // Own layer: m1's clip place -- a square full height from the leading edge, zoomed 1.08 about its
         // middle, not stretched across the column's width. The fade still carries it into the field.
-        CGFloat bleed = tall * 0.04;
-        _cover.frame = CGRectMake((_right ? width - tall * 2 : 0) - bleed, -bleed, tall * 2 + 2 * bleed, tall + 2 * bleed);
+        _cover.frame = self.view.bounds;
     } else _cover.frame = _cinema ? self.view.bounds : decorate ? slot : CGRectMake(x, 0, picture, tall);
     [_cover fadeFromRight:_right enabled:!_cover.framed && !_cinema && !decorate];
     if (decorate) {

@@ -255,7 +255,7 @@ static char kExtrasGlassKey;
     CGFloat share = SGRLyricsSizeShare(_sizePlace);
     _fontSize = share == 1 ? look.size : round(look.size * share);
     _lineGap = look.spacing;
-    _blurScale = look.blur;
+    _blurScale = kBlurPerLine * look.blur;
     _maxBlur = kMaxBlur * look.blur;
     _anchor = look.anchor;
     _contextRadius = look.context == SGRLyricsContextCompact ? 1 : look.context == SGRLyricsContextBalanced ? 3 : NSIntegerMax;

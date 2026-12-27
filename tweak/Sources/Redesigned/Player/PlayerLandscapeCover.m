@@ -13,6 +13,17 @@
 
 // Where the picture starts to fade, as a share of its width. It is gone at its edge.
 static const CGFloat kFadeFrom = 0.55;
+// m1 SystemLandscape's clip constants, verbatim.
+static const CGFloat kClipStretch = 4.5, kBlurFrom = 0.86, kBlurRadius = 72;
+static const CGFloat kSideBlur[][2] = {{0, 0}, {0.05, 0.06}, {0.12, 0.2}, {0.22, 0.45}, {0.36, 0.75}, {0.55, 1}};
+static const CGFloat kLeadBlurEdge = 0.6, kLeadBlurAtClip = 0, kLeadBlurInside = 0;
+static const CGFloat kWashSaturation = 1.5;
+static const CGFloat kWashDim = 0.55, kWashDimRamp = 120;
+static const CGFloat kClipZoom = 1.08, kTallHeight = 1.16, kTallTop = -0.015, kTallCentre = 0.255, kTallFrom = 1.1;
+static const CGFloat kM1ColumnLeft = 0.495;
+@interface CAFilter : NSObject
++ (instancetype)filterWithType:(NSString *)type;
+@end
 
 @interface SGRLandscapeCover () <SGPlayerStateObserver>
 @end
@@ -20,8 +31,13 @@ static const CGFloat kFadeFrom = 0.55;
 @implementation SGRLandscapeCover {
     UIImageView *_still;
     CAGradientLayer *_fade;
-    UIView *_clip, *_mirror;
-    CAGradientLayer *_mirrorDim;
+    UIView *_clip;
+    CAReplicatorLayer *_clipCopy, *_clipLead;
+    AVPlayerLayer *_clipLayer;
+    CAGradientLayer *_clipDim;
+    UIView *_clipTint;
+    CAGradientLayer *_clipTintMask;
+    NSString *_blurKey;
     NSURL *_file;
     AVQueuePlayer *_player;
     AVPlayerLooper *_looper;
@@ -95,59 +111,46 @@ static const CGFloat kFadeFrom = 0.55;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     _fade.frame = self.bounds;
-    if (_clip && self.bounds.size.width > self.bounds.size.height * 1.5) {
-        // Own layer: m1's mirror -- the clip square at the leading edge, its flipped copy carrying the
-        // picture on toward the column under the same fade. A tall clip (3:4) stands larger, centred
-        // a quarter across, as m1 places it.
+    if (_clip && self.bounds.size.width > self.bounds.size.height) {
+        // m1 SystemLandscape's clip layout, verbatim in structure: square full height zoomed, tall
+        // larger a quarter across, mirrored stretched copy, wash dim + saturation, variable blur.
+        CGFloat W = self.bounds.size.width, H = self.bounds.size.height;
         CGSize size = _player.currentItem.presentationSize;
-        CGFloat aspect = size.height > 0 ? size.width / size.height : 1;
-        CGFloat tall = self.bounds.size.height;
-        CGRect square;
-        if (aspect > 0 && aspect < 0.9) {
-            CGFloat height = tall * 1.16, width = height * aspect;
-            square = CGRectMake(tall * 0.51 - width / 2, -tall * 0.015, width, height);
-        } else square = CGRectMake(0, 0, tall, tall);
-        _clip.frame = square;
-        _clip.layer.sublayers.firstObject.frame = _clip.bounds;
-        if (!_mirror) {
-            _mirror = [UIView new];
-            _mirror.clipsToBounds = YES;
-            AVPlayerLayer *layer = [AVPlayerLayer playerLayerWithPlayer:_player];
-            layer.videoGravity = AVLayerVideoGravityResizeAspectFill;
-            layer.masksToBounds = YES;
-            [_mirror.layer addSublayer:layer];
-            [self insertSubview:_mirror belowSubview:_clip];
+        CGFloat aspect = size.width > 0 ? size.height / size.width : 1;
+        BOOL tall = aspect > kTallFrom;
+        CGRect clipRect;
+        if (tall) {
+            CGFloat height = round(H * kTallHeight), width = round(height / aspect);
+            clipRect = CGRectMake(round(W * kTallCentre - width / 2), round(H * kTallTop), width, height);
+        } else {
+            CGFloat side = MIN(H, round(W * kM1ColumnLeft)), bleed = side * (kClipZoom - 1) / 2;
+            clipRect = CGRectMake(-bleed, -bleed, side + 2 * bleed, H + 2 * bleed);
         }
-        _mirror.hidden = NO;
-        _mirror.bounds = CGRectMake(0, 0, square.size.width, square.size.height);
-        _mirror.center = CGPointMake(CGRectGetMaxX(square) + square.size.width / 2, CGRectGetMidY(square));
-        _mirror.transform = CGAffineTransformMakeScale(-1, 1);
-        _mirror.layer.sublayers.firstObject.frame = _mirror.bounds;
-        // m1's wash over the mirror: dimmed to 0.55 toward the column, blurred, saturated 1.5.
-        if (!_mirrorDim) {
-            _mirrorDim = [CAGradientLayer layer];
-            _mirrorDim.startPoint = CGPointMake(0, 0.5);
-            _mirrorDim.endPoint = CGPointMake(1, 0.5);
-            // The mirror is flipped, so its gradient runs dim-to-clear in local space to read
-            // clear-to-dim on screen, toward the column.
-            _mirrorDim.colors = @[(id)[UIColor colorWithWhite:0 alpha:0.55].CGColor,
-                                  (id)UIColor.clearColor.CGColor];
-            _mirrorDim.locations = @[@0.35, @0.9];
-            [_mirror.layer addSublayer:_mirrorDim];
-            id blur = [NSClassFromString(@"CAFilter") filterWithType:@"gaussianBlur"];
-            [blur setValue:@18 forKey:@"inputRadius"];
-            id saturate = [NSClassFromString(@"CAFilter") filterWithType:@"colorSaturate"];
-            [saturate setValue:@1.5 forKey:@"inputAmount"];
-            NSMutableArray *filters = [NSMutableArray new];
-            if (blur) [filters addObject:blur];
-            if (saturate) [filters addObject:saturate];
-            _mirror.layer.sublayers.firstObject.filters = filters.count ? filters : nil;
-        }
-        _mirrorDim.frame = _mirror.bounds;
-    } else {
-        _mirror.hidden = YES;
+        CGFloat clipLeft = MAX(0, CGRectGetMinX(clipRect)), clipRight = tall ? CGRectGetMaxX(clipRect) : MIN(H, round(W * kM1ColumnLeft));
+        CGFloat clipWidth = clipRight - clipLeft;
         _clip.frame = self.bounds;
-        _clip.layer.sublayers.firstObject.frame = _clip.bounds;
+        _clipCopy.frame = self.bounds;
+        _clipLead.frame = self.bounds;
+        _clipLayer.frame = clipRect;
+        CATransform3D flip = CATransform3DMakeTranslation(-clipRight, 0, 0);
+        flip = CATransform3DConcat(flip, CATransform3DMakeScale(-kClipStretch, 1, 1));
+        _clipCopy.instanceTransform = CATransform3DConcat(flip, CATransform3DMakeTranslation(clipRight, 0, 0));
+        _clipLead.instanceCount = clipLeft > 0 ? 2 : 1;
+        CATransform3D lead = CATransform3DMakeTranslation(-clipLeft, 0, 0);
+        lead = CATransform3DConcat(lead, CATransform3DMakeScale(-1, 1, 1));
+        _clipLead.instanceTransform = CATransform3DConcat(lead, CATransform3DMakeTranslation(clipLeft, 0, 0));
+        _clipDim.frame = self.bounds;
+        _clipTint.frame = self.bounds;
+        _clipTint.layer.sublayers.firstObject.frame = self.bounds;
+        _clipTintMask.frame = self.bounds;
+        CGFloat dimFrom = clipLeft + clipWidth * kBlurFrom;
+        _clipTintMask.locations = @[@(dimFrom / W), @(MIN(1, (dimFrom + kWashDimRamp) / W))];
+        _clipDim.locations = @[@(dimFrom / W), @(MIN(1, (dimFrom + kWashDimRamp) / W))];
+        self.layer.mask = nil;
+        [self sideBlurFrom:clipRight lead:clipLeft width:clipWidth size:self.bounds.size];
+    } else {
+        _clip.frame = self.bounds;
+        _clipLayer.frame = _clip.bounds;
     }
     [CATransaction commit];
 }
@@ -196,12 +199,53 @@ static const CGFloat kFadeFrom = 0.55;
 
 #pragma mark - the clip
 
+// m1's sideBlurFrom:lead:width:size:, verbatim.
+- (void)sideBlurFrom:(CGFloat)edge lead:(CGFloat)lead width:(CGFloat)width size:(CGSize)size {
+    if (size.width < 1 || size.height < 1) return;
+    NSString *key = [NSString stringWithFormat:@"%.0fx%.0f %.0f %.0f %.0f", size.width, size.height, edge, lead, width];
+    if ([key isEqualToString:_blurKey]) return;
+    _blurKey = key;
+    NSMutableArray *colors = [NSMutableArray array];
+    CGFloat locations[16];
+    NSUInteger n = 0;
+    if (lead > 0) {
+        CGFloat leadStops[3][2] = {{0, kLeadBlurEdge}, {lead, kLeadBlurAtClip}, {lead + width * kLeadBlurInside, 0}};
+        for (int i = 0; i < 3; i++, n++) {
+            [colors addObject:(id)[UIColor colorWithWhite:0 alpha:leadStops[i][1]].CGColor];
+            locations[n] = MIN(1, MAX(0, leadStops[i][0] / size.width));
+        }
+    }
+    NSUInteger count = sizeof(kSideBlur) / sizeof(kSideBlur[0]);
+    for (NSUInteger i = 0; i < count && n < 15; i++, n++) {
+        [colors addObject:(id)[UIColor colorWithWhite:0 alpha:kSideBlur[i][1]].CGColor];
+        locations[n] = MIN(1, MAX(0, (edge + width * kSideBlur[i][0]) / size.width));
+    }
+    const CGFloat *at = locations;
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
+    format.scale = 1;
+    format.opaque = NO;
+    UIImage *mask = [[[UIGraphicsImageRenderer alloc] initWithSize:size format:format] imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        CGColorSpaceRef space = CGColorSpaceCreateDeviceGray();
+        CGGradientRef gradient = CGGradientCreateWithColors(space, (__bridge CFArrayRef)colors, at);
+        CGContextDrawLinearGradient(context.CGContext, gradient, CGPointZero, CGPointMake(size.width, 0),
+                                    kCGGradientDrawsBeforeStartLocation | kCGGradientDrawsAfterEndLocation);
+        CGGradientRelease(gradient);
+        CGColorSpaceRelease(space);
+    }];
+    id blur = [CAFilter filterWithType:@"variableBlur"];
+    [blur setValue:@(kBlurRadius) forKey:@"inputRadius"];
+    [blur setValue:(__bridge id)mask.CGImage forKey:@"inputMaskImage"];
+    [blur setValue:@YES forKey:@"inputNormalizeEdges"];
+    _clip.layer.filters = blur ? @[blur] : nil;
+}
+
+
 - (void)dropClip {
     [_looper disableLooping];
     [_player pause];
-    [_mirror removeFromSuperview];
-    _mirror = nil;
-    _mirrorDim = nil;
+    [_clipTint removeFromSuperview];
+    _clipTint = nil;
+    _blurKey = nil;
     _looper = nil;
     _player = nil;
     _file = nil;
@@ -228,12 +272,40 @@ static const CGFloat kFadeFrom = 0.55;
     _player.preventsDisplaySleepDuringVideoPlayback = NO;
     _looper = [AVPlayerLooper playerLooperWithPlayer:_player templateItem:[AVPlayerItem playerItemWithURL:file]];
     _clip = [UIView new];
-    _clip.clipsToBounds = YES;
-    AVPlayerLayer *layer = [AVPlayerLayer playerLayerWithPlayer:_player];
-    layer.videoGravity = AVLayerVideoGravityResizeAspectFill;
-    layer.masksToBounds = YES;
-    [_clip.layer addSublayer:layer];
+    _clip.userInteractionEnabled = NO;
+    _clipLayer = [AVPlayerLayer playerLayerWithPlayer:_player];
+    _clipLayer.videoGravity = AVLayerVideoGravityResizeAspectFill;
+    _clipCopy = [CAReplicatorLayer layer];
+    _clipCopy.anchorPoint = CGPointZero;
+    _clipCopy.instanceCount = 2;
+    _clipLead = [CAReplicatorLayer layer];
+    _clipLead.anchorPoint = CGPointZero;
+    [_clipLead addSublayer:_clipLayer];
+    [_clipCopy addSublayer:_clipLead];
+    [_clip.layer addSublayer:_clipCopy];
+    _clipDim = [CAGradientLayer layer];
+    _clipDim.startPoint = CGPointMake(0, 0.5);
+    _clipDim.endPoint = CGPointMake(1, 0.5);
+    _clipDim.colors = @[(id)UIColor.clearColor.CGColor, (id)[UIColor colorWithWhite:0 alpha:kWashDim].CGColor];
+    [_clip.layer addSublayer:_clipDim];
     [self addSubview:_clip];
+    _clipTint = [UIView new];
+    _clipTint.userInteractionEnabled = NO;
+    Class backdrop = NSClassFromString(@"CABackdropLayer");
+    id saturate = [CAFilter filterWithType:@"colorSaturate"];
+    if (backdrop && saturate) {
+        [saturate setValue:@(kWashSaturation) forKey:@"inputAmount"];
+        CALayer *layer = [backdrop layer];
+        layer.filters = @[saturate];
+        layer.name = @"tint";
+        [_clipTint.layer addSublayer:layer];
+        _clipTintMask = [CAGradientLayer layer];
+        _clipTintMask.startPoint = CGPointMake(0, 0.5);
+        _clipTintMask.endPoint = CGPointMake(1, 0.5);
+        _clipTintMask.colors = @[(id)UIColor.clearColor.CGColor, (id)UIColor.blackColor.CGColor];
+        _clipTint.layer.mask = _clipTintMask;
+    }
+    [self addSubview:_clipTint];
     [self setNeedsLayout];
     if (animated) {
         _clip.alpha = 0;

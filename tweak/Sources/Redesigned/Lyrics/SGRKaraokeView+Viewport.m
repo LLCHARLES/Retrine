@@ -271,8 +271,7 @@ static const NSUInteger kLinesPerFrame = 4;
     CGPoint center = CGPointMake(view.right ? CGRectGetMaxX(frame) : _margin, CGRectGetMidY(frame));
     CGFloat scale = distance == 0 ? 1 : kDimScale;
     CGAffineTransform transform = CGAffineTransformMakeScale(scale, scale);
-    CGFloat steps = distance == 0 ? 0 : distance + (below < 0 ? kBlurBehind : kBlurAhead);
-    view.blur = _browsing ? 0 : MIN(_maxBlur, steps * _blurScale);
+    view.blur = distance == 0 || _browsing ? 0 : MIN(_maxBlur, distance * _blurScale);
     // Hide the entire earlier line if more than its top leading would be cut off.
     BOOL departed = !_plain && !_browsing && below < 0 && CGRectGetMinY(frame) < -_font.lineHeight / 4 &&
         ![_scroll.layer animationForKey:kReturnMotion] && !UIAccessibilityIsVoiceOverRunning();
