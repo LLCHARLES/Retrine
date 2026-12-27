@@ -21,6 +21,9 @@ static void postTransition(NSString *name) {
 }
 
 CFTimeInterval SGPlayerTransitionEnds(void) {
+    // Own layer: the duration is an estimate and can expire mid-presentation; a live coordinator
+    // means the transition is still running however long it takes.
+    if (sg_coordinator) return MAX(sg_transitionEnds, CACurrentMediaTime() + 0.1);
     return sg_transitionEnds > CACurrentMediaTime() ? sg_transitionEnds : 0;
 }
 

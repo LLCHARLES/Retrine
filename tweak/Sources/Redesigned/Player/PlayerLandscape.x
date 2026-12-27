@@ -1444,8 +1444,8 @@ void SGRPlayerShowLandscape(BOOL show) {
     // Own layer: the guard lives here, not only in followPlayer, so every caller waits out the player's
     // opening transition (first entry sideways from the mini player relaid Spotify's collection views
     // mid-transition and a supplementary dequeue came back empty).
-    if (show && !sg_window && SGRPlayerIsTransitioning()) {
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    if (show && !sg_window && (SGRPlayerIsTransitioning() || sg_player.transitionCoordinator || sg_player.isBeingPresented)) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             if (!sg_window) followPlayer();
         });
         return;
@@ -1713,10 +1713,9 @@ static void syncOrientationWatch(void) {
             if (closedOntoTurningApp()) sg_shut = NO;
             dispatch_async(dispatch_get_main_queue(), ^{ followPlayer(); });
         }];
-        // From an app on its side it comes up at once, over Spotify's opening of an upright player.
-        if (SGRAppTurns()) [center addObserverForName:SGPlayerTransitionNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
-            if (SGPlayerIsOpen()) followPlayer();
-        }];
+        // Own layer: no early open on the transition-start notification; that relaid Spotify's
+        // collection views mid-presentation and crashed on a supplementary dequeue. The ended
+        // notification above opens it once the player is up.
         syncOrientationWatch();
         orientationChanged(sg_active);
     });
