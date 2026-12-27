@@ -87,6 +87,8 @@ static void didReveal(UIWindow *window) {
 }
 // Shut from the screen: turning the phone again does not reopen it until it has stood upright.
 static BOOL sg_shut;
+static CFTimeInterval sg_suppressUntil;
+void SGRPlayerSuppressLandscape(void) { sg_suppressUntil = CACurrentMediaTime() + 3; }
 static BOOL sg_manual, sg_waitingForTilt, sg_generatingOrientation, sg_active;
 static void syncOrientationWatch(void);
 // Spotify's player (NowPlayingViewController) once laid out in a window, until it goes: the screen goes up in its
@@ -1445,6 +1447,7 @@ void SGRPlayerShowLandscape(BOOL show) {
     // Own layer: the guard lives here, not only in followPlayer, so every caller waits out the player's
     // opening transition (first entry sideways from the mini player relaid Spotify's collection views
     // mid-transition and a supplementary dequeue came back empty).
+    if (show && !sg_window && CACurrentMediaTime() < sg_suppressUntil) return;
     if (show && !sg_window && SGRPlayerIsTransitioning()) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             if (!sg_window) followPlayer();

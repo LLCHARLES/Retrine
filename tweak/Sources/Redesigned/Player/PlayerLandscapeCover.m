@@ -21,6 +21,7 @@ static const CGFloat kFadeFrom = 0.55;
     UIImageView *_still;
     CAGradientLayer *_fade;
     UIView *_clip, *_mirror;
+    CAGradientLayer *_mirrorDim;
     NSURL *_file;
     AVQueuePlayer *_player;
     AVPlayerLooper *_looper;
@@ -122,6 +123,27 @@ static const CGFloat kFadeFrom = 0.55;
         _mirror.center = CGPointMake(CGRectGetMaxX(square) + square.size.width / 2, CGRectGetMidY(square));
         _mirror.transform = CGAffineTransformMakeScale(-1, 1);
         _mirror.layer.sublayers.firstObject.frame = _mirror.bounds;
+        // m1's wash over the mirror: dimmed to 0.55 toward the column, blurred, saturated 1.5.
+        if (!_mirrorDim) {
+            _mirrorDim = [CAGradientLayer layer];
+            _mirrorDim.startPoint = CGPointMake(0, 0.5);
+            _mirrorDim.endPoint = CGPointMake(1, 0.5);
+            // The mirror is flipped, so its gradient runs dim-to-clear in local space to read
+            // clear-to-dim on screen, toward the column.
+            _mirrorDim.colors = @[(id)[UIColor colorWithWhite:0 alpha:0.55].CGColor,
+                                  (id)UIColor.clearColor.CGColor];
+            _mirrorDim.locations = @[@0.35, @0.9];
+            [_mirror.layer addSublayer:_mirrorDim];
+            id blur = [NSClassFromString(@"CAFilter") filterWithType:@"gaussianBlur"];
+            [blur setValue:@18 forKey:@"inputRadius"];
+            id saturate = [NSClassFromString(@"CAFilter") filterWithType:@"colorSaturate"];
+            [saturate setValue:@1.5 forKey:@"inputAmount"];
+            NSMutableArray *filters = [NSMutableArray new];
+            if (blur) [filters addObject:blur];
+            if (saturate) [filters addObject:saturate];
+            _mirror.layer.sublayers.firstObject.filters = filters.count ? filters : nil;
+        }
+        _mirrorDim.frame = _mirror.bounds;
     } else {
         _mirror.hidden = YES;
         _clip.frame = self.bounds;
@@ -179,6 +201,7 @@ static const CGFloat kFadeFrom = 0.55;
     [_player pause];
     [_mirror removeFromSuperview];
     _mirror = nil;
+    _mirrorDim = nil;
     _looper = nil;
     _player = nil;
     _file = nil;

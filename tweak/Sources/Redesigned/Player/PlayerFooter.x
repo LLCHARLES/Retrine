@@ -505,7 +505,7 @@ static char kRoutePickerKey;
 @end
 @implementation SGRRoutePickerHold
 - (void)held:(UILongPressGestureRecognizer *)recognizer {
-    if (recognizer.state == UIGestureRecognizerStateBegan) SGRPlayerOpenConnect();
+    if (recognizer.state == UIGestureRecognizerStateBegan) { SGRPlayerSuppressLandscape(); SGRPlayerOpenConnect(); }
 }
 @end
 

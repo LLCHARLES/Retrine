@@ -65,9 +65,12 @@ static const CGFloat kQueueSearchHeight = 48;
     _bareSearch = style == SGRPlayerElementSolid;
     _search.borderStyle = _bareSearch ? UITextBorderStyleNone : _searchBorderStyle;
     [self updateSearchInk];
-    _searchBar.backgroundColor = glass || _bareSearch ? UIColor.clearColor : [UIColor colorWithWhite:0.1 alpha:1];
+    // Own layer: highlight off must not fall into the solid black bar; the bar stays clear and the
+    // field a translucent wash, as under glass.
+    BOOL highlightOff = style == SGRPlayerElementGlass && !SGFlag(SGRKeyQueueSearchHighlight, NO);
+    _searchBar.backgroundColor = glass || _bareSearch || highlightOff ? UIColor.clearColor : [UIColor colorWithWhite:0.1 alpha:1];
     _search.backgroundColor = _bareSearch ? UIColor.clearColor :
-        glass ? [UIColor colorWithWhite:0 alpha:0.32] : [UIColor colorWithWhite:0.21 alpha:1];
+        glass || highlightOff ? [UIColor colorWithWhite:1 alpha:0.14] : [UIColor colorWithWhite:0.21 alpha:1];
     if (_musicStyle) [_searchBar.superview setNeedsLayout];
     else {
         UITableView *table = self.tableView;
