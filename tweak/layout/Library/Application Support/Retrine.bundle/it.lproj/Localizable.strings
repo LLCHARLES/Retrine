@@ -4305,6 +4305,8 @@
 "settings.player.queue.no_matches" = "Nessun brano corrispondente.";
 "settings.player.queue.now" = "In riproduzione";
 "settings.player.queue.playing_next" = "In coda";
+"settings.player.queue_search_highlight.subtitle" = "The glowing glass edge around the queue search bar";
+"settings.player.queue_search_highlight.title" = "Queue search highlight";
 "settings.player.queue.search" = "Cerca nella coda";
 "settings.player.queue.sleep" = "Timer di spegnimento";
 "settings.player.queue.sleep.album" = "Fine dell'album o della playlist";

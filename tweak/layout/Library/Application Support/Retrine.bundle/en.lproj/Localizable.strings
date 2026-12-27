@@ -200,6 +200,7 @@
 "common.add" = "Add";
 
 "common.cancel" = "Cancel";
+
 "common.close" = "Close";
 
 "common.delete" = "Delete";
@@ -4362,6 +4363,8 @@
 "settings.player.queue_devices.title" = "Queue & devices";
 "settings.player.queue_flip.title" = "Queue flip transition";
 "settings.player.queue_history.title" = "Show recently played songs in queue";
+"settings.player.queue_search_highlight.subtitle" = "The glowing glass edge around the queue search bar";
+"settings.player.queue_search_highlight.title" = "Queue search highlight";
 "settings.player.queue_style.music" = "Apple Music";
 "settings.player.queue_style.music_note" = "The queue opens inside the player under a small cover, with shuffle, repeat, sleep timer and AutoMix above it, as in Apple Music. Drag a song's grip to move it. Tap the button again to bring the cover back. AutoMix controls global transitions; per-playlist Mix stays in the playlist's ⋯ menu.";
 "settings.player.queue_style.spotify" = "Spotify";
@@ -5755,6 +5758,7 @@
 "updater.continue" = "Continue without these features";
 
 "updater.copy" = "Changing the bundle ID installs a second copy.";
+
 "updater.custom" = "Custom Bundle ID…";
 
 "updater.details" = "%@ · Expires %@\nBundle IDs: %@";
@@ -5794,12 +5798,15 @@
 "updater.ipa_error" = "Choose a readable, decrypted Spotify .ipa.";
 
 "updater.mismatch" = "This certificate can’t sign %@. Choose another Bundle ID or certificate.";
+
 "updater.newer" = "Update available · Spotify %@";
 
 "updater.no_release" = "Check for releases first";
 
 "updater.no_spotify_widget" = "This installation will not include the Spotify widget.";
+
 "updater.notes" = "Release Notes";
+
 "updater.older" = "Older version · Spotify %@";
 
 "updater.omitted" = "Extensions not included: %@";
@@ -5825,6 +5832,7 @@
 "updater.remove_error" = "Could not remove the certificate.";
 
 "updater.removing" = "Removing certificate…";
+
 "updater.running" = "Installed · Running on Spotify %@";
 
 "updater.sign_error" = "Signing failed. Check the certificate, profile and bundle ID.";
@@ -5834,6 +5842,7 @@
 "updater.space" = "Could not prepare temporary storage. Check free space.";
 
 "updater.stable" = "Stable";
+
 "updater.stage.checksum" = "Invalid release checksum.";
 "updater.stage.checksum_download" = "Could not download the release checksum.";
 "updater.stage.clone" = "Cannot clone this Retrine installation.";
@@ -5855,4 +5864,5 @@
 "updater.store_error" = "App Store profiles cannot install directly.";
 
 "updater.whats_new" = "%@ What’s New";
+
 "updater.widgets" = "Widgets will not be preserved";

@@ -4009,6 +4009,8 @@ Copyright (c) GD Studio (у README рік не вказано)
 "settings.player.queue.no_matches" = "Немає відповідних треків.";
 "settings.player.queue.now" = "Зараз грає";
 "settings.player.queue.playing_next" = "Далі";
+"settings.player.queue_search_highlight.subtitle" = "The glowing glass edge around the queue search bar";
+"settings.player.queue_search_highlight.title" = "Queue search highlight";
 "settings.player.queue.search" = "Пошук у черзі";
 "settings.player.queue.sleep" = "Таймер сну";
 "settings.player.queue.sleep.album" = "Кінець альбому або плейлиста";

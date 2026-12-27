@@ -4052,6 +4052,8 @@ Copyright (c) GD Studio (README neuvádí rok)
 "settings.player.queue.no_matches" = "Žádné odpovídající skladby.";
 "settings.player.queue.now" = "Právě hraje";
 "settings.player.queue.playing_next" = "Další v pořadí";
+"settings.player.queue_search_highlight.subtitle" = "The glowing glass edge around the queue search bar";
+"settings.player.queue_search_highlight.title" = "Queue search highlight";
 "settings.player.queue.search" = "Hledat ve frontě";
 "settings.player.queue.sleep" = "Časovač spánku";
 "settings.player.queue.sleep.album" = "Konec alba nebo playlistu";

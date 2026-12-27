@@ -4106,6 +4106,8 @@ Portado de él, en la página Premium, anuncios y privacidad: Ocultar anuncios (
 "settings.player.queue.title" = "A continuación";
 "settings.player.queue.jump" = "Ir a la canción actual";
 "settings.player.queue.no_matches" = "No se encontraron canciones.";
+"settings.player.queue_search_highlight.subtitle" = "The glowing glass edge around the queue search bar";
+"settings.player.queue_search_highlight.title" = "Queue search highlight";
 "settings.player.queue.search" = "Buscar en la cola";
 "settings.player.queue.up_next" = "A continuación";
 "settings.player.queue_and_devices.title" = "Cola y dispositivos";

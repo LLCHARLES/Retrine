@@ -4106,6 +4106,8 @@
 "settings.player.queue.title" = "接下来播放";
 "settings.player.queue.jump" = "跳转到正在播放的歌曲";
 "settings.player.queue.no_matches" = "没有匹配的歌曲。";
+"settings.player.queue_search_highlight.subtitle" = "队列搜索框外发光的玻璃边";
+"settings.player.queue_search_highlight.title" = "队列搜索框高亮";
 "settings.player.queue.search" = "搜索播放队列";
 "settings.player.queue.up_next" = "接下来播放";
 "settings.player.queue_and_devices.title" = "播放队列与设备";

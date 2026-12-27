@@ -4110,6 +4110,8 @@
 "settings.player.queue.title" = "Далее";
 "settings.player.queue.jump" = "К текущему треку";
 "settings.player.queue.no_matches" = "Подходящих треков нет.";
+"settings.player.queue_search_highlight.subtitle" = "The glowing glass edge around the queue search bar";
+"settings.player.queue_search_highlight.title" = "Queue search highlight";
 "settings.player.queue.search" = "Поиск в очереди";
 "settings.player.queue.up_next" = "Далее";
 "settings.player.queue_and_devices.title" = "Очередь и устройства";

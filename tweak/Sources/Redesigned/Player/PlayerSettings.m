@@ -1454,6 +1454,11 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
         SGRPlayerRefreshControlsBlur();
         [weakPlayerPage.preview setNeedsLayout];
     };
+    SGModRow *queueSearchHighlight = SGOptionRow(SGL(@"settings.player.queue_search_highlight.title", @"Queue search highlight"),
+        SGL(@"settings.player.queue_search_highlight.subtitle", @"The glowing glass edge around the queue search bar"), SGRKeyQueueSearchHighlight);
+    queueSearchHighlight.changed = ^(BOOL on) {
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRKeyQueueSearchHighlight object:nil];
+    };
     NSMutableArray<SGModSection *> *sections = [backgroundSections(^SGModPage *{ return weakPlayerPage; },
         ^{ [weakPlayerPage backgroundChanged]; }, ^{ [weakPlayerPage noClipPicked]; }, ^{ [weakPlayerPage.preview holdField]; }) mutableCopy];
     [sections insertObject:SGSection(nil, @[SGRPlayerStyleRow()]) atIndex:1];
@@ -1492,6 +1497,7 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
         SGSection(SGL(@"settings.player.elements.header", @"Player elements"), @[
             elementRow(SGL(@"settings.player.elements.queue", @"Queue search bar"), SGRKeyQueueSearchStyle,
                        SGL(@"settings.player.queue.jump", @"Jump to Now Playing")),
+            queueSearchHighlight,
             elementRow(SGL(@"settings.player.elements.options", @"Lyrics options button"), SGRKeyLyricsOptionsStyle,
                        SGL(@"settings.player.elements.options.keywords", @"Translate menu")),
             elementRow(SGL(@"settings.player.elements.timestamp", @"Lyrics scroll timestamp"), SGRKeyLyricsTimestampStyle,

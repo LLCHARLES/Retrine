@@ -1,6 +1,8 @@
 #import "Core/SGPrefs.h"
 
 #define SGRKeyQueueSearchStyle @"spotifyglass.redesign.player.queueSearchStyle"
+// Own layer: the glowing glass edge around the queue search bar, off until asked for.
+#define SGRKeyQueueSearchHighlight @"spotifyglass.redesign.player.queueSearchHighlight"
 #define SGRKeyLyricsOptionsStyle @"spotifyglass.redesign.player.lyricsOptionsStyle"
 #define SGRKeyLyricsTimestampStyle @"spotifyglass.redesign.player.lyricsTimestampStyle"
 #define SGRPlayerElementChanged @"SGRPlayerElementChanged"

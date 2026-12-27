@@ -3754,6 +3754,8 @@ Premium, 광고 및 개인정보 페이지에서 포팅된 기능: 광고 숨기
 "settings.player.queue.title" = "다음 재생";
 "settings.player.queue.jump" = "현재 재생 중인 곡으로 이동";
 "settings.player.queue.no_matches" = "검색 결과가 없습니다.";
+"settings.player.queue_search_highlight.subtitle" = "The glowing glass edge around the queue search bar";
+"settings.player.queue_search_highlight.title" = "Queue search highlight";
 "settings.player.queue.search" = "대기열 검색";
 "settings.player.queue.up_next" = "다음에 재생";
 "settings.player.queue_and_devices.title" = "대기열 및 기기";

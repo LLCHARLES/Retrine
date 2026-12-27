@@ -26,6 +26,7 @@ static const CGFloat kQueueSearchHeight = 48;
     }
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     [center addObserver:self selector:@selector(updateSearchStyle) name:SGRPlayerElementChanged object:SGRKeyQueueSearchStyle];
+    [center addObserver:self selector:@selector(updateSearchStyle) name:SGRKeyQueueSearchHighlight object:nil];
     [center addObserver:self selector:@selector(updateSearchStyle) name:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
     if (self.embedded) [center addObserver:self selector:@selector(updateSearchInk) name:SGPageThemeDidChange object:nil];
     [self updateSearchStyle];
@@ -44,7 +45,7 @@ static const CGFloat kQueueSearchHeight = 48;
 - (void)updateSearchStyle {
     SGRPlayerElementStyle style = SGRPlayerElement(SGRKeyQueueSearchStyle);
     BOOL hidden = style == SGRPlayerElementHidden;
-    BOOL glass = style == SGRPlayerElementGlass && !UIAccessibilityIsReduceTransparencyEnabled();
+    BOOL glass = style == SGRPlayerElementGlass && SGFlag(SGRKeyQueueSearchHighlight, NO) && !UIAccessibilityIsReduceTransparencyEnabled();
     if (hidden) {
         [_searchBar endEditing:YES];
         _search.text = @"";

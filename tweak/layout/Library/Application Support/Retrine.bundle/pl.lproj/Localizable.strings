@@ -3931,6 +3931,8 @@ Przeniesione z niego na stronę Premium, reklamy i prywatność: Ukryj reklamy (
 "settings.player.queue.no_matches" = "Brak pasujących utworów.";
 "settings.player.queue.now" = "Teraz odtwarzane";
 "settings.player.queue.playing_next" = "Następne";
+"settings.player.queue_search_highlight.subtitle" = "The glowing glass edge around the queue search bar";
+"settings.player.queue_search_highlight.title" = "Queue search highlight";
 "settings.player.queue.search" = "Przeszukaj kolejkę";
 "settings.player.queue.sleep" = "Wyłącznik czasowy";
 "settings.player.queue.sleep.album" = "Koniec albumu lub playlisty";
