@@ -508,7 +508,7 @@ UIButton *SGRPlayerMenuIn(UIView *host, dispatch_block_t turnBack);
 void SGRPlayerOpenConnect(void);
 // Own layer: m1's route button -- tap opens the system AirPlay picker, long press opens Spotify Connect.
 UIView *SGRPlayerRoutePickerIn(UIView *host);
-void SGRPlayerSuppressLandscape(void);
+void SGRPlayerExpectConnect(void);
 NSString *SGRPlayerRouteName(void);
 extern NSNotificationName const SGRPlayerRouteDidChangeNotification;
 

@@ -87,8 +87,8 @@ static void didReveal(UIWindow *window) {
 }
 // Shut from the screen: turning the phone again does not reopen it until it has stood upright.
 static BOOL sg_shut;
-static CFTimeInterval sg_suppressUntil;
-void SGRPlayerSuppressLandscape(void) { sg_suppressUntil = CACurrentMediaTime() + 3; }
+static CFTimeInterval sg_connectBy;
+void SGRPlayerExpectConnect(void) { sg_connectBy = CACurrentMediaTime() + 2; }
 static BOOL sg_manual, sg_waitingForTilt, sg_generatingOrientation, sg_active;
 static void syncOrientationWatch(void);
 // Spotify's player (NowPlayingViewController) once laid out in a window, until it goes: the screen goes up in its
@@ -631,15 +631,13 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
         CGFloat inset = column * (1 - scale) / 2;
         _cover.frame = CGRectInset(CGRectMake(left, _sides.coverTop, column, column), inset, inset);
     } else if (card) {
-        UIEdgeInsets safe = upright ? UIEdgeInsetsZero : self.view.safeAreaInsets;
+        // m1's cover place: side 0.82H, left 0.076W, top 0.084H, centre fixed, scale about the centre.
         CGFloat wide = upright ? height : width;
-        CGFloat outer = _right ? safe.right : safe.left;
-        CGFloat inner = round(wide * kColumnLeft) - kButton / 2;
-        CGFloat upper = safe.top + kButton, lower = tall - safe.bottom - actionHeight;
-        // Own layer: the lyrics scrubber overlays the card's foot, as over a clip; the card does not shrink for it.
-        side = MAX(0, MIN(inner - outer, lower - upper) - 2 * kCardGap) * scale;
-        CGFloat leading = (outer + inner - side) / 2;
-        slot = CGRectMake(_right ? wide - leading - side : leading, (upper + lower - side) / 2, side, side);
+        CGFloat full = round(tall * 0.82);
+        side = full * scale;
+        CGFloat cx = _right ? wide - round(wide * 0.076) - full / 2 : round(wide * 0.076) + full / 2;
+        CGFloat cy = round(tall * 0.084) + full / 2;
+        slot = CGRectMake(cx - side / 2, cy - side / 2, side, side);
         _cover.frame = slot;
     } else if (_cover.hasClip && !_cinema && !decorate) {
         // Own layer: m1's clip place -- a square full height from the leading edge, zoomed 1.08 about its
@@ -695,7 +693,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
 
     // Own layer: over an inset still-cover card the scrubber matches the card's width, time labels inside it.
     _scrubber.frame = [self linesOverControls]
-        ? (card ? CGRectMake(CGRectGetMinX(slot), height - self.view.safeAreaInsets.bottom - kBarTouch - actionHeight, CGRectGetWidth(slot), kBarTouch)
+        ? (card ? CGRectMake(CGRectGetMinX(slot), CGRectGetMaxY(slot) - kBarTouch, CGRectGetWidth(slot), kBarTouch)
                 : CGRectMake(start, height - self.view.safeAreaInsets.bottom - kBarTouch - actionHeight, end - start, kBarTouch))
         : CGRectMake(left, bar - kBarTouch / 4, column, kBarTouch);
     _line.frame = CGRectMake(left, round((CGRectGetMaxY(_artist.frame) + bar - sung) / 2), column, sung);
@@ -1446,7 +1444,6 @@ void SGRPlayerShowLandscape(BOOL show) {
     // Own layer: the guard lives here, not only in followPlayer, so every caller waits out the player's
     // opening transition (first entry sideways from the mini player relaid Spotify's collection views
     // mid-transition and a supplementary dequeue came back empty).
-    if (show && !sg_window && CACurrentMediaTime() < sg_suppressUntil) return;
     if (show && !sg_window && SGRPlayerIsTransitioning()) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             if (!sg_window) followPlayer();
@@ -1598,6 +1595,25 @@ static void syncOrientationWatch(void) {
 // Something of Spotify's came up in a window under the screen: a device picker, the queue, an alert.
 %hook UIViewController
 - (void)presentViewController:(UIViewController *)presented animated:(BOOL)animated completion:(void (^)(void))completion {
+    // Own layer: the expected Connect sheet (long press) is presented from the landscape window's top
+    // controller instead of underneath it, so the hook below never turns the player back to portrait.
+    // Dismissal forwards through UIKit: dismissing either presenter dismisses the sheet.
+    if (sg_window && sg_connectBy && CACurrentMediaTime() < sg_connectBy && !SGRSystemMenuHolds(presented)
+        && self.viewIfLoaded.window != sg_window) {
+        sg_connectBy = 0;
+        UIViewController *top = sg_window.rootViewController;
+        while (top.presentedViewController) top = top.presentedViewController;
+        UIPopoverPresentationController *popover = presented.popoverPresentationController;
+        if (popover && popover.sourceView && popover.sourceView.window != sg_window) {
+            popover.sourceView = top.view;
+            popover.sourceRect = CGRectMake(CGRectGetMidX(top.view.bounds), CGRectGetMaxY(top.view.bounds), 1, 1);
+            popover.permittedArrowDirections = 0;
+        }
+        SGLog(@"redesign player: Connect sheet presented in landscape (%@)", NSStringFromClass(presented.class));
+        [top presentViewController:presented animated:animated completion:completion];
+        return;
+    }
+    if (sg_connectBy && CACurrentMediaTime() >= sg_connectBy) sg_connectBy = 0;
     %orig;
     if (!sg_window || SGRSystemMenuHolds(presented)) return;
     // Where it came up, not where it was asked for: the ⋯ menu takes Spotify's sheet into an unseen window of its own.

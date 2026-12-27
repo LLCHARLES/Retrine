@@ -45,15 +45,20 @@ static const CGFloat kQueueSearchHeight = 48;
 - (void)updateSearchStyle {
     SGRPlayerElementStyle style = SGRPlayerElement(SGRKeyQueueSearchStyle);
     BOOL hidden = style == SGRPlayerElementHidden;
-    BOOL glass = style == SGRPlayerElementGlass && SGFlag(SGRKeyQueueSearchHighlight, NO) && !UIAccessibilityIsReduceTransparencyEnabled();
+    BOOL glass = style == SGRPlayerElementGlass && !UIAccessibilityIsReduceTransparencyEnabled();
     if (hidden) {
         [_searchBar endEditing:YES];
         _search.text = @"";
     }
     _search.enabled = !hidden;
     _searchBar.hidden = _searchBar.accessibilityElementsHidden = hidden;
-    if (glass && !_searchMaterial) {
-        _searchMaterial = [[UIVisualEffectView alloc] initWithEffect:SGRGlassEffect()];
+    if (glass) {
+        // Material and highlight decoupled: glass style always has a material; the highlight switch
+        // only chooses the specular glass edge or a plain thin material without it.
+        UIVisualEffect *effect = SGFlag(SGRKeyQueueSearchHighlight, NO) ? SGRGlassEffect()
+            : [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterialDark];
+        if (!_searchMaterial) _searchMaterial = [[UIVisualEffectView alloc] initWithEffect:effect];
+        else _searchMaterial.effect = effect;
         _searchMaterial.userInteractionEnabled = NO;
         _searchMaterial.frame = _searchBar.bounds;
         _searchMaterial.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -65,12 +70,9 @@ static const CGFloat kQueueSearchHeight = 48;
     _bareSearch = style == SGRPlayerElementSolid;
     _search.borderStyle = _bareSearch ? UITextBorderStyleNone : _searchBorderStyle;
     [self updateSearchInk];
-    // Own layer: highlight off must not fall into the solid black bar; the bar stays clear and the
-    // field a translucent wash, as under glass.
-    BOOL highlightOff = style == SGRPlayerElementGlass && !SGFlag(SGRKeyQueueSearchHighlight, NO);
-    _searchBar.backgroundColor = glass || _bareSearch || highlightOff ? UIColor.clearColor : [UIColor colorWithWhite:0.1 alpha:1];
+    _searchBar.backgroundColor = glass || _bareSearch ? UIColor.clearColor : [UIColor colorWithWhite:0.1 alpha:1];
     _search.backgroundColor = _bareSearch ? UIColor.clearColor :
-        glass || highlightOff ? [UIColor colorWithWhite:1 alpha:0.14] : [UIColor colorWithWhite:0.21 alpha:1];
+        glass ? [UIColor colorWithWhite:0 alpha:0.32] : [UIColor colorWithWhite:0.21 alpha:1];
     if (_musicStyle) [_searchBar.superview setNeedsLayout];
     else {
         UITableView *table = self.tableView;
