@@ -33,6 +33,13 @@ static inline BOOL SGDrawerPage(UIView *view) {
     return [owner isKindOfClass:UIViewController.class] && SGDrawerContentController(owner.class);
 }
 
+// Mixes, ordinary playlists and Liked Songs share the playlist controller.
+// The per-artist list of liked songs uses the same header and page field.
+static inline BOOL SGBackgroundPlaylistOwner(UIResponder *owner) {
+    return [owner isKindOfClass:SGClassOnce(objc_lookUpClass("_TtC35ListUXPlatform_FreeTierPlaylistImpl17FTPViewController"))] ||
+        [owner isKindOfClass:SGClassOnce(objc_lookUpClass("_TtC27CollectionArtist_ArtistImpl30CollectionArtistViewController"))];
+}
+
 static inline NSString *SGBrowsingPage(UIView *view) {
     NSString *identifier = view.accessibilityIdentifier;
     if ([identifier hasPrefix:@"HomePageView"]) return @"home";
@@ -51,8 +58,7 @@ static inline NSString *SGBrowsingPage(UIView *view) {
     if (SGAlbumPageHost(owner)) return @"detail";
     if (SGHomeFeedController(owner) ||
         [owner isKindOfClass:SGClassOnce(objc_lookUpClass("_TtC19Home_FunkisPageImpl20FunkisViewController"))]) return @"home";
-    if ([owner isKindOfClass:SGClassOnce(objc_lookUpClass("_TtC35ListUXPlatform_FreeTierPlaylistImpl17FTPViewController"))] ||
-        [owner isKindOfClass:SGClassOnce(objc_lookUpClass("_TtC27CollectionArtist_ArtistImpl30CollectionArtistViewController"))]) return @"detail";
+    if (SGBackgroundPlaylistOwner(owner)) return @"detail";
     if ([owner isKindOfClass:SGClassOnce(objc_lookUpClass("_TtC21Browse_BrowsePageImpl24BrowsePageViewController"))]) return @"";
     return nil;
 }

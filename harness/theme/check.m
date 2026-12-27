@@ -1876,7 +1876,7 @@ static void checkThemePicker(ColorPresenter *host) {
     NSString *key = SGRThemeDuplicate(@"light", @"Picker");
     HARNESS_CHECK(key);
     UITableViewController *editor = (id)SGRThemeSettingsPage();
-    NSIndexPath *canvas = [NSIndexPath indexPathForRow:0 inSection:2];
+    NSIndexPath *canvas = [NSIndexPath indexPathForRow:0 inSection:3];
     for (NSNumber *confirm in @[@NO, @YES]) {
         UIColorPickerViewController *picker;
         __weak UINavigationController *presentation;
@@ -2969,7 +2969,7 @@ static void checkLive(UIView *home, UICollectionView *search) {
     UIColor *stockTime = time.textColor;
     HARNESS_CHECK([stockTime isEqual:[UIColor colorWithWhite:1 alpha:0.265]]);
     [editor loadViewIfNeeded];
-    HARNESS_CHECK([editor.tableView numberOfRowsInSection:0] == 3);
+    HARNESS_CHECK([editor.tableView numberOfRowsInSection:1] == 3);
     checkSlider();
     id token = [NSNotificationCenter.defaultCenter addObserverForName:SGRAccentDidChangeNotification object:nil queue:nil
         usingBlock:^(NSNotification *note) { changed(SGRInheritedAccentDidChange); }];
@@ -3094,6 +3094,55 @@ static void artwork(NSArray<UIColor *> *samples, NSUInteger index, NSInteger emp
 
 #import "navigation.inc"
 
+static void checkAutomaticTheme(UIWindowScene *scene, dispatch_block_t done) {
+    UITableViewController *editor = (id)SGRThemeSettingsPage();
+    UITableView *table = editor.tableView;
+    NSIndexPath *automatic = [NSIndexPath indexPathForRow:0 inSection:0];
+    NSIndexPath *dark = [NSIndexPath indexPathForRow:0 inSection:1];
+    HARNESS_CHECK([table numberOfRowsInSection:0] == 1);
+    scene.traitOverrides.userInterfaceStyle = UIUserInterfaceStyleDark;
+    HarnessWhen(@"dark scene", ^BOOL { return scene.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark; }, ^{
+        [table.delegate tableView:table didSelectRowAtIndexPath:automatic];
+        HARNESS_CHECK(!SGRThemeEnabled() && [table numberOfRowsInSection:0] == 3);
+        HARNESS_CHECK([SGRThemeDocument()[@"active"] isEqual:@"automatic"]);
+        HARNESS_CHECK(([SGRThemeDocument()[@"pair"] isEqual:@{@"light":@"light", @"dark":@"dark"}]));
+        HARNESS_CHECK([table.dataSource tableView:table cellForRowAtIndexPath:automatic].accessoryType == UITableViewCellAccessoryCheckmark);
+        HARNESS_CHECK([table.dataSource tableView:table cellForRowAtIndexPath:dark].accessoryType == UITableViewCellAccessoryNone);
+        scene.traitOverrides.userInterfaceStyle = UIUserInterfaceStyleLight;
+        HarnessWhen(@"automatic light", ^BOOL { return editor.overrideUserInterfaceStyle == UIUserInterfaceStyleLight; }, ^{
+            HARNESS_CHECK(SGRThemeForPage(nil).style == UIUserInterfaceStyleLight);
+            scene.traitOverrides.userInterfaceStyle = UIUserInterfaceStyleDark;
+            HarnessWhen(@"automatic stock dark", ^BOOL { return !SGRThemeEnabled(); }, ^{
+                HARNESS_CHECK(editor.overrideUserInterfaceStyle == UIUserInterfaceStyleDark);
+                NSString *key = SGRThemeDuplicate(@"light", @"Daybreak");
+                HARNESS_CHECK(key && SGRThemeSelect(@"automatic"));
+                HARNESS_CHECK(SGRThemeSetChoice(@"light", key) && SGRThemeSetChoice(@"dark", key));
+                HARNESS_CHECK(scene.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark);
+                HARNESS_CHECK(editor.overrideUserInterfaceStyle == UIUserInterfaceStyleLight);
+                for (NSInteger row = 1; row <= 2; row++) {
+                    NSIndexPath *path = [NSIndexPath indexPathForRow:row inSection:0];
+                    UIListContentConfiguration *content = (id)[table.dataSource tableView:table cellForRowAtIndexPath:path].contentConfiguration;
+                    HARNESS_CHECK([content.secondaryText isEqual:@"Daybreak"]);
+                }
+                [table.delegate tableView:table didSelectRowAtIndexPath:automatic];
+                HARNESS_CHECK([SGRThemeDocument()[@"active"] isEqual:key] && [table numberOfRowsInSection:0] == 1);
+                HARNESS_CHECK(SGRThemeSelect(@"automatic") && SGRThemeDelete(key));
+                HARNESS_CHECK(!SGRThemeEnabled() && ([SGRThemeDocument()[@"pair"] isEqual:@{@"light":@"light", @"dark":@"dark"}]));
+                // Observer must remain active after falling back to stock dark.
+                scene.traitOverrides.userInterfaceStyle = UIUserInterfaceStyleLight;
+                HarnessWhen(@"automatic light again", ^BOOL { return SGRThemeEnabled() && SGRThemeForPage(nil).style == UIUserInterfaceStyleLight; }, ^{
+                    HARNESS_CHECK(editor.overrideUserInterfaceStyle == UIUserInterfaceStyleLight);
+                    [editor tableView:table didSelectRowAtIndexPath:dark];
+                    HARNESS_CHECK([table numberOfRowsInSection:0] == 1 && [SGRThemeDocument()[@"active"] isEqual:@"dark"]);
+                    HARNESS_CHECK(editor.overrideUserInterfaceStyle == UIUserInterfaceStyleDark);
+                    [scene.traitOverrides removeTrait:UITraitUserInterfaceStyle.class];
+                    done();
+                });
+            });
+        });
+    });
+}
+
 @interface ThemeScene : UIResponder <UIWindowSceneDelegate>
 @property (nonatomic, strong) UIWindow *window;
 @end
@@ -3136,7 +3185,7 @@ static void artwork(NSArray<UIColor *> *samples, NSUInteger index, NSInteger emp
             checkPressInk(home);
             checkLiveAccent();
             // Let checkLive's deliberate reentrant theme application drain before counting artwork changes.
-            dispatch_async(dispatch_get_main_queue(), ^{
+            checkAutomaticTheme(self.window.windowScene, ^{
                 contrast = YES;
                 NSString *key = SGRThemeDuplicate(@"artwork", @"Live cover");
                 HARNESS_CHECK(key);

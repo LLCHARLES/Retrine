@@ -106,6 +106,10 @@ static __weak UIView *sg_inline;
 static BOOL sg_capsule;
 static BOOL sg_compact, sg_wide;
 
+BOOL SGRBarIsInline(void) {
+    return sg_inline != nil;
+}
+
 UIView *SGRNowPlayingArtworkView(void) {
     if (sg_inline || sg_swipe.preview || sg_cardArtwork == sg_videoCover || ![sg_cardArtwork isDescendantOfView:sg_card]) return nil;
     return sg_cardArtwork;
@@ -657,8 +661,7 @@ static BOOL edgesTo(UIView *bar, CGRect r, CGPoint origin) {
 
 #pragma mark - the Next button
 
-// The Player page's Next button (SGRKeyBarNextButton): Spotify's bar ends in play, the Music app's mini player in play
-// and Next. Spotify's row is a stack of the track's information and a stack of the buttons, play's item last; Next is
+// Spotify's row is a stack of the track's information and a stack of the buttons, play's item last; Next is
 // an item of the row's own after the buttons, as large as play's item, so the row makes room for it and the title gives
 // the room up. Not one of the buttons' stack: Spotify moves its items there by index, and Next among them put the add
 // button after play (9.1.90). It asks the player for the next track as the Live Activity's Next does.
@@ -673,10 +676,11 @@ static const CGFloat kMinTouchTarget = 44;
 @interface SGRBarNextButton : UIButton
 // Play's item's size, which the stack lays the button out at.
 @property (nonatomic) CGSize itemSize;
+@property (nonatomic) BOOL previous;
 @end
 
-// The Next button last placed, for the hit test of the bar's page (the passthrough view's hook).
-static __weak UIView *sg_nextButton;
+// The Next/Previous buttons last placed, for the hit test of the bar's page (the passthrough view's hook).
+static __weak UIView *sg_nextButton, *sg_previousButton;
 
 @implementation SGRBarNextButton
 - (CGSize)intrinsicContentSize {
@@ -684,7 +688,7 @@ static __weak UIView *sg_nextButton;
 }
 
 // At least kMinTouchTarget each way about its middle, whatever its laid out size; the bar's page's hit test hands it
-// the touches its row's bounds keep from it (nextButtonHit).
+// the touches its row's bounds keep from it (skipButtonHit).
 - (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
     CGRect bounds = self.bounds;
     CGFloat dx = MIN(0, (bounds.size.width - kMinTouchTarget) / 2), dy = MIN(0, (bounds.size.height - kMinTouchTarget) / 2);
@@ -698,19 +702,25 @@ static __weak UIView *sg_nextButton;
 }
 
 - (void)skip {
-    [(id<SPTPlayer>)SGPlayer() skipToNextTrackWithOptions:nil];
+    id<SPTPlayer> player = (id<SPTPlayer>)SGPlayer();
+    if (self.previous) [player skipToPreviousTrackWithOptions:nil];
+    else [player skipToNextTrackWithOptions:nil];
 }
 @end
 
 // forward.fill's point size, matched by eye to the pause glyph Spotify draws in the bar (9.1.90): at 17 it read heavier.
 static const CGFloat kNextGlyphSize = 15;
+static NSString *const kPreviousId = @"retrine.nowplayingbar.previous";
 
-// Next when `point`, in `host`'s coordinates, is within its touch target and it is showing in `host`; nil otherwise.
-// Spotify's row is 40 pt high, so a hit test that reaches Next only through the row never sees the target's top and
+static UIColor *skipButtonInk(void) {
+    return SGAeroMode() ? SGColorRGB(SGCurrentVisualMode() == SGModeAeroDay ? 0x0068B7 : 0x55CCFF) : SGRBarTextInk(NO);
+}
+
+// Skip button when `point`, in `host`'s coordinates, is within its touch target and it is showing in `host`; nil otherwise.
+// Spotify's row is 40 pt high, so a hit test that reaches it only through the row never sees the target's top and
 // bottom 2 pt.
-static UIView *nextButtonHit(UIView *host, CGPoint point, UIEvent *event) {
+static UIView *skipButtonHit(UIView *next, UIView *host, CGPoint point, UIEvent *event) {
     if (sg_radioMini.window) return nil;
-    UIView *next = sg_nextButton;
     if (!next.window || ![next isDescendantOfView:host]) return nil;
     // As UIKit's own hit test would: nothing hidden, faded out or closed to touches between Next and the host.
     for (UIView *v = next; v; v = v == host ? nil : v.superview) {
@@ -719,17 +729,19 @@ static UIView *nextButtonHit(UIView *host, CGPoint point, UIEvent *event) {
     return [next pointInside:[host convertPoint:point toView:next] withEvent:event] ? next : nil;
 }
 
-static SGRBarNextButton *makeNextButton(void) {
-    SGRBarNextButton *next = [SGRBarNextButton buttonWithType:UIButtonTypeSystem];
-    next.itemSize = CGSizeMake(kMinTouchTarget, kMinTouchTarget);
+static SGRBarNextButton *makeSkipButton(BOOL previous) {
+    SGRBarNextButton *button = [SGRBarNextButton buttonWithType:UIButtonTypeSystem];
+    button.previous = previous;
+    button.itemSize = CGSizeMake(kMinTouchTarget, kMinTouchTarget);
     UIImageSymbolConfiguration *glyph = [UIImageSymbolConfiguration configurationWithPointSize:kNextGlyphSize weight:UIImageSymbolWeightRegular];
-    [next setImage:[UIImage systemImageNamed:@"forward.fill" withConfiguration:glyph] forState:UIControlStateNormal];
-    next.accessibilityIdentifier = kNextId;
-    next.accessibilityLabel = SGL(@"settings.gestures.action.next", @"Next track");
-    [next setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-    [next setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-    [next addTarget:next action:@selector(skip) forControlEvents:UIControlEventTouchUpInside];
-    return next;
+    [button setImage:[UIImage systemImageNamed:previous ? @"backward.fill" : @"forward.fill" withConfiguration:glyph] forState:UIControlStateNormal];
+    button.accessibilityIdentifier = previous ? kPreviousId : kNextId;
+    button.accessibilityLabel = previous ? SGL(@"settings.gestures.action.previous", @"Previous track")
+                                         : SGL(@"settings.gestures.action.next", @"Next track");
+    [button setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [button setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [button addTarget:button action:@selector(skip) forControlEvents:UIControlEventTouchUpInside];
+    return button;
 }
 
 typedef struct {
@@ -753,23 +765,21 @@ static SGRBarButtons buttonRow(UIView *bar) {
     return (SGRBarButtons){0};
 }
 
-// The button right after Spotify's buttons, last in the row, while the switch is on, out of it while it is off; the iPad
-// capsule's buttons come after it. In the minimized row tuckExtras hides it with the device and add buttons.
-static void placeNextButton(UIView *bar, SGRBarButtons layout) {
+static void placeNextButton(UIView *bar, SGRBarButtons layout, BOOL show) {
     SGRBarNextButton *next = objc_getAssociatedObject(bar, &kNextKey);
     UIStackView *buttons = layout.buttons, *row = layout.row;
     UIView *item = layout.item;
-    if ((!sg_wide && !SGEnabled(SGRKeyBarNextButton)) || !row) {
+    if (!show || !row) {
         // A Next placed before Spotify changed its bar goes with it, so no button is left where it no longer belongs.
         [next removeFromSuperview];
         return;
     }
     if (!next) {
-        next = makeNextButton();
+        next = makeSkipButton(NO);
         objc_setAssociatedObject(bar, &kNextKey, next, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     sg_nextButton = next;
-    UIColor *ink = SGAeroMode() ? SGColorRGB(SGCurrentVisualMode() == SGModeAeroDay ? 0x0068B7 : 0x55CCFF) : SGRBarTextInk(NO);
+    UIColor *ink = skipButtonInk();
     if (![next.tintColor isEqual:ink]) next.tintColor = ink;
     if (item.bounds.size.width >= 1) next.itemSize = item.bounds.size;
     NSArray<UIView *> *arranged = row.arrangedSubviews;
@@ -789,46 +799,62 @@ static void placeNextButton(UIView *bar, SGRBarButtons layout) {
     dispatch_once(&once, ^{ SGLog(@"now playing bar: Next after the buttons in %@", row.class); });
 }
 
-// In the row the card keeps the cover, the title and play, as the Music app's does: the device, add and Next
-// buttons stand aside while it is there and come back with the full card, the device button staying when the
-// Tab bar & mini player page's Device button when minimized asks for it (SGRKeyBarInlineConnect). The iPad capsule keeps Next and its own buttons,
-// and the device and add buttons stand aside for them. Only what this hid is shown again.
+static void placePreviousButton(UIView *bar, SGRBarButtons layout, BOOL show);
 typedef NS_ENUM(NSInteger, SGRBarTuck) { SGRBarTuckNone, SGRBarTuckRow, SGRBarTuckCapsule };
 static NSHashTable<UIView *> *sg_tucked;
-static SGRBarTuck sg_tuck;
+static BOOL sg_keepConnect;
 
 BOOL SGRBarRowKeepsConnect(void) {
-    return sg_tuck == SGRBarTuckRow && SGHidden(SGRKeyBarInlineConnect);
+    return sg_keepConnect;
 }
 
-// The device button the full card hides (BarConnect.x) is placed again for the new state in the same pass.
-static void tuckExtras(UIView *bar, SGRBarButtons layout, SGRBarTuck tuck) {
-    if (!sg_tucked) sg_tucked = [NSHashTable weakObjectsHashTable];
-    // A stack hides an item only once the animation it was hidden in ends, so the buttons also fade on
-    // their own, out as the card heads for the row and back in after it leaves.
-    if (tuck != sg_tuck) {
-        NSArray<UIView *> *items = sg_tucked.allObjects;
-        [sg_tucked removeAllObjects];
-        for (UIView *item in items) item.hidden = NO;
-        SGRAnimate(SGRMotionRespond, ^{ for (UIView *item in items) item.alpha = 1; }, nil);
-        sg_tuck = tuck;
+static void tuckExtras(UIView *bar, SGRBarButtons layout, SGRBarTuck tuck, CGFloat slotWidth) {
+    BOOL minimized = tuck == SGRBarTuckRow;
+    SGRBarControls controls = minimized ? SGInt(SGRKeyBarInlineControls, SGRBarPlayOnly) : SGRBarFullControls();
+    BOOL previous = controls == SGRBarPreviousPlayNext && tuck != SGRBarTuckCapsule;
+    BOOL next = minimized ? controls >= SGRBarPlayNext : SGRBarFullHasNext(controls);
+    BOOL like = controls == SGRBarPlayLike && tuck != SGRBarTuckCapsule;
+    sg_keepConnect = NO;
+    if (minimized) {
+        // Preserve the cover, readable title, and Play first. Give scarce space to transport before the optional device.
+        static const CGFloat kInlineMinInfoWidth = 80;
+        CGFloat itemWidth = MAX(kMinTouchTarget, layout.item.bounds.size.width);
+        CGFloat padding = layout.row.bounds.size.width > 0 ? MAX(0, bar.bounds.size.width - layout.row.bounds.size.width) : 0;
+        CGFloat chrome = padding + kInlineMinInfoWidth + itemWidth + layout.row.spacing;
+        CGFloat room = (slotWidth > 0 && isfinite(slotWidth)) ? slotWidth - chrome : CGFLOAT_MAX;
+        if (room < itemWidth) next = like = NO;
+        if (next || like) room -= itemWidth;
+        if (room < itemWidth) previous = NO;
+        if (previous) room -= itemWidth;
+        sg_keepConnect = room >= itemWidth && SGHidden(SGRKeyBarInlineConnect);
     }
+    placeNextButton(bar, layout, sg_wide || next);
+    placePreviousButton(bar, layout, sg_wide || previous);
+    if (!sg_tucked) sg_tucked = [NSHashTable weakObjectsHashTable];
     SGRBarPlaceConnect(bar);
-    if (tuck == SGRBarTuckNone) return;
-    BOOL keepConnect = SGRBarRowKeepsConnect(), keepNext = tuck == SGRBarTuckCapsule;
+    __block BOOL unhidConnect = NO;
     SGForEachView(layout.row ?: bar, ^(UIView *v) {
         NSString *name = v.accessibilityIdentifier;
         BOOL connect = [name isEqualToString:@"Components.ConnectButtonOutputSwitcher"];
-        BOOL next = [name isEqualToString:kNextId];
-        if ((!connect || keepConnect) && ![name isEqualToString:@"Components.UI.AddToButton"] && (!next || keepNext)) return;
+        if (!connect && ![name isEqualToString:@"Components.UI.AddToButton"]) return;
         // The stack's own item, so the stack closes the gap.
         UIView *item = v;
         while (item.superview && item.superview != bar && ![item.superview isKindOfClass:UIStackView.class]) item = item.superview;
-        if (![item.superview isKindOfClass:UIStackView.class] || item.hidden) return;
+        if (![item.superview isKindOfClass:UIStackView.class]) return;
+        if (connect ? (tuck == SGRBarTuckNone || sg_keepConnect) : like) {
+            if (![sg_tucked containsObject:item]) return;
+            [sg_tucked removeObject:item];
+            item.hidden = NO;
+            SGRAnimate(SGRMotionRespond, ^{ item.alpha = 1; }, nil);
+            if (connect) unhidConnect = YES;
+            return;
+        }
+        if (item.hidden) return;
         item.hidden = YES;
         SGRAnimate(SGRMotionExit, ^{ item.alpha = 0; }, nil);
         [sg_tucked addObject:item];
     });
+    if (unhidConnect) SGRBarPlaceConnect(bar);
 }
 
 #pragma mark - the iPad capsule
@@ -1089,12 +1115,38 @@ static void showPlayerOptions(void) {
 }
 @end
 
-// The four after Spotify's buttons and Next while the card is the capsule, out of the row while it is not.
+static void placePreviousButton(UIView *bar, SGRBarButtons layout, BOOL show) {
+    UIStackView *row = layout.row;
+    SGRBarNextButton *previous = objc_getAssociatedObject(bar, &kPreviousKey);
+    if (!show || !row) {
+        [previous removeFromSuperview];
+        return;
+    }
+    if (!previous) {
+        previous = makeSkipButton(YES);
+        objc_setAssociatedObject(bar, &kPreviousKey, previous, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    sg_previousButton = previous;
+    UIColor *ink = skipButtonInk();
+    if (![previous.tintColor isEqual:ink]) previous.tintColor = ink;
+    if (layout.item.bounds.size.width >= 1) previous.itemSize = layout.item.bounds.size;
+    BOOL rtl = sg_wide && row.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    NSArray *items = row.arrangedSubviews;
+    NSUInteger play = [items indexOfObject:layout.buttons];
+    if (rtl ? play + 1 == items.count || items[play + 1] != previous : !play || items[play - 1] != previous) {
+        [UIView performWithoutAnimation:^{
+            previous.hidden = NO;
+            previous.alpha = 1;
+            [previous removeFromSuperview];
+            [row insertArrangedSubview:previous atIndex:[row.arrangedSubviews indexOfObject:layout.buttons] + (rtl ? 1 : 0)];
+            if (!sg_wide) [row setCustomSpacing:0 afterView:previous];
+        }];
+    }
+}
+
 static void placeCapsuleButtons(UIView *bar, SGRBarButtons layout, BOOL capsule) {
     NSArray<SGRBarCapsuleButton *> *buttons = objc_getAssociatedObject(bar, &kCapsuleKey);
     UIStackView *row = (capsule || sg_wide) ? layout.row : nil;
-    SGRBarCapsuleButton *previous = objc_getAssociatedObject(bar, &kPreviousKey);
-    if (!sg_wide || !row) [previous removeFromSuperview];
     if (!row) {
         for (UIView *button in buttons) [button removeFromSuperview];
         return;
@@ -1103,24 +1155,8 @@ static void placeCapsuleButtons(UIView *bar, SGRBarButtons layout, BOOL capsule)
         buttons = makeCapsuleButtons();
         objc_setAssociatedObject(bar, &kCapsuleKey, buttons, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    UIView *next = sg_nextButton;
+    UIView *next = sg_nextButton, *previous = sg_previousButton;
     BOOL rtl = sg_wide && row.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-    if (sg_wide) {
-        if (!previous) {
-            previous = capsuleButton(@"backward.fill", SGL(@"settings.gestures.action.previous", @"Previous track"),
-                                     @"retrine.nowplayingbar.previous", ^(UIView *button) {
-                [(id<SPTPlayer>)SGPlayer() skipToPreviousTrackWithOptions:nil];
-            });
-            objc_setAssociatedObject(bar, &kPreviousKey, previous, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        }
-        previous.tintColor = SGRBarTextInk(NO);
-        NSArray *items = row.arrangedSubviews;
-        NSUInteger play = [items indexOfObject:layout.buttons];
-        if (rtl ? play + 1 == items.count || items[play + 1] != previous : !play || items[play - 1] != previous) {
-            [previous removeFromSuperview];
-            [row insertArrangedSubview:previous atIndex:[row.arrangedSubviews indexOfObject:layout.buttons] + (rtl ? 1 : 0)];
-        }
-    }
     if (!capsule) {
         for (UIView *button in buttons) if (button != buttons.lastObject) [button removeFromSuperview];
         buttons = @[buttons.lastObject];
@@ -2128,12 +2164,11 @@ static void placeInline(UIViewController *container, SGRBarButtons layout) {
     BOOL inlineRow = edgesTo(bar, slot, origin);
     sg_wide = !inlineRow && layout.row && bar.superview == view && placeWideCard(bar);
     if (bar) {
-        placeNextButton(bar, layout);
+        tuckExtras(bar, layout, inlineRow ? SGRBarTuckRow : sg_capsule || sg_wide ? SGRBarTuckCapsule : SGRBarTuckNone, slot.size.width);
         placeCapsuleButtons(bar, layout, sg_capsule);
     }
     if (!inlineRow) {
         sg_inline = nil;
-        if (bar) tuckExtras(bar, layout, sg_capsule || sg_wide ? SGRBarTuckCapsule : SGRBarTuckNone);
         if (!CGAffineTransformIsIdentity(view.transform)) view.transform = CGAffineTransformIdentity;
         CGRect row = bar && bar.superview == view ? SGRTabBarGlassRow(view.superview) : CGRectNull;
         if (!sg_wide && !edgesTo(bar, row, origin) && !(sg_capsule && bar.superview == view && widenCapsule(bar, layout.row))) restoreEdges(bar);
@@ -2142,7 +2177,6 @@ static void placeInline(UIViewController *container, SGRBarButtons layout) {
     }
     CGAffineTransform move = CGAffineTransformMakeTranslation(0, CGRectGetMidY(slot) - origin.y - CGRectGetMidY(bar.frame));
     if (!CGAffineTransformEqualToTransform(view.transform, move)) view.transform = move;
-    tuckExtras(bar, layout, SGRBarTuckRow);
     sg_inline = view;
     SGRBarMotionStop();
     placeTexts(bar);
@@ -2345,7 +2379,8 @@ static void styleNowPlayingBar(UIViewController *container) {
 
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     UIView *hit = %orig;
-    UIView *next = nextButtonHit((UIView *)self, point, event);
+    UIView *next = skipButtonHit(sg_nextButton, (UIView *)self, point, event)
+        ?: skipButtonHit(sg_previousButton, (UIView *)self, point, event);
     if (next) return next;
     UIView *card = sg_container.viewIfLoaded;
     if (!hit || ![hit isDescendantOfView:card]) {

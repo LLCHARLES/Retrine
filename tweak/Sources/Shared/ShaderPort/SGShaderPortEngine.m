@@ -346,6 +346,8 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     if ([name isEqual:SGShaderPortDidChangeNotification] || [name isEqual:SGShaderPortPaletteReadyNotification] ||
         [name isEqual:SGKaraokeLinesKeptNotification]) _needsStill = YES;
     [self updateMotion];
+    // A change to Reduce Motion can leave playback and the display rate unchanged.
+    if ([name isEqual:UIAccessibilityReduceMotionStatusDidChangeNotification]) [self updateTilt];
 }
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gesture shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other {
@@ -420,7 +422,8 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 }
 
 - (void)updateTilt {
-    BOOL enabled = _tilt.deviceMotionAvailable && !UIAccessibilityIsReduceMotionEnabled();
+    if (!_tilt) return;
+    BOOL enabled = _reading && !UIAccessibilityIsReduceMotionEnabled() && _tilt.deviceMotionAvailable;
     if (enabled == _tilt.deviceMotionActive) return;
     if (enabled) [_tilt startDeviceMotionUpdates];
     else [_tilt stopDeviceMotionUpdates];
@@ -1055,8 +1058,8 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
     frame.safeArea = (simd_float4){safe.top,safe.right,safe.bottom,safe.left};
     if (!_shader.builtInPrism && _shader.spot == SGShaderPortSpotPlayer)
         SGRShaderElements(self, &frame, _renderer);
-    CMDeviceMotion *motion = _tilt.deviceMotion;
-    if (motion && !frame.reduceMotion) {
+    CMDeviceMotion *motion = frame.reduceMotion ? nil : _tilt.deviceMotion;
+    if (motion) {
         frame.tiltX = motion.gravity.x;
         frame.tiltY = motion.gravity.y;
         CMRotationRate rate = motion.rotationRate;

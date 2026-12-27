@@ -1,5 +1,6 @@
 #import "Core/SGCore.h"
 #import "Shared/AppBackground/SGAppBackgroundSettings.h"
+#import "Shared/LaunchAnimation/SGLaunchAnimationSettings.h"
 #import "Core/SGOptionalWork.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/ArtworkManager/SGArtworkItems.h"
@@ -178,7 +179,10 @@ UIViewController *SGAppearancePage(void) {
     SGWithSymbol(SGSearchIdentified(wash, @"appearance.tint"), @"paintbrush.pointed");
     NSMutableArray *background = [NSMutableArray array];
     if (redesign) [background addObject:visualModeRow()];
-    [background addObjectsFromArray:@[SGAppBackgroundRow(), SGParticleSettingsRow(), SGAppliesAtOnce(wash)]];
+    [background addObjectsFromArray:@[SGAppBackgroundRow(), SGParticleSettingsRow()]];
+    SGModRow *launchAnimation = [NSClassFromString(@"SGLaunchAnimationSettings") settingsRow];
+    if (launchAnimation) [background addObject:launchAnimation];
+    [background addObject:SGAppliesAtOnce(wash)];
     [sections insertObject:SGSection(nil, background) atIndex:0];
     NSString *menus = SGL(@"menu.section", @"Menus");
     SGModRow *album = SGOptionRow(SGL(@"menu.song_album.title", @"Album in song menus"),

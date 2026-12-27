@@ -1,4 +1,5 @@
 #import "BarSwipe.h"
+#import "NowPlayingBar.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
 #import "Shared/SGMediaClock.h"
 #import "Redesigned/Kit/SGRTokens.h"
@@ -21,8 +22,12 @@ typedef struct {
     SGRBarLabels labels;
 } SGRBarPresentation;
 
+static BOOL trackDepthEnabled(void) {
+    return SGEnabled(SGRBarIsInline() ? SGRKeyBarInlineTrackDepth : SGRKeyBarTrackDepth);
+}
+
 static BOOL barDepth(void) {
-    return SGEnabled(SGRKeyBarTrackDepth) && !SGRReduceMotion() && !SGPlayerTransitionEnds();
+    return trackDepthEnabled() && !SGRReduceMotion() && !SGPlayerTransitionEnds();
 }
 
 static BOOL singleBarCover(UIView *view, UIImageView **host) {
@@ -229,7 +234,7 @@ static BOOL singleBarCover(UIView *view, UIImageView **host) {
 
 - (void)animateFrom:(NSString *)origin track:(SPTPlayerTrack *)old presentation:(SGRBarPresentation)frozen {
     if (@available(iOS 17.4, *)) if (_pager.scrollAnimating) return;
-    if (!SGEnabled(SGRKeyBarTrackDepth)) {
+    if (!trackDepthEnabled()) {
         SGRTrackMotion(_artwork, _pager, NO);
         return;
     }

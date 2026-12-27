@@ -172,9 +172,10 @@ static NSArray *canonicalPlace(NSArray *place) {
     else if (([root isEqual:@"page.albums.redesigned"] && [child isEqual:SGRKeyBarMotion]) ||
              ([root isEqual:@"page.player.redesigned"] && child &&
               [@[SGRKeyNavbarMinimize, SGRKeyNavbarExpandOnScrollUp, SGRKeyBarInlineConnect, SGRKeyBarInlineArtist,
-                 SGRKeyBarArtists, SGRKeyBarTrackDepth, SGRKeyBarNextButton, SGRKeyBarCompact, SGRKeyBarArtworkShape,
+                 SGRKeyBarArtists, SGRKeyBarTrackDepth, SGRKeyBarControls, SGRKeyBarInlineControls, SGRKeyBarInlineTrackDepth,
+                 SGRKeyBarCompact, SGRKeyBarArtworkShape,
                  SGRKeyBarMotion, SGRKeyMiniTintMode, SGRKeyMiniTint, SGRHideBarConnect, SGRHideBarProgress,
-                 SGHideListeningBanner, SGRBarAddFlag] containsObject:child]))
+                 SGHideListeningBanner] containsObject:child]))
         prefix = @[@"page.tabbar.redesigned"];
     else if ([root isEqual:@"page.ads"] && child &&
              [@[@"page.sponsorblock", SGKeyTrimSilence, SGKeyTrimSilenceSaved, SGKeyEpisodeStep] containsObject:child])

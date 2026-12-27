@@ -14,6 +14,7 @@ static NSMapTable<UIView *, id> *fills;
 static NSHashTable<UIView *> *decorations;
 static NSMapTable<UIView *, NSNumber *> *returning;
 static BOOL updating;
+static BOOL solid;
 
 @interface SGBackgroundSizing : NSObject
 @end
@@ -70,7 +71,7 @@ static BOOL hostsParticleDrawer(UIViewController *owner, UIViewController *drawe
     return NO;
 }
 
-static BOOL excluded(UIView *view, UIViewController *drawer) {
+static BOOL excluded(UIView *view, UIViewController *drawer, BOOL forParticles) {
     if (SGIsGlassSurface(view) || [view isKindOfClass:UIImageView.class] ||
         [view isKindOfClass:UILabel.class] || [view isKindOfClass:UITextView.class] ||
         [view isKindOfClass:objc_lookUpClass("SGRPlayerBackground")] ||
@@ -86,6 +87,9 @@ static BOOL excluded(UIView *view, UIViewController *drawer) {
         [identifier isEqual:@"SearchToolBar.Header"] || [identifier hasPrefix:@"NPV"]) return YES;
     UIResponder *owner = view.nextResponder;
     if (![owner isKindOfClass:UIViewController.class]) return NO;
+    // Keep the playlist's cover and its own color field. Stop at the page
+    // boundary before installing a picture, clearing rows or hiding the field.
+    if (!forParticles && !solid && SGBackgroundPlaylistOwner(owner)) return YES;
     if ([owner isKindOfClass:objc_lookUpClass("SGPage")] || [owner isKindOfClass:UIAlertController.class] ||
         [owner isKindOfClass:SGClassOnce(objc_lookUpClass("_TtC18Search_FeatureImpl20HeaderViewController"))]) return YES;
     Class cls = owner.class;
@@ -134,7 +138,7 @@ static BOOL participating(UIView *view) {
     // Before a page's first attachment, there is no host. Don't ask every ancestor
     // for its accessibility metadata for each surface painted during construction.
     if (![hosts objectForKey:view] && !participating(view.superview)) return NO;
-    if (excluded(view, nil) || decoration(view)) return NO;
+    if (excluded(view, nil, NO) || decoration(view)) return NO;
     if (checked) [returning setObject:@YES forKey:view];
     return YES;
 }
@@ -160,7 +164,7 @@ static CGColorRef repaint(CALayer *layer, CGColorRef color) {
     if (updating) return color;
     UIView *view = (id)layer.delegate;
     if (![view isKindOfClass:UIView.class] || view.layer != layer) return color;
-    if (candidate(view, color) && participating(view) && readyToClear(view)) {
+    if (hosts.count && candidate(view, color) && participating(view) && readyToClear(view)) {
         saveFill(view, color);
         return NULL;
     }
@@ -235,7 +239,7 @@ static BOOL isPageRoot(UIView *view) {
 }
 
 static void scan(UIView *view, BOOL inside) {
-    if (excluded(view, nil)) return;
+    if (excluded(view, nil, NO)) return;
     // The artwork hold covers the page with a separate opaque layer until its first reveal.
     BOOL veil = inside && pageVeil(view);
     if (veil || (!inside && isPageRoot(view))) {
@@ -264,7 +268,7 @@ static BOOL canHost(UIView *view) {
     for (UIView *v = view.superview; v; v = v.superview) {
         if (drawer) {
             if ([SGBrowsingPage(v) isEqual:@"drawer"] && isPageRoot(v)) return NO;
-        } else if (excluded(v, nil) || SGBrowsingPage(v)) return NO;
+        } else if (excluded(v, nil, NO) || SGBrowsingPage(v)) return NO;
     }
     return YES;
 }
@@ -282,7 +286,7 @@ static void moved(UIView *view) {
         BOOL returningPage = [returning objectForKey:view] != nil;
         [returning removeObjectForKey:view];
         BOOL hosted = [hosts objectForKey:view] != nil;
-        BOOL allowed = !excluded(view, nil);
+        BOOL allowed = !excluded(view, nil, NO);
         BOOL page = allowed && isPageRoot(view);
         BOOL root = page && canHost(view);
         BOOL veil = allowed && pageVeil(view) && participating(view.superview);
@@ -295,7 +299,7 @@ static void moved(UIView *view) {
             if (hosted) bind(view);
             else scan(view, veil);
         } else if (allowed && (searchSwitcher(view.superview) || (page && (!returningPage || hosted))) && participating(view.superview)) scan(view, YES);
-        else if (allowed && (decoration(view) || candidate(view, SGBackgroundUnderlyingFill(view))) && participating(view.superview)) {
+        else if (hosts.count && allowed && (decoration(view) || candidate(view, SGBackgroundUnderlyingFill(view))) && participating(view.superview)) {
             if ([fills objectForKey:view] && SGKeepsColor(view)) restore(view);
             bind(view);
         } else if ([fills objectForKey:view] || [decorations containsObject:view]) restore(view);
@@ -311,7 +315,7 @@ BOOL SGParticlePageRoot(UIView *view) {
         SGDrawerContentController(owner.class) ? (UIViewController *)owner : nil;
     for (UIView *v = view; v; v = v.superview) {
         if (v != view && (SGDrawerPage(v) || SGBrowsingPage(v))) return NO;
-        if (excluded(v, drawer)) return NO;
+        if (excluded(v, drawer, YES)) return NO;
     }
     return YES;
 }
@@ -372,6 +376,13 @@ static void reconcile(void) {
         if (SGBackgroundPaint) stop();
         return;
     }
+    // Only a switch to or from an explicit solid color changes which pages
+    // participate. A playlist can stay mounted while settings are open.
+    BOOL wasSolid = solid;
+    solid = mode == SGBackgroundSolid;
+    if (SGBackgroundPaint && solid != wasSolid && SGFirstView(SGAppWindow(), ^BOOL(UIView *view) {
+        return SGBackgroundPlaylistOwner(view.nextResponder);
+    })) stop();
     if (SGBackgroundPaint) { refreshAll(); return; }
     if (!hosts) {
         hosts = [NSMapTable weakToWeakObjectsMapTable];

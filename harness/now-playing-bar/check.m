@@ -755,6 +755,7 @@ static void unset(NSString *key) {
 // Spotify's button stack as 9.1.90 lays it out: the device, add and play buttons, each in an item of its own.
 static UIView *buttonItem(UIStackView *stack, NSString *identifier) {
     UIView *item = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 44, 40)];
+    [item.widthAnchor constraintEqualToConstant:44].active = YES;
     UIView *button = [[UIButton alloc] initWithFrame:item.bounds];
     button.accessibilityIdentifier = identifier;
     [item addSubview:button];
@@ -762,19 +763,22 @@ static UIView *buttonItem(UIStackView *stack, NSString *identifier) {
     return item;
 }
 
-static SGRBarNextButton *nextIn(UIStackView *stack) {
+static SGRBarNextButton *skipIn(UIStackView *stack, BOOL previous) {
     SGRBarNextButton *found = nil;
     for (UIView *item in stack.arrangedSubviews) {
         if (![item isKindOfClass:SGRBarNextButton.class]) continue;
-        if (found) HARNESS_FAIL(@"next button: two of them in the row");
-        found = (SGRBarNextButton *)item;
+        SGRBarNextButton *button = (SGRBarNextButton *)item;
+        if (button.previous != previous) continue;
+        if (found) HARNESS_FAIL(@"%@ button: two of them in the row", previous ? @"previous" : @"next");
+        found = button;
     }
     return found;
 }
 
-// On until switched off: one button after Spotify's buttons, last in the row and as large as play's item, Spotify's
-// buttons left as they were, that asks the player for the next track, hidden in the minimized row with the add button
-// and back with the full card; off again, gone from the row.
+static SGRBarNextButton *nextIn(UIStackView *stack) { return skipIn(stack, NO); }
+static SGRBarNextButton *previousIn(UIStackView *stack) { return skipIn(stack, YES); }
+
+// All 4 control presets on full and inline bars, legacy pref migration, 44x44 touch targets, and width fallback.
 static void checkNextButton(void) {
     UIView *bar = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 360, 56)];
     UIStackView *stack = [[UIStackView alloc] initWithFrame:CGRectMake(172, 0, 132, 40)];
@@ -786,67 +790,126 @@ static void checkNextButton(void) {
     UIView *play = buttonItem(stack, kPlayId);
     NSArray<UIView *> *spotify = stack.arrangedSubviews;
 
+    unset(SGRKeyBarControls);
+    unset(SGRKeyBarInlineControls);
     unset(SGRKeyBarNextButton);
-    placeNextButton(bar, buttonRow(bar));
-    if (!nextIn(row)) HARNESS_FAIL(@"next button: missing with the switch unset (on until switched off)");
-    sg_checks++;
+    SGSetFlagOverride(SGRBarAddFlag, nil);
 
-    SGSetEnabled(SGRKeyBarNextButton, YES);
-    placeNextButton(bar, buttonRow(bar));
-    placeNextButton(bar, buttonRow(bar));
+    // Legacy migration: fresh install defaults to Play & Next.
+    HARNESS_CHECK(SGRBarFullControls() == SGRBarPlayNext && SGRBarFullHasNext(SGRBarPlayNext));
+    tuckExtras(bar, buttonRow(bar), SGRBarTuckNone, 360);
     SGRBarNextButton *next = nextIn(row);
-    if (!next || row.arrangedSubviews.lastObject != next || next.hidden || ![stack.arrangedSubviews isEqualToArray:spotify]) {
-        HARNESS_FAIL(@"next button: wanted it last in the row after Spotify's buttons %@, got %@ in %@, buttons %@",
-                     spotify, next, row.arrangedSubviews, stack.arrangedSubviews);
+    if (!next || previousIn(row) || !add.hidden || row.arrangedSubviews.lastObject != next || next.hidden || ![stack.arrangedSubviews isEqualToArray:spotify]) {
+        HARNESS_FAIL(@"controls default: wanted Next last and Add hidden, got next=%@ prev=%@ addHidden=%d", next, previousIn(row), add.hidden);
     }
     sg_checks++;
 
-    // Laid out at play's 44x40 in the 40 pt row, it still takes every touch of a 44x44 pt square about its middle
-    // through the hit test of the bar's page.
+    // Legacy Next off -> Play only.
+    SGSetEnabled(SGRKeyBarNextButton, NO);
+    HARNESS_CHECK(SGRBarFullControls() == SGRBarPlayOnly && !SGRBarFullHasNext(SGRBarPlayOnly));
+    tuckExtras(bar, buttonRow(bar), SGRBarTuckNone, 360);
+    if (nextIn(row) || previousIn(row) || !add.hidden) HARNESS_FAIL(@"legacy next off: wanted Play only");
+    sg_checks++;
+
+    // Legacy Like on + Next on -> Play & Like while keeping Next until an explicit preset is chosen.
+    SGSetEnabled(SGRKeyBarNextButton, YES);
+    SGSetFlagOverride(SGRBarAddFlag, @YES);
+    HARNESS_CHECK(SGRBarFullControls() == SGRBarPlayLike && SGRBarFullHasNext(SGRBarPlayLike));
+    tuckExtras(bar, buttonRow(bar), SGRBarTuckNone, 360);
+    if (!nextIn(row) || add.hidden) HARNESS_FAIL(@"legacy like+next: wanted both visible until preset chosen");
+    SGSetEnabled(SGRKeyBarNextButton, NO);
+    HARNESS_CHECK(SGRBarFullControls() == SGRBarPlayLike && !SGRBarFullHasNext(SGRBarPlayLike));
+    tuckExtras(bar, buttonRow(bar), SGRBarTuckNone, 360);
+    if (nextIn(row) || add.hidden) HARNESS_FAIL(@"legacy like only: wanted Add visible and Next absent");
+    SGSetFlagOverride(SGRBarAddFlag, nil);
+    unset(SGRKeyBarNextButton);
+    sg_checks++;
+
+    // Explicit presets on full bar.
+    SGSetInt(SGRKeyBarControls, SGRBarPlayOnly);
+    tuckExtras(bar, buttonRow(bar), SGRBarTuckNone, 360);
+    if (nextIn(row) || previousIn(row) || !add.hidden) HARNESS_FAIL(@"preset PlayOnly: unexpected controls");
+    SGSetInt(SGRKeyBarControls, SGRBarPlayLike);
+    tuckExtras(bar, buttonRow(bar), SGRBarTuckNone, 360);
+    if (nextIn(row) || previousIn(row) || add.hidden) HARNESS_FAIL(@"preset PlayLike: wanted Add visible alone");
+    SGSetInt(SGRKeyBarControls, SGRBarPlayNext);
+    tuckExtras(bar, buttonRow(bar), SGRBarTuckNone, 360);
+    next = nextIn(row);
+    if (!next || previousIn(row) || !add.hidden || row.arrangedSubviews.lastObject != next) HARNESS_FAIL(@"preset PlayNext: bad layout");
+    SGSetInt(SGRKeyBarControls, SGRBarPreviousPlayNext);
+    tuckExtras(bar, buttonRow(bar), SGRBarTuckNone, 360);
+    next = nextIn(row);
+    SGRBarNextButton *prev = previousIn(row);
+    NSUInteger stackIndex = [row.arrangedSubviews indexOfObject:stack];
+    if (!next || !prev || !add.hidden || stackIndex == 0 || row.arrangedSubviews[stackIndex - 1] != prev || row.arrangedSubviews[stackIndex + 1] != next) {
+        HARNESS_FAIL(@"preset PreviousPlayNext: wanted [..., prev, stack, next], got %@", row.arrangedSubviews);
+    }
+    sg_checks++;
+
+    // Both Previous and Next take every touch of a 44x44 pt square about their middle through skipButtonHit.
     UIView *host = [(id)UIApplication.sharedApplication.delegate window].rootViewController.view;
     [host addSubview:bar];
     [bar layoutIfNeeded];
-    CGPoint mid = [next convertPoint:CGPointMake(CGRectGetMidX(next.bounds), CGRectGetMidY(next.bounds)) toView:bar];
     CGFloat reach = 44.0 / 2 - 0.5;
-    for (int corner = 0; corner < 4; corner++) {
-        CGPoint p = CGPointMake(mid.x + (corner & 1 ? reach : -reach), mid.y + (corner & 2 ? reach : -reach));
-        if (nextButtonHit(bar, p, nil) != next) {
-            HARNESS_FAIL(@"next button: %@ outside its touch target (laid out at %@ in a row %.0f pt high); wanted 44x44 pt",
-                         NSStringFromCGPoint(p), NSStringFromCGRect([next convertRect:next.bounds toView:bar]), row.bounds.size.height);
+    for (SGRBarNextButton *btn in @[prev, next]) {
+        CGPoint mid = [btn convertPoint:CGPointMake(CGRectGetMidX(btn.bounds), CGRectGetMidY(btn.bounds)) toView:bar];
+        for (int corner = 0; corner < 4; corner++) {
+            CGPoint p = CGPointMake(mid.x + (corner & 1 ? reach : -reach), mid.y + (corner & 2 ? reach : -reach));
+            if (skipButtonHit(btn, bar, p, nil) != btn) {
+                HARNESS_FAIL(@"skip button %@: %@ outside 44x44 touch target", btn.accessibilityIdentifier, NSStringFromCGPoint(p));
+            }
         }
     }
     sg_checks++;
 
     sg_player = [SGHarnessPlayer new];
+    [prev sendActionsForControlEvents:UIControlEventTouchUpInside];
     [next sendActionsForControlEvents:UIControlEventTouchUpInside];
-    if (sg_player.skips != 1) HARNESS_FAIL(@"next button: a tap asked for %lu skips", (unsigned long)sg_player.skips);
+    if (sg_player.previous != 1 || sg_player.skips != 1) {
+        HARNESS_FAIL(@"skip buttons: wanted 1 previous and 1 next, got %lu and %lu",
+                     (unsigned long)sg_player.previous, (unsigned long)sg_player.skips);
+    }
     sg_player = nil;
     sg_checks++;
 
-    tuckExtras(bar, buttonRow(bar), YES);
-    if (!next.hidden || !add.hidden) HARNESS_FAIL(@"next button: in the row next hidden %d, add hidden %d", next.hidden, add.hidden);
-    tuckExtras(bar, buttonRow(bar), NO);
-    if (next.hidden || add.hidden) HARNESS_FAIL(@"next button: back on the full card next hidden %d, add hidden %d", next.hidden, add.hidden);
+    // Independent inline collapsed controls + width budget protection.
+    tuckExtras(bar, buttonRow(bar), SGRBarTuckRow, 280);
+    if (nextIn(row) || previousIn(row) || !add.hidden) HARNESS_FAIL(@"inline default: wanted Play only while full bar is PreviousPlayNext");
+    SGSetInt(SGRKeyBarInlineControls, SGRBarPlayLike);
+    tuckExtras(bar, buttonRow(bar), SGRBarTuckRow, 280);
+    if (nextIn(row) || previousIn(row) || add.hidden) HARNESS_FAIL(@"inline PlayLike: wanted Add visible");
+    SGSetInt(SGRKeyBarInlineControls, SGRBarPlayNext);
+    tuckExtras(bar, buttonRow(bar), SGRBarTuckRow, 280);
+    if (!nextIn(row) || previousIn(row) || !add.hidden) HARNESS_FAIL(@"inline PlayNext: wanted Next visible");
+    SGSetInt(SGRKeyBarInlineControls, SGRBarPreviousPlayNext);
+    tuckExtras(bar, buttonRow(bar), SGRBarTuckRow, 320);
+    if (!nextIn(row) || !previousIn(row) || !add.hidden) HARNESS_FAIL(@"inline PreviousPlayNext wide: wanted both Prev and Next");
+    tuckExtras(bar, buttonRow(bar), SGRBarTuckRow, 230);
+    if (!nextIn(row) || previousIn(row)) HARNESS_FAIL(@"inline PreviousPlayNext tight: wanted Next kept and Previous dropped");
+    tuckExtras(bar, buttonRow(bar), SGRBarTuckRow, 150);
+    if (nextIn(row) || previousIn(row)) HARNESS_FAIL(@"inline PreviousPlayNext narrow: wanted both dropped to protect cover/title");
+    tuckExtras(bar, buttonRow(bar), SGRBarTuckNone, 360);
+    if (!nextIn(row) || !previousIn(row)) HARNESS_FAIL(@"back on full card: wanted PreviousPlayNext restored");
     sg_checks++;
 
-    SGSetEnabled(SGRKeyBarNextButton, NO);
-    placeNextButton(bar, buttonRow(bar));
-    if (nextIn(row) || next.superview) HARNESS_FAIL(@"next button: still there with the switch off");
-    sg_checks++;
-
-    // On again, and then Spotify's bar no longer holds play in its button stack: the Next placed before goes.
-    SGSetEnabled(SGRKeyBarNextButton, YES);
-    placeNextButton(bar, buttonRow(bar));
+    // When Spotify's bar no longer holds play in its button stack, Next and Previous go.
     next = nextIn(row);
-    HARNESS_CHECK(next != nil);
+    prev = previousIn(row);
+    CGPoint mid = [next convertPoint:CGPointMake(CGRectGetMidX(next.bounds), CGRectGetMidY(next.bounds)) toView:bar];
     [stack removeArrangedSubview:play];
     [play removeFromSuperview];
     [bar addSubview:play];
-    placeNextButton(bar, buttonRow(bar));
-    if (next.superview || nextButtonHit(bar, mid, nil)) HARNESS_FAIL(@"next button: still in %@ after play left its stack", next.superview);
+    placeNextButton(bar, buttonRow(bar), YES);
+    placePreviousButton(bar, buttonRow(bar), YES);
+    if (next.superview || prev.superview || skipButtonHit(sg_nextButton, bar, mid, nil)) {
+        HARNESS_FAIL(@"skip buttons: still in superview after play left its stack");
+    }
     sg_checks++;
     [bar removeFromSuperview];
+    unset(SGRKeyBarControls);
+    unset(SGRKeyBarInlineControls);
     unset(SGRKeyBarNextButton);
+    SGSetFlagOverride(SGRBarAddFlag, nil);
 }
 
 // Spotify's device button view (Connect_EntryPointsImpl.ConnectButtonView in 9.1.90), found by its class name.
@@ -861,40 +924,50 @@ static void checkNextButton(void) {
 static void checkConnectButton(void) {
     UIView *bar = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 360, 56)];
     UIStackView *stack = [[UIStackView alloc] initWithFrame:CGRectMake(172, 8, 132, 40)];
-    [bar addSubview:stack];
     UIView *item = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 44, 40)];
+    [item.widthAnchor constraintEqualToConstant:44].active = YES;
     UIView *connect = [[SGHarnessConnectButtonView alloc] initWithFrame:item.bounds];
     UIButton *button = [[UIButton alloc] initWithFrame:item.bounds];
     button.accessibilityIdentifier = @"Components.ConnectButtonOutputSwitcher";
     [connect addSubview:button];
     [item addSubview:connect];
     [stack addArrangedSubview:item];
-
-    UIStackView *buttons = [UIStackView new];
-    buttonItem(buttons, kPlayId);
-    [bar addSubview:[[UIStackView alloc] initWithArrangedSubviews:@[[UIView new], buttons]]];
+    buttonItem(stack, kPlayId);
+    [bar addSubview:[[UIStackView alloc] initWithArrangedSubviews:@[[UIView new], stack]]];
     unset(SGRHideBarConnect);
     SGSetEnabled(SGRKeyBarInlineConnect, YES);
-    tuckExtras(bar, buttonRow(bar), SGRBarTuckNone);
+    tuckExtras(bar, buttonRow(bar), SGRBarTuckNone, 360);
     if (!item.hidden) HARNESS_FAIL(@"device button: shown on the full card with its switch unset");
     sg_checks++;
 
-    tuckExtras(bar, buttonRow(bar), SGRBarTuckRow);
+    tuckExtras(bar, buttonRow(bar), SGRBarTuckRow, 300);
     SGRBarPlaceConnect(bar);
-    tuckExtras(bar, buttonRow(bar), SGRBarTuckRow);
+    tuckExtras(bar, buttonRow(bar), SGRBarTuckRow, 300);
     if (item.hidden || item.alpha < 1) HARNESS_FAIL(@"device button: in the row with its Device button on, hidden %d alpha %.2f", item.hidden, item.alpha);
     sg_checks++;
 
-    tuckExtras(bar, buttonRow(bar), SGRBarTuckNone);
+    tuckExtras(bar, buttonRow(bar), SGRBarTuckNone, 360);
     SGRBarPlaceConnect(bar);
     if (!item.hidden) HARNESS_FAIL(@"device button: shown back on the full card");
     sg_checks++;
 
     unset(SGRKeyBarInlineConnect);
-    tuckExtras(bar, buttonRow(bar), SGRBarTuckRow);
+    tuckExtras(bar, buttonRow(bar), SGRBarTuckRow, 300);
     SGRBarPlaceConnect(bar);
     if (!item.hidden) HARNESS_FAIL(@"device button: shown in the row with its Device button off");
-    tuckExtras(bar, buttonRow(bar), SGRBarTuckNone);
+    tuckExtras(bar, buttonRow(bar), SGRBarTuckNone, 360);
+    sg_checks++;
+
+    // Turning SGRHideBarConnect on while minimized must keep Connect hidden when expanding back to full card.
+    SGSetEnabled(SGRHideBarConnect, NO);
+    tuckExtras(bar, buttonRow(bar), SGRBarTuckNone, 360);
+    if (item.hidden) HARNESS_FAIL(@"device button: hidden on full card with SGRHideBarConnect off");
+    tuckExtras(bar, buttonRow(bar), SGRBarTuckRow, 300);
+    if (!item.hidden) HARNESS_FAIL(@"device button: shown in minimized row with inline connect off");
+    SGSetEnabled(SGRHideBarConnect, YES);
+    tuckExtras(bar, buttonRow(bar), SGRBarTuckNone, 360);
+    if (!item.hidden) HARNESS_FAIL(@"device button: leaked back onto full card after SGRHideBarConnect turned on while minimized");
+    unset(SGRHideBarConnect);
     sg_checks++;
 
     // The same bar at the top of Spotify's DJ request sheet (Up next, device, play) is Spotify's own there, as the card's

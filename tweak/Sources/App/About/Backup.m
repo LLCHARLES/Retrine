@@ -20,6 +20,7 @@
 #import "Shared/SponsorBlock/SponsorBlock.h"
 #import "Shared/SponsorBlock/SGSponsorBlockContribute.h"
 #import "Shared/ShaderPort/SGShaderPort.h"
+#import "Shared/LaunchAnimation/SGLaunchAnimation.h"
 #import "Shared/LiveActivity/LiveActivity.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsBackground/LyricsBackground.h"
@@ -45,6 +46,7 @@
 #import "Redesigned/Theme/AppLook.h"
 #import "Redesigned/Theme/PlayerSkin.h"
 #import "Redesigned/Navbar/BarTint.h"
+#import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Redesigned/Radio/RadioPlacement.h"
 #import "Redesigned/Lyrics/LyricsLook.h"
 #import "Redesigned/Theme/SGRThemeStore.h"
@@ -514,6 +516,9 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
     if ([key isEqual:SGRKeyReleaseLayout]) return SGBackgroundValidNumber(value, SGRReleaseCompact);
     if ([key isEqual:SGRKeyReleaseDetails]) return SGBackgroundValidNumber(value, SGRReleaseDateAndType);
     if ([key isEqual:SGRKeyArtistLogoEffect]) return SGBackgroundValidNumber(value, SGRLogoEffectCount - 1);
+    if ([key isEqual:SGKeyLaunchAnimationStyle]) return SGBackgroundValidNumber(value, SGLaunchAnimationStyleCount - 1);
+    if ([key isEqual:SGRKeyBarControls] || [key isEqual:SGRKeyBarInlineControls])
+        return SGBackgroundValidNumber(value, SGRBarPreviousPlayNext);
     if ([key isEqual:SGKeyPictureInPicture] || [key isEqual:SGKeySponsorBlockContribute] ||
         [key isEqual:SGRKeyTabTintAccent] || [key isEqual:SGRKeyDiscVinyl] || [key isEqual:SGRKeyRestingCovers] ||
         [key isEqual:SGRKeyAlbumDiscEntrance] || [key isEqual:SGRKeyAlbumDiscShine] ||
@@ -524,7 +529,7 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
         [key isEqual:SGKeyOptimizeLowPower] || [key isEqual:SGRKeyPlayerControlsBlur] ||
         [key isEqual:SGRKeyPlayerDeviceSymbols] || [key isEqual:SGRKeyPlayerDeviceSpeakerIcon] ||
         [key isEqual:SGKeyShaderPort] || [key isEqual:SGKeyShaderPortHeatOverride] ||
-        [key isEqual:SGKeyShaderPortCardTrace])
+        [key isEqual:SGKeyShaderPortCardTrace] || [key isEqual:SGRKeyBarInlineTrackDepth])
         return [value isEqual:@0] || [value isEqual:@1];
     Class kind = settingClass(key, registered);
     if (!kind || ![value isKindOfClass:kind]) return NO;

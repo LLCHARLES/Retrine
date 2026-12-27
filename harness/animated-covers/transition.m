@@ -44,6 +44,7 @@ UIView *SGRPlayerOpeningStill(UIImage *image, CGRect bounds) { return nil; }
 BOOL SGRPlayerWantsStill(void) { return NO; }
 void SGRPlayerOpeningCoverChanged(UIView *overlay, BOOL opening) {}
 CGRect SGRPlayerOpeningCoverIn(UIView *host) { return CGRectNull; }
+UIView *SGRPlayerOpeningHeaderIn(UIView *host) { return nil; }
 void SGRPlayerLandOpeningCover(UIView *host) {}
 CGRect SGRPlayerCoverCDFrameIn(UIView *host, CFTimeInterval *phase) { return CGRectNull; }
 void SGRPlayerSetCoverHidden(BOOL hidden) {}

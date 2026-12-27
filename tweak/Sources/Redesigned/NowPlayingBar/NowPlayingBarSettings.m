@@ -7,24 +7,15 @@
 #import "Redesigned/Player/PlayerTrackMotion.h"
 #import "NowPlayingBar.h"
 
-BOOL SGRBarAddHidden(void) {
-    id shown = SGFlagOverride(SGRBarAddFlag);
-    return shown ? ![shown boolValue] : !SGFlag(SGKeyStock, NO);
-}
-
-// After an override (the row's own or the All flags page's), so a stored choice wins; read once, as Spotify reads the
-// flag at launch, and only in the redesign.
+// Keep Spotify's collection observer and action alive for live preset changes, even for legacy off overrides.
 __attribute__((constructor)) static void registerAddForcer(void) {
     SGRegisterFlagRestartValue(SGRBarAddFlag, ^id {
-        return SGRedesignedUI() ? @(!SGRBarAddHidden()) : SGFlagOverride(SGRBarAddFlag);
+        return SGRedesignedUI() ? @(SGRBarLegacyLike()) : SGFlagOverride(SGRBarAddFlag);
     });
-    SGRegisterFlagForcer(NO, ^id(NSString *key) {
-        if (![key isEqualToString:SGRBarAddFlag]) return nil;
-        static BOOL hidden;
-        static dispatch_once_t once;
-        dispatch_once(&once, ^{ hidden = SGRedesignedUI() && SGRBarAddHidden(); });
-        return hidden ? @NO : nil;
-    }, nil);
+    SGFlagForcer add = ^id(NSString *key) {
+        return [key isEqualToString:SGRBarAddFlag] && SGRedesignedUI() ? @YES : nil;
+    };
+    SGRegisterFlagForcer(YES, add, add);
 }
 
 NSArray<SGModRow *> *SGRNowPlayingBarRows(UIWindow *window) {
@@ -53,6 +44,7 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(UIWindow *window) {
     };
     SGModRow *inlineConnect = SGOptionRow(SGL(@"settings.nowplayingbar.device_button.title", @"Device button when minimized"), SGL(@"settings.nowplayingbar.device_button.subtitle", @"Kept on the bar between the tabs"), SGRKeyBarInlineConnect);
     inlineConnect.waitsOn = SGRKeyNavbarMinimize;
+    inlineConnect.changed = ^(BOOL on) { SGRNowPlayingBarFollowTabBar(); };
     SGModRow *inlineArtist = SGOptionRow(SGL(@"settings.nowplayingbar.inline_artist.title", @"Artist under the title when minimized"), SGL(@"settings.nowplayingbar.inline_artist.subtitle", @"A second line on the bar between the tabs, when it fits"), SGRKeyBarInlineArtist);
     inlineArtist.waitsOn = SGRKeyNavbarMinimize;
     inlineArtist.changed = ^(BOOL on) { SGRNowPlayingBarFollowTabBar(); };
@@ -60,9 +52,21 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(UIWindow *window) {
         @[SGL(@"settings.nowplayingbar.artists.all", @"All"), SGL(@"settings.nowplayingbar.artists.main", @"Main artist"),
           SGL(@"settings.nowplayingbar.artists.none", @"None")], SGRBarArtistsAll);
     artists.chosen = ^(NSInteger index) { SGRNowPlayingBarFollowTabBar(); };
-    SGModRow *next = SGSwitchRow(SGL(@"settings.nowplayingbar.next_button.title", @"Next button"), SGL(@"settings.nowplayingbar.next_button.subtitle", @"After play on the full mini player"), SGRKeyBarNextButton);
-    next.changed = ^(BOOL on) { SGRNowPlayingBarFollowTabBar(); };
-    SGRWithLooks(next, SGRMiniatureBar, SGRMiniatureBarNext);
+    NSArray *presets = @[SGL(@"settings.nowplayingbar.controls.play", @"Play only"),
+                         SGL(@"settings.nowplayingbar.controls.like", @"Play & Like"),
+                         SGL(@"settings.nowplayingbar.controls.next", @"Play & Next"),
+                         SGL(@"settings.nowplayingbar.controls.previous", @"Previous, Play & Next")];
+    SGModRow *controls = SGPickRow(SGL(@"settings.nowplayingbar.controls.title", @"Mini player controls"), nil,
+                                   SGRKeyBarControls, presets, SGRBarFullControls());
+    controls.chosen = ^(NSInteger index) { SGRNowPlayingBarFollowTabBar(); };
+    SGSearchKeywords(controls, SGL(@"settings.nowplayingbar.next_button.title", @"Next button"));
+    SGSearchKeywords(controls, SGL(@"settings.nowplayingbar.hide_like.title", @"Like button"));
+    SGModRow *inlineControls = SGPickRow(SGL(@"settings.nowplayingbar.inline_controls.title", @"Controls when minimized"), nil,
+                                         SGRKeyBarInlineControls, presets, SGRBarPlayOnly);
+    inlineControls.waitsOn = SGRKeyNavbarMinimize;
+    inlineControls.chosen = controls.chosen;
+    SGModRow *inlineMotion = SGSwitchRow(SGL(@"settings.nowplayingbar.inline_motion.title", @"Animate song changes when minimized"), nil, SGRKeyBarInlineTrackDepth);
+    inlineMotion.waitsOn = SGRKeyNavbarMinimize;
     SGModRow *compact = (SGRBarCompactByDefault(window) ? SGSwitchRow : SGOptionRow)(
         SGL(@"settings.nowplayingbar.compact.title", @"Compact mini player"),
         SGL(@"settings.nowplayingbar.compact.subtitle", @"A slimmer bar with smaller artwork"), SGRKeyBarCompact);
@@ -76,12 +80,6 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(UIWindow *window) {
     moving.changed = ^(BOOL on) {
         [NSNotificationCenter.defaultCenter postNotificationName:SGRKeyBarMotion object:nil];
     };
-    // Spotify's own flag for the bar's save button, off unless shown (SGRBarAddFlag): a flip stores the override
-    // either way, so a stored choice wins over the redesign's default.
-    SGModRow *like = SGBlockSwitchRow(SGL(@"settings.nowplayingbar.hide_like.title", @"Like button"), nil,
-        ^BOOL { return !SGRBarAddHidden(); },
-        ^(BOOL on) { SGSetFlagOverride(SGRBarAddFlag, @(on)); });
-    like.searchIdentifier = SGRBarAddFlag;
     SGModRow *device = SGShownRow(SGL(@"settings.nowplayingbar.hide_device_button.title", @"Device button"),
         SGL(@"settings.nowplayingbar.hide_device_button.subtitle", @"On the full mini player"), SGRHideBarConnect);
     device.defaultOn = YES;
@@ -97,11 +95,13 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(UIWindow *window) {
         [rows addObject:expand];
     }
     [rows addObjectsFromArray:@[
+        inlineControls,
+        inlineMotion,
         inlineConnect,
         inlineArtist,
         artists,
         SGSwitchRow(SGL(@"settings.nowplayingbar.motion.title", @"Animate song changes"), nil, SGRKeyBarTrackDepth),
-        next,
+        controls,
         compact,
         shape,
         moving,
@@ -109,7 +109,6 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(UIWindow *window) {
         device,
         progress,
         SGShownRow(SGL(@"settings.nowplayingbar.listening_banner.title", @"“Listening on” banner"), nil, SGHideListeningBanner),
-        like,
     ]];
     return rows;
 }

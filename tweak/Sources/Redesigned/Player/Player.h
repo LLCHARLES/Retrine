@@ -172,6 +172,7 @@ void SGRPlayerCancelTrackMotion(void);
 // when no cover has laid out.
 CGRect SGRPlayerCoverFrameIn(UIView *host);
 CGRect SGRPlayerOpeningCoverIn(UIView *host);
+UIView *SGRPlayerOpeningHeaderIn(UIView *host);
 void SGRPlayerLandOpeningCover(UIView *host);
 CGRect SGRPlayerCoverCDFrameIn(UIView *host, CFTimeInterval *phase);
 @class SGRPlayerCoverCDView;

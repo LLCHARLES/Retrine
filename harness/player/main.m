@@ -1240,7 +1240,8 @@ static void loadLyrics(void) {
     if ([scenario() isEqual:@"lyric-line-ownership"])
         texts = @[@"Short", @"A longer phrase that cannot possibly fit onto one row of the available width"];
     if ([scenario() hasPrefix:@"lyric-line-chip"]) texts = @[@"Now I don't want you calling me baby now"];
-    if ([scenario() isEqual:@"lyric-line-chip-live"]) texts = [texts arrayByAddingObject:@"Second verse"];
+    if ([scenario() isEqual:@"lyric-line-chip-live"] || [scenario() hasPrefix:@"lyric-line-bar"])
+        texts = [texts arrayByAddingObject:@"Second verse"];
     BOOL longFirst = [scenario() isEqual:@"lyric-line-long"];
     if (longFirst) texts = @[@"First we find the words and then we sing the words together before another phrase begins and carries on until the final note"];
     NSInteger at = 0;
@@ -1767,6 +1768,12 @@ static void checkPreviewFade(UIView *host, UIView *tilt, UIImageView *bitmap) {
     glyphButton(infoInner, CGRectMake(infoInner.bounds.size.width - 48, 0, 48, 48), @"star", @"Components.UI.AddToButton");
 
     UIView *durationView = box(bottom, UIView.class, CGRectMake(0, 64, W, 40), nil);
+    BOOL barLine = [scenario() hasPrefix:@"lyric-line-bar"];
+    if (barLine) {
+        // PlayerFooter normally places the rail 37 pt below the artist's last line.
+        infoView.frame = CGRectOffset(infoView.frame, 0, -16);
+        box(durationView, UISlider.class, CGRectMake(24, 0, W - 48, 22), @"SPTNowPlayingSliderV2");
+    }
     UIView *track = box(durationView, UIView.class, CGRectMake(24, 8, W - 48, 6), nil);
     if (progressLine) {
         track.accessibilityIdentifier = @"SPTNowPlayingSliderV2";
@@ -2438,7 +2445,7 @@ static void checkPreviewFade(UIView *host, UIView *tilt, UIImageView *bitmap) {
     // on the Player page is seen to reach the open player by itself; the header scenarios too, so the grabber is
     // seen to need no layout of the header.
     if (![scenario() isEqualToString:@"options"] && ![scenario() isEqualToString:@"renderer"] && ![scenario() hasPrefix:@"header"]
-        && !stripCheck && !progressLine && ![scenario() isEqual:@"lyric-line-chip-live"] && !getenv("HARNESS_OPENING")) {
+        && !stripCheck && !progressLine && !barLine && ![scenario() isEqual:@"lyric-line-chip-live"] && !getenv("HARNESS_OPENING")) {
         [NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t) { [self layOut]; }];
     }
 
@@ -2512,6 +2519,7 @@ static void checkPreviewFade(UIView *host, UIView *tilt, UIImageView *bitmap) {
     }
     else if ([scenario() hasPrefix:@"lyric-line"] && !stripCheck) afterState(PLAYER_GATE(
             firstOfClass(host, @"SGRLyricLineView").window &&
+            (!barLine || firstOfClass(host, @"SGRLyricLineView").userInteractionEnabled) &&
             (!ownerChip || !CGRectIsNull(beforeSwitch)) &&
             ((![[scenario() lowercaseString] containsString:@"clip"] && ![scenario() isEqual:@"lyric-line-switch"]) || SGRPlayerMotionShowing())), ^{
         UIView *line = firstOfClass(host, @"SGRLyricLineView");
@@ -2525,6 +2533,49 @@ static void checkPreviewFade(UIView *host, UIView *tilt, UIImageView *bitmap) {
               NSStringFromCGRect(text), NSStringFromCGRect(row), [line valueForKey:@"room"], SGRPlayerMotionShowing());
         dispatch_async(dispatch_get_main_queue(), ^{
             CGFloat native = 19.1;
+            if (barLine) {
+                UIView *artist = SGRFindByIdentifier(host, @"now-playing-subtitle-label", NULL);
+                UIView *slider = SGRFindByIdentifier(host, @"SPTNowPlayingSliderV2", NULL);
+                CGRect rail = [host convertRect:slider.bounds fromView:slider];
+                CGRect slot = line.frame;
+                HARNESS_CHECK(SGRPlayerLineCompact() && words.numberOfLines == 1 && words.font.pointSize == 14);
+                HARNESS_CHECK(CGRectGetMinY(slot) > CGRectGetMaxY([host convertRect:artist.bounds fromView:artist]));
+                HARNESS_CHECK(CGRectGetMaxY(slot) <= CGRectGetMidY(rail) - 8 && CGRectGetMinX(slot) == row.origin.x);
+                HARNESS_CHECK(CGRectIsNull(SGRPlayerVisibleClipLineIn(host)) == ![scenario() hasSuffix:@"-clip"]);
+                HARNESS_CHECK([words.attributedText attribute:NSShadowAttributeName atIndex:0 effectiveRange:nil]);
+                HARNESS_CHECK([line pointInside:CGPointMake(6, 8) withEvent:nil]);
+                HARNESS_CHECK(![line pointInside:[line convertPoint:CGPointMake(36, 1) fromView:durationView] withEvent:nil]);
+                HARNESS_CHECK([[(NSTimer *)[line valueForKey:@"timer"] fireDate] timeIntervalSinceNow] > 50);
+                NSArray *sheet = SGKaraokeLinesForTrack(SGKaraokePlayingTrack());
+                SGRHarnessPlayFrom(60200);
+                [(id<SGPlayerStateObserver>)line playerStateDidChange:SGPlayerState()];
+                HARNESS_CHECK(!line.userInteractionEnabled && !line.accessibilityLabel && [[line valueForKey:@"timer"] isValid]);
+                SGRHarnessPlayFrom(61000);
+                [(id<SGPlayerStateObserver>)line playerStateDidChange:SGPlayerState()];
+                HARNESS_CHECK([words.text isEqual:@"Second verse"] && CGRectEqualToRect(line.frame, slot));
+                SGRHarnessSetTrack(@"spotify:track:harness", nil, YES);
+                HARNESS_CHECK(![line valueForKey:@"timer"]);
+                SGRHarnessPlayFrom(1000);
+                SPTPlayerState *paused = SGPlayerState();
+                [paused setValue:@1 forKey:@"positionAsOfTimestamp"];
+                [(id<SGPlayerStateObserver>)line playerStateDidReport:paused];
+                HARNESS_CHECK([words.text isEqual:SGKaraokeLineText(sheet.firstObject)] && ![line valueForKey:@"timer"]);
+                SGKaraokeKeepLines(@"harness", nil);
+                SGRHarnessSetTrack(@"spotify:track:instrumental", nil, NO);
+                HARNESS_CHECK(!line.userInteractionEnabled && !words.text.length && !line.accessibilityLabel && ![line valueForKey:@"timer"]);
+                SGKaraokeKeepLines(@"harness", SGKaraokeStaticLines(@[@"Untimed"]));
+                [NSNotificationCenter.defaultCenter postNotificationName:SGKaraokeLinesKeptNotification object:@"harness"];
+                HARNESS_CHECK(!line.userInteractionEnabled && ![line valueForKey:@"timer"]);
+                SGKaraokeKeepLines(@"harness", sheet);
+                [NSNotificationCenter.defaultCenter postNotificationName:SGKaraokeLinesKeptNotification object:@"harness"];
+                HARNESS_CHECK(line.userInteractionEnabled && [line accessibilityActivate]);
+                afterState(PLAYER_GATE(SGRPlayerLyricsOpen() && !SGRPlayerIsTransitioning()), ^{
+                    HARNESS_CHECK(!line.userInteractionEnabled && ![line valueForKey:@"timer"]);
+                    NSLog(@"[harness] %@ checks: 1 of 1 right -- PASS", scenario());
+                    exit(0);
+                });
+                return;
+            }
             if ([scenario() isEqual:@"lyric-line-long"]) {
                 // The first clock tick enters with a known slot but no view frame yet.
                 UIView *opening = [[line.class alloc] initWithFrame:CGRectZero];
@@ -5298,11 +5349,13 @@ static void installSettingsWorkProbes(void) {
             SGModRow *size = rowTitled(@"Lyrics line size");
             HARNESS_CHECK([size.waitsOn isEqual:SGRKeyPlayerLyricLine]);
             HARNESS_CHECK(size && linePath && [pathOf(size) isEqual:[NSIndexPath indexPathForRow:linePath.row + 1 inSection:linePath.section]]);
-            HARNESS_CHECK(([size.menu isEqual:@[@"19 pt", @"17 pt"]]));
+            HARNESS_CHECK(([size.menu isEqual:@[@"Compact", @"19 pt", @"17 pt"]]));
             size.chosen(size.menu.count - 1);
             HARNESS_CHECK(SGRPlayerLineSmall() && [size.value() isEqual:@"17 pt"]);
-            size.chosen(0);
+            size.chosen(1);
             HARNESS_CHECK([size.value() isEqual:@"19 pt"]);
+            size.chosen(0);
+            HARNESS_CHECK(SGRPlayerLineCompact() && [size.value() isEqual:@"Compact"]);
             if (getenv("HARNESS_SIZE_SCREENSHOT")) {
                 cellOf(size);
                 NSLog(@"[harness] size-settings ready");
@@ -10141,14 +10194,20 @@ __attribute__((constructor(101))) static void sgr_harnessDefaults(void) {
     [NSUserDefaults.standardUserDefaults setBool:([scenario() hasPrefix:@"lyric-line"] || [scenario() isEqual:@"lyrics-placeholder-line"] ||
         [scenario() isEqual:@"preview-tap"] || [scenario() isEqual:@"preview-pending"]) forKey:SGRKeyPlayerLyricLine];
     [NSUserDefaults.standardUserDefaults setBool:[scenario() isEqual:@"lyric-line-progress"] forKey:SGRKeyPlayerLyricLineProgress];
+    if ([scenario() isEqual:@"lyrics-placeholder-line"] || [scenario() isEqual:@"preview-tap"] || [scenario() isEqual:@"preview-pending"])
+        SGRSetPlayerLineSmall(NO);
     if ([scenario() hasPrefix:@"lyric-line"]) {
         [NSUserDefaults.standardUserDefaults removeObjectForKey:@"lyricsButtonNPVEnabled"];
         [NSUserDefaults.standardUserDefaults removeObjectForKey:@"spotifyglass.redesign.lyricsTranslation"];
-        SGRSetPlayerLineSmall(NO);
+        if ([scenario() hasPrefix:@"lyric-line-bar"]) {
+            harnessMotion = allowMotion;
+            SGRSetPlayerLineCompact();
+        }
+        else SGRSetPlayerLineSmall(NO);
         [NSUserDefaults.standardUserDefaults setInteger:4 forKey:@"spotifyglass.redesign.lyricsSize.underCover"]; // retired choice is ignored
     }
     if ([scenario() isEqual:@"motion"] || [scenario() isEqual:@"motion-mirror"] || [scenario() isEqual:@"landscape-motion"] || [scenario() isEqualToString:@"settings"] ||
-        [scenario() isEqualToString:@"lyric-line-clip"] || [scenario() isEqual:@"lyric-line-chip-clip"] || [scenario() isEqual:@"lyric-line-owner-clip"] || [scenario() isEqualToString:@"lyric-line-switch"]) {
+        [scenario() isEqual:@"lyric-line-bar-clip"] || [scenario() isEqualToString:@"lyric-line-clip"] || [scenario() isEqual:@"lyric-line-chip-clip"] || [scenario() isEqual:@"lyric-line-owner-clip"] || [scenario() isEqualToString:@"lyric-line-switch"]) {
         [NSUserDefaults.standardUserDefaults setInteger:3 forKey:@"spotifyglass.redesign.player.background"];
         setenv("HARNESS_CANVAS", "https://canvas.harness/clip.mp4", 1);
         [NSURLProtocol registerClass:SGRHarnessPictureServer.class];

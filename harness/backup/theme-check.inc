@@ -34,6 +34,18 @@ static void checkThemeBackup(NSUserDefaults *store, NSString *suite) {
     NSData *themeJSON = [NSJSONSerialization dataWithJSONObject:exportSettings(theme) options:0 error:nil];
     importSettings([NSJSONSerialization JSONObjectWithData:themeJSON options:0 error:nil], store, @{});
     HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:theme]);
+    NSDictionary *automatic = @{SGRKeyTheme:@{@"active":@"automatic", @"custom":@[preset],
+        @"pair":@{@"light":identifier, @"dark":@"artwork"}}};
+    NSData *automaticJSON = [NSJSONSerialization dataWithJSONObject:exportSettings(automatic) options:0 error:nil];
+    importSettings([NSJSONSerialization JSONObjectWithData:automaticJSON options:0 error:nil], store, theme);
+    HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:automatic]);
+    NSDictionary *rememberedPair = @{SGRKeyTheme:@{@"active":@"dark", @"custom":@[preset],
+        @"pair":@{@"light":identifier, @"dark":@"artwork"}}};
+    NSData *rememberedJSON = [NSJSONSerialization dataWithJSONObject:exportSettings(rememberedPair) options:0 error:nil];
+    importSettings([NSJSONSerialization JSONObjectWithData:rememberedJSON options:0 error:nil], store, automatic);
+    HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:rememberedPair]);
+    importSettings([NSJSONSerialization JSONObjectWithData:automaticJSON options:0 error:nil], store, rememberedPair);
+    HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:automatic]);
     NSMutableArray *oversized = [NSMutableArray array];
     for (NSUInteger i = 0; i < 17; i++) {
         NSMutableDictionary *copy = preset.mutableCopy;
@@ -41,6 +53,12 @@ static void checkThemeBackup(NSUserDefaults *store, NSString *suite) {
         [oversized addObject:copy];
     }
     NSMutableArray *invalidThemes = [@[@YES, @{}, @{@"active":identifier, @"custom":@[]},
+        @{@"active":@"automatic", @"custom":@[]},
+        @{@"active":@"automatic", @"custom":@[], @"pair":@YES},
+        @{@"active":@"automatic", @"custom":@[], @"pair":@{@"light":@"light"}},
+        @{@"active":@"automatic", @"custom":@[], @"pair":@{@"light":@"light", @"dark":@"dark", @"extra":@"dark"}},
+        @{@"active":@"automatic", @"custom":@[], @"pair":@{@"light":@"dark", @"dark":identifier}},
+        @{@"active":@"dark", @"custom":@[], @"pair":@{@"light":@"automatic", @"dark":@"light"}},
         @{@"active":@"dark", @"custom":oversized}, @{@"active":@"light", @"custom":@[preset, preset]},
         @{@"active":@"bad", @"custom":@[]}, @{@"active":@"light", @"custom":@[], @"extra":@1}] mutableCopy];
     for (NSDictionary *change in @[@{@"base":@"unknown"}, @{@"name":@" "}, @{@"name":@"a\nb"},
@@ -55,8 +73,8 @@ static void checkThemeBackup(NSUserDefaults *store, NSString *suite) {
     }
     for (id bad in invalidThemes) {
         NSDictionary *rejected = @{SGRKeyTheme:bad};
-        importSettings(rejected, store, theme);
-        HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:theme] && !exportSettings(rejected).count);
+        importSettings(rejected, store, automatic);
+        HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:automatic] && !exportSettings(rejected).count);
     }
     [store removePersistentDomainForName:suite];
     puts("theme backup: round-trip and malformed documents passed");

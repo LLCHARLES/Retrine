@@ -340,6 +340,7 @@ static void checkDepth(UIScrollView *pager, UIView *art, UIImageView *native, Ha
     UIView *host = pager.superview;
     NSArray *rest = host.subviews;
     SPTPlayerTrack *start = sg_state.track, *next = sg_state.future.firstObject;
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyBarInlineTrackDepth];
     HARNESS_CHECK(SGEnabled(SGRKeyBarTrackDepth));
     UIImage *red = native.image, *green = picture(UIColor.greenColor, @"B");
     SGRBarText *line = (id)SGRBarPreviewText(start, pager, 300);
@@ -1661,6 +1662,39 @@ static void checkSwipes(void) {
     }
     sg_inline = nil;
     puts("PASS expanded and inline swipes preserve the rendered title and both text origins through handoff");
+
+    // Independent inline collapsed animate-song-changes toggle (SGRKeyBarInlineTrackDepth vs SGRKeyBarTrackDepth).
+    for (NSNumber *inlineOn in @[@NO, @YES]) {
+        SGSetEnabled(SGRKeyBarTrackDepth, !inlineOn.boolValue);
+        SGSetEnabled(SGRKeyBarInlineTrackDepth, inlineOn.boolValue);
+        sg_inline = host;
+        sg_state = [SPTPlayerState new];
+        sg_state.track = start;
+        SPTPlayerTrack *neighbor = makeTrack(@"InlineMotion", @"Artist");
+        neighbor.URI = @"spotify:track:inline-motion";
+        neighbor.metadata = @{@"image_url": @"B"};
+        sg_state.future = @[neighbor];
+        native.image = original;
+        HarnessPage *current = informationPage(pager, 300, @"current:spotify:track:current", @"Current", @"Artist", YES);
+        HarnessPage *destination = informationPage(pager, 600, @"next:spotify:track:inline-motion", @"InlineMotion", @"Artist", YES);
+        [sg_swipe followPager:pager artwork:art];
+        pan.finger = CGPointMake(-1, 0);
+        [pan send:UIGestureRecognizerStateBegan];
+        pan.finger = CGPointMake(-150, 0);
+        pager.contentOffset = CGPointMake(450, 0);
+        [pan send:UIGestureRecognizerStateChanged];
+        UIView *outgoing = sg_swipe.metadataPreview.subviews.firstObject;
+        HARNESS_CHECK(outgoing && (outgoing.transform.a < 0.999) == inlineOn.boolValue);
+        [pan send:UIGestureRecognizerStateCancelled];
+        [sg_swipe followPager:nil artwork:nil];
+        [current removeFromSuperview];
+        [destination removeFromSuperview];
+        pager.contentOffset = CGPointMake(300, 0);
+    }
+    sg_inline = nil;
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyBarInlineTrackDepth];
+    SGSetEnabled(SGRKeyBarTrackDepth, YES);
+    puts("PASS inline collapsed animate-song-changes toggle acts independently from expanded bar");
     sg_state = [SPTPlayerState new];
     sg_state.track = makeTrack(@"Echo", @"First");
     sg_state.track.URI = @"spotify:track:a";

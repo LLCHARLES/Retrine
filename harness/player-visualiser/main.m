@@ -493,6 +493,9 @@ int main(void) {
         HARNESS_CHECK(drawsOf(view, clock, 1, YES) == 1 && CGPathGetBoundingBox(front.path).size.height > flat);
         // The hills draw 60 times a second normally, 30 behind the player's lyrics and 15 with Reduce Motion.
         HARNESS_CHECK(drawsOf(view, clock, 120, YES) == 60);
+        clock.duration = 1.0 / 80;
+        HARNESS_CHECK(drawsOf(view, clock, 80, YES) == 60);
+        clock.duration = 1.0 / 120;
         [probe setBlurred:YES animated:NO];
         HARNESS_CHECK(drawsOf(view, clock, 120, YES) == 30);
         [probe setBlurred:NO animated:NO];

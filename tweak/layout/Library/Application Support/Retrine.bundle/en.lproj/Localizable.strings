@@ -2353,6 +2353,29 @@
 "settings.labs.title" = "Labs";
 "settings.labs.widget.header" = "Home screen widget";
 
+"settings.launch_animation.detail.drops" = "Liquid droplets and ripples radiating outward";
+"settings.launch_animation.detail.glass" = "Frosted liquid-glass lens with a specular bloom";
+"settings.launch_animation.detail.last_played" = "Blurred last-played album artwork dissolve";
+"settings.launch_animation.detail.none" = "Skip the launch animation for instant entry";
+"settings.launch_animation.detail.shuffle" = "Picks a different animated style on each launch";
+"settings.launch_animation.detail.spotify_default" = "Classic Spotify green emblem pulse and fade";
+"settings.launch_animation.detail.vinyl" = "Spinning vinyl record with your last-played cover";
+"settings.launch_animation.detail.waves" = "Concentric translucent accent waves";
+"settings.launch_animation.footer" = "Plays once when Spotify opens. Respects Reduce Motion and applies on the next launch without restarting.";
+"settings.launch_animation.keywords" = "splash startup intro animation launch screen glass vinyl waves drops shuffle";
+"settings.launch_animation.preview" = "Preview";
+"settings.launch_animation.preview_none" = "No launch animation";
+"settings.launch_animation.preview_row" = "Preview animation";
+"settings.launch_animation.style.drops" = "Drops";
+"settings.launch_animation.style.glass" = "Glass";
+"settings.launch_animation.style.last_played" = "Last played";
+"settings.launch_animation.style.none" = "None";
+"settings.launch_animation.style.shuffle" = "Shuffle";
+"settings.launch_animation.style.spotify_default" = "Spotify default";
+"settings.launch_animation.style.vinyl" = "Vinyl";
+"settings.launch_animation.style.waves" = "Waves";
+"settings.launch_animation.title" = "Launch animation";
+
 "settings.layout.later" = "You can change this later in Retrine → App layout.";
 "settings.layout.reopen" = "Reopen Spotify after it closes to use this layout.";
 
@@ -2536,7 +2559,7 @@
 "settings.lockscreen.artwork.choice.moving_with_lyrics" = "Moving artwork with lyrics";
 "settings.lockscreen.artwork.note.every_song" = "Uses moving artwork when available; otherwise uses your selected background.";
 "settings.lockscreen.artwork.note.lyrics" = "Lyrics, a line at a time.";
-"settings.lockscreen.artwork.note.moving" = "The Canvas or Apple Music's animated cover.";
+"settings.lockscreen.artwork.note.moving" = "Plays Spotify Canvas or an animated Apple Music cover. The cover stays still without a clip, in Low Power Mode or with Reduce Motion on.";
 "settings.lockscreen.artwork.note.off" = "Leaves Spotify's artwork unchanged.";
 "settings.lockscreen.artwork.row.title" = "Full-screen artwork";
 "settings.lockscreen.artwork.subtitle" = "Puts the lyrics over the Canvas or animated cover.";
@@ -2568,9 +2591,9 @@
 "settings.lockscreen.lyrics_style.sample.next" = "and we sing along";
 "settings.lockscreen.lyrics_style.subtitle" = "How each line looks when moving artwork is unavailable.";
 "settings.lockscreen.lyrics_style.title" = "Lyrics style";
-"settings.lockscreen.needs_ios26.alert.message" = "This iPhone has iOS %@. The lock screen takes moving artwork from apps from iOS 26 on, so the Canvas and Apple Music's animated covers can show there once the iPhone is updated.";
-"settings.lockscreen.needs_ios26.alert.title" = "Needs iOS 26";
-"settings.lockscreen.needs_ios26.status" = "Needs iOS 26";
+"settings.lockscreen.needs_ios26.alert.message" = "On iOS %@, the Lock Screen shows a still cover even when Canvas plays in Spotify. To show the current line instead of the artist, turn on Lock screen lyrics and restart Spotify.";
+"settings.lockscreen.needs_ios26.alert.title" = "Animated artwork requires iOS 26 or later";
+"settings.lockscreen.needs_ios26.status" = "Still only";
 "settings.lockscreen.star_switch.title" = "Switch with the star";
 "settings.lockscreen.star_toggle" = "Star button switches artwork and lyrics";
 "settings.lockscreen.star_toggle.note" = "In place of Spotify’s like and dislike buttons";
@@ -3234,6 +3257,11 @@
 "settings.nowplayingbar.bar_to_cover_animation.title" = "Bar to cover art animation";
 "settings.nowplayingbar.compact.subtitle" = "A slimmer bar with smaller artwork";
 "settings.nowplayingbar.compact.title" = "Compact mini player";
+"settings.nowplayingbar.controls.like" = "Play & Like";
+"settings.nowplayingbar.controls.next" = "Play & Next";
+"settings.nowplayingbar.controls.play" = "Play only";
+"settings.nowplayingbar.controls.previous" = "Previous, Play & Next";
+"settings.nowplayingbar.controls.title" = "Mini player controls";
 "settings.nowplayingbar.device_button.subtitle" = "Kept on the bar between the tabs";
 "settings.nowplayingbar.device_button.title" = "Device button when minimized";
 "settings.nowplayingbar.expand.subtitle" = "Off: only at the top of the page or on a tap on a tab";
@@ -3246,12 +3274,13 @@
 "settings.nowplayingbar.hold_drag_resize.title" = "Hold and drag to resize";
 "settings.nowplayingbar.inline_artist.subtitle" = "A second line on the bar between the tabs, when it fits";
 "settings.nowplayingbar.inline_artist.title" = "Artist under the title when minimized";
+"settings.nowplayingbar.inline_controls.title" = "Controls when minimized";
+"settings.nowplayingbar.inline_motion.title" = "Animate song changes when minimized";
 "settings.nowplayingbar.listening_banner.title" = "“Listening on” banner";
 "settings.nowplayingbar.minimize.subtitle" = "Between two tabs as a page scrolls down";
 "settings.nowplayingbar.minimize.title" = "Minimize while scrolling";
 "settings.nowplayingbar.miniplayer_transition_animations.title" = "Mini player transition animations";
 "settings.nowplayingbar.motion.title" = "Animate song changes";
-"settings.nowplayingbar.next_button.subtitle" = "After play on the full mini player";
 "settings.nowplayingbar.next_button.title" = "Next button";
 "settings.nowplayingbar.queue_badge.title" = "Queue badge";
 "settings.nowplayingbar.save_button.title" = "Save button";
@@ -4293,7 +4322,7 @@
 "settings.player.lyric_line.size" = "Lyrics line size";
 "settings.player.lyric_line.size_17" = "17 pt";
 "settings.player.lyric_line.size_19" = "19 pt";
-"settings.player.lyric_line.subtitle" = "The line being sung, under the cover. Tap it to open the lyrics.";
+"settings.player.lyric_line.subtitle" = "Compact shows one line above the progress bar. Larger sizes show lyrics under the cover. Tap the line to open lyrics.";
 "settings.player.lyric_line.title" = "Lyrics Line";
 "settings.player.lyrics.thumb_a11y" = "Show the player";
 "settings.player.lyrics_line.choice.original" = "Original";
@@ -5069,6 +5098,7 @@
 "settings.taps.title" = "Double tap and hold";
 
 "settings.theme.artwork" = "Artwork tint";
+"settings.theme.automatic" = "Automatic";
 "settings.theme.base" = "All pages";
 "settings.theme.canvas" = "Background";
 "settings.theme.card" = "Card";
@@ -5090,6 +5120,8 @@
 "settings.theme.reset_template" = "Restore original theme colors";
 "settings.theme.secondary" = "Secondary text";
 "settings.theme.title" = "Theme";
+"settings.theme.when_dark" = "When dark";
+"settings.theme.when_light" = "When light";
 
 "settings.translation.ai.claude.footer" = "Translations, pronunciations and notes send the song's lyrics to Anthropic, on your own key from the Claude Console. The key stays on this iPhone.";
 "settings.translation.ai.claude.title" = "Claude";

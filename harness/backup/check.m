@@ -1272,6 +1272,43 @@ static void runChecks(UIWindowScene *scene) {
             HARNESS_CHECK([store integerForKey:background] == SGRPlayerBackgroundAnimated);
         }
         [store removePersistentDomainForName:suite];
+        NSDictionary *m4Valid = @{
+            SGKeyLaunchAnimationStyle:@(SGLaunchAnimationStyleShuffle),
+            SGRKeyBarControls:@(SGRBarPreviousPlayNext),
+            SGRKeyBarInlineControls:@(SGRBarPlayNext),
+            SGRKeyBarInlineTrackDepth:@YES,
+        };
+        NSData *m4JSON = [NSJSONSerialization dataWithJSONObject:exportSettings(m4Valid) options:0 error:nil];
+        importSettings([NSJSONSerialization JSONObjectWithData:m4JSON options:0 error:nil], store, @{});
+        HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:m4Valid]);
+        for (NSNumber *style in @[@(SGLaunchAnimationStyleNone), @(SGLaunchAnimationStyleGlass), @(SGLaunchAnimationStyleShuffle)])
+            HARNESS_CHECK([[exportSettings(@{SGKeyLaunchAnimationStyle:style}) objectForKey:SGKeyLaunchAnimationStyle] isEqual:style]);
+        for (NSNumber *controls in @[@(SGRBarPlayOnly), @(SGRBarPlayLike), @(SGRBarPlayNext), @(SGRBarPreviousPlayNext)]) {
+            HARNESS_CHECK([[exportSettings(@{SGRKeyBarControls:controls}) objectForKey:SGRKeyBarControls] isEqual:controls]);
+            HARNESS_CHECK([[exportSettings(@{SGRKeyBarInlineControls:controls}) objectForKey:SGRKeyBarInlineControls] isEqual:controls]);
+        }
+        for (id invalid in @[@YES, @(-1), @(SGLaunchAnimationStyleCount), @1.5, @"2"]) {
+            NSDictionary *bad = @{SGKeyLaunchAnimationStyle:invalid};
+            NSMutableDictionary *candidate = m4Valid.mutableCopy;
+            [candidate addEntriesFromDictionary:bad];
+            importSettings(candidate, store, m4Valid);
+            HARNESS_CHECK(!exportSettings(bad).count && [[store persistentDomainForName:suite] isEqual:m4Valid]);
+        }
+        for (id invalid in @[@YES, @(-1), @(SGRBarPreviousPlayNext + 1), @0.5, @"1"]) {
+            NSDictionary *bad = @{SGRKeyBarControls:invalid, SGRKeyBarInlineControls:invalid};
+            NSMutableDictionary *candidate = m4Valid.mutableCopy;
+            [candidate addEntriesFromDictionary:bad];
+            importSettings(candidate, store, m4Valid);
+            HARNESS_CHECK(!exportSettings(bad).count && [[store persistentDomainForName:suite] isEqual:m4Valid]);
+        }
+        for (id invalid in @[@(-1), @2, @0.5, @"1", @[]]) {
+            NSDictionary *bad = @{SGRKeyBarInlineTrackDepth:invalid};
+            NSMutableDictionary *candidate = m4Valid.mutableCopy;
+            [candidate addEntriesFromDictionary:bad];
+            importSettings(candidate, store, m4Valid);
+            HARNESS_CHECK(!exportSettings(bad).count && [[store persistentDomainForName:suite] isEqual:m4Valid]);
+        }
+        [store removePersistentDomainForName:suite];
         owner = [ExportPresenter new];
         exportDirectory = [NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
         HARNESS_CHECK([NSFileManager.defaultManager createDirectoryAtPath:exportDirectory withIntermediateDirectories:NO attributes:nil error:nil]);

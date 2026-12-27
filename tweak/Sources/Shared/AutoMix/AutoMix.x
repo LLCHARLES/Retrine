@@ -73,7 +73,9 @@ static void applyStyle(SGAutoMixStyle style, NSInteger milliseconds) {
     SGLog(@"automix: Spotify set to %@", describe(s));
 }
 
+#if SG_DRIVER
 static void startProbe(void);
+#endif
 
 static NSString *savedKey(void) {
     NSString *account = sg_transitionAccount.key;
@@ -108,7 +110,9 @@ void SGAutoMixApply(BOOL on) {
             SGLog(@"automix: on, Spotify was %@", describe(now));
         }
         applyStyle(storedStyle(), now.milliseconds);
+#if SG_DRIVER
         startProbe();
+#endif
     } else if (saved.count == 3) {
         SGTransitionSettings before = {saved[0].boolValue, saved[1].boolValue, saved[2].integerValue};
         if (!SGTransitionSettingsWrite(before)) return;
@@ -207,6 +211,8 @@ NSString *SGAutoMixSummary(void) {
     return SGFlag(SGKeyAutoMix, NO) ? SGL(@"common.on", @"On") : SGL(@"common.off", @"Off");
 }
 
+// The metadata probe is for the phone driver and needs no extra observer on every playback report.
+#if SG_DRIVER
 #pragma mark - the probe
 
 static NSString *automixKeys(id track) {
@@ -287,6 +293,7 @@ static void startProbe(void) {
         SGAddPlayerStateObserver(probe);
     });
 }
+#endif
 
 #pragma mark - driver
 
@@ -382,7 +389,9 @@ NSDictionary *SGAutoMixProbeCommand(NSDictionary *p, NSString **error) {
         SGLog(@"automix: transition preference API unavailable");
     }
     SGRequireClasses(@[@"SPTCoreProductState"]);
+#if SG_DRIVER
     if (SGFlag(SGKeyAutoMix, NO)) startProbe();
+#endif
     [NSNotificationCenter.defaultCenter addObserverForName:SGAccountDidChange object:nil queue:nil usingBlock:^(NSNotification *note) {
         // A signed-out session's preferences must never be adopted by the next account.
         if (!sg_transitionAccount && sg_transitionPreferences && SGAccountScope.current) SGAutoMixReconcile();

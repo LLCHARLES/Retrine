@@ -53,6 +53,7 @@
 #import "Core/SGCore.h"
 #import "Core/SGPowerMode.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Kit/SGRFrameClock.h"
 #import "Redesigned/Lyrics/LyricsLook.h"
 #import "Shared/AudioEffects/AudioEffects.h"
 #import "Shared/Lyrics/Lyrics.h"
@@ -226,7 +227,8 @@ static NSDictionary *noActions(void) {
     BOOL _reading, _idle, _inactive, _stopped, _presented;
     float _front[kBands], _back[kBands], _peak, _pulse;
     uint64_t _generation;
-    CFTimeInterval _fresh, _last;
+    CFTimeInterval _fresh;
+    SGRFrameClock _clock;
     CGRect _idleBounds;
     NSUInteger _palette;
     SGRVisualiserStyleKind _style;
@@ -947,7 +949,7 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
         _generation = SGRSpectrumRead(unused);
         _fresh = 0;
         _idle = NO;
-        _last = 0;
+        _clock = (SGRFrameClock){0};
     }
     SGRNeedSpectrumReader(reading);
 }
@@ -958,17 +960,18 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
         if (!_link) {
             _link = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick:)];
             [_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
-            _last = 0;
+            _clock = (SGRFrameClock){0};
         }
         // The link asks for the rate the view draws at, so a calmer one lets a ProMotion screen come down. Its
         // maximum stays the screen's: the player's transitions and the lyrics' own link may run the screen faster,
         // and tick: skips the extra ticks.
         float rate = [self drawRate];
-        _link.preferredFrameRateRange = CAFrameRateRangeMake(rate, (float)self.window.screen.maximumFramesPerSecond, rate);
+        CAFrameRateRange range = CAFrameRateRangeMake(rate, (float)self.window.screen.maximumFramesPerSecond, rate);
+        if (!CAFrameRateRangeIsEqualToRange(_link.preferredFrameRateRange, range)) _link.preferredFrameRateRange = range;
     } else if (_link) {
         [_link invalidate];
         _link = nil;
-        _last = 0;
+        _clock = (SGRFrameClock){0};
     }
     if (changed && self.superview == SGRPlayerField()) SGRPlayerHoldField();
 }
@@ -997,11 +1000,9 @@ static float ease(float value, float target, double dt, double up, double down) 
     // Poster's and Cut's words change as a word's start passes, whatever rate the hills draw at.
     if (_stage) [self readLine];
     CFTimeInterval now = link.timestamp;
-    // The link may tick faster than the draw rate when another request runs the screen faster; a tick less than a
-    // frame short of the wanted interval is skipped, and the next one that draws takes the time since the last draw.
-    if (_last && now - _last < 1 / [self drawRate] - link.duration / 2) return;
-    double dt = _last ? MIN(now - _last, 0.1) : link.duration;
-    _last = now;
+    double dt = SGRFrameStep(&_clock, now, link.duration, [self drawRate]);
+    if (dt < 0) return;
+    if (!dt) dt = link.duration;
     float levels[kBands];
     uint64_t generation = SGRSpectrumRead(levels);
     if (generation != _generation) {

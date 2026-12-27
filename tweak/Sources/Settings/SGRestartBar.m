@@ -16,23 +16,53 @@ static const CFTimeInterval kSettle = 0.8;
 
 @implementation SGRestartBar {
     UIButton *_button;
+    UIView *_glass;
     CGFloat _fitted, _height;   // the width the height was measured at, 0 to measure again
     CFTimeInterval _ready;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
-    self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     self.layer.cornerCurve = kCACornerCurveContinuous;
     _label = [UILabel new];
-    _label.textColor = UIColor.whiteColor;
     _label.numberOfLines = 0;
     [self addSubview:_label];
     _button = [UIButton buttonWithConfiguration:[UIButtonConfiguration filledButtonConfiguration] primaryAction:nil];
     _button.accessibilityLabel = SGL(@"settings.onboarding.restart", @"Restart Spotify");
     [_button addTarget:self action:@selector(restart) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_button];
+    for (NSNotificationName name in @[SGPageThemeDidChange, UIAccessibilityReduceTransparencyStatusDidChangeNotification])
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refreshAppearance:) name:name object:nil];
+    [self refreshAppearance:nil];
     return self;
+}
+
+- (void)refreshAppearance:(NSNotification *)note {
+    self.overrideUserInterfaceStyle = SGPageColors.style ?: UIUserInterfaceStyleDark;
+    _label.textColor = SGPagePrimary();
+    BOOL lightBlur = self.overrideUserInterfaceStyle == UIUserInterfaceStyleLight;
+    if (@available(iOS 26.0, *)) lightBlur &= SGGlassPaneKind() != SGPaneSystem;
+    // The shared legacy panes use a fixed dark material.
+    if (!_glass || _glass.overrideUserInterfaceStyle != self.overrideUserInterfaceStyle) {
+        [_glass removeFromSuperview];
+        if (lightBlur) {
+            _glass = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterialLight]];
+            _glass.userInteractionEnabled = NO;
+            [self insertSubview:_glass atIndex:0];
+        } else {
+            static char glassKey;
+            _glass = SGGlassFor(self, &glassKey);
+        }
+        _glass.overrideUserInterfaceStyle = self.overrideUserInterfaceStyle;
+    }
+    BOOL solid = UIAccessibilityIsReduceTransparencyEnabled();
+    _glass.hidden = solid;
+    self.backgroundColor = solid ? (SGPageColors.card ?: UIColor.systemGray5Color) : nil;
+    self.layer.borderColor = (SGPageColors.hairline ?: [UIColor colorWithWhite:1 alpha:0.2]).CGColor;
+    self.layer.borderWidth = solid ? 1 : 0;
+    _fitted = 0;
+    [self setNeedsLayout];
+    if (self.shown) SGRestartBarFollowPlayer();
 }
 
 - (void)settle { _ready = CACurrentMediaTime() + kSettle; }
@@ -89,17 +119,8 @@ static const CFTimeInterval kSettle = 0.8;
     BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     _label.frame = CGRectMake(rtl ? button : kText, 0, size.width - button - kText, size.height);
     _button.frame = CGRectMake(rtl ? 0 : size.width - button, 0, button, size.height);
-    static char glassKey;
-    UIView *glass = SGGlassFor(self, &glassKey);
-    glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    glass.frame = self.bounds;
-    SGShapeGlass(glass, radius, NO);
-    // The approximated glass below iOS 26 does not go solid by itself.
-    BOOL solid = UIAccessibilityIsReduceTransparencyEnabled();
-    glass.hidden = solid;
-    self.backgroundColor = solid ? UIColor.systemGray5Color : nil;
-    self.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.2].CGColor;   // or it is one with the cards under it
-    self.layer.borderWidth = solid ? 1 : 0;
+    _glass.frame = self.bounds;
+    SGShapeGlass(_glass, radius, NO);
     self.layer.cornerRadius = radius;
 }
 
@@ -128,11 +149,20 @@ static void update(BOOL changed) {
         [nav.view addSubview:bar];
         sg_bar = bar;
     }
+    BOOL newCount = shown && bar.count != count;
     if (shown) bar.count = count;   // one on its way out keeps its text
     UITableView *table = [sg_page.viewIfLoaded isKindOfClass:UITableView.class] ? (UITableView *)sg_page.view : nil;
     [table setNeedsLayout];   // its insets follow the bar
-    if (bar.shown == shown) return;
+    if (changed && (newCount || (shown && !bar.shown))) {
+        UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification,
+            [[NSAttributedString alloc] initWithString:bar.label.text attributes:@{UIAccessibilitySpeechAttributeQueueAnnouncement: @YES}]);
+    }
+    if (bar.shown == shown) {
+        if (newCount) SGRestartBarFollowPlayer();
+        return;
+    }
     bar.shown = shown;
+    bar.accessibilityElementsHidden = !shown;
     if (shown) [bar settle];
     if (shown && table) {
         CGFloat bottom;
@@ -147,11 +177,6 @@ static void update(BOOL changed) {
     // With the page it comes or goes with, and by itself when a setting brought it.
     if ([nav.transitionCoordinator animateAlongsideTransition:^(id context) { bar.alpha = shown; }
                                                     completion:^(id context) { settled(); }]) return;
-    if (shown && changed) {
-        // After whatever VoiceOver is saying about the switch just flipped.
-        UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification,
-            [[NSAttributedString alloc] initWithString:bar.label.text attributes:@{UIAccessibilitySpeechAttributeQueueAnnouncement: @YES}]);
-    }
     if (shown && !UIAccessibilityIsReduceMotionEnabled()) bar.transform = CGAffineTransformMakeTranslation(0, kRise);
     [UIView animateWithDuration:shown ? 0.3 : 0.2 delay:0
                         options:UIViewAnimationOptionCurveEaseOut | UIViewAnimationOptionAllowUserInteraction | UIViewAnimationOptionBeginFromCurrentState animations:^{
