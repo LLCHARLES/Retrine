@@ -12,6 +12,7 @@ static CFTimeInterval sg_transitionEnds;
 static BOOL sg_interactiveClose;
 static NSUInteger sg_transitionGeneration;
 static BOOL sg_playerOpen;
+static BOOL sg_appearing;   // viewWillAppear until viewDidAppear, coordinator or not
 BOOL SGPlayerIsOpen(void) { return sg_playerOpen; }
 static __weak id<UIViewControllerTransitionCoordinator> sg_coordinator;
 
@@ -21,9 +22,7 @@ static void postTransition(NSString *name) {
 }
 
 CFTimeInterval SGPlayerTransitionEnds(void) {
-    // Own layer: the duration is an estimate and can expire mid-presentation; a live coordinator
-    // means the transition is still running however long it takes.
-    if (sg_coordinator) return MAX(sg_transitionEnds, CACurrentMediaTime() + 0.1);
+    if (sg_appearing || sg_coordinator) return MAX(sg_transitionEnds, CACurrentMediaTime() + 0.1);
     return sg_transitionEnds > CACurrentMediaTime() ? sg_transitionEnds : 0;
 }
 
@@ -63,8 +62,14 @@ static void announceTransition(UIViewController *unit, BOOL animated, BOOL openi
 
 %hook _TtC21NowPlaying_ScrollImpl27NPVBackgroundViewController
 - (void)viewWillAppear:(BOOL)animated {
+    sg_appearing = YES;
     %orig;
     announceTransition((UIViewController *)self, animated, YES, @"opens");
+}
+- (void)viewDidAppear:(BOOL)animated {
+    %orig;
+    sg_appearing = NO;
+    dispatch_async(dispatch_get_main_queue(), ^{ postTransition(SGPlayerTransitionEndedNotification); });
 }
 - (void)viewWillDisappear:(BOOL)animated {
     %orig;

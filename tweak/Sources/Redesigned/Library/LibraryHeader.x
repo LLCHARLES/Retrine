@@ -363,7 +363,7 @@ static CGFloat safeTop(UIView *list) {
     // reading (and so flushing) the page's layout mid-transition.
     static char kSafeTopKey;
     NSNumber *cached = objc_getAssociatedObject(list, &kSafeTopKey);
-    if (cached && SGRPlayerIsTransitioning()) return cached.doubleValue;
+    if (cached) return cached.doubleValue;   // unconditional cache: zero layout flush from here
     CGFloat top = SGRLibraryPageAbove(list).safeAreaInsets.top;
     objc_setAssociatedObject(list, &kSafeTopKey, @(top), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     return top;

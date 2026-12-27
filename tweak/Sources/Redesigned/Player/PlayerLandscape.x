@@ -1441,6 +1441,14 @@ static UIWindow *playerWindow(void) {
 }
 
 void SGRPlayerShowLandscape(BOOL show) {
+    // Never open the window synchronously inside a layout pass; defer to the next runloop turn.
+    if (show && !sg_window) {
+        static BOOL queued;
+        if (queued) return;
+        queued = YES;
+        dispatch_async(dispatch_get_main_queue(), ^{ queued = NO; SGRPlayerShowLandscape(YES); });
+        return;
+    }
     // Own layer: the guard lives here, not only in followPlayer, so every caller waits out the player's
     // opening transition (first entry sideways from the mini player relaid Spotify's collection views
     // mid-transition and a supplementary dequeue came back empty).

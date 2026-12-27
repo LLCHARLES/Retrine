@@ -60,7 +60,6 @@ static const CGFloat kQueueSearchHeight = 48;
         if (!_searchMaterial) _searchMaterial = [[UIVisualEffectView alloc] initWithEffect:effect];
         else _searchMaterial.effect = effect;
         _searchMaterial.userInteractionEnabled = NO;
-        _searchMaterial.frame = _searchBar.bounds;
         [_searchBar insertSubview:_searchMaterial atIndex:0];
     } else if (!glass) {
         [_searchMaterial removeFromSuperview];
@@ -69,9 +68,13 @@ static const CGFloat kQueueSearchHeight = 48;
     _bareSearch = style == SGRPlayerElementSolid;
     _search.borderStyle = _bareSearch ? UITextBorderStyleNone : _searchBorderStyle;
     [self updateSearchInk];
-    _searchBar.backgroundColor = glass || _bareSearch ? UIColor.clearColor : [UIColor colorWithWhite:0.1 alpha:1];
-    _search.backgroundColor = _bareSearch ? UIColor.clearColor :
-        glass ? [UIColor colorWithWhite:0 alpha:0.32] : [UIColor colorWithWhite:0.21 alpha:1];
+    // Container always clear; only the field itself carries color, rounded and clipped. Glass: clear
+    // over the material. Reduce Transparency / solid: the field alone is solid.
+    _searchBar.backgroundColor = UIColor.clearColor;
+    _search.backgroundColor = _bareSearch || glass ? UIColor.clearColor : [UIColor colorWithWhite:0.21 alpha:1];
+    _search.layer.cornerRadius = 19;
+    _search.layer.cornerCurve = kCACornerCurveContinuous;
+    _search.clipsToBounds = YES;
     if (_musicStyle) [_searchBar.superview setNeedsLayout];
     else {
         UITableView *table = self.tableView;
