@@ -44,6 +44,8 @@ SGFlagCatalog SGGetFlagCatalog(void) {
 #import "App/Onboarding/Onboarding.h"
 #import "Redesigned/Kit/SGRLayout.h"
 #import "Redesigned/Kit/SGRAccent.h"
+#import "Redesigned/Home/Home.h"
+#import "Redesigned/Home/SGRPageAmbient.h"
 #import "Redesigned/Kit/SGRGlass.h"
 #import "Shared/AutoMix/AutoMix.h"
 #import "Shared/VitrineDJ/VitrineDJ.h"
@@ -937,9 +939,27 @@ static void addBars(UIWindow *window) {
         dispatch_async(dispatch_get_main_queue(), ^{ SGCheckInformationAlerts(); });
         return YES;
     }
+#if SG_REMOTE_SETTINGS_TEST || SG_MUSIC_RECOGNITION_TEST
+    HarnessWhen(@"home attached to scene", ^BOOL {
+        return self.window.windowScene && home.viewIfLoaded.window && !self.nav.transitionCoordinator;
+    }, ^{
+        SGOpenModSettings(home.view);
+        HarnessWhen(@"Mod Settings push settled", ^BOOL {
+            return self.nav.topViewController.viewIfLoaded.window && !self.nav.transitionCoordinator;
+        }, ^{
+#if SG_MUSIC_RECOGNITION_TEST
+            extern void SGMusicSheetCheck(UINavigationController *nav);
+            SGMusicSheetCheck(self.nav);
+#else
+            extern int SGRemoteSettingsCheck(UINavigationController *nav);
+            exit(SGRemoteSettingsCheck(self.nav));
+#endif
+        });
+    });
+#else
     dispatch_async(dispatch_get_main_queue(), ^{ SGOpenModSettings(home.view); });
-
     [self play:actions index:0];
+#endif
     return YES;
 }
 
@@ -973,6 +993,49 @@ static void addBars(UIWindow *window) {
     CALayer *card = sg_card.layer.presentationLayer;
     NSLog(@"[harness] field at %@: %@ (going to %@), card drop %.1f, list inset %.0f", when, NSStringFromCGRect([field.layer.presentationLayer frame]),
           NSStringFromCGRect(field.frame), card.affineTransform.ty, self.table.contentInset.bottom);
+}
+
+// The rainbow of Redesigned UI's switch goes round once as the page opens and once as it is switched on.
+- (void)runRainbow {
+    UIControl *(^glow)(void) = ^UIControl *{
+        NSMutableArray *found = [NSMutableArray array];
+        findViews(self.table, NSClassFromString(@"SGGlowSwitch"), found);
+        return found.firstObject;
+    };
+    CALayer *(^colors)(void) = ^CALayer *{ return [glow() valueForKey:@"_rimColors"]; };
+    // The angle the colors are drawn at, and the turn they have.
+    void (^check)(NSString *, BOOL) = ^(NSString *moment, BOOL turns) {
+        CABasicAnimation *turn = (CABasicAnimation *)[colors() animationForKey:@"turn"];
+        CGFloat angle = [[(colors().presentationLayer ?: colors()) valueForKeyPath:@"transform.rotation.z"] doubleValue];
+        // Core Animation may take an ended turn away late.
+        if (turn && CACurrentMediaTime() > [colors() convertTime:turn.beginTime + turn.duration toLayer:nil]) turn = nil;
+        BOOL right = colors() && (turns ? turn && turn.repeatCount <= 1 && fabs([turn.toValue doubleValue] - 2 * M_PI) < 1e-6 : !turn && fabs(angle) < 1e-3);
+        NSLog(@"[harness] rainbow %@: %@, at %.3f -- %@", moment, turn ? @"turns once" : @"rests", angle, right ? @"ok" : @"WRONG");
+    };
+    void (^at)(NSTimeInterval, dispatch_block_t) = ^(NSTimeInterval seconds, dispatch_block_t block) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), block);
+    };
+    BOOL startsOn = SGEnabled(SGKeyRedesign);
+    check(@"as the page opens", startsOn);
+    at(5, ^{
+        check(@"after its turn, where it began", NO);
+        [self.table reloadData];
+    });
+    at(6, ^{
+        check(@"after a reload", NO);
+        if (startsOn) [glow() accessibilityActivate];
+    });
+    at(7.5, ^{
+        check(@"off", NO);
+        [glow() accessibilityActivate];
+    });
+    at(7.8, ^{ check(@"switched on", YES); });
+    at(9, ^{ check(@"switched on, in the page's new switch", YES); });
+    at(12.5, ^{
+        check(@"after that turn, where it began", NO);
+        [glow() accessibilityActivate];
+    });
+    at(14, ^{ check(@"switched off", NO); });
 }
 
 - (void)run:(NSString *)action {
@@ -1042,6 +1105,8 @@ static void addBars(UIWindow *window) {
         NSMutableArray<UIButton *> *buttons = [NSMutableArray array];
         findViews(self.window, UIButton.class, buttons);
         for (UIButton *button in buttons) if ([button.accessibilityIdentifier isEqualToString:@"retrine.settings.search.close"]) [button sendActionsForControlEvents:UIControlEventTouchUpInside];
+    } else if ([verb isEqualToString:@"rainbow"]) {
+        [self runRainbow];
     } else if ([verb isEqualToString:@"gated"]) {
         [self.nav pushViewController:gatedPage() animated:NO];
     } else if ([verb isEqualToString:@"row-checks"]) {
@@ -1111,12 +1176,22 @@ static void addBars(UIWindow *window) {
         BOOL redesigned = [NSProcessInfo.processInfo.arguments containsObject:@"redesign"];
         HARNESS_CHECK(SGRedesignedUI() == redesigned);
         UIViewController *side = [NSClassFromString(@(kDrawerController)) new];
+        side.traitOverrides.displayScale = 2;
+        SGSetEnabled(SGRKeyHomePlayingColour, YES);
+        SGSetEnabled(SGRKeyPageAmbient, YES);
         UIColor *grey = [UIColor colorWithWhite:31.0/255 alpha:1];
         side.view.backgroundColor = drawer.backgroundColor = grey;
-        [side.view addSubview:drawer];
+        UIView *container = [UIView new];
+        container.accessibilityIdentifier = @"SideDrawerView";
+        [container addSubview:drawer];
+        [side.view addSubview:container];
         [self.window addSubview:side.view];
         [side viewDidLayoutSubviews];
+        container.frame = side.view.bounds;
+        container.backgroundColor = [UIColor colorWithRed:31.0/255 green:31.0/255 blue:31.0/255 alpha:1];
+        [drawer setNeedsLayout];
         [drawer layoutIfNeeded];
+        HARNESS_CHECK(SGIsVisibleColor(container.layer.backgroundColor) == !redesigned);
         HARNESS_CHECK(count(drawer) == 1 && drawer.contentInset.top == 56);
         UIControl *entry = (id)SGFirstView(drawer, ^BOOL(UIView *v) { return SGClassIs(v.class, @"SGModSettingsRow"); });
         HARNESS_CHECK(entry && CGRectGetMinY(entry.frame) == -56);
@@ -1129,6 +1204,9 @@ static void addBars(UIWindow *window) {
         HARNESS_CHECK(glyph && CGRectGetMaxX(glyph.frame) == 374);
         UIView *first = entry.subviews.firstObject;
         if (redesigned) {
+            UIView *wash = side.view.subviews.firstObject;
+            HARNESS_CHECK([wash.layer isKindOfClass:CAGradientLayer.class] && ((CAGradientLayer *)wash.layer).colors.count == 2);
+            HARNESS_CHECK(!wash.hidden && wash.subviews.count == 1 && wash != drawer);
             HARNESS_CHECK([side.view.backgroundColor isEqual:UIColor.blackColor] && !SGIsVisibleColor(drawer.layer.backgroundColor));
             HARNESS_CHECK(SGRIsGlassShape(first) && CGPointEqualToPoint(first.center, glyph.center));
             CGFloat r, g, b;
@@ -1143,6 +1221,8 @@ static void addBars(UIWindow *window) {
         empty(drawer);
         HARNESS_CHECK(count(drawer) == 1 && drawer.contentInset.top == 56);
         HARNESS_CHECK(entry.superview == drawer && entry.subviews.firstObject == first);
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyHomePlayingColour];
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyPageAmbient];
         UIViewController *settings = [NSClassFromString(@(kSettingsClass)) new];
         UICollectionView *list = [[UICollectionView alloc] initWithFrame:CGRectMake(0, 0, 390, 600) collectionViewLayout:[UICollectionViewFlowLayout new]];
         list.contentInset = UIEdgeInsetsMake(2, 3, 17, 5);

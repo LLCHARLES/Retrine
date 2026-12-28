@@ -321,6 +321,8 @@ void SGRPlayerShowLyricsOnOpen(void);
 
 // Whether the playing track has lyrics the player can show.
 BOOL SGRPlayerLyricsAvailable(void);
+// None yet, but they are being looked for: the button works, and the page says so until they are here.
+BOOL SGRPlayerLyricsComing(void);
 // Whether the playing track has none: its grace is over and nothing is looking for them any more.
 BOOL SGRPlayerLyricsNone(void);
 // Whether the player is showing them (not the queue page in their place).

@@ -10,6 +10,8 @@
 #import <UIKit/UIKit.h>
 
 @interface SGGlowSwitch : UIControl
+// The rainbow goes round once from now, on the switches that come into a window or are painted meanwhile.
++ (void)turnOnce;
 @property (nonatomic, getter=isOn) BOOL on;
 - (void)setOn:(BOOL)on animated:(BOOL)animated;
 @end

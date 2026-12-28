@@ -5,6 +5,7 @@ extern NSString *SGHarnessImported, *SGHarnessOfferTrack;
 extern NSString *SGHarnessCompletedLookup;
 extern BOOL SGHarnessOfflineRead;
 extern BOOL SGRPlayerLyricsAvailable(void);
+extern NSNotificationName const SGRKaraokeLoadingDidChange;
 extern void (^SGHarnessRetryLyrics)(NSString *);
 
 static UIButton *toolNamed(UIView *view, NSString *title) {
@@ -85,9 +86,12 @@ static void toolsChecks(UIWindow *window) {
     [root.view addSubview:view];
     [view tick];
     check(view.hidden && !SGRPlayerLyricsAvailable(), @"an unknown lookup is not a confirmed miss");
+    __block BOOL loadingChanged = NO;
+    id observer = [NSNotificationCenter.defaultCenter addObserverForName:SGRKaraokeLoadingDidChange object:view queue:nil
+                                                              usingBlock:^(NSNotification *note) { loadingChanged = YES; }];
     SGHarnessLooking = YES;
     [view tick];
-    check(!SGRPlayerLyricsAvailable() && extrasLabel(view, @"Loading lyrics…") && !toolNamed(view, @"Retry"),
+    check(!SGRPlayerLyricsAvailable() && loadingChanged && view.hidden && !toolNamed(view, @"Retry"),
           @"pending Spotify lookup does not enable a missing-lyrics action");
     SGHarnessLooking = NO;
     SGHarnessCompletedLookup = track;
@@ -110,9 +114,11 @@ static void toolsChecks(UIWindow *window) {
     check(!view.hidden && retry.enabled, @"confirmed miss offers retry");
     __block NSString *retried;
     SGHarnessRetryLyrics = ^(NSString *key) { retried = key; SGHarnessLooking = YES; };
+    loadingChanged = NO;
     [retry sendActionsForControlEvents:UIControlEventTouchUpInside];
-    check([retried isEqual:track] && extrasLabel(view, @"Loading lyrics…") && !toolNamed(view, @"Retry"),
-          @"retry requests this song and shows loading without a second retry");
+    check([retried isEqual:track] && loadingChanged && view.hidden && !toolNamed(view, @"Retry"),
+          @"retry requests this song and signals the player's loading overlay without a second retry");
+    [NSNotificationCenter.defaultCenter removeObserver:observer];
     SGHarnessLooking = SGHarnessMissing = NO;
     SGHarnessRetryLyrics = nil;
     SGKaraokeKeepLines(track, @[]);

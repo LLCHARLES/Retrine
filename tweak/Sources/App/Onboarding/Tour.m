@@ -463,7 +463,7 @@ static BOOL adFree(void) {
     _lyricsTip = (UILabel *)((UIStackView *)lyrics.arrangedSubviews.lastObject).arrangedSubviews.lastObject;
     BOOL liveActivity = NO;
     if (@available(iOS 17.0, *)) liveActivity = YES;
-    UIStackView *airPods = cardRow(@"airpods.pro",
+    UIStackView *airPods = cardRow(@"airpodspro",
                                    liveActivity ? SGL(@"settings.onboarding.tips.airpods.title_live", @"AirPods gestures, Live Activity")
                                                 : SGL(@"settings.onboarding.tips.airpods.title", @"AirPods gestures"),
                                    liveActivity ? SGL(@"settings.onboarding.tips.airpods.text_live", @"Nod twice or shake your head to control the music, with a chime; and the track on the "

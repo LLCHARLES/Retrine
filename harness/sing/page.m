@@ -237,6 +237,14 @@ int main(void) {
         SAY([page valueForKey:@"readings"] != nil, @"the lights are read");
         CALayer *voiceLight = [[page valueForKey:@"marks"][SGStageVoice] valueForKey:@"light"];
         float lit = voiceLight.opacity;
+        float levels[SGStageParts] = {0};
+        SAY(SGStageReadLoudness(levels) && levels[SGStageVoice] > 0, @"the singing voice has a reading");
+        float original = levels[SGStageVoice];
+        SGSetStageGain(SGStageVoice, .5f);
+        SAY(SGStageReadLoudness(levels) && levels[SGStageVoice] == original * .5f, @"the voice light follows its Stage level");
+        SGToggleStageSolo(SGStageBand);
+        SAY(SGStageReadLoudness(levels) && levels[SGStageVoice] == 0, @"soloing the band extinguishes the voice reading");
+        SGStageResetSpots();
         sg_giveUps = 2;
         [sg_song.track setURI:@"spotify:track:next"];
         play(NO);
@@ -254,6 +262,10 @@ int main(void) {
 
         puts("Lossless, which plays its file only over the song as it is");
         SAY(!SGSingChangesSound(), @"Stage on and resting: the file may play");
+        SGToggleStageMute(SGStageVoice);
+        SAY(!canRest() && SGSingChangesSound(), @"Stage-only mute wakes the resting model");
+        SGToggleStageMute(SGStageVoice);
+        SAY(canRest() && !SGSingChangesSound(), @"clearing the last mute releases the model");
         SGSetStageSpot(SGStageBand, (SGStageSpot){40, 3});
         SAY(SGSingChangesSound(), @"a part moved: Spotify's sound at once");
         SGStageResetSpots();

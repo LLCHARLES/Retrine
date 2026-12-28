@@ -397,7 +397,7 @@ static NSString *swiftStockSymbol(UIView *live) {
 
 static NSString *stockSymbol(NSString *title, UIView *live) {
     if (!SGEnabled(SGRKeyNavbarSymbols)) return nil;
-    NSString *uri = SGRNavbarStockPage(title);
+    NSString *uri = SGStockNavbarPage(title);
     if (!uri) return swiftStockSymbol(live);
     if (SGRNavbarPageSymbols()[uri]) return SGRNavbarPageSymbols()[uri];
     if ([uri hasPrefix:@"spotify:upsell:"] || [uri hasPrefix:@"spotify:premium"]) return kPremiumSymbol;
@@ -421,7 +421,7 @@ static BOOL isSearch(UIView *item, SGRTabItemPass *pass) {
     NSString *uri = SGRTabPresentation(item)[SGRNavbarURI];
     if (!isOwnTab(item)) {
         NSString *title = sourceStockID(item, SGRTabViewsFor(item, pass).label);
-        uri = SGRNavbarStockPage(title);
+        uri = SGStockNavbarPage(title);
     }
     return [uri isEqualToString:kSearchURI] || [uri isEqualToString:kFindURI];
 }

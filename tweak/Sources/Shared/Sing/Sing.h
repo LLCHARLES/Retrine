@@ -27,7 +27,8 @@
 // separator-stems.mlmodelc: SCNet (starrytong, MIT), exported by harness/sing/export_stems.py, which gives the drums and
 // the bass besides the vocals, so the page has a level for each of them and for the rest. Or Combined, both of the
 // first and the last: the full model takes the vocals out and Instruments splits what is left, which finds every part
-// better than Instruments alone and runs two models for each window.
+// better than Instruments alone and runs two models for each window. Instruments runs only while a level or a place of the
+// drums, the bass or the rest needs it, or a page with their controls is on screen (Sing.x).
 //
 // Threading: main thread, but for what Sing.x's render side and the engine say.
 #import <UIKit/UIKit.h>
@@ -95,6 +96,7 @@ static inline BOOL SGSingFollowsLyrics(void) {
 #define SGKeyStageVenue @"spotifyglass.sing.stage.venue"
 #define SGKeyStageHead @"spotifyglass.sing.stage.head"
 #define SGKeyStageSeat @"retrine.sing.stage.seat"
+enum { kSGStageUserPresetCount = 3 };
 
 typedef NS_ENUM(NSInteger, SGSingStem) {
     SGSingStemVocals = 0,
@@ -216,8 +218,20 @@ void SGSetStageSpot(SGStagePlace place, SGStageSpot spot);
 void SGStageResetSpots(void);
 float SGStageSpreadOf(SGStagePlace place);
 void SGSetStageSpread(SGStagePlace place, float spread);
+float SGStageGainOf(SGStagePlace place);
+void SGSetStageGain(SGStagePlace place, float gain);
+BOOL SGStageMuted(SGStagePlace place);
+BOOL SGStageSoloed(SGStagePlace place);
+void SGToggleStageMute(SGStagePlace place);
+void SGToggleStageSolo(SGStagePlace place);
 SGStageSeat SGStageSeatNow(void);
 void SGApplyStageSeat(SGStageSeat seat);
+BOOL SGStageHasPreset(NSInteger slot);
+NSString *SGStagePresetName(NSInteger slot);
+NSInteger SGStageActivePreset(void);
+void SGSaveStagePreset(NSInteger slot, NSString *name);
+void SGApplyStagePreset(NSInteger slot);
+void SGDeleteStagePreset(NSInteger slot);
 void SGStageResetAll(void);
 SGStageVenue SGStageVenueNow(void);
 // Echo, Recenter or Stereo width, by its key.

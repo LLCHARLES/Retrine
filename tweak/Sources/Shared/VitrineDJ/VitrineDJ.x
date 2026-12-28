@@ -412,6 +412,10 @@ static NSArray<NSString *> *shown(NSArray<NSString *> *songs) {
 static NSMutableDictionary<NSString *, SGDJSong *> *sSongs;   // what Spotify says of songs, as far as it was looked up in this launch
 static NSMutableSet<NSString *> *sAskedSongs;
 
+NSString *SGDJCachedGenre(NSString *uri) {
+    return uri ? SGDJGenreOf(sSongs[uri].words, nil) : nil;
+}
+
 // All that is asked of a song, for what the DJ learns of it.
 static NSArray<NSNumber *> *allKinds(void) { return @[@(SGSpotifyTrackV4), @(SGDJMetadataTempo), @(SGDJMetadataWords)]; }
 
@@ -428,7 +432,14 @@ static void readSong(NSMutableDictionary<NSString *, SGDJSong *> *songs, NSStrin
 
 static void keepSongs(NSDictionary<NSString *, SGDJSong *> *songs) {
     if (!sSongs) sSongs = [NSMutableDictionary dictionary];
+    NSString *playing = SGURIString(SGPlayerState().track.URI);
+    SGDJSong *previous = playing ? sSongs[playing] : nil;
     for (NSString *song in songs) if (songs[song].traits.count >= sSongs[song].traits.count) sSongs[song] = songs[song];   // an answer can lack the words
+    if (playing && previous != sSongs[playing]) {
+        NSString *before = SGDJGenreOf(previous.words, nil), *after = SGDJCachedGenre(playing);
+        if (before != after && ![before isEqual:after])
+            [NSNotificationCenter.defaultCenter postNotificationName:SGDJCachedGenreDidChange object:playing];
+    }
 }
 
 // SGSpotifyVisitTracks handles typed Track entities. The DJ also requests descriptor, tempo and voice extensions.

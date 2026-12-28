@@ -28,6 +28,7 @@ NSArray<NSNumber *> *SGDSPGains(NSString *key) { return @[]; }
 const double SGDSPEqualizerFrequencies[15] = {25,40,63,100,160,250,400,630,1000,1600,2500,4000,6300,10000,16000};
 const double SGDSPCompanderFrequencies[7] = {95,200,400,800,1600,3200,6400};
 void SGAutoEqOutputChanged(NSString *uid, NSString *name) {}
+BOOL SGDSPFollowingPreset(void) { return NO; }
 NSString *SGDSPLibraryPath(NSString *effect, NSString *name) { return nil; }
 NSArray<NSString *> *SGDSPEffectSwitches(void) { return @[]; }
 NSArray<NSString *> *SGDSPReverbPresetNames(void) { return @[@"Small"]; }
@@ -339,6 +340,9 @@ BOOL SGSingModelUpdateAvailable(void) { return NO; }
 NSString *SGSingModelSizeText(void) { return @"31 MB"; }
 NSURL *SGSingModelURL(void) { return [NSURL fileURLWithPath:@"/tmp/fake-model"]; }
 void SGSingRemoveOldModel(void) {}
+void SGObservePrefs(void (^changed)(void)) {
+    [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) { changed(); }];
+}
 double SGSingLoaderCPUDeadline = 30, SGSingLoaderNeuralDeadline = 60, SGSingLoaderKeepSeconds = 60;
 static SGSingLoaderState sg_loaderState = SGSingLoaderReady;
 SGSingLoaderState SGSingLoaderCurrentState(void) { return sg_loaderState; }
@@ -348,6 +352,9 @@ NSString *SGSingModelIdentity(NSArray<NSURL *> *urls) { return urls.firstObject.
 NSArray<NSURL *> *SGSingLoaderURLs(void) { return SGSingModelURLs(); }
 SGSingSeparator *SGSingLoaderSeparator(void) { return sg_testSep; }
 NSString *SGSingLoaderError(void) { return nil; }
+NSString *SGSingLoaderPartsError(void) { return nil; }
+NSTimeInterval SGSingLoaderPartsSeconds(void) { return -1; }
+SGSingFastState SGSingLoaderPartsFastState(void) { return SGSingFastNone; }
 NSTimeInterval SGSingLoaderSeconds(void) { return 0; }
 SGSingFastState SGSingLoaderFastState(void) { return SGSingFastNone; }
 NSTimeInterval SGSingLoaderFastSeconds(void) { return 0; }
@@ -357,6 +364,7 @@ void SGSingLoaderSetForeground(BOOL fg) {}
 void SGSingLoaderWant(NSArray<NSURL *> *urls, BOOL neural) {}
 BOOL SGSingLoaderPrepareNeural(NSArray<NSURL *> *urls, void (^done)(BOOL loaded)) { return NO; }
 void SGSingLoaderRelease(void) {}
+void SGSingLoaderReleaseParts(void) {}
 void SGSingLoaderPurge(NSString *why) {}
 void SGSingLoaderDropFast(NSString *why) {}
 

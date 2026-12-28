@@ -58,6 +58,9 @@ __attribute__((constructor)) static void underneath(void) {
 
 // These preference stubs read live values or fallbacks, so there is no cache to invalidate.
 void SGPrefsChanged(void) {}
+void SGObservePrefs(void (^changed)(void)) {
+    [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) { changed(); }];
+}
 void SGMigrateKey(NSString *from, NSString *to) {}
 
 BOOL harnessActivityOn;
@@ -202,6 +205,7 @@ static void recordCommand(id receiver, NSString *route, CommandPlayer *player) {
 @end
 static SPTEsperantoPlayer *sg_player;
 static NSUInteger discoveryReads;
+id SGPlayer(void) { return sg_player; }
 id SGPlayerInstance(void) { discoveryReads++; return sg_player; }
 @interface ModernPlayer : SPTEsperantoPlayer @end
 @implementation ModernPlayer

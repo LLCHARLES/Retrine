@@ -57,6 +57,10 @@ void SGSingEngineDestroy(SGSingEngine *engine);
 // A cached stretch can play without a separator.
 void SGSingEngineSetSeparator(SGSingEngine *engine, SGSingSeparator *separator);
 void SGSingEngineSetSongs(SGSingEngine *engine, const SGSingPlace *songs, int count);
+// Whether what plays now was separated without the drums and the bass (a model of the vocals alone, or a song kept from one), so
+// a level or a place of theirs has nothing to act on yet, and the rest is the whole band. A separator, or a song kept, that gives them separates what is already
+// held again from a little after what plays, the vocals crossfaded.
+bool SGSingEngineVocalsAlone(SGSingEngine *engine);
 bool SGSingEngineWantsModel(SGSingEngine *engine);
 void SGSingEngineSetOn(SGSingEngine *engine, bool on);
 bool SGSingEngineOn(SGSingEngine *engine);
@@ -112,9 +116,10 @@ void SGSingEngineSetPlaybackPaused(SGSingEngine *engine, bool paused);
 void SGSingEngineSetLeadCap(SGSingEngine *engine, double seconds);
 // A stretch with no vocals to take out (nothing sung, or only another singer's part), in seconds ahead of what plays now
 // (`from` may be behind it): windows all inside it go by without the model, their vocals silence. One at a time, the last
-// one set; none with `to` not after `from`, and a flush ends it. Not for a level or a place given to anything but the vocals, which the model alone can tell.
+// one set; none with `to` not after `from`, and a flush ends it. Without a separator what is
+// not kept rests too from kSGSingEngineRestEdge seconds before it until what is kept goes on. Not for a level or a place given to anything but the vocals, which the model alone can tell.
+#define kSGSingEngineRestEdge 0.5
 void SGSingEngineSetBreak(SGSingEngine *engine, double from, double to);
-// Drops the sound held ahead, at the next render; the lead reads as dropped from now.
 void SGSingEngineFlush(SGSingEngine *engine);
 // Seconds of Spotify's sound held ahead of what plays, as the render thread left it.
 double SGSingEngineLead(SGSingEngine *engine);

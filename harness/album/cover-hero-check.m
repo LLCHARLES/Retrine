@@ -1233,12 +1233,22 @@ static void checkEdges(UIWindow *window) {
         UIScrollView *list = [[UIScrollView alloc] initWithFrame:p.page.bounds];
         list.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
         list.contentSize = CGSizeMake(kWidth, 2 * p.page.bounds.size.height);
+        list.accessibilityIdentifier = @"PCFFTabLayoutViewController.containerScrollView";
+        UIScrollView *overlay = [[UIScrollView alloc] initWithFrame:p.page.bounds];
+        overlay.accessibilityIdentifier = @"PCFFTabLayoutViewController.overlayScrollView";
+        overlay.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+        overlay.contentSize = list.contentSize;
         [p.page addSubview:list];
+        [p.page addSubview:overlay];
         [list addSubview:p.hero];
         [window addSubview:p.page];
         [p.hero layoutIfNeeded];
         for (size_t i = 0; i < sizeof kEdgeScrolls / sizeof *kEdgeScrolls; i++) {
-            list.contentOffset = CGPointMake(0, kEdgeScrolls[i]);
+            overlay.contentOffset = CGPointMake(0, kEdgeScrolls[i]);
+            list.contentOffset = overlay.contentOffset;
+            CALayer *scrim = [p.hero valueForKey:@"scrim"];
+            [scrim layoutIfNeeded];
+            HARNESS_CHECK([p.hero convertPoint:scrim.frame.origin toView:nil].y == 0);
             checkHeroEdges([@"album " stringByAppendingString:name], p.hero, color, fieldColorOf(p), kEdgeScrolls[i]);
         }
         [p.page removeFromSuperview];

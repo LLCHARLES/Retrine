@@ -12,6 +12,7 @@ static const CGFloat kQueueSearchHeight = 48;
     _search.returnKeyType = UIReturnKeyDone;
     _search.autocorrectionType = UITextAutocorrectionTypeNo;
     [_search addTarget:self action:@selector(searchChanged) forControlEvents:UIControlEventEditingChanged];
+    if (_musicStyle) [_search addTarget:self action:@selector(closeSwipe) forControlEvents:UIControlEventEditingDidBegin];
     [_search addTarget:_search action:@selector(resignFirstResponder) forControlEvents:UIControlEventEditingDidEndOnExit];
     _jump = [UIButton buttonWithType:UIButtonTypeSystem];
     [_jump setImage:[UIImage systemImageNamed:@"scope"] forState:UIControlStateNormal];

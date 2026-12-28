@@ -23,6 +23,7 @@
 // Every hook installs only while Redesigned UI is on (SGRedesignedUI); the native look's do not then.
 // Threading: main thread only.
 #import <UIKit/UIKit.h>
+#import "Core/SGLog.h"
 #import "PlaylistMetadataFilter.h"
 
 // Read at launch, each on until switched off (PlaylistSettings.m). PlaylistHeader.x: a tap on the header's
@@ -88,10 +89,10 @@ BOOL SGRPlaylistPageEditInfo(UIView *page, NSString **uri, NSString **spotifyNam
 extern NSString *const SGRPlaylistListIdentifier;
 extern const CGFloat SGRPlaylistTrackHeight;
 static inline Class SGRPlaylistListClass(void) {
-    return NSClassFromString(@"_TtC35ListUXPlatform_FreeTierPlaylistImpl25FTPPlaylistCollectionView");
+    return SGFindClass(@"_TtC35ListUXPlatform_FreeTierPlaylistImpl25FTPPlaylistCollectionView");
 }
 static inline Class SGRPlaylistLegacyListClass(void) {
-    return NSClassFromString(@"_TtC35ListUXPlatform_FreeTierPlaylistImpl32FTPTouchCancellingCollectionView");
+    return SGFindClass(@"_TtC35ListUXPlatform_FreeTierPlaylistImpl32FTPTouchCancellingCollectionView");
 }
 extern NSString *const SGRCollectionArtistListIdentifier;
 // PlaylistMenu.x. The row of curation pills over the first track (own-playlist/01.txt:33).

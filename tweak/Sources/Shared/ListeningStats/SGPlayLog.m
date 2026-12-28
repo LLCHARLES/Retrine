@@ -128,24 +128,33 @@ static NSString *stringIn(id value) {
     return [value isKindOfClass:NSString.class] && [value length] ? value : nil;
 }
 
-// Both shapes are UTC. sscanf and timegm rather than NSDateFormatter: an extended export runs to 100k
-// rows and more, and the formatter costs microseconds a row.
+// Days from 1970 to the first of the month, `month` from 0 and past 11 for a later year.
+static int64_t daysTo(int64_t year, int64_t month) {
+    year += month / 12;
+    month %= 12;
+    // Counted in years that begin in March, so that a leap day is a year's last.
+    int64_t from = month < 2 ? year - 1 : year, era = (from >= 0 ? from : from - 399) / 400, of = from - era * 400;
+    return era * 146097 + of * 365 + of / 4 - of / 100 + (153 * ((month + 10) % 12) + 2) / 5 - 719468;
+}
+
+// Both shapes are UTC. Arithmetic rather than NSDateFormatter or timegm: an extended export runs to 100k
+// rows and more. The formatter costs microseconds a row, and timegm was half of reading a file.
 static int64_t timeIn(NSString *text, BOOL seconds) {
-    struct tm tm = {0};
     const char *shape = seconds ? "dddd-dd-ddTdd:dd:ddZ" : "dddd-dd-dd dd:dd";
     if (text.length != strlen(shape)) return 0;
     const char *c = text.UTF8String;
     for (NSUInteger i = 0; shape[i]; i++)
         if (shape[i] == 'd' ? (c[i] < '0' || c[i] > '9') : c[i] != shape[i]) return 0;
-    if (seconds) sscanf(c, "%4d-%2d-%2dT%2d:%2d:%2d", &tm.tm_year, &tm.tm_mon, &tm.tm_mday, &tm.tm_hour, &tm.tm_min, &tm.tm_sec);
-    else sscanf(c, "%4d-%2d-%2d %2d:%2d", &tm.tm_year, &tm.tm_mon, &tm.tm_mday, &tm.tm_hour, &tm.tm_min);
-    if (tm.tm_mon < 1 || tm.tm_mon > 12 || tm.tm_mday < 1 || tm.tm_mday > 31 ||
-        tm.tm_hour > 23 || tm.tm_min > 59 || tm.tm_sec > 59) return 0;
-    tm.tm_year -= 1900;
-    tm.tm_mon -= 1;
-    int day = tm.tm_mday;
-    time_t end = timegm(&tm);
-    return tm.tm_mday == day ? end : 0;
+    int64_t year = (c[0] - '0') * 1000 + (c[1] - '0') * 100 + (c[2] - '0') * 10 + (c[3] - '0');
+    int64_t mon = (c[5] - '0') * 10 + (c[6] - '0');
+    int64_t mday = (c[8] - '0') * 10 + (c[9] - '0');
+    int64_t hour = (c[11] - '0') * 10 + (c[12] - '0');
+    int64_t min = (c[14] - '0') * 10 + (c[15] - '0');
+    int64_t sec = seconds ? (c[17] - '0') * 10 + (c[18] - '0') : 0;
+    if (mon < 1 || mon > 12 || mday < 1 || mday > 31 || hour > 23 || min > 59 || sec > 59) return 0;
+    int64_t monthStart = daysTo(year, mon - 1);
+    if (mday > daysTo(year, mon) - monthStart) return 0;
+    return ((monthStart + mday - 1) * 24 + hour) * 3600 + min * 60 + sec;
 }
 
 // ponytail: the export has no track lengths, so an imported play counts from 30 s only; a full play of
@@ -376,13 +385,30 @@ SGHistoryImport *SGReadHistoryURLs(NSArray<NSURL *> *urls) {
 
 static NSString *field(NSString *text) {
     if (!text) return @"";
-    NSArray *parts = [text componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"\t\r\n"]];
+    static NSCharacterSet *tabsAndLines;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ tabsAndLines = [NSCharacterSet characterSetWithCharactersInString:@"\t\r\n"]; });
+    if ([text rangeOfCharacterFromSet:tabsAndLines].location == NSNotFound) return text;
+    NSArray *parts = [text componentsSeparatedByCharactersInSet:tabsAndLines];
     return [parts componentsJoinedByString:@" "];
 }
 
+static void appendLine(NSMutableString *lines, SGPlay *play, BOOL persistSource) {
+    char numbers[48];
+    snprintf(numbers, sizeof numbers, "%lld\t%lld", play.end, play.ms);
+    [lines appendString:@(numbers)];
+    NSString *fields[4] = {play.uri ?: @"", play.title ?: @"", play.artist ?: @"", play.album ?: @""};
+    for (int i = 0; i < 4; i++) {
+        [lines appendString:@"\t"];
+        [lines appendString:field(fields[i])];
+    }
+    [lines appendString:persistSource && play.fromSpotify ? @"\tspotify\n" : @"\n"];
+}
+
 static NSString *lineOf(SGPlay *play, BOOL persistSource) {
-    return [NSString stringWithFormat:@"%lld\t%lld\t%@\t%@\t%@\t%@%@\n", play.end, play.ms, field(play.uri), field(play.title),
-            field(play.artist), field(play.album), persistSource && play.fromSpotify ? @"\tspotify" : @""];
+    NSMutableString *line = [NSMutableString stringWithCapacity:96];
+    appendLine(line, play, persistSource);
+    return line;
 }
 
 NSString *SGTrackKey(SGPlay *play) {
@@ -695,10 +721,22 @@ static BOOL sameHistory(struct stat a, struct stat b) {
         else if (last != '\n') written = [handle writeData:[NSData dataWithBytes:"\n" length:1] error:&writeError];
     }
     if (written && rows.length) written = [handle writeData:[rows dataUsingEncoding:NSUTF8StringEncoding] error:&writeError];
-    for (SGPlay *play in plays) {
-        if (!written) break;
-        @autoreleasepool {
-            written = [handle writeData:[lineOf(play, YES) dataUsingEncoding:NSUTF8StringEncoding] error:&writeError];
+    if (written && plays.count) {
+        NSMutableString *batch = [NSMutableString stringWithCapacity:65536];
+        for (SGPlay *play in plays) {
+            appendLine(batch, play, YES);
+            if (batch.length >= 65536) {
+                @autoreleasepool {
+                    written = [handle writeData:[batch dataUsingEncoding:NSUTF8StringEncoding] error:&writeError];
+                }
+                [batch setString:@""];
+                if (!written) break;
+            }
+        }
+        if (written && batch.length) {
+            @autoreleasepool {
+                written = [handle writeData:[batch dataUsingEncoding:NSUTF8StringEncoding] error:&writeError];
+            }
         }
     }
     if (written) written = [handle synchronizeAndReturnError:&writeError];

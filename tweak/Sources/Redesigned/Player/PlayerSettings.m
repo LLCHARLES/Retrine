@@ -305,6 +305,8 @@ static CGRect mixRect(CGRect a, CGRect b, CGFloat t) {
     _title.textColor = SGRPrimary();
     _artist = [SGMarqueeLabel playerLabel];
     _artist.textColor = SGRSecondary();
+    _title.partner = _artist;
+    _artist.partner = _title;
     _more = glyphView(@"ellipsis", kMoreGlyph, UIImageSymbolWeightSemibold);
     _star = glyphView(@"star", kMoreGlyph, UIImageSymbolWeightSemibold);
     [_canvas addSubview:_title];

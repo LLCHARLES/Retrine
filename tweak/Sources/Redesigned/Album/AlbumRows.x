@@ -77,6 +77,7 @@ static const CGFloat kBadgeGap = 4;
 // between the text and the count.
 static const CGFloat kCountGap = 2, kCountTextGap = 8;
 static const CGFloat kTrackControlWidth = 48, kTrackControlInset = 8;
+static const CGFloat kSavedCanvas = 24, kDownloadSide = 16;
 
 static char kRowKey, kSubtitleKey, kLineKey, kTitleKey, kBadgeKey, kAgeBadgeKey, kArtistKey, kChangeKey, kRowSizeKey;
 static char kAlbumKey, kMenuKey, kCountKey, kCountChangeKey;
@@ -576,7 +577,7 @@ static void applyCredit(UIView *cell, UIView *row, BOOL hideArtistLine, UIView *
     // The model geometry already describes the destination during a row animation.
     BOOL titleReady = CGAffineTransformIsIdentity(title.transform) && narrowWidth >= title.font.lineHeight;
     BOOL canPlaceBadge = titleReady && drawBadge && alignment != NSTextAlignmentCenter &&
-        fitsTrackLine(title, narrowWidth, &text);
+        (fitsTrackLine(title, narrowWidth, &text) || singleLineSource(frames, title));
     BOOL centerTitle = hideArtistLine && !occupied && (!drawBadge || canPlaceBadge);
     if (centerTitle && !titleReady) return;
 
@@ -811,34 +812,45 @@ static BOOL shownUnder(UIView *view, UIView *top) {
 // The box, in the row, of what trails its text: ⋯ and every control shown in the stack it sits in, each by its box as ⋯
 // is. On a liked track that is the green check before ⋯ (Components.UI.AddToButton, in an element view of its own that
 // Spotify hides on a track not liked), which the count was drawn over (issue #41).
-static CGRect trailingFrameOf(UIView *menu, UIView *row) {
+static CGRect trailingFrameOf(UIView *menu, UIView *row, BOOL visual) {
     __block CGRect frame = menu ? [menu.superview convertRect:menu.frame toView:row] : CGRectNull;
     UIView *stack = menu.superview;
     while (stack && stack != row && ![stack.accessibilityIdentifier isEqualToString:@"Encore.StackView"]) stack = stack.superview;
     SGForEachView(row, ^(UIView *v) {
         BOOL control = stack && stack != row && [v isKindOfClass:UIControl.class] && [v isDescendantOfView:stack];
-        if (!control && ![v.accessibilityIdentifier hasPrefix:@"Components.UI.AddToButton"]) return;
-        if (!CGRectIsEmpty(v.bounds) && shownUnder(v, row)) frame = CGRectUnion(frame, [v convertRect:v.bounds toView:row]);
+        NSString *identifier = v.accessibilityIdentifier;
+        BOOL saved = [identifier hasPrefix:@"Components.UI.AddToButton"] || [identifier isEqual:@"Components.UI.CurationButton"] ||
+                     [identifier isEqual:@"Components.UI.CurateUndoButton"];
+        if ((!control && !saved) || CGRectIsEmpty(v.bounds) || !shownUnder(v, row)) return;
+        CGRect box = [v convertRect:v.bounds toView:row];
+        // The download sits beside the glyph, but text must clear the whole tap target.
+        if (visual && saved && box.size.width > kSavedCanvas) box = CGRectInset(box, (box.size.width - kSavedCanvas) / 2, 0);
+        frame = CGRectUnion(frame, box);
     });
     return frame;
 }
 
-static CGRect countControls(UIView *menu, UIView *row) {
-    if (!menu || !shownUnder(menu, row)) return CGRectNull;
+static BOOL menuPlaced(UIView *menu, UIView *row) {
+    if (!menu || !shownUnder(menu, row)) return NO;
     for (UIView *part = menu; part && part != row; part = part.superview)
-        if (CGRectIsEmpty(part.bounds)) return CGRectNull;
-    return trailingFrameOf(menu, row);
+        if (CGRectIsEmpty(part.bounds)) return NO;
+    return YES;
+}
+
+static CGRect countControls(UIView *menu, UIView *row) {
+    return menuPlaced(menu, row) ? trailingFrameOf(menu, row, NO) : CGRectNull;
 }
 
 static CGRect downloadSlot(UIView *row, UIView *icon, BOOL rtl) {
-    if (CGRectIsEmpty(icon.bounds) || !shownUnder(icon, row)) return CGRectNull;
+    if (CGRectIsEmpty(icon.bounds) || CGRectIsEmpty(icon.frame) || !shownUnder(icon, row)) return CGRectNull;
     if ([icon isKindOfClass:UIImageView.class] && !((UIImageView *)icon).image && !icon.subviews.count) return CGRectNull;
     UIView *menu = SGRFindByIdentifier(row, @"Components.UI.ContextMenuButton*", &kMenuKey);
-    CGRect controls = countControls(menu, row);
-    if (CGRectIsNull(controls)) controls = trailingFrameOf(nil, row);
+    CGRect controls = trailingFrameOf(menuPlaced(menu, row) ? menu : nil, row, YES);
     CGFloat edge = CGRectIsNull(controls) ? (rtl ? CGRectGetMinX(row.bounds) + kTrackControlInset : CGRectGetMaxX(row.bounds) - kTrackControlInset)
                                           : (rtl ? CGRectGetMaxX(controls) : CGRectGetMinX(controls));
-    CGSize size = [icon convertRect:icon.bounds toView:row].size;
+    CGSize size = icon.bounds.size;
+    CGFloat scale = kDownloadSide / MAX(size.width, size.height);
+    size = CGSizeMake(size.width * scale, size.height * scale);
     return CGRectMake(rtl ? edge + kBadgeGap : edge - kBadgeGap - size.width,
                       CGRectGetMidY(row.bounds) - size.height / 2, size.width, size.height);
 }
@@ -899,6 +911,8 @@ static void placeDownload(SGRAlbumDownload *download, UIView *row) {
     CGRect target = [row convertRect:download.slot toView:icon.superview];
     CGAffineTransform shift = icon.transform;
     download.before = shift;
+    CGFloat scale = target.size.width / icon.frame.size.width;
+    shift = CGAffineTransformScale(shift, scale, scale);
     shift.tx += CGRectGetMidX(target) - CGRectGetMidX(icon.frame);
     shift.ty += CGRectGetMidY(target) - CGRectGetMidY(icon.frame);
     icon.transform = download.after = shift;
@@ -987,7 +1001,7 @@ static UIView *applyCount(UIView *cell, UIView *row, UIView *page, NSArray<UIVie
     }
     SGRAlbumDownload *download = objc_getAssociatedObject(cell, &kDownloadKey);
     if (download && !CGRectIsNull(download.slot)) {
-        trailing = CGRectUnion(trailing, CGRectInset(download.slot, kCountGap - kBadgeGap, 0));
+        trailing = CGRectUnion(trailing, CGRectInset(download.slot, kCountGap - kCountTextGap, 0));
     }
     CGFloat edge = rtl ? CGRectGetMaxX(trailing) + kCountGap : CGRectGetMinX(trailing) - kCountGap;
     CGFloat column = 0, belowWidth = 0;

@@ -184,7 +184,7 @@ static void switchReduceMotion(BOOL on) {
 
 // The pill's ring: only on a Friday, one 3 s greeting turn by default or endless 6 s turns with SGRKeyHomeFridayRing
 // on, at no more than 30 frames a second, at the title's opacity as the title row scrolls, still while gone, and
-// stopped and resumed by Reduce Motion as it is switched.
+// skipped under Reduce Motion unless endless turns can resume.
 static void checkFriday(void) {
     UIWindow *window = [(id)UIApplication.sharedApplication.delegate window];
     UIView *glass = [[SGRHomeGlassHolder alloc] initWithFrame:CGRectMake(200, 100, 100, 44)];
@@ -208,6 +208,19 @@ static void checkFriday(void) {
           hostReducesMotion(), SGRReduceMotion(), ringTurn(ring) ? @"on" : @"off");
     CHECK(SGRReduceMotion() && !ringTurn(ring));
     switchReduceMotion(NO);
+    CHECK(!ringTurn(ring));
+
+    // After 30 minutes away a new greeting waits for the player to uncover Home.
+    extern __weak UIView *harnessSettledPlayerField;
+    UIView *cover = [[UIView alloc] initWithFrame:glass.frame];
+    [window addSubview:cover];
+    harnessSettledPlayerField = cover;
+    sg_fridayLeft = [NSDate dateWithTimeIntervalSinceNow:-(30 * 60)];
+    [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
+    CHECK(!ringTurn(ring));
+    harnessSettledPlayerField = nil;
+    [cover removeFromSuperview];
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerVisibilityDidChangeNotification object:nil];
     CABasicAnimation *turn = (CABasicAnimation *)ringTurn(ring);
     NSLog(@"[harness] Friday ring: host/app state %ld/%ld, host/fixture Reduce Motion %d/%d, window %d, resigning %d, power %d, heat %ld, turn %@, duration %.1f max FPS %.0f",
           (long)UIApplication.sharedApplication.applicationState, (long)fixtureState, hostReducesMotion(), SGRReduceMotion(),
@@ -215,8 +228,6 @@ static void checkFriday(void) {
           turn ? @"on" : @"off", turn.duration, turn.preferredFrameRateRange.maximum);
     CHECK(turn.duration == 3 && turn.repeatCount == 0 && turn.preferredFrameRateRange.maximum == 30);
 
-    extern __weak UIView *harnessSettledPlayerField;
-    UIView *cover = [[UIView alloc] initWithFrame:glass.frame];
     [window addSubview:cover];
     harnessSettledPlayerField = cover;
     [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerVisibilityDidChangeNotification object:nil];

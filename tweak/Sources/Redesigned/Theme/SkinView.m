@@ -458,7 +458,7 @@ static NSString *clockText(double seconds) {
 }
 
 - (void)enableLyrics {
-    BOOL there = SGRPlayerLyricsAvailable();
+    BOOL there = SGRPlayerLyricsAvailable() || SGRPlayerLyricsComing();
     if (_lyrics.enabled == there) return;
     _lyrics.enabled = there;
     [self setNeedsLayout];   // some styles draw its name on their page

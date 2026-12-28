@@ -155,6 +155,7 @@ void SGRHarnessReportAlbum(NSString *uri) {
         if ([observer respondsToSelector:@selector(playerStateDidReport:)]) [observer playerStateDidReport:sg_state];
 }
 
+static NSString *sg_track = @"harness";
 static id<SGPlayerStateObserver> firstTrackObserver;
 static dispatch_block_t afterFirstRefresh;
 void SGRHarnessObserveHandover(id preview, dispatch_block_t check) {
@@ -182,6 +183,7 @@ void SGRHarnessSetTrack(NSString *uri, NSString *imageURI, BOOL paused) {
     }
     // HARNESS_ARTIST, HARNESS_ALBUM and HARNESS_CANVAS (a video URL) give Animated artwork something to find.
     NSDictionary<NSString *, NSString *> *env = NSProcessInfo.processInfo.environment;
+    if ([env[@"HARNESS_SCENARIO"] isEqual:@"late"]) sg_track = [uri componentsSeparatedByString:@":"].lastObject;
     if (env[@"HARNESS_ARTIST"]) [track setValue:env[@"HARNESS_ARTIST"] forKey:@"artistName"];
     if (env[@"HARNESS_ALBUM"]) metadata[@"album_title"] = env[@"HARNESS_ALBUM"];
     if (env[@"HARNESS_CANVAS"]) {
@@ -280,7 +282,6 @@ void SGLyricsOpenCreditLinks(NSArray *links, UIView *from) {}
 #pragma mark - Shared/Lyrics/KaraokeSource.x
 
 static NSArray<SGKaraokeLine *> *sg_lines;
-static NSString *sg_track = @"harness";
 static NSInteger sg_position;
 static CFTimeInterval sg_started;
 
@@ -324,8 +325,12 @@ NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *trackID) { return sg_
 void SGKaraokeKeepLines(NSString *trackID, NSArray<SGKaraokeLine *> *lines) { sg_lines = lines; }
 void SGKaraokeRequestLyrics(NSString *trackID) {}
 NSNotificationName const SGKaraokeLinesKeptNotification = @"harness.karaokeLinesKept";
-BOOL SGKaraokeLooking(NSString *trackID) { return NO; }
-BOOL SGKaraokeLookupEnded(NSString *trackID) { return trackID != nil; }
+static BOOL sg_looking;   // the `late` scenario: the lines are still being looked for
+static BOOL sg_lookupFailed;
+void SGRHarnessLooking(BOOL looking) { sg_looking = looking; }
+void SGRHarnessLookupFailed(void) { sg_looking = NO; sg_lookupFailed = YES; }
+BOOL SGKaraokeLooking(NSString *trackID) { return sg_looking; }
+BOOL SGKaraokeLookupEnded(NSString *trackID) { return trackID != nil && !SGKaraokeLooking(trackID); }
 BOOL SGLyricsPlaybackRequestsActive(void) { return NO; }
 NSNotificationName const SGLyricsPlaybackRequestsDidIdleNotification = @"harness.lyrics.idle";
 // No player, but for the settings and automix scenarios, whose recorder counts the commands sent to it.
@@ -489,10 +494,15 @@ void SGLyricsSetOutputDelayMs(NSInteger ms) {}
 NSInteger SGLyricsRouteOffsetMs(void) { return 0; }
 void SGLyricsSetRouteOffsetMs(NSInteger ms) {}
 void SGLyricsReload(NSString *trackID) {
-    [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsDidReloadNotification object:nil userInfo:trackID ? @{@"track": trackID} : nil];
+    [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsDidReloadNotification object:trackID userInfo:trackID ? @{@"track": trackID} : nil];
 }
-BOOL SGLyricsLoadFailed(NSString *trackID) { return NO; }
-void SGLyricsRetry(NSString *trackID) { SGLyricsReload(trackID); }
+BOOL SGLyricsLoadFailed(NSString *trackID) { return sg_lookupFailed && [trackID isEqual:sg_track]; }
+void SGLyricsRetry(NSString *trackID) {
+    BOOL retry = SGLyricsLoadFailed(trackID);
+    sg_lookupFailed = NO;
+    SGLyricsReload(trackID);
+    if (retry) sg_looking = YES;
+}
 
 // PlayerTitle.x's engine: the title as the metadata has it.
 UIFont *SGRPlayerTitleFont(UIContentSizeCategory largest) { return [UIFont systemFontOfSize:20 weight:UIFontWeightSemibold]; }

@@ -1160,6 +1160,8 @@ static void placeRowNow(void) {
     if (sg_loop || sg_titleLoop || sg_artistLoop) {
         sg_titleLoop = placeLoop(sg_titleLoop, titleView, title);
         sg_artistLoop = placeLoop(sg_artistLoop, artistView, sg_artistLabel);
+        sg_titleLoop.partner = sg_artistLoop;
+        sg_artistLoop.partner = sg_titleLoop;
     }
     fadeOverflow(titleView, title);
 }
@@ -1342,6 +1344,20 @@ static SGLayoutLook currentLayoutLook(void) {
     [NSNotificationCenter.defaultCenter addObserverForName:SGPlayerMarqueeDidChange object:nil queue:nil usingBlock:^(NSNotification *note) {
         sg_loop = SGPlayerMarqueeLoops();
         placeRow();
+    }];
+    static NSString *sg_marqueeTrack;
+    [NSNotificationCenter.defaultCenter addObserverForName:@"spotifyglass.playerStateChanged" object:nil queue:nil usingBlock:^(NSNotification *note) {
+        SPTPlayerState *state = [note.object isKindOfClass:NSObject.class] ? note.object : SGPlayerState();
+        BOOL paused = state.isPaused;
+        id rawURI = state.track.URI;
+        NSString *uri = [rawURI isKindOfClass:NSString.class] ? rawURI : [rawURI isKindOfClass:NSURL.class] ? [(NSURL *)rawURI absoluteString] : nil;
+        BOOL same = !uri || [uri isEqualToString:sg_marqueeTrack];
+        if (uri) sg_marqueeTrack = uri;
+        sg_titleLoop.paused = sg_artistLoop.paused = paused;
+        if (!same) [(sg_titleLoop ?: sg_artistLoop) scrollAgain];
+    }];
+    [NSNotificationCenter.defaultCenter addObserverForName:@"spotifyglass.playerTransition" object:nil queue:nil usingBlock:^(NSNotification *note) {
+        [(sg_titleLoop ?: sg_artistLoop) scrollAgain];
     }];
     SGLayoutSetLookProvider(currentLayoutLook);
     [NSNotificationCenter.defaultCenter addObserverForName:SGRExplicitBadgeDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {

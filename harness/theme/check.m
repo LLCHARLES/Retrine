@@ -19,7 +19,12 @@
 #import "Settings/SGModPage.h"
 #import "../harness-wait.h"
 #import "../album/motion-player-double.h"
+#import "../shared/no-music-spectrum.h"
+#import "Core/SGVisualMode.h"
+#import "Redesigned/Home/SGRPageAmbient.h"
 #import "App/About/Backup.m"
+void SGDSPLeaveTrackPreset(void) {}
+void SGDSPReloadTrackPresets(void) {}
 #import "../backup/theme-check.inc"
 #import "Shared/LikedSongs/LikedMarks.h"
 #import "Settings/SGLikedColor.h"
@@ -202,7 +207,13 @@ BOOL SGArtworkRestore(NSDictionary *designs, NSError **error) { return NO; }
 static BOOL solid, contrast;
 static UIImage *cover;
 static NSString *playing = @"track-a", *coverOwner = @"track-a";
-static __weak id<SGPlayerStateObserver> follower;
+static UIColor *drawerTint;
+@implementation SGRPalette (PlayingColour)
++ (UIColor *)playingColour { return drawerTint; }
+@end
+BOOL SGRHomeLook(void) { return YES; }
+BOOL SGRPlayerIsVisible(void) { return NO; }
+BOOL SGRPlayerLandscapeCovers(UIWindow *window) { return NO; }
 
 @interface ThemeTrack : NSObject
 @property (nonatomic, copy) NSString *URI;
@@ -220,6 +231,10 @@ static BOOL lookLaunch(void) { return [NSProcessInfo.processInfo.arguments conta
 @interface ThemeLaunchDefaults : NSObject @end
 @implementation ThemeLaunchDefaults
 + (void)load {
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"drawer-mode"]) {
+        [NSUserDefaults.standardUserDefaults setVolatileDomain:@{SGKeyVisualMode:@(SGModeAeroDay),
+            SGRKeyHomePlayingColour:@YES, SGRKeyPageAmbient:@YES} forName:NSArgumentDomain];
+    }
     if (lookLaunch()) {
         [NSUserDefaults.standardUserDefaults setVolatileDomain:@{SGRKeyLook:@(SGRLookGlossyDay)} forName:NSArgumentDomain];
         SGPrefsChanged();
@@ -232,7 +247,11 @@ static BOOL lookLaunch(void) { return [NSProcessInfo.processInfo.arguments conta
 }
 @end
 
-void SGAddPlayerStateObserver(id<SGPlayerStateObserver> value) { follower = value; }
+static NSHashTable *followers;
+void SGAddPlayerStateObserver(id<SGPlayerStateObserver> value) {
+    if (!followers) followers = NSHashTable.weakObjectsHashTable;
+    [followers addObject:value];
+}
 NSString *SGURIString(id uri) { return uri; }
 id SGPlayer(void) { return nil; }
 BOOL SGPlayContext(NSString *context) { return NO; }
@@ -651,6 +670,10 @@ static void checkSearchTransition(UIView *page, UIView *field) {
 
 @interface SideDrawer_ListPageFixture : UIViewController @end
 @implementation SideDrawer_ListPageFixture @end
+@interface ElementView : UIView @end
+@implementation ElementView @end
+@interface SideDrawerListRootView : UIView @end
+@implementation SideDrawerListRootView @end
 @interface SideDrawerListCollectionView : UICollectionView
 @property (nonatomic, strong) UICollectionViewCell *row;
 @end
@@ -745,6 +768,27 @@ static void checkLateDrawerBadge(UIView *row) {
     puts("theme: late drawer badge ownership, contrast, reuse and reset passed");
 }
 
+static void changed(NSNotificationName name);
+static NSInteger pagePixel(UIView *page, CGFloat y);
+
+static void checkDrawerContrast(UIView *root, UILabel *title, UIColor *field) {
+    UIView *wash = root.subviews.firstObject;
+    UIView *flow = wash.subviews.firstObject;
+    HARNESS_CHECK(!wash.hidden && flow && !flow.hidden);
+    flow.backgroundColor = field;
+    [flow layoutIfNeeded];
+    double ink = brightness(title.textColor);
+    for (NSNumber *offset in @[@0, @128]) {
+        NSInteger pixel = pagePixel(root, offset.doubleValue);
+        double fill = brightness(SGColorRGB(pixel));
+        double ratio = MAX(ink, fill) / MIN(ink, fill);
+        if (ratio < (contrast ? 7 : 4.5))
+            HARNESS_FAIL(@"drawer ink %@ on #%06lx at %@: %.3f:1", title.textColor, (long)pixel, offset, ratio);
+        if (!offset.integerValue) HARNESS_CHECK(pixel != rgb(root.backgroundColor));
+    }
+    flow.backgroundColor = nil;
+}
+
 static void checkDrawer(UIWindow *window) {
     SideDrawer_ListPageFixture *drawer = [SideDrawer_ListPageFixture new];
     drawer.traitOverrides.displayScale = 2;
@@ -758,6 +802,13 @@ static void checkDrawer(UIWindow *window) {
     UIView *content = row.contentView;
     content.accessibilityIdentifier = @"Components.UI.YourPlanRowSideDrawer";
     UIColor *grey = [UIColor colorWithWhite:31.0/255 alpha:1];
+    ElementView *element = [[ElementView alloc] initWithFrame:root.bounds];
+    SideDrawerListRootView *container = [[SideDrawerListRootView alloc] initWithFrame:element.bounds];
+    container.accessibilityIdentifier = @"SideDrawerView";
+    UIColor *stock = [UIColor colorWithRed:31.0/255 green:31.0/255 blue:31.0/255 alpha:1];
+    container.backgroundColor = stock;
+    UIView *colored = [[UIView alloc] initWithFrame:CGRectMake(0, 50, 350, 16)];
+    colored.backgroundColor = SGColorRGB(0x101820);
     root.backgroundColor = header.backgroundColor = list.backgroundColor = row.backgroundColor = content.backgroundColor = grey;
     SPTEncoreIconView *icon = [[SPTEncoreIconView alloc] initWithFrame:CGRectMake(16, 12, 24, 24)];
     UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(52, 0, 150, 48)];
@@ -775,10 +826,15 @@ static void checkDrawer(UIWindow *window) {
     [content addSubview:title];
     [content addSubview:pill];
     [list addSubview:row];
-    [root addSubview:header];
-    [root addSubview:list];
+    [container addSubview:header];
+    [container addSubview:list];
+    [container addSubview:colored];
+    [element addSubview:container];
+    [root addSubview:element];
     [window addSubview:root];
     SGRDrawerPage(root);
+    HARNESS_CHECK(!container.opaque && CGColorGetAlpha(container.layer.backgroundColor) == 0);
+    HARNESS_CHECK(rgb(colored.backgroundColor) == 0x101820);
     SGRDrawerList(list, NO);
     HARNESS_CHECK(root.backgroundColor && rgb(root.backgroundColor) == 0);
     for (UIView *v in @[header, list, row, content]) HARNESS_CHECK(!SGIsVisibleColor(v.layer.backgroundColor));
@@ -787,6 +843,48 @@ static void checkDrawer(UIWindow *window) {
     HARNESS_CHECK(CGPointEqualToPoint(well.center, icon.center) && !CGRectIntersectsRect(well.frame, title.frame));
     SGRDrawerList(list, NO);
     HARNESS_CHECK(content.subviews.firstObject == well && content.subviews.count == 4);
+    drawerTint = UIColor.redColor;
+    SGSetEnabled(SGRKeyHomePlayingColour, YES);
+    UIView *wash = root.subviews.firstObject;
+    HARNESS_CHECK([wash.layer isKindOfClass:CAGradientLayer.class] && !wash.hidden && !wash.userInteractionEnabled && wash.accessibilityElementsHidden);
+    CAGradientLayer *gradient = (id)wash.layer;
+    HARNESS_CHECK(CGColorEqualToColor((__bridge CGColorRef)gradient.colors.firstObject, UIColor.redColor.CGColor));
+    drawerTint = UIColor.blueColor;
+    changed(SGRPlayingColourDidChangeNotification);
+    HARNESS_CHECK(CGColorEqualToColor((__bridge CGColorRef)gradient.colors.firstObject, UIColor.blueColor.CGColor));
+    drawerTint = nil;
+    changed(SGRPlayingColourDidChangeNotification);
+    HARNESS_CHECK(wash.hidden && !gradient.colors);
+    SGSetEnabled(SGRKeyHomePlayingColour, NO);
+    drawerTint = UIColor.blueColor;
+    changed(SGRPlayingColourDidChangeNotification);
+    HARNESS_CHECK(wash.hidden);
+    SGSetEnabled(SGRKeyLibraryPlayingColour, YES);
+    HARNESS_CHECK(!wash.hidden && gradient.colors.count == 2);
+    SGSetEnabled(SGRKeyPageAmbient, YES);
+    changed(SGRPageAmbientChanged);
+    UIView *flow = wash.subviews.firstObject;
+    HARNESS_CHECK(flow && !flow.layer.compositingFilter && !flow.userInteractionEnabled && flow.accessibilityElementsHidden);
+    SGRDrawerPage(root);
+    element.backgroundColor = [UIColor colorWithDisplayP3Red:31.0/255 green:31.0/255 blue:31.0/255 alpha:1];
+    container.backgroundColor = stock;
+    SGRDrawerList(list, NO);
+    HARNESS_CHECK(CGColorGetAlpha(element.layer.backgroundColor) == 0 && CGColorGetAlpha(container.layer.backgroundColor) == 0);
+    HARNESS_CHECK(root.subviews.firstObject == wash && wash.subviews.count == 1 && flow.superview == wash);
+    HARNESS_CHECK(content.subviews.firstObject == well && !pill.hidden && [pill.backgroundColor isEqual:grey]);
+    SGBackgroundSelect(SGBackgroundSolid);
+    HARNESS_CHECK(wash.hidden && !gradient.colors && !flow.superview);
+    SGBackgroundSelect(SGBackgroundDefault);
+    HARNESS_CHECK(!wash.hidden && gradient.colors.count && wash.subviews.count == 1);
+    NSString *custom = SGRThemeDuplicate(@"dark", @"Drawer");
+    HARNESS_CHECK(custom && SGRThemeSetColor(custom, nil, @"canvas", @0x121A24));
+    container.backgroundColor = stock;
+    SGRDrawerList(list, NO);
+    HARNESS_CHECK(CGColorGetAlpha(container.layer.backgroundColor) == 0);
+    HARNESS_CHECK(rgb(root.backgroundColor) == 0x121A24 && !SGIsVisibleColor(list.layer.backgroundColor));
+    HARNESS_CHECK(!wash.hidden && wash.alpha > 0 && wash.alpha < 1 && rgb(title.textColor) == 0xFFFFFF);
+    checkDrawerContrast(root, title, UIColor.whiteColor);
+    HARNESS_CHECK(SGRThemeDelete(custom) && SGRThemeSelect(@"dark"));
     solid = YES;
     SGRDrawerList(list, NO);
     UIView *fallback = content.subviews.firstObject;
@@ -794,13 +892,47 @@ static void checkDrawer(UIWindow *window) {
     solid = NO;
     pill.hidden = YES;
     HARNESS_CHECK(SGRThemeSelect(@"light"));
+    container.backgroundColor = stock;
     SGRDrawerPage(root);
+    HARNESS_CHECK(CGColorGetAlpha(container.layer.backgroundColor) == 0);
     SGRDrawerList(list, NO);
+    HARNESS_CHECK(!SGIsVisibleColor(list.layer.backgroundColor) && wash.alpha > 0 && wash.alpha < 0.2);
+    HARNESS_CHECK(gradient.colors.count == 2 && wash.subviews.count == 1 && !wash.subviews.firstObject.layer.compositingFilter);
+    HARNESS_CHECK(rgb(title.textColor) == 0x15171A && rgb(badge.textColor) == 0xFFFFFF && [pill.backgroundColor isEqual:grey]);
+    checkDrawerContrast(root, title, UIColor.blackColor);
+    drawerTint = UIColor.whiteColor;
+    changed(SGRPlayingColourDidChangeNotification);
+    HARNESS_CHECK(SGRThemeSelect(@"dark"));
+    HARNESS_CHECK(rgb(root.backgroundColor) == 0 && rgb(title.textColor) == 0xFFFFFF);
+    checkDrawerContrast(root, title, UIColor.whiteColor);
+    drawerTint = SGColorRGB(0x111111);
+    changed(SGRPlayingColourDidChangeNotification);
+    custom = SGRThemeDuplicate(@"light", @"Low contrast drawer");
+    HARNESS_CHECK(custom && SGRThemeSetColor(custom, nil, @"primary", @0x696969));
+    checkDrawerContrast(root, title, UIColor.blackColor);
+    contrast = YES;
+    changed(UIAccessibilityDarkerSystemColorsStatusDidChangeNotification);
+    checkDrawerContrast(root, title, UIColor.blackColor);
+    contrast = NO;
+    changed(UIAccessibilityDarkerSystemColorsStatusDidChangeNotification);
+    solid = YES;
+    changed(UIAccessibilityReduceTransparencyStatusDidChangeNotification);
+    checkDrawerContrast(root, title, UIColor.blackColor);
+    solid = NO;
+    changed(UIAccessibilityReduceTransparencyStatusDidChangeNotification);
+    HARNESS_CHECK(SGRThemeDelete(custom) && SGRThemeSelect(@"light"));
+    checkLateDrawerBadge(content);
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyLibraryPlayingColour];
+    HARNESS_CHECK(!gradient.colors && !wash.hidden);
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyPageAmbient];
+    changed(SGRPageAmbientChanged);
+    HARNESS_CHECK(wash.hidden && !wash.subviews.count);
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyHomePlayingColour];
+    drawerTint = nil;
     HARNESS_CHECK(rgb(root.backgroundColor) == 0xF2F4F8 && rgb(list.backgroundColor) == 0xF2F4F8);
     HARNESS_CHECK(rgb(title.textColor) == 0x15171A && rgb(icon.foregroundColor) == 0x15171A);
     HARNESS_CHECK(pill.hidden && pill.subviews.count == 1 && [pill.backgroundColor isEqual:grey]);
     HARNESS_CHECK([badge.text isEqual:@"Custom"] && rgb(badge.textColor) == 0xFFFFFF);
-    checkLateDrawerBadge(content);
     HARNESS_CHECK(SGRThemeSelect(@"dark"));
     [icon removeFromSuperview];
     SGRDrawerList(list, NO);
@@ -3040,12 +3172,12 @@ static void artwork(NSArray<UIColor *> *samples, NSUInteger index, NSInteger emp
         usingBlock:^(NSNotification *note) { changes++; }];
     if (index == samples.count) {
         playing = @"coverless";
-        [follower playerStateDidChange:SGPlayerState()];
+        for (id<SGPlayerStateObserver> observer in followers.allObjects) [observer playerStateDidChange:SGPlayerState()];
         HARNESS_CHECK(changes == 1 && rgb(SGRNeutralField()) == empty);
         playing = coverOwner;
-        [follower playerStateDidChange:SGPlayerState()];
+        for (id<SGPlayerStateObserver> observer in followers.allObjects) [observer playerStateDidChange:SGPlayerState()];
         playing = nil;
-        [follower playerStateDidChange:nil];
+        for (id<SGPlayerStateObserver> observer in followers.allObjects) [observer playerStateDidChange:nil];
         HARNESS_CHECK(changes == 2 && rgb(SGRNeutralField()) == empty);
         // The real palette queue is serial: this completion follows the invalidated request.
         [SGRPalette paletteForImage:cover request:(SGRPaletteRequest){.mainColor=YES} completion:^(SGRPalette *result) {
@@ -3071,7 +3203,7 @@ static void artwork(NSArray<UIColor *> *samples, NSUInteger index, NSInteger emp
     }
     cover = solidImage(samples[index], CGSizeMake(32,32));
     changed(SGRNowPlayingArtworkDidChangeNotification);
-    [follower playerStateDidChange:SGPlayerState()];
+    for (id<SGPlayerStateObserver> observer in followers.allObjects) [observer playerStateDidChange:SGPlayerState()];
     HARNESS_CHECK(!changes && rgb(SGRNeutralField()) == previous);
     if (index == 3) {
         HARNESS_CHECK(SGRThemeSetColor(key, @"detail", @"primary", @0xFFFFEE));
@@ -3159,6 +3291,29 @@ static void checkAutomaticTheme(UIWindowScene *scene, dispatch_block_t done) {
     home.backgroundColor = UIColor.blackColor;
     [self.window makeKeyAndVisible];
     dispatch_async(dispatch_get_main_queue(), ^{
+        if ([NSProcessInfo.processInfo.arguments containsObject:@"drawer-mode"]) {
+            HARNESS_CHECK(SGCurrentVisualMode() == SGModeAeroDay);
+            drawerTint = UIColor.blueColor;
+            UIView *root = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 351, 844)];
+            ElementView *element = [[ElementView alloc] initWithFrame:root.bounds];
+            SideDrawerListRootView *container = [SideDrawerListRootView new];
+            SideDrawerListCollectionView *list = [[SideDrawerListCollectionView alloc] initWithFrame:root.bounds
+                collectionViewLayout:[UICollectionViewFlowLayout new]];
+            [container addSubview:list];
+            [element addSubview:container];
+            [root addSubview:element];
+            [self.window addSubview:root];
+            SGRDrawerPage(root);
+            container.frame = element.bounds;
+            element.backgroundColor = container.backgroundColor = list.backgroundColor = SGColorRGB(0x1F1F1F);
+            SGRDrawerList(list, NO);
+            HARNESS_CHECK(root.subviews.count == 1 && root.subviews.firstObject == element);
+            HARNESS_CHECK(CGColorGetAlpha(root.layer.backgroundColor) == 1);
+            for (UIView *view in @[element, container, list])
+                HARNESS_CHECK(!view.layer.backgroundColor || CGColorGetAlpha(view.layer.backgroundColor) == 0);
+            puts("theme: drawer keeps visual mode");
+            exit(0);
+        }
         if (planFirst()) {
             checkDirectDrawerBadge(self.window);
             return;

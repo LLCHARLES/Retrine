@@ -326,9 +326,14 @@ static void checkCrowded(UIView *page) {
         HARNESS_CHECK(!CGRectIntersectsRect(plays, saved) && !CGRectIntersectsRect(plays, more));
         if (!download.hidden) {
             CGRect arrow = [download convertRect:download.bounds toView:cell];
-            HARNESS_CHECK(CGRectGetMaxX(arrow) + 4 == CGRectGetMinX(saved));
+            HARNESS_CHECK(CGRectGetWidth(arrow) == 16 && CGRectGetMidX(saved) - CGRectGetMidX(arrow) == 24);
             HARNESS_CHECK(CGRectGetMaxX(heading) <= CGRectGetMinX(arrow) && CGRectGetMaxX(credit) <= CGRectGetMinX(arrow));
-            HARNESS_CHECK(CGRectGetMaxX(plays) <= CGRectGetMinX(arrow) - 4 && fabs(CGRectGetMidY(arrow) - CGRectGetMidY(cell.bounds)) < 1);
+            HARNESS_CHECK(CGRectGetMaxX(plays) <= CGRectGetMinX(arrow) - 8 && fabs(CGRectGetMidY(arrow) - CGRectGetMidY(cell.bounds)) < 1);
+            UIImageView *picture = find(heart.superview, UIImageView.class);
+            CGRect mark = [picture convertRect:picture.bounds toView:cell];
+            HARNESS_CHECK(picture.image && badge.alpha == 0 && CGRectGetMinX(heading) == CGRectGetMinX(credit));
+            HARNESS_CHECK(CGRectGetMinX(mark) == CGRectGetMaxX(heading) + 4 && CGRectGetMaxX(mark) <= CGRectGetMinX(arrow));
+            HARNESS_CHECK(fabs(CGRectGetMidY(mark) - CGRectGetMinY(heading) - title.font.lineHeight / 2) < 1);
         }
         HARNESS_CHECK(!cell.layer.needsLayout && !collection.layer.needsLayout && title.numberOfLines == 0 && artist.numberOfLines == (pointSize ? 0 : 1));
         if (!CGRectContainsRect(cell.bounds, heading) || CGRectGetMaxY(heading) > CGRectGetMinY(credit) ||
@@ -541,11 +546,12 @@ static void check(UIView *page) {
     CGRect heading = [title convertRect:title.bounds toView:cell], credit = [artist convertRect:artist.bounds toView:cell];
     HARNESS_CHECK(!box.clipsToBounds && !line.clipsToBounds && CGRectContainsRect(cell.bounds, heading) && CGRectContainsRect(cell.bounds, credit));
     HARNESS_CHECK(CGRectGetMaxY(heading) < CGRectGetMinY(credit) && CGRectGetMaxX(credit) < count.frame.origin.x);
-    CGRect icon = [badge convertRect:badge.bounds toView:cell];
-    HARNESS_CHECK(!find(row, UIImageView.class) && badge.alpha == 1 && CGRectContainsRect(cell.bounds, icon));
-    HARNESS_CHECK(CGRectGetMaxX(heading) == CGRectGetMinX(count.frame) - 8);
-    HARNESS_CHECK(CGRectGetMaxY(heading) < CGRectGetMinY(icon) && CGRectGetMaxX(icon) < CGRectGetMinX(credit));
-    HARNESS_CHECK(CGRectGetMidY(icon) > CGRectGetMinY(credit) && CGRectGetMidY(icon) < CGRectGetMinY(credit) + artist.font.lineHeight);
+    picture = find(row, UIImageView.class);
+    CGRect icon = [picture convertRect:picture.bounds toView:cell];
+    HARNESS_CHECK(picture.image && badge.alpha == 0 && CGRectContainsRect(cell.bounds, icon));
+    HARNESS_CHECK(CGRectGetMaxX(icon) == CGRectGetMinX(count.frame) - 8);
+    HARNESS_CHECK(CGRectGetMaxX(heading) + 4 == CGRectGetMinX(icon) && CGRectGetMinX(heading) == CGRectGetMinX(credit));
+    HARNESS_CHECK(fabs(CGRectGetMidY(icon) - CGRectGetMinY(heading) - 11) <= .5);
     if (numbers) HARNESS_CHECK(CGRectGetMaxX(number.frame) < CGRectGetMinX(heading));
     for (UIView *v in @[menu, count])
         HARNESS_CHECK(fabs(CGRectGetMidY([v convertRect:v.bounds toView:cell]) - expanded / 2) <= .5);

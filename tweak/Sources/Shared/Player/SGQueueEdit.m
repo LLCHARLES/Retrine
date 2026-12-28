@@ -189,7 +189,10 @@ static NSArray<SGQueueEntry *> *moved(NSArray<SGQueueEntry *> *entries, NSString
     change.done = done;
     if (!_changes.count) [_added removeAllObjects];
     [_changes addObject:change];
-    if (_changes.count == 1) [self begin];
+    if (_changes.count == 1) {
+        if (_busyChangedWithoutEntries) _busyChangedWithoutEntries();
+        [self begin];
+    }
 }
 
 - (void)begin {
@@ -260,17 +263,23 @@ static NSArray<SGQueueEntry *> *moved(NSArray<SGQueueEntry *> *entries, NSString
     [_changes filterUsingPredicate:[NSPredicate predicateWithFormat:@"added != nil"]];
 }
 
+- (void)continueOrReload {
+    if (_changes.count) [self begin];
+    else {
+        if (_busyChangedWithoutEntries) _busyChangedWithoutEntries();
+        [self reload];
+    }
+}
+
 // A refused add changed nothing the edits behind it were made on.
 - (void)next {
     [_changes removeObjectAtIndex:0];
-    if (_changes.count) [self begin];
-    else [self reload];
+    [self continueOrReload];
 }
 
 // What Spotify has is shown, whatever became of the edits.
 - (void)giveUp {
     [self dropEdits];
-    if (_changes.count) [self begin];
-    else [self reload];
+    [self continueOrReload];
 }
 @end

@@ -303,8 +303,10 @@ void SGRChorusStart(void) {
 const CGFloat SGRChorusSoftEdge = 4;
 static const CGFloat kLeastStretch = 10, kLeastApart = 4;
 
+BOOL SGRChorusHasMarks(void) { return sg_marksOn && sg_ranges.count; }
+
 NSArray<NSValue *> *SGRChorusStretches(CGFloat length) {
-    if (!SGRChorusMarksEnabled() || length <= 0 || !sg_ranges.count) return nil;
+    if (!SGRChorusHasMarks() || length <= 0) return nil;
     NSMutableArray<NSValue *> *spans = [NSMutableArray array];
     for (NSValue *value in sg_ranges) {
         NSRange range = value.rangeValue;

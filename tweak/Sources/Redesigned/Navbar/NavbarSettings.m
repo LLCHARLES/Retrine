@@ -11,6 +11,8 @@
 #import "Settings/SGSettingsIndex.h"
 #import "Shared/Gestures/TapActions.h"
 #import "Shared/Navigation/AddTabSheet.h"
+#import "Shared/Navigation/TabIcons.h"
+#import "Shared/MusicRecognition/MusicRecognition.h"
 #import "Shared/Navigation/BarTabs.h"
 #import "Shared/Navigation/StartPage.h"
 #import "Redesigned/Kit/SGRTokens.h"
@@ -18,8 +20,7 @@
 #import "Redesigned/Theme/AppLook.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 
-// What "Add a tab" offers: URIs Spotify's own router resolves to a page of its own, each with the
-// name of the SPTEncoreIcon class method that draws its glyph. Playlists was spotify:collection:playlists
+// Playlists was spotify:collection:playlists
 // until 0.20, which 9.1.78 knows only from its old iPad sidebar table and has no handler for (#66);
 // spotify:playlists is the form its collection URI parser lists, next to spotify:playlists:by-you.
 // The picker still asks the dispatcher about each one and leaves out what it has nowhere to send.
@@ -42,6 +43,8 @@ static NSArray<NSDictionary *> *tabPresets(void) {
         @{SGTabTitle: SGL(@"settings.tabbar.tab.concerts", @"Concerts"), SGTabURI: @"spotify:concerts", SGTabIcon: @"events"},
         @{SGTabTitle: SGL(@"settings.tabbar.tab.queue", @"Queue"), SGTabURI: @"spotify:now-playing:queue", SGTabIcon: @"queue"},
         @{SGTabTitle: SGL(@"settings.tabbar.tab.create", @"Create"), SGTabURI: @"spotify:create-menu", SGTabIcon: @"plus"},
+        @{SGTabTitle: SGL(@"settings.tabbar.preset.music_recognition", @"Music Recognition"), SGTabURI: SGMusicURI,
+          SGTabIcon: @"waveform.circle.fill", SGTabIconSet: SGTabIconSetSymbols},
     ];
 }
 
@@ -52,7 +55,7 @@ NSArray<NSDictionary *> *SGRNavbarShownTabs(void) {
     NSMutableArray<NSDictionary *> *tabs = [NSMutableArray array];
     for (NSArray<NSDictionary *> *group in visible) for (NSDictionary *entry in group) {
         NSString *ident = entry[SGRNavbarID], *uri = entry[SGRNavbarURI];
-        NSMutableDictionary *tab = [@{SGBarTabKeyID: uri ? ident : SGBarStockTabID(ident, SGRNavbarStockPage(ident)),
+        NSMutableDictionary *tab = [@{SGBarTabKeyID: uri ? ident : SGBarStockTabID(ident, SGStockNavbarPage(ident)),
                                       SGBarTabKeyTitle: SGRNavbarEntryTitle(entry) ?: ident} mutableCopy];
         tab[SGBarTabKeyURI] = uri;
         [tabs addObject:tab];
@@ -70,7 +73,7 @@ static NSString *collapsedEntryID(NSDictionary *entry) {
     NSString *ident = entry[SGRNavbarID], *uri = entry[SGRNavbarURI];
     if (!ident) return nil;
     if (uri || [ident isEqualToString:SGRRadioTabID]) return ident;
-    return SGBarStockTabID(ident, SGRNavbarStockPage(ident));
+    return SGBarStockTabID(ident, SGStockNavbarPage(ident));
 }
 
 static NSDictionary *previewTrailingEntry(NSArray<NSDictionary *> *main, NSArray<NSDictionary *> *apart) {
@@ -86,7 +89,7 @@ static NSDictionary *previewTrailingEntry(NSArray<NSDictionary *> *main, NSArray
     if (apart.count) return apart.lastObject;
     NSDictionary *customSearch = nil;
     for (NSDictionary *entry in all) {
-        NSString *uri = entry[SGRNavbarURI] ?: SGRNavbarStockPage(entry[SGRNavbarID]);
+        NSString *uri = entry[SGRNavbarURI] ?: SGStockNavbarPage(entry[SGRNavbarID]);
         if (![uri isEqualToString:@"spotify:search"] && ![uri isEqualToString:@"spotify:find"]) continue;
         if (!entry[SGRNavbarURI]) return entry;
         if (!customSearch) customSearch = entry;
@@ -105,7 +108,7 @@ static NSString *const kUnknownTabSymbol = @"music.note";
 static UIImage *glyphFor(NSDictionary *entry, BOOL active) {
     UIImage *image = SGRNavbarGlyph(entry, active);
     if (image) return image;
-    NSString *uri = entry[SGRNavbarURI] ?: SGRNavbarStockPage(entry[SGRNavbarID]);
+        NSString *uri = entry[SGRNavbarURI] ?: SGStockNavbarPage(entry[SGRNavbarID]);
     NSString *title = SGRNavbarEntryTitle(entry);
     NSDictionary *match = nil;
     for (NSDictionary *preset in tabPresets()) {

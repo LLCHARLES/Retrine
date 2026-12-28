@@ -42,6 +42,8 @@ for legacy in 0 1; do
         CFFIXED_USER_HOME="$OUT" sh "$HERE/../launch-catalyst.sh" "$APP" 'Playlist chip row: passed' \
             --args -harness.below26 YES -spotifyglass.redesign.untested YES -spotifyglass.redesign "$redesign"
     done
+    CFFIXED_USER_HOME="$OUT" sh "$HERE/../launch-catalyst.sh" "$APP" 'Playlist tablet RTL: passed' \
+        --args -spotifyglass.redesign YES -harness.tabletRTL YES -AppleTextDirection YES -NSForceRightToLeftWritingDirection YES
     if [ "$legacy" = 0 ]; then
         CFFIXED_USER_HOME="$OUT" sh "$HERE/../launch-catalyst.sh" "$APP" 'Playlist chip row: passed' \
             --args -spotifyglass.redesign YES -harness.glass YES

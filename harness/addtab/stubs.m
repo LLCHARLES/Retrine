@@ -30,6 +30,8 @@ void SGRAccentPreferencesChanged(void) {}
 void SGTapActionsChanged(void) {}
 void SGTapPerform(NSString *place, SGTapKind kind) {}
 void SGStartPageGiveUp(void) {}
+BOOL SGHarnessMusicPresented;
+void SGPresentMusicRecognition(BOOL identifyNow) { SGHarnessMusicPresented = !identifyNow && NSThread.isMainThread; }
 void SGRShrinkTabTitles(UIView *bar) {
     for (UIView *sub in bar.subviews) {
         SGRShrinkTabTitles(sub);

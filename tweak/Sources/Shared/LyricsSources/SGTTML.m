@@ -17,6 +17,8 @@
 //
 // <iTunesMetadata><translations><translation xml:lang="en-US"><text for="L1">I'm so drunk …
 // <transliterations><transliteration xml:lang="ja-Latn"><text for="L1"><span begin=…>zenbu</span> …
+#import <stdlib.h>
+#import <xlocale.h>
 #import "LyricsSources.h"
 
 static NSString *translationLanguage(NSArray<NSString *> *languages, BOOL any);
@@ -25,25 +27,31 @@ static NSString *translationLanguage(NSArray<NSString *> *languages, BOOL any);
 // with a unit after it ("1.5s", "500ms"). Negative on a value that is none of these.
 static NSInteger msOfClock(NSString *clock) {
     NSString *text = [clock stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    if (!text.length || text.length > 64) return -1;
-    double scale = 1000;
-    if ([text hasSuffix:@"ms"]) {
+    if (!text.length) return -1;
+    char written[65];
+    if (![text getCString:written maxLength:sizeof written encoding:NSASCIIStringEncoding]) return -1;
+    size_t length = strlen(written);
+    double scale = 1000, total = 0;
+    if (length > 1 && !strcmp(written + length - 2, "ms")) {
         scale = 1;
-        text = [text substringToIndex:text.length - 2];
-    } else if ([text hasSuffix:@"s"]) {
-        text = [text substringToIndex:text.length - 1];
+        written[length - 2] = 0;
+    } else if (written[length - 1] == 's') {
+        written[length - 1] = 0;
     }
-    double total = 0;
-    NSArray<NSString *> *parts = [text componentsSeparatedByString:@":"];
-    if (parts.count > 3) return -1;
-    for (NSString *part in parts) {
-        if (!part.length || [part rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"0123456789."].invertedSet].location != NSNotFound) return -1;
-        double component;
-        if (!SGLyricsNumber(part, &component)) return -1;
+    int parts = 0;
+    for (char *part = written;; part++) {
+        size_t digits = strspn(part, "0123456789.");
+        char after = part[digits];
+        if (!digits || (after && after != ':') || ++parts > 3) return -1;
+        char *end = NULL;
+        double component = strtod_l(part, &end, NULL);
+        if (end != part + digits || !isfinite(component) || component < 0) return -1;
         total = total * 60 + component;
+        part += digits;
+        if (!after) break;
     }
-    double ms = total * (parts.count > 1 ? 1000 : scale);
-    return ms <= SGKaraokeMaxTimeMs ? (NSInteger)llround(ms) : -1;
+    double ms = total * (parts > 1 ? 1000 : scale);
+    return isfinite(ms) && ms >= 0 && ms <= SGKaraokeMaxTimeMs ? (NSInteger)llround(ms) : -1;
 }
 
 // The words of one container: a <p>, or the x-bg span inside it.

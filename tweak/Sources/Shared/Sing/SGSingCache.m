@@ -18,6 +18,7 @@ enum {
     kDecoded = 4,
     kWriteRecords = 24,
     kMostFileBytes = 64 * 1024 * 1024,
+    kPacking = 4,                        // zlib's level: 6 took four times as long for 2 to 6% less
 };
 static const double kFramesPerSecond = (double)kSGSingRate / kSGSingMaskHop;
 static const double kSlack = 0.7;
@@ -63,6 +64,7 @@ static dispatch_queue_t queue(void) {
 
 static NSString *sg_summary;
 static atomic_uint sg_deletes;
+static os_unfair_lock sg_openLock = OS_UNFAIR_LOCK_INIT;
 static NSMapTable<NSString *, SGSingSong *> *sg_open;
 static NSMutableDictionary<NSString *, NSMutableDictionary *> *sg_manifest;
 static NSMutableDictionary<NSString *, NSNumber *> *sg_entryGen;
@@ -241,7 +243,10 @@ static void makeRoom(void) {
     BOOL evicted = NO;
     for (NSURL *file in [all sortedArrayUsingComparator:^NSComparisonResult(NSURL *a, NSURL *b) { return [played[a] compare:played[b]]; }]) {
         if (bytes <= sg_limit) break;
-        if ([sg_open objectForKey:file.lastPathComponent]) continue;
+        os_unfair_lock_lock(&sg_openLock);
+        BOOL openNow = [sg_open objectForKey:file.lastPathComponent] != nil;
+        os_unfair_lock_unlock(&sg_openLock);
+        if (openNow) continue;
         long long size = sizeOf(file);
         if ([NSFileManager.defaultManager removeItemAtURL:file error:nil]) {
             bytes -= size;
@@ -314,20 +319,24 @@ static BOOL append(NSURL *file, FileHeader header, NSData *records, BOOL truncat
 @property (nonatomic, readonly) unsigned deletes;
 @property (nonatomic, readonly) uint64_t entryGen;
 @property (nonatomic, readonly) BOOL writable;
+@property (nonatomic, readonly) BOOL readable;
+@property (nonatomic, copy) NSString *fullerName;
 - (void)invalidate;
 - (BOOL)isInvalidated;
+@property (nonatomic, readonly) NSURL *file;
+@property (nonatomic, readonly) BOOL full;          // in as many pieces as it may be
 @end
 
 @implementation SGSingSong {
-    NSURL *_file;
     FileHeader _header;
     os_unfair_lock _lock;
-    Segment _segments[kMostSegments];
-    NSData *_data;
+    Segment _segments[2 * kMostSegments];    // the file's own, then from kMostSegments on those of the fuller model's
+    int _own, _fuller;                       // how many of each
+    NSData *_data, *_fullerData;             // the files as they were opened, mapped
     NSMutableArray<NSData *> *_packed;
-    NSMutableArray<NSNumber *> *_places;
+    NSMutableArray<NSNumber *> *_places;     // each record's first frame, whether it is the fuller model's, and count: first << 9 | fuller << 8 | count - 1
     NSMutableData *_waiting;
-    int _waitingRecords, _framesKept;
+    int _waitingRecords, _framesKept[2];     // the file's own, and the fuller model's
     uint8_t *_decoded[kDecoded];
     int _decodedRecord[kDecoded], _nextDecoded;
     atomic_bool _invalidated;
@@ -347,6 +356,7 @@ static BOOL append(NSURL *file, FileHeader header, NSData *records, BOOL truncat
     _model = [model copy];
     _stems = header.stems;
     _writable = writable;
+    _readable = !overwrite;
     _overwriteFlag = [SGSingOverwriteFlag new];
     _overwriteFlag->pending = overwrite;
     _metaTrack = [track copy];
@@ -371,7 +381,7 @@ static BOOL append(NSURL *file, FileHeader header, NSData *records, BOOL truncat
 
 - (void)dealloc {
     [self flush];
-    for (int s = 0; s < _segmentCount; s++) {
+    for (int s = 0; s < self.segmentCount; s++) {
         free(_segments[s].record);
         free(_segments[s].prints);
     }
@@ -379,7 +389,9 @@ static BOOL append(NSURL *file, FileHeader header, NSData *records, BOOL truncat
 }
 
 - (size_t)frameBytes { return (size_t)_stems * kSGSingMaskBands * 2; }
-
+- (int)segmentCount { return _fuller ? kMostSegments + _fuller : _own; }
+- (BOOL)takes:(int)segment { return segment < kMostSegments; }
+- (BOOL)full { return _own == kMostSegments; }
 static BOOL grow(Segment *segment, int frames) {
     if (frames <= segment->frames) return YES;
     int32_t *record = realloc(segment->record, frames * sizeof(int32_t));
@@ -393,32 +405,35 @@ static BOOL grow(Segment *segment, int frames) {
     return YES;
 }
 
-- (void)take:(RecordHeader)header prints:(const uint8_t *)prints packed:(NSData *)packed {
-    Segment *segment = &_segments[header.segment];
+- (void)take:(RecordHeader)header fuller:(BOOL)fuller prints:(const uint8_t *)prints packed:(NSData *)packed {
+    Segment *segment = &_segments[header.segment + (fuller ? kMostSegments : 0)];
     if (!grow(segment, header.first + header.count)) return;
     int32_t record = (int32_t)_packed.count;
     [_packed addObject:packed];
-    [_places addObject:@((int64_t)header.first << 8 | (header.count - 1))];
+    [_places addObject:@((int64_t)header.first << 9 | (int64_t)fuller << 8 | (header.count - 1))];
     for (int i = 0; i < header.count; i++) {
         int frame = header.first + i;
         if (segment->record[frame] >= 0) continue;
         segment->record[frame] = record;
         memcpy(segment->prints + (size_t)frame * kSGSingPrintBytes, prints + (size_t)i * kSGSingPrintBytes, kSGSingPrintBytes);
-        _framesKept++;
+        _framesKept[fuller]++;
     }
 }
 
-- (void)read {
-    if (!_file) return;
-    NSData *data = [NSData dataWithContentsOfURL:_file options:NSDataReadingMappedIfSafe error:nil];
+- (void)read:(NSURL *)file header:(FileHeader)expected fuller:(BOOL)fuller {
+    if (!file) return;
+    NSData *data = [NSData dataWithContentsOfURL:file options:NSDataReadingMappedIfSafe error:nil];
     if (!data) return;
-    if (data.length < sizeof _header || data.length > kMostFileBytes || memcmp(data.bytes, &_header, sizeof _header)) {
-        [NSFileManager.defaultManager removeItemAtURL:_file error:nil];
+    if (data.length < sizeof expected || data.length > kMostFileBytes || memcmp(data.bytes, &expected, sizeof expected)) {
+        if (fuller) return;
+        [NSFileManager.defaultManager removeItemAtURL:file error:nil];
         return;
     }
-    _data = data;
+    if (fuller) _fullerData = data;
+    else _data = data;
+    int *segments = fuller ? &_fuller : &_own;
     const uint8_t *bytes = data.bytes;
-    size_t at = sizeof _header;
+    size_t at = sizeof expected;
     while (data.length - at >= sizeof(RecordHeader)) {
         RecordHeader header;
         memcpy(&header, bytes + at, sizeof header);
@@ -428,18 +443,26 @@ static BOOL grow(Segment *segment, int frames) {
             || prints > left || header.length > left - prints) break;
         const uint8_t *body = bytes + at + sizeof header;
         if (checksum(header, body, prints + header.length) != header.crc) break;
-        if (header.segment >= _segmentCount) _segmentCount = header.segment + 1;
-        if (!_segments[header.segment].frames) _segments[header.segment].start = header.start;
-        [self take:header prints:body packed:[NSData dataWithBytesNoCopy:(void *)(body + prints) length:header.length freeWhenDone:NO]];
+        if (header.segment >= *segments) *segments = header.segment + 1;
+        Segment *segment = &_segments[header.segment + (fuller ? kMostSegments : 0)];
+        if (!segment->frames) segment->start = header.start;
+        [self take:header fuller:fuller prints:body packed:[NSData dataWithBytesNoCopy:(void *)(body + prints) length:header.length freeWhenDone:NO]];
         at += sizeof header + prints + header.length;
     }
-    if (at < data.length) truncate(_file.fileSystemRepresentation, (off_t)at);
-    [_file setResourceValue:NSDate.date forKey:NSURLContentAccessDateKey error:nil];
+    if (at < data.length && !fuller) truncate(file.fileSystemRepresentation, (off_t)at);
+    [file setResourceValue:NSDate.date forKey:NSURLContentAccessDateKey error:nil];
+}
+
+- (double)ownSavedSeconds {
+    os_unfair_lock_lock(&_lock);
+    double seconds = _framesKept[0] / kFramesPerSecond;
+    os_unfair_lock_unlock(&_lock);
+    return seconds;
 }
 
 - (double)savedSeconds {
     os_unfair_lock_lock(&_lock);
-    double seconds = _framesKept / kFramesPerSecond;
+    double seconds = MAX(_framesKept[0], _framesKept[1]) / kFramesPerSecond;
     os_unfair_lock_unlock(&_lock);
     return seconds;
 }
@@ -449,7 +472,7 @@ static BOOL grow(Segment *segment, int frames) {
     int slack = (int)(kSlack * kFramesPerSecond);
     for (BOOL moved = YES; moved;) {
         moved = NO;
-        for (int s = 0; s < _segmentCount; s++) {
+        for (int s = 0; s < self.segmentCount; s++) {
             Segment *segment = &_segments[s];
             double place = (seconds - segment->start) * kFramesPerSecond;
             if (place < -slack || place >= segment->frames) continue;
@@ -478,26 +501,28 @@ static BOOL grow(Segment *segment, int frames) {
     if (![self has:frame of:segment]) return NULL;
     int record = _segments[segment].record[frame];
     int64_t place = _places[record].longLongValue;
-    int first = (int)(place >> 8), count = (int)(place & 0xff) + 1;
+    int first = (int)(place >> 9), count = (int)(place & 0xff) + 1;
+    // The vocals are the first of a frame's parts, so a fuller frame's bytes begin with them.
+    size_t frameBytes = place & 0x100 ? (size_t)kSGSingMostStems * kSGSingMaskBands * 2 : self.frameBytes;
     int slot = 0;
     while (slot < kDecoded && _decodedRecord[slot] != record) slot++;
     if (slot == kDecoded) {
         slot = _nextDecoded++ % kDecoded;
         _decodedRecord[slot] = -1;
-        if (!_decoded[slot] && !(_decoded[slot] = malloc(kSGSingMostRecordFrames * self.frameBytes))) return NULL;
-        uLongf length = count * self.frameBytes;
+        if (!_decoded[slot] && !(_decoded[slot] = malloc(kSGSingMostRecordFrames * (_fuller ? (size_t)kSGSingMostStems * kSGSingMaskBands * 2 : self.frameBytes)))) return NULL;
+        uLongf length = count * frameBytes;
         NSData *packed = _packed[record];
-        if (uncompress(_decoded[slot], &length, packed.bytes, packed.length) != Z_OK || length != count * self.frameBytes) return NULL;
+        if (uncompress(_decoded[slot], &length, packed.bytes, packed.length) != Z_OK || length != count * frameBytes) return NULL;
         _decodedRecord[slot] = record;
     }
-    return _decoded[slot] + (frame - first) * self.frameBytes;
+    return _decoded[slot] + (frame - first) * frameBytes;
 }
 
 - (int)addSegmentAt:(double)seconds {
-    if (_segmentCount == kMostSegments) return -1;
+    if (_own == kMostSegments) return -1;
     os_unfair_lock_lock(&_lock);
-    _segments[_segmentCount].start = seconds;
-    int segment = _segmentCount++;
+    _segments[_own].start = seconds;
+    int segment = _own++;
     os_unfair_lock_unlock(&_lock);
     return segment;
 }
@@ -507,14 +532,14 @@ static BOOL grow(Segment *segment, int frames) {
     uLong plain = count * self.frameBytes;
     uLongf length = compressBound(plain);
     NSMutableData *packed = [NSMutableData dataWithLength:length];
-    if (compress2(packed.mutableBytes, &length, masks, plain, 6) != Z_OK) return;
+    if (compress2(packed.mutableBytes, &length, masks, plain, kPacking) != Z_OK) return;
     packed.length = length;
     RecordHeader header = {kRecordMagic, (uint16_t)segment, (uint16_t)count, first, (float)_segments[segment].start, (uint32_t)length, 0};
     NSMutableData *body = [NSMutableData dataWithBytes:prints length:(size_t)count * kSGSingPrintBytes];
     [body appendData:packed];
     header.crc = checksum(header, body.bytes, body.length);
     os_unfair_lock_lock(&_lock);
-    [self take:header prints:prints packed:packed];
+    [self take:header fuller:NO prints:prints packed:packed];
     if (_file && _writable && !atomic_load(&_invalidated) && _deletes == atomic_load(&sg_deletes)) {
         [_waiting appendBytes:&header length:sizeof header];
         [_waiting appendData:body];
@@ -536,7 +561,7 @@ static BOOL grow(Segment *segment, int frames) {
         unsigned deletes = _deletes;
         uint64_t entryGen = _entryGen;
         SGSingOverwriteFlag *overwriteFlag = _overwriteFlag;
-        double savedSeconds = _framesKept / kFramesPerSecond;
+        double savedSeconds = _framesKept[0] / kFramesPerSecond;
         NSString *track = _metaTrack, *title = _metaTitle, *artist = _metaArtist, *modelName = _metaModelName;
         dispatch_async(queue(), ^{
             if (atomic_load(&sg_deletes) == deletes && [sg_entryGen[file.lastPathComponent] unsignedLongLongValue] == entryGen) {
@@ -554,30 +579,43 @@ static BOOL grow(Segment *segment, int frames) {
 }
 @end
 
-void SGSingCacheOpen(NSString *track, NSString *model, int stems, void (^done)(SGSingSong *)) {
-    SGSingCacheOpenWithMetadata(track, nil, nil, model, nil, stems, YES, YES, done);
+static FileHeader headerOf(NSString *track, NSString *model, int stems) {
+    FileHeader header = {{'S', 'G', 'S', 'C'}, kVersion, (uint16_t)stems, kSGSingMaskBands, kSGSingMaskHop, {0}};
+    NSData *text = [[NSString stringWithFormat:@"%@|%@", model, track] dataUsingEncoding:NSUTF8StringEncoding];
+    CC_SHA256(text.bytes, (CC_LONG)text.length, header.key);
+    return header;
+}
+
+static NSString *nameOf(FileHeader header) {
+    NSMutableString *name = [NSMutableString string];
+    for (int i = 0; i < 16; i++) [name appendFormat:@"%02x", header.key[i]];
+    return [name stringByAppendingString:@".sing"];
+}
+
+void SGSingCacheOpen(NSString *track, NSString *model, int stems, NSString *fuller, void (^done)(SGSingSong *)) {
+    SGSingCacheOpenWithMetadata(track, nil, nil, model, nil, stems, fuller, YES, YES, done);
 }
 
 void SGSingCacheOpenWithMetadata(NSString *track, NSString *title, NSString *artist, NSString *model, NSString *modelName,
-                                 int stems, BOOL allowRead, BOOL allowWrite, void (^done)(SGSingSong *)) {
-    FileHeader header = {{'S', 'G', 'S', 'C'}, kVersion, (uint16_t)stems, kSGSingMaskBands, kSGSingMaskHop, {0}};
+                                 int stems, NSString *fuller, BOOL allowRead, BOOL allowWrite, void (^done)(SGSingSong *)) {
+    FileHeader header = headerOf(track, model, stems);
+    unsigned deletes = atomic_load(&sg_deletes);
     if (!allowRead && !allowWrite) {
-        SGSingSong *ephemeral = [[SGSingSong alloc] initWithFile:nil header:header model:model deletes:atomic_load(&sg_deletes)
+        SGSingSong *ephemeral = [[SGSingSong alloc] initWithFile:nil header:header model:model deletes:deletes
                                                         entryGen:0 writable:NO overwrite:NO track:track title:title artist:artist modelName:modelName];
         dispatch_async(dispatch_get_main_queue(), ^{ done(ephemeral); });
         return;
     }
-    NSData *text = [[NSString stringWithFormat:@"%@|%@", model, track] dataUsingEncoding:NSUTF8StringEncoding];
-    CC_SHA256(text.bytes, (CC_LONG)text.length, header.key);
-    NSMutableString *name = [NSMutableString string];
-    for (int i = 0; i < 16; i++) [name appendFormat:@"%02x", header.key[i]];
-    [name appendString:@".sing"];
-    unsigned deletes = atomic_load(&sg_deletes);
+    FileHeader fullerHeader = allowRead && fuller ? headerOf(track, fuller, kSGSingMostStems) : (FileHeader){0};
+    NSString *name = nameOf(header), *fullerName = allowRead && fuller ? nameOf(fullerHeader) : nil;
     dispatch_async(queue(), dispatch_block_create_with_qos_class(DISPATCH_BLOCK_ENFORCE_QOS_CLASS, QOS_CLASS_USER_INITIATED, 0, ^{
         uint64_t entryGen = [sg_entryGen[name] unsignedLongLongValue];
+        os_unfair_lock_lock(&sg_openLock);
         SGSingSong *song = [sg_open objectForKey:name];
+        os_unfair_lock_unlock(&sg_openLock);
         BOOL reusable = song && !song.isInvalidated && song.stems == stems && song.deletes == deletes &&
-                        song.entryGen == entryGen && song.writable == allowWrite &&
+                        song.entryGen == entryGen && song.writable == allowWrite && song.readable == allowRead &&
+                        (song.fullerName == fullerName || [song.fullerName isEqualToString:fullerName]) &&
                         (allowRead || song.savedSeconds == 0);
         if (!reusable) {
             NSURL *file = [folder() URLByAppendingPathComponent:name];
@@ -585,33 +623,46 @@ void SGSingCacheOpenWithMetadata(NSString *track, NSString *title, NSString *art
                                            entryGen:entryGen writable:allowWrite overwrite:!allowRead
                                               track:track title:title artist:artist modelName:modelName];
             if (allowRead) {
-                [song read];
-                if (song.segmentCount == kMostSegments) {
+                [song read:file header:header fuller:NO];
+                if (song.full) {
                     [NSFileManager.defaultManager removeItemAtURL:file error:nil];
                     song = [[SGSingSong alloc] initWithFile:file header:header model:model deletes:deletes
                                                    entryGen:entryGen writable:allowWrite overwrite:NO
                                                       track:track title:title artist:artist modelName:modelName];
-                } else if (song.savedSeconds > 0) {
-                    updateManifestEntry(name, track, title, artist, modelName ?: model, stems, song.savedSeconds, sizeOf(file));
                 }
             }
+            song.fullerName = fullerName;
+            if (fullerName) [song read:[folder() URLByAppendingPathComponent:fullerName] header:fullerHeader fuller:YES];
+            os_unfair_lock_lock(&sg_openLock);
             if (!sg_open) sg_open = [NSMapTable strongToWeakObjectsMapTable];
             [sg_open setObject:song forKey:name];
-        } else if (allowRead && song.savedSeconds > 0) {
-            NSURL *file = [folder() URLByAppendingPathComponent:name];
-            long long bytes = sizeOf(file);
-            if (bytes > 0) updateManifestEntry(name, track, title, artist, modelName ?: model, stems, song.savedSeconds, bytes);
+            os_unfair_lock_unlock(&sg_openLock);
+        }
+        double ownSeconds = song.ownSavedSeconds;
+        if (allowRead && ownSeconds > 0) {
+            long long bytes = sizeOf(song.file);
+            if (bytes > 0) updateManifestEntry(name, track, title, artist, modelName ?: model, stems, ownSeconds, bytes);
         }
         dispatch_async(dispatch_get_main_queue(), ^{ done(song); });
     }));
+}
+
+void SGSingCacheReopen(SGSingSong *song) {
+    NSString *name = song.file.lastPathComponent;
+    [song flush];
+    os_unfair_lock_lock(&sg_openLock);
+    if (song && name && [sg_open objectForKey:name] == song) [sg_open removeObjectForKey:name];
+    os_unfair_lock_unlock(&sg_openLock);
 }
 
 void SGSingCacheDelete(void) {
     NSURL *url = folder();
     atomic_fetch_add(&sg_deletes, 1);
     dispatch_async(queue(), ^{
+        os_unfair_lock_lock(&sg_openLock);
         for (NSString *key in [sg_open.keyEnumerator allObjects]) [[sg_open objectForKey:key] invalidate];
         [sg_open removeAllObjects];
+        os_unfair_lock_unlock(&sg_openLock);
         [sg_manifest removeAllObjects];
         [sg_entryGen removeAllObjects];
         if (url) [NSFileManager.defaultManager removeItemAtURL:url error:nil];
@@ -628,11 +679,16 @@ void SGSingCacheDeleteEntry(NSString *filename, dispatch_block_t done) {
     dispatch_async(queue(), ^{
         if (!sg_entryGen) sg_entryGen = [NSMutableDictionary dictionary];
         sg_entryGen[name] = @([sg_entryGen[name] unsignedLongLongValue] + 1);
+        os_unfair_lock_lock(&sg_openLock);
         SGSingSong *open = [sg_open objectForKey:name];
         if (open) {
             [open invalidate];
             [sg_open removeObjectForKey:name];
         }
+        for (NSString *key in sg_open.keyEnumerator.allObjects) {
+            if ([[sg_open objectForKey:key].fullerName isEqualToString:name]) [sg_open removeObjectForKey:key];
+        }
+        os_unfair_lock_unlock(&sg_openLock);
         NSURL *file = [folder() URLByAppendingPathComponent:name];
         if (file) [NSFileManager.defaultManager removeItemAtURL:file error:nil];
         reconcileManifest();
@@ -694,7 +750,9 @@ void SGSingCacheUse(NSURL *url, long long limit) {
     dispatch_sync(queue(), ^{
         sg_folder = url;
         sg_limit = limit;
+        os_unfair_lock_lock(&sg_openLock);
         [sg_open removeAllObjects];
+        os_unfair_lock_unlock(&sg_openLock);
         sg_manifest = nil;
     });
     sg_summary = nil;

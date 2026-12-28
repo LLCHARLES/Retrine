@@ -5,7 +5,8 @@ static const CGFloat kWidth = 56, kHeight = 32, kKnobInset = 3, kKnobStretch = 5
 static const CGFloat kRimWidth = 2, kGlowWidth = 5, kGlowRadius = 6, kGlowBleed = 14;
 static const CFTimeInterval kTurn = 4;   // seconds for the rainbow to go round once
 static NSString *const kTurnKey = @"turn";
-static CFTimeInterval sg_turnBegan;
+// The last turn asked for. A page puts a new switch in the place of the old one as it reloads, and the new one goes on with it.
+static CFTimeInterval sg_turnBegan = -kTurn;
 
 @interface CAFilter : NSObject
 + (instancetype)filterWithType:(NSString *)type;
@@ -175,6 +176,11 @@ static CAShapeLayer *newStroke(CGFloat width) {
     [self updateMotion];
 }
 
++ (void)turnOnce {
+    if (CACurrentMediaTime() < sg_turnBegan + kTurn) return;   // the one under way is this one, or the colors would jump
+    sg_turnBegan = CACurrentMediaTime();
+}
+
 - (void)updateMotion {
     BOOL endless = SGFlag(SGKeyMotionRainbow, NO);
     BOOL moving = self.on && (endless || CACurrentMediaTime() < sg_turnBegan + kTurn) && self.window && !UIAccessibilityIsReduceMotionEnabled() && !SGLowPowerStills();
@@ -200,23 +206,22 @@ static CAShapeLayer *newStroke(CGFloat width) {
     }
 }
 
-// The power state is reported off the main thread.
-- (void)updateMotionSoon {
-    dispatch_async(dispatch_get_main_queue(), ^{ [self updateMotion]; });
-}
-
 // The app going to the background drops layer animations; they start again on the way back.
 - (void)didMoveToWindow {
     [super didMoveToWindow];
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     for (NSNotificationName name in @[UIApplicationWillEnterForegroundNotification, NSProcessInfoPowerStateDidChangeNotification, SGMotionChangedNotification]) [center removeObserver:self name:name object:nil];
     if (self.window) {
-        if (sg_turnBegan <= 0) sg_turnBegan = CACurrentMediaTime();
         [center addObserver:self selector:@selector(paint) name:UIApplicationWillEnterForegroundNotification object:nil];
         [center addObserver:self selector:@selector(updateMotionSoon) name:NSProcessInfoPowerStateDidChangeNotification object:nil];
         [center addObserver:self selector:@selector(updateMotion) name:SGMotionChangedNotification object:nil];
     }
     [self updateMotion];
+}
+
+// The power state is reported off the main thread.
+- (void)updateMotionSoon {
+    dispatch_async(dispatch_get_main_queue(), ^{ [self updateMotion]; });
 }
 
 - (void)dealloc {
@@ -280,7 +285,7 @@ static CAShapeLayer *newStroke(CGFloat width) {
 }
 
 - (void)flip {
-    if (!self.on) sg_turnBegan = CACurrentMediaTime();
+    if (!self.on) [SGGlowSwitch turnOnce];
     [self setOn:!self.on animated:YES];
     [_haptic impactOccurred];
     [self sendActionsForControlEvents:UIControlEventValueChanged];

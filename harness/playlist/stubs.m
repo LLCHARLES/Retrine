@@ -2,6 +2,38 @@
 #import "../shared/no-music-spectrum.h"
 #import "../album/motion-player-double.h"
 
+#ifndef SGR_ROWS_THEME
+UIColor *SGRThemeBackgroundSource(UIView *view, CGColorRef displayed) { return nil; }
+#else
+#import "Redesigned/Theme/SGRTheme.h"
+#import "Redesigned/Kit/SGRField.h"
+#include "gen/theme-palette.inc"
+static BOOL painting;
+static UIColor *lyricsBackdrop(void) { return nil; }
+UIColor *SGRLookSourceInk(UIColor *color) { return color; }
+BOOL SGRAccentIsToken(UIColor *color) { return NO; }
+#include "gen/theme-background.inc"
+#include "gen/theme-setter.inc"
+
+void bindShapes(NSArray<UIView *> *shapes, SGRThemePalette *palette) {
+    painting = YES;
+    if (palette) bindings = [NSMapTable weakToWeakObjectsMapTable];
+    for (UIView *shape in shapes) {
+        if (palette) {
+            SGRThemePaint *paint = [SGRThemePaint new];
+            paint.palette = palette;
+            captureBackground(paint, shape.backgroundColor);
+            setBinding(shape, paint);
+            shape.backgroundColor = background(paint);
+        } else {
+            shape.backgroundColor = [bindings objectForKey:shape].background;
+            setBinding(shape, nil);
+        }
+    }
+    painting = NO;
+}
+#endif
+
 NSURL *SGDataRoot(NSSearchPathDirectory directory) {
     return [NSURL fileURLWithPath:NSTemporaryDirectory() isDirectory:YES];
 }

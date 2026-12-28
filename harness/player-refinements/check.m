@@ -18,6 +18,7 @@
 #import <CoreText/CoreText.h>
 #import <CoreText/SFNTLayoutTypes.h>
 #import <UIKit/UIKit.h>
+#import "Core/SGViewTree.h"
 #import "Redesigned/Kit/SGRRefinements.h"
 #import "Redesigned/Kit/SGRAccent.h"
 #import "Redesigned/Kit/SGRRestyle.h"
@@ -58,6 +59,9 @@ UIFont *SGMonospacedDigitsFont(UIFont *font) { return [UIFont monospacedDigitSys
 
 @interface _TtC10DJModeImpl32DJMInformationUnitViewController : UIViewController @end
 @implementation _TtC10DJModeImpl32DJMInformationUnitViewController @end
+
+@interface FixtureStateMicroInteractionView : UIView @end
+@implementation FixtureStateMicroInteractionView @end
 
 static CFTimeInterval digitTime = 1000;
 static char savedIcon, plusIcon;
@@ -618,6 +622,26 @@ static void checkAddButtons(UIWindow *window) {
     [rowButton addSubview:newState];
     expectShown(rowButton, replacement, YES, mark, @"a reused row with a new state view");
     CHECK(rowAnimation.superview == oldState, @"reuse fixture lost the detached state view");
+    [newState removeFromSuperview];
+    UIView *still = [[FixtureStateMicroInteractionView alloc] initWithFrame:rowButton.bounds];
+    [rowButton addSubview:still];
+    expectShown(rowButton, still, YES, mark, @"saved row without a mounted Lottie view");
+    rowButton.accessibilityIdentifier = @"Components.UI.AddToButton.saved";
+    expectShown(rowButton, still, NO, rowPlus, @"reused suffixed row unsaved");
+    expectShown(rowButton, still, YES, mark, @"reused suffixed row saved");
+    if (savedHeart) {
+        UIButton *undo = [UIButton buttonWithType:UIButtonTypeCustom];
+        undo.frame = rowButton.frame;
+        undo.accessibilityIdentifier = @"Components.UI.CurateUndoButton";
+        [undo setImage:[UIImage systemImageNamed:@"checkmark.circle.fill"] forState:UIControlStateNormal];
+        [row addSubview:undo];
+        [undo layoutIfNeeded];
+        UIImageView *heart = (id)SGFirstView(undo, ^BOOL(UIView *v) {
+            return [v.accessibilityIdentifier isEqual:SGRPlainCheckIdentifier];
+        });
+        CHECK(undo.imageView.alpha == 0 && heart.alpha == 1 && [heart.image.description containsString:@"heart.fill"],
+              @"saved undo button shows the native tick instead of Heart");
+    }
     [unit.view removeFromSuperview];
     [row removeFromSuperview];
 }
@@ -685,6 +709,7 @@ static void checkCurationButton(UIWindow *window) {
 }
 
 static void run(UIWindow *window) {
+    window.traitOverrides.displayScale = 2;
     checkDigitRules();
     // Hold the concrete weak-table method only for this check. After detachment
     // alpha/hidden must not even snapshot an empty subscriber list.

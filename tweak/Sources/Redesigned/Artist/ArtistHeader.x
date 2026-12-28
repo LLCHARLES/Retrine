@@ -1327,8 +1327,10 @@ static id ivarNamed(UIView *view, const char *name) {
     if (!SGRSideways(container) || !objc_getAssociatedObject(container, &kInfoKey)) return;
     NSLayoutConstraint *room = ivarNamed(container, "containerHeightConstraint"), *header = ivarNamed(container, "headerViewHeightConstraint");
     UIView *tracker = ivarNamed(container, "tracker");
-    room.constant = SGRSidewaysHeaderHeight();
-    header.constant = SGRSidewaysHeaderHeight() - CGRectGetMinY(tracker.frame);
+    // Only where it differs: a constraint set in a layout pass asks for another one.
+    CGFloat height = SGRSidewaysHeaderHeight(), left = height - CGRectGetMinY(tracker.frame);
+    if (fabs(room.constant - height) > 0.5) room.constant = height;
+    if (fabs(header.constant - left) > 0.5) header.constant = left;
 }
 %end
 %end

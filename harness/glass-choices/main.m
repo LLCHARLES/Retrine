@@ -53,6 +53,9 @@ static BOOL sg_reduceTransparency;
 BOOL UIAccessibilityIsReduceTransparencyEnabled(void) { return sg_reduceTransparency; }
 BOOL SGRReduceTransparency(void) { return sg_reduceTransparency; }
 BOOL SGRReduceMotion(void) { return UIAccessibilityIsReduceMotionEnabled(); }
+void SGRObserveVisibilityForKey(UIView *view, const void *key, dispatch_block_t changed) {
+    HARNESS_FAIL(@"unexpected saved-sheet checkbox in glass choices");
+}
 UIColor *SGRSolidGlassFill(void) { return [UIColor colorWithWhite:1 alpha:0.16]; }
 UIColor *SGRFlatControlFill(void) { return UIColor.darkGrayColor; }
 UIColor *SGRPrimary(void) { return UIColor.whiteColor; }

@@ -35,6 +35,7 @@ static void translationMutated(NSURL *file) {
 }
 
 NSNotificationName const SGLyricsTranslationSavedNotification = @"spotifyglass.lyricsTranslationSaved";
+NSNotificationName const SGLyricsTranslationRemovedNotification = @"spotifyglass.lyricsTranslationRemoved";
 NSNotificationName const SGLyricsSavedSummaryDidChangeNotification = @"spotifyglass.lyricsSavedSummaryDidChange";
 
 // Only main reads/publishes these; directory enumeration stays on writes().
@@ -238,6 +239,8 @@ void SGLyricsDeleteTranslationWithCompletion(NSString *track, NSString *language
         refreshSummary();
         dispatch_async(dispatch_get_main_queue(), ^{ if (done) done(error); });
     });
+    [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsTranslationRemovedNotification object:track
+                                                    userInfo:@{@"language": language}];
 }
 
 // The JSON is a user-exportable string map. Metadata belongs to the generated file,

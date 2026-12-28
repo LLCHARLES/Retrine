@@ -90,6 +90,7 @@ SGModRow *SGSearchIdentified(SGModRow *row, NSString *identifier) { row.searchId
 void SGRestartWillChange(NSString *setting, id (^value)(void)) {}
 SGModRow *SGNeedsRestart(SGModRow *row) { row.needsRestart = YES; return row; }
 SGModRow *SGAppliesAtOnce(SGModRow *row) { row.appliesAtOnce = YES; return row; }
+SGModRow *SGMotionRow(SGModRow *row) { return SGAppliesAtOnce(row); }
 SGModRow *SGNativeVideoSwitchRow(void) { return [SGModRow new]; }
 SGModRow *SGFlagRow(NSString *title, NSString *key) { return SGOptionRow(title, nil, key); }
 SGModRow *SGShownRow(NSString *title, NSString *subtitle, NSString *key) {

@@ -557,7 +557,6 @@ static os_unfair_lock sg_pendingLock = OS_UNFAIR_LOCK_INIT;
 static NSMutableOrderedSet<NSString *> *sg_pending;
 static BOOL sg_drainScheduled;
 static unsigned sg_userChanges;
-static BOOL sg_followingRoute; // main thread: a route preset uses the same setting setters as the page
 
 static void drain(void) {
     os_unfair_lock_lock(&sg_pendingLock);
@@ -594,7 +593,7 @@ void SGDSPApply(NSString *effect) {
     os_unfair_lock_lock(&sg_pendingLock);
     if (!sg_pending) sg_pending = [NSMutableOrderedSet orderedSet];
     [sg_pending addObject:effect];
-    if (![effect isEqualToString:SGKeyDSP] && !sg_followingRoute) sg_userChanges |= slotMask(effect);
+    if (![effect isEqualToString:SGKeyDSP] && !SGDSPFollowingPreset()) sg_userChanges |= slotMask(effect);
     BOOL schedule = !sg_drainScheduled;
     sg_drainScheduled = YES;
     os_unfair_lock_unlock(&sg_pendingLock);
@@ -633,11 +632,7 @@ void SGDSPCompanderResponse(NSArray<NSNumber *> *gains, NSInteger count, double 
 // The output audio goes to now, for the corrections remembered per output (AutoEq.m).
 static void followRoute(void) {
     AVAudioSessionPortDescription *port = AVAudioSession.sharedInstance.currentRoute.outputs.firstObject;
-    if (port) {
-        sg_followingRoute = YES;
-        SGAutoEqOutputChanged(port.UID, port.portName);
-        sg_followingRoute = NO;
-    }
+    if (port) SGAutoEqOutputChanged(port.UID, port.portName);
 }
 
 %ctor {

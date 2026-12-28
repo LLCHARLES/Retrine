@@ -580,9 +580,7 @@ static void lookNow(void) {
     // So does the lyrics' choice of pronunciation (SGLyricsShownLine), paused or not.
     static NSString *shownTag;
     shownTag = SGLyricsShownLineTag();
-    [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil
-                                                usingBlock:^(NSNotification *note) {
-        SGPrefsChanged();
+    SGObservePrefs(^{
         NSString *tag = SGLyricsShownLineTag();
         BOOL retagged;
         @synchronized (sg_lock) {
@@ -594,7 +592,7 @@ static void lookNow(void) {
         NSInteger mode = SGInt(SGKeyLockScreenLyricsLine, SGLockScreenLyricsLineOriginal);
         if (atomic_exchange(&rowMode, mode) != mode || retagged) dispatch_async(dispatch_get_main_queue(), ^{ tick(NO); });
         else if (moved) dispatch_async(dispatch_get_main_queue(), ^{ lookNow(); });
-    }];
+    });
     // The timer waits for Spotify to report a playing track; nothing before that has a line to show.
     SGLog(@"lock screen lyrics: on");
 }

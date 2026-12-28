@@ -90,6 +90,7 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -O0 -isysroot "$
     "$SRC/Redesigned/Kit/SGRAccentSheet.m" "$SRC/Native/Appearance/AccentSheet.m" \
     "$SRC/Redesigned/Kit/SGRSurface.m" "$SRC/Redesigned/Kit/SGRGlass.m" "$SRC/Redesigned/Kit/SGRGlyph.m" \
     "$SRC/Redesigned/Pages/SGRDrawer.m" \
+    "$SRC/Redesigned/Home/SGRPageAmbient.m" "$SRC/Redesigned/Kit/SGRFlow.m" \
     -I"$SRC/Shared/PlanLabel" "$OUT/PlanLabel.m" "$SRC/Shared/PlanLabel/PlanLabelSettings.m" \
     "$SRC/Settings/SGPageStyle.m" "$SRC/Core/SGBackdropLuma.m" "$SRC/Settings/SGPage.m" "$SRC/Settings/SGRestartBar.m" "$SRC/Settings/SGModPage.m" "$SRC/Settings/SGPictureCell.m" "$SRC/Settings/SGGlowSwitch.m" \
     "$SRC/Settings/SGSettingsSearch.m" "$SRC/Settings/SGSettingsIndex.m" \
@@ -103,6 +104,7 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -O0 -isysroot "$
     -framework UIKit -framework CoreImage -framework CoreText -framework QuartzCore -framework CoreGraphics -framework Foundation \
     -o "$APP/Contents/MacOS/Theme"
 codesign -f -s - "$APP"
+sh "$HERE/../launch-catalyst.sh" "$APP" 'theme: drawer keeps visual mode' --args drawer-mode
 sh "$HERE/../launch-catalyst.sh" "$APP" 'theme: PlanLabel-first direct badge and in-place rebind passed' --args plan-first
 sh "$HERE/../launch-catalyst.sh" "$APP" 'theme: Spotify pick plus Light launch uses the clamped accent' --args themed-launch
 sh "$HERE/../launch-catalyst.sh" "$APP" 'theme: retained pages and cell reuse passed' --args navigation

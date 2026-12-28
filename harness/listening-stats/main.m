@@ -1509,11 +1509,18 @@ int main(int argc, const char **argv) {
         ];
         NSArray<SGPlay *> *ext = SGPlaysFromExport(json(extended));
         for (NSDictionary *override in @[@{@"ms_played": @(INT64_MAX)}, @{@"ts": @"10000-01-01T00:00:00Z"},
+                                         @{@"ts": @"2024-00-15T12:00:00Z"}, @{@"ts": @"2025-02-29T12:00:00Z"},
                                          @{@"master_metadata_album_album_name": [@"" stringByPaddingToLength:8192 withString:@"a" startingAtIndex:0]}]) {
             NSMutableDictionary *row = [extended.firstObject mutableCopy];
             [row addEntriesFromDictionary:override];
             CHECK(SGPlaysFromExport(json(@[row])).count == 0, "reject out-of-range Spotify field: %s",
                   [override.allKeys.firstObject UTF8String]);
+        }
+        {
+            NSMutableDictionary *leap = [extended.firstObject mutableCopy];
+            leap[@"ts"] = @"2024-02-29T12:34:56Z";
+            NSArray<SGPlay *> *parsed = SGPlaysFromExport(json(@[leap]));
+            CHECK(parsed.count == 1 && parsed[0].end == 1709210096, "leap day UTC parses exactly: %lld", parsed.firstObject.end);
         }
         CHECK(ext.count == 6, "extended: 6 music plays kept of 9 rows (podcast, skip, no ts out): %lu", (unsigned long)ext.count);
         CHECK(ext.firstObject.end == now - 3 * day, "extended: ts read as UTC to the second");

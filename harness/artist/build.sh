@@ -32,7 +32,7 @@ SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
 SWIFT_TARGET=$(uname -m)-apple-ios17.0-simulator
 xcrun swiftc -target "$SWIFT_TARGET" -sdk "$SDK" -parse-as-library -emit-object -wmo -module-name RetrineFields \
     "$SRC/Shared/AlbumQueue/AlbumPage.swift" "$SRC/Shared/ArtistProfile/SGArtistIdentity.swift" \
-    "$SRC/Redesigned/Artist/ArtistReleaseRow.swift" -o "$OUT/gen/fields.o"
+    "$SRC/Redesigned/Artist/ArtistReleaseRow.swift" "$SRC/Shared/SongStats/SongRow.swift" -o "$OUT/gen/fields.o"
 # The release rows' models under Spotify's module names, one module each.
 for module in CreatorPages_CreatorPageImpl:creator CreatorPages_ReleasesPageImpl:releases; do
     xcrun swiftc -target "$SWIFT_TARGET" -sdk "$SDK" -parse-as-library -emit-object -module-name "${module%%:*}" \

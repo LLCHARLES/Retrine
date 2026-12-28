@@ -167,8 +167,8 @@ cat > "$OUT/PlayerHarness.app/Info.plist" <<'PLIST'
 <key>CFBundleExecutable</key><string>PlayerHarness</string>
 <key>CFBundleIdentifier</key><string>com.vojta.playerharness</string>
 <key>CFBundleName</key><string>PlayerHarness</string>
-<key>CFBundleVersion</key><string>920002054</string>
-<key>CFBundleShortVersionString</key><string>9.2.0</string>
+<key>CFBundleVersion</key><string>921003040</string>
+<key>CFBundleShortVersionString</key><string>9.2.10</string>
 <key>UIUserInterfaceStyle</key><string>Dark</string>
 <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
 <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>

@@ -116,6 +116,7 @@ BOOL SGEnabled(NSString *key) {
 SGRLyricsHide SGRLyricsHideMode(void) { return SGRLyricsHideAll; }
 BOOL SGTitleHarnessMissingLines, SGTitleHarnessLoading, SGTitleHarnessLyricsClosed;
 BOOL SGRPlayerLyricsAvailable(void) { return !SGTitleHarnessMissingLines && !SGTitleHarnessLoading; }
+BOOL SGRPlayerLyricsComing(void) { return SGTitleHarnessLoading && !SGTitleHarnessMissingLines; }
 BOOL SGRPlayerLyricsNone(void) { return SGTitleHarnessMissingLines; }
 NSString *SGKaraokePlayingTrack(void) { return SGURIString(state.track.URI); }
 NSArray *SGKaraokeLinesForTrack(NSString *trackID) {

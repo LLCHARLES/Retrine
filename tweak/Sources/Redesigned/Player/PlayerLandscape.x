@@ -400,6 +400,8 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     _title = [SGMarqueeLabel playerLabel];
     _title.textColor = UIColor.whiteColor;
     _artist = [SGMarqueeLabel playerLabel];
+    _title.partner = _artist;
+    _artist.partner = _title;
     [self makeHead];
     _add = [self button:addSymbol(NO) size:kAddSize label:SGL(@"settings.player.hide.add_to_playlist.title", @"Add to playlist") in:view tap:^(SGRLandscapeLyricsController *screen) {
         SGRActivate(addControl());
@@ -1061,6 +1063,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     NSString *uri = SGURIString(state.track.URI);
     if (![uri isEqualToString:_uri]) {
         _uri = uri;
+        [_title scrollAgain];
         _skipFirst = NO;
         [_scrubber cancelTrackingWithEvent:nil];
         [_scrubber forgetSeek];

@@ -4,7 +4,7 @@
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
-#import "Sing.h"
+#import "SGStageLayout.h"
 #import "SGSingModelPicker.h"
 #import "SGStageArt.h"
 
@@ -24,6 +24,40 @@
 - (void)stageStatusChanged {
     [self refreshVisibility];
     [self tick];
+}
+
+- (void)editPreset:(NSInteger)slot {
+    NSString *title = [NSString stringWithFormat:SGL(@"settings.stage.slot", @"Slot %ld"), (long)slot + 1];
+    BOOL saved = SGStageHasPreset(slot);
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:nil preferredStyle:UIAlertControllerStyleAlert];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.placeholder = title;
+        if (saved && ![SGStagePresetName(slot) isEqual:title]) field.text = SGStagePresetName(slot);
+    }];
+    __weak UITextField *name = alert.textFields.firstObject;
+    if (saved) {
+        [alert addAction:[UIAlertAction actionWithTitle:SGL(@"settings.stage.preset.apply", @"Apply") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+            SGApplyStagePreset(slot);
+            [self.tableView reloadData];
+        }]];
+    }
+    UIAlertAction *save = [UIAlertAction actionWithTitle:SGL(@"settings.stage.preset.save", @"Save current layout") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+        SGSaveStagePreset(slot, name.text ?: @"");
+        [self.tableView reloadData];
+    }];
+    [name addAction:[UIAction actionWithHandler:^(UIAction *action) {
+        save.enabled = name.text.length <= kSGStageNameLimit;
+    }] forControlEvents:UIControlEventEditingChanged];
+    [alert addAction:save];
+    if (saved) {
+        [alert addAction:[UIAlertAction actionWithTitle:SGL(@"common.delete", @"Delete") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+            SGDeleteStagePreset(slot);
+            [self.tableView reloadData];
+        }]];
+    }
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"common.cancel", @"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    SGPresentDark(alert);
+    [self presentViewController:alert animated:YES completion:nil];
 }
 
 @end
@@ -75,7 +109,6 @@ UIViewController *SGStageSettingsPage(BOOL linksToKaraoke) {
     NSArray *choices = @[SGL(@"common.off", @"Off"), SGL(@"settings.stage.voice_only", @"Voice only"), SGL(@"settings.stage.studio", @"Studio"), SGL(@"settings.stage.club", @"Club"), SGL(@"settings.stage.hall", @"Concert hall"), SGL(@"settings.stage.open_air", @"Open air")];
     SGModRow *venue = SGPictureRow(title, choices, ^NSInteger { return SGStageVenueNow(); }, ^(NSInteger index) {
         SGSetInt(SGKeyStageVenue, index);
-        if (SGStageSeatNow() != SGStageSeatCustom) SGSetInt(SGKeyStageSeat, SGStageSeatCustom);
         SGStageChanged();
         [page.stage refresh];
     }, ^UIImage *(NSInteger index, CGSize size) { return SGStageVenuePicture((SGStageVenue)index, size); });
@@ -97,6 +130,18 @@ UIViewController *SGStageSettingsPage(BOOL linksToKaraoke) {
     });
     seat.searchIdentifier = SGKeyStageSeat;
     seat.waitsOn = SGKeyStage;
+    NSMutableArray *slots = [NSMutableArray array];
+    for (NSInteger slot = 0; slot < kSGStageUserPresetCount; ++slot) {
+        NSString *label = [NSString stringWithFormat:SGL(@"settings.stage.slot", @"Slot %ld"), (long)slot + 1];
+        SGModRow *row = SGStatActionRow(label, nil, ^NSString *{
+            if (!SGStageHasPreset(slot)) return SGL(@"settings.stage.preset.empty", @"Empty");
+            NSString *name = SGStagePresetName(slot);
+            return SGStageActivePreset() == slot ? [@"✓ " stringByAppendingString:name] : name;
+        }, ^{ [page editPreset:slot]; });
+        row.searchIdentifier = SGStagePresetKey(slot);
+        row.waitsOn = SGKeyStage;
+        [slots addObject:row];
+    }
     SGModRow *head = SGOptionRow(SGL(@"settings.stage.tracking", @"Head tracking"), SGL(@"settings.stage.tracking_note", @"With AirPods, the stage stays in place as you turn your head"), SGKeyStageHead);
     head.changed = ^(BOOL value) {
         SGSetStageHead(value);
@@ -118,8 +163,27 @@ UIViewController *SGStageSettingsPage(BOOL linksToKaraoke) {
     echo.neutral = @50;
     SGModRow *reverb = numberRow(SGL(@"settings.audioeffects.reverb.title", @"Reverb"), SGKeyStageReverb, 0, 100, 5, ^NSString *(double value) { return percent(value); });
     reverb.neutral = @50;
+    NSArray *parts = @[SGL(@"settings.stage.voice", @"Voice"), SGL(@"settings.karaoke.drums", @"Drums"),
+                       SGL(@"settings.karaoke.bass", @"Bass"), SGL(@"settings.karaoke.other", @"Other"), SGL(@"settings.stage.band", @"Band")];
+    NSMutableArray *levels = [NSMutableArray array];
+    for (SGStagePlace place = SGStageVoice; place < SGStagePlaces; ++place) {
+        SGModRow *level = SGSliderRow(parts[place], nil, 0, 200, 1, ^double { return SGStageGainOf(place) * 100; }, ^(double value) {
+            SGSetStageGain(place, value / 100);
+            [page.stage refresh];
+        }, ^NSString *(double value) { return percent(value); });
+        level.neutral = @100;
+        level.waitsOn = SGKeyStage;
+        level.searchIdentifier = gainKey(place);
+        level.visible = ^BOOL {
+            BOOL apart = SGHidden(SGKeyStageBands) || SGStagePartsApart();
+            return place == SGStageVoice || (place == SGStageBand) != apart;
+        };
+        [levels addObject:level];
+    }
     NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithObjects:
         SGNotedSection(nil, @[on, status, source, seat, venue, echo, reverb, width], SGL(@"settings.stage.battery", @"Best with headphones. Uses more battery and can warm the iPhone.")),
+        SGSection(SGL(@"settings.audioeffects.ambient.level", @"Level"), levels),
+        SGSection(SGL(@"settings.audioeffects.curve.presets", @"Presets"), slots),
         SGNotedSection(nil, @[head, front],
                        SGL(@"settings.stage.headphones", @"Needs AirPods Pro, AirPods Max, or AirPods 3 or later. If you stay turned away this long, the stage moves in front of you again.")),
         SGNotedSection(model.title, @[model], SGL(@"settings.stage.shared", @"Karaoke uses this model too.")),

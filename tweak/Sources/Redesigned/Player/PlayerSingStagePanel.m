@@ -352,10 +352,13 @@ static UIButton *makeMiniPillButton(NSString *title, NSString *a11yLabel, id tar
     SGStageView *_stageView;
     UISegmentedControl *_partPicker;
     SGStagePlace _selectedPlace;
-    UILabel *_azLabel, *_azValue, *_radLabel, *_radValue, *_sprLabel, *_sprValue;
-    UISlider *_azSlider, *_radSlider, *_sprSlider;
-    UILabel *_seatHeader, *_venueHeader;
-    SGRChipStripView *_seatChips, *_venueChips;
+    UILabel *_azLabel, *_azValue, *_radLabel, *_radValue, *_sprLabel, *_sprValue, *_levelLabel, *_levelValue;
+    UISlider *_azSlider, *_radSlider, *_sprSlider, *_levelSlider;
+    UILabel *_seatHeader, *_venueHeader, *_presetHeader;
+    SGRChipStripView *_seatChips, *_venueChips, *_presetChips;
+    UIButton *_savePreset;
+    NSArray<NSNumber *> *_presetSlots;
+    NSArray<NSString *> *_presetNames;
     BOOL _trackingStageSlider;
     BOOL _stageMounted;
 }
@@ -687,7 +690,11 @@ static UIButton *makeResetButton(id target, SEL action) {
     _sprLabel = [self makeSliderTitle:SGL(@"player.stage.spread", @"Spread")];
     _sprValue = [self makeSliderValue];
     _sprSlider = [self makeSliderMin:0 max:200 action:@selector(spreadChanged)];
-    for (UIView *v in @[_azLabel, _azValue, _azSlider, _radLabel, _radValue, _radSlider, _sprLabel, _sprValue, _sprSlider]) {
+    _levelLabel = [self makeSliderTitle:SGL(@"settings.audioeffects.ambient.level", @"Level")];
+    _levelValue = [self makeSliderValue];
+    _levelSlider = [self makeSliderMin:0 max:200 action:@selector(levelChanged)];
+    _levelSlider.accessibilityLabel = _levelLabel.text;
+    for (UIView *v in @[_azLabel, _azValue, _azSlider, _radLabel, _radValue, _radSlider, _sprLabel, _sprValue, _sprSlider, _levelLabel, _levelValue, _levelSlider]) {
         [_stageContent addSubview:v];
     }
 
@@ -705,6 +712,17 @@ static UIButton *makeResetButton(id target, SEL action) {
         [weakSelf refresh];
     };
 
+    _presetHeader = [self makeSliderTitle:SGL(@"settings.audioeffects.curve.presets", @"Presets")];
+    _savePreset = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_savePreset setTitle:SGL(@"common.save", @"Save") forState:UIControlStateNormal];
+    _savePreset.tintColor = UIColor.whiteColor;
+    _savePreset.showsMenuAsPrimaryAction = YES;
+    _presetChips = [SGRChipStripView new];
+    _presetChips.onSelect = ^(NSInteger index) {
+        typeof(self) strongSelf = weakSelf;
+        if (strongSelf) SGApplyStagePreset(strongSelf->_presetSlots[index].integerValue);
+    };
+
     _venueHeader = [self makeSliderTitle:SGL(@"settings.stage.venue", @"Venue")];
     _venueChips = [SGRChipStripView new];
     [_venueChips setTitles:@[
@@ -717,11 +735,10 @@ static UIButton *makeResetButton(id target, SEL action) {
     ]];
     _venueChips.onSelect = ^(NSInteger index) {
         SGSetInt(SGKeyStageVenue, index);
-        if (SGStageSeatNow() != SGStageSeatCustom) SGSetInt(SGKeyStageSeat, SGStageSeatCustom);
         SGStageChanged();
         [weakSelf refresh];
     };
-    for (UIView *v in @[_seatHeader, _seatChips, _venueHeader, _venueChips]) {
+    for (UIView *v in @[_seatHeader, _seatChips, _presetHeader, _savePreset, _presetChips, _venueHeader, _venueChips]) {
         [_stageContent addSubview:v];
     }
 }
@@ -737,7 +754,10 @@ static UIButton *makeResetButton(id target, SEL action) {
 }
 
 - (void)stageSliderTouchDown { _trackingStageSlider = YES; }
-- (void)stageSliderTouchUp { _trackingStageSlider = NO; }
+- (void)stageSliderTouchUp {
+    _trackingStageSlider = NO;
+    [self syncStageSliders];
+}
 
 - (NSArray<NSNumber *> *)activeStagePlaces {
     BOOL apart = SGHidden(SGKeyStageBands) || SGStagePartsApart();
@@ -772,7 +792,6 @@ static UIButton *makeResetButton(id target, SEL action) {
     SGSetStageSpot(_selectedPlace, spot);
     [_stageView placeMarksAnimated:NO];
     [self syncStageSliders];
-    _seatChips.selectedIndex = SGStageSeatNow();
 }
 
 - (void)radiusChanged {
@@ -781,28 +800,69 @@ static UIButton *makeResetButton(id target, SEL action) {
     SGSetStageSpot(_selectedPlace, spot);
     [_stageView placeMarksAnimated:NO];
     [self syncStageSliders];
-    _seatChips.selectedIndex = SGStageSeatNow();
 }
 
 - (void)spreadChanged {
     float spread = roundf(_sprSlider.value / 5.0f) * 5.0f / 100.0f;
     SGSetStageSpread(_selectedPlace, spread);
     [self syncStageSliders];
-    _seatChips.selectedIndex = SGStageSeatNow();
+}
+
+- (void)levelChanged {
+    SGSetStageGain(_selectedPlace, roundf(_levelSlider.value) / 100);
+    [self syncStageSliders];
 }
 
 - (void)syncStageSliders {
     SGStageSpot spot = SGStageSpotOf(_selectedPlace);
     float spread = SGStageSpreadOf(_selectedPlace);
+    float level = SGStageGainOf(_selectedPlace);
     if (!_trackingStageSlider) {
         _azSlider.value = spot.degrees;
         _radSlider.value = spot.meters;
         _sprSlider.value = spread * 100.0f;
+        _levelSlider.value = level * 100;
     }
     long deg = lroundf(spot.degrees);
     _azValue.text = deg == 0 ? @"0°" : [NSString stringWithFormat:@"%s%ld°", deg > 0 ? "+" : "−", labs(deg)];
     _radValue.text = [NSString stringWithFormat:@"%.1f m", spot.meters];
     _sprValue.text = [NSString stringWithFormat:@"%.0f%%", spread * 100.0f];
+    _levelSlider.accessibilityValue = _levelValue.text = [NSString stringWithFormat:@"%.0f%%", level * 100];
+    NSInteger active = SGStageActivePreset();
+    _seatChips.selectedIndex = active < 0 ? SGStageSeatNow() : -1;
+    _presetChips.selectedIndex = active < 0 ? -1 : (NSInteger)[_presetSlots indexOfObject:@(active)];
+}
+
+- (void)syncPresets {
+    NSMutableArray *slots = [NSMutableArray array], *names = [NSMutableArray array];
+    for (NSInteger slot = 0; slot < kSGStageUserPresetCount; ++slot) {
+        if (!SGStageHasPreset(slot)) continue;
+        [slots addObject:@(slot)];
+        [names addObject:SGStagePresetName(slot)];
+    }
+    if ([_presetSlots isEqual:slots] && [_presetNames isEqual:names]) return;
+    _presetSlots = slots;
+    _presetNames = names;
+    _presetChips.hidden = !slots.count;
+    [_presetChips setTitles:names];
+    NSMutableArray *actions = [NSMutableArray array];
+    NSMutableArray *deletions = [NSMutableArray array];
+    for (NSInteger slot = 0; slot < kSGStageUserPresetCount; ++slot) {
+        UIAction *save = [UIAction actionWithTitle:SGStagePresetName(slot) image:nil identifier:nil handler:^(UIAction *action) {
+            SGSaveStagePreset(slot, nil);
+        }];
+        if (SGStageHasPreset(slot)) {
+            save.attributes = UIMenuElementAttributesDestructive;
+            UIAction *remove = [UIAction actionWithTitle:save.title image:nil identifier:nil handler:^(UIAction *action) {
+                SGDeleteStagePreset(slot);
+            }];
+            remove.attributes = UIMenuElementAttributesDestructive;
+            [deletions addObject:remove];
+        }
+        [actions addObject:save];
+    }
+    if (deletions.count) [actions addObject:[UIMenu menuWithTitle:SGL(@"common.delete", @"Delete") children:deletions]];
+    _savePreset.menu = [UIMenu menuWithTitle:SGL(@"settings.stage.preset.save", @"Save current layout") children:actions];
 }
 
 #pragma mark - Refresh & Layout
@@ -883,11 +943,12 @@ static UIButton *makeResetButton(id target, SEL action) {
         }
         [self selectStagePlace:SGStageVoice];
     }
-    _azSlider.enabled = _radSlider.enabled = _sprSlider.enabled = stageOn;
+    _azSlider.enabled = _radSlider.enabled = _sprSlider.enabled = _levelSlider.enabled = stageOn;
     _partPicker.enabled = stageOn;
-    _seatChips.userInteractionEnabled = _venueChips.userInteractionEnabled = stageOn;
-    _seatChips.alpha = _venueChips.alpha = stageOn ? 1.0 : 0.45;
-    _seatChips.selectedIndex = SGStageSeatNow();
+    _savePreset.enabled = stageOn;
+    _seatChips.userInteractionEnabled = _venueChips.userInteractionEnabled = _presetChips.userInteractionEnabled = stageOn;
+    _seatChips.alpha = _venueChips.alpha = _presetChips.alpha = stageOn ? 1.0 : 0.45;
+    [self syncPresets];
     _venueChips.selectedIndex = SGStageVenueNow();
     [self syncStageSliders];
     if (_stageMounted) [_stageView refresh];
@@ -976,6 +1037,7 @@ static UIButton *makeResetButton(id target, SEL action) {
     y += pickerH + 10;
 
     NSArray<NSArray *> *sliderRows = @[
+        @[_levelLabel, _levelValue, _levelSlider],
         @[_azLabel, _azValue, _azSlider],
         @[_radLabel, _radValue, _radSlider],
         @[_sprLabel, _sprValue, _sprSlider],
@@ -994,6 +1056,15 @@ static UIButton *makeResetButton(id target, SEL action) {
     y += 20;
     _seatChips.frame = CGRectMake(pad, y, innerW, 32);
     y += 40;
+
+    CGFloat saveWidth = MAX(44, ceil(_savePreset.intrinsicContentSize.width) + 12);
+    _presetHeader.frame = CGRectMake(pad, y, innerW - saveWidth, 44);
+    _savePreset.frame = CGRectMake(pad + innerW - saveWidth, y, saveWidth, 44);
+    y += 44;
+    if (!_presetChips.hidden) {
+        _presetChips.frame = CGRectMake(pad, y, innerW, 32);
+        y += 40;
+    }
 
     _venueHeader.frame = CGRectMake(pad, y, innerW, 16);
     y += 20;

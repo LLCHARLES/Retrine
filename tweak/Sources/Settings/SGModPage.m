@@ -1343,6 +1343,7 @@ static void markRestartRows(NSArray<SGModSection *> *sections, BOOL page) {
         }
     } else {
         _shown = [self rowsToShow];
+        if (!_appeared) for (NSArray<SGModRow *> *rows in _shown) for (SGModRow *row in rows) if (row.glows) [SGGlowSwitch turnOnce];
         [self.tableView reloadData];
     }
     [self scrollToReveal];

@@ -561,6 +561,7 @@ static void save(NSString *track, NSArray<SGKaraokeLine *> *lines, NSString *cre
     if (origin.recordID) record[@"recordID"] = origin.recordID;
     if (!pixie && origin && !origin.destination) origin.destination = SGLyricsStoreNewDestination();
     SGLyricsDiskRecord *destination = pixie ? nil : origin.destination;
+    BOOL fallback = origin.provisional && origin.askAgain;
     SGLyricsLease *parent = pixie || origin.walkLease == lease ? nil : origin.walkLease;
     NSArray *links = encodeLinks(creditLinks);
     if (links) record[@"creditLinks"] = links;
@@ -583,6 +584,7 @@ static void save(NSString *track, NSArray<SGKaraokeLine *> *lines, NSString *cre
             if (!inventory()) return NO;
             NSMutableDictionary *old = sg_files[url.lastPathComponent];
             replacing = old != nil;
+            if (fallback && replacing && !destination.bound) return NO;
             if (replacing && !pixie && !origin.sourceChoice && !origin.recordID) {
                 isAutomaticEntry(old);
                 if (old[@"sourceChoice"]) return NO;
@@ -873,10 +875,11 @@ void SGLyricsStoreLoad(NSString *track, void (^done)(NSArray<SGKaraokeLine *> *,
                 metadata.instrumental = [miss[@"instrumental"] boolValue];
             }
         }
-        NSDate *now = NSDate.date;
-        if (lines && [NSFileManager.defaultManager setAttributes:@{NSFileModificationDate: now} ofItemAtPath:url.path error:nil]) {
+        // Backdating mtime on APFS can change the birth time used by sameRecord.
+        const struct timespec touch[] = {{0, UTIME_OMIT}, {0, UTIME_NOW}};
+        if (lines && utimensat(AT_FDCWD, url.fileSystemRepresentation, touch, 0) == 0) {
             NSDictionary *entry = sg_files[url.lastPathComponent];
-            if (entry) sg_files[url.lastPathComponent] = [@{@"url":url, @"size":entry[@"size"], @"date":now} mutableCopy];
+            if (entry) sg_files[url.lastPathComponent] = [@{@"url":url, @"size":entry[@"size"], @"date":NSDate.date} mutableCopy];
         }
         dispatch_async(dispatch_get_main_queue(), ^{
             // Check at delivery, not on the I/O queue: the selection may change during a read.

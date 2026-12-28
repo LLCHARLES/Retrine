@@ -156,6 +156,17 @@ static void turnStage(SGRStageTurn t) {
 // The layout the queue page was last placed with, for moving the thumbnail and the title row as its list scrolls.
 static SGRLyricsLayout sg_pageLayout;
 
+// Spotify can swap out the whole information unit while the queue has it faded.
+static __weak UIView *sg_ridingInfo;
+
+static void carryInfo(UIView *info) {
+    UIView *previous = sg_ridingInfo;
+    if (previous == info) return;
+    [previous.layer removeAnimationForKey:@"opacity"];
+    previous.alpha = 1;
+    sg_ridingInfo = info;
+}
+
 static void ridePage(void) {
     SGRPlayerLyricsOverlay *overlay = objc_getAssociatedObject(sg_host, &kOverlayKey);
     SGRLyricsLayout l = sg_pageLayout;
@@ -166,6 +177,7 @@ static void ridePage(void) {
     CGFloat alpha = pageRideAlpha(l);
     if (overlay.thumb.alpha != alpha) overlay.thumb.alpha = alpha;
     UIView *info = sg_info.viewIfLoaded;
+    carryInfo(info);
     if (info && info.alpha != alpha) info.alpha = alpha;
 }
 
@@ -186,8 +198,7 @@ static void stopRiding(void) {
     sg_heldShift = NAN;
     SGRPlayerLyricsOverlay *overlay = objc_getAssociatedObject(sg_host, &kOverlayKey);
     if (overlay.thumb.alpha < 1 && !sg_alone) overlay.thumb.alpha = 1;
-    UIView *info = sg_info.viewIfLoaded;
-    if (info && info.alpha < 1 && !sg_alone) info.alpha = 1;
+    carryInfo(nil);
 }
 
 // The one column's stage shows the lines or the queue page. The one going leaves the stage, so the lines' display link
@@ -236,6 +247,7 @@ static void switchPage(BOOL queue) {
         stopRiding();
     } else {
         UIView *info = sg_info.viewIfLoaded;
+        carryInfo(info);
         NSArray<UIView *> *carried = info ? @[overlay.thumb, info] : @[overlay.thumb];
         void (^pose)(void) = ^{
             overlay.thumb.transform = pageThumbTransform(l);
@@ -252,7 +264,9 @@ static void switchPage(BOOL queue) {
         };
         turn.arrive = ^{
             CGFloat alpha = sg_queuePage ? pageRideAlpha(l) : 1;
-            for (UIView *view in carried) view.alpha = alpha;
+            UIView *current = sg_info.viewIfLoaded;
+            carryInfo(sg_queuePage ? current : nil);
+            overlay.thumb.alpha = current.alpha = alpha;
         };
     }
     fillStage(overlay, queue, l, turn);
@@ -267,6 +281,7 @@ static void switchPage(BOOL queue) {
 }
 
 static void finishClose(UIView *host, SGRPlayerLyricsOverlay *overlay) {
+    carryInfo(nil);
     replaceCoverList(NO);
     clearStage(overlay.stage);
     [overlay.thumb.layer removeAllAnimations];
@@ -279,6 +294,28 @@ static void finishClose(UIView *host, SGRPlayerLyricsOverlay *overlay) {
     [host setNeedsLayout];
 }
 
+// A deferred dismissal can lose its host before its completion gets a chance to close.
+static void closeNarrowPage(void) {
+    if (!sg_open && !sg_moving && !sg_queuePage && !sg_alone) return;
+    UIView *host = sg_host;
+    ++sg_openGeneration;
+    SGRPlayerCancelTrackMotion();
+    abandonStageTurn();
+    sg_moving = YES;
+    setAlone(NO, NO);
+    [sg_rest invalidate];
+    sg_rest = nil;
+    stopRiding();
+    sg_open = sg_preparingFade = NO;
+    SGRPlayerLyricsChanged();
+    [UIView performWithoutAnimation:^{
+        placeTitleRow((SGRLyricsLayout){0});
+        fadeFloating(NO);
+        finishClose(host, objc_getAssociatedObject(host, &kOverlayKey));
+    }];
+    sg_moving = NO;
+}
+
 static void setOpen(BOOL open, BOOL animated) {
     UIView *host = sg_host;
     if (open == sg_open) return;
@@ -287,6 +324,10 @@ static void setOpen(BOOL open, BOOL animated) {
         return;
     }
     SGRLyricsLayout l = layoutIn(host, sg_wide);
+    if (!open && (!animated || !l.ok)) {
+        closeNarrowPage();
+        return;
+    }
     if (open && !l.ok) {
         SGLog(@"redesign player: the lyrics have nowhere to go (stage %.0fx%.0f, lift %.0f)", l.stage.size.width, l.stage.size.height, l.lift);
         return;
@@ -309,17 +350,6 @@ static void setOpen(BOOL open, BOOL animated) {
     if (!open) {
         [sg_rest invalidate];
         sg_rest = nil;
-        if (!animated || !l.ok) {
-            SGRPlayerLyricsOverlay *overlay = objc_getAssociatedObject(host, &kOverlayKey);
-            [UIView performWithoutAnimation:^{
-                sg_preparingFade = NO;
-                placeTitleRow((SGRLyricsLayout){0});
-                fadeFloating(NO);
-                finishClose(host, overlay);
-            }];
-            sg_moving = NO;
-            return;
-        }
     }
 
     SGRPlayerLyricsOverlay *overlay = overlayIn(host);

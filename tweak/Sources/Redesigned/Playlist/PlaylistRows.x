@@ -30,6 +30,7 @@
 #import "Playlist.h"
 #import "Redesigned/Album/Album.h"
 #import "Redesigned/Kit/SGRPlayingBarsView.h"
+#import "Redesigned/Theme/SGRTheme.h"
 
 // Under the text rather than the whole row, as the Music app draws it; the trailing end clears the page margin.
 static const CGFloat kHairline = 0.5, kHairlineGap = 12;
@@ -352,6 +353,13 @@ static void fitLine(UIView *cell, const void *key, UIView *row, UILabel *label, 
     objc_setAssociatedObject(cell, key, fit, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
+static void roundThumb(UIView *view, CGFloat radius) {
+    if (view.layer.cornerRadius == radius) return;
+    view.layer.cornerRadius = radius;
+    view.layer.cornerCurve = kCACornerCurveContinuous;
+    view.clipsToBounds = YES;
+}
+
 // YES when the cell holds a track row.
 static BOOL applyRow(UIView *cell) {
     restoreRowCustomizations(cell);
@@ -372,7 +380,7 @@ static BOOL applyRow(UIView *cell) {
     CGFloat leading = SGRSideMargin + kArtSide + kHairlineGap;
     if (UIContentSizeCategoryIsAccessibilityCategory(cell.traitCollection.preferredContentSizeCategory))
         [row layoutIfNeeded];
-    UIView *art = SGRFindByIdentifier(row, @"Encore.ImageView", &kArtKey) ?: artHolderIn(row);
+    UIView *cover = SGRFindByIdentifier(row, @"Encore.ImageView", &kArtKey), *art = cover ?: artHolderIn(row);
     CGFloat coverShift = 0;
     if (art) {
         CGRect frame = [row convertRect:art.bounds fromView:art];
@@ -389,10 +397,11 @@ static BOOL applyRow(UIView *cell) {
         } else {
             CGFloat radius = SGRFocus() ? 5 : SGRRadiusThumb;
             if (SGCurrentVisualMode()) SGRModeFinishCover(art);
-            else if (art.layer.cornerRadius != radius) {
-                art.layer.cornerRadius = radius;
-                art.layer.cornerCurve = kCACornerCurveContinuous;
-                art.clipsToBounds = YES;
+            else if (cover.subviews.count) {
+                // Rounding the image and placeholder separately avoids offscreen compositing of the holder while scrolling.
+                for (UIView *part in cover.subviews) roundThumb(part, radius);
+            } else {
+                roundThumb(art, radius);
             }
         }
     }
@@ -470,11 +479,82 @@ static void updateBars(UIView *cell, UIView *row) {
     SGRFieldStyleTrack(cell, label, wrapper, bars, row, SGRPlaylistResolvedColor(cell));
 }
 
+@interface SGRPlaceholderPaint : NSObject
+@property(nonatomic, strong) UIColor *original, *applied;
+@end
+@implementation SGRPlaceholderPaint @end
+
+static char kPlaceholderPaintKey;
+
+// UILabel can draw its background into its contents without setting the layer's background.
+static UIColor *placeholderBackground(UIView *view, BOOL *bound) {
+    CGColorRef color = view.layer.backgroundColor;
+    if (!color && [view isKindOfClass:UILabel.class]) color = view.backgroundColor.CGColor;
+    if (!color) return nil;
+    UIColor *source = SGRThemeEnabled() ? SGRThemeBackgroundSource(view, color) : nil;
+    if (bound) *bound = source != nil;
+    return source ?: [UIColor colorWithCGColor:color];
+}
+
+static void restorePlaceholder(UIView *cell) {
+    NSMapTable<UIView *, SGRPlaceholderPaint *> *paints = objc_getAssociatedObject(cell, &kPlaceholderPaintKey);
+    if (!paints) return;
+    for (UIView *view in paints) {
+        SGRPlaceholderPaint *paint = [paints objectForKey:view];
+        if ([placeholderBackground(view, NULL) isEqual:paint.applied]) view.backgroundColor = paint.original;
+    }
+    objc_setAssociatedObject(cell, &kPlaceholderPaintKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+static void paintPlaceholder(UICollectionViewCell *cell) {
+    UIColor *stock = SGRStockHairline(), *themed = stock;
+    if (SGRThemeEnabled()) {
+        SGRThemePalette *palette = SGRThemeForView ? SGRThemeForView(cell) : SGRThemeForPage(@"detail");
+        themed = [palette ?: SGRThemeForPage(nil) pressInkWithAlpha:CGColorGetAlpha(stock.CGColor)];
+    }
+    NSMapTable<UIView *, SGRPlaceholderPaint *> *paints = objc_getAssociatedObject(cell, &kPlaceholderPaintKey);
+    if (!paints) {
+        paints = [NSMapTable weakToStrongObjectsMapTable];
+        objc_setAssociatedObject(cell, &kPlaceholderPaintKey, paints, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    SGForEachView(cell.contentView, ^(UIView *view) {
+        if (view.bounds.size.width >= cell.bounds.size.width) return;
+        BOOL bound = NO;
+        UIColor *current = placeholderBackground(view, &bound);
+        if (!current) return;
+        // A bound view maps translucent white to primary ink and restores that white when the theme leaves.
+        UIColor *fill = bound ? stock : themed;
+        SGRPlaceholderPaint *paint = [paints objectForKey:view];
+        if ([current isEqual:paint.applied]) {
+            if ([current isEqual:fill]) return;
+        } else {
+            // Encore uses the same opaque #1F1F1F view background for the artwork and both labels.
+            CGFloat r, g, b, a;
+            if (![current getRed:&r green:&g blue:&b alpha:&a] || a != 1 ||
+                lround(r * 255) != 31 || lround(g * 255) != 31 || lround(b * 255) != 31) return;
+            paint = [SGRPlaceholderPaint new];
+            paint.original = current;
+            [paints setObject:paint forKey:view];
+        }
+        paint.applied = fill;
+        view.backgroundColor = fill;
+    });
+}
+
 %hook _TtC35ListUXPlatform_FreeTierPlaylistImpl25ElementCollectionViewCell
 - (void)layoutSubviews {
     %orig;
     UICollectionViewCell *cell = (UICollectionViewCell *)self;
-    if (!SGRPlaylistHeaderOf(cell)) { SGRFieldForgetTrack(cell); SGRForgetBarsRow(cell, SGRBarsPlaylist); return; }
+    BOOL playlist = SGRPlaylistHeaderOf(cell) != nil;
+    if (playlist && [cell.reuseIdentifier isEqual:@"SPTFreeTierPlaylistPlaceholderCellIdentifier"]) {
+        updateBars(cell, nil);
+        SGRClearCellPaint(cell);
+        SGRPressRow(cell, NO);
+        paintPlaceholder(cell);
+        return;
+    }
+    restorePlaceholder(cell);
+    if (!playlist) { SGRFieldForgetTrack(cell); SGRForgetBarsRow(cell, SGRBarsPlaylist); return; }
     if ([cell.superview isKindOfClass:UICollectionView.class]) [sg_playlistLists addObject:(UICollectionView *)cell.superview];
     UIView *track = [cell.accessibilityIdentifier isEqual:@"Playlist.ItemCell"] ?
         SGRFindByIdentifier(cell, @"Encore.ListRow", &kRowKey) : nil;
@@ -547,6 +627,7 @@ static void updateBars(UIView *cell, UIView *row) {
     SGRBarsRowMoved((UIView *)self);
 }
 - (void)prepareForReuse {
+    restorePlaceholder((UIView *)self);
     clearModeCover((UIView *)self);
     objc_setAssociatedObject(self, &kMeasuredKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     restoreRowCustomizations((UIView *)self);

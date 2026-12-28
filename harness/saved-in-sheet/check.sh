@@ -2,7 +2,7 @@
 # The Saved in sheet (Redesigned/Pages/SavedInSheet.m through SaveFolderGlass.x's passes, with SGRPlainCheck.x for
 # selection indicators) as a Mac Catalyst app; no simulator. Both .x files go through Logos. Needs Theos ($THEOS, else
 # ~/theos). Runs across iOS 26+ (`modern`) and `< iOS 26` (`legacy`) on default Saved mark, plus explicit PlainCheck,
-# Dot and Heart Saved marks. The build goes to a temporary folder (or OUT) and is removed on exit unless OUT is given.
+# Dot, Heart and Star Saved marks. The build goes to a temporary folder (or OUT) and is removed on exit unless OUT is given.
 set -eu
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 SRC=${SRC:-$(cd "$HERE/../../tweak/Sources" && pwd)}
@@ -51,3 +51,4 @@ check legacy -harness.mode legacy -harness.mark default
 check plain -harness.mode modern -harness.mark plain -spotifyglass.redesign.savedMark 1
 check dot -harness.mode modern -harness.mark dot -spotifyglass.redesign.savedMark 2
 check heart -harness.mode modern -harness.mark heart -spotifyglass.redesign.savedMark 3
+check star -harness.mode modern -harness.mark star -spotifyglass.redesign.savedMark 4

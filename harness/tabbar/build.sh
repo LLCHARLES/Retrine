@@ -28,11 +28,19 @@ for f in $navbar $systembar Shared/Navigation/StartPage.x Shared/Navigation/Link
 done
 
 SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
+if [ "${HARNESS_COMPOSED:-0}" = 1 ]; then
+    xcrun swiftc -target "$(uname -m)-apple-ios17.0-simulator" -sdk "$SDK" -parse-as-library -wmo -emit-object \
+        -module-name NavigationUI_TabBarAPI "$SRC/Shared/Navigation/StockTabItems.swift" \
+        "$(dirname "$0")/StockItems.swift" -o "$OUT/gen/items.o"
+    set -- "$OUT/gen/items.o" -L"$(dirname "$(xcrun --find swiftc)")/../lib/swift/iphonesimulator" -L"$SDK/usr/lib/swift"
+else
+    set --
+fi
 xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fobjc-arc -DSG_CLOVER=1 $composed -g -O0 \
     -I"$SRC" -I"$SRC/Redesigned/Navbar" -I"$SRC/Redesigned/NowPlayingBar" -I"$SRC/Redesigned/Kit" -I"$SRC/Shared/Navigation" -I"$OUT/gen" -isysroot "$SDK" \
     -Wno-deprecated-declarations \
     "$(dirname "$0")/main.m" "$(dirname "$0")/stubs.m" "$(dirname "$0")/touch.m" "$(dirname "$0")/navsettings.m" "$(dirname "$0")/search.m" \
-    "$OUT"/gen/*.m "$SRC"/Redesigned/NowPlayingBar/BarSwipe.m "$SRC"/Shared/Navigation/LinkURL.m "$SRC"/Shared/Navigation/InboundLinks.m \
+    "$OUT"/gen/*.m "$@" "$SRC"/Redesigned/NowPlayingBar/BarSwipe.m "$SRC"/Shared/Navigation/LinkURL.m "$SRC"/Shared/Navigation/InboundLinks.m \
     "$SRC"/Redesigned/Player/PlayerTrackMotion.m \
     "$SRC"/Redesigned/NowPlayingBar/NowPlayingBarSettings.m "$SRC"/Redesigned/Kit/SGRMiniatures.m \
     "$SRC"/Redesigned/Navbar/NavbarSettings.m "$SRC"/Shared/Navigation/AddTabSheet.m "$SRC"/Redesigned/Kit/SGRPagePreview.m "$SRC"/Redesigned/Kit/SGRPalette.m "$SRC"/Redesigned/Kit/SGRPlayingColour.m \

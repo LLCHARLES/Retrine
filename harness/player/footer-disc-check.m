@@ -88,6 +88,7 @@ UIColor *SGRPlayerLitColor(void) { return SGRAccent(); }
 void SGRPlayerVisualiserUpdate(void) {}
 void SGRShownTitleRestyle(void) {}
 BOOL SGRPlayerLyricsAvailable(void) { return sg_lyricsAvailable; }
+BOOL SGRPlayerLyricsComing(void) { return NO; }
 BOOL SGRPlayerLyricsOpen(void) { return sg_lyricsOpen; }
 BOOL SGRPlayerIsTransitioning(void) { return YES; }
 static BOOL queuePage, queueSide, twoColumns;
@@ -516,6 +517,83 @@ static void checkSharedBy(UIWindow *window) {
 @interface QueueElement : UIView @end
 @implementation QueueElement @end
 
+@interface _TtC21NowPlaying_ScrollImpl23NPVScrollViewController : UIViewController @end
+@implementation _TtC21NowPlaying_ScrollImpl23NPVScrollViewController @end
+@interface _TtC21NowPlaying_ScrollImpl28NPVTapToScrollViewController : UIViewController @end
+@implementation _TtC21NowPlaying_ScrollImpl28NPVTapToScrollViewController @end
+@interface _TtCO17NowPlaying_ECMKit11ProgressBar6Slider : UISlider @end
+@implementation _TtCO17NowPlaying_ECMKit11ProgressBar6Slider @end
+
+@interface _TtC19MainUI_TabBarUIImpl18GestureCoordinator : NSObject <UIGestureRecognizerDelegate> {
+    UIPanGestureRecognizer *$__lazy_storage_$_collapsePanGesture;
+}
+@property(nonatomic, weak) UIView *page;
+@end
+@implementation _TtC19MainUI_TabBarUIImpl18GestureCoordinator
+- (void)attachTo:(UIView *)player list:(UICollectionView *)list {
+    UIPanGestureRecognizer *collapse = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handleCollapsePan:)];
+    $__lazy_storage_$_collapsePanGesture = collapse;
+    collapse.delegate = self;
+    [player addGestureRecognizer:collapse];
+    [collapse requireGestureRecognizerToFail:list.panGestureRecognizer];
+    [list.panGestureRecognizer addTarget:self action:@selector(handleCollapsePan:)];
+}
+- (void)handleCollapsePan:(UIPanGestureRecognizer *)pan {
+    if (pan.state == UIGestureRecognizerStateBegan) self.page.frame = self.page.superview.bounds;
+}
+@end
+
+static void checkPanelDrags(UIWindow *window) {
+    CGRect original = window.frame;
+    window.traitOverrides.userInterfaceIdiom = UIUserInterfaceIdiomPad;
+    window.traitOverrides.horizontalSizeClass = UIUserInterfaceSizeClassRegular;
+    [window updateTraitsIfNeeded];
+    UIView *split = [UIView new], *page = [UIView new], *panel = [UIView new];
+    [window.rootViewController.view addSubview:split];
+    [split addSubview:page];
+    [split addSubview:panel];
+    UICollectionView *list = [[UICollectionView alloc] initWithFrame:CGRectZero collectionViewLayout:[UICollectionViewFlowLayout new]];
+    list.accessibilityIdentifier = @"scrolling_npv_collection_view_accessibility_identifier";
+    list.alwaysBounceVertical = YES;
+    [panel addSubview:list];
+    __attribute__((objc_precise_lifetime)) _TtC19MainUI_TabBarUIImpl18GestureCoordinator *coordinator =
+        [_TtC19MainUI_TabBarUIImpl18GestureCoordinator new];
+    coordinator.page = page;
+    [coordinator attachTo:panel list:list];
+    void (^drag)(CGFloat, CGFloat) = ^(CGFloat dx, CGFloat dy) {
+        CGPoint start = [panel convertPoint:CGPointMake(180, 180) toView:window];
+        UITouch *touch = SGHarnessTouchDown(window, start);
+        HARNESS_CHECK([touch.view isDescendantOfView:list]);
+        SGHarnessTouchMove(touch, CGPointMake(start.x + dx/2, start.y + dy/2));
+        CGPoint end = CGPointMake(start.x + dx, start.y + dy);
+        SGHarnessTouchMove(touch, end);
+        SGHarnessTouchUp(touch, end);
+    };
+    for (NSNumber *landscape in @[@YES, @NO]) {
+        window.frame = landscape.boolValue ? CGRectMake(0, 0, 1194, 834) : CGRectMake(0, 0, 834, 1194);
+        split.frame = window.bounds;
+        CGFloat width = split.bounds.size.width - 400;
+        page.frame = CGRectMake(0, 0, width, split.bounds.size.height);
+        panel.frame = CGRectMake(width, 0, 400, split.bounds.size.height);
+        list.frame = panel.bounds;
+        [window layoutIfNeeded];
+        HARNESS_CHECK(SGRPlayerIPadRegular(list) && width > 0);
+        list.panGestureRecognizer.enabled = YES;
+        drag(100, 12);
+        HARNESS_CHECK(page.frame.size.width == width);
+        list.panGestureRecognizer.enabled = NO;
+        drag(-100, 12);
+        HARNESS_CHECK(page.frame.size.width == width);
+        drag(10, 120);
+        HARNESS_CHECK(CGRectEqualToRect(page.frame, split.bounds));
+    }
+    [split removeFromSuperview];
+    window.frame = original;
+    window.traitOverrides.userInterfaceIdiom = UIUserInterfaceIdiomUnspecified;
+    window.traitOverrides.horizontalSizeClass = UIUserInterfaceSizeClassUnspecified;
+    [window updateTraitsIfNeeded];
+}
+
 @interface _TtC19MainUI_TabBarUIImpl25CompactGestureCoordinator : NSObject <UIGestureRecognizerDelegate> {
     UIPanGestureRecognizer *$__lazy_storage_$_dismissPanGesture;
 }
@@ -685,6 +763,7 @@ static void runChecks(UIWindow *window) {
     checkConnectLayout(window);
     checkSharedBy(window);
     checkQueueTouches(window);
+    checkPanelDrags(window);
     UIColor *blue = [UIColor colorWithRed:0 green:44 / 255.0 blue:69 / 255.0 alpha:1];
     UIColor *gray = [UIColor colorWithRed:53 / 255.0 green:53 / 255.0 blue:53 / 255.0 alpha:1];
     UIView *root = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 200, 100)];

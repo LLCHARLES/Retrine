@@ -96,7 +96,9 @@ static void tell(NSArray<SGProblem> *list) {
                                                            preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"common.ok", @"OK") style:UIAlertActionStyleCancel handler:nil]];
     SGPresentDark(alert);
-    [SGTopController() presentViewController:alert animated:YES completion:nil];
+    [SGTopController() presentViewController:alert animated:YES completion:^{
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyRedesignFellBack];
+    }];
 }
 
 // What another tweak, installed over the same Spotify before Retrine, left in the app's storage that Retrine

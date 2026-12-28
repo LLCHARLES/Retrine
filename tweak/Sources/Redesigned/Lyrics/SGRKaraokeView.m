@@ -47,7 +47,11 @@ static char kExtrasGlassKey;
 @property (nonatomic, readonly) UIView *meaningBubble;
 @end
 
-@implementation SGRKaraokeView
+NSNotificationName const SGRKaraokeLoadingDidChange = @"spotifyglass.karaoke.loadingDidChange";
+
+@implementation SGRKaraokeView {
+    BOOL _loading;
+}
 
 #import "SGRKaraokeFade.inc"
 
@@ -683,9 +687,10 @@ static char kTranslationCoverContext;
 
 - (void)dropLines {
     [self stir];
+    _trackAt = CACurrentMediaTime();
     _plain = NO;
     _lines = nil;
-    _reconciled = nil;
+    _reconciled = _waiting = _coming = nil;
     _builtWidth = 0;
     [self creditTo:nil];
     [self dropMeasuredLines];
@@ -816,6 +821,13 @@ static char kTranslationCoverContext;
     self.hidden = !showing;
     if (showing) [self queueAutomaticTranslation];
     if (showing && !_browsing) _scroll.contentOffset = CGPointZero;
+    // Lines that come while the page is looked at fade in; ones that were there as it opened are just there.
+    if (showing && !_sample && self.window && _tops && _empty.hidden && _trackAt > 0 && CACurrentMediaTime() - _trackAt > kRestyleFade) {
+        CABasicAnimation *come = [CABasicAnimation animationWithKeyPath:@"opacity"];
+        come.fromValue = @0;
+        come.duration = kRestyleFade;
+        [_scroll.layer addAnimation:come forKey:@"come"];
+    }
     _credit.hidden = !showing || !_credit.text.length;
     [self syncSiblings];
 }
@@ -835,8 +847,15 @@ static char kTranslationCoverContext;
 - (void)updateRecoveryFor:(NSString *)track kept:(NSArray *)kept {
     BOOL eligible = !_sample && !_nativeLyricsFallback && track.length && !_lines.count;
     BOOL loading = eligible && SGKaraokeLooking(track);
+    if (_loading != loading) {
+        _loading = loading;
+        if (_sizePlace == SGRLyricsPlacePlayer)
+            [NSNotificationCenter.defaultCenter postNotificationName:SGRKaraokeLoadingDidChange object:self];
+    }
     BOOL failed = eligible && !loading && SGLyricsLoadFailed(track);
-    BOOL show = eligible && (loading || failed || kept || [SGRLyricsSourcesControlClass() missing:track]);
+    // The player's delayed loading label is a sibling; showing recovery would hide it.
+    BOOL show = eligible && (loading ? _sizePlace != SGRLyricsPlacePlayer :
+                             failed || kept || [SGRLyricsSourcesControlClass() missing:track]);
     NSString *message = !show || failed ? nil : loading ? SGL(@"settings.locallyrics.viewer.loading", @"Loading lyrics…")
                                                        : SGL(@"settings.lyricstools.search.empty", @"No lyrics found");
     if (_empty.hidden == !show && (_emptyMessage.text == message || [_emptyMessage.text isEqual:message])) return;

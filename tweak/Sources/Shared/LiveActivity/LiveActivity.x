@@ -33,6 +33,7 @@ API_AVAILABLE(ios(17.0))
 @property (class, nonatomic, readonly) BOOL isShowing;
 @property (class, nonatomic, readonly) NSString *showingID;
 + (NSDate *)startedAtFor:(NSString *)identifier;
+@property (class, nonatomic, readonly) BOOL mayBeLeft;
 @property (class, nonatomic, readonly) BOOL canStart;
 + (BOOL)showWithView:(NSInteger)view paused:(BOOL)paused line:(NSString *)line nextLine:(NSString *)nextLine
               titles:(NSArray<NSString *> *)titles artists:(NSArray<NSString *> *)artists uris:(NSArray<NSString *> *)uris
@@ -136,6 +137,18 @@ static NSArray *activityPreferences(void) {
         SGLyricsShownLineTag() ?: @"",
         @(SGKaraokeDelayMs()),
     ];
+}
+
+// The lyrics' player, or the mod's own while nothing reads the lyrics.
+static id<SPTPlayer> songPlayer(void) {
+    return SGKaraokePlayer() ?: SGPlayer();
+}
+
+static NSInteger songMs(SPTPlayerState *state) {
+    NSInteger ms = SGKaraokePositionMs();
+    if (ms >= 0) return ms;
+    SPTPlayerState *current = state ?: SGPlayerState() ?: songPlayer().state;
+    return current ? (NSInteger)((current.isPaused ? current.positionAsOfTimestamp : current.position) * 1000) : -1;
 }
 
 static void tick(void) API_AVAILABLE(ios(17.0));
@@ -585,7 +598,7 @@ static void tick(void) API_AVAILABLE(ios(17.0)) {
     BOOL noLyrics = NO;
     NSDate *positionDate = NSDate.date;
     dispatch_time_t sampledAt = dispatch_time(DISPATCH_TIME_NOW, 0);
-    NSInteger position = voice ? -1 : SGKaraokePositionMs(), until = -1;
+    NSInteger position = voice ? -1 : songMs(state), until = -1;
     if (!voice && view == SGLiveActivityLyrics) line = lyricsLine(trackID, position, paused, &next, &translation, &noLyrics, &until);
     NSInteger textSize = view == SGLiveActivityLyrics ? SGInt(SGKeyLiveActivityTextSize, SGLiveActivityTextMedium) : SGLiveActivityTextMedium;
     NSInteger alignment = SGInt(SGKeyLiveActivityAlignment, SGLiveActivityAlignCenter);
@@ -709,9 +722,9 @@ static void tick(void) API_AVAILABLE(ios(17.0)) {
 // A tap on a track up next: skips ahead to it, found again by its URI in case the queue moved since
 // the card was drawn.
 static BOOL playQueued(NSString *uri) {
-    id<SPTPlayer> player = SGKaraokePlayer();
+    id<SPTPlayer> player = songPlayer();
     SPTPlayerTrack *target = nil;
-    NSArray *tracks = SGPlayerUpcomingTracks(player.state, NSUIntegerMax);
+    NSArray *tracks = SGPlayerUpcomingTracks(player.state ?: SGPlayerState(), NSUIntegerMax);
     if (!tracks.count) return NO;
     for (SPTPlayerTrack *track in tracks) {
         if ([SGURIString(track.URI) isEqualToString:uri]) { target = track; break; }
@@ -727,8 +740,8 @@ static BOOL playQueued(NSString *uri) {
 
 // A tap in the control menu, one of SGLiveActivityActionIntent's actions.
 static void runAction(NSString *action) {
-    id<SPTPlayer> player = SGKaraokePlayer();
-    SPTPlayerState *state = player.state;
+    id<SPTPlayer> player = songPlayer();
+    SPTPlayerState *state = player.state ?: SGPlayerState();
     NSArray<NSString *> *parts = [action componentsSeparatedByString:@":"];
     NSString *name = parts.firstObject, *value = parts.count > 1 ? parts[1] : @"";
     id result = nil;
@@ -781,8 +794,8 @@ static void runShortcut(NSString *action, NSMutableDictionary *reply) API_AVAILA
         if (reply.count) SGLog(@"shortcut: dj -> %@", reply[@"failed"] ? @"failed" : @"done");
         return;
     }
-    id<SPTPlayer> player = SGKaraokePlayer();
-    NSString *title = player.state.track.trackTitle;
+    id<SPTPlayer> player = songPlayer();
+    NSString *title = (player.state ?: SGPlayerState()).track.trackTitle;
     if ([action hasPrefix:@"sing:"]) {
         NSString *mode = [action substringFromIndex:5];
         BOOL on = [mode isEqualToString:@"toggle"] ? !SGSingOn() : [mode isEqualToString:@"on"];
@@ -977,7 +990,7 @@ void SGSetLiveActivityEnabled(BOOL on) {
                 NSMutableDictionary *reply = replyIn(note);
                 // The in-process diagnostics driver posts actions without a reply.
                 if (note.userInfo && !reply) return;
-                if (![action hasPrefix:@"tab:"] && ![(id<SPTPlayer>)SGKaraokePlayer() state].track) return;
+                if (![action hasPrefix:@"tab:"] && !(songPlayer().state ?: SGPlayerState()).track) return;
                 sg_absentInBackground = NO;
                 runAction(action);
                 tick();
@@ -1036,7 +1049,7 @@ void SGSetLiveActivityEnabled(BOOL on) {
         // CarPlay or the lock screen) keeps it, since no new one can start there, and the first tick updates it.
         // Off, it is ended only if one shows, so nothing is queued for the many who never turned it on.
         dispatch_async(dispatch_get_main_queue(), ^{
-            if ((!on && SGLiveActivityBridge.isShowing) || (on && UIApplication.sharedApplication.applicationState != UIApplicationStateBackground))
+            if ((!on && SGLiveActivityBridge.mayBeLeft && SGLiveActivityBridge.isShowing) || (on && UIApplication.sharedApplication.applicationState != UIApplicationStateBackground))
                 [SGLiveActivityBridge end];
             if (on) SGSetLiveActivityEnabled(YES);
         });

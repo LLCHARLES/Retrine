@@ -120,11 +120,13 @@ static __weak SGRMenuSession *sg_firing;
 // Own the outstanding request after the anchor releases its menu. Adoption transfers ownership to the
 // sheet; timeout or a newer request releases it. The timeout and row callbacks stay weak (no cycle).
 static SGRMenuSession *sg_requesting;
+// The row deadline ends the wait, not the open pull-down's ownership of a delayed presentation.
+static __weak SGRMenuSession *sg_expiredPlayer;
 static __weak SGRMenuSession *sg_dispatchingCreate;
 static CFTimeInterval sg_requestedAt;
 // The session whose sheet is in the mod's own window, and the presentation the mod is making itself.
 static __weak SGRMenuSession *sg_hosted;
-static BOOL sg_redirecting;
+static __weak UIViewController *sg_redirecting;
 
 // The player's quick items: what the item says, its symbol, the title of Spotify's row it fires (compared
 // without case) and that row's item number, the accessibility identifier of its Encore ListRow on 9.1.78. The
@@ -308,7 +310,6 @@ static SGRMenuAnchor *anchorIn(UIView *host);
 - (void)requestSheet;
 - (void)releaseRequest;
 - (void)bindPlayerButton:(UIControl *)button;
-- (UIViewController *)playerSheetOwnerFrom:(UIViewController *)presenter;
 - (void)adoptSheet:(UIViewController *)presented from:(UIViewController *)presenter completion:(void (^)(void))completion;
 - (void)restorePresenterDimmers;
 - (void)sheetArrived;
@@ -610,19 +611,24 @@ BOOL SGRSystemMenuShowsSheet(void) {
     return sg_host.windowLevel > UIWindowLevelNormal && sg_host.rootViewController.presentedViewController;
 }
 
-static SGRSheetWindow *hostWindow(UIWindowScene *scene) {
+static SGRSheetWindow *hostWindow(UIWindowScene *scene, BOOL isolated) {
     if (!scene) return nil;
-    if (sg_host.windowScene != scene) {
-        sg_host = [[SGRSheetWindow alloc] initWithWindowScene:scene];
+    SGRSheetWindow *host = sg_host;
+    if (isolated || host.windowScene != scene) {
+        host = [[SGRSheetWindow alloc] initWithWindowScene:scene];
         UIViewController *root = [UIViewController new];
         root.view.backgroundColor = UIColor.clearColor;
-        sg_host.rootViewController = root;
-        sg_host.backgroundColor = UIColor.clearColor;
-        sg_host.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+        host.rootViewController = root;
+        host.backgroundColor = UIColor.clearColor;
+        host.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+        if (isolated) {
+            host.alpha = 0;
+            host.userInteractionEnabled = NO;
+        } else sg_host = host;
     }
-    sg_host.windowLevel = UIWindowLevelNormal - 1;
-    sg_host.hidden = NO;
-    return sg_host;
+    host.windowLevel = UIWindowLevelNormal - 1;
+    host.hidden = NO;
+    return host;
 }
 
 // The presentation container leaves the window on dismissal, whether programmatic or interactive.
@@ -641,6 +647,49 @@ static void raiseHost(UIView *container) {
     sg_host.windowLevel = UIWindowLevelNormal + 2;
     [container addSubview:[SGRSheetLifetime new]];
 }
+
+// One dispatch buys one interception, even when its menu has already closed or
+// obtained rows from an earlier presentation. The credit must not retain the menu.
+@interface SGRSheetCredit : NSObject
+@property (nonatomic, weak) SGRMenuSession *holder;
+@property (nonatomic, weak) UIWindow *window;
+@property (nonatomic, weak) UIViewController *source, *menu, *menuOwner;
+@property (nonatomic, weak) UIView *anchor;
+@property (nonatomic, copy) NSString *uri;
+- (UIViewController *)ownerFrom:(UIViewController *)presenter;
+@end
+
+static NSMutableArray<SGRSheetCredit *> *sg_playerCredits;
+
+static UIViewController *menuSource(UIView *button) {
+    for (UIResponder *r = button.nextResponder; r; r = r.nextResponder)
+        if ([r isKindOfClass:UIViewController.class]) return (UIViewController *)r;
+    return nil;
+}
+
+@implementation SGRSheetCredit
+- (UIViewController *)ownerFrom:(UIViewController *)presenter {
+    UIWindow *window = self.window;
+    if (!window) return nil;
+    UIWindow *in = presenter.viewIfLoaded.window;
+    for (UIViewController *vc = presenter; vc; vc = vc.presentingViewController) {
+        // UIKit may finish linking the pull-down only after dispatchRequestedSheet.
+        BOOL captured = vc == self.menu;
+        if (!captured && (!self.anchor || !systemMenu(vc))) continue;
+        if (in && in != window && (in != vc.viewIfLoaded.window || in.windowScene != window.windowScene)) return nil;
+        presenter = captured && self.menuOwner ? self.menuOwner : vc.presentingViewController;
+        break;
+    }
+    if (presenter.viewIfLoaded.window != window) return nil;
+    for (UIViewController *vc = self.source; vc; vc = vc.parentViewController)
+        if (vc == presenter) return vc;
+    if (self.anchor.window == window)
+        for (UIViewController *vc = menuSource(self.anchor); vc; vc = vc.parentViewController)
+            if (vc == presenter) return vc;
+    // The player can present its lazy wrapper from a sibling overlay.
+    return SGClassEndsWith(presenter.class, @"NowPlayingOverlayContainer") ? presenter : nil;
+}
+@end
 
 @implementation SGRMenuSession {
     // The sheet's rows in its groups (the mod's header rows, each section, the mod's footer rows), nil until
@@ -669,10 +718,9 @@ static void raiseHost(UIView *container) {
     // closed with nothing for it to do, so it goes as it comes; a row picked on it presented something of Spotify's.
     BOOL _dispatched, _adopting, _arrived, _failed, _dropOnArrival;
     SGRMenuSession *_nextPlayer;
-    __weak UIWindow *_requestWindow;
-    __weak UIViewController *_requestSource;
-    __weak UIViewController *_requestMenu;
-    __weak UIViewController *_menuOwner;
+    SGRSheetCredit *_credit;
+    __weak SGRMenuSession *_replacement;
+    BOOL _dispatchingPlayer, _drain;
     BOOL _cancelled;
     NSMapTable<UIView *, NSArray *> *_dimmers;
     CFTimeInterval _requestedAt;
@@ -890,34 +938,61 @@ static void raiseHost(UIView *container) {
 
 #pragma mark Spotify's sheet, for the player's menu
 
-- (UIViewController *)playerSheetOwnerFrom:(UIViewController *)presenter {
-    UIWindow *window = _requestWindow;
-    if (!window || self.spotify.window != window) return nil;
-    // A late pick can outlive both the anchor's session and UIKit's presenting relationship.
-    UIWindow *in = presenter.viewIfLoaded.window;
-    if (_requestMenu) {
-        for (UIViewController *vc = presenter; vc; vc = vc.presentingViewController) {
-            if (vc != _requestMenu) continue;
-            if (in && in != window && (in != vc.viewIfLoaded.window || in.windowScene != window.windowScene)) return nil;
-            SGLog(@"system menu: player sheet from %@ in %@ (%@), owner %@", NSStringFromClass(presenter.class),
-                  NSStringFromClass(in.class), in == window ? @"player window" : @"outside player window", NSStringFromClass(_menuOwner.class));
-            presenter = _menuOwner;
-            break;
-        }
-    }
-    if (presenter.viewIfLoaded.window != window) return nil;
-    for (UIViewController *vc = _requestSource; vc; vc = vc.parentViewController)
-        if (vc == presenter) return vc;
-    // The player can present its lazy wrapper from a sibling overlay.
-    return SGClassEndsWith(presenter.class, @"NowPlayingOverlayContainer") ? presenter : nil;
-}
-
 - (void)releaseRequest {
     if (sg_requesting != self) return;
     sg_requesting = nil;
     SGRMenuSession *next = _nextPlayer;
     _nextPlayer = nil;
-    if (next) dispatch_async(dispatch_get_main_queue(), ^{ [next requestSheet]; });
+    if (!next) return;
+    if (_cancelled && _dispatched && !self.presented) {
+        // The deadline lets the next tap dispatch, but Spotify can still deliver the old
+        // controller first. Lazy wrappers have no model until after adoption.
+        if (!next.ended || next->_waiting || next.pick)
+            for (SGRSheetCredit *credit in sg_playerCredits)
+                if (credit.holder == self) credit.holder = next;
+        [next requestSheet];
+    } else dispatch_async(dispatch_get_main_queue(), ^{ [next requestSheet]; });
+}
+
+- (void)expirePlayerCredits {
+    __weak SGRMenuSession *weakSelf = self;
+    for (SGRSheetCredit *credit in sg_playerCredits) {
+        if (credit.holder != self) continue;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kRequestWindow * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            if (credit.holder == weakSelf) [sg_playerCredits removeObjectIdenticalTo:credit];
+        });
+    }
+}
+
++ (SGRSheetCredit *)creditFrom:(UIViewController *)presenter requesting:(SGRMenuSession *)request sheet:(UIViewController *)sheet {
+    if (request && !request.playerIdentity)
+        return !request.libraryCreate && request.spotify.window == request->_credit.window ? request->_credit : nil;
+    if (request && request->_dispatchingPlayer && [sg_playerCredits containsObject:request->_credit]) return request->_credit;
+    SGRSheetCredit *residual = nil;
+    // Sleep Timer's options are another context sheet from the same presenter. During a
+    // row action only a matching track subject identifies a leftover player response.
+    NSString *subject = sg_firing && sheet && !isCreateSheet(sheet) ? [SGSongMenuModel model:sheet].uri : nil;
+    for (SGRSheetCredit *credit in sg_playerCredits) {
+        if (![credit ownerFrom:presenter]) continue;
+        if (request && credit.holder == request) return credit;
+        if (sg_firing && ![subject isEqual:credit.uri]) continue;
+        if (!residual) residual = credit;
+    }
+    return residual;
+}
+
++ (SGRMenuSession *)reserveCredit:(SGRSheetCredit *)credit requesting:(SGRMenuSession *)request {
+    if (request && !request.playerIdentity) return request;
+    [sg_playerCredits removeObjectIdenticalTo:credit];
+    if (request && request->_credit == credit && !request->_cancelled) return request;
+    SGRMenuSession *drain = [SGRMenuSession new];
+    drain.direct = drain.opened = drain.ended = YES;
+    drain->_drain = YES;
+    if (request && credit.holder == request) {
+        if (request->_credit == credit) [request releaseRequest];
+        else if (!request->_cancelled) drain->_replacement = request;
+    }
+    return drain;
 }
 
 - (void)requestSheet {
@@ -930,6 +1005,7 @@ static void raiseHost(UIView *container) {
         return;
     }
     _requestedAt = CACurrentMediaTime();
+    sg_expiredPlayer = nil;
     sg_requesting = self;
     sg_requestedAt = _requestedAt;
     __weak SGRMenuSession *weakSelf = self;
@@ -952,6 +1028,8 @@ static void raiseHost(UIView *container) {
         // Taken but never presented (UIKit dropped it) is no more use than a sheet that never came: the rows are
         // waited for from its arrival on (pollRows), and nothing else would end the wait.
         BOOL came = sg_requesting != session;
+        if (!came && session.playerIdentity && session->_dispatched && session.displayed && session.anchor.session == session)
+            sg_expiredPlayer = session;
         [session releaseRequest];
         session->_failed = YES;
         SGLog(came ? @"system menu: Spotify's sheet came but was not up in the mod's window %.0f s after it was asked for"
@@ -997,17 +1075,14 @@ static BOOL sharesPlayerWindow(UIWindow *source, UIWindow *anchor) {
     }
     if (!self.libraryCreate) {
         if (!self.spotify || (self.anchor && !sharesPlayerWindow(self.spotify.window, self.anchor.window))) return;
-        _requestWindow = self.spotify.window;
-        for (UIResponder *r = self.spotify.nextResponder; r; r = r.nextResponder) {
-            if (![r isKindOfClass:UIViewController.class]) continue;
-            _requestSource = (UIViewController *)r;
-            break;
-        }
+        _credit = [SGRSheetCredit new];
+        _credit.window = self.spotify.window;
+        _credit.source = menuSource(self.spotify);
         if (self.displayed && self.anchor.session == self) {
-            UIViewController *menu = _requestSource.presentedViewController;
+            UIViewController *menu = _credit.source.presentedViewController;
             if (systemMenu(menu)) {
-                _requestMenu = menu;
-                _menuOwner = menu.presentingViewController;
+                _credit.menu = menu;
+                _credit.menuOwner = menu.presentingViewController;
             }
         }
     }
@@ -1016,20 +1091,39 @@ static BOOL sharesPlayerWindow(UIWindow *source, UIWindow *anchor) {
     else if (!self.song) SGPlayerMenuMarkPlayers();
     SGLog(@"system menu: asking for Spotify's sheet, %.3f s after the touch down", _requestedAt - self.touchedAt);
     if (self.libraryCreate) sg_dispatchingCreate = self;
+    if (self.playerIdentity) {
+        _credit.holder = self;
+        _credit.anchor = self.anchor;
+        _credit.uri = SGSongMenuCanonicalURI(self.playerIdentity.firstObject);
+        if (!sg_playerCredits) sg_playerCredits = [NSMutableArray array];
+        [sg_playerCredits addObject:_credit];
+        if (self.ended) [self expirePlayerCredits];
+        _dispatchingPlayer = YES;
+    }
     NSString *how = SGRFireControl(self.spotify);
+    _dispatchingPlayer = NO;
     if (sg_dispatchingCreate == self) sg_dispatchingCreate = nil;
     SGLog(@"system menu: Spotify's sheet asked for, %.3f s after the touch down, by %@", _requestedAt - self.touchedAt, how);
 }
 
-// Spotify's sheet, asked for, on its way up from `presenter`: presented in the mod's window instead, unseen.
-- (void)adoptSheet:(UIViewController *)presented from:(UIViewController *)presenter completion:(void (^)(void))completion {
+- (void)ownSheet:(UIViewController *)presented from:(UIViewController *)presenter {
+    if (sg_expiredPlayer == self) {
+        sg_expiredPlayer = nil;
+        _failed = NO;
+    }
     _adopting = YES;
     self.presented = presented;
+    [self releaseRequest];
     self.presenter = presenter;
     self.takenAt = CACurrentMediaTime();
     objc_setAssociatedObject(presented, &kSessionKey, self, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    sg_hosted = self;
-    SGRSheetWindow *host = hostWindow(presenter.viewIfLoaded.window.windowScene ?: self.anchor.window.windowScene);
+}
+
+// Spotify's sheet, asked for, on its way up from `presenter`: presented in the mod's window instead, unseen.
+- (void)adoptSheet:(UIViewController *)presented from:(UIViewController *)presenter completion:(void (^)(void))completion {
+    [self ownSheet:presented from:presenter];
+    if (!_drain) sg_hosted = self;
+    SGRSheetWindow *host = hostWindow(presenter.viewIfLoaded.window.windowScene ?: self.anchor.window.windowScene, _drain);
     SGLog(@"system menu: Spotify's sheet (%@) came %.3f s after it was asked for, %.3f s after the touch down; kept in the mod's window",
           controllersIn(presented), self.takenAt - _requestedAt, self.takenAt - self.touchedAt);
     UIViewController *root = host.rootViewController;
@@ -1043,14 +1137,16 @@ static BOOL sharesPlayerWindow(UIWindow *source, UIWindow *anchor) {
         SGLog(@"system menu: Spotify's sheet is a popover, its source (%@) moved into the mod's window at %@", NSStringFromClass(source.class), NSStringFromCGRect(rect));
     }
     void (^present)(void) = ^{
-        if (sg_hosted != self) return;
+        if (!self->_drain && sg_hosted != self) return;
         if (!popover) preparePopover(presented, self, host);
-        sg_redirecting = YES;
+        UIViewController *previous = sg_redirecting;
+        sg_redirecting = presented;
         [root presentViewController:presented animated:NO completion:^{
             if (completion) completion();
-            [self sheetArrived];
+            if (self->_drain) [self finishDrainIn:host];
+            else [self sheetArrived];
         }];
-        sg_redirecting = NO;
+        sg_redirecting = previous;
         [self hide];
     };
     // An earlier sheet still there (its menu closed while it came) goes first.
@@ -1058,7 +1154,40 @@ static BOOL sharesPlayerWindow(UIWindow *source, UIWindow *anchor) {
     else present();
 }
 
+- (void)finishDrainIn:(SGRSheetWindow *)host {
+    // A dropped request has no response to drain. The wrapper's child and its model can
+    // first exist here, after Spotify's completion; yield a current subject before reading rows.
+    SGRMenuSession *replacement = _replacement;
+    if (replacement && !replacement->_cancelled && replacement == (sg_requesting ?: sg_expiredPlayer)) {
+        UIViewController *sheet = self.sheet;
+        NSString *uri = sheet ? [SGSongMenuModel model:sheet].uri : nil;
+        if (uri.length && [uri isEqual:replacement->_credit.uri] && [replacement playerCurrent]) {
+            // Only the provisional credit was spent. The live dispatch can still deliver
+            // another presentation, which must not evict this backing sheet.
+            [replacement ownSheet:self.presented from:self.presenter];
+            [replacement hide];
+            if (host) {
+                sg_host = host;
+                sg_hosted = replacement;
+                host.alpha = 1;
+                host.userInteractionEnabled = YES;
+            }
+            self.presented = nil;
+            [replacement sheetArrived];
+            return;
+        }
+    }
+    UIViewController *outer = self.presented;
+    UIViewController *from = outer.presentingViewController;
+    if (from && from.presentedViewController == outer && !outer.isBeingDismissed)
+        [from dismissViewControllerAnimated:NO completion:^{ host.hidden = YES; }];
+}
+
 - (void)sheetArrived {
+    if (_drain) {
+        [self finishDrainIn:nil];
+        return;
+    }
     _adopting = NO;
     _arrived = YES;
     if (![self acceptPlayerSheet]) return;
@@ -1095,13 +1224,17 @@ static BOOL sharesPlayerWindow(UIWindow *source, UIWindow *anchor) {
     return successor;
 }
 
+- (BOOL)keepsSuccessor {
+    return !self.direct || self.libraryCreate || (self.playerIdentity && sg_hosted != self);
+}
+
 - (UIViewController *)settleRowPresentation {
     UIViewController *outer = outerController(self.presented);
     UIViewController *from = outer.presentingViewController;
     BOOL ownsSheet = from && from.presentedViewController == outer && !outer.isBeingDismissed &&
                      !self.revealed && objc_getAssociatedObject(outer, &kSessionKey) == self;
     // Dismissing a presenter also tears down UIKit's menu. Wait for it to disappear first.
-    if (ownsSheet && (!self.direct || self.libraryCreate || systemMenu(presentedInTree(outer)))) {
+    if (ownsSheet && (self.keepsSuccessor || systemMenu(presentedInTree(outer)))) {
         UIViewController *successor = [self watchSuccessor];
         if (successor) return successor;
     }
@@ -2013,6 +2146,8 @@ static BOOL sameToggle(NSString *cached, NSString *live) {
 - (void)menuEnded {
     if (self.ended) return;
     self.ended = YES;
+    if (self.playerIdentity) [self expirePlayerCredits];
+    if (sg_expiredPlayer == self) sg_expiredPlayer = nil;
     if (sg_song == self) sg_song = nil;
     lightRow(self, NO);
     if (self.anchor.session == self) self.anchor.session = nil;
@@ -2430,6 +2565,12 @@ static void openWhenUp(SGRMenuSession *session, UIViewController *sheet, int tri
 
 static void passCreateSheet(UIViewController *sheet);
 
+static SGRMenuSession *pendingSheetRequest(void) {
+    SGRMenuSession *session = sg_requesting ?: sg_expiredPlayer;
+    if (session.playerIdentity && session.displayed && !session.ended && session.anchor.session == session) return session;
+    return sg_requesting && CACurrentMediaTime() - sg_requestedAt <= kRequestWindow ? sg_requesting : nil;
+}
+
 %hook UIViewController
 - (void)viewDidDisappear:(BOOL)animated {
     %orig;
@@ -2454,31 +2595,47 @@ static void passCreateSheet(UIViewController *sheet);
     dispatch_async(dispatch_get_main_queue(), restore);
 }
 - (void)presentViewController:(UIViewController *)presented animated:(BOOL)animated completion:(void (^)(void))completion {
-    if (sg_redirecting || systemMenu(presented)) {
+    if (sg_redirecting == presented) {
         %orig;
         return;
     }
     UIWindow *in = self.viewIfLoaded.window;
     // The sheet the player's menu asked Spotify for: into the mod's window, unseen.
-    SGRMenuSession *requesting = sg_requesting;
-    UIViewController *candidate = requesting ? sheetIn(presented) : nil;
-    BOOL wrapper = requesting && [presented isKindOfClass:NSClassFromString(@"NavigationUI_SheetImpl.ContainerViewController")];
-    BOOL pending = requesting && (!sg_host || in != sg_host) && CACurrentMediaTime() - sg_requestedAt <= kRequestWindow;
+    SGRMenuSession *requesting = pendingSheetRequest();
+    UIViewController *candidate = requesting || sg_playerCredits.count ? sheetIn(presented) : nil;
+    SGRSheetCredit *credit = [SGRMenuSession creditFrom:self requesting:requesting sheet:candidate];
+    if (!((!requesting || requesting.playerIdentity) && credit && candidate) && systemMenu(presented)) {
+        %orig;
+        return;
+    }
+    BOOL wrapper = (requesting || credit) && [presented isKindOfClass:NSClassFromString(@"NavigationUI_SheetImpl.ContainerViewController")];
+    BOOL pending = (requesting || credit) && ![in isKindOfClass:SGRSheetWindow.class];
     BOOL create = pending && requesting.libraryCreate && in && in == requesting.spotify.window;
     UIViewController *player = pending && !requesting.libraryCreate && !isCreateSheet(candidate) &&
-        (candidate || (wrapper && !presented.childViewControllers.count)) && !claimRecent() ? [requesting playerSheetOwnerFrom:self] : nil;
+        (candidate || (wrapper && !presented.childViewControllers.count)) && !claimRecent() ? [credit ownerFrom:self] : nil;
     if (player || (create && (isCreateSheet(candidate) || (!candidate && wrapper && sg_dispatchingCreate == requesting)))) {
-        [requesting releaseRequest];
-        if (requesting.libraryCreate) takeCreateSource();
-        [requesting adoptSheet:presented from:player ?: self completion:completion];
+        SGRMenuSession *session = player ? [SGRMenuSession reserveCredit:credit requesting:requesting] : requesting;
+        if (session.libraryCreate) takeCreateSource();
+        [session adoptSheet:presented from:player ?: self completion:completion];
         return;
     }
     // A wrapper can install its first child in Spotify's presentation completion.
     // Keep the cached menu until that child identifies the presentation.
-    if (create && !candidate && requesting.displayed && !requesting.ended && !presented.childViewControllers.count &&
+    SGRMenuAnchor *dropdown = SGBelowiOS26() ? (id)SGRDropdownSource(in) : nil;
+    SGRMenuSession *active = [dropdown isKindOfClass:SGRMenuAnchor.class] ? dropdown.session : nil;
+    BOOL playerWrapper = pending && active.playerIdentity && !claimRecent() && [credit ownerFrom:self];
+    if ((playerWrapper || (create && requesting.displayed && !requesting.ended)) && !candidate && !presented.childViewControllers.count &&
         ![presented isKindOfClass:UIAlertController.class]) {
         %orig(presented, animated, ^{
             if (completion) completion();
+            if (playerWrapper) {
+                // Spotify also queues child containment from its presentation completion.
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    UIViewController *child = sheetIn(presented);
+                    if ((!child || isCreateSheet(child)) && dropdown.session == active) SGRDropdownInterrupt(in);
+                });
+                return;
+            }
             if (sg_requesting != requesting) return;
             UIViewController *child = sheetIn(presented);
             if (isCreateSheet(child)) passCreateSheet(child);
@@ -2490,26 +2647,27 @@ static void passCreateSheet(UIViewController *sheet);
     // Spotify presenting from its sheet in the mod's window, or from under it, while that sheet is hidden: it goes
     // up from Spotify's own presenter instead, in Spotify's window, where it can be seen.
     SGRMenuSession *hosted = sg_hosted;
-    if (in && in == sg_host && hosted && !hosted.revealed && presented != hosted.presented) {
+    if (in && in == sg_host && hosted && !hosted.revealed && presented != hosted.presented &&
+        (!hosted.playerIdentity || hosted.ended)) {
         UIViewController *from = hosted.presenter;
         while (from.presentedViewController && !from.presentedViewController.isBeingDismissed) from = from.presentedViewController;
         if (from) {
             SGLog(@"system menu: %@ presented from Spotify's hidden sheet goes up from %@ instead", NSStringFromClass(presented.class), NSStringFromClass(from.class));
             preparePopover(presented, hosted, from.viewIfLoaded.window);
-            sg_redirecting = YES;
+            UIViewController *previous = sg_redirecting;
+            sg_redirecting = presented;
             [from presentViewController:presented animated:animated completion:completion];
-            sg_redirecting = NO;
+            sg_redirecting = previous;
             return;
         }
     }
     SGRMenuSession *session = takeOver(presented, @"as it is presented");
     if (!session) {
         if (SGBelowiOS26()) {
-            UIControl *source = SGRDropdownSource(in);
-            SGRMenuSession *active = [source isKindOfClass:SGRMenuAnchor.class] ? ((SGRMenuAnchor *)source).session : nil;
             UIViewController *hidden = outerController(active.presented);
             UIViewController *presenter = hidden.presentingViewController;
-            if ((!active.direct || (active.libraryCreate && hidden.viewIfLoaded.window == in)) && !active.revealed && presenter && presenter.presentedViewController == hidden) {
+            if ((!active.direct || (active.keepsSuccessor && hidden.viewIfLoaded.window == in)) && !active.revealed && presenter && presenter.presentedViewController == hidden) {
+                if (active.playerIdentity) [active expirePlayerCredits];
                 active.ended = YES;
                 [active restorePresenterDimmers];
                 SGRDropdownInterrupt(in);
@@ -2521,7 +2679,7 @@ static void passCreateSheet(UIViewController *sheet);
             SGRDropdownInterrupt(in);
         }
         %orig;
-        if (firing && (!firing.direct || firing.libraryCreate) && !firing.revealed) [firing watchSuccessor];
+        if (firing.keepsSuccessor && !firing.revealed) [firing watchSuccessor];
         return;
     }
     %orig(presented, NO, ^{
@@ -2542,6 +2700,23 @@ static void passCreateSheet(UIViewController *sheet);
 }
 %end
 
+// A wrapper may not identify itself as a context menu until its child appears. UIKit already owns
+// the presentation then: hide it in place and wait for the transition before firing or dismissing.
+static SGRMenuSession *claimPresentedPlayerSheet(UIViewController *outer, UIViewController *sheet) {
+    SGRMenuSession *requesting = pendingSheetRequest();
+    if ((requesting && !requesting.playerIdentity) || !outer.presentingViewController || outer.isBeingDismissed || claimRecent()) return nil;
+    SGRSheetCredit *credit = [SGRMenuSession creditFrom:outer.presentingViewController requesting:requesting sheet:sheet];
+    UIViewController *owner = [credit ownerFrom:outer.presentingViewController];
+    if (!owner || !outer.presentationController.containerView) return nil;
+    SGRMenuSession *session = [SGRMenuSession reserveCredit:credit requesting:requesting];
+    [session ownSheet:outer from:owner];
+    [session hide];
+    if (![outer.transitionCoordinator animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
+        [session sheetArrived];
+    }]) dispatch_async(dispatch_get_main_queue(), ^{ [session sheetArrived]; });
+    return session;
+}
+
 %hook _TtC24ContextMenu_InternalImpl25ContextMenuViewController
 // A sheet Spotify puts up some other way than presentViewController: (the player's ⋯ on a phone), or inside a
 // controller of its own that held no sheet yet when it was presented, is taken over as it first lays out or
@@ -2559,6 +2734,7 @@ static void passCreateSheet(UIViewController *sheet);
     UIViewController *outer = outerController(sheet);
     BOOL firstInWindow = sheet.viewIfLoaded.window && !objc_getAssociatedObject(sheet, &kLaidOutInWindow);
     if (firstInWindow) objc_setAssociatedObject(sheet, &kLaidOutInWindow, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (!session && (outer.isBeingPresented || firstInWindow)) session = claimPresentedPlayerSheet(outer, sheet);
     if (!session && claimRecent() && (!sheet.viewIfLoaded.window || outer.isBeingPresented || firstInWindow)) {
         session = takeOver(outer, @"as it lays out");
         if (session) openWhenUp(session, sheet, 0);
@@ -2574,6 +2750,7 @@ static void passCreateSheet(UIViewController *sheet);
 - (void)viewWillAppear:(BOOL)animated {
     %orig;
     SGRMenuSession *session = sessionFor((UIViewController *)self, YES);
+    if (!session) session = claimPresentedPlayerSheet(outerController((UIViewController *)self), (UIViewController *)self);
     if (!session) session = takeOver(outerController((UIViewController *)self), @"as it appears");
     if (session && !session.revealed) [session hide];
     if (session && !session.direct) dispatch_async(dispatch_get_main_queue(), ^{ [session tryEarly]; });

@@ -9,6 +9,7 @@
 @interface SGLyricsQuery ()
 @property (nonatomic, copy) NSDictionary<NSString *, id> *prefetchReplies;
 @property (nonatomic, strong) NSMutableSet<NSString *> *unavailable;
+@property (nonatomic) BOOL unanswered;
 @property (nonatomic, copy) NSString *recordingISRC;
 @end
 

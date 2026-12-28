@@ -1619,15 +1619,19 @@ void SGWGLookupInTunnel(NSString *host, void (^completion)(NSDictionary *)) {
     });
 }
 
-NSURLSession *SGWGTunnelSession(id<NSURLSessionDelegate> delegate) {
+NSURLSession *SGWGTunnelSessionWithConfiguration(NSURLSessionConfiguration *c, id<NSURLSessionDelegate> delegate) {
     if (!gActive) return nil;
+    ApplyProxy(c); // explicit, independent of the class-method hooks
+    return [NSURLSession sessionWithConfiguration:c delegate:delegate delegateQueue:nil];
+}
+
+NSURLSession *SGWGTunnelSession(id<NSURLSessionDelegate> delegate) {
     NSURLSessionConfiguration *c = [NSURLSessionConfiguration ephemeralSessionConfiguration];
     c.timeoutIntervalForRequest = 15;
     c.timeoutIntervalForResource = 25;
     c.URLCache = nil;
     c.requestCachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
-    ApplyProxy(c); // explicit, independent of the class-method hooks
-    return [NSURLSession sessionWithConfiguration:c delegate:delegate delegateQueue:nil];
+    return SGWGTunnelSessionWithConfiguration(c, delegate);
 }
 
 static BOOL ReserveListener(void) {

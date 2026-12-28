@@ -19,8 +19,11 @@
 #import "Redesigned/Radio/RadioBrowser.h"
 #import "Redesigned/Radio/RadioPlayer.h"
 #import "Shared/Navigation/TabIcons.h"
+#import "Shared/Navigation/BarTabs.h"
 #import "Shared/ShaderPort/SGPortInput.h"
 #import "Shared/Navigation/StartPage.h"
+
+static UIView *longBarPage(CGRect frame);
 
 #pragma mark - Spotify's classes, by the names the hooks look for
 
@@ -67,6 +70,26 @@ static void checkStockDiscovery(UIView *item) {
 @end
 @implementation _TtC23NavigationUI_TabBarImpl10TabBarView
 @end
+
+#ifdef HARNESS_COMPOSED
+@interface HarnessStockBar : UIView @end
+@interface SPTNavigationItem : NSObject @end
+@implementation SPTNavigationItem
+- (NSString *)title { return @"검색하기"; }
+- (NSURL *)viewURI { return [NSURL URLWithString:@"spotify:find"]; }
+@end
+@interface ScalarDestination : NSObject @end
+@implementation ScalarDestination
+- (NSString *)title { return @"Unknown"; }
+- (NSInteger)viewURI { HARNESS_FAIL(@"Invalid destination getter called"); }
+@end
+@interface _TtC28NavigationUI_TabBarItemsImpl29TabBarItemsNavigationListImpl : NSObject
+- (NSArray *)items;
+@end
+@implementation _TtC28NavigationUI_TabBarItemsImpl29TabBarItemsNavigationListImpl
+- (NSArray *)items { return @[[SPTNavigationItem new], [ScalarDestination new]]; }
+@end
+#endif
 
 @interface _TtC23NavigationUI_TabBarImpl17TabBarCompactView : UIView
 @end
@@ -334,7 +357,9 @@ __attribute__((objc_runtime_name("_TtC24MusicApp_ContainerWiring18SpotifyAppDele
     UIStackView *lines = [[UIStackView alloc] initWithArrangedSubviews:@[title, artist]];
     lines.axis = UILayoutConstraintAxisVertical;
     lines.frame = CGRectMake(56, 8, 200, 40);
-    [card addSubview:lines];
+    NSArray<NSString *> *launchArgs = NSProcessInfo.processInfo.arguments;
+    BOOL marqueeMode = [launchArgs containsObject:@"marquee"] || [launchArgs containsObject:@"under"] || [launchArgs containsObject:@"marquee-turns"];
+    [card addSubview:marqueeMode ? longBarPage(CGRectMake(56, 8, 180, 40)) : lines];
     UIButton *play = [UIButton systemButtonWithImage:[UIImage systemImageNamed:@"play.fill"] target:nil action:nil];
     play.tintColor = UIColor.whiteColor;
     play.frame = CGRectMake(330, 12, 32, 32);
@@ -598,6 +623,60 @@ static UIView *item(Class cls, NSString *title, NSString *symbol, BOOL active) {
 
 // ClientChrome_ChromeContainerKit.ClientChromeViewController in a compact width: the primary content
 // (the tab bar container) above the bottom attachment, which is Spotify's message bar, and the
+// The label Spotify writes a line of the bar in, which NowPlayingBar.x reads the text from (`marquee`/`under`/`marquee-turns`).
+@interface _TtCE14Encore_TextKitO16EncoreFoundation6Encore12MarqueeLabel : UIView
+@end
+@implementation _TtCE14Encore_TextKitO16EncoreFoundation6Encore12MarqueeLabel
+@end
+
+static UIView *longBarPage(CGRect frame) {
+    UIView *page = [[UIView alloc] initWithFrame:frame], *unit = [[UIView alloc] initWithFrame:page.bounds];
+    page.accessibilityIdentifier = @"now-playing-bar-page";
+    page.clipsToBounds = YES;
+    unit.accessibilityIdentifier = @"Components.UI.PageInformationUnitNowPlayingBar";
+    [page addSubview:unit];
+    CGFloat y = 0;
+    for (NSString *text in @[@"A made up title that is too long", @"A first made up artist, a second one, a third one"]) {
+        UIView *line = [[_TtCE14Encore_TextKitO16EncoreFoundation6Encore12MarqueeLabel alloc] initWithFrame:CGRectMake(0, y, frame.size.width, 20)];
+        line.accessibilityIdentifier = @"Encore.MarqueeLabel";
+        UILabel *label = [[UILabel alloc] initWithFrame:line.bounds];
+        label.text = text;
+        [line addSubview:label];
+        [unit addSubview:line];
+        y += 20;
+    }
+    return page;
+}
+
+extern void SGHarnessSetPaused(BOOL paused);
+extern void SGHarnessSetCovered(BOOL covered);
+extern void SGHarnessSetSong(NSString *uri);
+
+static NSArray<UIView *> *marqueeLinesIn(UIView *root) {
+    if ([NSStringFromClass(root.class) isEqualToString:@"SGMarqueeLabel"]) return @[root];
+    NSMutableArray *lines = [NSMutableArray array];
+    for (UIView *sub in root.subviews) [lines addObjectsFromArray:marqueeLinesIn(sub)];
+    return lines;
+}
+
+static void checkMarqueeTurns(UIView *npb, NSString *moment, BOOL (^right)(NSArray *turns, CFTimeInterval now)) {
+    NSMutableArray *turns = [NSMutableArray array];
+    for (UIView *line in marqueeLinesIn(npb))
+        [turns addObject:[line.subviews.firstObject.layer animationForKey:@"sg.marquee"] ?: NSNull.null];
+    CFTimeInterval now = CACurrentMediaTime();
+    NSMutableString *seen = [NSMutableString string];
+    for (id turn in turns) {
+        if (turn == NSNull.null) [seen appendString:@" [no turn]"];
+        else [seen appendFormat:@" [from %+.2f s to %+.2f s]", [turn beginTime] - now, [turn beginTime] + [turn duration] - now];
+    }
+    NSLog(@"[harness] marquee: %@ %@:%@", turns.count == 2 && right(turns, now) ? @"  ok  " : @"FAILED", moment, seen);
+}
+
+static BOOL marqueeStill(NSArray *turns) { return turns[0] == NSNull.null && turns[1] == NSNull.null; }
+static BOOL marqueeTogether(NSArray *turns) {
+    return turns[0] != NSNull.null && turns[1] != NSNull.null && fabs([turns[0] beginTime] - [turns[1] beginTime]) < 0.1;
+}
+
 // floating chrome (the now playing bar's page) standing on MainUIContainer's bottom anchor, the top of
 // the tab bar container's compact height guide (0x100ae0178).
 @interface SGHarnessChrome : UIViewController
@@ -2146,6 +2225,74 @@ static void watchLayoutPasses(void) {
     }
     if ([mode isEqual:@"actions"]) {
         barReady(chrome, ^{ runTabActions(chrome); });
+        return;
+    }
+    if ([mode isEqualToString:@"marquee"]) {
+        SGHarnessSetPaused(NO);
+        after(1.5, ^{
+            checkMarqueeTurns(chrome.npb, @"playing, both lines leave together", ^BOOL(NSArray *turns, CFTimeInterval now) { return marqueeTogether(turns) && [turns[0] beginTime] > now; });
+            SGHarnessSetPaused(YES);
+        });
+        after(6, ^{
+            checkMarqueeTurns(chrome.npb, @"paused in the rest, neither line leaves", ^BOOL(NSArray *turns, CFTimeInterval now) { return marqueeStill(turns); });
+            SGHarnessSetPaused(NO);
+        });
+        after(10.5, ^{
+            __block CFTimeInterval first = 0, last = 0;
+            checkMarqueeTurns(chrome.npb, @"played again, both lines move", ^BOOL(NSArray *turns, CFTimeInterval now) {
+                if (!marqueeTogether(turns)) return NO;
+                first = [turns[0] beginTime] + [turns[0] duration] - now;
+                last = [turns[1] beginTime] + [turns[1] duration] - now;
+                return [turns[0] beginTime] < now && last > first + 1;
+            });
+            if (!last) return;
+            after(first + 0.3, ^{
+                checkMarqueeTurns(chrome.npb, @"the title is back, and waits for the artists", ^BOOL(NSArray *turns, CFTimeInterval now) {
+                    return !marqueeStill(turns) && turns[0] != NSNull.null && turns[1] != NSNull.null && [turns[0] beginTime] >= [turns[1] beginTime] + [turns[1] duration] + 2.9;
+                });
+            });
+            after(last + 1, ^{ checkMarqueeTurns(chrome.npb, @"both are back, and leave together again", ^BOOL(NSArray *turns, CFTimeInterval now) { return marqueeTogether(turns) && [turns[0] beginTime] > now; }); });
+            after(last + 4.5, ^{
+                SGHarnessSetPaused(YES);
+                checkMarqueeTurns(chrome.npb, @"paused on the way, both lines go on", ^BOOL(NSArray *turns, CFTimeInterval now) { return marqueeTogether(turns) && [turns[0] beginTime] < now; });
+            });
+            after(last * 2 + 8, ^{ checkMarqueeTurns(chrome.npb, @"both are back, and stay", ^BOOL(NSArray *turns, CFTimeInterval now) { return marqueeStill(turns); }); });
+        });
+        return;
+    }
+    if ([mode isEqualToString:@"under"]) {
+        SGHarnessSetPaused(NO);
+        after(1.5, ^{
+            checkMarqueeTurns(chrome.npb, @"playing, both lines leave together", ^BOOL(NSArray *turns, CFTimeInterval now) { return marqueeTogether(turns) && [turns[0] beginTime] > now; });
+            SGHarnessSetCovered(YES);
+        });
+        after(6, ^{
+            checkMarqueeTurns(chrome.npb, @"under the player, neither line leaves", ^BOOL(NSArray *turns, CFTimeInterval now) { return marqueeStill(turns); });
+            SGHarnessSetCovered(NO);
+        });
+        after(7, ^{ checkMarqueeTurns(chrome.npb, @"the player is gone, both leave together", ^BOOL(NSArray *turns, CFTimeInterval now) { return marqueeTogether(turns) && [turns[0] beginTime] > now; }); });
+        return;
+    }
+    if ([mode isEqualToString:@"marquee-turns"]) {
+        SGHarnessSetPaused(NO);
+        BOOL (^leaves)(NSArray *, CFTimeInterval) = ^BOOL(NSArray *turns, CFTimeInterval now) { return marqueeTogether(turns) && [turns[0] beginTime] > now; };
+        BOOL (^rests)(NSArray *, CFTimeInterval) = ^BOOL(NSArray *turns, CFTimeInterval now) { return marqueeStill(turns); };
+        after(1.5, ^{ checkMarqueeTurns(chrome.npb, @"the first turn", leaves); });
+        after(15, ^{ checkMarqueeTurns(chrome.npb, @"the second turn", leaves); });
+        after(32, ^{
+            checkMarqueeTurns(chrome.npb, @"both rest after it", rests);
+            for (UIView *line in marqueeLinesIn(chrome.npb)) [line setNeedsLayout];
+            after(1, ^{
+                checkMarqueeTurns(chrome.npb, @"a layout pass starts none", rests);
+                SGHarnessSetSong(@"spotify:track:second");
+                after(1, ^{ checkMarqueeTurns(chrome.npb, @"a new song starts them", leaves); });
+                after(33, ^{
+                    checkMarqueeTurns(chrome.npb, @"both rest again", rests);
+                    [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationWillEnterForegroundNotification object:UIApplication.sharedApplication];
+                    after(1, ^{ checkMarqueeTurns(chrome.npb, @"the app at the front starts them", leaves); });
+                });
+            });
+        });
         return;
     }
     // `navsettings`: the Tab bar page over the bar (navsettings.m).

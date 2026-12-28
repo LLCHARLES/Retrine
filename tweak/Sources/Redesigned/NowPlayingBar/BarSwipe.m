@@ -30,6 +30,39 @@ static BOOL barDepth(void) {
     return trackDepthEnabled() && !SGRReduceMotion() && !SGPlayerTransitionEnds();
 }
 
+// Depth scales each face inside the stationary clip, exposing its own corners.
+static void shapeFace(UIView *face, UIView *source) {
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    [face.layer removeAnimationForKey:@"cornerRadius"];
+    face.clipsToBounds = YES;
+    face.layer.cornerRadius = SGRBarDisplayedRadius(source);
+    face.layer.cornerCurve = source.layer.cornerCurve;
+    [CATransaction commit];
+}
+
+@interface SGRBarCoverFace : UIView
+@property(nonatomic) UIImage *image;
+@end
+
+@implementation SGRBarCoverFace
+- (UIImage *)image { return ((UIImageView *)self.subviews.firstObject).image; }
+- (void)setImage:(UIImage *)image {
+    UIImageView *bitmap = (id)self.subviews.firstObject;
+    bitmap.image = image;
+}
+@end
+
+static SGRBarCoverFace *coverFace(UIView *content, UIView *source) {
+    SGRBarCoverFace *face = [[SGRBarCoverFace alloc] initWithFrame:source.bounds];
+    shapeFace(face, source);
+    content.frame = face.bounds;
+    content.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    content.contentMode = UIViewContentModeScaleAspectFill;
+    [face addSubview:content];
+    return face;
+}
+
 static BOOL singleBarCover(UIView *view, UIImageView **host) {
     if (view.hidden || view.alpha <= 0) return YES;
     if ([view isKindOfClass:UIImageView.class]) {
@@ -67,7 +100,7 @@ static BOOL singleBarCover(UIView *view, UIImageView **host) {
     NSMutableArray<NSString *> *_expected;
     SPTPlayerTrack *_destination, *_current, *_next, *_previous;
     UIView *_clip, *_outgoing;
-    UIImageView *_forward, *_back, *_pending;
+    SGRBarCoverFace *_forward, *_back, *_pending;
     UIView *_textClip, *_outgoingText, *_forwardText, *_backText;
     CALayer *_mask, *_textMask;
     NSUInteger _generation;
@@ -87,7 +120,7 @@ static BOOL singleBarCover(UIView *view, UIImageView **host) {
     return SGRTrackVisiblePicture(host, track);
 }
 
-- (SGRTrackContent)samplePresentationFrom:(SGRBarPresentation)old {
+- (SGRTrackContent)samplePresentationFrom:(SGRBarPresentation)old arriving:(BOOL)arriving {
     SPTPlayerTrack *track = _shownTrack;
     UIImageView *host = [self visibleCover];
     UIImage *picture = host ? SGRTrackVisiblePicture(host, track) : nil;
@@ -98,7 +131,8 @@ static BOOL singleBarCover(UIView *view, UIImageView **host) {
         BOOL sameImage = host.image == old.cover.hostImage;
         BOOL verified = ownership == SGRBarCoverOwned ||
             (sameImage && old.cover.albumURI.length && [old.cover.albumURI isEqual:album]);
-        cover = verified || (!sameImage && (ownership == SGRBarCoverUntagged || ownership == SGRBarCoverAwaitingKeys));
+        cover = verified || (!sameImage && (ownership == SGRBarCoverUntagged || ownership == SGRBarCoverAwaitingKeys ||
+                                             (!arriving && ownership == SGRBarCoverAwaitingImage)));
         if (verified || (cover && _waiting.cover)) {
             _accepted.cover = (SGRBarPicture){host.image, picture, verified ? [album copy] : nil};
             _waiting.cover = NO;
@@ -128,7 +162,7 @@ static BOOL singleBarCover(UIView *view, UIImageView **host) {
     if (![_playing isEqual:SGRTrackQueueID(_shownTrack)]) _waiting = (SGRTrackContent){YES, YES};
     _shownTrack = track;
     if (_change.oldCover || _pager.dragging || _pager.decelerating || (_expected && !_handoffDeadline)) return;
-    [self samplePresentationFrom:_accepted];
+    [self samplePresentationFrom:_accepted arriving:NO];
 }
 
 - (void)clearGesture {
@@ -163,7 +197,10 @@ static BOOL singleBarCover(UIView *view, UIImageView **host) {
     [self stopFollowing];
     [self releaseMetadata];
     [_clip removeFromSuperview];
-    if (_mask && _artwork.layer.mask == _mask) _artwork.layer.mask = nil;
+    if (_mask && _artwork.layer.mask == _mask) {
+        SGRBarRestoreArtworkShape(_artwork);
+        _artwork.layer.mask = nil;
+    }
     _clip = _outgoing = nil;
     _forward = _back = _pending = nil;
     _mask = nil;
@@ -194,9 +231,10 @@ static BOOL singleBarCover(UIView *view, UIImageView **host) {
 }
 
 - (void)placePreview {
+    SGRBarRestoreArtworkShape(_artwork);
     _clip.frame = _artwork.frame;
-    _clip.layer.cornerRadius = SGRBarDisplayedRadius(_artwork);
-    _clip.layer.cornerCurve = _artwork.layer.cornerCurve;
+    shapeFace(_clip, _artwork);
+    for (UIView *face in _clip.subviews) shapeFace(face, _clip);
     if (_handoffDeadline) {
         _outgoing.frame = _clip.bounds;
         _pending.frame = _clip.bounds;
@@ -239,11 +277,8 @@ static BOOL singleBarCover(UIView *view, UIImageView **host) {
         return;
     }
     if (!barDepth() || _artwork.layer.mask || _pager.layer.mask) return;
-    UIImageView *leaving = [[UIImageView alloc] initWithImage:frozen.cover.picture];
-    leaving.contentMode = UIViewContentModeScaleAspectFill;
-    leaving.clipsToBounds = YES;
-    leaving.layer.cornerRadius = SGRBarDisplayedRadius(_artwork);
-    leaving.layer.cornerCurve = _artwork.layer.cornerCurve;
+    UIImageView *bitmap = [[UIImageView alloc] initWithImage:frozen.cover.picture];
+    UIView *leaving = coverFace(bitmap, _artwork);
     if (!_shownTrack.trackTitle.length) return;
     SGRBarLabels labels = frozen.labels.title ? frozen.labels : SGRBarTrackLabels(old);
     UIView *oldText = labels.title.length ? SGRBarLeavingText(_pager, labels) : nil;
@@ -251,12 +286,13 @@ static BOOL singleBarCover(UIView *view, UIImageView **host) {
     __weak SGRBarSwipe *owner = self;
     CGFloat width = pager.bounds.size.width;
     _change = [[SGRTrackChange alloc] initWithCover:_artwork metadata:pager width:width
-        backwards:SGRTrackWentBack(origin, SGPlayerState()) leavingCover:leaving text:oldText whileValid:^BOOL {
+        backwards:SGRTrackWentBack(origin, SGPlayerState()) leavingCover:leaving crossfadeLayer:bitmap.layer text:oldText whileValid:^BOOL {
         return barDepth() && pager.bounds.size.width == width && !pager.dragging && !pager.decelerating;
     } arriving:^SGRTrackContent {
         SGRBarSwipe *bar = owner;
         if (!bar) return (SGRTrackContent){YES, YES};
-        return [bar samplePresentationFrom:frozen];
+        SGRBarRestoreArtworkShape(bar->_artwork);
+        return [bar samplePresentationFrom:frozen arriving:YES];
     }];
 }
 
@@ -267,14 +303,12 @@ static BOOL singleBarCover(UIView *view, UIImageView **host) {
     _pending = nil;
 }
 
-- (UIImageView *)preview:(SPTPlayerTrack *)track {
-    UIImageView *picture = [[UIImageView alloc] initWithFrame:_clip.bounds];
-    picture.contentMode = UIViewContentModeScaleAspectFill;
-    picture.clipsToBounds = YES;
+- (SGRBarCoverFace *)preview:(SPTPlayerTrack *)track {
+    SGRBarCoverFace *picture = coverFace([UIImageView new], _clip);
     [_clip addSubview:picture];
     SGShownTrack *shown = SGShownTrackUpcoming(track);
     if (!shown) return picture;
-    __weak UIImageView *target = picture;
+    __weak SGRBarCoverFace *target = picture;
     NSUInteger generation = _generation;
     SGShownTrackArtwork(shown, ^(UIImage *image) {
         if (generation != self->_generation || !image || target.image) return;
@@ -393,7 +427,7 @@ static void placeFace(UIView *view, CGRect frame, SGRTrackDepth depth) {
     view.center = CGPointMake(CGRectGetMidX(frame), CGRectGetMidY(frame));
     view.transform = CGAffineTransformMakeScale(depth.scale, depth.scale);
     view.alpha = depth.alpha;
-    SGRTrackBlur(view.layer, depth.blur);
+    SGRTrackBlur([view isKindOfClass:SGRBarCoverFace.class] ? view.subviews.firstObject.layer : view.layer, depth.blur);
 }
 
 static void drawPair(UIView *clip, UIView *outgoing, UIView *incoming, CGFloat progress, BOOL fade, BOOL transitionOutgoing,
@@ -412,14 +446,15 @@ static void drawPair(UIView *clip, UIView *outgoing, UIView *incoming, CGFloat p
     if (!art.window || CGRectIsEmpty(art.bounds)) return;
     if (!_clip) {
         if (art.layer.mask || progress == 0) return;
-        _outgoing = [art snapshotViewAfterScreenUpdates:NO];
-        if (!_outgoing) return;
+        SGRBarRestoreArtworkShape(art);
+        UIView *snapshot = [art snapshotViewAfterScreenUpdates:NO];
+        if (!snapshot) return;
+        _outgoing = coverFace(snapshot, art);
         _clip = [UIView new];
         _clip.userInteractionEnabled = NO;
         _clip.accessibilityElementsHidden = YES;
-        _clip.clipsToBounds = YES;
-        [self placePreview];
         [_clip addSubview:_outgoing];
+        [self placePreview];
         [art.superview insertSubview:_clip aboveSubview:art];
         _mask = [CALayer layer];
         art.layer.mask = _mask;
@@ -468,9 +503,9 @@ static void drawPair(UIView *clip, UIView *outgoing, UIView *incoming, CGFloat p
         if (_target) nextDepth = SGRTrackRestore(nextDepth, phase);
         else currentDepth = SGRTrackRestore(currentDepth, phase);
     }
-    UIImageView *incoming = progress > 0 ? _forward : _back;
+    SGRBarCoverFace *incoming = progress > 0 ? _forward : _back;
     SPTPlayerTrack *candidate = progress > 0 ? _next : _previous;
-    if (depth && incoming && !incoming.image)
+    if (incoming && !incoming.image)
         incoming.image = [self ownedPicture:candidate] ?: ([SGRTrackQueueID(candidate) isEqual:SGRTrackQueueID(SGPlayerState().track)] ? SGRCurrentTrackArtwork(NULL) : nil);
     drawPair(_clip, _outgoing, incoming, progress, fade, !fade && (incoming.image || (depth && incoming)), currentDepth, nextDepth);
     UIView *text = progress > 0 ? _forwardText : _backText;

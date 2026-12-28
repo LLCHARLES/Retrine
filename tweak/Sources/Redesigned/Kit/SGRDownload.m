@@ -159,7 +159,7 @@ static void ensureDownloadActivityObserver(void) {
         dispatch_async(dispatch_get_main_queue(), ^{ [self sgr_powerChanged]; });
         return;
     }
-    if (_state == SGRDownloadWaiting && _showsState) [self sgr_setProgress:-1 animated:NO];
+    if (self.window && _state == SGRDownloadWaiting && _showsState) [self sgr_setProgress:-1 animated:NO];
 }
 
 - (void)sgr_paint {

@@ -5,6 +5,7 @@
 #define SGRKeyPlayerChorusButton @"spotifyglass.redesign.player.choruses.button"
 
 BOOL SGRChorusMarksEnabled(void);
+BOOL SGRChorusHasMarks(void);
 BOOL SGRChorusButtonEnabled(void);
 
 void SGRChorusStart(void);

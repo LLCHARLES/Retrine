@@ -48,7 +48,7 @@ static NSArray<NSString *> *textsOf(NSArray<SGKaraokeLine *> *lines) {
         _extrasBox = [[UIView alloc] initWithFrame:CGRectMake(0, 0, kExtrasSide, kExtrasSide)];
         _extrasBox.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
         UIButtonConfiguration *config = [UIButtonConfiguration plainButtonConfiguration];
-        config.image = [UIImage systemImageNamed:@"translate"];
+        config.image = [UIImage systemImageNamed:SGTranslateSymbol()];
         config.preferredSymbolConfigurationForImage = [UIImageSymbolConfiguration configurationWithPointSize:kExtrasGlyph weight:UIImageSymbolWeightSemibold];
         config.baseForegroundColor = UIColor.whiteColor;
         _extras = [UIButton buttonWithConfiguration:config primaryAction:nil];
@@ -64,7 +64,7 @@ static NSArray<NSString *> *textsOf(NSArray<SGKaraokeLine *> *lines) {
     // While a translation is worked out the glyph turns into a spinner, and the menu has nothing to ask a second time.
     BOOL translating = SGRTranslationJobRunning(_track, language) || (_asking && _asking == _lines);
     UIButtonConfiguration *config = _extras.configuration;
-    NSString *glyph = languages ? @"translate" : @"ellipsis";
+    NSString *glyph = languages ? SGTranslateSymbol() : @"ellipsis";
     if (config.showsActivityIndicator != translating || ![_extrasGlyph isEqualToString:glyph]) {
         config.showsActivityIndicator = translating;
         config.image = [UIImage systemImageNamed:glyph];
@@ -116,12 +116,13 @@ static NSArray<NSString *> *textsOf(NSArray<SGKaraokeLine *> *lines) {
             [translators addObject:action];
         };
         if (onDevice) {
-            offer(SGL(@"settings.translation.ondevice.title", @"Translate on iPhone"), @"translate", SGL(@"settings.lyricstools.menu.ondevice.subtitle", @"Apple's Translate, on this iPhone"),
+            offer(SGL(@"settings.translation.ondevice.title", @"Translate on iPhone"), SGTranslateSymbol(), SGL(@"settings.lyricstools.menu.ondevice.subtitle", @"Apple's Translate, on this iPhone"),
                   ^(NSArray<SGKaraokeLine *> *lines, NSString *track, NSString *to, SGRTranslated progress, SGRTranslated done) {
                 [SGOnDeviceTranslation translate:textsOf(lines) to:to from:weakSelf done:done];
             });
         }
         if (intelligence) {
+            // symbol: Apple Intelligence translates from iOS 26 on
             offer(SGL(@"settings.lyricstools.menu.intelligence", @"Translate with Apple Intelligence"), @"apple.intelligence", SGL(@"settings.lyrics.auto_translation.intelligence.note", @"On this iPhone"),
                   ^(NSArray<SGKaraokeLine *> *lines, NSString *track, NSString *to, SGRTranslated progress, SGRTranslated done) {
                 [SGOnDeviceTranslation translateWithAppleIntelligence:textsOf(lines) to:to song:SGLyricsSongName(track) progress:^(NSArray<NSString *> *soFar) { progress(soFar, nil); } done:done];

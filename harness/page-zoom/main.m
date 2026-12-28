@@ -407,6 +407,43 @@ void SGRequireClasses(NSArray *names) {
 
 #import "bar-pop.h"
 
+@interface _TtC35ListUXPlatform_FreeTierPlaylistImpl23FTPSearchViewController : UIViewController
+@end
+@implementation _TtC35ListUXPlatform_FreeTierPlaylistImpl23FTPSearchViewController
+@end
+
+static void checkPlaylistSearchTransition(void) {
+    UIViewController *playlist = [UIViewController new];
+    SPNavigationController *nav = [[SPNavigationController alloc] initWithRootViewController:playlist];
+    CALayer *layer = nav.view.layer;
+    UIViewController *search = [_TtC35ListUXPlatform_FreeTierPlaylistImpl23FTPSearchViewController new];
+    CATransition *fade = [CATransition animation];
+    fade.type = kCATransitionFade;
+    fade.duration = 0.3;
+    [layer addAnimation:fade forKey:nil];
+    HARNESS_CHECK([layer animationForKey:kCATransition]);
+    [nav pushViewController:search animated:NO];
+    HARNESS_CHECK(nav.topViewController == search && ![layer animationForKey:kCATransition]);
+    [layer addAnimation:fade forKey:nil];
+    HARNESS_CHECK([layer animationForKey:kCATransition]);
+    HARNESS_CHECK([nav popViewControllerAnimated:NO] == search);
+    HARNESS_CHECK(nav.topViewController == playlist && ![layer animationForKey:kCATransition]);
+
+    [layer addAnimation:fade forKey:nil];
+    [nav pushViewController:[UIViewController new] animated:NO];
+    HARNESS_CHECK([layer animationForKey:kCATransition]);
+    [nav popViewControllerAnimated:NO];
+    HARNESS_CHECK([layer animationForKey:kCATransition]);
+
+    CATransition *slide = [CATransition animation];
+    slide.type = kCATransitionPush;
+    [layer addAnimation:slide forKey:nil];
+    [nav pushViewController:search animated:NO];
+    HARNESS_CHECK([layer animationForKey:kCATransition]);
+    [nav popViewControllerAnimated:NO];
+    HARNESS_CHECK([layer animationForKey:kCATransition]);
+}
+
 @interface App : UIResponder <UIApplicationDelegate>
 @property (nonatomic, strong) UIWindow *window;
 @end
@@ -416,6 +453,7 @@ void SGRequireClasses(NSArray *names) {
     NSLog(@"[harness] page zoom launched");
     self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
     if ([NSUserDefaults.standardUserDefaults boolForKey:@"checkBar"]) {
+        checkPlaylistSearchTransition();
         self.window.traitOverrides.displayScale = 3;
         self.window.rootViewController = [[BarPop alloc] initWithRootViewController:[BarRoot new]];
         return YES;

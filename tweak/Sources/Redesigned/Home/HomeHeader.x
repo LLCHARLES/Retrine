@@ -718,6 +718,13 @@ static BOOL fridayForTurn(BOOL scrolling) {
     return friday;
 }
 
+static void stopRing(CALayer *ring) {
+    [ring.sublayers.firstObject removeAnimationForKey:@"turn"];
+}
+
+// One turn as Home first shows in a launch, and again after kFridayAway in the background. A turn that comes due with
+// the title row scrolled away, under Reduce Motion, or while held for power/heat is let go. It waits for Home while
+// another tab or the player is in front.
 static void turnRing(CALayer *ring, BOOL scrolling) {
     CALayer *colors = ring.sublayers.firstObject;
     if (!colors) return;
@@ -725,35 +732,32 @@ static void turnRing(CALayer *ring, BOOL scrolling) {
     UIWindow *window = holder.window;
     if (!window || holder.resigning || UIApplication.sharedApplication.applicationState != UIApplicationStateActive ||
         CGRectContainsRect(SGRSettledPlayerRect(window), [holder convertRect:holder.bounds toView:window]) ||
-        ring.hidden || ring.opacity < kFridaySeenOpacity || !fridayForTurn(scrolling) || SGRReduceMotion() || SGRMotionHeldForPowerOrHeat()) {
-        [colors removeAnimationForKey:@"turn"];
+        ring.hidden || !fridayForTurn(scrolling)) {
+        stopRing(ring);
+        return;
+    }
+    if (ring.opacity < kFridaySeenOpacity || SGRReduceMotion() || SGRMotionHeldForPowerOrHeat()) {
+        stopRing(ring);
+        sg_fridayTurnDue = NO;
         return;
     }
     BOOL endless = SGFlag(SGRKeyHomeFridayRing, NO);
     CAAnimation *running = [colors animationForKey:@"turn"];
-    if (endless) {
-        if (running && running.repeatCount > 1) return;
-        sg_fridayTurnDue = NO;
-        [colors removeAnimationForKey:@"turn"];
-        CABasicAnimation *turn = [CABasicAnimation animationWithKeyPath:@"transform.rotation.z"];
-        turn.fromValue = @0;
-        turn.toValue = @(2 * M_PI);
-        turn.duration = kFridayTurn;
-        turn.repeatCount = HUGE_VALF;
-        turn.removedOnCompletion = NO;
-        turn.preferredFrameRateRange = CAFrameRateRangeMake(kFridayMinFPS, kFridayMaxFPS, kFridayMaxFPS);
-        [colors addAnimation:turn forKey:@"turn"];
-        return;
-    }
-    if (running && running.repeatCount > 1) [colors removeAnimationForKey:@"turn"];
-    if (!sg_fridayTurnDue || [colors animationForKey:@"turn"]) return;
+    if (running && (running.repeatCount > 1) == endless) return;
+    if (running) stopRing(ring);
+    if (!endless && !sg_fridayTurnDue) return;
     sg_fridayTurnDue = NO;
     CABasicAnimation *turn = [CABasicAnimation animationWithKeyPath:@"transform.rotation.z"];
     turn.fromValue = @0;
     turn.toValue = @(2 * M_PI);
-    turn.duration = kFridayGreetTurn;
-    turn.beginTime = [colors convertTime:CACurrentMediaTime() fromLayer:nil] + kFridayTurnDelay;
-    turn.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+    turn.duration = endless ? kFridayTurn : kFridayGreetTurn;
+    if (endless) {
+        turn.repeatCount = HUGE_VALF;
+        turn.removedOnCompletion = NO;
+    } else {
+        turn.beginTime = [colors convertTime:CACurrentMediaTime() fromLayer:nil] + kFridayTurnDelay;
+        turn.timingFunction = [CAMediaTimingFunction functionWithControlPoints:0.3 :0 :0.2 :1];
+    }
     turn.preferredFrameRateRange = CAFrameRateRangeMake(kFridayMinFPS, kFridayMaxFPS, kFridayMaxFPS);
     [colors addAnimation:turn forKey:@"turn"];
 }
@@ -1500,7 +1504,7 @@ static void fadeRing(UIView *glass, CGFloat alpha) {
     turnRing(ring, YES);
 }
 
-static char kFirstTop, kWrittenInset, kExtraInset, kWritingInset, kLift, kFollowingShelf, kRadioShelf, kCustomShortcutsStrip;
+static char kFirstTop, kFirstTopSize, kWrittenInset, kExtraInset, kWritingInset, kLift, kFollowingShelf, kRadioShelf, kCustomShortcutsStrip;
 static const CGFloat kLegacyFeedGap = 12;
 
 static CGFloat feedAutoTopInset(UIScrollView *feed) {
@@ -1616,11 +1620,13 @@ static void syncCustomShortcuts(UIView *root, UIStackView *stack, UICollectionVi
     setFeedShelf(list, strip, &kCustomShortcutsStrip);
 }
 static void liftFeed(UIView *page, UIView *element, UIScrollView *feed) {
-    if (!feed || element.superview != page) return;
+    static BOOL lifting;
+    if (lifting || !feed || element.superview != page) return;
     UIView *container = feed;
     while (container && container.superview != page) container = container.superview;
     if (!container || container == element) return;
     NSNumber *first = objc_getAssociatedObject(container, &kFirstTop);
+    BOOL lifted = NO;
     for (NSLayoutConstraint *c in page.constraints) {
         BOOL forward = c.firstItem == container && c.firstAttribute == NSLayoutAttributeTop && c.secondItem == element && c.secondAttribute == NSLayoutAttributeBottom;
         BOOL reverse = c.secondItem == container && c.secondAttribute == NSLayoutAttributeTop && c.firstItem == element && c.firstAttribute == NSLayoutAttributeBottom;
@@ -1629,7 +1635,9 @@ static void liftFeed(UIView *page, UIView *element, UIScrollView *feed) {
             if (container.frame.origin.y <= 0) return;
             first = @(container.frame.origin.y + feedAutoTopInset(feed));
             objc_setAssociatedObject(container, &kFirstTop, first, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            objc_setAssociatedObject(container, &kFirstTopSize, [NSValue valueWithCGSize:page.bounds.size], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
+        lifting = YES;
         c.active = NO;
         NSLayoutConstraint *lift = objc_getAssociatedObject(container, &kLift);
         if (!lift || lift.secondItem != page) {
@@ -1638,9 +1646,25 @@ static void liftFeed(UIView *page, UIView *element, UIScrollView *feed) {
             objc_setAssociatedObject(container, &kLift, lift, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
         lift.active = YES;
+        lifting = NO;
+        lifted = YES;
         break;
     }
     if (!first) return;
+    // Remeasure when the page size changes (rotation or Split View): the header height changes with width.
+    if (!lifted) {
+        NSValue *sized = objc_getAssociatedObject(container, &kFirstTopSize);
+        if (!sized || !CGSizeEqualToSize(sized.CGSizeValue, page.bounds.size)) {
+            lifting = YES;
+            [page layoutIfNeeded];
+            lifting = NO;
+            if (CGRectGetHeight(element.frame) >= 1) {
+                first = @(CGRectGetMaxY(element.frame));
+                objc_setAssociatedObject(container, &kFirstTop, first, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                objc_setAssociatedObject(container, &kFirstTopSize, [NSValue valueWithCGSize:page.bounds.size], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            }
+        }
+    }
     SGRHoldClear(element);
     objc_setAssociatedObject(feed, &kFirstTop, first, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     insetFeed(feed);
@@ -2299,11 +2323,11 @@ void SGRInstallHomeThemeAppearance(void) {
     }];
     sg_followsPlayer = SGHidden(SGRKeyHomePlayingColour) && SGRHomeLook();
     if (SGRedesignAvailable() && SGRHomeLook() && !keepTitle()) {
-        [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+        SGObservePrefs(^{
             dispatch_async(dispatch_get_main_queue(), ^{
                 revealCompactTitle(objc_getAssociatedObject(sg_header, &kTitleKey));
             });
-        }];
+        });
     }
     if (sg_followsPlayer) {
         [NSNotificationCenter.defaultCenter addObserverForName:SGRPlayingColourDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
@@ -2339,9 +2363,8 @@ void SGRInstallHomeThemeAppearance(void) {
     static BOOL hidingPodcasts, showingFollowing;
     showingFollowing = SGHidden(SGRKeyHomeFollowingButton);
     hidingPodcasts = SGHidden(SGRKeyHomeHidePodcasts);
-    [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+    SGObservePrefs(^{
         dispatch_async(dispatch_get_main_queue(), ^{
-            SGPrefsChanged();
             BOOL show = SGHidden(SGRKeyHomeFollowingButton);
             if (show != showingFollowing) {
                 showingFollowing = show;
@@ -2353,5 +2376,5 @@ void SGRInstallHomeThemeAppearance(void) {
             syncPodcastChips(sg_stack);
             if (SGRFocus()) [sg_header setNeedsLayout];
         });
-    }];
+    });
 }

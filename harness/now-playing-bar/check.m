@@ -37,6 +37,7 @@ static NSUInteger sg_titleReads;
 @end
 
 @interface SPTPlayerState ()
+@property (nonatomic, readwrite) BOOL isPaused;
 @property (nonatomic, readwrite) SPTPlayerTrack *track;
 @property (nonatomic, readwrite) NSArray *future;
 @property (nonatomic, readwrite) NSArray *reverse;
@@ -780,6 +781,92 @@ static SGRBarNextButton *skipIn(UIStackView *stack, BOOL previous) {
 
 static SGRBarNextButton *nextIn(UIStackView *stack) { return skipIn(stack, NO); }
 static SGRBarNextButton *previousIn(UIStackView *stack) { return skipIn(stack, YES); }
+
+static void checkTuckedTeardown(void) {
+    __weak UIView *retiredAdd;
+    __weak UIView *retiredDevice;
+    __weak UIView *retiredBar;
+    @autoreleasepool {
+        UIView *bar = [UIView new];
+        UIStackView *buttons = [UIStackView new];
+        [bar addSubview:buttons];
+        retiredBar = bar;
+        retiredAdd = buttonItem(buttons, @"Components.UI.AddToButton");
+        retiredDevice = buttonItem(buttons, @"Components.ConnectButtonOutputSwitcher");
+        buttonItem(buttons, kPlayId);
+        tuckNativeItems(bar, bar, NO, YES);
+        HARNESS_CHECK(retiredAdd.hidden && retiredDevice.hidden);
+        [retiredAdd removeFromSuperview];
+        tuckNativeItems(bar, bar, NO, YES);
+        retiredDevice.hidden = NO;
+        HARNESS_CHECK(retiredDevice.hidden);
+    }
+    HARNESS_AWAIT(!retiredBar && !retiredAdd && !retiredDevice);
+}
+
+static void checkRestoredControls(void) {
+    UIViewController *priorContainer = sg_container;
+    UIView *priorRoot = sgr_nowPlayingRoot;
+    BOOL priorNeedsStyle = sg_barNeedsStyle;
+    UIViewController *container = [_TtC18NowPlaying_BarImpl36NowPlayingBarContainerViewController new];
+    UIViewController *bar = [_TtC18NowPlaying_BarImpl27NowPlayingBarViewController new];
+    [container addChildViewController:bar];
+    [container.view addSubview:bar.view];
+    bar.view.frame = CGRectMake(0, 0, 530, 76);
+    bar.view.traitOverrides.displayScale = 2;
+    UIStackView *buttons = [UIStackView new];
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[[UIView new], buttons]];
+    row.frame = CGRectMake(68, 16, 450, 44);
+    [bar.view addSubview:row];
+    UIView *device = buttonItem(buttons, @"Components.ConnectButtonOutputSwitcher");
+    UIView *add = buttonItem(buttons, @"Components.UI.AddToButton");
+    UIButton *save = (id)add.subviews.firstObject;
+    UIView *play = buttonItem(buttons, kPlayId);
+    SPTPlayerState *prior = sg_state;
+    sg_state = [SPTPlayerState new];
+    sg_state.track = makeTrack(@"Restored", @"Artist");
+    sg_state.isPaused = YES;
+    SGSetInt(SGRKeyBarControls, SGRBarPreviousPlayNext);
+    sg_barInactive = YES;
+    [bar viewDidLayoutSubviews];
+    HARNESS_CHECK(add.hidden);
+    save.selected = YES;
+    add.hidden = NO;
+    HARNESS_CHECK(add.hidden && save.selected);
+    sg_barInactive = NO;
+    sg_wide = YES;
+    SGRBarButtons layout = buttonRow(bar.view);
+    tuckExtras(bar.view, layout, SGRBarTuckCapsule, 0);
+    placeCapsuleButtons(bar.view, layout, YES);
+    [row layoutIfNeeded];
+    SGRBarNextButton *prev = previousIn(row);
+    CGFloat x = prev.frame.origin.x;
+    for (NSNumber *liked in @[@NO, @YES]) {
+        sg_state.track = makeTrack(liked.boolValue ? @"Saved" : @"Unsaved", @"Artist");
+        save.selected = liked.boolValue;
+        [UIView animateWithDuration:1 animations:^{ add.hidden = device.hidden = NO; }];
+        for (int pass = 0; pass < 2; pass++) {
+            if (pass) tuckExtras(bar.view, layout, SGRBarTuckCapsule, 0);
+            [row layoutIfNeeded];
+            CGRect playBox = [play convertRect:play.bounds toView:row];
+            HARNESS_CHECK(prev && prev.frame.origin.x == x && CGRectGetMaxX(prev.frame) == CGRectGetMinX(playBox));
+            HARNESS_CHECK(add.hidden && device.hidden && save.selected == liked.boolValue);
+        }
+    }
+    sg_wide = NO;
+    SGSetInt(SGRKeyBarControls, SGRBarPlayLike);
+    tuckExtras(bar.view, layout, SGRBarTuckNone, 0);
+    HARNESS_CHECK(!add.hidden && add.alpha == 1 && save.selected && save.enabled);
+    save.selected = NO;
+    tuckExtras(bar.view, layout, SGRBarTuckNone, 0);
+    HARNESS_CHECK(!add.hidden && !save.selected && save.enabled);
+    unset(SGRKeyBarControls);
+    sg_state = prior;
+    sg_container = priorContainer;
+    sgr_nowPlayingRoot = priorRoot;
+    sg_barNeedsStyle = priorNeedsStyle;
+    puts("PASS paused launch, native saved-state changes and gap-free wide transport");
+}
 
 // All 4 control presets on full and inline bars, legacy pref migration, 44x44 touch targets, and width fallback.
 static void checkNextButton(void) {
@@ -1814,6 +1901,8 @@ static void runDisabled(void) {
     checkBarTransitions();
     checkLateBarArtwork();
     checkSwipes();
+    checkRestoredControls();
+    checkTuckedTeardown();
     checkNextButton();
     checkConnectButton();
     checkCapsuleTouches(UIApplication.sharedApplication.delegate.window);

@@ -39,6 +39,9 @@ when a result was opened in between:
 
     xcrun simctl launch --console-pty <udid> com.retrine.modsettingsharness redesign search type=player close ticks
 
+`rainbow` checks the colors round Redesigned UI's switch: one turn as the page opens with `redesign` and one as it is switched on,
+each ending where it began, none for a reload or for off. It ends 14 s later.
+
 `gated` pushes a page of `SGModPage` itself: a switch over ten rows, then a section with a heading and a note
 whose twelve rows show only while the switch is on, then a row that `later` lets come by itself. `layout` logs
 the scroll offset and each section's rows, heading and note heights; `top` scrolls back up.

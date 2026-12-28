@@ -46,6 +46,7 @@ static NSString *sentTitle;
 @implementation SGLiveActivityBridge
 + (BOOL)isShowing { return showing; }
 + (NSString *)showingID { return showing ? @"card" : nil; }
++ (BOOL)mayBeLeft { return YES; }
 + (BOOL)canStart { return YES; }
 + (NSDate *)startedAtFor:(NSString *)identifier { return started; }
 + (void)end { Check(NSThread.isMainThread); ends++; showing = NO; }
@@ -88,6 +89,7 @@ NSString *SGURIString(id uri) { return uri; }
 NSArray *SGPlayerUpcomingTracks(SPTPlayerState *s, NSUInteger limit) { return @[]; }
 id SGPlayerAdvanceRepeat(id<SPTPlayer> player, SPTPlayerOptions *options) { return nil; }
 id SGKaraokePlayer(void) { return nil; }
+id SGPlayer(void) { return nil; }
 NSString *SGKaraokePlayingTrack(void) { return nil; }
 NSInteger SGKaraokePositionMs(void) { return -1; }
 NSInteger SGKaraokeDelayMs(void) { return 0; }

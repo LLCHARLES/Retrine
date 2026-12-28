@@ -1,6 +1,7 @@
 #pragma mark - moving a song
 
 - (void)tableView:(UITableView *)table didEndDisplayingCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)path {
+    [self forgetSwipeCell:(SGRQueueTrackCell *)cell];
     ((SGRQueueTrackCell *)cell).motionSheet = nil;
     [SGRExtraCovers() forget:cell];
     ((SGRQueueTrackCell *)cell).currentOccurrence = nil;
@@ -9,29 +10,13 @@
 
 - (BOOL)tableView:(UITableView *)table canMoveRowAtIndexPath:(NSIndexPath *)path {
     SGRQueueGroup *group = [self groupAt:path.section];
-    return _musicStyle && !_query.length && !_returning && group.upcoming && group.tracks.count > 1 && (_optimisticMove || _editor.busy || queueEditable(_snapshot, _reportPlayer));
+    return !_query.length && !_returning && group.upcoming && group.tracks.count > 1 && [self canEditQueue];
 }
 
-// Only rows that move or can be swiped take the table's editing mode: no indent and no delete button.
+// No indent or delete button alongside the editing grips.
 - (BOOL)tableView:(UITableView *)table canEditRowAtIndexPath:(NSIndexPath *)path {
     SGRQueueGroup *group = [self groupAt:path.section];
-    return _musicStyle && !_query.length && !_returning && group.upcoming && group.tracks.count > 0 && !_displayedDJ && (_optimisticMove || _editor.busy || queueEditable(_snapshot, _reportPlayer));
-}
-
-- (UISwipeActionsConfiguration *)tableView:(UITableView *)table trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)path {
-    SGRQueueGroup *group = [self groupAt:path.section];
-    if (!_musicStyle || _query.length || _returning || !group.upcoming || _displayedDJ || !queueEditable(_snapshot, _reportPlayer)) return nil;
-    SPTPlayerTrack *track = [self trackAt:path];
-    if (!track) return nil;
-    __weak typeof(self) weakSelf = self;
-    NSString *(^now)(void) = [self keyLaterForTrack:track group:group row:path.row];
-    UIContextualAction *remove = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive
-                                                                         title:SGL(@"settings.player.queue.remove", @"Remove")
-                                                                       handler:^(UIContextualAction *action, UIView *view, void (^done)(BOOL)) {
-        [weakSelf removeKey:now()];
-        done(YES);
-    }];
-    return [UISwipeActionsConfiguration configurationWithActions:@[remove]];
+    return !_query.length && !_returning && group.upcoming && group.tracks.count > 0 && [self canEditQueue];
 }
 
 - (UITableViewCellEditingStyle)tableView:(UITableView *)table editingStyleForRowAtIndexPath:(NSIndexPath *)path {
@@ -58,6 +43,7 @@
 // reload the list under the finger.
 - (void)tableView:(UITableView *)table willBeginReorderingRowAtIndexPath:(NSIndexPath *)path {
     if (!_musicStyle || _query.length) return;
+    [self resetSwipe];
     if (_reordering) [self finishReordering:SGRQueueDragReplaced];
     _dragGeneration++;
     SGLog(@"redesign queue: drag %tu begin %ld:%ld", _dragGeneration, (long)path.section, (long)path.row);

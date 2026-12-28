@@ -133,7 +133,7 @@ UIViewController *SGHeadGesturesSettingsPage(void) {
     toggle.info = SGL(@"settings.headgestures.help", @"Play or pause also listens when a song is paused. The chime plays even in silent mode.");
     chime.subtitle = SGL(@"settings.headgestures.chime.result", @"A rising pair of tones confirms a gesture. A low tone means it didn’t work.");
     SGHeadGesturesPage *shown = [[SGHeadGesturesPage alloc] initWithTitle:SGL(@"settings.headgestures.page.title", @"AirPods gestures") intro:nil sections:@[
-        SGSection(nil, @[SGWithSymbol(toggle, @"airpods.pro")]),
+        SGSection(nil, @[SGWithSymbol(toggle, @"airpodspro")]),
         SGNotedSection(SGL(@"settings.headgestures.section.gestures", @"Gestures"), @[nodAction, shakeAction, chime],
             SGL(@"settings.headgestures.requirements", @"Needs AirPods Pro, AirPods Max, AirPods 3 or later, or some Beats. iOS asks once for Motion & Fitness access.")),
         SGNotedSection(SGL(@"settings.headgestures.section.fit.header", @"Fit to you"), @[teach, sensitivity, tryRow, forgetRow],

@@ -94,6 +94,7 @@ NSData *HarnessActivityJPEGRepresentation(UIImage *image, CGFloat quality) {
 @implementation SGLiveActivityBridge
 + (NSString *)showingID { probes++; return showing ? @"activity" : nil; }
 + (BOOL)isShowing { return [self showingID] != nil; }
++ (BOOL)mayBeLeft { return YES; }
 + (NSDate *)startedAtFor:(NSString *)identifier { return [identifier isEqual:@"activity"] ? started ?: NSDate.activityDate : nil; }
 + (BOOL)canStart { return YES; }
 + (void)end { if (virtualClock) { ends++; showing = NO; } }

@@ -27,14 +27,14 @@ static const NSInteger kLengthSlack = 4;
 // left as served. On unless switched off in Lyrics settings. Every way in — the ISRC file, the
 // name search and a generated sync — goes through simplifyResult, or the exact-recording path
 // would keep serving Traditional while the switch says Simplified.
-static void simplifyLine(SGKaraokeLine *line) {
+static void simplifyBiniLine(SGKaraokeLine *line) {
     for (SGKaraokeWord *word in line.words) word.text = SGSimplifiedChineseText(word.text);
-    if (line.backing) simplifyLine(line.backing);
+    if (line.backing) simplifyBiniLine(line.backing);
 }
 
 static SGLyricsResult *simplifyResult(SGLyricsResult *result) {
     if (result && SGSimplifyChineseLyricsOn()) {
-        for (SGKaraokeLine *line in result.karaokeLines) simplifyLine(line);
+        for (SGKaraokeLine *line in result.karaokeLines) simplifyBiniLine(line);
         if (result.texts) {
             NSMutableArray<NSString *> *shown = [NSMutableArray arrayWithCapacity:result.texts.count];
             for (NSString *text in result.texts) [shown addObject:SGSimplifiedChineseText(text)];

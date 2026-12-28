@@ -35,7 +35,7 @@ static Class resolveClass(const char *mangled, NSString *demangled) {
     });
     SGRPassView(mainView, ^(UIView *v) {
         SGRSavedInStyleSheet(v);
-        if (legacy) SGRGlassIdentifiedControls(v, @[@"SavedInHeaderAddToPlaylist.back", @"Components.Header.UI.Toolbar.SearchField",
+        if (legacy) SGRGlassIdentifiedControls(v, @[@"SavedInHeaderAddToPlaylist.back",
                                                     @"Components.Header.UI.Toolbar.ButtonContainer"]);
     });
     SGRPassView(tableView, ^(UIView *v) {

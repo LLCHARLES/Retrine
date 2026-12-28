@@ -47,6 +47,8 @@ NSString *SGQueueKeyNow(NSArray<SGQueueEntry *> *then, NSString *key, NSArray<SG
 @property (nonatomic, copy, readonly) NSArray<SGQueueEntry *> *entries;
 // An edit is on its way to Spotify.
 @property (nonatomic, readonly) BOOL busy;
+// A change to busy without a new list to show.
+@property (nonatomic, copy) void (^busyChangedWithoutEntries)(void);
 - (void)reload;
 // Spotify reported its queue.
 - (void)queueIs:(NSArray<SPTPlayerTrack *> *)next;

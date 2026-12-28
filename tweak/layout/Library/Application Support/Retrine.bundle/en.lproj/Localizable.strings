@@ -495,6 +495,104 @@
 
 "menu.track_discover_hint" = "Open ⋯ next to a track in an album or playlist to list its options here.";
 
+"party.ad" = "Ad playing";
+
+"party.cancel" = "Cancel";
+
+"party.capacity" = "Member limit";
+
+"party.close" = "Close";
+
+"party.closed" = "Your session has ended.";
+
+"party.code" = "Room code";
+
+"party.code_error" = "Enter the eight letters or digits of your room code.";
+
+"party.connected" = "Connected";
+
+"party.connecting" = "Connecting…";
+
+"party.copied" = "Copied";
+
+"party.copy" = "Copy Code";
+
+"party.create" = "Create Room";
+
+"party.drift" = "Drift: %.0f ms";
+
+"party.end" = "End Party";
+
+"party.ended" = "The host ended the party.";
+
+"party.endpoint_error" = "Invalid relay address.";
+
+"party.expired" = "The room closed due to inactivity.";
+
+"party.failed" = "The relay couldn’t process this request.";
+
+"party.full" = "This room is full.";
+
+"party.guest" = "Guest";
+
+"party.host" = "Host";
+
+"party.intro" = "Listen together using your own Spotify playback. Guests follow the host’s track, position and play controls.";
+
+"party.join" = "Join by Code";
+
+"party.join_action" = "Join Room";
+
+"party.keywords" = "listen together sync host guest room code";
+
+"party.latency" = "Median RTT: %.0f ms";
+
+"party.leave" = "Leave Party";
+
+"party.limit_error" = "Too many requests. Try again later.";
+
+"party.live" = "Live Sync Status";
+
+"party.local" = "Local file excluded";
+
+"party.measuring" = "Measuring latency…";
+
+"party.member_host" = "%@ · Host";
+
+"party.members" = "Members: %lu of %lu";
+
+"party.name_error" = "Enter a short nickname (up to 24 characters and 64 bytes).";
+
+"party.name_hint" = "Used the next time you create or join a room.";
+
+"party.nickname" = "Nickname";
+
+"party.not_found" = "Room not found. Check the code and try again.";
+
+"party.not_set" = "Not set";
+
+"party.off" = "Not in a room";
+
+"party.offline" = "Couldn’t connect. Check your network and try again.";
+
+"party.privacy" = "Your nickname is visible to everyone in the room. The host shares track details and playback timing, not audio or local files.";
+
+"party.reconnecting" = "Reconnecting…";
+
+"party.reset_speed" = "Set to 1.0×";
+
+"party.save" = "Save";
+
+"party.speed" = "Set playback speed to 1.0× for better sync.";
+
+"party.status" = "Status";
+
+"party.title" = "Listening Party";
+
+"party.unavailable" = "Track unavailable";
+
+"party.waiting" = "Waiting for a track";
+
 "playback.resume.album" = "Go back to album";
 "playback.resume.continue_album" = "Continue this album";
 "playback.resume.episode" = "Go back to episode";
@@ -741,6 +839,42 @@
 "radio.wait" = "Pausing Spotify…";
 
 "radio.world" = "World";
+
+"recognition.again" = "Listen Again";
+
+"recognition.clear" = "Clear History";
+
+"recognition.consent" = "Saving a key allows AudD to receive a short audio clip when you choose AudD or when ShazamKit is unavailable in Automatic mode. Remove the key to stop sharing.";
+
+"recognition.denied" = "Allow microphone access in Settings to identify songs.";
+
+"recognition.engine" = "Recognition engine";
+
+"recognition.error" = "Couldn’t identify the song. Please try again.";
+
+"recognition.forget" = "The AudD API key will also be deleted.";
+
+"recognition.history" = "Recent Recognitions";
+
+"recognition.key" = "AudD API key";
+
+"recognition.lyrics" = "Show live lyrics automatically";
+
+"recognition.matching" = "Identifying the song…";
+
+"recognition.miss" = "No match. Move closer to the music and try again.";
+
+"recognition.now" = "Identify Song Now";
+
+"recognition.offline" = "You’re offline. Connect to the internet and try again.";
+
+"recognition.open" = "Open in Spotify";
+
+"recognition.pause" = "Pause Spotify while listening";
+
+"recognition.search" = "Search in Spotify";
+
+"recognition.unavailable" = "Service unavailable. Add or check your AudD key in Music Recognition settings, or search in Spotify.";
 
 "search.top_card.add" = "Add";
 "search.top_card.pause" = "Pause";
@@ -1495,6 +1629,17 @@
 "settings.audioeffects.stereowidening.subtitle" = "A wider or narrower stereo image";
 "settings.audioeffects.stereowidening.title" = "Stereo widening";
 "settings.audioeffects.title" = "Audio effects";
+"settings.audioeffects.tracks.add" = "Add genre rule…";
+"settings.audioeffects.tracks.auto" = "Switch automatically";
+"settings.audioeffects.tracks.choose" = "Choose a preset";
+"settings.audioeffects.tracks.custom" = "Use custom tag";
+"settings.audioeffects.tracks.failed" = "Could not save this rule. Check the preset name or remove an old rule.";
+"settings.audioeffects.tracks.footer" = "A track preset takes priority over a genre rule, then your output preset, then your current settings. Genres are matched when available. When a preset ends, your previous settings return unless you changed them.";
+"settings.audioeffects.tracks.genres" = "Genre rules";
+"settings.audioeffects.tracks.invalid" = "Enter one genre tag, up to 80 characters.";
+"settings.audioeffects.tracks.saved" = "Track presets";
+"settings.audioeffects.tracks.tag" = "Custom genre tag";
+"settings.audioeffects.tracks.title" = "Per-track presets";
 "settings.audioeffects.unit.db" = " dB";
 "settings.audioeffects.unit.ms" = " ms";
 "settings.audioeffects.unit.s" = " s";
@@ -2415,6 +2560,10 @@
 "settings.karaoke.error.abandoned" = "A previous load is still using memory. %@ Restart Spotify to load the voice model.";
 "settings.karaoke.error.available" = "Available memory: %.2f GB.";
 "settings.karaoke.error.format_not_stereo" = "Spotify's audio format isn't supported by Karaoke, so the song plays as it is.";
+"settings.karaoke.error.instruments_insufficient" = "The Instruments model needs %.1f GB of memory. %@";
+"settings.karaoke.error.instruments_load" = "The Instruments model did not load: %@";
+"settings.karaoke.error.instruments_memory" = "Could not allocate memory for the Instruments model.";
+"settings.karaoke.error.instruments_timeout" = "The Instruments model did not load in %.0f s. Loading stopped.";
 "settings.karaoke.error.insufficient" = "The voice model needs %.1f GB of memory. %@ Restarting Spotify may free up memory.";
 "settings.karaoke.error.load" = "The voice model did not load: %@";
 "settings.karaoke.error.model_memory" = "Could not allocate memory for the voice model.";
@@ -2490,6 +2639,8 @@
 "settings.karaoke.note.download_waiting_wifi" = "The voice model's download waits for Wi-Fi, as %@ is a lot of a cellular plan, and carries on from %.0f%% once the iPhone is on Wi-Fi. The Voice model row on the Karaoke page can let it use cellular.";
 "settings.karaoke.note.elsewhere" = "Spotify plays, but this iPhone has not played any of it for 3 s (it plays on another device), and Karaoke works on what this iPhone plays itself. It starts once the song plays here.";
 "settings.karaoke.note.error_toggle_hint" = " Switch Karaoke off and on again to try again.";
+"settings.karaoke.note.instruments_failed_suffix" = " The vocals work without it, the drums, the bass and the rest stay as recorded. Switch Karaoke off and on again to try again.";
+"settings.karaoke.note.instruments_loading" = "The Instruments model comes in beside the voice model. The levels and places of the drums, the bass and the rest are heard in a few seconds.";
 "settings.karaoke.note.loads_on_open" = "The voice model loads once Spotify is open.";
 "settings.karaoke.note.low_memory_cpu" = "Too little memory is left for the Neural Engine copy, so Karaoke runs on the CPU alone.";
 "settings.karaoke.note.neural_engine_failed" = "The Neural Engine copy of the voice model %@, so Karaoke runs on the CPU until Spotify is opened again.";
@@ -2919,6 +3070,7 @@
 "settings.lockscreen.translations.title" = "Translations";
 
 "settings.look.areas" = "For Home, Library, the tab bar and the mini player";
+"settings.look.areas.below26" = "For Home, Library and the mini player";
 "settings.look.bubbles" = "Bubbles";
 "settings.look.day" = "Glossy day";
 "settings.look.night" = "Glossy night";
@@ -3496,6 +3648,7 @@
 "settings.mod.language.chinese_traditional" = "繁體中文";
 "settings.mod.language.czech" = "Čeština";
 "settings.mod.language.english" = "English";
+"settings.mod.language.german" = "Deutsch";
 "settings.mod.language.italian" = "Italiano";
 "settings.mod.language.korean" = "한국어";
 "settings.mod.language.polish" = "Polski";
@@ -4507,6 +4660,9 @@
 "settings.plan_label.color.title" = "Text color";
 "settings.plan_label.custom.footer" = "The background changes only the plan badge in the side drawer. With a custom background and Text color set to Default, the badge uses black or white text for contrast.";
 "settings.plan_label.custom.header" = "Custom appearance";
+"settings.plan_label.disable_tap.keywords" = "your plan side drawer menu disable tap click";
+"settings.plan_label.disable_tap.subtitle" = "Tapping “Your plan” in the side drawer won’t open a page.";
+"settings.plan_label.disable_tap.title" = "Disable “Your plan” taps";
 "settings.plan_label.display.header" = "Display";
 "settings.plan_label.intro" = "Changes how your plan name appears in Account settings and the side drawer. Your Spotify subscription and features stay the same.";
 "settings.plan_label.mode.custom" = "Custom";
@@ -4514,7 +4670,7 @@
 "settings.plan_label.mode.hidden" = "Hidden";
 "settings.plan_label.mode.title" = "Mode";
 "settings.plan_label.reset_color.title" = "Reset colors to default";
-"settings.plan_label.subtitle" = "Customize or hide the plan name in Account settings and the side drawer";
+"settings.plan_label.subtitle" = "Customize or hide the plan name, or disable taps in the side drawer";
 "settings.plan_label.text.alert.message" = "Enter custom text for the plan label, or leave blank to keep Spotify's original text.";
 "settings.plan_label.text.alert.title" = "Label text";
 "settings.plan_label.text.placeholder" = "e.g. Spotify Premium";
@@ -4710,6 +4866,7 @@
 "settings.player.lyric_line.size_19" = "19 pt";
 "settings.player.lyric_line.subtitle" = "Compact shows one line above the progress bar. Larger sizes show lyrics under the cover. Tap the line to open lyrics.";
 "settings.player.lyric_line.title" = "Lyrics Line";
+"settings.player.lyrics.looking" = "Looking for lyrics";
 "settings.player.lyrics.thumb_a11y" = "Show the player";
 "settings.player.lyrics_line.choice.original" = "Original";
 "settings.player.lyrics_line.choice.translation" = "Translation";
@@ -5233,6 +5390,7 @@
 "settings.stage.karaoke" = "The levels of the vocals and the instruments";
 "settings.stage.left" = "%ld° left";
 "settings.stage.location" = "%@, %.1f m";
+"settings.stage.muted" = "Muted";
 "settings.stage.nearer" = "Nearer";
 "settings.stage.note.airplay" = "Stage is unavailable over AirPlay because its delay varies.";
 "settings.stage.note.background" = "Preparing the Neural Engine in the background for a faster start (%.0f s so far).";
@@ -5266,6 +5424,9 @@
 "settings.stage.note.wifi" = "Waiting for Wi-Fi to resume downloading %@ at %.0f%%. You can allow cellular data on the Stage page.";
 "settings.stage.open_air" = "Open air";
 "settings.stage.permission" = "Motion & Fitness is off for Spotify, so the stage does not follow your head. Settings > Privacy & Security > Motion & Fitness turns it on.";
+"settings.stage.preset.apply" = "Apply";
+"settings.stage.preset.empty" = "Empty";
+"settings.stage.preset.save" = "Save current layout";
 "settings.stage.recenter" = "Recenter";
 "settings.stage.reset_all" = "Put every part back";
 "settings.stage.reset_part" = "Put back";
@@ -5277,6 +5438,8 @@
 "settings.stage.seat.on_stage" = "On Stage";
 "settings.stage.seat.title" = "Seat";
 "settings.stage.shared" = "Karaoke uses this model too.";
+"settings.stage.slot" = "Slot %ld";
+"settings.stage.solo" = "Solo";
 "settings.stage.source" = "Separation";
 "settings.stage.status" = "Status";
 "settings.stage.stems" = "AI stems";
@@ -5518,6 +5681,7 @@
 "settings.tabbar.preset.home" = "Home";
 "settings.tabbar.preset.liked_songs" = "Liked Songs";
 "settings.tabbar.preset.made_for_you" = "Made For You";
+"settings.tabbar.preset.music_recognition" = "Music Recognition";
 "settings.tabbar.preset.new_releases" = "New Releases";
 "settings.tabbar.preset.playlists" = "Playlists";
 "settings.tabbar.preset.podcasts" = "Podcasts";
@@ -6407,3 +6571,37 @@
 "updater.whats_new" = "%@ What’s New";
 
 "updater.widgets" = "Widgets will not be preserved";
+
+"webremote.clear" = "Web remote will turn off and its passcode will be deleted.";
+
+"webremote.copied" = "Copied to clipboard";
+
+"webremote.failed" = "Cannot listen (error %d)";
+
+"webremote.footer" = "Open the address on the same trusted LAN. HTTP is not encrypted. Without a passcode anyone on the network can control playback. Pauses in the background and resumes on return.";
+
+"webremote.key_error" = "Keychain unavailable";
+
+"webremote.keywords" = "browser LAN Wi-Fi playback queue synced lyrics passcode";
+
+"webremote.length" = "4–128 characters";
+
+"webremote.network" = "Network";
+
+"webremote.no_wifi" = "Connect to Wi-Fi or Ethernet";
+
+"webremote.regenerate" = "Generate new passcode";
+
+"webremote.require" = "Require passcode";
+
+"webremote.security" = "Security";
+
+"webremote.set" = "Set passcode";
+
+"webremote.show" = "Show or copy passcode";
+
+"webremote.starting" = "Starting…";
+
+"webremote.title" = "Web remote";
+
+"webremote.url" = "LAN address";

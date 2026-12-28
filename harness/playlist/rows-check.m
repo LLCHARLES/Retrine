@@ -122,8 +122,152 @@ void playlistBarsCheck(UIView *cell, UIView *neighbor, UIView *art, UIImageView 
 #else
 #include "gen/PlaylistRows.m"
 
-__attribute__((constructor(101))) static void sgr_rowsDefaults(void) {
-    [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"spotifyglass.redesign"];
+@interface FreeTierPlaylistRowsController : UIViewController @end
+@implementation FreeTierPlaylistRowsController @end
+
+__attribute__((objc_runtime_name("_TtC35ListUXPlatform_FreeTierPlaylistImpl25ElementCollectionViewCell")))
+@interface PlaylistElementCell : UICollectionViewCell
+@property(nonatomic, copy) NSString *fixtureIdentifier;
+@end
+@implementation PlaylistElementCell
+- (NSString *)reuseIdentifier { return self.fixtureIdentifier; }
+@end
+
+@interface PaperPalette : SGRThemePalette @end
+@implementation PaperPalette
+- (UIColor *)primary { return UIColor.blackColor; }
+- (UIColor *)hairline { return UIColor.lightGrayColor; }
+- (UIColor *)card { return UIColor.whiteColor; }
+- (UIColor *)canvas { return UIColor.whiteColor; }
+@end
+
+@interface LightPalette : PaperPalette @end
+@implementation LightPalette
+- (UIColor *)primary { return [UIColor colorWithRed:21./255 green:23./255 blue:26./255 alpha:1]; }
+@end
+
+extern void bindShapes(NSArray<UIView *> *shapes, SGRThemePalette *palette);
+
+static const size_t pixelScale = 2;
+
+static void checkPixel(CGContextRef bitmap, size_t x, size_t y, unsigned rgb) {
+    const uint8_t *pixel = CGBitmapContextGetData(bitmap);
+    pixel += pixelScale * (y * CGBitmapContextGetBytesPerRow(bitmap) + x * 4);
+    printf("(%zu,%zu)=%u,%u,%u ", x, y, pixel[0], pixel[1], pixel[2]);
+    HARNESS_CHECK(abs(pixel[0] - (int)(rgb >> 16)) <= 2 && abs(pixel[1] - (int)(rgb >> 8 & 255)) <= 2 &&
+                  abs(pixel[2] - (int)(rgb & 255)) <= 2 && pixel[3] == 255);
+}
+
+static void checkPlaceholder(UIWindow *window) {
+    FreeTierPlaylistRowsController *page = [FreeTierPlaylistRowsController new];
+    page.traitOverrides.displayScale = pixelScale;
+    page.view.frame = CGRectMake(0, 0, 402, 704);
+    [window addSubview:page.view];
+    UIView *backdrop = [[UIView alloc] initWithFrame:page.view.bounds];
+    [page.view addSubview:backdrop];
+    UICollectionView *list = [[UICollectionView alloc] initWithFrame:backdrop.frame
+                                               collectionViewLayout:[UICollectionViewFlowLayout new]];
+    list.backgroundColor = UIColor.clearColor;
+    list.clipsToBounds = YES;
+    list.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    [page.view addSubview:list];
+    [list layoutIfNeeded];
+    PlaylistElementCell *cell = [[PlaylistElementCell alloc] initWithFrame:CGRectMake(0, 0, 402, 64)];
+    [list addSubview:cell];
+    HARNESS_CHECK(cell.window == window);
+    UIView *row = [[UIView alloc] initWithFrame:cell.bounds];
+    [cell.contentView addSubview:row];
+    UIView *art = [[UIView alloc] initWithFrame:CGRectMake(16, 8, 48, 48)];
+    UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(76, 14, 162, 14)];
+    UILabel *subtitle = [[UILabel alloc] initWithFrame:CGRectMake(76, 36, 100, 14)];
+    UIColor *paint = [UIColor colorWithRed:31./255 green:31./255 blue:31./255 alpha:1];
+    NSArray<UIView *> *shapes = @[art, title, subtitle];
+    for (UIView *shape in shapes) {
+        shape.backgroundColor = paint;
+        shape.layer.cornerRadius = shape == art ? 4 : 7;
+        [row addSubview:shape];
+    }
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef bitmap = CGBitmapContextCreate(NULL, 402 * pixelScale, 704 * pixelScale, 8, 0, space,
+                                               kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+    CGColorSpaceRelease(space);
+    HARNESS_CHECK(bitmap);
+    CGContextTranslateCTM(bitmap, 0, CGBitmapContextGetHeight(bitmap));
+    CGContextScaleCTM(bitmap, pixelScale, -(CGFloat)pixelScale);
+    for (NSNumber *top in @[@0, @640]) {
+        cell.frame = CGRectMake(0, top.doubleValue, 402, 64);
+        cell.fixtureIdentifier = @"SPTFreeTierPlaylistPlaceholderCellIdentifier";
+        row.accessibilityIdentifier = @"Components.UI.RetrievalRowLoadingElementUI";
+        for (id canvas in @[@0x2d282c, @0, [PaperPalette new], [LightPalette new]]) {
+            SGRThemePalette *paper = [canvas isKindOfClass:PaperPalette.class] ? canvas : nil;
+            unsigned rgb = paper ? 0xffffff : [canvas unsignedIntValue];
+            backdrop.backgroundColor = [UIColor colorWithRed:(rgb >> 16)/255. green:(rgb >> 8 & 255)/255.
+                                                        blue:(rgb & 255)/255. alpha:1];
+            if (paper) {
+                [cell prepareForReuse];
+                [cell removeFromSuperview];
+                SGRSetTokenTheme(@{@"": paper});
+                [list addSubview:cell];
+                bindShapes(shapes, paper);
+                for (UIView *shape in shapes) HARNESS_CHECK([shape.backgroundColor isEqual:paper.canvas]);
+            }
+            [cell layoutSubviews];
+            NSArray *first = [shapes valueForKey:@"backgroundColor"];
+            [cell layoutSubviews];
+            HARNESS_CHECK([[shapes valueForKey:@"backgroundColor"] isEqual:first]);
+            [title.layer displayIfNeeded];
+            [subtitle.layer displayIfNeeded];
+            HARNESS_CHECK(art.layer.cornerRadius == 4 && title.layer.cornerRadius == 7 && subtitle.layer.cornerRadius == 7);
+            [page.view.layer renderInContext:bitmap];
+            unsigned expected = [paper isKindOfClass:LightPalette.class] ? 0xe3e3e4 :
+                                paper ? 0xe0e0e0 : rgb ? 0x464245 : 0x1f1f1f;
+            size_t y = top.unsignedIntegerValue;
+            checkPixel(bitmap, 40, y + 32, expected);
+            checkPixel(bitmap, 100, y + 21, expected);
+            checkPixel(bitmap, 100, y + 43, expected);
+            checkPixel(bitmap, 100, y + 32, rgb);
+            puts("");
+            if (paper) {
+                if (y) {
+                    [cell prepareForReuse];
+                    for (UIView *shape in shapes) HARNESS_CHECK([shape.backgroundColor isEqual:UIColor.whiteColor]);
+                }
+                bindShapes(shapes, nil);
+                if (y) {
+                    for (UIView *shape in shapes) HARNESS_CHECK([shape.backgroundColor isEqual:paint]);
+                    [cell layoutSubviews];
+                    HARNESS_CHECK(CGColorEqualToColor(art.layer.backgroundColor,
+                                                       [paper.primary colorWithAlphaComponent:0.12].CGColor));
+                }
+                SGRSetTokenTheme(nil);
+                if (!y) for (UIView *shape in shapes) HARNESS_CHECK([shape.backgroundColor isEqual:SGRStockHairline()]);
+                [cell prepareForReuse];
+                for (UIView *shape in shapes) HARNESS_CHECK([shape.backgroundColor isEqual:paint]);
+            }
+        }
+        [cell layoutSubviews];
+        subtitle.backgroundColor = UIColor.redColor;
+        [cell prepareForReuse];
+        HARNESS_CHECK([art.backgroundColor isEqual:paint] && [title.backgroundColor isEqual:paint] &&
+                      [subtitle.backgroundColor isEqual:UIColor.redColor]);
+        subtitle.backgroundColor = paint;
+        [cell layoutSubviews];
+        [cell removeFromSuperview];
+        [cell layoutSubviews];
+        for (UIView *shape in shapes) HARNESS_CHECK([shape.backgroundColor isEqual:paint]);
+        [list addSubview:cell];
+    }
+    CGContextRelease(bitmap);
+    [cell layoutSubviews];
+    cell.fixtureIdentifier = @"track";
+    cell.accessibilityIdentifier = @"Playlist.ItemCell";
+    row.accessibilityIdentifier = @"Encore.ListRow";
+    art.accessibilityIdentifier = @"Encore.ImageView";
+    [cell layoutSubviews];
+    for (UIView *shape in shapes) HARNESS_CHECK([shape.backgroundColor isEqual:paint]);
+    CALayer *line = row.layer.sublayers.lastObject;
+    HARNESS_CHECK(CGRectEqualToRect(line.frame, CGRectMake(76, 63.5, 310, 0.5)) && !line.hidden);
+    [cell prepareForReuse];
 }
 
 @interface MarkerProbe : UIView
@@ -211,8 +355,18 @@ static void expect(NSString *what, CGRect line, CGFloat from, CGFloat to) {
     NSLog(@"[harness] %@: hairline %.1f..%.1f", what, CGRectGetMinX(line), CGRectGetMaxX(line));
 }
 
+@interface RowsScene : UIResponder <UIWindowSceneDelegate> @end
+@implementation RowsScene
+- (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
+    checkPlaceholder([[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene]);
+    puts("[harness] PASS rows");
+    exit(0);
+}
+@end
+
 int main(int argc, char *argv[]) {
     @autoreleasepool {
+        HARNESS_CHECK(SGRedesignedUI());
 #ifdef SGR_PLAYLIST_DETAIL
         extern void checkPlaylistDetails(void);
         checkPlaylistDetails();
@@ -221,9 +375,7 @@ int main(int argc, char *argv[]) {
         expect(@"left to right", hairlineOf(NO, @"Encore.ListRow"), 76, 386);
         expect(@"right to left", hairlineOf(YES, @"Encore.ListRow"), 16, 326);
         expect(@"liked artist", hairlineOf(NO, @"Track.Row"), 76, 386);
-        NSLog(@"[harness] PASS rows");
-        fprintf(stderr, "[harness] PASS rows\n");
+        return UIApplicationMain(argc, argv, nil, nil);
     }
-    return 0;
 }
 #endif

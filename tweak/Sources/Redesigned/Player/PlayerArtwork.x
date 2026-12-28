@@ -890,7 +890,7 @@ static void beginTrackChange(UIScrollView *pager, SPTPlayerTrack *old, SPTPlayer
     __weak UIView *metadata = title, *source = tilt;
     SPTPlayerTrack *track = state.track;
     trackChange = [[SGRTrackChange alloc] initWithCover:tilt metadata:title width:pager.bounds.size.width
-        backwards:SGRTrackWentBack(SGRTrackQueueID(old), state) leavingCover:sleeve text:[[UIImageView alloc] initWithImage:label]
+        backwards:SGRTrackWentBack(SGRTrackQueueID(old), state) leavingCover:sleeve crossfadeLayer:nil text:[[UIImageView alloc] initWithImage:label]
         whileValid:^BOOL {
         return playerDepth(list) && metadata == SGRPlayerTrackMetadata() && !SGRPlayerPagerMoving(list) &&
             centeredCell(owner, list) && !SGRPlayerMotionOwnsSlot(coverIn(source));

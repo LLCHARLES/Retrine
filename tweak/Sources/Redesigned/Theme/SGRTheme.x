@@ -114,6 +114,7 @@ ThemeAppClass(searchHeaderClass, "_TtC18Search_FeatureImpl20HeaderViewController
 ThemeAppClass(settingsClass, "_TtC21Settings_PlatformImpl26SettingsListViewController")
 ThemeClass(appBackgroundClass, "SGAppBackgroundView")
 ThemeClass(ambientClass, "SGRPageAmbient")
+ThemeClass(drawerWashClass, "SGRDrawerWash")
 ThemeClass(glassClass, "SGRGlassShape")
 ThemeClass(veilClass, "SGRHeroVeil")
 ThemeClass(searchPlateClass, "SGRSearchCardPlate")
@@ -329,10 +330,16 @@ static UIColor *background(SGRThemePaint *paint) {
     if (SGRAccentIsToken(color)) return paint.palette.accent;
     CGFloat white, alpha;
     if (!neutral(color, &white, &alpha)) return color;
-    if (alpha < 1) return white >= 0.95 && alpha <= 0.2 ? [paint.palette.primary colorWithAlphaComponent:alpha] : color;
+    if (alpha < 1) return white >= 0.95 && alpha <= 0.2 ? [paint.palette pressInkWithAlpha:alpha] : color;
     if (white <= 0.10) return paint.palette.canvas;
     if (white <= 0.25) return paint.palette.card;
     return color;
+}
+
+UIColor *SGRThemeBackgroundSource(UIView *view, CGColorRef displayed) {
+    SGRThemePaint *paint = [bindings objectForKey:view];
+    if (!paint.background || paint.fill || paint.root || paint.backgroundInk) return nil;
+    return CGColorEqualToColor(background(paint).CGColor, displayed) ? paint.background : nil;
 }
 
 static NSAttributedString *themedString(NSAttributedString *text, SGRThemePaint *paint, UIColor *fallback) {
@@ -589,7 +596,7 @@ static SGRThemePalette *attachedPalette(UIView *view, NSString *page, BOOL *shee
             ([v isKindOfClass:UITableView.class] && [((UITableView *)v).delegate isKindOfClass:SGPage.class]))) return nil;
         // The Play label and glyph share ink resolved against the control's own fill.
         if ([v isKindOfClass:SGRPlayCapsule.class] || [v isKindOfClass:appBackgroundClass()] ||
-            [v isKindOfClass:ambientClass()] || [v isKindOfClass:glassClass()] ||
+            [v isKindOfClass:ambientClass()] || [v isKindOfClass:drawerWashClass()] || [v isKindOfClass:glassClass()] ||
             [v isKindOfClass:veilClass()] || [v isKindOfClass:searchPlateClass()] ||
             [v isKindOfClass:surfaceClass()] || [v isKindOfClass:likedClass()] ||
             [v isKindOfClass:tabBarClass()] || [v isKindOfClass:barTextClass()]) return nil;

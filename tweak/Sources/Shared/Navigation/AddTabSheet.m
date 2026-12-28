@@ -2,6 +2,7 @@
 #import "AddTabSheet.h"
 #import "Links.h"
 #import "TabIcons.h"
+#import "Shared/MusicRecognition/MusicRecognition.h"
 #import "Settings/SGPage.h"
 #import "Settings/SGPageStyle.h"
 
@@ -123,7 +124,7 @@ static void showPreview(UITableViewCell *cell, UIView *preview, BOOL chosen) {
         NSDictionary *tab = _presets[(NSUInteger)path.row];
         BOOL current = [tab[SGTabURI] isEqualToString:_draft.uri];
         SGFillCell(cell, tab[SGTabTitle], tab[SGTabURI], nil, nil);
-        showPreview(cell, previewOf(tab[SGTabIcon], NO, 24), current);
+        showPreview(cell, previewOf(tab[SGTabIcon], [tab[SGTabIconSet] isEqual:SGTabIconSetSymbols], 24), current);
     } else {
         SGFillActionCell(cell, SGL(@"settings.addtab.enter_custom_link.title", @"Enter a custom link…"), nil, NO);
     }
@@ -139,7 +140,7 @@ static void showPreview(UITableViewCell *cell, UIView *preview, BOOL chosen) {
         if (!_draft.title.length) _draft.title = tab[SGTabTitle];
         if (!_draft.iconChosen) {
             _draft.icon = tab[SGTabIcon];
-            _draft.symbols = NO;
+            _draft.symbols = [tab[SGTabIconSet] isEqual:SGTabIconSetSymbols];
         }
         [self.navigationController popViewControllerAnimated:YES];
         return;
@@ -163,8 +164,8 @@ static void showPreview(UITableViewCell *cell, UIView *preview, BOOL chosen) {
 
 // Said here rather than by Spotify's "Couldn't open link" on the bar later, every time the tab is tapped.
 - (void)useLink:(NSString *)text {
-    NSURL *url = SGSpotifyURIFromText(text);
-    BOOL spotify = [url.scheme.lowercaseString isEqualToString:@"spotify"];
+    NSURL *url = SGIsMusicURI(text) ? [NSURL URLWithString:text] : SGSpotifyURIFromText(text);
+    BOOL spotify = SGIsMusicURI(url.absoluteString) || [url.scheme.lowercaseString isEqualToString:@"spotify"];
     if (!spotify || routeOf(url, @"custom") == SGLinkRouteNone) {
         NSString *what = text.length ? text : @"nothing";
         SGPresentInformation(self, SGL(@"settings.addtab.invalid_link.alert.title", @"Can't Use That Link"),

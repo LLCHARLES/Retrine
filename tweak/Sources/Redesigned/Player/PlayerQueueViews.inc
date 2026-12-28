@@ -318,6 +318,10 @@ static BOOL queueViewIsVisible(UIView *view) {
     return YES;
 }
 
+static BOOL queueGrip(UIView *view) {
+    return [NSStringFromClass(view.class) containsString:@"Reorder"];
+}
+
 // A queue report can replace the touched cell before UIKit begins reordering it. Decide who owns the
 // pull at touch-down, while the original grip is still known; UIKit still receives the grip's touches.
 @interface SGRQueueGripTouch : UIGestureRecognizer
@@ -326,7 +330,7 @@ static BOOL queueViewIsVisible(UIView *view) {
 @implementation SGRQueueGripTouch
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     for (UIView *v = touches.anyObject.view; v && v != self.view; v = v.superview) {
-        if ([NSStringFromClass(v.class) containsString:@"Reorder"]) {
+        if (queueGrip(v)) {
             self.state = UIGestureRecognizerStateRecognized;
             return;
         }
@@ -363,6 +367,7 @@ static BOOL queueViewIsVisible(UIView *view) {
 // UIScrollView's 150 ms touch delay (where a quick drag on iPad or inside Spotify's outer player scroll view turned
 // into scrolling instead of moving the row), while drags starting on the toggles or Clear still scroll the list.
 @interface SGRQueueTableView : SGRQueueAttachedTable
+@property(nonatomic, copy) dispatch_block_t beforeReload;
 @end
 
 @implementation SGRQueueTableView {
@@ -383,6 +388,11 @@ static BOOL queueViewIsVisible(UIView *view) {
     boundary.delaysTouchesEnded = NO;
     [self addGestureRecognizer:boundary];
     return self;
+}
+
+- (void)reloadData {
+    if (_beforeReload) _beforeReload();
+    [super reloadData];
 }
 
 - (void)dealloc {

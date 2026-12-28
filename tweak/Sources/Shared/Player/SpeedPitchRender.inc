@@ -340,7 +340,10 @@ static void applyOutputControl(Output *output, AudioUnitRenderActionFlags *flags
     BOOL beginsMusic = musicBuffer && !output->controlledMusic;
     if (beginsMusic)
         output->outputEnvelope = (SGOutputEnvelope){settings.gain, 1};
-    if (settings.threshold == INFINITY) output->outputEnvelope.limiter = 1;
+    if (settings.threshold == INFINITY) {
+        output->outputEnvelope.limiter = 1;
+        output->outputEnvelope.threshold = 0;
+    }
     output->controlledMusic = musicBuffer;
     float from = output->outputEnvelope.gain, step = (settings.gain - from) / frames;
     BOOL starting = atomic_load_explicit(&output->sleepStarting, memory_order_relaxed) &&
@@ -410,7 +413,7 @@ static void applyOutputControl(Output *output, AudioUnitRenderActionFlags *flags
                     r *= balR;
                 }
                 float gain = from == settings.gain ? from : from + step * (i + 1);
-                float scale = neutral ? 1 : SGOutputFrameScale(&output->outputEnvelope, settings, gain, l, r);
+                float scale = neutral ? 1 : SGOutputFrameScale(&output->outputEnvelope, settings, gain, l, r, frames - i);
                 float sleep = sleepFrom + (sleepTo - sleepFrom) * (i + 1) / frames;
                 if (processed) {
                     l *= scale * sleep;

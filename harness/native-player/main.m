@@ -15,6 +15,7 @@
 #import "Core/SGBackdrop.h"
 #import "Core/SGPrefs.h"
 #import "Shared/Gestures/Gestures.h"
+#import "Shared/Player/PlayerState.h"
 #import "../harness-fail.h"
 #import "../sponsorblock/markers-check.h"
 
@@ -59,12 +60,39 @@
 - (CGSize)sizeThatFits:(CGSize)size { return CGSizeMake(size.width, 64); }
 @end
 
+static BOOL sg_tracking;
+
 // The progress bar's slider, tracking without a touch so it can be scrubbed in code.
 @interface _TtCO17NowPlaying_ECMKit11ProgressBar6Slider : UISlider @end
 @implementation _TtCO17NowPlaying_ECMKit11ProgressBar6Slider
 - (BOOL)beginTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event { return YES; }
 - (void)endTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {}
 - (void)cancelTrackingWithEvent:(UIEvent *)event {}
+- (BOOL)isTracking { return sg_tracking; }
+@end
+
+// The now playing platform ProgressBarSteps.x asks for the position.
+@interface HarnessNowPlayingPlayer : NSObject <SGNowPlayingPlayer>
+@property (nonatomic) SPTPlayerState *playerState;
+@property (nonatomic) double position, duration;
+@end
+@implementation HarnessNowPlayingPlayer
+@end
+static HarnessNowPlayingPlayer *sg_nowPlayingPlayer;
+id<SGNowPlayingPlayer> SGNowPlayingPlayer(void) { return sg_nowPlayingPlayer; }
+
+// The display link's target: shows the position on the bar and as the two times.
+static UISlider *sg_linkBar;
+static NSUInteger sg_shown;
+static double sg_shownSecond, sg_shownLeft;
+@interface _TtC23NowPlaying_ElementsImplP33_DF1AB6997AA3B81D0CB076B1262C83C211WeakWrapper : NSObject @end
+@implementation _TtC23NowPlaying_ElementsImplP33_DF1AB6997AA3B81D0CB076B1262C83C211WeakWrapper
+- (void)displayLinkFired:(CADisplayLink *)link {
+    sg_shown++;
+    sg_linkBar.value = sg_nowPlayingPlayer.position;
+    sg_shownSecond = floor(sg_nowPlayingPlayer.position);
+    sg_shownLeft = floor(sg_nowPlayingPlayer.duration - sg_nowPlayingPlayer.position);
+}
 @end
 
 #pragma mark - checks
@@ -190,6 +218,92 @@ static void runScrubChecks(UIWindow *window) {
     [slider endTrackingWithTouch:none withEvent:nil];
     check(@"scrub, a pan off already left off", !pan.enabled, nil);
     [list removeFromSuperview];
+}
+
+// How often the bar moves in 10 s of a song told 20 times a second.
+static NSUInteger moves(UISlider *bar, float from) {
+    NSUInteger count = 0;
+    for (int i = 1; i <= 200; i++) {
+        float before = bar.value;
+        bar.value = from + i * 0.05f;
+        if (bar.value != before) count++;
+    }
+    return count;
+}
+
+static void runStepChecks(UIWindow *window) {
+    UISlider *bar = [[_TtCO17NowPlaying_ECMKit11ProgressBar6Slider alloc] initWithFrame:CGRectMake(24, 20, 300, 20)];
+    [window addSubview:bar];
+    [window layoutIfNeeded];
+    CGFloat pixels = 300 * bar.traitCollection.displayScale;
+    bar.maximumValue = 200;
+    NSUInteger song = moves(bar, 0), expected = round(10 * pixels / 200);
+    check(@"steps, a song moves the bar a pixel at a time", song > 0 && song <= expected + 1 && fabsf(bar.value - 10) <= 200 / pixels,
+          [NSString stringWithFormat:@"%lu moves in 10 s, %lu pixels, at %.2f", (unsigned long)song, (unsigned long)expected, bar.value]);
+    bar.value = 100;
+    check(@"steps, a seek shows at once", bar.value == 100, nil);
+    sg_tracking = YES;
+    bar.value = 100.01f;
+    sg_tracking = NO;
+    check(@"steps, a finger moves it by less", bar.value == 100.01f, nil);
+    bar.value = 0;
+    check(@"steps, a new song starts at once", bar.value == 0, nil);
+    bar.maximumValue = 4 * 3600;
+    NSUInteger episode = moves(bar, 0);
+    check(@"steps, a long episode's bar is never more than a second behind", episode >= 8 && episode <= 10 && bar.value >= 9,
+          [NSString stringWithFormat:@"%lu moves in 10 s, at %.2f", (unsigned long)episode, bar.value]);
+    [bar removeFromSuperview];
+}
+
+static void runTickChecks(UIWindow *window) {
+    UISlider *bar = sg_linkBar = [[_TtCO17NowPlaying_ECMKit11ProgressBar6Slider alloc] initWithFrame:CGRectMake(24, 20, 300, 20)];
+    [window addSubview:bar];
+    [window layoutIfNeeded];
+    sg_nowPlayingPlayer = [HarnessNowPlayingPlayer new];
+    sg_nowPlayingPlayer.duration = bar.maximumValue = 200.4;
+    sg_nowPlayingPlayer.playerState = (SPTPlayerState *)[NSObject new];
+    id target = [_TtC23NowPlaying_ElementsImplP33_DF1AB6997AA3B81D0CB076B1262C83C211WeakWrapper new];
+    __block CADisplayLink *link = [CADisplayLink displayLinkWithTarget:target selector:@selector(displayLinkFired:)];
+    void (^tick)(double) = ^(double position) {
+        sg_nowPlayingPlayer.position = position;
+        [target displayLinkFired:link];
+    };
+    double pixel = 200.4 / (300 * bar.traitCollection.displayScale);
+    BOOL times = YES, near = YES;
+    for (int i = 0; i <= 200; i++) {
+        double at = 30.02 + i * 0.05;
+        tick(at);
+        times &= sg_shownSecond == floor(at) && sg_shownLeft == floor(200.4 - at);
+        near &= fabs(bar.value - at) < pixel + 0.001;
+    }
+    NSUInteger most = ceil(10 / pixel) + 22;
+    check(@"ticks, both times are right at every tick", times, nil);
+    check(@"ticks, the bar is never a pixel behind", near, nil);
+    check(@"ticks, those that show nothing new are left out", sg_shown >= 20 && sg_shown <= most,
+          [NSString stringWithFormat:@"%lu of 201 shown, at most %lu wanted", (unsigned long)sg_shown, (unsigned long)most]);
+    BOOL (^shows)(double) = ^BOOL(double position) {
+        NSUInteger before = sg_shown;
+        tick(position);
+        return sg_shown > before;
+    };
+    tick(50.5);
+    check(@"ticks, the same place again is left out", !shows(50.5), nil);
+    sg_nowPlayingPlayer.playerState = (SPTPlayerState *)[NSObject new];
+    check(@"ticks, a new state shows at once", shows(50.5) && !shows(50.5), nil);
+    check(@"ticks, a seek shows at once", shows(120.5) && bar.value == 120.5f, nil);
+    sg_tracking = YES;
+    check(@"ticks, all of them under a finger", shows(120.5) && shows(120.5), nil);
+    sg_tracking = NO;
+    [bar removeFromSuperview];
+    bar.frame = CGRectZero;
+    BOOL same = shows(120.55), next = shows(121.01), after = shows(121.06);
+    check(@"ticks, a bar with no window and no width gets each second", !same && next && !after && fabsf(bar.value - 121.01f) < 0.001f,
+          [NSString stringWithFormat:@"shown %d %d %d, width %.0f, at %.2f", same, next, after, bar.bounds.size.width, bar.value]);
+    sg_linkBar = nil;
+    link = [CADisplayLink displayLinkWithTarget:target selector:@selector(displayLinkFired:)];
+    check(@"ticks, a link that moves no bar gets each second", shows(120.5) && !shows(120.55) && shows(121.01), nil);
+    sg_nowPlayingPlayer = nil;
+    check(@"ticks, all of them before the player has reported", shows(120.5) && shows(120.5), nil);
 }
 
 // CoverArtCellImpl > a plain view (the room) > the tilt view and the preview under it, the tilt view
@@ -411,6 +525,18 @@ static void runFooterChecks(UIWindow *window) {
             correct &= buttons[i].alpha == visible && buttons[i].userInteractionEnabled == visible;
         }
         check([@"first footer layout: " stringByAppendingString:key], correct, buttons.description);
+        // Turned while Spotify runs: opening the player again lays nothing out.
+        SGSetEnabled(key, NO);
+        [unit viewWillAppear:NO];
+        BOOL allBack = buttons[0].alpha == 1 && buttons[1].alpha == 1 && buttons[2].alpha == 1;
+        SGSetEnabled(key, YES);
+        [unit viewWillAppear:NO];
+        BOOL hiddenAgain = YES;
+        for (NSUInteger i = 0; i < buttons.count; i++) {
+            BOOL visible = ![keys[i] isEqual:key];
+            hiddenAgain &= buttons[i].alpha == visible && buttons[i].userInteractionEnabled == visible;
+        }
+        check([key stringByAppendingString:@" turned off and on, at the next opening"], allBack && hiddenAgain, buttons.description);
         [unit.view removeFromSuperview];
     }
     for (NSString *key in keys) {
@@ -445,7 +571,11 @@ static void runFooterChecks(UIWindow *window) {
             runArtworkChecks(self.window);
             exit(0);
         }
-        if (!hiddenPreviewRun()) runScrubChecks(self.window);
+        if (!hiddenPreviewRun()) {
+            runScrubChecks(self.window);
+            runStepChecks(self.window);
+            runTickChecks(self.window);
+        }
         if ([arguments containsObject:@"all-cards"]) {
             checkCardHeader();
             checkCreditsCard();

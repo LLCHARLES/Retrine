@@ -1140,7 +1140,7 @@ static void presentSource(UIViewController *owner) {
 %ctor {
     if (!SGEnabled(SGKeyDJQueue)) return;
     %init;
-    Class observer = NSClassFromString(@"_TtC14Queue_ViewImpl20QueuedTracksObserver");
+    Class observer = SGFindClass(@"_TtC14Queue_ViewImpl20QueuedTracksObserver");
     if (observer) %init(SGDJQueuedTracks, SGDJQueuedTracksObserver = observer);
     Class vc = NSClassFromString(@"_TtC14Queue_ViewImpl19QueueViewController");
     if (vc) {
