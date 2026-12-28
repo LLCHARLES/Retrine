@@ -125,6 +125,7 @@ static const CGFloat kM1ColumnLeft = 0.495;
     _fade.endPoint = CGPointMake(_fadeRight ? 0 : 1, 0.5);
     BOOL mirror = _clip && _mirrorClip && self.bounds.size.width > self.bounds.size.height;
     self.layer.mask = mirror || !_fadeEnabled ? nil : _fade;
+    _still.hidden = mirror;
     if (mirror) {
         // m1 SystemLandscape's clip layout, verbatim in structure: square full height zoomed, tall
         // larger a quarter across, mirrored stretched copy, wash dim + saturation, variable blur.
@@ -148,6 +149,7 @@ static const CGFloat kM1ColumnLeft = 0.495;
         CATransform3D flip = CATransform3DMakeTranslation(-clipRight, 0, 0);
         flip = CATransform3DConcat(flip, CATransform3DMakeScale(-kClipStretch, 1, 1));
         _clipCopy.instanceTransform = CATransform3DConcat(flip, CATransform3DMakeTranslation(clipRight, 0, 0));
+        _clipCopy.instanceCount = 2;
         _clipLead.instanceCount = clipLeft > 0 ? 2 : 1;
         CATransform3D lead = CATransform3DMakeTranslation(-clipLeft, 0, 0);
         lead = CATransform3DConcat(lead, CATransform3DMakeScale(-1, 1, 1));
@@ -161,8 +163,22 @@ static const CGFloat kM1ColumnLeft = 0.495;
         _clipDim.locations = @[@(dimFrom / W), @(MIN(1, (dimFrom + kWashDimRamp) / W))];
         [self sideBlurFrom:clipRight lead:clipLeft width:clipWidth size:self.bounds.size];
     } else {
+        // Upstream's full-height fade: undo every m1 layer a centred pass may have left behind, so
+        // switching to fill (or cinema, right, two-sided, decorated) shows the plain clip again.
         _clip.frame = self.bounds;
+        _clipCopy.frame = _clip.bounds;
+        _clipLead.frame = _clip.bounds;
+        _clipCopy.instanceCount = 1;
+        _clipCopy.instanceTransform = CATransform3DIdentity;
+        _clipLead.instanceCount = 1;
+        _clipLead.instanceTransform = CATransform3DIdentity;
         _clipLayer.frame = _clip.bounds;
+        _clipDim.frame = CGRectZero;
+        _clipTint.frame = CGRectZero;
+        _clipTint.layer.sublayers.firstObject.frame = CGRectZero;
+        _clipTintMask.frame = CGRectZero;
+        _clip.layer.filters = nil;
+        _blurKey = nil;
     }
     [CATransaction commit];
 }

@@ -642,6 +642,8 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     if (_lyricsFirst != first) _skipFirst = NO;
     _lyricsFirst = first;
     [self showLyrics];
+    // Own layer: Keep the mic may have changed while the lines rest; re-apply it without waking.
+    if (_alone) SGRAnimate(SGRMotionFade, ^{ [self showButtons:NO]; }, nil);
     [self syncActivity];
     [self.view setNeedsLayout];
 }
@@ -761,25 +763,25 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
         CGFloat inset = column * (1 - scale) / 2;
         _cover.frame = CGRectInset(CGRectMake(left, _sides.coverTop, column, column), inset, inset);
     } else if (card) {
-        // Upstream's inset place for the still cover (own layer: a clip never takes it, see card above).
+        // Upstream's inset place for the still cover (own layer: a clip never takes it, see card above;
+        // the lyrics scrubber overlays the card's foot below, so the card does not shrink for it).
         UIEdgeInsets safe = upright ? UIEdgeInsetsZero : self.view.safeAreaInsets;
         CGFloat wide = upright ? height : width;
         CGFloat outer = _right ? safe.right : safe.left;
         CGFloat inner = round(wide * kColumnLeft) - kButton / 2;
         CGFloat upper = safe.top + kButton, lower = tall - safe.bottom - actionHeight;
-        if ([self linesOverControls] && !_scrubber.hidden) lower -= kBarTouch;
         side = MAX(0, MIN(inner - outer, lower - upper) - 2 * kCardGap) * scale;
         CGFloat leading = (outer + inner - side) / 2;
         slot = CGRectMake(_right ? wide - leading - side : leading, (upper + lower - side) / 2, side, side);
         _cover.frame = slot;
-    } else if (_cover.hasClip && !_cinema && !decorate) {
-        // Own layer: m1's clip place -- a square full height from the leading edge, zoomed 1.08 about its
-        // middle, not stretched across the column's width. The fade still carries it into the field.
+    } else if (_inset && _cover.hasClip && !_cinema && !decorate) {
+        // Own layer: m1's clip place, under the centred artwork style only -- a square full height from
+        // the leading edge, zoomed 1.08 about its middle, not stretched across the column's width.
         _cover.frame = self.view.bounds;
     } else _cover.frame = _cinema ? self.view.bounds : decorate ? slot : CGRectMake(x, 0, picture, tall);
-    // Own layer: the mirrored clip layout is m1's left-side one; cinema, right-side, two-sided and
-    // decorated covers keep the upstream full-frame clip instead of a wrongly mirrored one.
-    _cover.mirrorClip = _cover.hasClip && !noArt && !_cinema && !_right && !_sides.two && !decorate;
+    // Own layer: the mirrored clip layout is m1's left-side one and follows the centred style; fill,
+    // cinema, right-side, two-sided and decorated covers keep the upstream full-height fade.
+    _cover.mirrorClip = _inset && _cover.hasClip && !noArt && !_cinema && !_right && !_sides.two && !decorate;
     [_cover fadeFromRight:_right enabled:!noArt && !_cover.framed && !_cinema && !decorate];
     if (decorate) {
         if (!_cd) {
@@ -1461,6 +1463,8 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
 }
 
 - (void)updateMixerButton {
+    // Own layer: Sing may have turned off while the lines rest; the mic follows it without waking.
+    if (_alone) SGRAnimate(SGRMotionFade, ^{ [self showButtons:NO]; }, nil);
     if (!_mixerButton) return;
     BOOL active = _mixerOpen || SGSingRuns();
     _mixerButton.selected = _mixerOpen;

@@ -390,6 +390,14 @@ static char kExtrasGlassKey;
     [_sing refreshGlass];
 }
 
+// Own layer: keepsSing can change while the extras are already hidden (Sing or its setting turned
+// off at rest); the mic follows at once instead of waiting for the next hide.
+- (void)setKeepsSing:(BOOL)keepsSing {
+    if (_keepsSing == keepsSing) return;
+    _keepsSing = keepsSing;
+    if (_extrasHidden) _sing.tucked = !keepsSing;
+}
+
 // In the caller's animation: the glass dematerializes by its effect and the glyph fades by its alpha, the
 // one view of the two with no glass in it.
 - (void)setExtrasHidden:(BOOL)hidden {
