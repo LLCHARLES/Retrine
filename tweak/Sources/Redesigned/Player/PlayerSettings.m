@@ -1560,11 +1560,6 @@ NSArray<SGModSection *> *SGRPlayerCustomizeSectionsForTab(NSInteger tab, SGModPa
     style.visible = ^BOOL { return !sideways() && SGRPlayerSkinFits(); };
     SGModRow *styled = SGStatRow(SGL(@"settings.player.cover.styled", @"This style has its own background and cover"), nil);
     styled.visible = ^BOOL { return !sideways() && SGRPlayerSkinShowing(); };
-    SGModRow *queueSearchHighlight = SGOptionRow(SGL(@"settings.player.queue_search_highlight.title", @"Queue search highlight"),
-        SGL(@"settings.player.queue_search_highlight.subtitle", @"The glowing glass edge around the queue search bar"), SGRKeyQueueSearchHighlight);
-    queueSearchHighlight.changed = ^(BOOL on) {
-        [NSNotificationCenter.defaultCenter postNotificationName:SGRKeyQueueSearchHighlight object:nil];
-    };
     NSMutableArray<SGModSection *> *sections = [backgroundSections(host, nil, nil, nil) mutableCopy];
     for (SGModSection *section in sections) for (SGModRow *row in section.rows) {
         BOOL (^visible)(void) = row.visible;
@@ -1688,6 +1683,11 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
     controlsBlur.changed = ^(BOOL on) {
         SGRPlayerRefreshControlsBlur();
         [weakPlayerPage.preview setNeedsLayout];
+    };
+    SGModRow *queueSearchHighlight = SGOptionRow(SGL(@"settings.player.queue_search_highlight.title", @"Queue search highlight"),
+        SGL(@"settings.player.queue_search_highlight.subtitle", @"The glowing glass edge around the queue search bar"), SGRKeyQueueSearchHighlight);
+    queueSearchHighlight.changed = ^(BOOL on) {
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRKeyQueueSearchHighlight object:nil];
     };
     NSMutableArray<SGModSection *> *sections = [backgroundSections(^SGModPage *{ return weakPlayerPage; },
         ^{ [weakPlayerPage backgroundChanged]; }, ^{ [weakPlayerPage noClipPicked]; }, ^{ [weakPlayerPage.preview holdField]; }) mutableCopy];
