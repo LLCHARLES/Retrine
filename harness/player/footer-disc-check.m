@@ -23,12 +23,18 @@
 #import "../tabbar/touch.h"
 
 #pragma mark - what the footer reaches outside the file
+static BOOL sg_singSupported;
+BOOL SGSingOSSupported(void) { return sg_singSupported; }
+BOOL SGSingRuns(void) { return NO; }
+void SGRPlayerShowSingStagePanel(UIView *anchor) {}
 
 static BOOL sg_contrast, sg_lyricsOpen, sg_musicIcons = YES;
 static BOOL sg_litDevice = YES, sg_quoteAvailable = YES, sg_deviceSymbols = YES;
 static BOOL sg_lyricsAvailable = YES;
 static NSURL *openedURI;
 BOOL SGOpenSpotifyURI(NSURL *uri) { openedURI = uri; return YES; }
+SGRDeviceName *SGRPlayerDeviceNameIn(UIView *row) { return nil; }
+void SGRPlayerPlaceDeviceName(UIView *row, UIView *glyph, CGFloat spacing) {}
 #ifndef SGR_PLAYER_ACCENT_CHECK
 @implementation SPTPlayerTrack
 @end
@@ -52,10 +58,13 @@ BOOL SGEnabled(NSString *key) {
     return [key isEqualToString:SGRKeyPlayerMusicIcons] ? sg_musicIcons : [key isEqual:SGRKeyPlayerLitDevice] && sg_litDevice;
 }
 static NSNumber *speakerIcon;
+static BOOL sg_showStage;
 BOOL SGFlag(NSString *key, BOOL fallback) {
+    if ([key isEqual:SGRKeyPlayerFooterShowStage]) return sg_showStage;
     return [key isEqual:SGRKeyPlayerDeviceSpeakerIcon] && speakerIcon ? speakerIcon.boolValue : fallback;
 }
 NSInteger SGInt(NSString *key, NSInteger fallback) { return fallback; }
+BOOL SGHidden(NSString *key) { return NO; }
 void SGRequireClasses(NSArray<NSString *> *names) {}
 #endif
 NSString *SGL(NSString *key, NSString *english) { return english; }
@@ -967,6 +976,66 @@ static void runChecks(UIWindow *window) {
           [NSString stringWithFormat:@"new button: the disc %@ stands in the button's middle %@ before any layout of the footer",
                                      NSStringFromCGPoint(madeDisc.center), NSStringFromCGPoint(madeMiddle)]);
     [fresh removeFromSuperview];
+
+    // M9: optional Mixer & Stage footer glyph (retrine.player.footer.showStage): default OFF keeps 3 slots; ON evenly spaces 4 slots in LTR and RTL.
+    {
+        sg_singSupported = YES;
+        sg_showStage = NO;
+        _TtC20NowPlaying_ModesImpl18FooterElementsUnit *unit = [_TtC20NowPlaying_ModesImpl18FooterElementsUnit new];
+        UIView *host = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 400, 44)];
+        unit.view = host;
+        UIStackView *stack = [[UIStackView alloc] initWithFrame:host.bounds];
+        stack.axis = UILayoutConstraintAxisHorizontal;
+        stack.distribution = UIStackViewDistributionEqualSpacing;
+        [host addSubview:stack];
+        UIView *connectHolder = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 120, 44)];
+        UIView *connect = [[UIView alloc] initWithFrame:CGRectMake(0, 4, 120, 36)];
+        connect.accessibilityIdentifier = @"Components.ConnectButtonOutputSwitcher";
+        UIImageView *connectImg = [[UIImageView alloc] initWithFrame:CGRectMake(10, 8, 20, 20)];
+        [connect addSubview:connectImg];
+        [connectHolder addSubview:connect];
+        [stack addArrangedSubview:connectHolder];
+        UIView *queueHolder = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 48, 44)];
+        UIControl *queueBtn = [[UIControl alloc] initWithFrame:CGRectMake(0, 6, 48, 32)];
+        queueBtn.accessibilityIdentifier = @"QueueButtonNowPlaying";
+        [queueHolder addSubview:queueBtn];
+        [stack addArrangedSubview:queueHolder];
+        [root addSubview:host];
+        [unit viewDidLayoutSubviews];
+        SGRGlyphButton *(^findStageBtn)(UIView *) = ^SGRGlyphButton *(UIView *container) {
+            for (UIView *v in container.subviews) {
+                if ([v isKindOfClass:SGRGlyphButton.class] && [((SGRGlyphButton *)v).glyph.symbol isEqualToString:@"music.mic"]) {
+                    return (SGRGlyphButton *)v;
+                }
+            }
+            return nil;
+        };
+        SGRGlyphButton *stageBtn = findStageBtn(host);
+        check(!stageBtn || stageBtn.hidden, @"footer showStage default OFF keeps 3-glyph layout");
+
+        sg_showStage = YES;
+        host.semanticContentAttribute = UISemanticContentAttributeForceLeftToRight;
+        [unit viewDidLayoutSubviews];
+        SGRGlyphButton *lyrBtn = SGRPlayerLyricsGlyphIn(host);
+        stageBtn = findStageBtn(host);
+        CGFloat connX = [connectImg convertPoint:CGPointMake(10, 10) toView:host].x;
+        CGFloat qX = [queueBtn convertPoint:CGPointMake(24, 16) toView:host].x;
+        check(stageBtn && !stageBtn.hidden && lyrBtn.center.x < stageBtn.center.x && stageBtn.center.x < connX && connX < qX,
+              @"footer showStage ON (LTR): 4 glyphs ordered left-to-right");
+        check(fabs(stageBtn.center.x - 400 * 0.387) < 2 && fabs(lyrBtn.center.x - 400 * 0.16) < 2 && fabs(qX - 400 * 0.84) < 2,
+              @"footer showStage ON (LTR): 4 glyphs evenly spaced");
+
+        host.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
+        [unit viewDidLayoutSubviews];
+        CGFloat connXRTL = [connectImg convertPoint:CGPointMake(10, 10) toView:host].x;
+        CGFloat qXRTL = [queueBtn convertPoint:CGPointMake(24, 16) toView:host].x;
+        check(lyrBtn.center.x > stageBtn.center.x && stageBtn.center.x > connXRTL && connXRTL > qXRTL,
+              @"footer showStage ON (RTL): 4 glyphs mirrored right-to-left");
+
+        [host removeFromSuperview];
+        sg_showStage = NO;
+        sg_singSupported = NO;
+    }
 
     [root removeFromSuperview];
     printf("%d checks, %d failed\n", checked, failed);

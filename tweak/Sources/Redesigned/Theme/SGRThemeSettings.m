@@ -1,5 +1,6 @@
 #import "SGRTheme.h"
 #import "Core/SGLocalize.h"
+#import "Core/SGVisualMode.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
 #import "Redesigned/Navbar/BarTint.h"
@@ -140,6 +141,11 @@ static NSString *appearanceKey(NSInteger row) { return row == 1 ? SGRThemeLight 
 }
 
 - (NSString *)tableView:(UITableView *)table titleForFooterInSection:(NSInteger)section {
+    SGVisualMode mode = SGCurrentVisualMode();
+    if (section == Presets && mode != SGModeNormal) {
+        NSString *title = SGModeFilmStyle(mode) ? SGModeCinema(mode)->film : SGClassicModeTitles()[mode];
+        return [NSString stringWithFormat:SGL(@"settings.theme.mode_active", @"%@ is active. Switch to Normal and restart Spotify to use your saved theme."), title];
+    }
     if (section == Manage && _presets.count == SGRThemeLimit + SGRThemeTemplates.count)
         return SGL(@"settings.theme.limit", @"Delete a custom theme before creating another.");
     if (section == Colors && _active[@"name"])

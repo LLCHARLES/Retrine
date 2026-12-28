@@ -23,17 +23,20 @@
 #import "Redesigned/Kit/SGRHeaderLayout.h"
 #import "Redesigned/Theme/SGRTheme.h"
 #import "Search.h"
+#import "SearchGlowView.h"
 #import "Redesigned/Kit/SGRPass.h"
 
 // Layout passes without the header before that is logged.
 static const NSUInteger kMissesLogged = 60;
 static NSString *const kCameraIdentifier = @"SearchToolBar.AccessoryItem.ScannablesButton";
-// The camera this far before the avatar, both on a capsule as tall as Home's pill reaching this far past them.
-static const CGFloat kCameraGap = 4, kGroupHeight = 44, kGroupPad = 4;
+// The header's pill, sized as Home's and the Library's (HomeHeader.x): 44pt tall, the avatar's centre half that in
+// from its end, the camera's 48pt before it, which is 32pt from the avatar's edge.
+static const CGFloat kPillHeight = 44, kPillPad = 6, kPillFaceGap = 32;
 // The capsule's material goes and comes back over this long as Spotify fades the row out and in.
 static const NSTimeInterval kGlassFade = 0.15;
 
-static char kTitleKey, kGroupKey;
+static char kTitleKey, kGroupKey, kGlowKey, kPushedChildKey;
+static NSHashTable<SGRSearchGlowView *> *sg_browseGlows;
 
 static __weak UICollectionView *sg_list;
 static __weak UIStackView *sg_row;
@@ -48,6 +51,61 @@ static UIView *findOutsideList(UIView *view, NSString *identifier) {
         if (found) return found;
     }
     return nil;
+}
+
+static void layoutBrowseGlow(UIView *view) {
+    SGRSearchGlowView *glow = objc_getAssociatedObject(view, &kGlowKey);
+    BOOL want = SGEnabled(SGRKeySearchGlow);
+    if (!want) {
+        if (glow) {
+            [glow removeFromSuperview];
+            objc_setAssociatedObject(view, &kGlowKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        return;
+    }
+    if (!glow) {
+        Class glowClass = NSClassFromString(@"SGRSearchGlowView");
+        if (!glowClass) return;
+        glow = [glowClass new];
+        objc_setAssociatedObject(view, &kGlowKey, glow, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [sg_browseGlows addObject:glow];
+    }
+    if (glow.superview != view) {
+        NSUInteger idx = sg_list && sg_list.superview == view ? [view.subviews indexOfObjectIdenticalTo:sg_list] + 1 : 0;
+        [view insertSubview:glow atIndex:MIN(idx, view.subviews.count)];
+    }
+    CGFloat height = view.safeAreaInsets.top + 180;
+    CGRect frame = CGRectMake(0, 0, view.bounds.size.width, height);
+    if (!CGRectEqualToRect(glow.frame, frame)) glow.frame = frame;
+    [glow refreshAppearance];
+}
+
+static BOOL windowHasFirstResponder(UIView *root) {
+    if (!root) return NO;
+    return SGFirstView(root, ^BOOL(UIView *v) {
+        return v.isFirstResponder;
+    }) != nil;
+}
+
+static void activateSearchBarIfNeeded(UIViewController *controller) {
+    if (!SGHidden(SGRKeySearchOpensKeyboard)) return;
+    if (controller.presentedViewController || controller.navigationController.viewControllers.count > 1) return;
+    UIView *view = controller.viewIfLoaded;
+    if (!view.window || windowHasFirstResponder(view.window)) return;
+    UIView *bar = findOutsideList(view, @"SearchHeaderFind.SearchBar");
+    if (!bar) return;
+    __weak UIView *weakBar = bar;
+    __weak UIViewController *weakVC = controller;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIView *liveBar = weakBar;
+        UIViewController *liveVC = weakVC;
+        if (!liveBar.window || !liveVC || liveVC.presentedViewController || windowHasFirstResponder(liveBar.window)) return;
+        UIView *input = SGFirstView(liveBar, ^BOOL(UIView *v) {
+            return [v isKindOfClass:UITextField.class] || [v isKindOfClass:UITextView.class];
+        });
+        if (input && [input canBecomeFirstResponder]) [input becomeFirstResponder];
+        else SGRActivate(liveBar);
+    });
 }
 
 // The page's parts, found once per page: the page lays out on every step of its header sliding. A miss costs a walk of the
@@ -108,7 +166,7 @@ static BOOL placeCamera(UIView *camera, UIView *face, BOOL rtl) {
         if (camera && !CGAffineTransformIsIdentity(camera.transform)) camera.transform = CGAffineTransformIdentity;
         return NO;
     }
-    CGFloat x = rtl ? CGRectGetMaxX(face.frame) + kCameraGap : CGRectGetMinX(face.frame) - kCameraGap - camera.bounds.size.width;
+    CGFloat x = (rtl ? CGRectGetMaxX(face.frame) + kPillFaceGap : CGRectGetMinX(face.frame) - kPillFaceGap) - camera.bounds.size.width / 2;
     // The center is where the stack put it, whatever transform an earlier pass left on it.
     CGFloat natural = camera.center.x - camera.bounds.size.width / 2;
     CGAffineTransform move = CGAffineTransformMakeTranslation(x - natural, 0);
@@ -136,6 +194,15 @@ static void layoutHeader(UIStackView *row) {
         row.semanticContentAttribute = direction;
         [row setNeedsLayout];
     }
+    BOOL codesEnabled = SGHidden(SGRKeySearchSpotifyCodes);
+    NSDirectionalEdgeInsets margins = row.layoutMarginsRelativeArrangement ? row.directionalLayoutMargins : NSDirectionalEdgeInsetsZero;
+    CGFloat inset = face && ((camera && codesEnabled) || SGBelowiOS26()) ? kPillPad : 0;
+    if (face && margins.leading != inset) {
+        margins.leading = inset;
+        row.insetsLayoutMarginsFromSafeArea = NO;
+        row.directionalLayoutMargins = margins;
+        row.layoutMarginsRelativeArrangement = YES;
+    }
     [row layoutIfNeeded];
     // The first pass can grow the toolbar from its fitting width to the page width.
     // Read its safe span and its bounds on the same side of that pass.
@@ -162,7 +229,8 @@ static void layoutHeader(UIStackView *row) {
             }
         }
     }
-    UIView *pane = SGRGlassGroupPill(row, codes ? @[camera, face] : @[], &kGroupKey, kGroupHeight, kGroupPad);
+    CGFloat cameraPad = (kPillHeight - camera.bounds.size.width) / 2;
+    UIView *pane = SGRGlassGroupPillEdges(row, codes ? @[camera, face] : @[], &kGroupKey, kPillHeight, rtl ? kPillPad : cameraPad, rtl ? cameraPad : kPillPad);
     followFade(row, pane);
 
     UILabel *title = SGRLargeTitleIn(row, &kTitleKey);
@@ -173,7 +241,7 @@ static void layoutHeader(UIStackView *row) {
     UIFont *font = SGCategoryCappedFont(SGRFocus() ? UIFontTextStyleTitle2 : UIFontTextStyleLargeTitle, UIFontWeightBold, UIContentSizeCategoryLarge);
     if (![title.font isEqual:font]) title.font = font;
 
-    CGRect group = codes ? CGRectInset(camera.frame, -kGroupPad, 0) : face.frame;
+    CGRect group = codes && pane ? pane.superview.frame : face.frame;
     CGFloat trailing = !face ? safe.size.width :
         (rtl ? CGRectGetMaxX(safe) - CGRectGetMaxX(group) : CGRectGetMinX(group) - CGRectGetMinX(safe)) - SGRGrid;
     CGFloat height = ceil(font.lineHeight);
@@ -190,6 +258,21 @@ static void layoutHeader(UIStackView *row) {
 }
 
 %hook _TtC21Browse_BrowsePageImpl24BrowsePageViewController
+- (void)viewDidAppear:(BOOL)animated {
+    %orig;
+    BOOL returnedFromChild = [objc_getAssociatedObject(self, &kPushedChildKey) boolValue];
+    objc_setAssociatedObject(self, &kPushedChildKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (!returnedFromChild) activateSearchBarIfNeeded((UIViewController *)self);
+}
+
+- (void)viewWillDisappear:(BOOL)animated {
+    %orig;
+    UIViewController *vc = (UIViewController *)self;
+    BOOL pushedChild = vc.navigationController && vc.navigationController.viewControllers.count > 1 &&
+                       vc.navigationController.topViewController != vc;
+    objc_setAssociatedObject(self, &kPushedChildKey, pushedChild ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
 - (void)viewDidLayoutSubviews {
     %orig;
     UIView *view = ((UIViewController *)self).viewIfLoaded;
@@ -201,6 +284,7 @@ static void layoutHeader(UIStackView *row) {
         SGRThemeStyle(sg_list, nil, canvas);
     }
     if (!ready) return;
+    layoutBrowseGlow(view);
     layoutHeader(sg_row);
     if (SGBelowiOS26()) {
         UIView *block = sg_row;
@@ -224,6 +308,15 @@ static void layoutHeader(UIStackView *row) {
 
 %ctor {
     if (!SGRedesignedUI()) return;
+    sg_browseGlows = [NSHashTable weakObjectsHashTable];
+    [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil
+                                                usingBlock:^(NSNotification *note) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            SGPrefsChanged();
+            for (SGRSearchGlowView *glow in sg_browseGlows.allObjects) [glow refreshAppearance];
+            [sg_row.superview.superview setNeedsLayout];
+        });
+    }];
     %init;
     SGRequireClasses(@[
         @"_TtC21Browse_BrowsePageImpl24BrowsePageViewController",

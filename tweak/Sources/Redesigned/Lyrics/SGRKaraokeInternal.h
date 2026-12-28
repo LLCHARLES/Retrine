@@ -16,6 +16,12 @@ static const CGFloat kGlowRadius = 9;
 static const CGFloat kGlowReach = kGlowRadius * 4;
 static const double kBreakCollapse = 0.5;
 
+@interface SGRKaraokeRhymeMark : NSObject
+@property (nonatomic, readonly) NSRange range;
+@property (nonatomic, readonly) NSUInteger group;
++ (instancetype)markWithRange:(NSRange)range group:(NSUInteger)group;
+@end
+
 // Which of a line's texts are shown and how big, from the Lyrics page's order of the three and the
 // lyrics menu's switches: the first shown is set at the lyrics' own size. A translation alone
 // under the lyrics gets more room than one under a pronunciation.
@@ -34,7 +40,7 @@ static const double kBreakCollapse = 0.5;
 @property (nonatomic) BOOL highlightRhymes;
 @property (nonatomic) BOOL study;
 @property (nonatomic) BOOL duet;
-@property (nonatomic, copy) NSDictionary<NSArray *, NSValue *> *rhymeRanges;
+@property (nonatomic, copy) NSDictionary<NSArray *, NSArray<SGRKaraokeRhymeMark *> *> *rhymeMarks;
 @property (nonatomic, copy) NSArray<NSNumber *> *lyricBaselines;
 // How bright the pronunciation's waiting words and a romanized line are, waiting and sung, and the same for the
 // translation and a cultural note: the usual ones times the Text sizes page's brightness, never above white.

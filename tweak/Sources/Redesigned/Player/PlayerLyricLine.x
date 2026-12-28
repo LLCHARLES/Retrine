@@ -95,6 +95,21 @@ BOOL SGRPlayerLyricLineOn(void) {
     return on;
 }
 
+BOOL SGRPlayerLyricLineFullScreenOn(void) {
+    id value = [NSUserDefaults.standardUserDefaults objectForKey:SGRKeyPlayerLyricLineFullScreen];
+    if (value != nil) return [value boolValue];
+    return SGRPlayerLyricLineOn();
+}
+
+void SGRSetPlayerLyricLineFullScreen(BOOL on) {
+    SGSetEnabled(SGRKeyPlayerLyricLineFullScreen, on);
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerLyricLineDidChangeNotification object:nil];
+}
+
+static BOOL lyricLineAnyEnabled(void) {
+    return SGRPlayerLyricLineOn() || SGRPlayerLyricLineFullScreenOn();
+}
+
 BOOL SGRPlayerLyricsSwitchedOff(void) {
     id value = [NSUserDefaults.standardUserDefaults objectForKey:kSpotifySwitch];
     return [value isKindOfClass:NSNumber.class] && ![value boolValue];
@@ -194,7 +209,8 @@ static BOOL playingTrackSynced(void) {
 }
 
 BOOL SGRPlayerLyricLineWanted(void) {
-    return SGRPlayerLyricLineOn() && !SGRPlayerLyricsSwitchedOff() && playingTrackSynced();
+    BOOL allowed = SGRPlayerMotionShowing() ? SGRPlayerLyricLineFullScreenOn() : SGRPlayerLyricLineOn();
+    return allowed && !SGRPlayerLyricsSwitchedOff() && playingTrackSynced();
 }
 
 // Whether the line has the place under the cover to itself: it takes Spotify's preview's place, which hides every
@@ -287,7 +303,7 @@ static void coverLaidOut(UIView *view) {
         deferHostPlace(host);
         return;
     }
-    if (SGRPlayerLyricLineOn()) placeLine();
+    if (lyricLineAnyEnabled()) placeLine();
     else keepRoomUnderCover(host);
 }
 
@@ -315,7 +331,7 @@ static void placeCoverLine(UIView *host, SGRLyricLineView *line);
 
 static void placeLine(void) {
     UIView *host = sg_host;
-    if (!host || !SGRPlayerLyricLineOn() || sg_placingLine) return;
+    if (!host || sg_placingLine) return;
     if (!lineActiveFor(host)) {
         deferHostPlace(host);
         return;
@@ -323,12 +339,17 @@ static void placeLine(void) {
     SGViewClearPendingRefresh(host, &kHostPlaceRefreshKey);
     sg_placingLine = YES; // Reserving or releasing a tilt synchronously lays it out again.
     SGRLyricLineView *line = objc_getAssociatedObject(host, &kLineKey);
-    BOOL off = SGRPlayerLyricsSwitchedOff();
+    BOOL clip = SGRPlayerMotionShowing();
+    BOOL allowed = clip ? SGRPlayerLyricLineFullScreenOn() : SGRPlayerLyricLineOn();
+    BOOL off = !allowed || SGRPlayerLyricsSwitchedOff();
     BOOL page = useProgressLine() && SGRPlayerPageOpen();
     BOOL progress = !off && !page && useProgressLine() && playingTrackSynced() && placeProgressLine(host);
     if (!progress) [objc_getAssociatedObject(host, &kProgressLineKey) removeFromSuperview];
     if (off || progress || page) {
+        BOOL wasOverClip = line.overClip;
+        line.overClip = NO;
         [line removeFromSuperview];
+        if (wasOverClip) SGRPlayerMotionLineMoved();
         refreshEmptyStrip(host);
         keepRoomUnderCover(host);
     } else placeCoverLine(host, line);
@@ -430,7 +451,7 @@ static void placeCoverLine(UIView *host, SGRLyricLineView *line) {
 }
 
 void SGRPlayerLyricClipChanged(void) {
-    if (SGRPlayerLyricLineOn()) placeLine();
+    if (lyricLineAnyEnabled()) placeLine();
     else if (sg_host) {
         if (lineActiveFor(sg_host)) keepRoomUnderCover(sg_host);
         else deferHostPlace(sg_host);
@@ -585,7 +606,7 @@ static void watchPreviewTaps(UIView *preview) {
         sg_coveredHost = host.window ? host : nil;
         sg_coveredWindow = host.window;
         sg_detachedHost = host.window ? nil : host;
-        if (SGRPlayerLyricLineOn()) {
+        if (lyricLineAnyEnabled()) {
             [objc_getAssociatedObject(sg_host, &kLineKey) setPlayerCovered:YES];
             [objc_getAssociatedObject(sg_host, &kProgressLineKey) setHeld:YES];
             watchLineChip(nil);
@@ -611,7 +632,7 @@ static void watchPreviewTaps(UIView *preview) {
         deferHostPlace(host);
         return;
     }
-    if (SGRPlayerLyricLineOn()) placeLine(); else refreshEmptyStrip(host);
+    if (lyricLineAnyEnabled()) placeLine(); else refreshEmptyStrip(host);
 }
 %end
 
@@ -1073,19 +1094,23 @@ static void installPrimarySwitchHooks(void) {
         if (!lineActiveFor(host)) {
             watchLineChip(nil);
             watchVideoSurfaces(nil, NO);
-            if (host && (!SGRPlayerLyricLineOn() || !objc_getAssociatedObject(host, &kLineKey))) {
+            if (host && (!lyricLineAnyEnabled() || !objc_getAssociatedObject(host, &kLineKey))) {
                 deferHostPlace(host);
             }
         }
     }];
     %init(SGRLyricPreviewLayout);
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    [center addObserverForName:SGRPlayerLyricLineDidChangeNotification object:nil queue:NSOperationQueue.mainQueue
+        usingBlock:^(NSNotification *note) {
+            if (lyricLineAnyEnabled()) refreshFloatingHost();
+            else if (sg_host && lineActiveFor(sg_host)) placeLine();
+            else if (sg_host) deferHostPlace(sg_host);
+        }];
+    [center addObserver:sg_floatingTrackObserver selector:@selector(lineChanged) name:SGKaraokeLinesKeptNotification object:nil];
+    [center addObserver:sg_floatingTrackObserver selector:@selector(lineChanged) name:sizeChanged object:nil];
+    [NSUserDefaults.standardUserDefaults addObserver:sg_floatingTrackObserver forKeyPath:kSpotifySwitch options:0 context:NULL];
     if (SGRPlayerLyricLineOn()) {
-        NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
-        [center addObserverForName:SGRPlayerLyricLineDidChangeNotification object:nil queue:NSOperationQueue.mainQueue
-            usingBlock:^(NSNotification *note) { refreshFloatingHost(); }];
-        [center addObserver:sg_floatingTrackObserver selector:@selector(lineChanged) name:SGKaraokeLinesKeptNotification object:nil];
-        [center addObserver:sg_floatingTrackObserver selector:@selector(lineChanged) name:sizeChanged object:nil];
-        [NSUserDefaults.standardUserDefaults addObserver:sg_floatingTrackObserver forKeyPath:kSpotifySwitch options:0 context:NULL];
 #if SG_DRIVER
         [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillResignActiveNotification object:nil queue:nil
             usingBlock:^(NSNotification *note) { flushChip(YES); }];

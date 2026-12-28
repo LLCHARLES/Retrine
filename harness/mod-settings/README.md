@@ -96,8 +96,8 @@ flips and a push and pop. It logs `search pull PASS` or fails at the first check
 the page and `styles PASS` when all five preview cards have their images.
 
 `needs` pushes the Lock screen page's artwork section as iOS 18 to 25 get it (the real
-`AnimatedArtworkSettings.m`'s `SGLockScreenArtworkNeedsRow`), and `tap=<section>.<row>` selects a row and logs the
-alert it brings up: "Full-screen artwork", "Needs iOS 26", and an alert naming the iOS version.
+`AnimatedArtworkSettings.m`'s `SGLockScreenArtworkNeedsRow`), and `tap=<section>.<row>` selects a row and logs an
+alert it brings up. This row's note, "Needs iOS 26" with the iOS version, is a popover: look at it on the screen.
 
 2026-10-06, iPhone 17 Pro on iOS 27.0: the warning row leads; then Redesigned UI (glowing, with its ⓘ), Appearance
 and Tab bar; Player, Lyrics, Albums and Artists (Home & Library in the native look); Karaoke, Stage, Audio

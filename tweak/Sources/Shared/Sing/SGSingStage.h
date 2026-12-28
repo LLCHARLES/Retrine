@@ -51,6 +51,8 @@ SGStageSpot SGStageHome(SGStagePlace place);
 // The angle a part at `spot` is heard at, in radians: none at home, the spot's own from some way off it.
 float SGStageHeardAngle(SGStagePlace place, SGStageSpot spot);
 void SGSingStageSetPlace(SGSingStage *stage, SGStagePlace place, SGStageSpot spot);
+// Per-part stereo spread, 0 to 2, 1 as the song has it.
+void SGSingStageSetSpread(SGSingStage *stage, SGStagePlace place, float spread);
 // What the whole stage is turned by, in radians to the listener's right (the head turned left).
 void SGSingStageSetHead(SGSingStage *stage, float radians);
 // The stereo width of all but the voice, 0 to 2, 1 as the song has it.

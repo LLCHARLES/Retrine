@@ -14,6 +14,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Player/Player.h"
 #import "Home.h"
+#import "HomeCinema.h"
 #import "Redesigned/Kit/SGRFocus.h"
 #import "Shared/Home/SGHomeFeed.h"
 #import "Redesigned/Theme/SGRTheme.h"
@@ -31,6 +32,11 @@ static void roundCorners(UIView *view, CGFloat radius) {
 
 static void roundCover(UIView *card) {
     UIView *holder = SGRFindByIdentifier(card, @"Encore.ImageView", &kImageKey);
+    if (SGRHomeCinema()) {
+        SGRModeRemoveReflection(holder);
+        SGRHomeCinemaShelf(card, holder);
+        return;
+    }
     if (SGCurrentVisualMode()) {
         if (CGRectIsEmpty(holder.bounds) || holder.bounds.size.width >= 36) SGRModeFinishCover(holder);
         else SGRModeRemoveReflection(holder);
@@ -160,7 +166,7 @@ static void style(UIView *button) {
         settle(button);
         SGRHomeStyleLargeCard(button);
         CGFloat radius = SGRHomeShortcutGlass() ? SGRHomeTileRadius : SGRRadiusCover;
-        if (SGCurrentVisualMode() == SGModePixelCity || SGAeroMode()) radius = 2;
+        if (SGCurrentVisualMode() && !SGRHomeCinema()) radius = SGRModeTileRadius(radius);
         roundCorners(button, radius);
         if (button.superview.layer.cornerRadius > 0) roundCorners(button.superview, radius);
         if (SGRHomeShowcase()) recognizeGrid(button);
@@ -178,6 +184,7 @@ static void style(UIView *button) {
         SGRHomeNoteMovingCard(button, NO);
         return;
     }
+    if (SGRHomeCinema()) SGRHomeCinemaClear(button);
     Class dj = SGHomeDJCardClass();
     if (dj && [button.superview isKindOfClass:dj]) {
         roundCorners(button, SGRRadiusCard);

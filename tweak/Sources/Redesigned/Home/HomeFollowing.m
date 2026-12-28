@@ -5,6 +5,7 @@
 #import "Shared/SpotifyMetadata/SGSpotifyAlbumIdentity.h"
 #import "Shared/SpotifyMetadata/SGSpotifyTrack.h"
 #import "Redesigned/Artist/ArtistDiscography.h"
+#import "Redesigned/Artist/ArtistHiddenReleases.h"
 #import "Redesigned/Artist/ReleaseCard.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Home.h"
@@ -32,6 +33,7 @@ static char followingKey, cacheKey;
     SGSpotifyReleaseLoad *_load;
     dispatch_block_t _cancel;
     SGRFollowingPage *_page;
+    NSArray<SGSpotifyRelease *> *_visible;
     UICollectionView *_rail;
     UILabel *_heading;
     UIButton *_more;
@@ -71,6 +73,8 @@ static char followingKey, cacheKey;
     if (!(self = [super initWithFrame:frame])) return nil;
     for (NSString *event in @[SGAccountDidChange, SGScopedHeadersDidChange])
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(accountChanged:) name:event object:nil];
+    for (NSString *event in @[SGRFollowingFilterDidChange, SGRFollowingHiddenReleasesDidChange, SGRArtistHiddenReleasesDidChange])
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(filterChanged:) name:event object:nil];
     self.clipsToBounds = YES;
     return self;
 }
@@ -181,18 +185,26 @@ static char followingKey, cacheKey;
         _rail.delegate = self;
         for (UIView *part in @[_heading, _more, _rail]) [self addSubview:part];
     }
-    _heading.textColor = SGRPrimary();
-    _more.tintColor = SGRPrimary();
     _more.hidden = !page.next.length;
     _more.enabled = YES;
+    [self refreshItems];
+}
+- (void)filterChanged:(NSNotification *)note {
+    if (_page) [self refreshItems];
+}
+- (void)refreshItems {
+    BOOL only = SGFlag(SGRKeyFollowingHideNonReleases, NO);
+    _visible = SGSpotifyVisibleFollowing(_page.items, only, SGRFollowingHiddenReleases(), only ? SGRArtistHiddenReleases() : nil);
+    _heading.textColor = SGRPrimary();
+    _more.tintColor = SGRPrimary();
     [_rail reloadData];
-    CGFloat height = page.items.count ? SGRReleaseHeadingHeight + SGRReleaseCoverSide + SGRReleaseCaptionHeight :
-        page.next.length ? SGRReleaseHeadingHeight : 0;
+    CGFloat height = _visible.count ? SGRReleaseHeadingHeight + SGRReleaseCoverSide + SGRReleaseCaptionHeight :
+        _page.next.length ? SGRReleaseHeadingHeight : 0;
     self.bounds = CGRectMake(0, 0, self.bounds.size.width, height);
     self.accessibilityElementsHidden = !height;
     [self setNeedsLayout];
     if (_list) SGRHomeSetFollowingShelf(_list, self);
-    SGLog(@"following releases: merged=%lu height=%.0f", (unsigned long)page.items.count, height);
+    SGLog(@"following releases: merged=%lu height=%.0f", (unsigned long)_visible.count, height);
 }
 - (void)layoutSubviews {
     [super layoutSubviews];
@@ -204,11 +216,11 @@ static char followingKey, cacheKey;
     _rail.frame = CGRectMake(0, SGRReleaseHeadingHeight, width, MAX(0, self.bounds.size.height - SGRReleaseHeadingHeight));
 }
 - (NSInteger)collectionView:(UICollectionView *)list numberOfItemsInSection:(NSInteger)section {
-    return _page.items.count;
+    return _visible.count;
 }
 - (UICollectionViewCell *)collectionView:(UICollectionView *)list cellForItemAtIndexPath:(NSIndexPath *)path {
     SGRReleaseCard *cell = [list dequeueReusableCellWithReuseIdentifier:@"release" forIndexPath:path];
-    SGSpotifyRelease *item = _page.items[path.item];
+    SGSpotifyRelease *item = _visible[path.item];
     NSString *detail = item.artist.length ? [NSString stringWithFormat:@"%@ · %@", item.artist, item.date] : item.date;
     if (item.featured) detail = [NSString stringWithFormat:@"%@ · %@", SGL(@"settings.artist.hide.appears_on.title", @"Appears on"), detail];
     [cell display:item detail:detail];
@@ -216,8 +228,20 @@ static char followingKey, cacheKey;
 }
 - (void)collectionView:(UICollectionView *)list didSelectItemAtIndexPath:(NSIndexPath *)path {
     [list deselectItemAtIndexPath:path animated:NO];
-    if (_account && _account == SGAccountScope.current && (NSUInteger)path.item < _page.items.count)
-        SGOpenSpotifyURI([NSURL URLWithString:_page.items[path.item].uri]);
+    if (_account && _account == SGAccountScope.current && (NSUInteger)path.item < _visible.count)
+        SGOpenSpotifyURI([NSURL URLWithString:_visible[path.item].uri]);
+}
+- (UIContextMenuConfiguration *)collectionView:(UICollectionView *)list contextMenuConfigurationForItemAtIndexPath:(NSIndexPath *)path point:(CGPoint)point {
+    if ((NSUInteger)path.item >= _visible.count) return nil;
+    SGSpotifyRelease *item = _visible[path.item];
+    if (!SGSpotifyValidURI(item.uri, @"album")) return nil;
+    return [UIContextMenuConfiguration configurationWithIdentifier:item.uri previewProvider:nil actionProvider:^UIMenu *(NSArray *suggested) {
+        UIAction *hide = [UIAction actionWithTitle:SGL(@"following.hide", @"Hide from Following")
+            image:[UIImage systemImageNamed:@"eye.slash"] identifier:nil handler:^(UIAction *action) {
+                SGRFollowingSetReleaseHidden(item.uri, item.title, item.artist, YES);
+            }];
+        return [UIMenu menuWithChildren:@[hide]];
+    }];
 }
 @end
 

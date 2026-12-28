@@ -182,13 +182,17 @@ static void switchReduceMotion(BOOL on) {
     [NSNotificationCenter.defaultCenter postNotificationName:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil];
 }
 
-// The pill's ring: only on a Friday, one turn in 6 s at no more than 30 frames a second, at the title's opacity as the
-// title row scrolls, still while gone, and stopped and resumed by Reduce Motion as it is switched.
+// The pill's ring: only on a Friday, one 3 s greeting turn by default or endless 6 s turns with SGRKeyHomeFridayRing
+// on, at no more than 30 frames a second, at the title's opacity as the title row scrolls, still while gone, and
+// stopped and resumed by Reduce Motion as it is switched.
 static void checkFriday(void) {
     UIWindow *window = [(id)UIApplication.sharedApplication.delegate window];
     UIView *glass = [[SGRHomeGlassHolder alloc] initWithFrame:CGRectMake(200, 100, 100, 44)];
     [window addSubview:glass];
     CGSize size = glass.bounds.size;
+
+    [defaults() removeObjectForKey:SGRKeyHomeFridayRing];
+    SGPrefsChanged();
 
     answerWeekday(5);
     layoutFriday(glass, size);
@@ -209,10 +213,25 @@ static void checkFriday(void) {
           (long)UIApplication.sharedApplication.applicationState, (long)fixtureState, hostReducesMotion(), SGRReduceMotion(),
           glass.window != nil, ((SGRHomeGlassHolder *)glass).resigning, lowPower, (long)heat,
           turn ? @"on" : @"off", turn.duration, turn.preferredFrameRateRange.maximum);
-    CHECK(turn.duration == 6 && turn.preferredFrameRateRange.maximum == 30);
+    CHECK(turn.duration == 3 && turn.repeatCount == 0 && turn.preferredFrameRateRange.maximum == 30);
 
     extern __weak UIView *harnessSettledPlayerField;
     UIView *cover = [[UIView alloc] initWithFrame:glass.frame];
+    [window addSubview:cover];
+    harnessSettledPlayerField = cover;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerVisibilityDidChangeNotification object:nil];
+    CHECK(!ringTurn(ring));
+    harnessSettledPlayerField = nil;
+    [cover removeFromSuperview];
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerVisibilityDidChangeNotification object:nil];
+    CHECK(!ringTurn(ring));
+
+    [defaults() setBool:YES forKey:SGRKeyHomeFridayRing];
+    SGPrefsChanged();
+    [NSNotificationCenter.defaultCenter postNotificationName:SGMotionChangedNotification object:nil];
+    turn = (CABasicAnimation *)ringTurn(ring);
+    CHECK(turn.duration == 6 && turn.repeatCount == HUGE_VALF && turn.preferredFrameRateRange.maximum == 30);
+
     [window addSubview:cover];
     harnessSettledPlayerField = cover;
     [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerVisibilityDidChangeNotification object:nil];
@@ -257,6 +276,18 @@ static void checkFriday(void) {
     switchReduceMotion(NO);
     CHECK(ringTurn(ring) != nil);
 
+    // Turning the endless ring switch back off stops it live.
+    [defaults() removeObjectForKey:SGRKeyHomeFridayRing];
+    SGPrefsChanged();
+    [NSNotificationCenter.defaultCenter postNotificationName:SGMotionChangedNotification object:nil];
+    CHECK(ringTurn(ring) == nil);
+
+    // Restore an active endless turn so Saturday's layout proves it stops an active ring.
+    [defaults() setBool:YES forKey:SGRKeyHomeFridayRing];
+    SGPrefsChanged();
+    [NSNotificationCenter.defaultCenter postNotificationName:SGMotionChangedNotification object:nil];
+    CHECK(ringTurn(ring) != nil);
+
     // Saturday's layout hides the ring, and the title faded away and back leaves it hidden and still.
     answerWeekday(7);
     layoutFriday(glass, size);
@@ -264,6 +295,8 @@ static void checkFriday(void) {
     fadeRing(glass, 0);
     fadeRing(glass, 1);
     CHECK(ring.hidden && ringTurn(ring) == nil);
+    [defaults() removeObjectForKey:SGRKeyHomeFridayRing];
+    SGPrefsChanged();
     answerWeekday(0);
     [glass removeFromSuperview];
     harnessMotion = useHostMotion;

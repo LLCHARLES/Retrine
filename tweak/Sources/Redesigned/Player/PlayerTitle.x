@@ -35,6 +35,7 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRRefinements.h"
+#import "Redesigned/Kit/SGRModeFinish.h"
 #import "Settings/SGPageStyle.h"
 #import "Shared/Fonts/Fonts.h"
 #import "Shared/Lyrics/Lyrics.h"
@@ -271,6 +272,8 @@ static UIFont *shownFont(BOOL title, UIFont *given) {
     UIContentSizeCategory largest = UIContentSizeCategoryExtraExtraExtraLarge;
     UIFont *system = lyrics ? SGCategoryCappedFont(title ? UIFontTextStyleHeadline : UIFontTextStyleSubheadline, weight, largest)
                             : title ? SGRPlayerTitleFont(largest) : SGRPlayerArtistFont(largest);
+    if (SGCurrentVisualMode() == SGModeTokyoStereo && SGInt(SGKeyAppFont, -1) == -1)
+        return SGRModeLabelFontFor(SGModeTokyoStereo, system, weight);
     NSString *family = given.familyName;
     if (SGAppFontDrawn() != SGAppFontSpotify || !family.length) return system;
     UIFontDescriptor *descriptor = [UIFontDescriptor fontDescriptorWithFontAttributes:@{
@@ -1037,6 +1040,7 @@ static SGRTitleLoop *placeLoop(SGRTitleLoop *loop, UIView *view, UILabel *label)
     loop.hidden = view.hidden || label.hidden;
     loop.alpha = view.alpha * (view == label ? 1 : label.alpha);
     loop.scrollingPaused = loop.hidden || loop.alpha <= 0.01 || (view.window && !viewVisibleToWindow(view));
+    loop.paused = SGPlayerState().isPaused;
     if (![loop.font isEqual:label.font]) loop.font = label.font;
     if (![loop.textColor isEqual:label.textColor]) loop.textColor = label.textColor;
     if (label.attributedText) loop.attributedText = label.attributedText;

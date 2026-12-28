@@ -1,3 +1,9 @@
+UIView *SGRPlayerCoverPreview(UIView *last, UIImage *cover) {
+    SGRPlayerMotionView *preview = (SGRPlayerMotionView *)last ?: [[SGRPlayerMotionView alloc] initWithFrame:CGRectZero];
+    [preview showFullWidth:cover animated:preview.window != nil];
+    return preview;
+}
+
 // The card's one clip and the file it plays: a tap on another background choice takes the view off the card
 // and the next tap puts it back, so the same file is not made a playing looper a second time.
 static SGRPlayerMotionView *sg_previewView;

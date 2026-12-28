@@ -20,6 +20,10 @@
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Shared/Player/DJQueue.h"
 
+BOOL SGRSystemTabBarAvailable(void) { return NO; }
+BOOL SGRUIKitTabBarOn(void) { return NO; }
+void SGRUIKitTabBarMinimizeChanged(void) {}
+
 static NSUInteger checks, failures;
 
 static void check(BOOL ok, NSString *label) {

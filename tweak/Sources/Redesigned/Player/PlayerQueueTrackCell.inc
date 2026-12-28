@@ -5,9 +5,13 @@ static UIImageView *guideImage(UIView *view, UILayoutGuide *guide);
 @property(nonatomic, weak) SGRPlayerQueueController *motionSheet;
 - (UILayoutGuide *)artGuide;
 @property (nonatomic, strong) SPTPlayerTrack *currentOccurrence;
+@property (nonatomic, copy) NSArray<UIAccessibilityCustomAction *> *(^accessibilityActionsProvider)(void);
 - (void)updateBars;
 @end
 @implementation SGRQueueTrackCell
+- (NSArray<UIAccessibilityCustomAction *> *)accessibilityCustomActions {
+    return self.accessibilityActionsProvider ? self.accessibilityActionsProvider() : nil;
+}
 - (UILayoutGuide *)artGuide {
     UIView *parent = self.contentView;
     if ([parent isKindOfClass:UIListContentView.class]) return ((UIListContentView *)parent).imageLayoutGuide;
@@ -58,6 +62,7 @@ static UIImageView *guideImage(UIView *view, UILayoutGuide *guide);
     [SGRExtraCovers() forget:self];
     SGRForgetBarsRow(self, SGRBarsQueue);
     self.currentOccurrence = nil;
+    self.accessibilityActionsProvider = nil;
     [super prepareForReuse];
 }
 @end

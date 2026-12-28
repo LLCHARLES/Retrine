@@ -3,6 +3,7 @@
 // Lock Screen movie in SGShaderPortClip.m. All view and library access stays on main.
 #import "SGPortHost.h"
 #import "SGPortPerformance.h"
+#import "SGPortDebugHUD.h"
 #import "SGPortBarBeats.h"
 #import "SGPortBarLighting.h"
 #import "SGPortLyricMotion.h"
@@ -263,10 +264,11 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 - (void)applyProfile {
     if (!_renderer) return;
     SGPerformanceMode mode = SGSelectedMode();
-    _limits = SGLimits(mode == SGAutomatic ? SGDeviceMode(_renderer.device) : mode, SGShaderHeat());
+    _limits = SGLimitsForOptimize(mode == SGAutomatic ? SGDeviceMode(_renderer.device) : mode, SGShaderHeat(), SGShaderOptimizeEnabled());
     _load.expensive = _load.cheap = 0;
     _renderer.backgroundScale = MIN(_shader.backgroundScale ?: 1, _limits.scale);
     _needsStill = YES;
+    if (!SGShaderDebugHUDEnabled()) SGPortDebugHUDRemove(self);
     [self setNeedsLayout];
 }
 
@@ -399,7 +401,8 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 - (void)startInputs {
     _reading = YES;
     [self updateAudioInput];
-    if ([_shader.manifest[@"uses"] isKindOfClass:NSArray.class] && [_shader.manifest[@"uses"] containsObject:@"touch"]) {
+    BOOL manifestTouch = [_shader.manifest[@"uses"] isKindOfClass:NSArray.class] && [_shader.manifest[@"uses"] containsObject:@"touch"];
+    if (manifestTouch || _renderer.wantsTouch) {
         _tap = [[SGPortTap alloc] initWithTarget:self action:@selector(recordTap:)];
         _tap.delegate = self;
         _tap.cancelsTouchesInView = NO;
@@ -447,6 +450,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     self.replacesCover = NO;
     [self setOwnedField:nil];
     self.hidden = YES;
+    SGPortDebugHUDRemove(self);
     if ([activeLyrics containsObject:self]) {
         [activeLyrics removeObject:self];
         refreshPlayers();
@@ -742,7 +746,7 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
     }
 }
 
-- (id<CAMetalDrawable>)projectGlass:(UIView *)glass split:(BOOL)split frame:(SGPortFrame *)frame {
+- (id<CAMetalDrawable>)projectGlass:(UIView *)glass split:(BOOL)split frame:(SGPortFrame *)frame opacity:(float)opacity {
     CAMetalLayer *layer = split ? _split : _backdrop;
     CGRect rect = CGRectZero;
     if (glass && glass.window == self.window && shaderVisible(glass)) {
@@ -760,6 +764,7 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
         layer = [CAMetalLayer layer];
         layer.device = _renderer.device;
         layer.opaque = NO;
+        layer.opacity = opacity;
         configureOutput(layer,_extended);
         if (split) _split = layer;
         else _backdrop = layer;
@@ -770,7 +775,7 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
     CGFloat radius = glass.layer.cornerRadius;
     if (!isfinite(radius) || radius <= 0) radius = size.height/2;
     if (layer.superlayer != glass.layer || !CGRectEqualToRect(layer.frame,glass.bounds) ||
-        !CGSizeEqualToSize(layer.drawableSize,pixels) || layer.cornerRadius != radius) {
+        !CGSizeEqualToSize(layer.drawableSize,pixels) || layer.cornerRadius != radius || layer.opacity != opacity) {
         [CATransaction begin];
         [CATransaction setDisableActions:YES];
         if (layer.superlayer != glass.layer) [glass.layer addSublayer:layer];
@@ -778,6 +783,7 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
         layer.cornerRadius = radius;
         layer.cornerCurve = glass.layer.cornerCurve;
         layer.masksToBounds = YES;
+        layer.opacity = opacity;
         if (!CGSizeEqualToSize(layer.drawableSize,pixels)) layer.drawableSize = pixels;
         [CATransaction commit];
     }
@@ -841,7 +847,7 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
 - (AVPlayerItem *)sceneItem {
     if (!_sceneChecked) {
         _sceneChecked = YES;
-        NSURL *url = SGPortSceneVideoURL(_shader);
+        NSURL *url = SGPortScenePlaybackURL(_shader, SGPortSceneVideoURL(_shader));
         if (url) [self loadScene:url];
     }
     if (_sceneLoop.status == AVPlayerLooperStatusFailed || _scenePlayer.status == AVPlayerStatusFailed ||
@@ -1093,9 +1099,10 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
     id<CAMetalDrawable> background = nil, split = nil;
     if (_shader.pairedBar && [self.superview conformsToProtocol:@protocol(SGPortBarLighting)]) {
         id<SGPortBarLighting> host = (id)self.superview;
-        background = [self projectGlass:host.sg_miniPlayerGlass split:NO frame:&frame];
+        float opacity = (float)[host sg_barLightOpacity];
+        background = [self projectGlass:host.sg_miniPlayerGlass split:NO frame:&frame opacity:opacity];
         UIView *partner = host.sg_splitPlate;
-        split = [self projectGlass:partner split:YES frame:&frame];
+        split = [self projectGlass:partner split:YES frame:&frame opacity:opacity];
         if (split && frame.rail.selection.w < 0)
             frame.rail.selection.w = ([(id<SGPortRailHost>)partner railAt:now]).selection.w + 1;
     } else if (!frame.lyricTextOnly) background = [self backdropFor:&frame];
@@ -1141,19 +1148,48 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
     CVMetalTextureRef held = _video ? (CVMetalTextureRef)CFRetain(_video) : NULL;
     NSUInteger attempt = _attempt;
     float measuredRate = link && !_idle ? _frameRate : 0;
+    float targetFPS = MIN(self.window.screen.maximumFramesPerSecond ?: 60, MIN(_limits.fps, _shader.fps ?: 60));
+    CGFloat screenScale = self.window.screen.scale ?: self.contentScaleFactor;
+    float renderScale = screenScale > 0 ? (float)(metal.contentsScale / screenScale) : 1.f;
+    int activeTouches = (int)frame.contacts.count;
+    int activeElements = 0;
+    for (int i = 0; i < SGPortElements; i++) if (frame.states[i].x > 0) activeElements++;
+    CFTimeInterval submitAt = CACurrentMediaTime();
     __weak SGPortRenderer *renderer = _renderer;
     [command addCompletedHandler:^(id<MTLCommandBuffer> result) {
         if (held) CFRelease(held);
         BOOL completed = result.status == MTLCommandBufferStatusCompleted;
-        double gpuSeconds = completed && measuredRate ? result.GPUEndTime-result.GPUStartTime : 0;
+        double rawGPU = completed ? (result.GPUEndTime - result.GPUStartTime) : 0;
+        double gpuSeconds = completed && measuredRate && rawGPU > 0 ? rawGPU : 0;
+        double measuredMs = completed ? (rawGPU > 0 ? rawGPU * 1000.0 : MAX(0.0, (CACurrentMediaTime() - submitAt) * 1000.0)) : 0.0;
         NSError *error = result.error;
         dispatch_async(dispatch_get_main_queue(), ^{
             SGShaderPortView *view = self;
             if (!view->_renderer || view->_renderer != renderer || view.shader.problem) return;
             if (view->_waitingForPermit) [view requestFrame];
             if (view->_attempt != attempt) return;
-            if (view->_link && measuredRate == view->_frameRate && SGPortMeasure(&view->_load,gpuSeconds,measuredRate))
+            BOOL optimize = SGShaderOptimizeEnabled();
+            if (view->_link && measuredRate == view->_frameRate && SGPortMeasureWithOptimize(&view->_load,gpuSeconds,measuredRate,optimize))
                 [view updateMotion];
+            if (completed && SGShaderDebugHUDEnabled()) {
+                NSProcessInfo *proc = NSProcessInfo.processInfo;
+                SGPortShaderHealth health = {
+                    .spot = view.shader.spot,
+                    .gpuMilliseconds = measuredMs,
+                    .effectiveFPS = view->_link ? view->_frameRate : 0,
+                    .targetFPS = targetFPS,
+                    .renderScale = renderScale,
+                    .slowdownLevel = view->_load.level,
+                    .reasons = SGPortComputeSlowdownReasons(view->_load, SGShaderHeat(), proc.lowPowerModeEnabled,
+                                                            UIAccessibilityIsReduceMotionEnabled(), optimize, view->_idle),
+                    .thermalState = proc.thermalState,
+                    .touchCount = activeTouches,
+                    .elementCount = activeElements,
+                };
+                SGPortDebugHUDUpdate(view, view.shader.name, health);
+            } else if (SGPortDebugHUDViewForHost(view)) {
+                SGPortDebugHUDRemove(view);
+            }
             if (!completed) SGLog(@"shader port: GPU error: %@", SGErrorCode(error));
             // A buffer submitted just before suspension can be refused even after we resume.
             SGPortFailure failure = completed ? SGPortFailureNone : SGPortCommandFailure(error);
@@ -1200,6 +1236,7 @@ static AVPlayerItemVideoOutput *newVideoOutput(AVPlayerItem *item) {
 }
 
 - (void)dealloc {
+    SGPortDebugHUDRemove(self);
     SGPortCancelPreparation(_preparation);
     SGPortCancelPreparation(_edrJob);
     [self stopInputs];

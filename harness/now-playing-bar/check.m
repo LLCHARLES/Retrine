@@ -270,6 +270,8 @@ static void checkTextSize(void) {
 static void checkPagedMarquee(BOOL reduced) {
     BOOL hostReduced = UIAccessibilityIsReduceMotionEnabled();
     harnessMotion = reduced ? reduceMotion : allowMotion;
+    SPTPlayerState *savedState = sg_state;
+    sg_state = [SPTPlayerState new];
     UIView *host = [(id)UIApplication.sharedApplication.delegate window].rootViewController.view;
     UIScrollView *pager = [[UIScrollView alloc] initWithFrame:CGRectMake(0, 0, 300, 60)];
     pager.traitOverrides.displayScale = 2;
@@ -411,6 +413,7 @@ static void checkPagedMarquee(BOOL reduced) {
     }
     sg_checks++;
     [pager removeFromSuperview];
+    sg_state = savedState;
     harnessMotion = useHostMotion;
 }
 
@@ -1331,7 +1334,7 @@ static void checkArtworkShape(void) {
     for (size_t i = 0; i < sizeof steps / sizeof *steps; i++) {
         if (steps[i].stored) SGSetInt(SGRKeyBarArtworkShape, steps[i].shape);
         else unset(SGRKeyBarArtworkShape);
-        restyleCardContent(card);
+        restyleCardContent(card, card.bounds.size.height);
         CGFloat want = steps[i].radius;
         if (outer.layer.cornerRadius != want || image.layer.cornerRadius != want || sg_cardArtwork != outer) {
             HARNESS_FAIL(@"artwork shape %ld (stored %d): wanted %.0fpt corners on the cover, got outer %.1f, image %.1f, artwork %@",
@@ -1368,7 +1371,7 @@ static void checkVideoCover(UIWindow *window) {
     };
     for (size_t i = 0; i < sizeof steps / sizeof *steps; i++) {
         SGSetInt(SGRKeyBarArtworkShape, steps[i].shape);
-        restyleCardContent(card);
+        restyleCardContent(card, card.bounds.size.height);
         CAShapeLayer *mask = [video.layer.mask isKindOfClass:CAShapeLayer.class] ? (CAShapeLayer *)video.layer.mask : nil;
         CGRect square = CGRectMake(15.5, 0, 40, 40);
         UIBezierPath *want = [UIBezierPath bezierPathWithRoundedRect:square cornerRadius:steps[i].radius];
@@ -1392,7 +1395,7 @@ static void checkVideoCover(UIWindow *window) {
     [video removeFromSuperview];
     [card insertSubview:video atIndex:0];
     [card addSubview:cover];
-    restyleCardContent(card);
+    restyleCardContent(card, card.bounds.size.height);
     if (video.layer.mask || sg_cardArtwork != cover) {
         HARNESS_FAIL(@"video cover: with a square cover back the video kept mask %@, artwork %@", video.layer.mask, sg_cardArtwork);
     }
@@ -1428,7 +1431,7 @@ static void checkVideoCoverNeighbours(UIWindow *window) {
     UIImageView *image = [[UIImageView alloc] initWithFrame:CGRectMake(4, 4, 36, 28)];
     [button addSubview:image];
     [card addSubview:button];
-    restyleCardContent(card);
+    restyleCardContent(card, card.bounds.size.height);
     if (!videoMasked(video) || image.layer.mask) {
         HARNESS_FAIL(@"video cover beside a button: video mask %@, the button's image mask %@, artwork %@",
                      video.layer.mask, image.layer.mask, sg_cardArtwork);
@@ -1441,7 +1444,7 @@ static void checkVideoCoverNeighbours(UIWindow *window) {
     hidden.layer.cornerRadius = 4;
     hidden.hidden = YES;
     [card addSubview:hidden];
-    restyleCardContent(card);
+    restyleCardContent(card, card.bounds.size.height);
     if (!videoMasked(video)) {
         HARNESS_FAIL(@"video cover with a hidden square cover: video mask %@, artwork %@", video.layer.mask, sg_cardArtwork);
     }
@@ -1457,7 +1460,7 @@ static void checkVideoCoverNeighbours(UIWindow *window) {
     UIView *hiddenChild = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 71, 40)];
     [hidden addSubview:hiddenChild];
     [card insertSubview:hidden atIndex:0];
-    restyleCardContent(card);
+    restyleCardContent(card, card.bounds.size.height);
     if (!videoMasked(video) || hiddenChild.layer.mask) {
         HARNESS_FAIL(@"video cover after a hidden cover's child: video mask %@, hidden child mask %@, artwork %@",
                      video.layer.mask, hiddenChild.layer.mask, sg_cardArtwork);
@@ -1466,10 +1469,10 @@ static void checkVideoCoverNeighbours(UIWindow *window) {
     [card removeFromSuperview];
 
     card = videoCard(window, 8, &video);
-    restyleCardContent(card);
+    restyleCardContent(card, card.bounds.size.height);
     if (!videoMasked(video)) HARNESS_FAIL(@"video cover before reuse: not masked (%@)", video.layer.mask);
     video.frame = CGRectMake(8, 8, 40, 40);
-    restyleCardContent(card);
+    restyleCardContent(card, card.bounds.size.height);
     if (video.layer.mask || sg_cardArtwork == video) {
         HARNESS_FAIL(@"video view reused as a 40pt square with square corners kept mask %@, artwork %@", video.layer.mask, sg_cardArtwork);
     }
@@ -1735,6 +1738,42 @@ static void runEnabled(UIView *page) {
         runDisabled();
     });
 }
+static void checkM8ComponentToggles(void) {
+    UIView *page = makePage(@"Long Song Title That Could Wrap", nil, NO, @"The Artist");
+    placeText(page);
+    SGRBarText *text = objc_getAssociatedObject(page, &kTextKey);
+    HARNESS_CHECK(text && text.title.alpha == 1 && text.wrappedTitle.alpha == 0 && text.artists.alpha == 1);
+    HARNESS_CHECK(CGRectGetMinY(text.artists.frame) > CGRectGetMinY(text.title.frame));
+
+    [NSUserDefaults.standardUserDefaults setInteger:SGRBarArtistBeside forKey:SGRKeyBarArtistPosition];
+    placeText(page);
+    HARNESS_CHECK(text.title.alpha == 1 && text.artists.alpha == 1);
+    HARNESS_CHECK(CGRectGetMinX(text.artists.frame) > CGRectGetMaxX(text.title.frame));
+    HARNESS_CHECK(fabs(CGRectGetMidY(text.artists.frame) - CGRectGetMidY(text.title.frame)) < 4);
+
+    [NSUserDefaults.standardUserDefaults setInteger:SGRBarArtistUnder forKey:SGRKeyBarArtistPosition];
+    [NSUserDefaults.standardUserDefaults setInteger:SGRBarTitleLinesTwo forKey:SGRKeyBarTitleLines];
+    placeText(page);
+    HARNESS_CHECK(text.wrappedTitle.alpha == 1 && text.title.alpha == 0 && [text.wrappedTitle.text isEqual:@"Long Song Title That Could Wrap"]);
+
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyBarTitleLines];
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyBarArtistPosition];
+    placeText(page);
+    HARNESS_CHECK(text.title.alpha == 1 && text.wrappedTitle.alpha == 0);
+
+    UIButton *sample = [UIButton buttonWithType:UIButtonTypeSystem];
+    [NSUserDefaults.standardUserDefaults setInteger:SGRBarButtonSizeCompact forKey:SGRKeyBarButtonSize];
+    applyBarButtonScale(sample);
+    HARNESS_CHECK(fabs(sample.transform.a - 0.85) < 0.01);
+    [NSUserDefaults.standardUserDefaults setInteger:SGRBarButtonSizeLarge forKey:SGRKeyBarButtonSize];
+    applyBarButtonScale(sample);
+    HARNESS_CHECK(fabs(sample.transform.a - 1.15) < 0.01);
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyBarButtonSize];
+    applyBarButtonScale(sample);
+    HARNESS_CHECK(CGAffineTransformIsIdentity(sample.transform));
+    sg_checks++;
+}
+
 static void runDisabled(void) {
 
     // The same page laid out again, with the same state and line, is not scanned again; a new line or a new state
@@ -1780,6 +1819,7 @@ static void runDisabled(void) {
     checkCapsuleTouches(UIApplication.sharedApplication.delegate.window);
     checkListeningBanner(NO);
     checkListeningBanner(YES);
+    checkM8ComponentToggles();
     checkCompactCard(UIApplication.sharedApplication.delegate.window);
     checkArtworkShape();
     checkDurationTracking(UIApplication.sharedApplication.delegate.window);

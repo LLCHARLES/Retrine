@@ -72,6 +72,16 @@ static NSString *const kCreateSheetClass = @"_TtC30PlaylistCreation_SheetPageImp
 // How recent a touch on the Library's + must be for the Create sheet that comes to be its menu's.
 static const NSTimeInterval kCreateTouchWindow = 2;
 static NSString *const kQuickMenu = @"com.retrine.systemmenu.quick";
+static NSString *const kGoMenu = @"com.retrine.systemmenu.go";
+static NSString *const kAlbumNumber = @"36", *const kArtistNumber = @"38";
+
+static BOOL isGoRow(NSString *identifier) {
+    return [identifier isEqualToString:kAlbumNumber] || [identifier isEqualToString:kArtistNumber];
+}
+
+static BOOL kindGoes(NSString *kind) {
+    return !kind.length || [kind isEqualToString:@"track"] || [kind isEqualToString:@"dj"];
+}
 
 static BOOL isLyricsSwitch(NSString *identifier) {
     return ([identifier isEqualToString:@"28"] || [identifier isEqualToString:@"29"]) && SGRPlayerLyricLineOn();
@@ -128,6 +138,7 @@ static NSArray<NSArray<NSString *> *> *quickItems(void) {
 static NSDictionary<NSString *, SGRSheetRow *> *sg_cachedQuick;
 static NSArray<NSString *> *sg_quickPlayer;
 static NSArray<NSString *> *sg_cachedPlayer;
+static NSMutableDictionary<NSString *, NSArray<NSString *> *> *sg_goSeen;
 
 #pragma mark - the sheet
 
@@ -384,6 +395,7 @@ static UIView *cardBehind(UIView *row) {
         if ([view isKindOfClass:UICollectionViewCell.class] || [view isKindOfClass:UITableViewCell.class]) return nil;
         for (UIView *behind in view.superview.subviews) {
             if (behind == view) break;
+            if ([behind.accessibilityIdentifier isEqualToString:SGRUnlitRowIdentifier]) return behind;
             if (behind.backgroundColor && behind.layer.cornerRadius > 0 && behind.bounds.size.height >= row.bounds.size.height) return behind;
         }
     }
@@ -406,6 +418,7 @@ static void lightRow(SGRMenuSession *session, BOOL lit) {
             layer.path && layer.fillColor && CGColorGetAlpha(layer.fillColor) > 0) { fill = layer; break; }
     }
     UIView *card = fill ? row : cardBehind(row);
+    if ([card.accessibilityIdentifier isEqualToString:SGRUnlitRowIdentifier]) return;
     UIView *host = card ?: row;
     CGRect frame = card ? card.bounds : CGRectInset(row.bounds, kLitInset, 0);
     // AlbumRows centers the natural-height content in a taller cell and lets wrapped labels overflow it.
@@ -1216,6 +1229,8 @@ static UIMenuElement *withoutIcon(UIMenuElement *item) {
     NSMutableArray *main = [NSMutableArray array];
     UIMenu *quick = self.items && !unavailable ? [self quickRow] : nil;
     if (quick) [main addObject:quick];
+    UIMenu *go = self.items && !unavailable ? [self goGroup] : nil;
+    if (go) [main addObject:go];
     UIAction *lyrics = self.items && !unavailable ? [self lyricsSwitch] : nil;
     if (defaultLayout) {
         NSMutableArray *lead = [NSMutableArray array];
@@ -1460,6 +1475,7 @@ static NSString *storedKey(NSString *kind) {
             if (![title isKindOfClass:NSString.class]) continue;
             NSString *identifier = [row[@"identifier"] isKindOfClass:NSString.class] ? row[@"identifier"] : nil;
             if (self.items && isLyricsSwitch(identifier)) continue;
+            if (self.items && isGoRow(identifier) && ![row[@"enabled"] isEqual:@NO]) continue;
             if (counts) identifier = menuActionID(self.layoutKey, title, identifier, counts, used);
             NSString *stableKey = counts && [identifier hasPrefix:SGRSpotifyIDPrefix] ? identifier : nil;
             BOOL sharedTitle = [titles countForObject:[title stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]] > 1;
@@ -1652,6 +1668,32 @@ static BOOL samePlayerGroups(NSArray<NSArray<SGRSheetRow *> *> *before, NSArray<
     return row;
 }
 
+// Go to Album and Go to Artist, those Spotify's sheet has: once its rows are in, by them; before, by the last sheet of this
+// kind, or by the kind.
+- (UIMenu *)goGroup {
+    NSDictionary *cached = [self.playerIdentity isEqual:sg_quickPlayer] ? sg_cachedQuick : nil;
+    NSArray<NSString *> *seen = sg_goSeen[self.kind ?: @""];
+    NSMutableArray<UIMenuElement *> *actions = [NSMutableArray array];
+    __weak SGRMenuSession *weakSelf = self;
+    void (^add)(NSString *, NSString *, NSString *) = ^(NSString *number, NSString *title, NSString *symbol) {
+        SGRSheetRow *row = [self rowForQuick:number];
+        BOOL has = self->_groups ? row != nil : cached ? cached[number] != nil : seen ? [seen containsObject:number] : kindGoes(self.kind);
+        if (!has) return;
+        UIAction *action = [UIAction actionWithTitle:title image:SGRShowMenuIcons() ? [UIImage systemImageNamed:symbol] : nil identifier:number handler:^(UIAction *picked) {
+            if (![weakSelf canPickSheetOption] || (picked.attributes & UIMenuElementAttributesDisabled)) return;
+            SGRSheetRow *live = row ?: [weakSelf rowForQuick:number];
+            if (live && ![weakSelf playerRowCurrent:live]) return;
+            weakSelf.pick = ^{ if (live) [weakSelf fire:live]; else [weakSelf fireQuick:number]; };
+        }];
+        [self applyRow:row ?: cached[number] toAction:action];
+        [actions addObject:action];
+    };
+    add(kAlbumNumber, SGL(@"player.menu.go_to_album", @"Go to Album"), @"square.stack");
+    add(kArtistNumber, SGL(@"settings.localmusic.go_artist", @"Go to Artist"), @"music.mic");
+    if (!actions.count) return nil;
+    return [UIMenu menuWithTitle:@"" image:nil identifier:kGoMenu options:UIMenuOptionsDisplayInline children:actions];
+}
+
 #pragma mark the rows
 
 - (void)pollRows {
@@ -1813,6 +1855,12 @@ static BOOL samePlayerGroups(NSArray<NSArray<SGRSheetRow *> *> *before, NSArray<
                 found[SGRMenuLyricsSwitch] = row;
                 continue;
             }
+            // One that Spotify grays out leads nowhere, and stays with Spotify's rows.
+            if (self.items && row.enabled && isGoRow(row.identifier) && !found[row.identifier]) {
+                row.quick = row.identifier;
+                found[row.identifier] = row;
+                continue;
+            }
             NSString *title = [row.title.lowercaseString stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
             for (NSArray<NSString *> *item in quickItems()) {
                 if (!([row.identifier isEqualToString:item[3]] || [title isEqualToString:item[2]]) || found[item[2]]) continue;
@@ -1824,6 +1872,11 @@ static BOOL samePlayerGroups(NSArray<NSArray<SGRSheetRow *> *> *before, NSArray<
     }
     sg_quickPlayer = self.playerIdentity;
     sg_cachedQuick = found;
+    if (!sg_goSeen) sg_goSeen = [NSMutableDictionary dictionary];
+    NSMutableArray<NSString *> *go = [NSMutableArray array];
+    if (found[kAlbumNumber]) [go addObject:kAlbumNumber];
+    if (found[kArtistNumber]) [go addObject:kArtistNumber];
+    sg_goSeen[kind] = go;
     static NSMutableSet<NSString *> *logged;
     if (!logged) logged = [NSMutableSet set];
     if ([logged containsObject:kind] || logged.count >= 4) return;

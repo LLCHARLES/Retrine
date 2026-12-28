@@ -394,7 +394,10 @@ NSString *SGRLyricsSyncSummary(NSString *trackID) { return nil; }
 void SGLyricsReload(NSString *trackID) {}
 BOOL SGRLyricsKeepAwakeOn(void) { return NO; }
 void SGRLyricsHoldAwake(id holder, BOOL hold) {}
-@implementation SGRLyricCardLine @end
+@implementation SGRLyricCardWord @end
+@implementation SGRLyricCardLine
+- (BOOL)hasTiming { return self.endMs > self.startMs || self.words.count > 0; }
+@end
 void SGRPresentLyricCardPicker(NSArray<SGRLyricCardLine *> *lines, NSUInteger picked, BOOL pronunciation, NSString *trackID) {}
 NSURL *SGLyricsURL(NSString *base, NSDictionary<NSString *, NSString *> *query) { return [NSURL URLWithString:base ?: @"https://example.org"]; }
 BOOL SGLyricsPiPEnabled(void) { return NO; }

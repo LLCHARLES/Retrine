@@ -20,6 +20,7 @@
 // The title is Spotify's own name for the tab, read off its tab bar item by page identity,
 // so it follows the app's language.
 #import "Core/SGCore.h"
+#import "Settings/SGMotion.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRHeaderLayout.h"
 #import "Redesigned/Kit/SGRHeroVeil.h"
@@ -29,6 +30,8 @@
 #import "Redesigned/Theme/SGRTheme.h"
 #import "Redesigned/Player/Player.h"
 #import "Home.h"
+#import "HomeEditor.h"
+#import "HomeShortcuts.h"
 #import "Redesigned/Kit/SGRFocus.h"
 #import "Shared/Navigation/BarTabs.h"
 #import "HomeFollowing.h"
@@ -43,6 +46,7 @@ static char kTitleKey, kCompactTitleKey, kPillGlassKey, kGlassKey, kButtonsKey, 
 // it; the menu drives Spotify's own filter chips, hidden in the stack, and offers the device picker when Spotify
 // has one (a now playing bar) and the large shelf's Show all while its heading is gone (HomeTopPicks.x).
 static const CGFloat kPillHeight = 44, kPillButton = 44, kPillPad = 6;
+static const CGFloat kPillFaceGap = 32, kRowLift = 1;
 // The page's color behind the title, fading to black over this height.
 static const CGFloat kTintHeight = 480;
 
@@ -415,16 +419,17 @@ static NSArray<UIMenuElement *> *menuElements(void) {
     for (UIControl *chip in available) {
         if (hidePodcasts && isPodcastChip(chip)) continue;
         NSString *identifier = chip.accessibilityIdentifier;
-        if (!strip.hidden && [strip.identifiers containsObject:identifier] && (following || ![identifier isEqual:kMusicChip])) continue;
-        BOOL isFollowing = [identifier isEqual:kFollowingChip];
-        UIAction *action = [UIAction actionWithTitle:isFollowing ? followingLabel() : chip.accessibilityLabel ?: @"" image:nil identifier:nil handler:^(UIAction *a) {
-            chooseChip(weakStack, identifier, onFollowing);
-        }];
-        BOOL active = onFollowing ? isFollowing : !isFollowing && (SGBelowiOS26() ? chip == selected : chosen(chip));
-        if (!chip.enabled || !filterTarget(available, chip, onFollowing).enabled)
-            action.attributes = UIMenuElementAttributesDisabled;
-        action.state = active ? UIMenuElementStateOn : UIMenuElementStateOff;
-        [filters addObject:action];
+        if (strip.hidden || ![strip.identifiers containsObject:identifier]) {
+            BOOL isFollowing = [identifier isEqual:kFollowingChip];
+            UIAction *action = [UIAction actionWithTitle:isFollowing ? followingLabel() : chip.accessibilityLabel ?: @"" image:nil identifier:nil handler:^(UIAction *a) {
+                chooseChip(weakStack, identifier, onFollowing);
+            }];
+            BOOL active = onFollowing ? isFollowing : !isFollowing && (SGBelowiOS26() ? chip == selected : chosen(chip));
+            if (!chip.enabled || !filterTarget(available, chip, onFollowing).enabled)
+                action.attributes = UIMenuElementAttributesDisabled;
+            action.state = active ? UIMenuElementStateOn : UIMenuElementStateOff;
+            [filters addObject:action];
+        }
         if (!following && [identifier isEqual:kMusicChip]) {
             [filters addObject:[UIAction actionWithTitle:followingLabel() image:nil identifier:nil handler:^(UIAction *a) {
                 requestFollowing(weakStack, NO);
@@ -447,6 +452,16 @@ static NSArray<UIMenuElement *> *menuElements(void) {
         [more addObject:[UIAction actionWithTitle:title.length ? [NSString stringWithFormat:SGL(@"settings.home.show_all.titled", @"Show all · %@"), title] : SGL(@"settings.home.show_all", @"Show all")
                                             image:[UIImage systemImageNamed:@"rectangle.stack"] identifier:nil handler:^(UIAction *a) {
             if (weakShowAll) SGRActivate(weakShowAll);
+        }]];
+    }
+    Class editorClass = NSClassFromString(@"SGRHomeEditor");
+    if (editorClass && SGRHomeLook()) {
+        __weak UIView *weakHeader = sg_header;
+        [more addObject:[UIAction actionWithTitle:SGL(@"settings.home.edit.title", @"Edit Home")
+                                            image:[UIImage systemImageNamed:@"pencil"]
+                                       identifier:nil
+                                          handler:^(UIAction *a) {
+            [(id)editorClass presentFromView:weakHeader];
         }]];
     }
     if (more.count) [elements addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:more]];
@@ -555,6 +570,10 @@ static void place(UIView *view, CGRect frame) {
 static char kFridayKey, kFridayPageKey, kFridayGoneKey, kHomeRootKey;
 static const CGFloat kFridayRing = 1.5;
 static const CFTimeInterval kFridayTurn = 6;
+static const CFTimeInterval kFridayGreetTurn = 3, kFridayTurnDelay = 0.4;
+static const NSTimeInterval kFridayAway = 30 * 60;
+static BOOL sg_fridayTurnDue = YES;
+static NSDate *sg_fridayLeft;
 static const float kFridayMinFPS = 10, kFridayMaxFPS = 30;
 static const NSInteger kFriday = 6;   // NSCalendarUnitWeekday counts Sunday as 1
 // Below this opacity (the title's, as it fades) the ring counts as gone and stops turning.
@@ -710,13 +729,31 @@ static void turnRing(CALayer *ring, BOOL scrolling) {
         [colors removeAnimationForKey:@"turn"];
         return;
     }
-    if ([colors animationForKey:@"turn"]) return;
+    BOOL endless = SGFlag(SGRKeyHomeFridayRing, NO);
+    CAAnimation *running = [colors animationForKey:@"turn"];
+    if (endless) {
+        if (running && running.repeatCount > 1) return;
+        sg_fridayTurnDue = NO;
+        [colors removeAnimationForKey:@"turn"];
+        CABasicAnimation *turn = [CABasicAnimation animationWithKeyPath:@"transform.rotation.z"];
+        turn.fromValue = @0;
+        turn.toValue = @(2 * M_PI);
+        turn.duration = kFridayTurn;
+        turn.repeatCount = HUGE_VALF;
+        turn.removedOnCompletion = NO;
+        turn.preferredFrameRateRange = CAFrameRateRangeMake(kFridayMinFPS, kFridayMaxFPS, kFridayMaxFPS);
+        [colors addAnimation:turn forKey:@"turn"];
+        return;
+    }
+    if (running && running.repeatCount > 1) [colors removeAnimationForKey:@"turn"];
+    if (!sg_fridayTurnDue || [colors animationForKey:@"turn"]) return;
+    sg_fridayTurnDue = NO;
     CABasicAnimation *turn = [CABasicAnimation animationWithKeyPath:@"transform.rotation.z"];
     turn.fromValue = @0;
     turn.toValue = @(2 * M_PI);
-    turn.duration = kFridayTurn;
-    turn.repeatCount = HUGE_VALF;
-    turn.removedOnCompletion = NO;
+    turn.duration = kFridayGreetTurn;
+    turn.beginTime = [colors convertTime:CACurrentMediaTime() fromLayer:nil] + kFridayTurnDelay;
+    turn.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
     turn.preferredFrameRateRange = CAFrameRateRangeMake(kFridayMinFPS, kFridayMaxFPS, kFridayMaxFPS);
     [colors addAnimation:turn forKey:@"turn"];
 }
@@ -731,9 +768,15 @@ static void turnRing(CALayer *ring, BOOL scrolling) {
         dispatch_async(dispatch_get_main_queue(), ^{ [self ringPolicyChanged:note]; });
         return;
     }
-    if ([note.name isEqual:UIApplicationDidBecomeActiveNotification]) self.resigning = NO;
-    else if ([note.name isEqual:UIApplicationWillResignActiveNotification] ||
-             [note.name isEqual:UIApplicationDidEnterBackgroundNotification]) self.resigning = YES;
+    if ([note.name isEqual:UIApplicationDidBecomeActiveNotification]) {
+        self.resigning = NO;
+        if (sg_fridayLeft && -[sg_fridayLeft timeIntervalSinceNow] >= kFridayAway) sg_fridayTurnDue = YES;
+        sg_fridayLeft = nil;
+    } else if ([note.name isEqual:UIApplicationWillResignActiveNotification] ||
+               [note.name isEqual:UIApplicationDidEnterBackgroundNotification]) {
+        self.resigning = YES;
+        if ([note.name isEqual:UIApplicationDidEnterBackgroundNotification]) sg_fridayLeft = [NSDate date];
+    }
     turnRing(objc_getAssociatedObject(self, &kFridayKey), NO);
 }
 @end
@@ -800,7 +843,8 @@ static void layoutFriday(UIView *holder, CGSize size) {
         for (NSNotificationName name in @[UIAccessibilityReduceMotionStatusDidChangeNotification,
                  NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification,
                  UIApplicationWillResignActiveNotification, UIApplicationDidEnterBackgroundNotification,
-                 UIApplicationDidBecomeActiveNotification, SGRPlayerVisibilityDidChangeNotification])
+                 UIApplicationDidBecomeActiveNotification, SGRPlayerVisibilityDidChangeNotification,
+                 SGMotionChangedNotification])
             [NSNotificationCenter.defaultCenter addObserver:holder selector:@selector(ringPolicyChanged:) name:name object:nil];
     }
     colors = (CAGradientLayer *)ring.sublayers.firstObject;
@@ -1282,15 +1326,15 @@ static CGRect layoutPill(UIView *header, UIStackView *stack, UIView *face, CGRec
         buttons.following = nil;
     }
     UIView *glass = glassIn(header);
-    CGFloat width = kPillPad + kPillButton + (face ? faceFrame.size.width + kPillPad * 2 : kPillPad);
+    CGFloat width = face ? kPillHeight / 2 + kPillFaceGap + faceFrame.size.width + kPillPad : kPillHeight;
     if (buttons.following) width += kPillButton;
     CGFloat x = face ? (rtl ? CGRectGetMinX(faceFrame) - kPillPad : CGRectGetMaxX(faceFrame) + kPillPad - width)
                      : SGRHeaderX(safe, !rtl, SGRSideMargin, width);
-    CGFloat midY = face ? CGRectGetMidY(faceFrame) : CGRectGetMidY(untransformed(stack));
+    CGFloat midY = face ? CGRectGetMidY(faceFrame) : CGRectGetMidY(untransformed(stack)) - kRowLift;
     CGRect pill = CGRectMake(round(x), round(midY - kPillHeight / 2), width, kPillHeight);
     place(glass, pill);
     place(buttons, pill);
-    CGRect filter = CGRectMake(rtl ? width - kPillPad - kPillButton : kPillPad, 0, kPillButton, kPillHeight);
+    CGRect filter = CGRectMake(rtl ? width - kPillButton : 0, 0, kPillButton, kPillHeight);
     if (!CGRectEqualToRect(buttons.filter.frame, filter)) buttons.filter.frame = filter;
     NSMutableArray *group = [NSMutableArray arrayWithObject:buttons.filter];
     if (buttons.following) {
@@ -1456,7 +1500,7 @@ static void fadeRing(UIView *glass, CGFloat alpha) {
     turnRing(ring, YES);
 }
 
-static char kFirstTop, kWrittenInset, kExtraInset, kWritingInset, kLift, kFollowingShelf, kRadioShelf;
+static char kFirstTop, kWrittenInset, kExtraInset, kWritingInset, kLift, kFollowingShelf, kRadioShelf, kCustomShortcutsStrip;
 static const CGFloat kLegacyFeedGap = 12;
 
 static CGFloat feedAutoTopInset(UIScrollView *feed) {
@@ -1464,14 +1508,31 @@ static CGFloat feedAutoTopInset(UIScrollView *feed) {
 }
 
 static void insetFeed(UIScrollView *feed) {
-    if (objc_getAssociatedObject(feed, &kWritingInset)) return;
+    if (!feed || objc_getAssociatedObject(feed, &kWritingInset)) return;
     CGFloat extra = SGRHomeLook() ? 2 * SGRGrid : 0;
     if (SGBelowiOS26()) {
         NSNumber *first = objc_getAssociatedObject(feed, &kFirstTop);
         extra = first ? MAX(0, first.doubleValue - feedAutoTopInset(feed)) + kLegacyFeedGap : 0;
     }
-    UIView *shelf = objc_getAssociatedObject(feed, &kFollowingShelf) ?: objc_getAssociatedObject(feed, &kRadioShelf);
-    extra += shelf.bounds.size.height;
+    UIView *following = objc_getAssociatedObject(feed, &kFollowingShelf);
+    UIView *radio = following ? nil : objc_getAssociatedObject(feed, &kRadioShelf);
+    UIView *custom = following ? nil : objc_getAssociatedObject(feed, &kCustomShortcutsStrip);
+    NSNumber *embeddedY = custom ? objc_getAssociatedObject(feed, sel_registerName("sgr_customShortcutsY")) : nil;
+    CGFloat width = feed.bounds.size.width;
+    if (following) {
+        CGFloat h = following.bounds.size.height;
+        following.frame = CGRectMake(0, -h, width, h);
+        extra += h;
+    } else {
+        CGFloat radioH = radio ? radio.bounds.size.height : 0;
+        CGFloat customH = (custom && !embeddedY) ? custom.bounds.size.height : 0;
+        if (radio) radio.frame = CGRectMake(0, -radioH, width, radioH);
+        if (custom) {
+            CGFloat ch = custom.bounds.size.height;
+            custom.frame = CGRectMake(0, embeddedY ? embeddedY.doubleValue : -(radioH + ch), width, ch);
+        }
+        extra += radioH + customH;
+    }
     UIEdgeInsets inset = feed.contentInset;
     NSNumber *written = objc_getAssociatedObject(feed, &kWrittenInset);
     CGFloat prior = written && fabs(written.doubleValue - inset.top) < 0.5 ?
@@ -1492,6 +1553,9 @@ static void setFeedShelf(UICollectionView *list, UIView *shelf, const void *key)
     if (old != shelf) {
         [old removeFromSuperview];
         objc_setAssociatedObject(list, key, shelf, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (key == &kCustomShortcutsStrip) {
+            objc_setAssociatedObject(list, sel_registerName("sgr_customShortcutsStrip"), shelf, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
         if (shelf) [list addSubview:shelf];
     }
     if (shelf) {
@@ -1527,6 +1591,30 @@ static void syncRadioShelf(UIView *root, UIStackView *stack, UICollectionView *l
     setFeedShelf(list, shelf, &kRadioShelf);
 }
 
+static void syncCustomShortcuts(UIView *root, UIStackView *stack, UICollectionView *list) {
+    Class shortcutsClass = NSClassFromString(@"SGRHomeShortcuts");
+    UIView *strip = objc_getAssociatedObject(root, &kCustomShortcutsStrip);
+    if (!shortcutsClass || ![(id)shortcutsClass shouldShowStrip]) list = nil;
+    if (list && stack) {
+        NSArray *available = chips(stack);
+        NSString *filter = selectedChip(available, NULL).accessibilityIdentifier ?: kDefaultChip;
+        if (followingChosen(available) || ![filter isEqual:kDefaultChip]) list = nil;
+    }
+    UICollectionView *previous = (id)strip.superview;
+    if (previous && previous != list) setFeedShelf(previous, nil, &kCustomShortcutsStrip);
+    if (!list) {
+        if (strip) objc_setAssociatedObject(root, &kCustomShortcutsStrip, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        return;
+    }
+    if (!strip) {
+        strip = [(id)shortcutsClass makeStrip];
+        objc_setAssociatedObject(root, &kCustomShortcutsStrip, strip, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    [(id)shortcutsClass refreshStrip:strip];
+    CGFloat height = [(id)shortcutsClass stripHeightForWidth:list.bounds.size.width];
+    strip.bounds = CGRectMake(0, 0, list.bounds.size.width, height);
+    setFeedShelf(list, strip, &kCustomShortcutsStrip);
+}
 static void liftFeed(UIView *page, UIView *element, UIScrollView *feed) {
     if (!feed || element.superview != page) return;
     UIView *container = feed;
@@ -1771,6 +1859,7 @@ static void publishFilter(UIView *root, UIStackView *stack, UICollectionView *li
     buttons.following.selected = following && !shortcuts;
     if (!list && following) return;
     syncRadioShelf(root, stack, list);
+    syncCustomShortcuts(root, stack, list);
     if (!SGRHomeLook()) return;
     NSDictionary *selection = following && !shortcuts ? @{SGRHomeFollowingListKey: list} : nil;
     if (list && stack) {
@@ -1830,29 +1919,24 @@ static void layoutHeader(UIViewController *page);
 static BOOL placeFilters(UIView *header, UIStackView *stack, UILabel *title, CGRect frame) {
     SGRHomeFilters *strip = objc_getAssociatedObject(header, &kFocusFiltersKey);
     NSArray *available = chips(stack);
-    UIControl *active = followingChosen(available) ? chipNamed(available, kFollowingChip) : selectedChip(available, NULL);
-    UIControl *home = chipNamed(available, kDefaultChip);
+    NSMutableArray<UIControl *> *topLevel = [available mutableCopy];
+    UIControl *following = chipNamed(available, kFollowingChip);
+    if (following) [topLevel removeObject:following];
     UIFont *font = SGCategoryCappedFont(UIFontTextStyleFootnote, UIFontWeightSemibold, UIContentSizeCategoryExtraExtraExtraLarge);
     CGFloat remaining = frame.size.width;
     NSMutableArray<UIControl *> *visible = [NSMutableArray array];
     BOOL hidePodcasts = SGHidden(SGRKeyHomeHidePodcasts);
-    for (NSInteger priority = 0; priority < 3; priority++) {
-        for (UIControl *chip in available) {
-            if ((chip == active ? 0 : chip == home ? 1 : 2) != priority ||
-                !chip.accessibilityLabel.length || (hidePodcasts && isPodcastChip(chip))) continue;
-            CGFloat width = MAX(44, ceil([chip.accessibilityLabel sizeWithAttributes:@{NSFontAttributeName:font}].width) + 18);
-            if (width > remaining) continue;
-            [visible addObject:chip];
-            remaining -= width;
-        }
+    for (UIControl *chip in topLevel) {
+        if (!chip.accessibilityLabel.length || (hidePodcasts && isPodcastChip(chip))) continue;
+        CGFloat width = MAX(44, ceil([chip.accessibilityLabel sizeWithAttributes:@{NSFontAttributeName:font}].width) + 18);
+        if (width > remaining) continue;
+        [visible addObject:chip];
+        remaining -= width;
     }
-    if (visible.count < 2 || (active && ![visible containsObject:active])) {
+    if (visible.count < 2) {
         strip.hidden = YES;
         return NO;
     }
-    [visible sortUsingComparator:^NSComparisonResult(UIControl *a, UIControl *b) {
-        return [available indexOfObject:a] < [available indexOfObject:b] ? NSOrderedAscending : NSOrderedDescending;
-    }];
     if (!strip) {
         strip = [[SGRHomeFilters alloc] initWithItems:@[]];
         strip.apportionsSegmentWidthsByContent = YES;
@@ -1861,7 +1945,7 @@ static BOOL placeFilters(UIView *header, UIStackView *stack, UILabel *title, CGR
         objc_setAssociatedObject(header, &kFocusFiltersKey, strip, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     strip.identifiers = [visible valueForKey:@"accessibilityIdentifier"];
-    strip.onFollowing = [active.accessibilityIdentifier isEqual:kFollowingChip];
+    strip.onFollowing = followingChosen(available);
     while (strip.numberOfSegments > visible.count)
         [strip removeSegmentAtIndex:strip.numberOfSegments - 1 animated:NO];
     NSDictionary *attributes = @{NSFontAttributeName:font, NSForegroundColorAttributeName:SGRPrimary()};
@@ -1876,11 +1960,25 @@ static BOOL placeFilters(UIView *header, UIStackView *stack, UILabel *title, CGR
         BOOL enabled = chip.enabled && filterTarget(available, chip, strip.onFollowing).enabled;
         [strip setEnabled:enabled forSegmentAtIndex:index];
     }];
-    strip.selectedSegmentIndex = active ? (NSInteger)[visible indexOfObject:active] : UISegmentedControlNoSegment;
+    UIControl *active = strip.onFollowing ? nil : selectedChip(topLevel, NULL);
+    NSUInteger index = active ? [visible indexOfObject:active] : NSNotFound;
+    strip.selectedSegmentIndex = index == NSNotFound ? UISegmentedControlNoSegment : (NSInteger)index;
     strip.hidden = NO;
     place(strip, frame);
     rise(strip, title.transform, title.alpha);
     return YES;
+}
+
+static NSDirectionalEdgeInsets stackOwnMargins(UIStackView *stack) {
+    NSDirectionalEdgeInsets margins = stack.directionalLayoutMargins;
+    if (!stack.insetsLayoutMarginsFromSafeArea) return margins;
+    UIEdgeInsets safe = stack.safeAreaInsets;
+    BOOL rtl = stack.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    margins.top -= safe.top;
+    margins.bottom -= safe.bottom;
+    margins.leading -= rtl ? safe.right : safe.left;
+    margins.trailing -= rtl ? safe.left : safe.right;
+    return margins;
 }
 
 static void placeRow(UIView *header, UIStackView *stack, UIView *face, UILabel *title) {
@@ -1893,12 +1991,29 @@ static void placeRow(UIView *header, UIStackView *stack, UIView *face, UILabel *
         stack.semanticContentAttribute = direction;
         [stack setNeedsLayout];
     }
+    static char kOwnKey, kSetKey;
+    CGFloat side = face && SGRHomeLook() ? kPillPad : 0;
+    NSDirectionalEdgeInsets margins = stackOwnMargins(stack);
+    NSValue *set = objc_getAssociatedObject(stack, &kSetKey), *own = objc_getAssociatedObject(stack, &kOwnKey);
+    if (!set || !NSDirectionalEdgeInsetsEqualToDirectionalEdgeInsets(set.directionalEdgeInsetsValue, margins)) {
+        own = [NSValue valueWithDirectionalEdgeInsets:margins];
+        objc_setAssociatedObject(stack, &kOwnKey, own, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    NSDirectionalEdgeInsets wanted = own.directionalEdgeInsetsValue;
+    wanted.leading += side;
+    wanted.top -= kRowLift;
+    wanted.bottom += kRowLift;
+    if (!NSDirectionalEdgeInsetsEqualToDirectionalEdgeInsets(margins, wanted)) {
+        stack.directionalLayoutMargins = wanted;
+        objc_setAssociatedObject(stack, &kSetKey, [NSValue valueWithDirectionalEdgeInsets:wanted], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    [stack layoutIfNeeded];
     CGRect group = CGRectZero;
     if (face) {
         group = facePlace(stack, face);
         // Preserve the stack's own margin when UIKit already included the safe area.
-        CGFloat dx = !inset ? 0 : rtl ? MAX(0, CGRectGetMinX(safe) + SGRSideMargin - CGRectGetMinX(group))
-                         : MIN(0, CGRectGetMaxX(safe) - SGRSideMargin - CGRectGetMaxX(group));
+        CGFloat dx = !inset ? 0 : rtl ? MAX(0, CGRectGetMinX(safe) + SGRSideMargin + side - CGRectGetMinX(group))
+                         : MIN(0, CGRectGetMaxX(safe) - SGRSideMargin - side - CGRectGetMaxX(group));
         CGAffineTransform move = face.transform;
         if (move.tx != dx) { move.tx = dx; face.transform = move; }
         group = CGRectOffset(group, dx, 0);
@@ -1908,7 +2023,7 @@ static void placeRow(UIView *header, UIStackView *stack, UIView *face, UILabel *
         (rtl ? CGRectGetMaxX(safe) - CGRectGetMaxX(group) : CGRectGetMinX(group) - CGRectGetMinX(safe)) - SGRGrid;
     CGFloat width = MAX(0, trailing - SGRSideMargin);
     CGFloat height = ceil(title.font.lineHeight);
-    place(title, CGRectMake(SGRHeaderX(safe, rtl, SGRSideMargin, width), round(CGRectGetMidY(untransformed(stack)) - height / 2), width, height));
+    place(title, CGRectMake(SGRHeaderX(safe, rtl, SGRSideMargin, width), round(CGRectGetMidY(untransformed(stack)) - kRowLift - height / 2), width, height));
     if (SGRFocus() && SGRHomeLook()) title.hidden = placeFilters(header, stack, title, untransformed(title));
     if (SGBelowiOS26() || !SGRHomeLook() || keepTitle()) return;
     UILabel *compact = objc_getAssociatedObject(header, &kCompactTitleKey);
@@ -2169,6 +2284,18 @@ void SGRInstallHomeThemeAppearance(void) {
     if (!SGRedesignedUI()) return;
     [NSNotificationCenter.defaultCenter addObserverForName:SGRRadioPlacementChanged object:nil queue:nil usingBlock:^(NSNotification *note) {
         reconcileHome(sg_pageView);
+    }];
+    for (NSString *name in @[SGRHomeCustomShortcutsChanged, SGRHomeShelvesChanged]) {
+        [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
+            dispatch_block_t work = ^{ reconcileHome(sg_pageView); };
+            if (NSThread.isMainThread) work(); else dispatch_async(dispatch_get_main_queue(), work);
+        }];
+    }
+    [NSNotificationCenter.defaultCenter addObserverForName:@"SGRHomeCustomShortcutsPlacementChanged" object:nil queue:nil usingBlock:^(NSNotification *note) {
+        dispatch_block_t work = ^{
+            if ([note.object isKindOfClass:UIScrollView.class]) insetFeed(note.object);
+        };
+        if (NSThread.isMainThread) work(); else dispatch_async(dispatch_get_main_queue(), work);
     }];
     sg_followsPlayer = SGHidden(SGRKeyHomePlayingColour) && SGRHomeLook();
     if (SGRedesignAvailable() && SGRHomeLook() && !keepTitle()) {

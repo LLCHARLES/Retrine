@@ -18,6 +18,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Home.h"
 #import "HomeArtwork.h"
+#import "HomeCinema.h"
 #import "Redesigned/Kit/SGRFocus.h"
 #import "Redesigned/Theme/AppLook.h"
 #import "Redesigned/Theme/SGRTheme.h"
@@ -53,6 +54,7 @@ static UIColor *untinted(void) {
 static const CGFloat kGlassSurfaceAlpha = 0.72;
 
 static UIColor *surfaceColor(UIColor *color) {
+    if (SGRHomeCinema() && SGRHomeShortcutGlass()) return SGRHomeCinemaFill();
     UIColor *card = SGRBackgroundCard(@"home");
     if (card) return card;
     color = color ?: untinted();
@@ -97,8 +99,16 @@ static UIView *surfaceIn(UIView *tile, UIView *fill) {
         else [tile insertSubview:surface atIndex:0];
     }
     if (!CGRectEqualToRect(surface.frame, tile.bounds)) surface.frame = tile.bounds;
-    if (SGRThemeStyle) SGRThemeStyle(surface, nil, SGRBackgroundCard(@"home") ?: SGRThemeForPage(@"home").card);
-    if (SGRHomeShortcutGlass()) glaze(tile, surface);
+    BOOL sceneGlass = SGRHomeCinema() && SGRHomeShortcutGlass();
+    if (SGRThemeStyle) SGRThemeStyle(surface, nil, sceneGlass ? SGRHomeCinemaFill() : (SGRBackgroundCard(@"home") ?: SGRThemeForPage(@"home").card));
+    if (sceneGlass) {
+        [objc_getAssociatedObject(surface, &kPaneKey) removeFromSuperview];
+        objc_setAssociatedObject(surface, &kPaneKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        SGRHomeCinemaPanel(tile, surface, SGRHomeTileRadius, nil);
+    } else {
+        if (SGRHomeShortcutGlass()) glaze(tile, surface);
+        if (SGRHomeCinema()) SGRHomeCinemaClear(tile);
+    }
     return surface;
 }
 
@@ -192,9 +202,12 @@ static void inset(UIView *square) {
     if (!CGAffineTransformEqualToTransform(square.transform, shrink)) square.transform = shrink;
     CALayer *layer = square.layer;
     // The radius is drawn scaled with the square.
-    CGFloat radius = (SGRHomeShortcutGlass() ? kCoverRadius : kCoverRadiusBefore) / scale;
-    if (layer.cornerRadius != radius) layer.cornerRadius = radius;
-    if (layer.cornerCurve != kCACornerCurveContinuous) layer.cornerCurve = kCACornerCurveContinuous;
+    BOOL cinema = SGRHomeCinema();
+    if (!SGCurrentVisualMode() || (cinema && layer.cornerRadius < side / 2 - .5)) {
+        CGFloat radius = cinema ? SGRCinemaCoverRadius(side * scale) : (SGRHomeShortcutGlass() ? kCoverRadius : kCoverRadiusBefore);
+        if (layer.cornerRadius != radius / scale) layer.cornerRadius = radius / scale;
+        if (layer.cornerCurve != kCACornerCurveContinuous) layer.cornerCurve = kCACornerCurveContinuous;
+    }
     if (!layer.masksToBounds) layer.masksToBounds = YES;
 
     CGAffineTransform follow = CGAffineTransformMakeTranslation(-square.bounds.size.width * (1 - scale) / 2, 0);
@@ -271,6 +284,7 @@ void SGRHomeUnstyleTile(UIView *button) {
     UIView *surface = objc_getAssociatedObject(button, &kSurfaceKey);
     UILabel *mine = objc_getAssociatedObject(button, &kMineKey);
     if (!surface && !mine) return;
+    if (SGRHomeCinema()) SGRHomeCinemaClear(button);
     // Out of the surface first: a Legacy pane takes its touch response off the button as it leaves its superview.
     [objc_getAssociatedObject(surface, &kPaneKey) removeFromSuperview];
     [surface removeFromSuperview];
@@ -308,9 +322,15 @@ static void refresh(UIView *tile) {
     SGRTileParts *parts = partsOf(tile);
     UIImageView *cover = parts.cover;
     UIView *square = parts.square;
-    if (!cover || !square) return;
+    if (!cover || !square) {
+        if (SGRHomeCinema()) SGRHomeCinemaClear(tile);
+        return;
+    }
     BOOL poster = SGRHomeShowcase() && tile.bounds.size.height >= 90 && tile.bounds.size.width >= 60;
-    if (!poster && (square.bounds.size.width < 20 || tile.bounds.size.width <= square.bounds.size.width)) return;
+    if (!poster && (square.bounds.size.width < 20 || tile.bounds.size.width <= square.bounds.size.width)) {
+        if (SGRHomeCinema()) SGRHomeCinemaClear(tile);
+        return;
+    }
     UIView *surface = surfaceIn(tile, parts.fill);
     UIImage *image = poster ? SGRHomeSquareCover(cover) : cover.image;
     UIImageView *art = objc_getAssociatedObject(tile, &kPosterKey);
@@ -327,7 +347,10 @@ static void refresh(UIView *tile) {
         CGFloat side = MIN(tile.bounds.size.width - 8, floor(tile.bounds.size.height * 2 / 3) - 6);
         art.frame = CGRectMake((tile.bounds.size.width - side) / 2, 4, side, side);
         art.image = image;
-        SGRModeFinishCover(art);
+        if (SGRHomeCinema()) {
+            CGFloat radius = SGRCinemaCoverRadius(side);
+            if (art.layer.cornerRadius != radius) art.layer.cornerRadius = radius;
+        } else SGRModeFinishCover(art);
         square.alpha = 0;
     } else {
         if (art) {
@@ -340,7 +363,7 @@ static void refresh(UIView *tile) {
             }
         }
         inset(square);
-        SGRModeFinishCover(square);
+        if (!SGRHomeCinema()) SGRModeFinishCover(square);
     }
     if (SGRHomeShortcutGlass() || poster) retitle(tile, poster);
     setArtworkVisible(square, image != nil);
@@ -377,7 +400,10 @@ void SGRHomeTintForCover(UIImage *image, BOOL strong, void (^completion)(UIColor
 void SGRHomeStyleTile(UIView *tile) {
     CFTimeInterval began = SGRHomeProbeBegin();
     UIImageView *cover = partsOf(tile).cover;
-    if (!cover) return;
+    if (!cover) {
+        if (SGRHomeCinema()) SGRHomeCinemaClear(tile);
+        return;
+    }
     NSObject *ownership = objc_getAssociatedObject(tile, &kOwnershipKey);
     if (!ownership) {
         ownership = [NSObject new];

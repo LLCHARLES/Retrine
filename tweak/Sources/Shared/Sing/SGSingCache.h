@@ -24,8 +24,26 @@ enum {
 - (void)addFrames:(int)count from:(int)first to:(int)segment prints:(const uint8_t *)prints masks:(const uint8_t *)masks;
 @end
 
+// Metadata for a locally cached .sing mask file, stored in manifest.json.
+@interface SGSingMaskManifestEntry : NSObject
+@property (nonatomic, copy, readonly) NSString *filename;
+@property (nonatomic, copy, readonly) NSString *track;
+@property (nonatomic, copy, readonly) NSString *title;
+@property (nonatomic, copy, readonly) NSString *artist;
+@property (nonatomic, copy, readonly) NSString *model;
+@property (nonatomic, readonly) int stems;
+@property (nonatomic, readonly) double savedSeconds;
+@property (nonatomic, readonly) long long bytes;
+@property (nonatomic, readonly) NSTimeInterval lastAccessed;
+@end
+
 void SGSingCacheOpen(NSString *track, NSString *model, int stems, void (^done)(SGSingSong *song));
+void SGSingCacheOpenWithMetadata(NSString *track, NSString *title, NSString *artist, NSString *model, NSString *modelName,
+                                 int stems, BOOL allowRead, BOOL allowWrite, void (^done)(SGSingSong *song));
 void SGSingCacheDelete(void);
+void SGSingCacheDeleteEntry(NSString *filename, dispatch_block_t done);
+NSArray<SGSingMaskManifestEntry *> *SGSingCacheEntries(void);
+void SGSingCacheSetLimitMB(NSInteger limitMB);
 NSString *SGSingCacheSummary(void);
 void SGSingCacheWait(void);
 void SGSingCacheUse(NSURL *folder, long long limit);

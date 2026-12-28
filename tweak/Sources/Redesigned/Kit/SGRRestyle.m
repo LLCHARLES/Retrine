@@ -11,7 +11,7 @@
 
 #import "SGRHeldAlpha.h"
 
-static char kPlateKey, kImageObserverKey, kLayoutObserverKey, kTextObserverKey;
+static char kPlateKey, kImageObserverKey, kLayoutObserverKey, kTextObserverKey, kHitTestFilterKey;
 
 #pragma mark - instance subclasses
 
@@ -57,6 +57,24 @@ static BOOL adoptObserver(UIView *view, const char *prefix, void (^install)(Clas
 static void addOverride(Class subclass, Class original, SEL selector, id block) {
     Method method = class_getInstanceMethod(original, selector);
     if (method) class_addMethod(subclass, selector, imp_implementationWithBlock(block), method_getTypeEncoding(method));
+}
+
+BOOL SGRFilterHitTest(UIView *view, UIView *(^filter)(UIView *hit, CGPoint point)) {
+    if (!view) return NO;
+    if (filter && !objc_getAssociatedObject(view, &kHitTestFilterKey)) {
+        BOOL kept = adopt(view, "SGRHitTest_", ^(Class subclass, Class original) {
+            SEL selector = @selector(hitTest:withEvent:);
+            IMP replaced = class_getMethodImplementation(original, selector);
+            addOverride(subclass, original, selector, ^UIView *(UIView *self, CGPoint point, UIEvent *event) {
+                UIView *hit = ((UIView *(*)(id, SEL, CGPoint, UIEvent *))replaced)(self, selector, point, event);
+                UIView *(^apply)(UIView *, CGPoint) = objc_getAssociatedObject(self, &kHitTestFilterKey);
+                return apply ? apply(hit, point) : hit;
+            });
+        });
+        if (!kept) return NO;
+    }
+    objc_setAssociatedObject(view, &kHitTestFilterKey, filter, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    return YES;
 }
 
 #pragma mark - the class itself

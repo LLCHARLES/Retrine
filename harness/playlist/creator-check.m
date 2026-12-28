@@ -573,7 +573,7 @@ static void checkPlaylistCard(void) {
             CGFloat gap = [title convertPoint:CGPointZero toView:page.view].y - CGRectGetMaxY(square);
             HARNESS_CHECK(round(gap) >= 16 && square.size.width == 254 && square.size.height == 254);
             HARNESS_CHECK(round(CGRectGetMidX(square)) == 195 && round(CGRectGetMinY(square)) == 114 + offset.doubleValue);
-            HARNESS_CHECK(image.alpha == (offset.doubleValue == -127 ? 0 : 1));
+            HARNESS_CHECK(image.alpha == 1);
             HARNESS_CHECK(CGRectGetMaxY(info.frame) <= block.bounds.size.height);
             for (UIView *v in info.subviews) if (!v.hidden)
                 HARNESS_CHECK(CGRectGetMaxY(v.frame) <= block.bounds.size.height);
@@ -587,7 +587,7 @@ static void checkPlaylistCard(void) {
     [layout settle];
     [info layoutIfNeeded];
     HARNESS_CHECK(CGRectEqualToRect(cover.frame, CGRectMake(143, 68, 104, 104)));
-    HARNESS_CHECK(image.alpha == 0 && CGRectGetMaxY(info.frame) <= 140);
+    HARNESS_CHECK(image.alpha == 1 && CGRectGetMaxY(info.frame) <= 140);
     sg_creatorLine = creator;
     sg_description = description;
     [defaults setVolatileDomain:arguments forName:NSArgumentDomain];

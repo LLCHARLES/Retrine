@@ -89,11 +89,12 @@ static const CGFloat kSquareAspect = 1.05;
 static const NSTimeInterval SGRCrossfade = 0.35;
 
 @interface SGRPlayerMotionView : UIView
-@property (nonatomic) BOOL inCover;
+@property (nonatomic) BOOL inCover, fullWidth;
 @property (nonatomic, copy) void (^gaveUp)(NSString *);
 @property (nonatomic, strong) UIImage *stillImage;
 - (void)playFile:(NSURL *)file poster:(UIImage *)poster;
 - (void)showStill:(UIImage *)cover;
+- (void)showFullWidth:(UIImage *)cover animated:(BOOL)animated;
 - (void)handover;
 - (void)setBlurred:(BOOL)blurred animated:(BOOL)animated;
 - (void)stop;
@@ -112,7 +113,8 @@ static BOOL holdIncoming, liveFades;
     inScreen = visible;
 }
 - (void)playFile:(NSURL *)file poster:(UIImage *)poster {}
-- (void)showStill:(UIImage *)cover { self.stillImage = cover; }
+- (void)showStill:(UIImage *)cover { self.stillImage = cover; self.fullWidth = NO; }
+- (void)showFullWidth:(UIImage *)cover animated:(BOOL)animated { self.stillImage = cover; self.fullWidth = YES; }
 - (void)handover {}
 - (void)setBlurred:(BOOL)blurred animated:(BOOL)animated {}
 - (void)stop {}
@@ -253,8 +255,19 @@ SGShaderPortCoverage SGShaderPortFieldCoverage(UIView *field) { return shaderCov
 static BOOL lyricsOpen, pageOpen;
 static BOOL SGRPlayerLyricsOpen(void) { return lyricsOpen; }
 static BOOL SGRPlayerPageOpen(void) { return pageOpen; }
-static __weak UIView *sg_replacedCoverList;
+static __weak UIView *sg_replacedCoverList, *sg_host;
+static UIView *transcriptIn(UIView *host) { return nil; }
 static UIView *SGRPlayerCoverList(void) { return fixtureSleeve; }
+static const CGFloat kStillPlayer = 1.6, kStillPixels = 300;
+static BOOL harnessCoverFills, harnessVoice, sg_walking;
+static BOOL SGRPlayerCoverFills(void) { return harnessCoverFills; }
+static BOOL SGRPlayerCoverFillsFor(NSString *uri) { return harnessCoverFills && [uri hasPrefix:@"spotify:track:"]; }
+static BOOL SGPlayerVoice(void) { return harnessVoice; }
+static BOOL SGRPlayerVideoShowing(void) { return SGRPlayerNativeVideoShowing(); }
+static BOOL SGRPlayerWantsStill(void);
+static BOOL stillFits(SGRArtworkField *field);
+static BOOL consumerVisible(void);
+void SGRPlayerMotionFollowCover(void);
 static UIView *reusedTilt;
 static NSArray<UIView *> *playerTilts(void) { return reusedTilt ? @[reusedTilt] : @[]; }
 static UIView *audioCoverCellOf(UIView *tilt) { return tilt.superview; }
@@ -269,6 +282,7 @@ static id<FixtureVideo> SGCustomVideos(void) { return nil; }
 static BOOL skinVideo, landscapeVideo;
 static void SGRPlayerSkinUpdate(void) { skinVideo = SGRPlayerNativeVideoShowing(); }
 static void SGRPlayerLandscapeVideoChanged(void) { landscapeVideo = SGRPlayerNativeVideoShowing(); }
+static BOOL SGRPlayerCinemaShowing(void) { return NO; }
 #include "motion.inc"
 #include "events.inc"
 
@@ -1499,6 +1513,45 @@ int main(void) { @autoreleasepool { @try {
     terminalArtworkMiss();
     videoHandoff();
     transitionProducer();
+    // B4: Full-width cover with non-animated background survives dismiss -> reopen on the same song,
+    // and an active square clip (sg_coverClip) is preserved when SGRPlayerMotionFollowCover runs.
+    {
+        id savedFollower = sg_follower;
+        sg_follower = nil;   // non-animated background: no motion follower
+        harnessCoverFills = YES;
+        harnessPlayingURI = @"spotify:track:fullwidth";
+        UIGraphicsImageRendererFormat *fmt = [UIGraphicsImageRendererFormat preferredFormat];
+        fmt.scale = 1;
+        UIImage *bigCover = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(400, 400) format:fmt]
+            imageWithActions:^(UIGraphicsImageRendererContext *ctx) { [UIColor.redColor setFill]; UIRectFill(CGRectMake(0, 0, 400, 400)); }];
+        harnessArtwork = bigCover;
+        harnessArtworkURI = harnessPlayingURI;
+        harnessArtworkIdentity = @"track:fullwidth#exact";
+        field_viewWillAppear();
+        field_viewDidAppear();
+        SGRPlayerMotionFieldLaidOut();
+        HARNESS_CHECK(sg_motion && sg_motion.fullWidth && sg_motion.stillImage == bigCover);
+        // Dismiss player: clears sg_motion.
+        field_viewWillDisappear();
+        field_viewDidDisappear();
+        HARNESS_CHECK(!sg_motion);
+        // Reopen player on the same song with unchanged dimensions and no new artwork publication.
+        field_viewWillAppear();
+        field_viewDidAppear();
+        HARNESS_CHECK(sg_motion && sg_motion.fullWidth && sg_motion.stillImage == bigCover);
+        // Active square clip must not be cleared by SGRPlayerMotionFollowCover.
+        clearPresentation(NO);
+        SGRPlayerMotionView *square = [SGRPlayerMotionView new];
+        square.inCover = YES;
+        sg_coverClip = square;
+        sg_shown = harnessPlayingURI;
+        SGRPlayerMotionFollowCover();
+        HARNESS_CHECK(sg_coverClip == square && !sg_motion);
+        sg_coverClip = nil;
+        harnessCoverFills = NO;
+        sg_follower = savedFollower;
+        puts("motion lifecycle: full-width cover restores on reopen and preserves square clip");
+    }
     puts("motion lifecycle: all checks passed");
     return 0;
 } @catch (NSException *e) { HARNESS_FAIL(@"%@ %@", e, e.callStackSymbols); } } }

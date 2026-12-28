@@ -172,6 +172,7 @@ static CGFloat boothSide(CGFloat size) { return size < 1 ? 46 : 62; }
     CGFloat _radius, _drawnWidth;     // the farthest place's distance in the venue drawn
     CGFloat _size;                    // the parts' and the listener's: smaller on a small stage, or their names would not fit
     SGStageVenue _venue;
+    CAShapeLayer *_selectionRing;
     // The part in the hand: from the finger to its middle, and whether it was moved at all.
     SGStageMark *_held;
     CGPoint _grab, _grabbedAt;
@@ -224,6 +225,8 @@ static CAShapeLayer *shapeIn(CALayer *layer, UIColor *fill, UIColor *stroke, CGF
     _boards = shapeIn(_stage.layer, nil, [UIColor colorWithWhite:0 alpha:0.55], 1);
     _reach = shapeIn(_stage.layer, nil, SGAccentMark(), 1.5);
     _reach.opacity = 0;
+    _selectionRing = shapeIn(_stage.layer, nil, UIColor.whiteColor, 2);
+    _selectionRing.opacity = 0;
     _listener = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 48, 48)];
     _listener.userInteractionEnabled = NO;
     _head = SGStageListenerHead();
@@ -240,6 +243,7 @@ static CAShapeLayer *shapeIn(CALayer *layer, UIColor *fill, UIColor *stroke, CGF
         mark.moved = ^(SGStageSpot spot) {
             SGSetStageSpot(place, spot);
             [weakSelf placeMarksAnimated:YES];
+            if (weakSelf.onSpotChanged) weakSelf.onSpotChanged(place, spot);
         };
         // A press with no wait takes the finger from the table and the page's swipe back, which a pan would share it with.
         UILongPressGestureRecognizer *drag = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(dragged:)];
@@ -310,14 +314,55 @@ static CAShapeLayer *shapeIn(CALayer *layer, UIColor *fill, UIColor *stroke, CGF
 
 #pragma mark - where things are
 
+- (void)setCompactPlayerStyle:(BOOL)compactPlayerStyle {
+    if (_compactPlayerStyle == compactPlayerStyle) return;
+    _compactPlayerStyle = compactPlayerStyle;
+    _caption.hidden = compactPlayerStyle;
+    _back.hidden = compactPlayerStyle;
+    if (compactPlayerStyle) {
+        _floor.fillColor = [UIColor colorWithWhite:1 alpha:0.08].CGColor;
+        _floor.strokeColor = [UIColor colorWithWhite:1 alpha:0.2].CGColor;
+        _lines.strokeColor = [UIColor colorWithWhite:1 alpha:0.26].CGColor;
+        _walls.strokeColor = [UIColor colorWithWhite:1 alpha:0.35].CGColor;
+        _solids.fillColor = [UIColor colorWithWhite:1 alpha:0.18].CGColor;
+        _you.textColor = UIColor.whiteColor;
+        for (SGStageMark *mark in _marks) mark.name.textColor = UIColor.whiteColor;
+    }
+    _drawnWidth = 0;
+    [self setNeedsLayout];
+}
+
+- (void)setSelectedPlace:(SGStagePlace)selectedPlace {
+    _selectedPlace = selectedPlace;
+    [self updateSelectionRing];
+}
+
+- (void)updateSelectionRing {
+    if (!_compactPlayerStyle || _selectedPlace < 0 || _selectedPlace >= (SGStagePlace)_marks.count) {
+        _selectionRing.opacity = 0;
+        return;
+    }
+    SGStageMark *mark = _marks[_selectedPlace];
+    if (mark.hidden || !SGStageOn()) {
+        _selectionRing.opacity = 0;
+        return;
+    }
+    CGFloat r = [self halfOf:mark] + 4;
+    _selectionRing.path = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(mark.center.x - r, mark.center.y - r, 2 * r, 2 * r)].CGPath;
+    _selectionRing.opacity = 0.85;
+}
+
 // The stage's radius at its largest, in a drawing this wide.
 - (CGFloat)radiusFor:(CGFloat)width {
-    return fmax(90, fmin(kWidest, width / 2 - kAround));
+    CGFloat cap = _compactPlayerStyle ? 112 : kWidest;
+    CGFloat around = _compactPlayerStyle ? 18 : kAround;
+    return fmax(76, fmin(cap, width / 2 - around));
 }
 
 - (CGPoint)front {
-    UIEdgeInsets sides = SGPageColumnSides(self);
-    return CGPointMake((_stage.bounds.size.width + sides.left - sides.right) / 2, kOver + _radius);
+    UIEdgeInsets sides = _compactPlayerStyle ? UIEdgeInsetsZero : SGPageColumnSides(self);
+    CGFloat over = _compactPlayerStyle ? 22 : kOver;
+    return CGPointMake((_stage.bounds.size.width + sides.left - sides.right) / 2, over + _radius);
 }
 
 // How far a part reaches from its middle, the singer's walls with it.
@@ -354,6 +399,9 @@ static CAShapeLayer *shapeIn(CALayer *layer, UIColor *fill, UIColor *stroke, CGF
 
 - (CGSize)sizeThatFits:(CGSize)size {
     CGFloat width = size.width - self.layoutMargins.left - self.layoutMargins.right;
+    if (_compactPlayerStyle) {
+        return CGSizeMake(size.width, 22 + [self radiusFor:width] + 34);
+    }
     CGFloat caption = ceil([_caption sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)].height);
     CGFloat button = MAX(kBack, ceil([_back sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)].height));
     CGFloat words = self.showsBoth ? caption + button : MAX(caption, button);
@@ -364,14 +412,17 @@ static CAShapeLayer *shapeIn(CALayer *layer, UIColor *fill, UIColor *stroke, CGF
     [super layoutSubviews];
     CGFloat inset = self.layoutMargins.left, width = self.bounds.size.width - inset - self.layoutMargins.right;
     if (width <= 0) return;
-    CGFloat height = kOver + [self radiusFor:width] + kUnder;
-    if (_drawnWidth != width || _stage.frame.size.width != self.bounds.size.width || _caption.frame.origin.x != inset) {
+    CGFloat over = _compactPlayerStyle ? 22 : kOver;
+    CGFloat under = _compactPlayerStyle ? 34 : kUnder;
+    CGFloat height = over + [self radiusFor:width] + under;
+    if (_drawnWidth != width || _stage.frame.size.width != self.bounds.size.width || (!_compactPlayerStyle && _caption.frame.origin.x != inset)) {
         _drawnWidth = width;
         // As wide as the page: a hall and a field go on past the rows' cards.
         _stage.frame = CGRectMake(0, 0, self.bounds.size.width, height);
         _lights.frame = _stage.bounds;
         [self drawRoomAnimated:NO];
     }
+    if (_compactPlayerStyle) return;
     CGFloat caption = ceil([_caption sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)].height);
     _caption.frame = CGRectMake(inset, height + kHintGap, width, caption);
     CGSize fit = [_back sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)];
@@ -425,7 +476,7 @@ static void setPath(CAShapeLayer *shape, UIBezierPath *path, CAMediaTimingFuncti
     setPath(_floor, placed(SGStageFloor(plan)), timing);
     setPath(_walls, placed(SGStageWalls(_venue, plan)), timing);
     // The hall and the grass go on past the drawing.
-    BOOL goesOn = _venue == SGStageVenueHall || _venue == SGStageVenueOpenAir;
+    BOOL goesOn = !_compactPlayerStyle && (_venue == SGStageVenueHall || _venue == SGStageVenueOpenAir);
     _farOff.frame = CGRectMake(0, size.height - 34, size.width, 34);
     _farOff.hidden = !goesOn;
     [CATransaction commit];
@@ -451,6 +502,7 @@ static void setPath(CAShapeLayer *shape, UIBezierPath *path, CAMediaTimingFuncti
         }
         [self placeNames];
         [self showBack];
+        [self updateSelectionRing];
     };
     if (!animated || UIAccessibilityIsReduceMotionEnabled()) {
         [CATransaction begin];
@@ -622,6 +674,11 @@ static void setPath(CAShapeLayer *shape, UIBezierPath *path, CAMediaTimingFuncti
     SGStageMark *mark = (SGStageMark *)drag.view;
     CGPoint finger = [drag locationInView:_stage];
     if (drag.state == UIGestureRecognizerStateBegan) {
+        if (_compactPlayerStyle && _selectedPlace != mark.place) {
+            _selectedPlace = mark.place;
+            [self updateSelectionRing];
+            if (self.onSelectPlace) self.onSelectPlace(mark.place);
+        }
         // From where the part is on screen, which a spring may still be moving.
         CGPoint at = mark.layer.presentationLayer ? mark.layer.presentationLayer.position : mark.center;
         [mark.layer removeAllAnimations];
@@ -655,12 +712,14 @@ static void setPath(CAShapeLayer *shape, UIBezierPath *path, CAMediaTimingFuncti
     if (!sameSpot(spot, was)) {
         if (atHome) [_snap impactOccurred];
         SGSetStageSpot(mark.place, spot);
+        if (self.onSpotChanged) self.onSpotChanged(mark.place, spot);
     }
     mark.center = shown;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     [self settle:mark];
     [self drawReach];
+    [self updateSelectionRing];
     [CATransaction commit];
     [self placeNames];
     [self showBack];
@@ -714,8 +773,10 @@ static void setPath(CAShapeLayer *shape, UIBezierPath *path, CAMediaTimingFuncti
 - (void)tappedTwice:(UITapGestureRecognizer *)tap {
     SGStageMark *mark = (SGStageMark *)tap.view;
     [_snap impactOccurred];
-    SGSetStageSpot(mark.place, SGStageHome(mark.place));
+    SGStageSpot home = SGStageHome(mark.place);
+    SGSetStageSpot(mark.place, home);
     [self placeMarksAnimated:YES];
+    if (self.onSpotChanged) self.onSpotChanged(mark.place, home);
 }
 
 #if SG_HARNESS

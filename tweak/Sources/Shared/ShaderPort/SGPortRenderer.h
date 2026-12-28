@@ -56,6 +56,7 @@ SGPortFailure SGPortCommandFailure(NSError *error);
 @property (nonatomic, readonly) BOOL feedback, wantsClip, wantsText;
 @property (nonatomic, readonly) BOOL wantsAudio, wantsSound;
 @property (nonatomic, readonly) BOOL wantsSpectrum, wantsWave, wantsKeys;
+@property (nonatomic, readonly) BOOL wantsTouch;
 @property (nonatomic, copy) NSArray<SGPortLine *> *lines;
 @property (nonatomic, strong) id<MTLTexture> clip;
 // Optional full-screen drawable behind the controls. Lines stay in their own stage.

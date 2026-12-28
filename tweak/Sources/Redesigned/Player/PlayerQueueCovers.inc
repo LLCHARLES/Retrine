@@ -54,7 +54,7 @@ static UIImage *coverPlaceholder(void) {
         NSString *uid = queueValue(track, @"UID");
         NSString *key = [uid isKindOfClass:NSString.class] && uid.length ? historyKey(track) : SGURIString(track.URI);
         NSString *album = (key.length && [rowKeys countForObject:key] == 1 ? SGTrackAlbumURI(reported[key]) : nil) ?: SGTrackAlbumURI(track);
-        NSURL *url = SGRPlayerTrackCoverURL(track, album, YES);
+        NSURL *url = SGRPlayerTrackCoverURL(track, album, YES) ?: self->_meta[SGURIString(track.URI)].coverURL;
         NSArray *sourceSize = url ? @[url.absoluteString, @(self->_musicStyle ? kMusicCoverSide : kCoverSide)] : nil;
         SGRQueueArtwork *descriptor = self->_descriptors[path];
         if (descriptor.occurrence != track || !(descriptor.album == album || [album isEqual:descriptor.album]) ||
@@ -85,7 +85,7 @@ static UIImage *coverPlaceholder(void) {
     SGRQueueCoverRequest *request = _coming[key];
     if (request) { [request.cells setObject:descriptor forKey:cell]; return nil; }
     // Only the read retains a leased still URL, not a recycled cell's descriptor.
-    NSURL *url = SGRPlayerTrackCoverURL(descriptor.occurrence, descriptor.album, YES);
+    NSURL *url = SGRPlayerTrackCoverURL(descriptor.occurrence, descriptor.album, YES) ?: _meta[SGURIString(descriptor.occurrence.URI)].coverURL;
     if (![url.absoluteString isEqual:key.firstObject]) return nil;
     request = [SGRQueueCoverRequest new];
     request.cells = [NSMapTable weakToStrongObjectsMapTable];

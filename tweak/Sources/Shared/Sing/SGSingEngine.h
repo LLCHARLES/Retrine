@@ -68,6 +68,8 @@ void SGSingEngineSetLevel(SGSingEngine *engine, float level);
 // level above. Only a model that gives the drums and the bass can tell them apart (SGSingSeparator's stems): with another,
 // all of it is `other`. 1 each until set.
 void SGSingEngineSetInstruments(SGSingEngine *engine, float drums, float bass, float other);
+// Coherent atomic update of all five non-vocal stem gains (0..1); guitar/piano crossover bypasses when equal to `other`.
+void SGSingEngineSetSixStems(SGSingEngine *engine, float drums, float bass, float guitar, float piano, float other);
 // Where the parts sound, and the venue: its setters from any thread, the rest is the engine's own.
 SGSingStage *SGSingEngineStage(SGSingEngine *engine);
 

@@ -27,6 +27,9 @@ static const NSUInteger discographyAlbumTransfers = 6;
 @end
 
 @implementation SGSpotifyRelease
+- (BOOL)hiddenBy:(NSSet<NSString *> *)hidden {
+    return [hidden containsObject:self.uri] || (self.editions && [hidden intersectsSet:self.editions]);
+}
 - (void)mergeAlbum:(SGSpotifyRelease *)details creditsOnly:(BOOL)creditsOnly {
     if (!creditsOnly) {
         if (details.kind) {
@@ -149,6 +152,22 @@ NSArray *SGSpotifyFollowingReleases(NSArray *records, NSString *today) {
         if (item.date.length == 10 && [item.date compare:today] != NSOrderedDescending) [dated addObject:item];
     }
     return SGSpotifyLatestReleases(dated);
+}
+
+NSArray *SGSpotifyVisibleFollowing(NSArray<SGSpotifyRelease *> *items, BOOL releasesOnly, NSDictionary *hidden,
+                                    NSDictionary<NSString *, NSDictionary *> *artistHidden) {
+    if (!releasesOnly && !hidden.count) return items;
+    NSMutableSet *omitted = [NSMutableSet setWithArray:hidden.allKeys];
+    if (releasesOnly) for (NSDictionary *albums in artistHidden.allValues) [omitted addObjectsFromArray:albums.allKeys];
+    NSMutableArray *visible = [NSMutableArray array];
+    for (SGSpotifyRelease *item in items) {
+        if ([item hiddenBy:omitted]) continue;
+        if (releasesOnly && (item.kind == SGCompilations || !SGSpotifyValidURI(item.uri, @"album") ||
+            (item.title.length && [item.title rangeOfString:@"(?i)[(\\[](?:audio commentary|artist interview|podcast episode)[)\\]]\\s*$"
+                options:NSRegularExpressionSearch].location != NSNotFound))) continue;
+        [visible addObject:item];
+    }
+    return visible;
 }
 
 static NSArray *selectGroups(NSArray *fields, NSArray *rows, BOOL full, BOOL *limited) {

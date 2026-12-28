@@ -23,6 +23,7 @@
 // Threading: main thread only.
 #import <UIKit/UIKit.h>
 #import "Redesigned/Kit/SGRLayout.h"
+#import "Redesigned/Home/HomeRules.h"
 
 // The Home look (the first row of the Home page): Top picks and the color behind it, the title's glass pill with the
 // filter menu and the page's color. Off, none of those hooks install and Home has the plain title. On until switched
@@ -61,6 +62,9 @@ static inline NSInteger SGRHomeStoredTopPicksStyle(void) {
 // The title row stays where it is as the feed scrolls under it, over the feed's hard top edge shaped to the row
 // (HomeHeader.x), rather than rising and fading away. Off until switched on; read at launch.
 #define SGRKeyHomeKeepTitle @"spotifyglass.redesign.home.keepTitle"
+// The New Music Friday ring turns without end when set, as it did before it turned once as a greeting (HomeHeader.x). Off
+// until switched on; a change posts SGMotionChangedNotification and applies at once.
+#define SGRKeyHomeFridayRing @"spotifyglass.redesign.home.fridayRing"
 // Parts of Home hidden when set (HomeSections.x): the shortcuts grid and the DJ.
 #define SGRKeyHomeHideShortcuts @"spotifyglass.redesign.home.hide.shortcuts"
 #define SGRKeyHomeHideDJ @"spotifyglass.redesign.home.hide.dj"
@@ -77,6 +81,25 @@ static inline NSInteger SGRHomeStoredTopPicksStyle(void) {
 #define SGRKeyHomeShelfHidePrefix @"spotifyglass.redesign.home.hide.shelf."
 // The shelves seen lately: identity -> the date it was last on Home (HomeShelves.m).
 #define SGRKeyHomeShelvesSeen @"spotifyglass.redesign.home.shelvesSeen"
+// User-configured Home section order (array of section IDs: SGRHomeSectionID* or shelf identities).
+#define SGRKeyHomeSectionOrder @"spotifyglass.redesign.home.sectionOrder"
+// Custom Home shortcuts visibility (hidden when set; default shown when custom shortcuts exist).
+#define SGRKeyHomeHideCustomShortcuts @"spotifyglass.redesign.home.hide.customShortcuts"
+// User-configured custom Home shortcuts (array of {id, title, target, symbol} dictionaries).
+#define SGRKeyHomeCustomShortcuts @"spotifyglass.redesign.home.customShortcuts"
+// Custom shortcuts density: 0 = Automatic (horizontal strip), 2 / 3 / 4 = grid row count.
+#define SGRKeyHomeShortcutRows @"spotifyglass.redesign.home.shortcutRows"
+
+#define SGRHomeCustomShortcutsChanged @"SGRHomeCustomShortcutsChanged"
+
+static inline BOOL SGRHomeHasCustomSectionOrder(void) {
+    NSArray *order = [NSUserDefaults.standardUserDefaults arrayForKey:SGRKeyHomeSectionOrder];
+    return [order isKindOfClass:NSArray.class] && order.count > 0;
+}
+
+static inline NSInteger SGRHomeClampShortcutRowsInline(NSInteger rows) {
+    return SGRHomeClampShortcutRows(rows);
+}
 
 @class SGModRow;
 SGModRow *SGRHomeTopPicksRow(void);

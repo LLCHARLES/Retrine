@@ -48,7 +48,7 @@ xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fo
     "$(dirname "$0")/main.m" "$(dirname "$0")/../scene.m" "$(dirname "$0")/stubs.m" "$(dirname "$0")/../tabbar/touch.m" -framework IOKit \
     "$OUT"/gen/*.m "$OUT"/gen/*.o "$SRC/Redesigned/Artist/ArtistHiddenReleases.m" \
     "$SRC/Redesigned/Artist/ArtistDiscography.m" "$SRC/Redesigned/Artist/ArtistReleaseOverrides.m" \
-    "$SRC/Shared/ArtistProfile/SGArtistIdentity.m" "$SRC/Redesigned/Kit/SGRPass.m" \
+    "$SRC/Shared/ArtistProfile/SGArtistIdentity.m" "$SRC/Shared/ArtistProfile/SGArtistAIBadge.m" "$SRC/Redesigned/Kit/SGRPass.m" \
     "$SRC/Shared/LocalFiles/LocalMusicIndex.m" "$SRC/Shared/LocalFiles/LocalMusicCache.m" \
     "$SRC/Shared/SpotifyMetadata/SGSpotifyReleases.m" "$SRC/Redesigned/Artist/ReleaseCard.m" \
     "$SRC/Core/SGVisualMode.m" "$SRC/Redesigned/Kit/SGRModeCover.m" \
@@ -56,7 +56,7 @@ xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fo
     "$SRC/Redesigned/Kit/SGRPlayingBarsView.m" "$(dirname "$0")/../shared/bars-player.m" \
     "$SRC"/Core/SGLog.m "$SRC"/Core/SGPrefs.m "$SRC"/Core/SGViewTree.m "$SRC"/Core/SGGlass.m \
     "$SRC/Core/SGLegacyGlass.m" "$SRC/Core/SGGlassTouch.m" \
-    "$SRC"/Core/SGBackdrop.m "$SRC"/Core/SGFlagForce.m "$SRC"/Core/SGUIMode.m "$SRC"/Core/SGLocalize.m "$SRC"/Settings/SGPageStyle.m "$SRC/../../harness/shared/settings-bars.m" \
+    "$SRC"/Core/SGBackdrop.m "$SRC/Core/SGBackdropLuma.m" "$SRC"/Core/SGFlagForce.m "$SRC"/Core/SGUIMode.m "$SRC"/Core/SGLocalize.m "$SRC"/Settings/SGPageStyle.m "$SRC/../../harness/shared/settings-bars.m" \
     "$SRC"/Redesigned/Kit/SGRPalette.m "$SRC"/Redesigned/Kit/SGRField.m "$SRC"/Redesigned/Kit/SGRFlow.m "$SRC"/Redesigned/Kit/SGRFluid.m "$SRC"/Redesigned/Kit/SGRFluidGPU.m "$SRC"/Shared/AnimatedArtwork/SGMotionCatalog.m "$SRC"/Shared/AnimatedArtwork/SGMotionStore.m "$SRC"/Shared/AnimatedArtwork/SGMotionTicket.m \
     "$SRC/Shared/TrackColors/TrackInk.m" \
     "$SRC"/Shared/Lyrics/LyricsLanguage.m -framework NaturalLanguage -Wl,-dead_strip \

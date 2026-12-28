@@ -20,6 +20,7 @@ NSSet<NSString *> *SGPrivatePreferenceKeys(void) {
                                     @"spotifyglass.sleepTimer.repeatHeld", @"spotifyglass.stats.others.asked",
                                     SGKeySponsorBlockUserIDServer, SGKeySponsorBlockDrafts, @"spotifyglass.sponsorblock.userID",
                                     @"spotifyglass.musixmatch.token", @"spotifyglass.motion.token",
+                                    @"spotifyglass.pixieOfflineLyricsSources", @"spotifyglass.pixieOfflineLyricsRefresh",
                                     @"spotifyglass.redesign.lyrics.lineCorrections"]];
     });
     return keys;

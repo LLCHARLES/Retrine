@@ -39,6 +39,7 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(UIWindow *window) {
     // The tab bar reads the switch as each scroll goes; a bar minimized when it goes off grows back at once.
     SGModRow *minimize = SGSwitchRow(SGL(@"settings.nowplayingbar.minimize.title", @"Minimize while scrolling"), SGL(@"settings.nowplayingbar.minimize.subtitle", @"Between two tabs as a page scrolls down"), SGRKeyNavbarMinimize);
     minimize.changed = ^(BOOL on) {
+        SGRUIKitTabBarMinimizeChanged();
         if (!on) SGRSetTabBarMinimized(NO, NO);
         SGRRefreshTabBar();
     };
@@ -52,6 +53,19 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(UIWindow *window) {
         @[SGL(@"settings.nowplayingbar.artists.all", @"All"), SGL(@"settings.nowplayingbar.artists.main", @"Main artist"),
           SGL(@"settings.nowplayingbar.artists.none", @"None")], SGRBarArtistsAll);
     artists.chosen = ^(NSInteger index) { SGRNowPlayingBarFollowTabBar(); };
+    SGModRow *titleLines = SGPickRow(SGL(@"settings.nowplayingbar.title_lines.title", @"Title lines"),
+        SGL(@"settings.nowplayingbar.title_lines.subtitle", @"When the mini player is expanded"), SGRKeyBarTitleLines,
+        @[SGL(@"settings.nowplayingbar.title_lines.one", @"1 line"), SGL(@"settings.nowplayingbar.title_lines.two", @"2 lines")],
+        SGRBarTitleLinesOne);
+    titleLines.chosen = ^(NSInteger index) { SGRNowPlayingBarFollowTabBar(); };
+    SGModRow *artistPosition = SGPickRow(SGL(@"settings.nowplayingbar.artist_position.title", @"Artist position"), nil, SGRKeyBarArtistPosition,
+        @[SGL(@"settings.nowplayingbar.artist_position.under", @"Under title"), SGL(@"settings.nowplayingbar.artist_position.beside", @"Beside title")],
+        SGRBarArtistUnder);
+    artistPosition.chosen = ^(NSInteger index) { SGRNowPlayingBarFollowTabBar(); };
+    SGModRow *buttonSize = SGPickRow(SGL(@"settings.nowplayingbar.button_size.title", @"Control button size"), nil, SGRKeyBarButtonSize,
+        @[SGL(@"settings.nowplayingbar.button_size.compact", @"Compact"), SGL(@"settings.nowplayingbar.button_size.standard", @"Standard"),
+          SGL(@"settings.nowplayingbar.button_size.large", @"Large")], SGRBarButtonSizeStandard);
+    buttonSize.chosen = ^(NSInteger index) { SGRNowPlayingBarFollowTabBar(); };
     NSArray *presets = @[SGL(@"settings.nowplayingbar.controls.play", @"Play only"),
                          SGL(@"settings.nowplayingbar.controls.like", @"Play & Like"),
                          SGL(@"settings.nowplayingbar.controls.next", @"Play & Next"),
@@ -80,6 +94,8 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(UIWindow *window) {
     moving.changed = ^(BOOL on) {
         [NSNotificationCenter.defaultCenter postNotificationName:SGRKeyBarMotion object:nil];
     };
+    SGModRow *cover = SGShownRow(SGL(@"settings.nowplayingbar.cover.title", @"Cover artwork"), nil, SGRHideBarCover);
+    cover.changed = ^(BOOL on) { SGRNowPlayingBarFollowTabBar(); };
     SGModRow *device = SGShownRow(SGL(@"settings.nowplayingbar.hide_device_button.title", @"Device button"),
         SGL(@"settings.nowplayingbar.hide_device_button.subtitle", @"On the full mini player"), SGRHideBarConnect);
     device.defaultOn = YES;
@@ -88,6 +104,12 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(UIWindow *window) {
     progress.changed = ^(BOOL on) { SGRNowPlayingBarFollowTabBar(); };
     SGRWithLooks(progress, SGRMiniatureBar, SGRMiniatureBarProgress);
     NSMutableArray *rows = [NSMutableArray arrayWithObject:minimize];
+    BOOL uikit = SGRUIKitTabBarOn();
+    if (SGRSystemTabBarAvailable()) {
+        SGModRow *apple = SGNeedsRestart(SGOptionRow(SGL(@"settings.nowplayingbar.apple_tabbar.title", @"Apple's tab bar"),
+            SGL(@"settings.nowplayingbar.apple_tabbar.subtitle", @"iOS draws and shrinks the bar, not Retrine"), SGRKeySystemTabBar));
+        [rows addObject:apple];
+    }
     if (SGBelowiOS26()) {
         SGModRow *expand = SGSwitchRow(SGL(@"settings.nowplayingbar.expand.title", @"Expand on scroll up"),
             SGL(@"settings.nowplayingbar.expand.subtitle", @"Off: only at the top of the page or on a tap on a tab"), SGRKeyNavbarExpandOnScrollUp);
@@ -100,9 +122,15 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(UIWindow *window) {
         inlineConnect,
         inlineArtist,
         artists,
+        titleLines,
+        artistPosition,
         SGSwitchRow(SGL(@"settings.nowplayingbar.motion.title", @"Animate song changes"), nil, SGRKeyBarTrackDepth),
         controls,
-        compact,
+        buttonSize,
+    ]];
+    if (!uikit) [rows addObject:compact];
+    [rows addObjectsFromArray:@[
+        cover,
         shape,
         moving,
         tint, color,

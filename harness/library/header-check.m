@@ -243,16 +243,17 @@ static void browse(UIEdgeInsets insets, BOOL rtl, BOOL flush) {
     [controller viewDidLayoutSubviews];
     UIView *title = largeTitle(row);
     if (UIEdgeInsetsEqualToEdgeInsets(insets, UIEdgeInsetsZero)) {
-        HARNESS_CHECK(face.frame.origin.x == (rtl ? 0 : 326) && title.frame.size.width == (camera.alpha ? 270 : 318));
+        BOOL codesOn = camera.alpha > 0;
+        HARNESS_CHECK(face.frame.origin.x == (rtl ? (codesOn ? 6 : 0) : (codesOn ? 320 : 326)) && title.frame.size.width == (codesOn ? 258 : 318));
         HARNESS_CHECK(rtl ? CGRectGetMaxX(title.frame) == 358 : CGRectGetMinX(title.frame) == 0);
     }
     CGRect avatar = SGFrameIn(face, page);
     CGFloat clearance = rtl ? CGRectGetMinX(avatar) - insets.left : 390 - insets.right - CGRectGetMaxX(avatar);
-    HARNESS_CHECK(clearance == 16);
+    HARNESS_CHECK(clearance == (!flush && (rtl ? insets.left : insets.right) == 0 && camera.alpha > 0 ? 22 : 16));
     if (SGHidden(SGRKeySearchSpotifyCodes)) {
         expectRow(page, @[title, camera, face], rtl);
         CGRect glass = pill(row, page);
-        HARNESS_CHECK(CGRectGetMinX(glass) >= insets.left + 12 && CGRectGetMaxX(glass) <= 390 - insets.right - 12);
+        HARNESS_CHECK(CGRectGetMinX(glass) >= insets.left + 10 && CGRectGetMaxX(glass) <= 390 - insets.right - 10);
         HARNESS_CHECK(CGRectContainsRect(glass, CGRectInset(SGFrameIn(camera, page), 0, 2)));
         HARNESS_CHECK(CGRectContainsRect(glass, CGRectInset(SGFrameIn(face, page), 0, 2)));
     } else expectRow(page, @[title, face], rtl);

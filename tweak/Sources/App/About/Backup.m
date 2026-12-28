@@ -43,17 +43,22 @@
 #import "Redesigned/Kit/SGRMotionPolicy.h"
 #import "Redesigned/Kit/SGRSideways.h"
 #import "Redesigned/Library/Library.h"
+#import "Redesigned/Search/Search.h"
 #import "Redesigned/Theme/AppLook.h"
 #import "Redesigned/Theme/PlayerSkin.h"
 #import "Redesigned/Navbar/BarTint.h"
+#import "Redesigned/Navbar/Navbar.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Redesigned/Radio/RadioPlacement.h"
 #import "Redesigned/Lyrics/LyricsLook.h"
 #import "Redesigned/Theme/SGRThemeStore.h"
 #import "Redesigned/Player/Player.h"
+#import "Redesigned/Player/PlayerChorus.h"
 #import "Redesigned/Player/PlayerElements.h"
+#import "Redesigned/Player/PlayerLyricLine.h"
 #import "Redesigned/Podcast/Podcast.h"
 #import "Redesigned/Artist/ArtistHiddenReleases.h"
+#import "Shared/ArtistProfile/SGArtistAIBadge.h"
 #import "Redesigned/Artist/ArtistDiscography.h"
 #import "Redesigned/Artist/ArtistReleaseOverrides.h"
 #import "Redesigned/Home/SGRPageAmbient.h"
@@ -80,12 +85,17 @@
 #import "Shared/Player/SpeedPitchSongs.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 
+static BOOL isRetrineSetting(NSString *key) {
+    return [key isEqual:SGRKeyFollowingHideNonReleases] || [key isEqual:SGRKeyFollowingHiddenReleases] ||
+        [key isEqual:SGKeyArtistAIBadge] || [key isEqual:SGKeyArtistAIOverrides];
+}
+
 // Install-local state must survive replacement as well as stay out of the exported document.
 static BOOL isSetting(NSString *key) {
-    if (![key hasPrefix:@"spotifyglass."]) return NO;
+    if (![key hasPrefix:@"spotifyglass."] && !isRetrineSetting(key)) return NO;
     if ([key isEqual:SGKeyTrimSilenceSaved] || [key isEqual:@"spotifyglass.home.savedWithoutPreviews"] ||
         [key isEqual:@"spotifyglass.redesign.home.savedWithoutPreviews"] || [key isEqual:@"spotifyglass.redesign.player.menuRows.glyphs"] ||
-        [key isEqual:SGRKeyHomeShelvesSeen] || [key isEqual:SGKeyLastTrack] ||
+        [key isEqual:SGRKeyHomeShelvesSeen] || [key isEqual:SGRKeyLibrarySavedFilter] || [key isEqual:SGKeyLastTrack] ||
         [key isEqual:SGKeyAudioOutputBalance] || [key isEqual:SGKeyHiddenVideos]) return NO;
     // Choosing a paid voice authorizes sending introductions with this install's key.
     if ([key isEqual:SGKeyVitrineDJElevenVoice]) return NO;
@@ -93,7 +103,8 @@ static BOOL isSetting(NSString *key) {
     if ([key hasPrefix:@"spotifyglass.sing."] && [key hasSuffix:@".downloadPaused"]) return NO;
     if ([key isEqual:SGKeyDJQueueSession] || [key isEqual:SGKeySearchRecents] || [key isEqual:SGKeySeenNew] ||
         [key isEqual:SGRKeyPlayerBluetoothProducts] || [key isEqual:SGKeyLyricsRouteOffsets] ||
-        [key isEqual:SGRKeyFullBleedCovers] || [key isEqual:SGRKeyFullCoverMigrated]) return NO;
+        [key isEqual:SGRKeyFullBleedCovers] || [key isEqual:SGRKeyFullCoverMigrated] ||
+        [key isEqual:SGKeyShaderPortBenchmarkResult] || [key isEqual:SGKeyShaderPortRecents]) return NO;
     if (SGPrivatePreferenceKey(key) || [key isEqual:SGKeySponsorBlockServer] || [key isEqual:SGKeyLyricsOpenAIBaseURL] ||
         [key isEqual:@"spotifyglass.wireguard"] || [key isEqual:SGKeyRedesignUntested] || [key isEqual:SGKeyRedesignStarting] ||
         ([key hasPrefix:@"spotifyglass.dsp."] && [key hasSuffix:@".file"])) return NO;
@@ -286,7 +297,7 @@ void SGShareDiagnostics(UIViewController *presenter) {
         UIViewController *owner = weakPresenter;
         if (!SGDiagnosticsCanPresentFrom(owner)) return;
         if (error) {
-            [owner presentViewController:settingsAlert(SGL(@"settings.mod.share_diagnostics.title", @"Share diagnostics"), error.localizedDescription, nil, nil) animated:YES completion:nil];
+            [owner presentViewController:settingsAlert(SGL(@"settings.mod.share_diagnostics.alert.title", @"Share Diagnostics"), error.localizedDescription, nil, nil) animated:YES completion:nil];
             return;
         }
         UIActivityViewController *sheet = [[UIActivityViewController alloc] initWithActivityItems:@[url] applicationActivities:nil];
@@ -314,7 +325,7 @@ static Class settingClass(NSString *key, NSDictionary *registered) {
     if ([key isEqual:SGRKeyArtistReleaseOverrides]) return NSDictionary.class;
     if ([key isEqual:SGKeyAppBackgroundMode] || [key isEqual:SGKeyAppBackgroundRGB]) return NSNumber.class;
     if (streamSwitch(key) || [key isEqual:SGKeyPopularLimit]) return NSNumber.class;
-    if ([key isEqual:SGKeyArtworkDesigns] || [key isEqual:SGRKeyTheme]) return NSDictionary.class;
+    if ([key isEqual:SGKeyArtworkDesigns] || [key isEqual:SGRKeyTheme] || [key isEqual:SGKeyModeStrengths]) return NSDictionary.class;
     if ([key isEqual:SGRKeyMotionMode] || [key isEqual:SGRKeyHapticPolicy]) return NSNumber.class;
     if ([key isEqual:SGRKeyLook] || [key isEqual:SGRKeyPlayerStyle] ||
         [key isEqual:SGRKeyAppLandscape] || [key isEqual:SGRKeyLibraryPinnedRow]) return NSNumber.class;
@@ -331,7 +342,9 @@ static Class settingClass(NSString *key, NSDictionary *registered) {
         [key isEqual:SGKeyVitrineDJLearns] || [key isEqual:SGKeyVitrineDJSuggestions] || [key isEqual:SGKeyVitrineDJDailyLimit] ||
         [key isEqual:SGKeyVitrineDJMatch] || [key isEqual:SGKeyVitrineDJMatchFile]) return NSNumber.class;
     if ([key isEqual:SGKeyVitrineDJRequests] || [key isEqual:SGKeyVitrineDJWords] || [key isEqual:SGKeyVitrineDJPhoneVoice]) return NSString.class;
-    if ([key isEqual:SGKeyLegacyGlass] || [key isEqual:SGRKeyPodcast]) return NSNumber.class;
+    if ([key isEqual:SGKeyLegacyGlass] || [key isEqual:SGRKeyPodcast] ||
+        [key isEqual:SGRKeyFollowingHideNonReleases] || [key isEqual:SGKeyArtistAIBadge]) return NSNumber.class;
+    if ([key isEqual:SGRKeyFollowingHiddenReleases] || [key isEqual:SGKeyArtistAIOverrides]) return NSDictionary.class;
     if (![key hasPrefix:@"spotifyglass."]) return Nil;
     NSString *name = [key substringFromIndex:@"spotifyglass.".length];
     static NSSet *numbers, *strings, *stringLists, *numberLists;
@@ -349,7 +362,7 @@ static Class settingClass(NSString *key, NSDictionary *registered) {
             "lockscreen.dimArtwork lockscreen.keepWidgetCover lockscreen.lyricsLayout lockscreen.lyricsSize lockscreen.lyricsStyle lockscreen.star lockscreen.star.back lockscreen.translation lossless lyrics.appleIntelligence "
             "lyrics.askMode lyrics.besideEevee lyrics.bingTranslate lyrics.culturalNotes lyrics.googleTranslate lyrics.offline lyrics.pip lyrics.pip.alignment lyrics.pip.info "
             "lyrics.pip.layout lyrics.pip.verticalPosition lyrics.pronunciationNotation lyrics.translateEverySong lyrics.translateOnDevice lyrics.translateTitles lyricsAllTracks lyricsCard lyricsCredit "
-            "lyricsDelay lyricsFillWords lyricsFurigana lyricsJapaneseKana lyricsMeanings lyricsPreferWordTiming lyricsPronunciationHangul lyricsRomanised lyricsSimulateWords lyricsTranslationLanguage "
+            "lyricsDelay lyricsFillWords lyricsFurigana lyricsJapaneseKana lyricsMeanings lyricsMusixmatchOnNetEase lyricsPreferWordTiming lyricsPronunciationHangul lyricsRomanised lyricsSimulateWords lyricsTranslationLanguage "
             "motion.lowdata navbar planLabel.backgroundColor planLabel.color planLabel.mode player player.audioQuality playerBackdrop playlistBackdrop redesign redesign.accent redesign.accent.auto redesign.accent.custom redesign.accentPlay "
             "redesign.album.adaptiveCover redesign.album.artistPicture redesign.album.compactMetadata redesign.album.countdown redesign.album.genre "
             "redesign.album.disc redesign.album.fullCover redesign.album.motion redesign.album.notesPlace redesign.album.playCounts "
@@ -386,14 +399,14 @@ static Class settingClass(NSString *key, NSDictionary *registered) {
             "redesign.playlist.fullCover redesign.search.resultColor redesign.search.spotifyCodes redesign.tabbar.accent" componentsSeparatedByString:@" "]];
         strings = [NSSet setWithArray:[@"font.family font.library lyrics.pip.font lyrics.openai.model lyrics.claude.model lyrics.gemini.model "
             "lyrics.openai.thinking lyrics.claude.thinking lyrics.gemini.thinking lyrics.translationPrompt planLabel.text redesign.home.topPicksFrom dsp.eq.gains dsp.compander.gains dsp.geq.nodes "
-            "dsp.geq.headphone startPage redesign.lyricsStyle visualizer.shader visualizer.shuffle.home shaderport.tabbar" componentsSeparatedByString:@" "]];
-        stringLists = [NSSet setWithArray:@[@"motion.sources", @"motion.artistSources", @"lyricsProviders", @"lyrics.knownProviders", @"redesign.lyricsTextOrder", @"navbar.split", @"redesign.navbar.split", @"appicon.hidden"]];
+            "dsp.geq.headphone startPage redesign.lyricsStyle visualizer.shader visualizer.shuffle.home shaderport.tabbar redesign.navbar.collapsedTrailing" componentsSeparatedByString:@" "]];
+        stringLists = [NSSet setWithArray:@[@"motion.sources", @"motion.artistSources", @"lyricsProviders", @"lyrics.knownProviders", @"redesign.lyricsTextOrder", @"navbar.split", @"redesign.navbar.split", @"appicon.hidden", @"shaderport.favorites"]];
         numberLists = [NSSet setWithArray:@[@"accent.recent", @"redesign.accent.recent", @"redesign.lyrics.autoTranslationOrder"]];
     });
     if (SGIsMenuLayoutKey(key)) return NSDictionary.class;
     if ([strings containsObject:name]) return NSString.class;
     if ([numberLists containsObject:name] || [stringLists containsObject:name] ||
-        [@[@"artistBlock.list", @"taps", @"navbar.layout", @"redesign.navbar.layout", @"redesign.navbar.apart"] containsObject:name]) return NSArray.class;
+        [@[@"artistBlock.list", @"taps", @"navbar.layout", @"redesign.navbar.layout", @"redesign.navbar.apart", @"shaderport.collections"] containsObject:name]) return NSArray.class;
     if ([@[@"lyrics.sourceTypes", @"lyrics.trackLanguages", @"lyrics.trackOffsets",
            @"gestures.zones", @"blockedSongs", @"lyrics.languageRules", @"lyrics.pins", @"lyrics.alsongPins",
            @"redesign.lyricsLook", @"redesign.lyricsColors", @"speedPitch.songs", @"visualizer.params", @"redesign.artist.hiddenReleases"] containsObject:name]) return NSDictionary.class;
@@ -508,8 +521,18 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
     if ([key isEqual:SGKeyQueueToastSeconds]) return SGBackgroundValidNumber(value, SGQueueToastMaxSeconds);
     if ([key isEqual:SGKeyLikedColor]) return [value isEqual:@(-1)] || SGBackgroundValidNumber(value, 0xFFFFFF);
     if ([key isEqual:SGRKeyMenuHighlight] || [key isEqual:SGRKeyMenuHighlightRGB]) return SGRMenuHighlightValueValid(key, value);
-    if ([key isEqual:SGRKeyAlbumHeaderStyle] || [key isEqual:SGRKeyPlaylistHeaderStyle])
+    if ([key isEqual:SGRKeyAlbumHeaderStyle] || [key isEqual:SGRKeyPlaylistHeaderStyle] ||
+        [key isEqual:SGRKeyLikedHeaderStyle])
         return SGBackgroundValidNumber(value, SGRPageBeside);
+    if ([key isEqual:SGRKeyHomeSectionOrder]) return SGRHomeSectionOrderValid(value);
+    if ([key isEqual:SGRKeyHomeCustomShortcuts]) return SGRHomeCustomShortcutsValid(value);
+    if ([key isEqual:SGRKeyHomeShortcutRows]) return SGRHomeShortcutRowsValid(value);
+    if ([key isEqual:SGRKeyLibraryLayout]) return SGRLibraryLayoutValid(value);
+    if ([key isEqual:SGRKeyLibraryUnderName]) return SGRLibraryUnderNameValid(value);
+    if ([key isEqual:SGRKeyArtistLikedStyle]) return SGRArtistLikedStyleValid(value);
+    if ([key isEqual:SGRKeyPlaylistEdits]) return SGRPlaylistEditsValid(value);
+    if ([key isEqual:SGRKeyLikedRowLine]) return SGRLikedRowLineValid(value);
+    if ([key isEqual:SGRKeySearchSuggestions]) return SGRSearchSuggestionsModeValid(value);
     if ([key isEqual:SGRKeyAlbumDiscPrint]) return SGBackgroundValidNumber(value, SGRDiscNone);
     if ([key isEqual:SGRKeyPlaylistDisc]) return SGBackgroundValidNumber(value, SGRPlaylistVinyl);
     if ([key isEqual:SGRKeyArtistPhotoStyle]) return SGBackgroundValidNumber(value, SGRArtistPhotoStyleCount - 1);
@@ -519,25 +542,72 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
     if ([key isEqual:SGKeyLaunchAnimationStyle]) return SGBackgroundValidNumber(value, SGLaunchAnimationStyleCount - 1);
     if ([key isEqual:SGRKeyBarControls] || [key isEqual:SGRKeyBarInlineControls])
         return SGBackgroundValidNumber(value, SGRBarPreviousPlayNext);
+    if ([key isEqual:SGRKeyBarTitleLines]) return SGBackgroundValidNumber(value, SGRBarTitleLinesTwo);
+    if ([key isEqual:SGRKeyBarArtistPosition]) return SGBackgroundValidNumber(value, SGRBarArtistBeside);
+    if ([key isEqual:SGRKeyBarButtonSize]) return SGBackgroundValidNumber(value, SGRBarButtonSizeLarge);
+    if ([key isEqual:SGRKeyNavbarCollapsedLink] || [key isEqual:SGRHideBarCover])
+        return [value isEqual:@0] || [value isEqual:@1];
+    if ([key isEqual:SGRKeyLandscapeTurnMode]) return SGBackgroundValidNumber(value, SGRLandscapeTurnNever);
+    if ([key isEqual:SGRKeyLandscapeArtworkStyle]) return SGBackgroundValidNumber(value, SGRLandscapeArtworkNone);
     if ([key isEqual:SGKeyPictureInPicture] || [key isEqual:SGKeySponsorBlockContribute] ||
         [key isEqual:SGRKeyTabTintAccent] || [key isEqual:SGRKeyDiscVinyl] || [key isEqual:SGRKeyRestingCovers] ||
         [key isEqual:SGRKeyAlbumDiscEntrance] || [key isEqual:SGRKeyAlbumDiscShine] ||
-        [key isEqual:SGRKeyAlbumDiscVideo] || [key isEqual:SGRKeyArtistLogoTilt] ||
+        [key isEqual:SGRKeyAlbumDiscVideo] || [key isEqual:SGRKeyAlbumLogoEffect] || [key isEqual:SGRKeyArtistLogoTilt] ||
         [key isEqual:SGKeyQueueToastSwipe] || [key isEqual:SGKeyLiveActivityExplicitBadge] ||
         [key isEqual:SGRKeyPlayerHideDislike] || [key isEqual:SGRKeyPlayerHideAIChat] ||
         [key isEqual:SGRKeyPlayerHideLyricsRotate] || [key isEqual:SGRKeyLandscapeInset] ||
+        [key isEqual:SGRKeyPlayerFooterHideLyrics] || [key isEqual:SGRKeyPlayerFooterHideDevices] ||
+        [key isEqual:SGRKeyPlayerFooterHideQueue] || [key isEqual:SGRKeyPlayerLyricLineFullScreen] ||
+        [key isEqual:SGRKeyPlayerChorusMarks] || [key isEqual:SGRKeyPlayerChorusButton] ||
         [key isEqual:SGKeyOptimizeLowPower] || [key isEqual:SGRKeyPlayerControlsBlur] ||
         [key isEqual:SGRKeyPlayerDeviceSymbols] || [key isEqual:SGRKeyPlayerDeviceSpeakerIcon] ||
         [key isEqual:SGKeyShaderPort] || [key isEqual:SGKeyShaderPortHeatOverride] ||
-        [key isEqual:SGKeyShaderPortCardTrace] || [key isEqual:SGRKeyBarInlineTrackDepth])
+        [key isEqual:SGKeyShaderPortOptimize] || [key isEqual:SGKeyShaderPortDebugHUD] ||
+        [key isEqual:SGKeyShaderPortCardTrace] || [key isEqual:SGRKeyBarInlineTrackDepth] ||
+        [key isEqual:SGRKeyHomeHideCustomShortcuts] ||
+        [key isEqual:SGRKeyLibraryKeepFilter] || [key isEqual:SGRKeyLibrarySearchStays] ||
+        [key isEqual:SGRKeyLibraryHideLikedSongs] || [key isEqual:SGRKeyLibraryHideYourEpisodes] ||
+        [key isEqual:SGRKeyLibraryHideLocalFiles] ||
+        [key isEqual:SGRKeyAlbumHideType] || [key isEqual:SGRKeyAlbumHideYear] ||
+        [key isEqual:SGRKeyAlbumHideDate] || [key isEqual:SGRKeyAlbumHideCount] ||
+        [key isEqual:SGRKeyAlbumHideLength] || [key isEqual:SGRKeyAlbumHideLabel] ||
+        [key isEqual:SGRKeyArtistHideLikedPill] || [key isEqual:SGRKeyArtistHideListeners] ||
+        [key isEqual:SGRKeyArtistHideLatest] || [key isEqual:SGRKeyArtistHidePopular] ||
+        [key isEqual:SGRKeyArtistHideAlbums] || [key isEqual:SGRKeyArtistHideSingles] ||
+        [key isEqual:SGRKeyArtistHideCompilations] || [key isEqual:SGRKeyArtistHideAppears] ||
+        [key isEqual:SGRKeyPlaylistHideCount] || [key isEqual:SGRKeyPlaylistHideLength] ||
+        [key isEqual:SGRKeyPlaylistHideSaves] || [key isEqual:SGRKeyPlaylistHideRowCovers] ||
+        [key isEqual:SGRKeyPlaylistHideAddedByPicture] ||
+        [key isEqual:SGRKeyLikedHidePills] || [key isEqual:SGRKeyLikedFindStays] ||
+        [key isEqual:SGRKeyLikedHideCount] || [key isEqual:SGRKeyLikedHideLength] ||
+        [key isEqual:SGRKeyLikedHideRowCovers] || [key isEqual:SGRKeyLikedHideChecks] ||
+        [key isEqual:SGRKeySearchGlow] || [key isEqual:SGRKeySearchOpensKeyboard] ||
+        [key isEqual:SGRKeySearchHideRecents] || [key isEqual:SGRKeySearchHideSongs] ||
+        [key isEqual:SGRKeySearchHideArtists] || [key isEqual:SGRKeySearchHideAlbums] ||
+        [key isEqual:SGRKeySearchHidePlaylists] || [key isEqual:SGRKeySearchHidePodcasts] ||
+        [key isEqual:SGRKeySearchHideAudiobooks] || [key isEqual:SGRKeySearchHideProfiles] ||
+        [key isEqual:SGRKeySearchHideGenres] || [key isEqual:SGRKeySearchHideCards] ||
+        [key isEqual:SGRKeyFollowingHideNonReleases] || [key isEqual:SGKeyArtistAIBadge])
         return [value isEqual:@0] || [value isEqual:@1];
     Class kind = settingClass(key, registered);
     if (!kind || ![value isKindOfClass:kind]) return NO;
     if ([key isEqual:SGKeyVisualMode]) return SGBackgroundValidNumber(value, SGModeCount - 1);
     if ([key isEqual:SGKeyModePlayerBackground]) return SGBackgroundValidNumber(value, SGRPlayerBackgroundScene);
+    if ([key isEqual:SGKeyModeStrengths]) {
+        NSDictionary *strengths = value;
+        if (strengths.count >= SGModeCount) return NO;
+        NSUInteger recognized = 0;
+        for (NSInteger i = 1; i < SGModeCount; ++i) {
+            id percent = strengths[SGModePhotoKey((SGVisualMode)i)];
+            if (!percent) continue;
+            if (!SGBackgroundValidNumber(percent, 100)) return NO;
+            ++recognized;
+        }
+        return recognized == strengths.count;
+    }
     if ([key isEqual:SGRKeyLyricsBackground]) return SGBackgroundValidNumber(value, SGRLyricsBackgroundColours);
     if ([key isEqual:SGRKeyLook]) return SGBackgroundValidNumber(value, SGRLookBubbles);
-    if ([key isEqual:SGRKeyPlayerStyle]) return SGBackgroundValidNumber(value, SGRPlayerStyleWater);
+    if ([key isEqual:SGRKeyPlayerStyle]) return SGBackgroundValidNumber(value, SGRPlayerStyleMedia11);
     if ([key isEqual:SGKeyLockScreenLyricsStyle]) return SGBackgroundValidNumber(value, SGLyricsClipChat);
     if ([key isEqual:SGKeyAppBackgroundMode]) return SGBackgroundValidNumber(value, SGBackgroundArtwork);
     if ([key isEqual:SGKeyAppBackgroundRGB]) return SGBackgroundValidNumber(value, 0xFFFFFF);
@@ -596,6 +666,10 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
         if (!SGRArtistReleaseOverridesValid(value)) return NO;
     } else if ([key isEqual:SGRKeyArtistHiddenReleases]) {
         if (!SGRArtistHiddenReleasesValid(value)) return NO;
+    } else if ([key isEqual:SGRKeyFollowingHiddenReleases]) {
+        if (!SGRFollowingHiddenReleasesValid(value)) return NO;
+    } else if ([key isEqual:SGKeyArtistAIOverrides]) {
+        if (!SGArtistAIOverridesValid(value)) return NO;
     } else if ([key hasSuffix:@".navbar.layout"] || [key isEqual:@"spotifyglass.redesign.navbar.apart"]) {
         if (!listOf(value, NSDictionary.class)) return NO;
         for (NSDictionary *tab in value) {
@@ -608,8 +682,19 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered) {
         if (!listOf(value, NSDictionary.class)) return NO;
         for (NSDictionary *place in value) {
             if (![place[@"place"] isKindOfClass:NSString.class]) return NO;
-            for (NSString *gesture in @[@"double", @"hold"])
+            for (NSString *gesture in @[@"double", @"hold", @"swipeUp", @"swipeSide"])
                 if (place[gesture] && ![place[gesture] isKindOfClass:NSNumber.class]) return NO;
+        }
+    } else if ([key isEqual:SGKeyShaderPortFavorites]) {
+        if (!listOf(value, NSString.class)) return NO;
+        for (NSString *shader in value) if (!shader.length) return NO;
+    } else if ([key isEqual:SGKeyShaderPortCollections]) {
+        if (!listOf(value, NSDictionary.class)) return NO;
+        for (NSDictionary *entry in value) {
+            if (![entry[@"id"] isKindOfClass:NSString.class] || ![entry[@"id"] length]) return NO;
+            if (![entry[@"name"] isKindOfClass:NSString.class] || ![entry[@"name"] length]) return NO;
+            if (entry[@"shaders"] && !listOf(entry[@"shaders"], NSString.class)) return NO;
+            for (NSString *shader in entry[@"shaders"]) if (!shader.length) return NO;
         }
     } else if (kind == NSArray.class) {
         if (!listOf(value, [key hasSuffix:@".recent"] || [key hasSuffix:@".autoTranslationOrder"] ? NSNumber.class : NSString.class)) return NO;
@@ -800,9 +885,9 @@ static NSDictionary *readSettingsFile(NSURL *url) {
     UIAlertAction *confirm = nil;
     if (file) {
         NSString *mod = [file[@"mod"] isKindOfClass:NSString.class] ? file[@"mod"] : @"unknown";
-        title = SGL(@"settings.mod.backup.import_confirm.alert.title", @"Import settings?");
+        title = SGL(@"settings.mod.backup.import_confirm.alert.title", @"Import Settings?");
         message = [NSString stringWithFormat:SGL(@"settings.mod.backup.import_confirm.alert.message", @"Your settings are replaced by the file's, exported from version %@. Anything it does not have goes back to its default, except audio presets: the file's are added, replacing any of the same name, and yours stay. Spotify restarts."), mod];
-        confirm = [UIAlertAction actionWithTitle:SGL(@"settings.mod.backup.action.import_and_restart", @"Import and restart") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+        confirm = [UIAlertAction actionWithTitle:SGL(@"settings.mod.backup.action.import_and_restart", @"Import and Restart") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
             if (![self.alert.actions containsObject:action]) return;
             [self finish];
             NSError *error = importSettings(file[@"settings"], NSUserDefaults.standardUserDefaults, storedDefaults());
@@ -814,7 +899,7 @@ static NSDictionary *readSettingsFile(NSURL *url) {
             SGRestartSpotify();
         }];
     } else {
-        title = SGL(@"settings.mod.backup.invalid_file.alert.title", @"Not a settings file");
+        title = SGL(@"settings.mod.backup.invalid_file.alert.title", @"Not a Settings File");
         message = SGL(@"settings.mod.backup.invalid_file.alert.message", @"Pick a file made by Export settings.");
     }
     UIAlertController *alert = settingsAlert(title, message, confirm, ^(UIAlertAction *action) {

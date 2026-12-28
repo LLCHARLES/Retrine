@@ -538,32 +538,33 @@ static void measuredResults(BOOL typing) {
         [column addSubview:line];
         [line addSubview:label];
     }
-    HARNESS_CHECK(placeRow(row.cell, typing ? 2 : 0) == (plain ? 64 : 104));
+    HARNESS_CHECK(placeRow(row.cell, typing ? 2 : 0) == (plain ? 64 : 148));
     row.cover.image = expected = picture();
     [page.list layoutSubviews];
     take()(UIColor.blueColor);
     HARNESS_CHECK((page.list.backgroundView == nil) == (getenv("SEARCH_NO_WASH") != NULL));
     if (plain) HARNESS_CHECK(!cardOf(row));
     else {
-        HARNESS_CHECK(CGRectEqualToRect(cardOf(row).frame, CGRectMake(16, 4, 268, 96)));
+        HARNESS_CHECK(CGRectEqualToRect(cardOf(row).frame, CGRectMake(0, 0, 300, 140)));
         HARNESS_CHECK(searchPicture && searchPicture(row.cell) == row.cover && searchAlbum);
         SGRRestingCover *motion = searchAlbum(row.cell);
         HARNESS_CHECK([motion.link isEqual:@"spotify:album:0000000000000000000001"] && [motion.title isEqual:@"Album"] &&
                       [motion.artist isEqual:@"Artist"] && motion.movesOnNextPage);
-        CGRect visible = SGFrameIn(row.cover, track);
+        CGRect visible = SGFrameIn(row.cover, row.cell);
         if (holder) {
-            HARNESS_CHECK(holder.clipsToBounds && holder.layer.cornerRadius == 6);
-            visible = CGRectIntersection(visible, SGFrameIn(holder, track));
+            HARNESS_CHECK(holder.clipsToBounds && fabs(holder.layer.cornerRadius - 4.0) < 0.01);
+            visible = CGRectIntersection(visible, SGFrameIn(holder, row.cell));
+        } else {
+            HARNESS_CHECK(row.cover.clipsToBounds && fabs(row.cover.layer.cornerRadius - 4.0) < 0.01);
         }
-        HARNESS_CHECK(CGRectEqualToRect(visible, CGRectMake(16, 0, 64, 64)) && column.alpha == 0);
-        HARNESS_CHECK(row.cover.clipsToBounds && row.cover.layer.cornerRadius == 6);
+        HARNESS_CHECK(CGRectEqualToRect(visible, CGRectMake(16, 4, 120, 120)) && column.alpha == 0);
         HARNESS_CHECK(SGFirstView(track, ^BOOL(UIView *view) {
             return view.superview == track && [view isKindOfClass:UILabel.class] &&
                    [((UILabel *)view).text isEqual:@"Title"] && ((UILabel *)view).font.pointSize > 15;
         }));
-        row.cell.frame = CGRectMake(0, 0, 1024, 104);
+        row.cell.frame = CGRectMake(0, 0, 1024, 148);
         [row.cell layoutSubviews];
-        HARNESS_CHECK(CGRectEqualToRect(cardOf(row).frame, CGRectMake(192, 4, 640, 96)));
+        HARNESS_CHECK(CGRectEqualToRect(cardOf(row).frame, CGRectMake(0, 0, 1024, 148)));
     }
     if (getenv("SEARCH_NO_WASH")) {
         page.list.first = resultRow(page.list, 0).cell;

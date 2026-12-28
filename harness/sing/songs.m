@@ -1,3 +1,4 @@
+#include <sys/stat.h>
 #include "build/settings/Sing.m"
 #import "Shared/ModelDownload/SGModelStore.h"
 #import "../harness-fail.h"
@@ -29,7 +30,7 @@
 @end
 
 static SongState *sg_state;
-id SGPlayerState(void) { return sg_state; }
+SPTPlayerState *SGPlayerState(void) { return (id)sg_state; }
 
 static SPTPlayerTrack *trackNamed(NSString *name) {
     SPTPlayerTrack *track = [SPTPlayerTrack new];
@@ -89,6 +90,9 @@ static void standInModel(void) {
 int main(void) {
     @autoreleasepool {
         NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+        for (NSString *key in defaults.dictionaryRepresentation.allKeys)
+            if ([key hasPrefix:@"spotifyglass.sing"] || [key hasPrefix:@"retrine.sing"] || [key hasPrefix:@"spotifyglass.stage"]) [defaults removeObjectForKey:key];
+        SGPrefsChanged();
         standInModel();
         [defaults setObject:@(SGSingModelLight) forKey:SGKeySingModel];
         SGPrefsChanged();
@@ -175,7 +179,164 @@ int main(void) {
         [current addFrames:1 from:0 to:[current addSegmentAt:0] prints:print masks:mask];
         SGRestartPrepareExit();
         HARNESS_CHECK(SGSingCacheSummary().length);
-        puts("PASS saved Karaoke: load demand, repeat, skip, model change, deletion and restart flush");
+
+        // Manifest persistence, metadata, reconciliation, single-entry delete, Save/Use toggles, storage limit.
+        SGSingForgetSongs();
+        SGSingCacheWait();
+        HARNESS_CHECK(SGSingCacheEntries().count == 0);
+        __block BOOL openedMeta = NO;
+        SGSingCacheOpenWithMetadata(@"spotify:track:meta1", @"Song One", @"Artist A", SGSingModelIdentity(SGSingModelURLs()), @"Light", 1, YES, YES, ^(SGSingSong *song) {
+            static uint8_t p[kSGSingMostRecordFrames * kSGSingPrintBytes], m[kSGSingMostRecordFrames * kSGSingMaskBands * 2];
+            int seg = [song addSegmentAt:0];
+            [song addFrames:64 from:0 to:seg prints:p masks:m];
+            [song flush];
+            openedMeta = YES;
+        });
+        waitUntil(^BOOL { return openedMeta; });
+        SGSingCacheWait();
+        NSArray<SGSingMaskManifestEntry *> *entries = SGSingCacheEntries();
+        HARNESS_CHECK(entries.count == 1 && [entries[0].title isEqualToString:@"Song One"] && [entries[0].artist isEqualToString:@"Artist A"] && entries[0].bytes > 0);
+        NSString *firstFile = entries[0].filename;
+        // Single-entry delete removes only that entry.
+        __block BOOL deletedOne = NO;
+        SGSingForgetSong(firstFile, ^{ deletedOne = YES; });
+        waitUntil(^BOOL { return deletedOne; });
+        HARNESS_CHECK(SGSingCacheEntries().count == 0);
+
+        // Save/Use toggles.
+        keep(whole, 179);
+        SGSingCacheWait();
+        SGSetEnabled(SGKeySingMasksUse, NO);
+        SGSingMasksSettingsChanged();
+        plays(whole, 10, nil);
+        HARNESS_CHECK(needs());
+        SGSetEnabled(SGKeySingMasksUse, YES);
+        SGSetEnabled(SGKeySingMasksSave, NO);
+        SGSingMasksSettingsChanged();
+        plays(whole, 10, nil);
+        HARNESS_CHECK(!needs());
+        SGSetEnabled(SGKeySingMasksSave, YES);
+        SGSingMasksSettingsChanged();
+
+        // 6-stem Mute/Solo/Reset & Stage Spread/Seat presets.
+        SGSetSingStemMuted(SGSingStemGuitar, YES);
+        HARNESS_CHECK(SGSingStemMuted(SGSingStemGuitar));
+        SGSetSingSoloStem(SGSingStemPiano);
+        HARNESS_CHECK(SGSingSoloStem() == SGSingStemPiano);
+        SGSingResetMixer();
+        HARNESS_CHECK(!SGSingStemMuted(SGSingStemGuitar) && SGSingSoloStem() == -1 && fabsf(SGSingLevel() - 1.0f) < 0.001f);
+
+        SGSetStageSpread(SGStageVoice, 1.5f);
+        HARNESS_CHECK(fabsf(SGStageSpreadOf(SGStageVoice) - 1.5f) < 0.001f && SGStageSeatNow() == SGStageSeatCustom);
+        SGApplyStageSeat(SGStageSeatFrontRow);
+        HARNESS_CHECK(SGStageSeatNow() == SGStageSeatFrontRow && SGStageVenueNow() == SGStageVenueClub);
+        SGStageResetAll();
+        HARNESS_CHECK(SGStageSeatNow() == SGStageSeatCustom && SGStageVenueNow() == SGStageVenueOff && fabsf(SGStageSpreadOf(SGStageVoice) - 1.0f) < 0.001f);
+
+        // B4: Atomic replacement write (failed replacement preserves prior file & manifest; successful updates both).
+        NSURL *atomicDir = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString]];
+        SGSingCacheUse(atomicDir, 500LL * 1000 * 1000);
+        __block BOOL wroteOrig = NO;
+        SGSingCacheOpenWithMetadata(@"spotify:track:atomic1", @"Original Title", @"Artist 1", SGSingModelIdentity(SGSingModelURLs()), @"Light", 1, YES, YES, ^(SGSingSong *song) {
+            static uint8_t p[64 * kSGSingPrintBytes], m[64 * kSGSingMaskBands * 2];
+            memset(p, 0x11, sizeof p);
+            memset(m, 0x22, sizeof m);
+            [song addFrames:64 from:0 to:[song addSegmentAt:0] prints:p masks:m];
+            [song flush];
+            wroteOrig = YES;
+        });
+        waitUntil(^BOOL { return wroteOrig; });
+        SGSingCacheWait();
+        NSArray<SGSingMaskManifestEntry *> *origEntries = SGSingCacheEntries();
+        HARNESS_CHECK(origEntries.count == 1 && [origEntries[0].title isEqualToString:@"Original Title"] && origEntries[0].bytes > 0);
+        long long origBytes = origEntries[0].bytes;
+        // Make cache dir read-only so sibling temp file creation fails; prior .sing & manifest must survive intact.
+        HARNESS_CHECK(chmod(atomicDir.fileSystemRepresentation, 0500) == 0);
+        __block SGSingSong *replaceSong = nil;
+        __block BOOL triedReplace = NO;
+        SGSingCacheOpenWithMetadata(@"spotify:track:atomic1", @"Failed Replace", @"Artist 1", SGSingModelIdentity(SGSingModelURLs()), @"Light", 1, NO, YES, ^(SGSingSong *song) {
+            static uint8_t p[16 * kSGSingPrintBytes], m[16 * kSGSingMaskBands * 2];
+            replaceSong = song;
+            [song addFrames:16 from:0 to:[song addSegmentAt:0] prints:p masks:m];
+            [song flush];
+            triedReplace = YES;
+        });
+        waitUntil(^BOOL { return triedReplace; });
+        SGSingCacheWait();
+        // Second flush on the same SGSingSong while still read-only must ALSO fail atomically without appending.
+        {
+            static uint8_t p2[8 * kSGSingPrintBytes], m2[8 * kSGSingMaskBands * 2];
+            [replaceSong addFrames:8 from:16 to:0 prints:p2 masks:m2];
+            [replaceSong flush];
+        }
+        SGSingCacheWait();
+        HARNESS_CHECK(chmod(atomicDir.fileSystemRepresentation, 0700) == 0);
+        SGSingCacheUse(atomicDir, 500LL * 1000 * 1000);
+        NSArray<SGSingMaskManifestEntry *> *afterFail = SGSingCacheEntries();
+        HARNESS_CHECK(afterFail.count == 1 && [afterFail[0].title isEqualToString:@"Original Title"] && afterFail[0].bytes == origBytes);
+        // Once writable again, a subsequent flush on the SAME SGSingSong must still atomically replace (not append).
+        {
+            static uint8_t p3[8 * kSGSingPrintBytes], m3[8 * kSGSingMaskBands * 2];
+            [replaceSong addFrames:8 from:24 to:0 prints:p3 masks:m3];
+            [replaceSong flush];
+        }
+        SGSingCacheWait();
+        NSArray<SGSingMaskManifestEntry *> *afterSameSong = SGSingCacheEntries();
+        HARNESS_CHECK(afterSameSong.count == 1 && [afterSameSong[0].title isEqualToString:@"Failed Replace"]
+                      && afterSameSong[0].bytes > 0 && afterSameSong[0].bytes < origBytes);
+        replaceSong = nil;
+        // Now succeed replacement on a fresh open when writable.
+        __block BOOL okReplace = NO;
+        SGSingCacheOpenWithMetadata(@"spotify:track:atomic1", @"Updated Title", @"Artist 1", SGSingModelIdentity(SGSingModelURLs()), @"Light", 1, NO, YES, ^(SGSingSong *song) {
+            static uint8_t p[32 * kSGSingPrintBytes], m[32 * kSGSingMaskBands * 2];
+            [song addFrames:32 from:0 to:[song addSegmentAt:0] prints:p masks:m];
+            [song flush];
+            okReplace = YES;
+        });
+        waitUntil(^BOOL { return okReplace; });
+        SGSingCacheWait();
+        NSArray<SGSingMaskManifestEntry *> *afterOk = SGSingCacheEntries();
+        HARNESS_CHECK(afterOk.count == 1 && [afterOk[0].title isEqualToString:@"Updated Title"] && afterOk[0].bytes > 0);
+
+        // B5: Corrupt manifest.json ("bytes": null, mismatched embedded "filename") reconciles safely and deletes only true disk key.
+        __block BOOL wroteSecond = NO;
+        SGSingCacheOpenWithMetadata(@"spotify:track:atomic2", @"Second Track", @"Artist 2", SGSingModelIdentity(SGSingModelURLs()), @"Light", 1, YES, YES, ^(SGSingSong *song) {
+            static uint8_t p[32 * kSGSingPrintBytes], m[32 * kSGSingMaskBands * 2];
+            [song addFrames:32 from:0 to:[song addSegmentAt:0] prints:p masks:m];
+            [song flush];
+            wroteSecond = YES;
+        });
+        waitUntil(^BOOL { return wroteSecond; });
+        SGSingCacheWait();
+        NSArray<SGSingMaskManifestEntry *> *both = SGSingCacheEntries();
+        HARNESS_CHECK(both.count == 2);
+        NSString *fileA = both[0].filename, *fileB = both[1].filename;
+        NSDictionary *corrupt = @{
+            @"version": @1,
+            @"entries": @{
+                fileA: @{@"filename": fileB, @"bytes": NSNull.null, @"stems": @"bad", @"savedSeconds": NSNull.null, @"title": @123},
+                fileB: @{@"filename": fileB, @"bytes": @(both[1].bytes), @"title": @"Second Track"},
+            },
+        };
+        NSData *corruptJSON = [NSJSONSerialization dataWithJSONObject:corrupt options:0 error:nil];
+        HARNESS_CHECK([corruptJSON writeToURL:[atomicDir URLByAppendingPathComponent:@"manifest.json"] atomically:YES]);
+        SGSingCacheUse(atomicDir, 500LL * 1000 * 1000);
+        NSArray<SGSingMaskManifestEntry *> *reconciled = SGSingCacheEntries();
+        HARNESS_CHECK(reconciled.count == 2);
+        SGSingMaskManifestEntry *entryA = nil, *entryB = nil;
+        for (SGSingMaskManifestEntry *e in reconciled) {
+            if ([e.filename isEqualToString:fileA]) entryA = e;
+            if ([e.filename isEqualToString:fileB]) entryB = e;
+        }
+        HARNESS_CHECK(entryA && entryB && entryA.bytes > 0 && entryA.stems >= 1 && entryA.title == nil);
+        __block BOOL deletedA = NO;
+        SGSingForgetSong(entryA.filename, ^{ deletedA = YES; });
+        waitUntil(^BOOL { return deletedA; });
+        NSArray<SGSingMaskManifestEntry *> *remaining = SGSingCacheEntries();
+        HARNESS_CHECK(remaining.count == 1 && [remaining[0].filename isEqualToString:fileB]);
+        [NSFileManager.defaultManager removeItemAtURL:atomicDir error:nil];
+
+        puts("PASS saved Karaoke: load demand, repeat, skip, model change, deletion, manifest, toggles, mixer mute/solo, stage spread/seat, atomic replace, corrupt manifest");
         fflush(stdout);
         _exit(0);
     }

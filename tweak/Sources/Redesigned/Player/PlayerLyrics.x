@@ -217,14 +217,30 @@ BOOL SGRPlayerOverlayFaded(UIView *view) {
     return view && (view == sg_replacedCoverList || view == sg_fadedFloating);
 }
 
+// Where an episode's transcript is on screen in place of a cover.
+static char kTranscriptListKey;
+static UIView *transcriptIn(UIView *host) {
+    static Class cell;
+    if (!cell) cell = NSClassFromString(@"_TtC24Transcript_ReadAlongImpl25ReadAlongContentLayerCell");
+    if (!cell || !host) return nil;
+    UIView *list = SGRFindByIdentifier(host, @"nowplaying-contentlayer-collectionview", &kTranscriptListKey);
+    for (UIView *view in list.subviews)
+        if ([view isKindOfClass:cell] && !view.hidden && CGRectIntersectsRect(view.frame, list.bounds)) return list;
+    return nil;
+}
+
 // Restore the actual list we faded to full visibility, not a transient alpha captured during presentation.
 static void replaceCoverList(BOOL replaced) {
-    UIView *list = replaced ? SGRPlayerCoverList() : nil;
+    UIView *list = replaced ? (SGRPlayerCoverList() ?: transcriptIn(sg_host)) : nil;
     if (list != sg_replacedCoverList) {
         sg_replacedCoverList.alpha = 1;
+        sg_replacedCoverList.accessibilityElementsHidden = NO;
         sg_replacedCoverList = list;
     }
-    if (list) list.alpha = 0;
+    if (list) {
+        list.alpha = 0;
+        list.accessibilityElementsHidden = YES;
+    }
 #if SG_CLOVER
     SGRPlayerMotionCoverReplaced(replaced);
 #endif
@@ -572,6 +588,7 @@ typedef struct {
     CGFloat shift;    // how far the title slides right to clear the thumbnail, 0 when it sits under it
     CGFloat head;     // the queue page: the room from the stage's top down to its toggles, the thumbnail and title in it
     CGFloat clear;    // how far up the thumbnail and title can go before a live header row's bottom; CGFLOAT_MAX with none
+    __unsafe_unretained UIView *words;   // the list of covers while it shows an episode's transcript, with no cover anywhere
 } SGRLyricsLayout;
 
 static char kControlsUpBottomKey;
@@ -588,6 +605,13 @@ static SGRLyricsLayout layoutIn(UIView *host, BOOL wide) {
     UIView *info = sg_info.viewIfLoaded, *duration = sg_duration.viewIfLoaded, *title = sg_titleElement;
     if (!host || host.bounds.size.height < kLivingHeight || !info || !duration) return l;
     CGRect area = SGRPlayerArtworkAreaIn(host), cover = SGRPlayerCoverFrameIn(host);
+    if (!wide && (CGRectIsNull(area) || CGRectIsNull(cover))) {
+        l.words = transcriptIn(host);
+        if (l.words) {
+            area = SGFrameIn(l.words, host);
+            cover = CGRectZero;
+        }
+    }
     if (CGRectIsNull(area) || CGRectIsNull(cover)) return l;
     UIView *header = sg_header.viewIfLoaded;
     CGFloat contentTop = CGRectGetMinY(area);
@@ -625,6 +649,10 @@ static SGRLyricsLayout layoutIn(UIView *host, BOOL wide) {
     BOOL rtl = host.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     CGRect titleFrame = title ? untransformed(title, host) : CGRectInset(area, SGRSideMargin, 0);
     CGFloat leading = rtl ? CGRectGetMaxX(titleFrame) - kThumbSide : CGRectGetMinX(titleFrame);
+    if (l.words) {
+        CGFloat side = MIN(area.size.width - 2 * SGRSideMargin, CGRectGetMinY(row) - contentTop);
+        cover = CGRectMake(CGRectGetMidX(area) - side / 2, contentTop, side, side);
+    }
     l.cover = cover;
     CGFloat thumbTop = contentTop + kThumbTop;
     if (host.window) {
@@ -806,9 +834,9 @@ static CGFloat pageRideAlpha(SGRLyricsLayout l) {
 
 // The starting bounds already include the sleeve's paused shrink, but the layer radius doesn't.
 static CGFloat thumbRadius(SGRLyricsLayout l, BOOL open) {
-    if (!open) return SGRPlayerCoverRadius() * SGRPlayerCoverScale();
+    if (!open) return SGRPlayerCoverRadiusFor(l.cover.size.width, NO);
     CGFloat scale = l.cover.size.width > 0 ? l.thumb.size.width / l.cover.size.width : 1;
-    return scale > 0 ? SGRRadiusCover / scale : SGRRadiusArtwork;
+    return scale > 0 ? SGRPlayerCoverRadiusFor(l.thumb.size.width, YES) / scale : SGRPlayerCoverRadiusFor(l.cover.size.width, NO);
 }
 
 #pragma mark - the lines on their own
@@ -931,12 +959,12 @@ BOOL SGRPlayerCoveredBySheet(void) {
 }
 
 // Whether the clock runs: the lines up with the controls, the song playing with the app in front, no finger
-// on the player and VoiceOver off (which keeps the controls up, and starts the clock again when it goes).
+// on the player and VoiceOver and Switch Control off (either keeps the controls up, and the clock starts again when it goes).
 static BOOL mayCount(void) {
     SPTPlayerState *state = SGPlayerState();
     UIView *host = sg_host;
     return !sg_wide && SGRLyricsHideMode() != SGRLyricsHideOff && sg_open && !sg_queuePage && !sg_alone && !sg_touching && host.window && state && !state.isPaused
-        && !SGRPlayerLandscapeCovers(host.window) && !UIAccessibilityIsVoiceOverRunning()
+        && !SGRPlayerLandscapeCovers(host.window) && !SGKeepsControlsUp()
         && SGViewForegroundActive(host);
 }
 
@@ -975,7 +1003,7 @@ static void linesFlicked(CGFloat velocity) {
     if (velocity > 0) {
         if (sg_flickedAlone) return;
         sg_flickedAlone = YES;
-        if (sg_wide || SGRLyricsHideMode() == SGRLyricsHideOff || !sg_open || UIAccessibilityIsVoiceOverRunning() || SGRPlayerCoveredBySheet()
+        if (sg_wide || SGRLyricsHideMode() == SGRLyricsHideOff || !sg_open || SGKeepsControlsUp() || SGRPlayerCoveredBySheet()
             || SGSingCurrentState() == SGSingStatePreparing) return;
         setAlone(YES, YES);
     } else if (velocity < 0) {
@@ -2064,11 +2092,13 @@ BOOL SGRPlayerLyricsNone(void) {
             });
         }
     }];
-    // VoiceOver keeps the controls up: turned on, it brings them back.
-    [NSNotificationCenter.defaultCenter addObserverForName:UIAccessibilityVoiceOverStatusDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
-        setAlone(NO, YES);
-        restartRest();
-    }];
+    // VoiceOver and Switch Control keep the controls up: turned on, either brings them back.
+    for (NSNotificationName name in @[UIAccessibilityVoiceOverStatusDidChangeNotification, UIAccessibilitySwitchControlStatusDidChangeNotification]) {
+        [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
+            setAlone(NO, YES);
+            restartRest();
+        }];
+    }
     [NSNotificationCenter.defaultCenter addObserverForName:SGSceneActivityDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         UIView *host = sg_host;
         if (note.object && host && (!host.window || host.window.windowScene != note.object)) return;

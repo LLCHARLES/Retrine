@@ -61,6 +61,7 @@
 #import <MediaPlayer/MediaPlayer.h>
 #import "Redesigned/Kit/SGRGlass.h"
 #import <UIKit/UIKit.h>
+CALayer *SGBackgroundSceneIn(UIView *container) { return nil; }
 #import "../reduce-motion-fixture.h"
 #import <dlfcn.h>
 #import "Redesigned/Kit/SGRTokens.h"
@@ -5145,7 +5146,7 @@ static void installSettingsWorkProbes(void) {
             }
             if ([row.title isEqual:@"Button 1"] || [row.title isEqual:@"Button 2"]) [slots addObject:row];
             if ([row.key isEqual:SGRKeyPlayerHideLyricsRotate]) rotate = row;
-            if ([row.key isEqual:SGRKeyLandscapeInset]) inset = row;
+            if ([row.searchIdentifier isEqual:SGRKeyLandscapeArtworkStyle]) inset = row;
             if ([row.title isEqual:@"Title and artist scrolling"]) marquee = row;
         }
     }
@@ -5165,7 +5166,7 @@ static void installSettingsWorkProbes(void) {
     HARNESS_CHECK((rotate != nil) == (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone));
     if (rotate) checkLyricsRotation(self.window, rotate);
     HARNESS_CHECK((inset != nil) == (rotate != nil));
-    if (inset) HARNESS_CHECK(!inset.defaultOn && !inset.needsRestart && inset.title.length);
+    if (inset) HARNESS_CHECK(inset.menu.count == 3 && !inset.needsRestart && inset.title.length && [inset.value() isEqual:@"Fill"]);
     for (NSUInteger slot = 0; slot < slots.count; ++slot) {
         NSString *key = slot ? SGRKeyLandscapeButton2 : SGRKeyLandscapeButton1;
         SGModRow *row = slots[slot];
@@ -5610,6 +5611,12 @@ static void installSettingsWorkProbes(void) {
         HARNESS_CHECK(markerPath);
         CGRect rowFrame = [table() rectForRowAtIndexPath:markerPath];
         CGFloat belowPreview = CGRectGetMaxY(card().superview.frame) - table().bounds.origin.y + 40;
+        [table() setContentOffset:CGPointMake(0, CGRectGetMidY(rowFrame) - belowPreview) animated:NO];
+        [page().view setNeedsLayout];
+        [page().view layoutIfNeeded];
+        [table() layoutIfNeeded];
+        rowFrame = [table() rectForRowAtIndexPath:markerPath];
+        belowPreview = CGRectGetMaxY(card().superview.frame) - table().bounds.origin.y + 40;
         [table() setContentOffset:CGPointMake(0, CGRectGetMidY(rowFrame) - belowPreview) animated:NO];
         [page().view setNeedsLayout];
         [page().view layoutIfNeeded];
@@ -7513,7 +7520,7 @@ static id recordGlassStyle(id self, SEL _cmd, NSInteger style) {
     CGFloat track = CGRectGetMaxY([unit convertRect:[slider trackRectForBounds:slider.bounds] fromView:slider]);
     CGFloat baseline = uikitBaseline(elapsed, unit);
     CGFloat (^badgeBaseline)(void) = ^CGFloat {
-        UIFont *font = [badge valueForKey:@"font"];
+        UIFont *font = [badge valueForKey:@"badgeFont"];
         return CGRectGetMinY(badge.frame) + badge.bounds.size.height / 2 - font.lineHeight / 2 + font.ascender;
     };
     [self expect:badge != nil step:@"the badge shows" detail:badge ? NSStringFromCGRect(badge.frame) : @"none"];

@@ -1,9 +1,15 @@
 #import "SGMarquee.h"
 #import "Core/SGPowerMode.h"
+#import "SGMotion.h"
 
 static const CGFloat kSpeed = 30, kFade = 16, kGap = 40;
 static const CFTimeInterval kRest = 3, kStartFade = 0.25;
 static NSString *const kScroll = @"sg.marquee";
+static const int kTurns = 2;
+
+static BOOL endlessMarquee(void) {
+    return SGFlag(SGKeyMotionTitles, NO);
+}
 
 BOOL SGPlayerMarqueeLoops(void) {
     return SGFlag(SGKeyPlayerMarqueeLoop, NO);
@@ -92,6 +98,8 @@ static void ensureMarqueeActivityObserver(void) {
     BOOL _rightToLeft;
     CGFloat _scrolled;   // how far, and which way, the running animation travels; 0 while still, NAN to start over
     BOOL _layerPaused;
+    BOOL _endless, _stills;
+    int _turns;
 }
 
 + (instancetype)playerLabel {
@@ -135,6 +143,14 @@ static void ensureMarqueeActivityObserver(void) {
                                                name:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(setNeedsLayout)
                                                name:SGOptimizedModeDidChange object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(scrollAgain)
+                                               name:UIApplicationWillEnterForegroundNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(scrollAgainSoon)
+                                               name:NSProcessInfoPowerStateDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(motionChanged)
+                                               name:SGMotionChangedNotification object:nil];
+    _endless = endlessMarquee();
+    _stills = SGLowPowerStills();
     return self;
 }
 
@@ -177,11 +193,50 @@ static void ensureMarqueeActivityObserver(void) {
     }
 }
 
+- (void)motionChanged {
+    BOOL on = endlessMarquee(), stills = SGLowPowerStills();
+    if (on == _endless && stills == _stills) return;
+    _endless = on;
+    _stills = stills;
+    [self startOver];
+}
+
+- (void)scrollAgain {
+    _stills = SGLowPowerStills();
+    if (endlessMarquee()) {
+        [self setNeedsLayout];
+        return;
+    }
+    [self startOver];
+}
+
+// Power state changes can be reported off the main thread.
+- (void)scrollAgainSoon {
+    dispatch_async(dispatch_get_main_queue(), ^{ [self scrollAgain]; });
+}
+
 - (void)startOver {
+    _turns = 0;
     _scrolled = NAN;
     [_strip.layer removeAnimationForKey:kScroll];
     [_fade removeAnimationForKey:kScroll];
     [self setNeedsLayout];
+}
+
+- (BOOL)rests {
+    return _held || (_paused && !endlessMarquee()) || (_turns >= kTurns && !endlessMarquee());
+}
+
+- (void)setHeld:(BOOL)held {
+    if (held == _held) return;
+    _held = held;
+    if (!held) [self setNeedsLayout];
+}
+
+- (void)setPaused:(BOOL)paused {
+    if (paused == _paused) return;
+    _paused = paused;
+    if (!endlessMarquee() && !paused) [self setNeedsLayout];
 }
 
 - (void)setText:(NSString *)text {
@@ -239,7 +294,8 @@ static void ensureMarqueeActivityObserver(void) {
         _measuredWidth = ceil([_label sizeThatFits:CGSizeMake(CGFLOAT_MAX, CGFLOAT_MAX)].width);
         _rightToLeft = readsRightToLeft(_label.text);
     }
-    BOOL scrolls = size.width > 0 && _measuredWidth - size.width > 0.5 && !UIAccessibilityIsReduceMotionEnabled() && self.window && !SGOptimizedModeActive();
+    BOOL powerStill = SGLowPowerStills() || (NSProcessInfo.processInfo.thermalState >= NSProcessInfoThermalStateFair && SGEnabled(SGKeyOptimizeLowPower));
+    BOOL scrolls = size.width > 0 && _measuredWidth - size.width > 0.5 && !UIAccessibilityIsReduceMotionEnabled() && self.window && !powerStill;
     NSLineBreakMode breaks = scrolls ? NSLineBreakByClipping : NSLineBreakByTruncatingTail;
     if (_label.lineBreakMode != breaks) _label.lineBreakMode = _copy.lineBreakMode = breaks;
     CGFloat width = scrolls ? _measuredWidth : size.width;
@@ -254,7 +310,7 @@ static void ensureMarqueeActivityObserver(void) {
     CALayer *mask = scrolls ? _fade : nil;
     if (self.layer.mask != mask) self.layer.mask = mask;
     CALayer *layer = _strip.layer;
-    if (travel == _scrolled && (!scrolls || (CGRectEqualToRect(_fade.frame, self.bounds) &&
+    if (travel == _scrolled && (!scrolls || [self rests] || (CGRectEqualToRect(_fade.frame, self.bounds) &&
         [layer animationForKey:kScroll] && [_fade animationForKey:kScroll]))) return;
 
     [layer removeAnimationForKey:kScroll];
@@ -277,14 +333,16 @@ static void ensureMarqueeActivityObserver(void) {
     NSArray *away = @[@0, @(edge), @(1 - edge), @1];
     _fade.locations = atStart;
     [CATransaction commit];
-    if (_layerPaused) return;
+    if (_layerPaused || [self rests]) return;
+    _turns++;
 
-    CFTimeInterval glide = fabs(travel) / kSpeed;
+    CFTimeInterval rest = _rest > 0 ? _rest : kRest;
+    CFTimeInterval glide = fabs(travel) / (_speed > 0 ? _speed : kSpeed);
     CAAnimation *scroll;
     CAKeyframeAnimation *start = [CAKeyframeAnimation animationWithKeyPath:@"locations"];
     CFTimeInterval duration = glide;
     if (_bounces) {
-        duration = 2 * glide + kRest;
+        duration = 2 * glide + rest;
         CGFloat end = glide / duration, fade = MIN(kStartFade, glide / 3) / duration;
         CAKeyframeAnimation *bounce = [CAKeyframeAnimation animationWithKeyPath:@"transform.translation.x"];
         bounce.values = @[@0, @(travel), @(travel), @0];
@@ -308,7 +366,7 @@ static void ensureMarqueeActivityObserver(void) {
         SGMarqueeLabel *title = weakSelf;
         if (title.window && ![title effectivelyPaused]) [title setNeedsLayout];
     }];
-    CFTimeInterval begin = [layer convertTime:CACurrentMediaTime() fromLayer:nil] + kRest;
+    CFTimeInterval begin = [layer convertTime:CACurrentMediaTime() fromLayer:nil] + rest;
     for (CAAnimation *animation in @[scroll, start]) {
         animation.beginTime = begin;
         animation.duration = duration;

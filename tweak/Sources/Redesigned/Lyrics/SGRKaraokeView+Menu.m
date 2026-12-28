@@ -1,6 +1,7 @@
 #import "SGRKaraokeViewPrivate.h"
 #import "LyricsText.h"
 #import "SongLanguage.h"
+#import "Settings/SGPageStyle.h"
 #import "Shared/LyricsPiP/LyricsPiP.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 
@@ -167,7 +168,12 @@ static NSArray<NSString *> *textsOf(NSArray<SGKaraokeLine *> *lines) {
         __weak SGRKaraokeView *weakSelf = self;
         UIAction *remove = [UIAction actionWithTitle:SGL(@"settings.lyricstools.menu.translation.remove", @"Remove Translation")
                                                image:[UIImage systemImageNamed:@"trash"] identifier:nil
-                                             handler:^(UIAction *action) { [weakSelf removeTranslationOf:menuTrack language:language]; }];
+                                             handler:^(UIAction *action) {
+            SGAskToErase(SGL(@"settings.lyricstools.menu.translation.remove.confirm.title", @"Remove This Translation?"),
+                         SGL(@"settings.lyricstools.menu.translation.remove.confirm.message", @"The song is translated again the next time you ask."),
+                         SGL(@"common.remove", @"Remove"),
+                         ^{ [weakSelf removeTranslationOf:menuTrack language:language]; });
+        }];
         remove.attributes = UIMenuElementAttributesDestructive;
         remove.subtitle = SGL(@"settings.lyricstools.menu.translation.remove.subtitle", @"This song only");
         [items addObject:remove];

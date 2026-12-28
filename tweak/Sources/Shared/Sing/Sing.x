@@ -318,14 +318,18 @@ static NSString *const kElsewhere = @"Spotify plays, but this iPhone has not pla
                                     @"what this iPhone plays itself. It starts once the song plays here.";
 static NSString *const kNotASong = @"Karaoke works on songs, and what plays now is not one, so it plays as it is.";
 static BOOL sg_elsewhere;         // Spotify plays and its music output has not rendered for 3 s (tick)
-static BOOL readRefusal(void) {
-    NSString *refused = nil;
+static BOOL overAirPlay(void) {
     for (AVAudioSessionPortDescription *port in AVAudioSession.sharedInstance.currentRoute.outputs) {
-        if ([port.portType isEqualToString:AVAudioSessionPortAirPlay]) refused = kOverAirPlay;
+        if ([port.portType isEqualToString:AVAudioSessionPortAirPlay]) return YES;
     }
-    if (!refused && sg_elsewhere) refused = kElsewhere;
+    return NO;
+}
+static BOOL playsASong(void) {
     NSString *uri = SGURIString(SGPlayerState().track.URI);
-    if (!refused && uri && ![uri hasPrefix:@"spotify:track:"] && ![uri hasPrefix:@"spotify:local:"]) refused = kNotASong;
+    return !uri || [uri hasPrefix:@"spotify:track:"] || [uri hasPrefix:@"spotify:local:"];
+}
+static BOOL readRefusal(void) {
+    NSString *refused = overAirPlay() ? kOverAirPlay : sg_elsewhere ? kElsewhere : playsASong() ? nil : kNotASong;
     if (refused == sg_refused || [refused isEqualToString:sg_refused]) return NO;
     sg_refused = refused;
     SGLog(@"sing: %@", refused ?: @"runs again: what plays is a song, on this iPhone, not over AirPlay");
@@ -478,11 +482,12 @@ static void prepareAhead(void) {
         SGLog(@"sing: the Neural Engine copy %@ ahead of the mic in %.0f s, and is let go (thermal state now %s)",
               loaded ? @"is prepared" : @"was not prepared", CFAbsoluteTimeGetCurrent() - began, SGSingThermalName());
         reconcileWatch();
+        announce();
     });
-    if (started) {
-        SGLog(@"sing: prepares the Neural Engine copy ahead of the mic, for this install");
-        reconcileWatch();
-    }
+    if (!started) return;
+    SGLog(@"sing: prepares the Neural Engine copy ahead of the mic, for this install");
+    reconcileWatch();
+    announce();   // Off says so meanwhile
 }
 
 // Main thread. One look at a time, however many pauses and changes ask for it.
@@ -598,10 +603,24 @@ static NSString *spotKey(SGStagePlace place, BOOL angle) {
     return [NSString stringWithFormat:@"spotifyglass.sing.stage.%@.%@", @[@"voice", @"drums", @"bass", @"other", @"band"][place], angle ? @"angle" : @"distance"];
 }
 
+static NSString *spreadKey(SGStagePlace place) {
+    return [NSString stringWithFormat:@"retrine.sing.stage.%@.spread", @[@"voice", @"drums", @"bass", @"other", @"band"][place]];
+}
+
 SGStageSpot SGStageSpotOf(SGStagePlace place) {
     SGStageSpot home = SGStageHome(place);
     return (SGStageSpot){(float)storedNumber(spotKey(place, YES), home.degrees, -90, 90),
                          (float)storedNumber(spotKey(place, NO), home.meters, SGStageNearest, SGStageFarthest)};
+}
+
+float SGStageSpreadOf(SGStagePlace place) {
+    if (place < 0 || place >= SGStagePlaces) return 1;
+    return (float)storedNumber(spreadKey(place), 1, 0, 2);
+}
+
+SGStageSeat SGStageSeatNow(void) {
+    NSInteger seat = SGInt(SGKeyStageSeat, SGStageSeatCustom);
+    return seat >= 0 && seat < SGStageSeatCount ? (SGStageSeat)seat : SGStageSeatCustom;
 }
 
 BOOL SGStagePartsApart(void) {
@@ -617,7 +636,7 @@ static BOOL stageActs(void) {
     for (int place = 0; place < SGStagePlaces; place++) {
         BOOL shown = place == SGStageVoice || (place == SGStageBand) != (stageSource() == SGStageBands || SGStagePartsApart());
         SGStageSpot spot = SGStageSpotOf(place), home = SGStageHome(place);
-        if (shown && (spot.degrees != home.degrees || spot.meters != home.meters)) return YES;
+        if (shown && (spot.degrees != home.degrees || spot.meters != home.meters || SGStageSpreadOf(place) != 1)) return YES;
     }
     return NO;
 }
@@ -634,23 +653,45 @@ static void applyStage(SGSingEngine *engine) {
         // A model that gives the voice alone gives no drums and no bass to place.
         BOOL given = apart || place == SGStageVoice || place == SGStageBand;
         SGSingStageSetPlace(stage, place, on && given ? SGStageSpotOf(place) : SGStageHome(place));
+        SGSingStageSetSpread(stage, place, on && given ? SGStageSpreadOf(place) : 1);
     }
     SGSingStageSetWidth(stage, on ? (float)SGStageNumber(SGKeyStageWidth) / 100 : 1);
     SGSingStageSetVenue(stage, on ? SGStageVenueNow() : SGStageVenueOff, (float)SGStageNumber(SGKeyStageRoom) / 100);
     SGSingStageSetReverb(stage, (float)SGStageNumber(SGKeyStageReverb) / 100);
 }
 
+static uint32_t sg_stemMutedMask;
+static NSInteger sg_soloStem = -1;
+
+static BOOL stemAudible(SGSingStem stem) {
+    if (stem < 0 || stem >= SGSingStemCount) return YES;
+    if (sg_soloStem >= 0) return sg_soloStem == stem;
+    return (sg_stemMutedMask & (1u << stem)) == 0;
+}
+
+static SGSingStem stemForInstrumentKey(NSString *key) {
+    if ([key isEqualToString:SGKeySingDrums]) return SGSingStemDrums;
+    if ([key isEqualToString:SGKeySingBass]) return SGSingStemBass;
+    if ([key isEqualToString:SGKeySingGuitar]) return SGSingStemGuitar;
+    if ([key isEqualToString:SGKeySingPiano]) return SGSingStemPiano;
+    return SGSingStemOther;
+}
+
 float SGSingInstrument(NSString *key) {
     return SGStagePartsApart() ? storedNumber(key, 1, 0, 1) : 1;
 }
 
-// An instrument's level as heard: its own only while Karaoke is on.
+// An instrument's level as heard: its own only while Karaoke is on, honoring session Mute/Solo.
 static float instrumentNow(NSString *key) {
-    return SGSingOn() ? SGSingInstrument(key) : 1;
+    if (!SGSingOn() || !SGStagePartsApart()) return 1;
+    if (!stemAudible(stemForInstrumentKey(key))) return 0;
+    return SGSingInstrument(key);
 }
 
 static void applyInstruments(SGSingEngine *engine) {
-    if (engine) SGSingEngineSetInstruments(engine, instrumentNow(SGKeySingDrums), instrumentNow(SGKeySingBass), instrumentNow(SGKeySingOther));
+    if (!engine) return;
+    SGSingEngineSetSixStems(engine, instrumentNow(SGKeySingDrums), instrumentNow(SGKeySingBass),
+                            instrumentNow(SGKeySingGuitar), instrumentNow(SGKeySingPiano), instrumentNow(SGKeySingOther));
 }
 
 void SGStageChanged(void) {
@@ -664,14 +705,93 @@ void SGStageChanged(void) {
 void SGSetStageSpot(SGStagePlace place, SGStageSpot spot) {
     [NSUserDefaults.standardUserDefaults setDouble:spot.degrees forKey:spotKey(place, YES)];
     [NSUserDefaults.standardUserDefaults setDouble:spot.meters forKey:spotKey(place, NO)];
+    if (SGStageSeatNow() != SGStageSeatCustom) SGSetInt(SGKeyStageSeat, SGStageSeatCustom);
     SGStageChanged();
+}
+
+void SGSetStageSpread(SGStagePlace place, float spread) {
+    if (place < 0 || place >= SGStagePlaces) return;
+    spread = isfinite(spread) ? fminf(2, fmaxf(0, spread)) : 1;
+    [NSUserDefaults.standardUserDefaults setDouble:spread forKey:spreadKey(place)];
+    if (SGStageSeatNow() != SGStageSeatCustom) SGSetInt(SGKeyStageSeat, SGStageSeatCustom);
+    SGStageChanged();
+    announce();
 }
 
 void SGStageResetSpots(void) {
     for (int place = 0; place < SGStagePlaces; place++) {
         for (int angle = 0; angle < 2; angle++) [NSUserDefaults.standardUserDefaults removeObjectForKey:spotKey(place, angle)];
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:spreadKey(place)];
     }
+    SGSetInt(SGKeyStageSeat, SGStageSeatCustom);
     SGStageChanged();
+}
+
+void SGApplyStageSeat(SGStageSeat seat) {
+    if (seat < 0 || seat >= SGStageSeatCount) seat = SGStageSeatCustom;
+    SGSetInt(SGKeyStageSeat, seat);
+    if (seat == SGStageSeatCustom) {
+        SGStageChanged();
+        announce();
+        return;
+    }
+    typedef struct {
+        SGStageSpot spots[SGStagePlaces];
+        float spreads[SGStagePlaces];
+        double width;
+        SGStageVenue venue;
+        double room, reverb;
+    } SeatPreset;
+    static const SeatPreset kPresets[SGStageSeatCount] = {
+        [SGStageSeatCenter] = {
+            .spots = { {0, 1.5f}, {0, 4.2f}, {-30, 2.8f}, {30, 2.8f}, {0, 3.8f} },
+            .spreads = { 1.0f, 1.0f, 0.9f, 1.1f, 1.05f },
+            .width = 105, .venue = SGStageVenueStudio, .room = 30, .reverb = 30,
+        },
+        [SGStageSeatFrontRow] = {
+            .spots = { {0, 1.1f}, {0, 3.0f}, {-42, 2.0f}, {42, 2.0f}, {0, 2.6f} },
+            .spreads = { 1.0f, 1.15f, 1.0f, 1.25f, 1.2f },
+            .width = 120, .venue = SGStageVenueClub, .room = 35, .reverb = 25,
+        },
+        [SGStageSeatBalcony] = {
+            .spots = { {0, 3.2f}, {0, 5.5f}, {-22, 4.4f}, {22, 4.4f}, {0, 5.0f} },
+            .spreads = { 0.9f, 0.85f, 0.85f, 0.95f, 0.9f },
+            .width = 95, .venue = SGStageVenueHall, .room = 45, .reverb = 55,
+        },
+        [SGStageSeatOnStage] = {
+            .spots = { {0, 1.2f}, {0, 2.2f}, {-68, 1.8f}, {68, 1.8f}, {0, 2.0f} },
+            .spreads = { 1.1f, 1.35f, 1.15f, 1.4f, 1.35f },
+            .width = 145, .venue = SGStageVenueStudio, .room = 25, .reverb = 20,
+        },
+    };
+    const SeatPreset *p = &kPresets[seat];
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    for (int place = 0; place < SGStagePlaces; place++) {
+        [defaults setDouble:p->spots[place].degrees forKey:spotKey(place, YES)];
+        [defaults setDouble:p->spots[place].meters forKey:spotKey(place, NO)];
+        [defaults setDouble:p->spreads[place] forKey:spreadKey(place)];
+    }
+    [defaults setDouble:p->width forKey:SGKeyStageWidth];
+    SGSetInt(SGKeyStageVenue, p->venue);
+    [defaults setDouble:p->room forKey:SGKeyStageRoom];
+    [defaults setDouble:p->reverb forKey:SGKeyStageReverb];
+    SGStageChanged();
+    announce();
+}
+
+void SGStageResetAll(void) {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    for (int place = 0; place < SGStagePlaces; place++) {
+        for (int angle = 0; angle < 2; angle++) [defaults removeObjectForKey:spotKey(place, angle)];
+        [defaults removeObjectForKey:spreadKey(place)];
+    }
+    [defaults removeObjectForKey:SGKeyStageWidth];
+    [defaults removeObjectForKey:SGKeyStageRoom];
+    [defaults removeObjectForKey:SGKeyStageReverb];
+    SGSetInt(SGKeyStageVenue, SGStageVenueOff);
+    SGSetInt(SGKeyStageSeat, SGStageSeatCustom);
+    SGStageChanged();
+    announce();
 }
 
 void SGSetStageHead(BOOL on) {
@@ -706,13 +826,16 @@ static void takeOverSpatialVoice(void) {
 static const CFTimeInterval kLinesGoneAfter = 1;
 static CFAbsoluteTime sg_linesReadAt;
 static int sg_stagesShown;
+static int sg_instrumentsShown;   // SGSingInstrumentsShown
 static BOOL sg_resting;
 
 // Whether nothing but the vocals' level needs the model: nothing on the stage, no level for an instrument, no page
 // reading the lines or showing the stage.
 static BOOL needsInstruments(void) {
     return (stageSource() == SGStageStems && (stageActs() || sg_stagesShown)) ||
-        instrumentNow(SGKeySingDrums) != 1 || instrumentNow(SGKeySingBass) != 1 || instrumentNow(SGKeySingOther) != 1;
+        instrumentNow(SGKeySingDrums) != 1 || instrumentNow(SGKeySingBass) != 1 ||
+        instrumentNow(SGKeySingGuitar) != 1 || instrumentNow(SGKeySingPiano) != 1 ||
+        instrumentNow(SGKeySingOther) != 1 || (SGSingOn() && (sg_stemMutedMask != 0 || sg_soloStem >= 0));
 }
 
 static BOOL onlyTheVocals(void) {
@@ -721,7 +844,7 @@ static BOOL onlyTheVocals(void) {
 
 static BOOL canRest(void) {
     BOOL held = sg_hot && !SGHidden(SGKeySingIgnoreHeat) && !standIn();
-    return SGSingRuns() && !SGSingMissing() && !held && !sg_stopKind && !sg_refused && (!SGSingOn() || fabsf(SGSingLevel() - 1) <= 0.001f) && !needsInstruments();
+    return SGSingRuns() && !SGSingMissing() && !held && !sg_stopKind && !sg_refused && (!SGSingOn() || (fabsf(SGSingLevel() - 1) <= 0.001f && sg_stemMutedMask == 0 && sg_soloStem < 0)) && !needsInstruments();
 }
 
 static BOOL restful(void) {
@@ -736,6 +859,8 @@ static BOOL sg_stays;
 // The vocals' level as heard: the slider's while Karaoke is on, or as sung while only what stays is sung.
 static float levelNow(void) {
     if (!SGSingOn()) return 1;
+    if (sg_soloStem == SGSingStemVocals) return 2;
+    if (!stemAudible(SGSingStemVocals)) return 0;
     float level = SGSingLevel();
     return sg_stays ? fmaxf(level, 1) : level;
 }
@@ -901,6 +1026,11 @@ void SGStageShown(BOOL shown) {
     reconcileWatch();
 }
 
+void SGSingInstrumentsShown(BOOL shown) {
+    sg_instrumentsShown += shown ? 1 : -1;
+    updateRest();
+}
+
 BOOL SGSingOn(void) {
     return SGHidden(SGKeySing);
 }
@@ -1005,6 +1135,56 @@ void SGSetSingInstrument(NSString *key, float level) {
     reconcileWatch();
 }
 
+BOOL SGSingStemMuted(SGSingStem stem) {
+    if (stem < 0 || stem >= SGSingStemCount) return NO;
+    return (sg_stemMutedMask & (1u << stem)) != 0;
+}
+
+void SGSetSingStemMuted(SGSingStem stem, BOOL muted) {
+    if (stem < 0 || stem >= SGSingStemCount) return;
+    if (muted) sg_stemMutedMask |= (1u << stem);
+    else sg_stemMutedMask &= ~(1u << stem);
+    if (muted && sg_soloStem == stem) sg_soloStem = -1;
+    SGSingEngine *engine = atomic_load(&sg_engine);
+    if (engine) SGSingEngineSetLevel(engine, levelNow());
+    applyInstruments(engine);
+    updateRest();
+    reconcileWatch();
+    announce();
+}
+
+NSInteger SGSingSoloStem(void) {
+    return sg_soloStem;
+}
+
+void SGSetSingSoloStem(NSInteger stem) {
+    if (stem < 0 || stem >= SGSingStemCount) sg_soloStem = -1;
+    else {
+        sg_soloStem = (sg_soloStem == stem) ? -1 : stem;
+        if (sg_soloStem >= 0) sg_stemMutedMask &= ~(1u << sg_soloStem);
+    }
+    SGSingEngine *engine = atomic_load(&sg_engine);
+    if (engine) SGSingEngineSetLevel(engine, levelNow());
+    applyInstruments(engine);
+    updateRest();
+    reconcileWatch();
+    announce();
+}
+
+void SGSingResetMixer(void) {
+    sg_stemMutedMask = 0;
+    sg_soloStem = -1;
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    for (NSString *key in @[SGKeySingDrums, SGKeySingBass, SGKeySingGuitar, SGKeySingPiano, SGKeySingOther]) {
+        [defaults removeObjectForKey:key];
+    }
+    SGSetSingLevel(1.0f);
+    applyInstruments(atomic_load(&sg_engine));
+    updateRest();
+    reconcileWatch();
+    announce();
+}
+
 void SGSingComputeUnitsChanged(void) {
     // A choice made is a new try, the Neural Engine's included.
     sg_neuralFailed = nil;
@@ -1028,6 +1208,19 @@ NSString *SGSingMissing(void) {
     if (!SGSingOSSupported()) return [NSString stringWithFormat:SGL(@"settings.karaoke.error.os_unsupported", @"Karaoke needs iOS 18, the first its voice model runs on. This iPhone has iOS %@."), UIDevice.currentDevice.systemVersion];
     if (SGSingModelCurrentState() != SGSingModelReady) return [NSString stringWithFormat:SGL(@"settings.karaoke.error.needs_model", @"Karaoke needs its voice model, which is downloaded from Mod Settings > Karaoke (%@)."), SGSingModelSizeText()];
     return nil;
+}
+
+static SGSingState stateNow(void);
+static NSString *textOf(SGSingState state);
+
+// Not sg_refused, which is read only while Karaoke or the stage is on, and not sg_elsewhere, which only the watch keeps true.
+NSString *SGSingRefusedText(void) {
+    if (SGSingMissing()) return textOf(stateNow());
+    return overAirPlay() ? SGL(@"settings.karaoke.status.off_airplay", @"Off over AirPlay") : SGPlayerPlaybackIsRemote() ? SGL(@"settings.karaoke.status.not_on_iphone", @"Not on this iPhone") : playsASong() ? nil : SGL(@"settings.karaoke.status.songs_only", @"Songs only");
+}
+
+BOOL SGSingMenuOffered(void) {
+    return !SGSingRefusedText();
 }
 
 // What the engine is doing, for Karaoke, the stage or both.
@@ -1145,6 +1338,10 @@ static NSString *runsOnNote(BOOL stage) {
 
 NSString *SGSingStatusText(void) {
     return textOf(SGSingCurrentState());
+}
+
+NSString *SGSingShortStatusText(void) {
+    return SGSingCurrentState() == SGSingStateSinging ? SGL(@"common.on", @"On") : SGSingStatusText();
 }
 
 NSString *SGStageStatusText(void) {
@@ -1559,12 +1756,58 @@ static NSString *sg_songsModel;
 static NSMutableDictionary<NSString *, SGSingSong *> *sg_songs;
 static NSMutableSet<NSString *> *sg_opening;
 
+BOOL SGSingMasksSave(void) {
+    return SGFlag(SGKeySingMasksSave, YES);
+}
+
+BOOL SGSingMasksUse(void) {
+    return SGFlag(SGKeySingMasksUse, YES);
+}
+
+NSInteger SGSingMasksLimitMB(void) {
+    NSInteger value = SGInt(SGKeySingMasksLimitMB, 500);
+    return value >= 50 ? value : 500;
+}
+
+static NSString *modelDisplayName(void) {
+    SGSingModelKind kind = SGSingChosenModel();
+    NSArray<NSString *> *names = @[@"Full", @"Light", @"Instruments", @"Combined"];
+    return kind >= 0 && kind < (SGSingModelKind)names.count ? names[kind] : @"Full";
+}
+
+static void metadataForTrack(NSString *uri, NSString **titleOut, NSString **artistOut) {
+    if (!uri.length) return;
+    SPTPlayerState *state = SGPlayerState();
+    SPTPlayerTrack *match = nil;
+    if ([SGURIString(state.track.URI) isEqualToString:uri]) {
+        match = state.track;
+    } else if ([state respondsToSelector:@selector(future)]) {
+        id future = state.future;
+        if ([future isKindOfClass:NSArray.class]) {
+            for (id item in (NSArray *)future) {
+                if ([item isKindOfClass:objc_getClass("SPTPlayerTrack")] && [SGURIString([(SPTPlayerTrack *)item URI]) isEqualToString:uri]) {
+                    match = (SPTPlayerTrack *)item;
+                    break;
+                }
+            }
+        }
+    }
+    if (!match) return;
+    if (titleOut && [match respondsToSelector:@selector(trackTitle)]) *titleOut = match.trackTitle;
+    if (artistOut && [match respondsToSelector:@selector(artistName)]) *artistOut = match.artistName;
+}
+
 static SGSingSong *songOf(NSString *track) {
+    BOOL allowRead = SGSingMasksUse(), allowWrite = SGSingMasksSave();
+    if (!allowRead && !allowWrite) return nil;
     SGSingSong *song = sg_songs[track];
     if (song || [sg_opening containsObject:track]) return song;
     [sg_opening addObject:track];
     NSMutableSet *opening = sg_opening;
-    SGSingCacheOpen(track, sg_songsModel, SGStagePartsApart() ? kSGSingMostStems : 1, ^(SGSingSong *opened) {
+    NSString *title = nil, *artist = nil;
+    metadataForTrack(track, &title, &artist);
+    SGSingCacheOpenWithMetadata(track, title, artist, sg_songsModel, modelDisplayName(),
+                                SGStagePartsApart() ? kSGSingMostStems : 1, allowRead, allowWrite, ^(SGSingSong *opened) {
         [opening removeObject:track];
         if (opening != sg_opening) return;
         sg_songs[track] = opened;
@@ -1595,7 +1838,7 @@ static void updateSongs(void) {
     if (!engine) return;
     SPTPlayerState *state = SGPlayerState();
     NSString *track = SGURIString(state.track.URI);
-    BOOL keeps = SGSingRuns() && !stageWithoutModel() && !sg_resting && !sg_refused && !sg_stopKind && !standIn();
+    BOOL keeps = SGSingRuns() && !stageWithoutModel() && !sg_resting && !sg_refused && !sg_stopKind && !standIn() && (SGSingMasksUse() || SGSingMasksSave());
     NSString *model = keeps ? SGSingModelIdentity(SGSingModelURLs()) : nil;
     double heard = model && track && !SGSingCommandRead().at ? heardOf(state) : NAN;
     if (!isfinite(heard)) {
@@ -1668,6 +1911,28 @@ void SGSingForgetSongs(void) {
     SGSingCacheDelete();
     forgetSongs();
     if (SGSingRuns()) apply();
+}
+
+void SGSingForgetSong(NSString *filename, dispatch_block_t done) {
+    SGSingCacheDeleteEntry(filename, ^{
+        forgetSongs();
+        if (SGSingRuns()) {
+            apply();
+            reconcileWatch();
+        }
+        announce();
+        if (done) done();
+    });
+}
+
+void SGSingMasksSettingsChanged(void) {
+    SGSingCacheSetLimitMB(SGSingMasksLimitMB());
+    forgetSongs();
+    if (SGSingRuns()) {
+        apply();
+        reconcileWatch();
+    }
+    announce();
 }
 
 // A call, Siri or another app's audio began or ended. iOS does not always say it ended: sound rendered with Spotify
@@ -2018,6 +2283,7 @@ static void readHeat(void) {
     SGPlayerSetLeadReaders(SGSingHeldLead, SGSingLeadOf);
     takeOverSpatialVoice();
     sg_frontSeconds = SGStageNumber(SGKeyStageFront);
+    if ([NSUserDefaults.standardUserDefaults objectForKey:SGKeySingMasksLimitMB]) SGSingCacheSetLimitMB(SGSingMasksLimitMB());
     %init;
     SGRequireClasses(@[@"SPTPlayerState", @"SPTEsperantoPlayer"]);
     // Runs on is Automatic or CPU only: GPU, Neural Engine and GPU and Neural Engine (2-4) are Automatic now, as is every

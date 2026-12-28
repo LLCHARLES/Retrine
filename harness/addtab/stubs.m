@@ -6,6 +6,7 @@ void SGRLookDressTabBar(UITabBar *bar, UIView *platter, UITabBarItem *chosen) {}
 #import "Redesigned/Navbar/Navbar.h"
 #import "Shared/Gestures/TapActions.h"
 #import "Shared/Navigation/StartPage.h"
+#import "../shared/local-audio-open.m"
 #import "Shared/Navigation/TabIcons.h"
 
 void SGOpenModSettings(UIView *source) {}
@@ -15,6 +16,10 @@ void SGRSetTabBarMinimized(BOOL minimized, BOOL animated) {}
 BOOL SGRPageFullCover(NSString *key) { return NO; }
 BOOL SGRSystemTabBarOn(void) { return NO; }
 NSArray *SGRSystemTabGroups(NSArray *visible) { return visible; }
+// TabBarUIKit.x, Apple's tab bar as an option: off here.
+BOOL SGRSystemTabBarAvailable(void) { return NO; }
+void SGRUIKitTabBarMinimizeChanged(void) {}
+BOOL SGRUIKitTabBarOn(void) { return NO; }
 @class SGRLook;
 SGRLook *SGRLookNow(void) { return nil; }
 NSNotificationName const SGRAccentDidChangeNotification = @"harness.accent";

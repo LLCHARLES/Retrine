@@ -60,3 +60,73 @@ static inline SGPerformanceLimits SGLimits(SGPerformanceMode mode, NSProcessInfo
     if (mode == SGQuality) return (SGPerformanceLimits){60, 60, 1, CGFLOAT_MAX};
     return (SGPerformanceLimits){30, 30, .55, 1.25};
 }
+
+typedef NS_OPTIONS(NSUInteger, SGPortSlowdownReason) {
+    SGPortSlowdownNone            = 0,
+    SGPortSlowdownGPULoad         = 1 << 0,
+    SGPortSlowdownThermal         = 1 << 1,
+    SGPortSlowdownLowPower        = 1 << 2,
+    SGPortSlowdownReduceMotion    = 1 << 3,
+    SGPortSlowdownOptimizeShaders = 1 << 4,
+    SGPortSlowdownIdleRail        = 1 << 5,
+};
+
+typedef struct {
+    SGShaderPortSpot spot;
+    double gpuMilliseconds;
+    float effectiveFPS;
+    float targetFPS;
+    float renderScale;
+    int slowdownLevel;
+    SGPortSlowdownReason reasons;
+    NSProcessInfoThermalState thermalState;
+    int touchCount;
+    int elementCount;
+} SGPortShaderHealth;
+
+static inline BOOL SGShaderOptimizeEnabled(void) {
+    return [NSUserDefaults.standardUserDefaults boolForKey:SGKeyShaderPortOptimize];
+}
+
+static inline BOOL SGShaderDebugHUDEnabled(void) {
+    return [NSUserDefaults.standardUserDefaults boolForKey:SGKeyShaderPortDebugHUD];
+}
+
+static inline SGPerformanceLimits SGLimitsForOptimize(SGPerformanceMode mode, NSProcessInfoThermalState heat, BOOL optimize) {
+    SGPerformanceLimits limits = SGLimits(mode, heat);
+    if (!optimize) return limits;
+    limits.fps = MIN(limits.fps, 30);
+    limits.motionHz = MIN(limits.motionHz, 30);
+    limits.scale = MIN(limits.scale, limits.scale * 0.75);
+    limits.miniScale = MIN(limits.miniScale, 1.0);
+    return limits;
+}
+
+static inline BOOL SGPortMeasureWithOptimize(SGPortLoad *load, double gpuSeconds, float fps, BOOL optimize) {
+    if (!optimize) return SGPortMeasure(load, gpuSeconds, fps);
+    enum { slowFrames = 4, recoveryFrames = 120, maxLevel = 3 };
+    if (!(gpuSeconds > 0)) return NO;
+    double share = gpuSeconds * fps;
+    load->expensive = share > 0.80 && load->level < maxLevel ? load->expensive + 1 : 0;
+    load->cheap = share < 0.35 && load->level > 0 ? load->cheap + 1 : 0;
+    if (load->expensive < slowFrames && load->cheap < recoveryFrames) return NO;
+    load->level += load->expensive ? 1 : -1;
+    load->expensive = load->cheap = 0;
+    return YES;
+}
+
+static inline SGPortSlowdownReason SGPortComputeSlowdownReasons(SGPortLoad load,
+                                                                NSProcessInfoThermalState effectiveHeat,
+                                                                BOOL lowPower,
+                                                                BOOL reduceMotion,
+                                                                BOOL optimize,
+                                                                BOOL idleRail) {
+    SGPortSlowdownReason reasons = SGPortSlowdownNone;
+    if (load.level > 0) reasons |= SGPortSlowdownGPULoad;
+    if (effectiveHeat >= NSProcessInfoThermalStateFair) reasons |= SGPortSlowdownThermal;
+    if (lowPower) reasons |= SGPortSlowdownLowPower;
+    if (reduceMotion) reasons |= SGPortSlowdownReduceMotion;
+    if (optimize) reasons |= SGPortSlowdownOptimizeShaders;
+    if (idleRail) reasons |= SGPortSlowdownIdleRail;
+    return reasons;
+}

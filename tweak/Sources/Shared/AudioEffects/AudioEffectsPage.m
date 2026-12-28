@@ -189,6 +189,8 @@ static NSString *numberText(SGDSPRow *row, double value) {
     if (fabs(value - round(value)) < 1e-6) decimals = 0;
     NSString *number = [NSString localizedStringWithFormat:@"%.*f", decimals, fabs(value)];
     NSString *sign = value == 0 ? @"" : value < 0 ? @"−" : range.min < 0 && range.max > 0 ? @"+" : @"";
+    // Seconds are written out in some languages' own letters; the other units are the same symbols in all but Russian's.
+    if ([row.unit isEqualToString:@" s"]) return [NSString stringWithFormat:SGL(@"settings.audioeffects.unit.seconds", @"%@ s"), [sign stringByAppendingString:number]];
     return [NSString stringWithFormat:@"%@%@%@", sign, number, row.unit ?: @""];
 }
 
@@ -621,7 +623,7 @@ static NSString *statusLine(void) {
                 if (index == (NSInteger)i) item.state = UIMenuElementStateOn;
                 [items addObject:item];
             }];
-            SGEndWithMenu(cell, SGMenuButton(row.title, name, items), name);
+            SGEndWithMenu(cell, SGMenuButton(row.title, name, NO, items), name);
             return cell;
         }
         case SGDSPRowPage:
@@ -730,7 +732,7 @@ static NSString *statusLine(void) {
 }
 
 - (void)confirmReset {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"settings.audioeffects.reset.alert.title", @"Reset all effects?")
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"settings.audioeffects.reset.alert.title", @"Reset All Effects?")
         message:SGL(@"settings.audioeffects.reset.alert.message", @"Every effect goes off, and every value, curve and file choice back to its default. The Effects switch and your imported files stay.")
         preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"common.reset", @"Reset") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {

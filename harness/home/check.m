@@ -146,7 +146,7 @@ static void checkHeader(UIView *header, UICollectionView *list, BOOL look) {
     list.contentOffset = CGPointMake(0, rest + 283);
     HARNESS_CHECK(large.alpha == (kept ? 1 : 0) && compact.alpha == (inlineTitle ? 1 : 0));
     if (inlineTitle) {
-        HARNESS_CHECK(!compact.hidden && compact.center.x == 160 && compact.center.y == 32);
+        HARNESS_CHECK(!compact.hidden && compact.center.x == 160 && compact.center.y == 31);
         HARNESS_CHECK(!compact.userInteractionEnabled && compact.isAccessibilityElement && !large.isAccessibilityElement);
     }
     list.contentOffset = CGPointMake(0, rest);
@@ -244,6 +244,15 @@ static void check(UIWindow *window) {
         [list addSubview:reuse];
         HARNESS_CHECK([reuse preferredLayoutAttributesFittingAttributes:fit].size.height == 84);
         HARNESS_CHECK(!reuse.contentView.hidden && !reuse.accessibilityElementsHidden && !reuse.clipsToBounds);
+        element.accessibilityIdentifier = @"Components.UI.PodcastEpisodeCard";
+        SGSetEnabled(SGRKeyFollowingHideNonReleases, YES);
+        HARNESS_CHECK([reuse preferredLayoutAttributesFittingAttributes:fit].size.height == 0);
+        [reuse setNeedsLayout]; [reuse layoutIfNeeded];
+        HARNESS_CHECK(reuse.contentView.hidden && reuse.accessibilityElementsHidden);
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyFollowingHideNonReleases];
+        SGPrefsChanged();
+        HARNESS_CHECK([reuse preferredLayoutAttributesFittingAttributes:fit].size.height == 84 && !reuse.contentView.hidden);
+        element.accessibilityIdentifier = nil;
         [reuse prepareForReuse];
         [inactive addSubview:reuse];
         HARNESS_CHECK([reuse preferredLayoutAttributesFittingAttributes:fit].size.height == 0);

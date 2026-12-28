@@ -1,5 +1,6 @@
 // Reading Spotify's add-to button and drawing the download glyph.
 #import "Core/SGCore.h"
+#import "Settings/SGMotion.h"
 #import "SGRDownload.h"
 #import "SGRRestyle.h"
 #import "SGRTokens.h"
@@ -144,7 +145,21 @@ static void ensureDownloadActivityObserver(void) {
     _stop = [CAShapeLayer layer];
     [_ring.layer addSublayer:_stop];
     [self sgr_paint];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sgr_powerChanged) name:NSProcessInfoPowerStateDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sgr_powerChanged) name:SGMotionChangedNotification object:nil];
     return self;
+}
+
+- (void)dealloc {
+    [NSNotificationCenter.defaultCenter removeObserver:self];
+}
+
+- (void)sgr_powerChanged {
+    if (!NSThread.isMainThread) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self sgr_powerChanged]; });
+        return;
+    }
+    if (_state == SGRDownloadWaiting && _showsState) [self sgr_setProgress:-1 animated:NO];
 }
 
 - (void)sgr_paint {
@@ -241,7 +256,7 @@ static void ensureDownloadActivityObserver(void) {
     if (turning) {
         [CATransaction setDisableActions:YES];
         _arc.strokeEnd = 0.28;
-        if (active && self.window) {
+        if (active && self.window && !SGLowPowerStills()) {
             if (![_arc animationForKey:@"sgr.spin"]) {
                 CABasicAnimation *spin = [CABasicAnimation animationWithKeyPath:@"transform.rotation.z"];
                 spin.fromValue = @0;

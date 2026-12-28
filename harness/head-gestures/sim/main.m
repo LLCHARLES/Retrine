@@ -825,7 +825,7 @@ static Step waitFor(double seconds) {
         },
         until(^BOOL { return [self alertTitle] != nil; }),
         ^BOOL {
-            check([[self alertTitle] isEqualToString:@"Forget your nod and shake?"], [NSString stringWithFormat:@"Forget asks first: %@", [self alertTitle]]);
+            check([[self alertTitle] isEqualToString:@"Forget Your Nod and Shake?"], [NSString stringWithFormat:@"Forget asks first: %@", [self alertTitle]]);
             [self press:UIAlertActionStyleDestructive];
             return YES;
         },

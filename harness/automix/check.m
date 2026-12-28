@@ -25,16 +25,16 @@
 @end
 @implementation SPTPlayerOptions
 @end
-@interface Restrictions : NSObject
+@interface SPTPlayerRestrictions ()
 @property (nonatomic) BOOL disallowSkippingNext;
 @end
-@implementation Restrictions @end
+@implementation SPTPlayerRestrictions @end
 @interface SPTPlayerState ()
 @property (nonatomic) double duration;
 @property (nonatomic) double position;
 @property (nonatomic) double positionAsOfTimestamp, playbackSpeed;
 @property (nonatomic, strong) NSDate *timestamp;
-@property (nonatomic, strong) Restrictions *restrictions;
+@property (nonatomic, strong) SPTPlayerRestrictions *restrictions;
 @property (nonatomic) BOOL isPlaying, isPaused, isLoading;
 @property (nonatomic, strong) SPTPlayerTrack *track;
 @property (nonatomic, strong) id contextURI;
@@ -137,7 +137,7 @@ static void fixture(void) {
     state = [SPTPlayerState new];
     state.duration = 200;
     state.playbackSpeed = 1;
-    state.restrictions = [Restrictions new];
+    state.restrictions = [SPTPlayerRestrictions new];
     state.track = track(@"spotify:track:a", @"a1", @{@"duration": @"200000"});
     state.future = @[track(@"spotify:track:b", @"b1", @{@"duration": @"180000"})];
     state.contextURI = @"spotify:playlist:test";

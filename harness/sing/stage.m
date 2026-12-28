@@ -160,6 +160,31 @@ static void checkPlaces(double rate) {
     mono = dB(mono / (4 * power(low.part[SGStageBass][0], second, 2 * second)));
     CHECK(lean < 1 && fabs(mono) < 0.5, "a 50 Hz bass at 90 degrees left: %.2f dB more on the left, its mono sum %+.2f dB", lean, mono);
     SGSingStageFree(stage);
+
+    // Per-part spread: neutral at 1.0 (bit-identical bypass), 0 collapses sides to mono, 2 widens sides.
+    Song wideVoice = makeSong(2 * second);
+    fillNoise(wideVoice.part[SGStageOther][0], wideVoice.frames, 0.12f, rate);
+    fillNoise(wideVoice.part[SGStageOther][1], wideVoice.frames, 0.12f, rate);
+    stage = SGSingStageCreate();
+    SGSingStageSetSpread(stage, SGStageOther, 1.0f);
+    CHECK(!SGSingStageActs(stage), "%.0f Hz: spread at 1.0 is neutral bypass", rate);
+    SGSingStageSetSpread(stage, SGStageOther, 0.0f);
+    CHECK(SGSingStageActs(stage), "%.0f Hz: spread at 0.0 activates stage", rate);
+    Sound monoOut = run(stage, wideVoice, rate, 512, NULL);
+    double sideDiff = 0;
+    for (int i = second; i < 2 * second; i++) sideDiff = fmax(sideDiff, fabs(monoOut.left[i] - monoOut.right[i]));
+    CHECK(sideDiff < 1e-4, "%.0f Hz: spread 0.0 collapses stereo side to mono (max diff %.2g)", rate, sideDiff);
+    SGSingStageSetSpread(stage, SGStageOther, 2.0f);
+    Sound wideOut = run(stage, wideVoice, rate, 512, NULL);
+    double origSide = 0, wideSide = 0;
+    for (int i = second; i < 2 * second; i++) {
+        double s0 = wideVoice.part[SGStageOther][0][i] - wideVoice.part[SGStageOther][1][i];
+        double s1 = wideOut.left[i] - wideOut.right[i];
+        origSide += s0 * s0;
+        wideSide += s1 * s1;
+    }
+    CHECK(wideSide > origSide * 3.0, "%.0f Hz: spread 2.0 widens stereo side energy (ratio %.2f)", rate, wideSide / fmax(origSide, 1e-12));
+    SGSingStageFree(stage);
 }
 
 // How much of a sound is not the sines it is made of: what is left after three sample steps' difference, against the sines' own.

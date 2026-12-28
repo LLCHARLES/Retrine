@@ -4,6 +4,7 @@
 #import "SGAppBackgroundView.h"
 #import "Shared/Player/SGPlayingArtwork.h"
 #import "Core/SGCore.h"
+#import "Core/SGVisualMode.h"
 #import "Core/SGTopController.h"
 
 static char drawerBackgroundKey;
@@ -227,6 +228,26 @@ SGAppBackgroundView *SGBackgroundForRoot(UIView *root) {
     return [hosts objectForKey:root];
 }
 
+CALayer *SGBackgroundSceneIn(UIView *container) {
+    UIWindow *window = container.window;
+    if (!window || SGBackgroundEffectiveMode() != SGBackgroundScene) return nil;
+    // The previous page can remain mounted behind a horizontal push.
+    SGAppBackgroundView *page = nil;
+    CGFloat largest = 0;
+    for (SGAppBackgroundView *host in hosts.objectEnumerator) {
+        if (host.window != window) continue;
+        BOOL hidden = NO;
+        for (UIView *v = host; v && v != window; v = v.superview)
+            if (v.hidden || v.alpha <= .01) { hidden = YES; break; }
+        if (hidden) continue;
+        CGRect visible = CGRectIntersection(container.bounds, [host convertRect:host.bounds toView:container]);
+        if (CGRectIsEmpty(visible)) continue;
+        CGFloat area = visible.size.width * visible.size.height;
+        if (area > largest) { largest = area; page = host; }
+    }
+    return [page sceneIn:container];
+}
+
 void SGBackgroundRefreshRoot(UIView *root) {
     UIView *page = pageVeil(root) ? root.superview : root;
     [[hosts objectForKey:root] refresh:objc_getAssociatedObject(page, SGBackgroundCanvasKey()) ?: SGPageColors];
@@ -242,10 +263,12 @@ static void scan(UIView *view, BOOL inside) {
     if (excluded(view, nil, NO)) return;
     // The artwork hold covers the page with a separate opaque layer until its first reveal.
     BOOL veil = inside && pageVeil(view);
+    NSString *page = inside ? nil : SGBrowsingPage(view);
     if (veil || (!inside && isPageRoot(view))) {
         inside = YES;
         if (![hosts objectForKey:view]) {
             SGAppBackgroundView *back = [[SGAppBackgroundView alloc] initWithFrame:view.bounds];
+            back.protectsRows = ![page isEqual:@"home"];
             [hosts setObject:back forKey:view];
             if (veil) [view addSubview:back];
             else if ([view isKindOfClass:UICollectionView.class]) {
@@ -413,6 +436,9 @@ static void reconcile(void) {
         }];
         for (NSString *name in @[SGAppBackgroundChanged, SGPageThemeDidChange])
             [center addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) { reconcile(); }];
+        [center addObserverForName:SGModeStrengthDidChange object:nil queue:nil usingBlock:^(NSNotification *note) {
+            if (SGBackgroundEffectiveMode() == SGBackgroundScene) refreshAll();
+        }];
         [center addObserverForName:SGCurrentArtworkDidChange object:nil queue:nil usingBlock:^(NSNotification *note) {
             if (SGBackgroundEffectiveMode() == SGBackgroundArtwork) refreshAll();
         }];

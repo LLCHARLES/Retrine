@@ -2,14 +2,15 @@
 // one switch per shelf Home has shown lately (HomeShelves.m). Startup options still need a restart.
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
+#import "Settings/SGMotion.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/Kit/SGRPalette.h"
 #import "Redesigned/Kit/SGRPagePreview.h"
 #import "Home.h"
+#import "HomeEditor.h"
 #import "HomeSizing.h"
 #import "Redesigned/Radio/RadioPlacement.h"
 #import "SGRPageAmbientSettings.inc"
-
 #define kFirstShelf SGL(@"settings.home.shelf.first", @"First shelf")
 
 // Top picks miniatures leave room for the heading and the shortcuts above the preview's tab bar.
@@ -90,10 +91,32 @@ static SGRPagePreview *homePreview(NSArray<NSString *> *shelves, NSDictionary<NS
     SGRPagePreview *card = [[SGRPagePreview alloc] initWithLabel:SGL(@"settings.home.preview.a11y", @"Preview of Home")];
     SGRPreviewTitle *title = SGRPreviewAddTitle(card, SGL(@"settings.home.title", @"Home"));
 
+    NSMutableArray<UIView *> *customPills = [NSMutableArray array];
+    for (NSUInteger i = 0; i < 3; i++) {
+        UIView *pill = SGRPreviewGlass();
+        pill.layer.cornerRadius = kPillRadius;
+        UIView *bar = SGRPreviewBar(SGRPrimary());
+        [pill addSubview:bar];
+        [customPills addObject:pill];
+    }
+    UIView *customShortcuts = [card addPartWithLayout:^CGFloat(UIView *part, CGFloat width, CGFloat unit) {
+        CGFloat gap = kShortcutGap * unit, height = 22 * unit, pad = kShortcutPad * unit;
+        CGFloat pillW = (width - 2 * SGRPagePreviewMargin - 2 * gap) / 3;
+        [customPills enumerateObjectsUsingBlock:^(UIView *pill, NSUInteger i, BOOL *stop) {
+            pill.frame = CGRectMake(SGRPagePreviewMargin + i * (pillW + gap), 0, pillW, height);
+            pill.layer.cornerRadius = kPillRadius * unit;
+            UIView *bar = pill.subviews.firstObject;
+            CGFloat barH = kShortcutBar * unit;
+            bar.frame = CGRectMake(pad, (height - barH) / 2, MAX(0, pillW - 2 * pad), barH);
+        }];
+        return height;
+    }];
+    for (UIView *pill in customPills) [customShortcuts addSubview:pill];
+    customShortcuts.accessibilityLabel = SGL(@"settings.home.section.custom_shortcuts", @"Your custom shortcuts");
+
     // The shelves, by identity, or unnamed (NSNull) while none has been seen.
     NSMutableArray *identities = [NSMutableArray arrayWithArray:shelves];
     for (NSUInteger i = 0; !shelves.count && i < kUnnamedShelves; i++) [identities addObject:NSNull.null];
-
     UILabel *heading = SGRPreviewLabel(nil, SGRPrimary());
     NSMutableArray<SGRTopPickMiniature *> *large = [NSMutableArray array];
     for (NSUInteger i = 0; i < kLargeCards; i++) [large addObject:[[SGRTopPickMiniature alloc] initWithCover:i]];
@@ -217,6 +240,9 @@ static SGRPagePreview *homePreview(NSArray<NSString *> *shelves, NSDictionary<NS
         state[SGRKeyHomeTopPicksHeading] = @(SGFlag(SGRKeyHomeTopPicksHeading, SGRLayoutWithFilters(SGRStoredLayout())));
         state[SGRKeyHomeKeepTitle] = @(SGHidden(SGRKeyHomeKeepTitle));
         state[SGRKeyHomeHideShortcuts] = @(SGHidden(SGRKeyHomeHideShortcuts));
+        state[SGRKeyHomeHideCustomShortcuts] = @(SGHidden(SGRKeyHomeHideCustomShortcuts));
+        NSArray *customList = [NSUserDefaults.standardUserDefaults arrayForKey:SGRKeyHomeCustomShortcuts];
+        state[SGRKeyHomeCustomShortcuts] = @([customList isKindOfClass:NSArray.class] ? customList.count : 0);
         state[SGRKeyHomeHideDJ] = @(SGHidden(SGRKeyHomeHideDJ));
         state[SGRKeyHomeSongSuggestions] = @(SGHidden(SGRKeyHomeSongSuggestions));
         state[SGRKeyHomePreviews] = @(SGHidden(SGRKeyHomePreviews));
@@ -270,6 +296,8 @@ static SGRPagePreview *homePreview(NSArray<NSString *> *shelves, NSDictionary<NS
         // with the cards' colors, as HomeTopPicks.x clears both.
         preview.topTint = topShown && colour ? SGRFieldColorFor(SGRPreviewColor(topFirstCover)) : nil;
         preview.fieldColor = on(SGRKeyPageAmbient) ? SGRFieldColorFor(SGRPreviewColor(kDJColor)) : UIColor.blackColor;
+        BOOL customShown = [state[SGRKeyHomeCustomShortcuts] unsignedIntegerValue] > 0 && !on(SGRKeyHomeHideCustomShortcuts);
+        [preview setPart:customShortcuts shown:customShown];
         [preview setPart:shortcuts shown:!on(SGRKeyHomeHideShortcuts)];
         [preview setPart:dj shown:!on(SGRKeyHomeHideDJ)];
         [preview setPart:suggestions shown:on(SGRKeyHomeSongSuggestions)];
@@ -333,19 +361,56 @@ UIViewController *SGRHomeSettingsPage(void) {
     restore.visible = ^BOOL { return SGRHomeHiddenShelves().count != 0; };
     [rows insertObject:restore atIndex:0];
 
+    SGModRow *editHome = SGAppliesAtOnce(SGWithSymbol(SGActionRow(
+        SGL(@"settings.home.edit.title", @"Edit Home"),
+        SGL(@"settings.home.edit.subtitle", @"Reorder sections, toggle visibility, and manage custom shortcuts"),
+        ^{
+            Class editorClass = NSClassFromString(@"SGRHomeEditor");
+            [(id)editorClass presentFromController:owner];
+        }), @"pencil"));
+    NSArray<NSString *> *rowChoices = @[
+        SGL(@"settings.home.shortcut_rows.auto", @"Automatic"),
+        SGL(@"settings.home.shortcut_rows.2", @"2 rows"),
+        SGL(@"settings.home.shortcut_rows.3", @"3 rows"),
+        SGL(@"settings.home.shortcut_rows.4", @"4 rows"),
+    ];
+    NSArray<NSNumber *> *rowValues = @[@0, @2, @3, @4];
+    SGModRow *shortcutRows = SGAppliesAtOnce(SGWithSymbol(SGMenuRow(
+        SGL(@"settings.home.shortcut_rows.title", @"Shortcut rows"),
+        rowChoices,
+        ^NSString *{
+            NSInteger stored = SGRHomeClampShortcutRowsInline([NSUserDefaults.standardUserDefaults integerForKey:SGRKeyHomeShortcutRows]);
+            NSUInteger index = [rowValues indexOfObject:@(stored)];
+            return rowChoices[index != NSNotFound ? index : 0];
+        },
+        ^(NSInteger index) {
+            NSInteger value = (index >= 0 && index < (NSInteger)rowValues.count) ? rowValues[(NSUInteger)index].integerValue : 0;
+            if (value == 0) [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyHomeShortcutRows];
+            else [NSUserDefaults.standardUserDefaults setInteger:value forKey:SGRKeyHomeShortcutRows];
+            [NSNotificationCenter.defaultCenter postNotificationName:SGRHomeCustomShortcutsChanged object:nil];
+            [NSNotificationCenter.defaultCenter postNotificationName:SGRHomeShelvesChanged object:nil];
+        }), @"square.grid.2x2"));
+
+    SGModRow *ring = SGOptionRow(SGL(@"settings.home.friday_ring.title", @"Keep the Friday ring turning"),
+                                 SGL(@"settings.home.friday_ring.subtitle", @"Around the pill at the top, on New Music Friday. Uses more battery"), SGRKeyHomeFridayRing);
+    ring.info = SGL(@"settings.home.friday_ring.info", @"When this is off, the ring turns once when you open Spotify, and again after half an hour away.");
+    SGSearchKeywords(ring, SGL(@"settings.home.friday_ring.keywords", @"New Music Friday Ring Pill Animation Battery"));
+    ring.waitsOn = SGRKeyHomeLook;
     NSArray<SGModRow *> *onHome = @[
+        editHome,
         SGAppliesAtOnce(SGChoiceRow(SGL(@"radio.title", @"Radio"), SGL(@"radio.placement", @"Choose where to browse live stations by genre and mood."),
                     SGRKeyRadioPlacement, @[SGL(@"common.off", @"Off"), SGL(@"radio.tab", @"Dedicated tab"),
                                             SGL(@"radio.shelf", @"Home shelf")], SGRRadioDisabled)),
         playing,
         SGShownRow(SGL(@"settings.home.shortcuts.title", @"Shortcuts"), nil, SGRKeyHomeHideShortcuts),
+        shortcutRows,
         SGAppliesAtOnce(SGShownRow(SGL(@"settings.home.podcasts.title", @"Podcasts and audiobooks"), SGL(@"settings.home.podcasts.subtitle", @"The Podcasts and Audiobooks chips in Home's filter menu"), SGRKeyHomeHidePodcasts)),
         SGAppliesAtOnce(SGOptionRow(SGL(@"settings.home.following_button.title", @"Following button"), SGL(@"settings.home.following_button.subtitle", @"Switch between Following and All next to the Home filter"), SGRKeyHomeFollowingButton)),
         SGOptionRow(SGL(@"settings.home.keep_title.title", @"Title stays on scroll"), SGL(@"settings.home.keep_title.subtitle", @"The title, the avatar and the pill stay at the top as Home scrolls under them"), SGRKeyHomeKeepTitle),
+        SGMotionRow(ring),
         SGOptionRow(SGL(@"settings.home.song_suggestions.title", @"Song suggestions"), SGL(@"settings.home.song_suggestions.subtitle", @"Spotify's carousel of songs to try, when Home offers one"), SGRKeyHomeSongSuggestions),
         SGOptionRow(SGL(@"settings.home.previews.title", @"Video and playlist previews"), SGL(@"settings.home.previews.subtitle", @"The cards that play as Home scrolls"), SGRKeyHomePreviews),
     ];
-    // The card names what it shows by the rows' own titles, by their keys.
     NSMutableDictionary<NSString *, NSString *> *names = [NSMutableDictionary dictionary];
     names[SGRKeyHomeHideDJ] = SGL(@"settings.home.dj.title", @"DJ");
     for (SGModRow *row in [@[look, topPicks] arrayByAddingObjectsFromArray:onHome])

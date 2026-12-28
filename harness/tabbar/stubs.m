@@ -6,6 +6,7 @@
 #import "Shared/Fonts/Fonts.h"
 #import "Shared/Gestures/TapActions.h"
 #import "Shared/Navigation/StartPage.h"
+#import "../shared/local-audio-open.m"
 #import "Shared/Haptics/Haptics.h"
 #import "Shared/Player/SGLastTrack.h"
 #import "Redesigned/Radio/RadioStream.h"
@@ -81,6 +82,9 @@ NSString *sgHarnessHeldPlace;
 void SGTapHeld(NSString *place) {
     sgHarnessHeldPlace = [place copy];
     SGTapPerform(place, SGTapHold);
+}
+void SGTapSwiped(NSString *place, SGTapKind kind) {
+    SGTapPerform(place, kind);
 }
 void SGTapSpeak(UIView *view, NSString *place) {}
 void SGTapActionsChanged(void) {}
@@ -194,3 +198,12 @@ void SGPlayFeedback(SGFeedback feedback) {
 void SGPrepareFeedback(SGFeedback feedback) {}
 SGShownTrack *SGShownTrackUpcoming(SPTPlayerTrack *track) { return nil; }
 void SGShownTrackArtwork(SGShownTrack *track, void (^done)(UIImage *)) { done(nil); }
+// TabBarUIKit.x, Apple's tab bar as an option: off here.
+BOOL SGRSystemTabBarAvailable(void) { return NO; }
+CGRect SGRUIKitAccessoryFrame(UIView *host) { return CGRectNull; }
+CGRect SGRUIKitMinimizedRow(UIView *host) { return CGRectNull; }
+BOOL SGRUIKitTabBarMinimized(void) { return NO; }
+BOOL SGRUIKitTabBarOn(void) { return NO; }
+void SGRUIKitTabBarLaidOut(void) {}
+void SGRUIKitTabBarLoaded(UITabBarController *container) {}
+void SGRUIKitTabBarMinimizeChanged(void) {}

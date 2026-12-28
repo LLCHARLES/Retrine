@@ -61,7 +61,10 @@ static bool readsBack(SGSingSong *song, int segment, int first, int count) {
 }
 
 static NSArray<NSURL *> *cacheFiles(NSURL *folder) {
-    return [NSFileManager.defaultManager contentsOfDirectoryAtURL:folder includingPropertiesForKeys:nil options:0 error:nil];
+    NSArray<NSURL *> *all = [NSFileManager.defaultManager contentsOfDirectoryAtURL:folder includingPropertiesForKeys:nil options:0 error:nil];
+    return [all filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSURL *file, NSDictionary *b) {
+        return [file.pathExtension isEqualToString:@"sing"];
+    }]];
 }
 
 static void checkStore(void) {

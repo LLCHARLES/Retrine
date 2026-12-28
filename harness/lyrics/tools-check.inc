@@ -160,7 +160,7 @@ static void toolsChecks(UIWindow *window) {
     lines[2].translation = @"노래 가사";
     SGKaraokeKeepLines(track, lines);
     [NSNotificationCenter.defaultCenter postNotificationName:SGKaraokeLinesKeptNotification object:track];
-    check(extrasWait(^BOOL { return row(4) && !view.hidden && !toolNamed(view, @"Retry"); }),
+    check(extrasWait(^BOOL { return row(2) && row(4) && !view.hidden && !toolNamed(view, @"Retry"); }),
           @"incoming lyrics replace the recovery actions");
     check(CGRectGetMinY(row(2).frame) == 90 && row(4).alpha == 1, @"a tall viewport caps the default anchor at 90 pt and keeps full context");
     HARNESS_AWAIT(row(0) && row(1));

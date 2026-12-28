@@ -35,19 +35,236 @@
 #import "ArtistHiddenReleases.h"
 #import "ArtistReleaseOverrides.h"
 #import "Redesigned/Kit/SGRPlayingBarsView.h"
+#import "Shared/Navigation/Links.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/SongStats/Popular.h"
 #import "Shared/SpotifyMetadata/SGSpotifyAlbumIdentity.h"
 
 static char kSettledKey, kKindsKey, kDroppedKey, kInvalidateKey, kMoreMovedKey;
+static char kLikedSnapshotKey, kLikedCardKey, kLikedCoversKey, kPopularChipKey, kHeadingKindKey;
 static UIView *itemView(UIView *view, BOOL (^matches)(UIView *));
 static UIView *itemIdentifier(UIView *view, NSString *identifier);
+static UICollectionView *listOf(UIView *cell);
+static NSIndexPath *neighbor(UICollectionView *list, NSIndexPath *path, NSInteger step);
+
+@interface SGRArtistLikedSnapshot : NSObject
+@property (nonatomic, copy) NSString *label;
+@property (nonatomic, weak) UIView *row;
+@property (nonatomic, copy) NSArray<UIImage *> *covers;
+@end
+@implementation SGRArtistLikedSnapshot @end
+
+static BOOL activateLikedForPage(UIView *page) {
+    if (!page) return NO;
+    UIView *row = SGRArtistLikedRowForPage(page);
+    if (row && SGRActivate(row)) return YES;
+    NSString *uri = SGRArtistPageArtist(page, NULL);
+    if ([uri hasPrefix:@"spotify:artist:"]) {
+        NSString *artistID = [uri substringFromIndex:@"spotify:artist:".length];
+        NSURL *likedURL = [NSURL URLWithString:[@"spotify:user:_:collection:artist:" stringByAppendingString:artistID]];
+        if (likedURL) {
+            SGOpenSpotifyURI(likedURL);
+            return YES;
+        }
+    }
+    return NO;
+}
+
+static NSArray<UIImage *> *collectPopularCovers(UICollectionView *list, UIView *likedRow) {
+    NSMutableArray<UIImage *> *images = [NSMutableArray arrayWithCapacity:3];
+    for (UICollectionViewCell *visible in list.visibleCells) {
+        if (images.count >= 3) break;
+        UIView *loaded = itemIdentifier(visible, @"Components.UI.RetrievalRowElementUI_Loaded");
+        if (!loaded) continue;
+        UIImageView *art = (UIImageView *)itemView(loaded, ^BOOL(UIView *v) {
+            return [v isKindOfClass:UIImageView.class] && ((UIImageView *)v).image &&
+                !((UIImageView *)v).image.isSymbolImage && v.bounds.size.width >= 36;
+        });
+        if (art.image && ![images containsObject:art.image]) [images addObject:art.image];
+    }
+    if (images.count < 3 && likedRow) {
+        SGForEachView(likedRow, ^(UIView *v) {
+            if (images.count >= 3 || ![v isKindOfClass:UIImageView.class]) return;
+            UIImage *img = ((UIImageView *)v).image;
+            if (img && !img.isSymbolImage && v.bounds.size.width >= 24 && ![images containsObject:img]) [images addObject:img];
+        });
+    }
+    return images;
+}
+
+static void captureLikedSnapshot(UIView *cell, UIView *likedRow) {
+    UIView *page = SGRArtistPageOf(cell);
+    if (!page || !likedRow) return;
+    NSMutableArray<NSString *> *texts = [NSMutableArray array];
+    SGForEachView(likedRow, ^(UIView *v) {
+        if ([v isKindOfClass:UILabel.class] && ((UILabel *)v).text.length) [texts addObject:((UILabel *)v).text];
+    });
+    NSString *title = texts.count > 0 ? texts[0] : likedRow.accessibilityLabel;
+    NSString *subtitle = texts.count > 1 ? texts[1] : nil;
+    NSString *compact = SGRArtistLikedCompactLabel(title, subtitle);
+    SGRArtistLikedSnapshot *snap = objc_getAssociatedObject(page, &kLikedSnapshotKey);
+    if (!snap) {
+        snap = [SGRArtistLikedSnapshot new];
+        objc_setAssociatedObject(page, &kLikedSnapshotKey, snap, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    BOOL changed = (compact != snap.label && ![compact isEqualToString:snap.label]) || snap.row != likedRow;
+    snap.label = compact;
+    snap.row = likedRow;
+    snap.covers = collectPopularCovers(listOf(cell), likedRow);
+    SGRArtistSetLikedForPage(page, compact, likedRow);
+    if (changed) {
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRArtistLikedRowDidUpdate object:page];
+    }
+}
+
+@interface SGRArtistLikedCoversStack : UIView
+- (void)showImages:(NSArray<UIImage *> *)images;
+@end
+
+@implementation SGRArtistLikedCoversStack {
+    NSArray<UIImageView *> *_thumbs;
+}
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    self.userInteractionEnabled = NO;
+    self.accessibilityElementsHidden = YES;
+    NSMutableArray<UIImageView *> *thumbs = [NSMutableArray arrayWithCapacity:3];
+    for (NSUInteger i = 0; i < 3; i++) {
+        UIImageView *iv = [UIImageView new];
+        iv.contentMode = UIViewContentModeScaleAspectFill;
+        iv.clipsToBounds = YES;
+        iv.layer.cornerRadius = 6;
+        iv.layer.cornerCurve = kCACornerCurveContinuous;
+        iv.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.25].CGColor;
+        iv.layer.borderWidth = 1;
+        [self addSubview:iv];
+        [thumbs addObject:iv];
+    }
+    _thumbs = thumbs;
+    return self;
+}
+- (void)showImages:(NSArray<UIImage *> *)images {
+    static const CGFloat kAngles[3] = {-0.10, 0.0, 0.10};
+    NSUInteger count = MIN(images.count, _thumbs.count);
+    for (NSUInteger i = 0; i < _thumbs.count; i++) {
+        UIImageView *iv = _thumbs[i];
+        iv.hidden = i >= count;
+        if (i < count) {
+            iv.image = images[i];
+            iv.transform = CGAffineTransformMakeRotation(kAngles[i]);
+        }
+    }
+    [self setNeedsLayout];
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat side = MIN(28, self.bounds.size.height);
+    CGFloat step = 14;
+    NSUInteger shown = 0;
+    for (UIImageView *iv in _thumbs) if (!iv.hidden) shown++;
+    CGFloat totalW = shown ? side + (shown - 1) * step : 0;
+    CGFloat startX = MAX(0, self.bounds.size.width - totalW);
+    CGFloat y = round((self.bounds.size.height - side) / 2);
+    NSUInteger idx = 0;
+    for (UIImageView *iv in _thumbs) {
+        if (iv.hidden) continue;
+        iv.bounds = CGRectMake(0, 0, side, side);
+        iv.center = CGPointMake(startX + idx * step + side / 2, y + side / 2);
+        idx++;
+    }
+}
+@end
+
+@interface SGRArtistLikedPopularChip : UIControl
+@property (nonatomic, weak) UIView *page;
+- (void)showLabel:(NSString *)text;
+@end
+
+@implementation SGRArtistLikedPopularChip {
+    UIImageView *_heart;
+    UILabel *_title;
+}
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    _heart = [UIImageView new];
+    _heart.contentMode = UIViewContentModeScaleAspectFit;
+    _heart.image = [UIImage systemImageNamed:@"heart.fill"
+                           withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:11 weight:UIImageSymbolWeightSemibold]];
+    _heart.tintColor = SGRAccent();
+    _heart.userInteractionEnabled = NO;
+    [self addSubview:_heart];
+    _title = [UILabel new];
+    _title.font = SGCategoryCappedFont(UIFontTextStyleFootnote, UIFontWeightSemibold, UIContentSizeCategoryAccessibilityMedium);
+    _title.textColor = SGRPrimary();
+    _title.lineBreakMode = NSLineBreakByTruncatingTail;
+    _title.userInteractionEnabled = NO;
+    [self addSubview:_title];
+    self.isAccessibilityElement = YES;
+    self.accessibilityTraits = UIAccessibilityTraitButton;
+    [self addTarget:self action:@selector(sgr_tapped) forControlEvents:UIControlEventTouchUpInside];
+    return self;
+}
+- (void)showLabel:(NSString *)text {
+    if (![_title.text isEqualToString:text]) {
+        _title.text = text;
+        self.accessibilityLabel = text;
+        [self setNeedsLayout];
+    }
+    _heart.tintColor = SGRAccent();
+    _title.textColor = SGRPrimary();
+}
+- (CGSize)sizeThatFits:(CGSize)size {
+    CGSize t = [_title sizeThatFits:CGSizeMake(MAX(0, size.width - 36), 28)];
+    return CGSizeMake(MIN(size.width, ceil(t.width) + 34), 28);
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    static char kGlassKey;
+    SGRGlassCapsuleInside(self, &kGlassKey, self.bounds.size, self.highlighted);
+    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    CGFloat h = self.bounds.size.height, w = self.bounds.size.width;
+    CGFloat iconSide = 12, pad = 10, gap = 5;
+    _heart.frame = CGRectMake(rtl ? w - pad - iconSide : pad, round((h - iconSide) / 2), iconSide, iconSide);
+    CGFloat textW = MAX(0, w - pad * 2 - iconSide - gap);
+    CGFloat textH = ceil(_title.font.lineHeight);
+    _title.textAlignment = rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
+    _title.frame = CGRectMake(rtl ? pad : pad + iconSide + gap, round((h - textH) / 2), textW, textH);
+}
+- (void)sgr_tapped {
+    activateLikedForPage(self.page);
+}
+@end
+
+static void removeLikedDecorations(UICollectionViewCell *cell) {
+    UIView *card = objc_getAssociatedObject(cell, &kLikedCardKey);
+    if (card) {
+        [card removeFromSuperview];
+        objc_setAssociatedObject(cell, &kLikedCardKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    UIView *covers = objc_getAssociatedObject(cell, &kLikedCoversKey);
+    if (covers) {
+        [covers removeFromSuperview];
+        objc_setAssociatedObject(cell, &kLikedCoversKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    UIView *chip = objc_getAssociatedObject(cell, &kPopularChipKey);
+    if (chip) {
+        [chip removeFromSuperview];
+        objc_setAssociatedObject(cell, &kPopularChipKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+}
 
 // The "You liked" row's heart sits on a 24pt black disc at the avatar's corner, a ring on any field but black
 // (device 2026-10-08). The disc goes; a soft shadow keeps the heart readable on the photo.
-static void clearLikedBadge(UIView *cell) {
+static void clearLikedBadge(UICollectionViewCell *cell) {
     UIView *row = itemIdentifier(cell, @"Components.UI.LikedSongs.Row");
-    if (!row) return;
+    if (!row) {
+        UIView *card = objc_getAssociatedObject(cell, &kLikedCardKey);
+        if (card) { [card removeFromSuperview]; objc_setAssociatedObject(cell, &kLikedCardKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
+        UIView *covers = objc_getAssociatedObject(cell, &kLikedCoversKey);
+        if (covers) { [covers removeFromSuperview]; objc_setAssociatedObject(cell, &kLikedCoversKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
+        return;
+    }
+    captureLikedSnapshot(cell, row);
     SGForEachView(row, ^(UIView *disc) {
         CGSize size = disc.bounds.size;
         if (size.width > 30 || size.width != size.height || !SGIsBaseSurface(disc.layer.backgroundColor)) return;
@@ -58,6 +275,81 @@ static void clearLikedBadge(UIView *cell) {
         disc.layer.shadowRadius = 2;
         disc.layer.shadowOffset = CGSizeZero;
     });
+    SGRArtistLikedStyle style = SGRArtistLikedStyleNow();
+    BOOL hideRow = SGRArtistShouldHideLikedListRow(SGHidden(SGRKeyArtistHideLikedPill), style);
+    if (hideRow) {
+        UIView *card = objc_getAssociatedObject(cell, &kLikedCardKey);
+        if (card) { [card removeFromSuperview]; objc_setAssociatedObject(cell, &kLikedCardKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
+        UIView *covers = objc_getAssociatedObject(cell, &kLikedCoversKey);
+        if (covers) { [covers removeFromSuperview]; objc_setAssociatedObject(cell, &kLikedCoversKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
+        return;
+    }
+    UIView *card = objc_getAssociatedObject(cell, &kLikedCardKey);
+    if (!card) {
+        card = [[UIVisualEffectView alloc] initWithEffect:SGRReduceTransparency() ? nil : SGRGlassEffect()];
+        card.userInteractionEnabled = NO;
+        card.accessibilityElementsHidden = YES;
+        card.clipsToBounds = YES;
+        card.layer.cornerRadius = SGRRadiusCard;
+        card.layer.cornerCurve = kCACornerCurveContinuous;
+        objc_setAssociatedObject(cell, &kLikedCardKey, card, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    card.backgroundColor = SGRReduceTransparency() ? SGRElevated(SGRArtistFieldColor(cell)) : [SGRElevated(SGRArtistFieldColor(cell)) colorWithAlphaComponent:0.42];
+    if (card.superview != row) [row insertSubview:card atIndex:0];
+    CGRect cardFrame = CGRectInset(row.bounds, SGRSideMargin - 4, 2);
+    if (!CGRectEqualToRect(card.frame, cardFrame)) card.frame = cardFrame;
+
+    if (style == SGRArtistLikedStyleCovers) {
+        SGRArtistLikedSnapshot *snap = objc_getAssociatedObject(SGRArtistPageOf(cell), &kLikedSnapshotKey);
+        SGRArtistLikedCoversStack *covers = objc_getAssociatedObject(cell, &kLikedCoversKey);
+        if (snap.covers.count) {
+            if (!covers) {
+                covers = [SGRArtistLikedCoversStack new];
+                objc_setAssociatedObject(cell, &kLikedCoversKey, covers, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            }
+            if (covers.superview != row) [row addSubview:covers];
+            [covers showImages:snap.covers];
+            BOOL rtl = row.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+            CGFloat stackW = 60, stackH = 30;
+            CGFloat x = rtl ? SGRSideMargin + 24 : row.bounds.size.width - SGRSideMargin - 28 - stackW;
+            covers.frame = CGRectMake(x, round((row.bounds.size.height - stackH) / 2), stackW, stackH);
+        } else if (covers) {
+            [covers removeFromSuperview];
+            objc_setAssociatedObject(cell, &kLikedCoversKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+    } else {
+        UIView *covers = objc_getAssociatedObject(cell, &kLikedCoversKey);
+        if (covers) { [covers removeFromSuperview]; objc_setAssociatedObject(cell, &kLikedCoversKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
+    }
+}
+
+static void updatePopularLikedChip(UICollectionViewCell *cell) {
+    UIView *page = SGRArtistPageOf(cell);
+    BOOL want = !SGHidden(SGRKeyArtistHideLikedPill) && SGRArtistLikedStyleNow() == SGRArtistLikedStylePopular;
+    NSString *label = want ? SGRArtistLikedLabelForPage(page) : nil;
+    UIView *heading = label.length ? itemIdentifier(cell.contentView, @"Components.UI.SectionHeadingHome") : nil;
+    BOOL isPopular = heading && SGRArtistClassifyHeading(SGRFirstLabelText(heading)) == SGRArtistSectionPopular;
+    SGRArtistLikedPopularChip *chip = objc_getAssociatedObject(cell, &kPopularChipKey);
+    if (!isPopular) {
+        if (chip) {
+            [chip removeFromSuperview];
+            objc_setAssociatedObject(cell, &kPopularChipKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        return;
+    }
+    if (!chip) {
+        chip = [SGRArtistLikedPopularChip new];
+        objc_setAssociatedObject(cell, &kPopularChipKey, chip, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    chip.page = page;
+    [chip showLabel:label];
+    if (chip.superview != cell.contentView) [cell.contentView addSubview:chip];
+    CGSize fit = [chip sizeThatFits:CGSizeMake(MAX(0, cell.contentView.bounds.size.width * 0.45), 28)];
+    BOOL rtl = cell.contentView.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    CGFloat x = rtl ? SGRSideMargin : cell.contentView.bounds.size.width - SGRSideMargin - fit.width;
+    CGFloat y = round((cell.contentView.bounds.size.height - fit.height) / 2);
+    CGRect frame = CGRectMake(x, y, fit.width, fit.height);
+    if (!CGRectEqualToRect(chip.frame, frame)) chip.frame = frame;
 }
 static void placeMore(UICollectionViewCell *cell) {
     BOOL large = UIContentSizeCategoryIsAccessibilityCategory(cell.traitCollection.preferredContentSizeCategory);
@@ -75,14 +367,58 @@ typedef NS_ENUM(NSInteger, SGRArtistCell) {
     SGRArtistCellHeading,
     SGRArtistCellLatest,
     SGRArtistCellNavigation,
+    SGRArtistCellLiked,
     // The sections with a switch, from here on: dropped with their heading and spacer while it is on.
     SGRArtistCellVideos,
     SGRArtistCellPick,
     SGRArtistCellCountdown,
     SGRArtistCellAbout,
+    SGRArtistCellHiddenHeading,
 };
-static BOOL hidden[SGRArtistCellAbout + 1];   // by kind, read at launch
-static __unsafe_unretained NSString *const dropped[] = {nil, nil, nil, nil, nil, @"the videos", @"the Artist pick", @"the Release Countdown", @"About"};
+static BOOL hidden[SGRArtistCellHiddenHeading + 1];   // by kind, read at launch
+static __unsafe_unretained NSString *const dropped[] = {nil, nil, nil, nil, nil, nil, @"the videos", @"the Artist pick", @"the Release Countdown", @"About", @"a hidden section"};
+
+static BOOL sectionHeadingHidden(SGRArtistSectionKind kind) {
+    switch (kind) {
+        case SGRArtistSectionPopular: return SGHidden(SGRKeyArtistHidePopular);
+        case SGRArtistSectionLatest: return SGHidden(SGRKeyArtistHideLatest);
+        case SGRArtistSectionAlbums: return SGHidden(SGRKeyArtistHideAlbums);
+        case SGRArtistSectionSingles: return SGHidden(SGRKeyArtistHideSingles);
+        case SGRArtistSectionCompilations: return SGHidden(SGRKeyArtistHideCompilations);
+        case SGRArtistSectionAppearsOn: return SGHidden(SGRKeyArtistHideAppears);
+        default: return NO;
+    }
+}
+
+// SGRArtistDiscography filters these categories itself once it owns the run under their heading.
+static BOOL discographyCategory(SGRArtistSectionKind kind) {
+    return kind == SGRArtistSectionAlbums || kind == SGRArtistSectionSingles ||
+        kind == SGRArtistSectionCompilations || kind == SGRArtistSectionAppearsOn;
+}
+
+static NSMutableDictionary<NSIndexPath *, NSNumber *> *headingKindsOf(UICollectionView *list) {
+    NSMutableDictionary *map = objc_getAssociatedObject(list, &kHeadingKindKey);
+    if (!map) {
+        map = [NSMutableDictionary dictionary];
+        objc_setAssociatedObject(list, &kHeadingKindKey, map, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    return map;
+}
+
+static BOOL underHiddenHeading(UICollectionView *list, NSIndexPath *path, NSIndexPath *discographyHeading) {
+    NSDictionary *kinds = objc_getAssociatedObject(list, &kKindsKey);
+    NSDictionary *headings = objc_getAssociatedObject(list, &kHeadingKindKey);
+    if (!headings.count) return NO;
+    for (NSIndexPath *cursor = neighbor(list, path, -1); cursor; cursor = neighbor(list, cursor, -1)) {
+        SGRArtistCell k = [kinds[cursor] integerValue];
+        if (k == SGRArtistCellHeading || k == SGRArtistCellHiddenHeading) {
+            if ([cursor isEqual:discographyHeading]) return NO;
+            return sectionHeadingHidden([headings[cursor] integerValue]);
+        }
+        if (k == SGRArtistCellSpacer) return NO;
+    }
+    return NO;
+}
 
 static BOOL listenersInAbout;
 static NSInteger popularLimit;
@@ -111,6 +447,7 @@ static SGRArtistCell kindOf(UIView *content, CGFloat height) {
         else if ([identifier isEqualToString:pickID]) kind = SGRArtistCellPick;
         else if ([identifier isEqualToString:countdownID]) kind = SGRArtistCellCountdown;
         else if ([identifier hasPrefix:@"Components.UI.CreatorBiographyCard"]) kind = SGRArtistCellAbout;
+        else if ([identifier isEqualToString:@"Components.UI.LikedSongs.Row"]) kind = SGRArtistCellLiked;
         else if ([identifier isEqualToString:headingID]) kind = SGRArtistCellHeading;
         else if (latestElement(v)) kind = SGRArtistCellLatest;
         else if (v == content && [identifier isEqual:navigationID]) kind = SGRArtistCellNavigation;
@@ -205,7 +542,7 @@ static void updateSuppression(UICollectionView *list, NSIndexPath *path) {
             if (!next) next = neighbor(list, item, 1);
             NSInteger following = next ? [kinds[next] integerValue] : SGRArtistCellOther;
             hide = heading ? following >= SGRArtistCellVideos :
-                following == SGRArtistCellHeading && [dropped containsObject:next];
+                (following == SGRArtistCellHeading || following == SGRArtistCellHiddenHeading) && [dropped containsObject:next];
         }
         if ([dropped containsObject:item] != hide) {
             if (hide) [dropped addObject:item];
@@ -300,9 +637,11 @@ static void forgetKinds(UICollectionView *list, NSIndexPath *first) {
     if (!objc_getAssociatedObject(list, &kKindsKey)) return;
     if (first) {
         NSMutableDictionary *kinds = kindsOf(list);
+        NSMutableDictionary *headings = objc_getAssociatedObject(list, &kHeadingKindKey);
         for (NSIndexPath *path in kinds.allKeys) {
             if ([path compare:first] == NSOrderedAscending) continue;
             [kinds removeObjectForKey:path];
+            [headings removeObjectForKey:path];
             [droppedOf(list) removeObject:path];
             [objc_getAssociatedObject(list, &kInvalidateKey) removeObject:path];
         }
@@ -310,6 +649,7 @@ static void forgetKinds(UICollectionView *list, NSIndexPath *first) {
         return;
     }
     objc_setAssociatedObject(list, &kKindsKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(list, &kHeadingKindKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(list, &kDroppedKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(list, &kInvalidateKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
@@ -535,7 +875,10 @@ static NSArray<NSIndexPath *> *discographyRows(UICollectionView *list, SGRReleas
         NSIndexPath *before = neighbor(list, path, -1);
         BOOL hasLatest = before && [kinds[before] integerValue] == SGRArtistCellLatest;
         NSIndexPath *title = hasLatest ? neighbor(list, before, -1) : before;
-        if (!title || [kinds[title] integerValue] != SGRArtistCellHeading) continue;
+        SGRArtistCell titleKind = title ? [kinds[title] integerValue] : SGRArtistCellOther;
+        NSDictionary *headings = objc_getAssociatedObject(list, &kHeadingKindKey);
+        if (titleKind != SGRArtistCellHeading &&
+            !(titleKind == SGRArtistCellHiddenHeading && discographyCategory([headings[title] integerValue]))) continue;
         *heading = title;
         *latest = hasLatest ? before : nil;
         NSMutableArray *paths = [NSMutableArray array];
@@ -692,6 +1035,7 @@ static void fitDiscography(UICollectionView *list, SGRReleaseSizes *sizes, NSDic
     BOOL replacing = pending || ready;
     if (ready) [slots removeObjectForKey:host];
     sizes.nativeHeading = replacing ? heading : nil;
+    if (replacing && [kinds[heading] integerValue] == SGRArtistCellHiddenHeading) recordKind(list, heading, SGRArtistCellHeading);
     sizes.nativeLatest = nil;
     sizes.footer = replacing ? footer : nil;
     sizes.slots = replacing ? slots : nil;
@@ -987,7 +1331,32 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
     if (row) measureRelease(list, cell, row, result);
     UIView *content = cell.contentView.subviews.firstObject ?: cell.contentView;
     SGRArtistCell kind = kindOf(content, result.size.height);
-    BOOL hide = kind >= SGRArtistCellVideos && hidden[kind];
+    if (kind == SGRArtistCellAbout && owner) {
+        NSMutableArray<NSString *> *lines = [NSMutableArray array];
+        SGForEachView(content, ^(UIView *part) {
+            if ([part isKindOfClass:UILabel.class] && ((UILabel *)part).text.length) [lines addObject:((UILabel *)part).text];
+            else if ([part isKindOfClass:UITextView.class] && ((UITextView *)part).text.length) [lines addObject:((UITextView *)part).text];
+        });
+        if (lines.count) SGRArtistSupplyBiography(owner, [lines componentsJoinedByString:@"\n"]);
+    }
+    if (kind == SGRArtistCellLiked) {
+        UIView *likedRow = itemIdentifier(content, @"Components.UI.LikedSongs.Row");
+        if (likedRow) captureLikedSnapshot(cell, likedRow);
+    }
+    if (kind == SGRArtistCellHeading) {
+        SGRArtistSectionKind secKind = SGRArtistClassifyHeading(SGRFirstLabelText(content));
+        if (secKind != SGRArtistSectionUnknown) headingKindsOf(list)[path] = @(secKind);
+        else [objc_getAssociatedObject(list, &kHeadingKindKey) removeObjectForKey:path];
+        if (secKind != SGRArtistSectionUnknown && sectionHeadingHidden(secKind) &&
+            !(discographyCategory(secKind) && [sizes.nativeHeading isEqual:path])) {
+            kind = SGRArtistCellHiddenHeading;
+        }
+    }
+    BOOL hideLikedRow = kind == SGRArtistCellLiked && SGRArtistShouldHideLikedListRow(SGHidden(SGRKeyArtistHideLikedPill), SGRArtistLikedStyleNow());
+    BOOL hideLatestRow = kind == SGRArtistCellLatest && SGHidden(SGRKeyArtistHideLatest);
+    BOOL hideUnderHeading = kind != SGRArtistCellHeading && kind != SGRArtistCellSpacer && kind != SGRArtistCellHiddenHeading &&
+        underHiddenHeading(list, path, sizes.nativeHeading);
+    BOOL hide = (kind >= SGRArtistCellVideos && (kind == SGRArtistCellHiddenHeading || hidden[kind])) || hideLikedRow || hideLatestRow || hideUnderHeading;
     if (kind >= SGRArtistCellVideos && !hide) kind = SGRArtistCellOther;
     recordKind(list, path, kind);
 
@@ -1005,7 +1374,7 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
                  ([sizes.slots[path] isEqual:row] && kind == SGRArtistCellOther && ![sizes.cards containsObject:path])))
         return dropCell(cell, result);
 
-    if (hide) {
+    if (hide && kind >= SGRArtistCellVideos && dropped[kind]) {
         SGLogOnce(&sg_loggedMessages, [dropped[kind] stringByAppendingString:@" dropped from the Music list"], kLogFormat);
     }
     if (release) SGLogOnce(&sg_loggedMessages, @"a hidden release dropped from the Music list", kLogFormat);
@@ -1048,8 +1417,12 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
         SGRClearCellPaint(cell);
         SGRLiftGrays(cell);
         clearLikedBadge(cell);
+        updatePopularLikedChip(cell);
         placeMore(cell);
-    } else SGRForgetBarsRow(cell, SGRBarsArtist);
+    } else {
+        removeLikedDecorations(cell);
+        SGRForgetBarsRow(cell, SGRBarsArtist);
+    }
     UIView *card = onPage && !settled ? sectionCard(cell) : nil;
     styleSection(cell, card);
     if (card) updateLatest(card, cell, sizes.shelves);
@@ -1066,6 +1439,7 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
 - (void)prepareForReuse {
     mountShelves((UICollectionViewCell *)self, nil, 0);
     styleSection((UICollectionViewCell *)self, nil);
+    removeLikedDecorations((UICollectionViewCell *)self);
     [SGRExtraCovers() forget:(UIView *)self];
     SGRForgetBarsRow((UIView *)self, SGRBarsArtist);
     %orig;
@@ -1092,6 +1466,32 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
     }];
     [NSNotificationCenter.defaultCenter addObserverForName:SGRArtistPageArtistDidChange object:nil queue:nil usingBlock:^(NSNotification *note) {
         refitReleaseLists(note.object);
+    }];
+    [NSNotificationCenter.defaultCenter addObserverForName:SGRArtistLookDidChange object:nil queue:nil usingBlock:^(NSNotification *note) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            for (UICollectionView *list in releaseLists.allObjects) {
+                for (UICollectionViewCell *cell in list.visibleCells) {
+                    clearLikedBadge(cell);
+                    updatePopularLikedChip(cell);
+                }
+                // A collapsed cell is 0pt tall, so the visible items leave it out.
+                NSMutableSet<NSIndexPath *> *paths = [NSMutableSet setWithArray:list.indexPathsForVisibleItems];
+                [SGRPageMeasurements(list.collectionViewLayout).sgr_pageRowHeights enumerateKeysAndObjectsUsingBlock:^(NSIndexPath *path, NSNumber *height, BOOL *stop) {
+                    if (height.doubleValue <= 0 && path.section < list.numberOfSections &&
+                        path.item < [list numberOfItemsInSection:path.section]) [paths addObject:path];
+                }];
+                SGRRefitItems(list, paths.allObjects);
+            }
+        });
+    }];
+    [NSNotificationCenter.defaultCenter addObserverForName:SGRArtistLikedRowDidUpdate object:nil queue:nil usingBlock:^(NSNotification *note) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            UIView *page = note.object;
+            for (UICollectionView *list in releaseLists.allObjects) {
+                if (page && SGRArtistPageOf(list) != page) continue;
+                for (UICollectionViewCell *cell in list.visibleCells) updatePopularLikedChip(cell);
+            }
+        });
     }];
     %init;
     SGRequireClasses(@[@"_TtC12Element_List18CollectionViewCell", @"_TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow"]);

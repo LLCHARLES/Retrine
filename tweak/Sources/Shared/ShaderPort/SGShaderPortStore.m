@@ -6,6 +6,9 @@
 #import "Core/SGCore.h"
 #import "Core/SGFileHash.h"
 #import "Core/SGFileName.h"
+#if TARGET_OS_IOS || TARGET_OS_MACCATALYST
+#import "Core/SGCinemaBar.h"
+#endif
 #import <stdatomic.h>
 #import "Headers/SPTPlayer.h"
 
@@ -14,6 +17,11 @@
 @implementation SGPortShader
 - (BOOL)pairedBar {
     return self.spot == SGShaderPortSpotTabBar && (self.bundledTabEffect || self.builtInPrism);
+}
+// Bundled effects tune their own strength per plate; an imported shader is toned down so the tabs stay readable.
+- (CGFloat)opacityOnPlate:(SGPortPlates)plate {
+    if (self.bundledTabEffect) return 1;
+    return plate == SGPlateBehind ? .4 : plate == SGPlateFront ? .18 : .5;
 }
 
 - (BOOL)usesSceneVideo {
@@ -53,6 +61,16 @@
     return snapshot;
 }
 @end
+
+NSString *SGPortSceneVideoPreference(SGPortShader *shader) {
+    return [@"spotifyglass.shaderport.sceneVideo." stringByAppendingString:shader.identifier];
+}
+
+NSURL *SGPortScenePlaybackURL(SGPortShader *shader, NSURL *custom) {
+    if (custom) return custom;
+    if (!shader.bundledSceneVideo || !SGFlag(SGPortSceneVideoPreference(shader), YES)) return nil;
+    return shader.bundledSceneVideo;
+}
 
 static NSArray<SGPortShader *> *sg_library;
 static NSUInteger sg_generation;
@@ -228,7 +246,12 @@ static SGPortShader *readShader(NSURL *url, SGShaderPortSpot folderSpot, NSStrin
     BOOL package = !visualiser && [url.pathExtension.lowercaseString isEqual:@"json"];
     NSString *source = visualiser ?: (package ? nil : [NSString stringWithContentsOfURL:url encoding:NSUTF8StringEncoding error:&error]);
     NSString *stem = url.lastPathComponent.stringByDeletingPathExtension;
-    if (tabHeader && source.length) source = [tabHeader stringByAppendingString:source];
+    if (tabHeader && source.length) {
+        if ([source containsString:@"#include \"TabScene.metalh\""])
+            source = [source stringByReplacingOccurrencesOfString:@"#include \"TabScene.metalh\"" withString:tabHeader];
+        else
+            source = [tabHeader stringByAppendingString:source];
+    }
     if (!package && source.length == 0) {
         SGPortShader *broken = [[SGPortShader alloc] init];
         broken.identifier = stem;
@@ -452,7 +475,38 @@ static NSArray<NSURL *> *contents(NSURL *folder) {
     return items;
 }
 
-static void collect(NSURL *folder, BOOL root, NSMutableDictionary *byID) {
+// Follow the same launch snapshot as the glass. A pending mode change
+// must not swap the scene under the visible bar before the next launch.
+static NSString *barDefault(NSString **preference) {
+#if TARGET_OS_IOS || TARGET_OS_MACCATALYST
+    SGVisualMode mode = SGCurrentVisualMode();
+    NSString *effect = SGCinemaBarEffect(mode);
+    if (effect && preference)
+        *preference = [NSString stringWithFormat:SGKeyShaderPortTabBar @".cinema.%ld", (long)mode];
+    return effect;
+#else
+    return nil;
+#endif
+}
+
+static BOOL configureFilmBar(SGPortShader *shader) {
+#if TARGET_OS_IOS || TARGET_OS_MACCATALYST
+    if (![barDefault(NULL) isEqual:shader.identifier]) return NO;
+    SGVisualMode mode = SGCurrentVisualMode();
+    shader.name = SGModeCinema(mode)->film;
+    // Both constants come from the bundled mode table. Generate only
+    // the active film's path, with no per-pixel mode selection.
+    NSInteger ink = SGCinemaBarColors(mode).ink;
+    shader.source = [NSString stringWithFormat:
+        @"#define FILM_%@ 1\n#define FILM_INK (float3(%ld,%ld,%ld)/255.0f)\n%@",
+        SGModePhotoKey(mode), (long)(ink >> 16), (long)((ink >> 8) & 255), (long)(ink & 255), shader.source];
+    return YES;
+#else
+    return NO;
+#endif
+}
+
+static void collect(NSURL *folder, BOOL root, BOOL cinema, NSMutableDictionary *byID) {
     if (!folder || ![NSFileManager.defaultManager fileExistsAtPath:folder.path]) return;
     for (NSURL *entry in [contents(folder) sortedArrayUsingComparator:^NSComparisonResult(NSURL *a, NSURL *b) {
         return [a.lastPathComponent compare:b.lastPathComponent];
@@ -460,7 +514,7 @@ static void collect(NSURL *folder, BOOL root, NSMutableDictionary *byID) {
         // Enumeration resolves /var to /private/var. Keep the same root URL as direct imports.
         NSURL *item = [folder URLByAppendingPathComponent:entry.lastPathComponent isDirectory:entry.hasDirectoryPath];
         if (item.hasDirectoryPath) {
-            if (root && ![item.lastPathComponent isEqual:@"Fonts"]) collect(item, NO, byID);
+            if (root && ![item.lastPathComponent isEqual:@"Fonts"]) collect(item, NO, cinema, byID);
             continue;
         }
         NSString *ext = item.pathExtension.lowercaseString;
@@ -468,7 +522,17 @@ static void collect(NSURL *folder, BOOL root, NSMutableDictionary *byID) {
         if ([ext isEqual:@"json"] && [NSFileManager.defaultManager fileExistsAtPath:
             [item.URLByDeletingPathExtension URLByAppendingPathExtension:@"metal"].path]) continue;
         SGPortShader *shader = SGShaderPortRead(item, root ? SGShaderPortSpotPlayer : spotOfFolder(folder.lastPathComponent));
-        if (shader) byID[[NSString stringWithFormat:@"%ld:%@", (long)shader.spot, shader.identifier]] = shader;
+        if (!shader) continue;
+        NSString *key = [NSString stringWithFormat:@"%ld:%@", (long)shader.spot, shader.identifier];
+        SGPortShader *previous = byID[key];
+        if (previous.bundledTabEffect) continue;
+        // Discover only the sibling asset shipped with this exact scene. Imports
+        // can shadow a film's catalog entry, but never select a file to auto-play.
+        if (cinema && !root && shader.spot == SGShaderPortSpotPlayer && shader.usesSceneVideo) {
+            NSURL *loop = [item.URLByDeletingPathExtension URLByAppendingPathComponent:@"Scene.mp4" isDirectory:NO];
+            if ([loop checkResourceIsReachableAndReturnError:nil]) shader.bundledSceneVideo = loop;
+        }
+        byID[key] = shader;
     }
 }
 
@@ -508,7 +572,8 @@ static NSArray<SGPortShader *> *scan(void) {
     NSMutableDictionary *byID = [NSMutableDictionary dictionary];
     SGShaderPortImportDir();
     NSURL *resources = SGResourceBundle().resourceURL;
-    for (NSURL *folder in shaderRoots(resources)) collect(folder, YES, byID);
+    if (resources) collect([resources URLByAppendingPathComponent:@"CinemaShaders" isDirectory:YES].URLByResolvingSymlinksInPath, YES, YES, byID);
+    for (NSURL *folder in shaderRoots(resources)) collect(folder, YES, NO, byID);
     NSURL *lyrics = [resources URLByAppendingPathComponent:@"CloverLyrics"];
     NSString *source = lyrics ? [NSString stringWithContentsOfURL:[lyrics URLByAppendingPathComponent:@"Visualiser.metal"]
         encoding:NSUTF8StringEncoding error:nil] : nil;
@@ -535,6 +600,31 @@ static NSArray<SGPortShader *> *scan(void) {
             shader.name = names[identifier];
             byID[[NSString stringWithFormat:@"%ld:%@", (long)shader.spot, shader.identifier]] = shader;
         }
+    }
+    NSURL *cinemaTabs = [tabs URLByAppendingPathComponent:@"Cinema" isDirectory:YES];
+    NSString *cinemaHeader = cinemaTabs ? [NSString stringWithContentsOfURL:[cinemaTabs URLByAppendingPathComponent:@"TabScene.metalh"]
+        encoding:NSUTF8StringEncoding error:nil] : nil;
+    if (cinemaHeader.length) {
+        NSDictionary *cinemaNames = @{
+            @"retrine.tab.aurora":SGL(@"settings.visual_mode.aurora", @"Aurora"),
+            @"retrine.tab.city":SGL(@"settings.visual_mode.night_city", @"Night City"),
+            @"retrine.tab.echo":SGL(@"settings.clover.album_echo", @"Album Echo"),
+            @"retrine.tab.leak":SGL(@"settings.clover.light_leak", @"Light Leak"),
+            @"retrine.tab.periapsis":SGL(@"settings.visual_mode.periapsis", @"Periapsis"),
+            @"retrine.tab.rain":SGL(@"settings.visual_mode.rain", @"Digital Rain"),
+            @"retrine.tab.route66":SGL(@"settings.visual_mode.sundown", @"Route 66"),
+            @"retrine.tab.spotlight":SGL(@"settings.clover.spotlight", @"Spotlight")
+        };
+        for (NSString *identifier in cinemaNames) {
+            NSURL *url = [cinemaTabs URLByAppendingPathComponent:[identifier stringByAppendingPathExtension:@"metal"]];
+            SGPortShader *shader = readShader(url, SGShaderPortSpotTabBar, nil, cinemaHeader);
+            shader.name = cinemaNames[identifier];
+            byID[[NSString stringWithFormat:@"%ld:%@", (long)shader.spot, shader.identifier]] = shader;
+        }
+        NSURL *filmURL = [cinemaTabs URLByAppendingPathComponent:@"retrine.tab.film.metal"];
+        SGPortShader *film = readShader(filmURL, SGShaderPortSpotTabBar, nil, cinemaHeader);
+        if (film && configureFilmBar(film))
+            byID[[NSString stringWithFormat:@"%ld:%@", (long)film.spot, film.identifier]] = film;
     }
     NSMutableArray<SGPortShader *> *library = [byID.allValues mutableCopy];
     [library sortUsingComparator:^NSComparisonResult(SGPortShader *a, SGPortShader *b) {
@@ -635,11 +725,14 @@ static NSString *tabIdentifier(NSString *identifier) {
 }
 
 NSString *SGShaderPortPickIdentifier(SGShaderPortSpot spot) {
-    NSString *picked = [NSUserDefaults.standardUserDefaults stringForKey:pickKey(spot)];
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     if (spot == SGShaderPortSpotTabBar) {
-        if (![NSUserDefaults.standardUserDefaults boolForKey:SGKeyShaderPortAmbience]) return @"off";
-        return picked.length ? tabIdentifier(picked) : SGShaderPortTabAmbience().identifier;
+        NSString *key = nil, *effect = barDefault(&key);
+        if (effect) return [defaults stringForKey:key] ?: effect;
+        if (![defaults boolForKey:SGKeyShaderPortAmbience]) return @"off";
     }
+    NSString *picked = [defaults stringForKey:pickKey(spot)];
+    if (spot == SGShaderPortSpotTabBar) return picked.length ? tabIdentifier(picked) : SGShaderPortTabAmbience().identifier;
     return picked.length ? picked : @"off";
 }
 
@@ -670,13 +763,34 @@ NSString *SGShaderPortPickName(SGShaderPortSpot spot) {
 }
 
 void SGShaderPortSetPick(SGShaderPortSpot spot, NSString *identifier) {
-    if (spot == SGShaderPortSpotTabBar) identifier = tabIdentifier(identifier);
-    if (![SGShaderPortPickIdentifier(spot) isEqual:(identifier.length ? identifier : @"off")]) {
+    BOOL tab = spot == SGShaderPortSpotTabBar;
+    if (tab) identifier = tabIdentifier(identifier);
+    if (tab || ![SGShaderPortPickIdentifier(spot) isEqual:(identifier.length ? identifier : @"off")]) {
         NSString *key = pickKey(spot);
         NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
-        if (spot == SGShaderPortSpotTabBar) [defaults setBool:identifier.length && ![identifier isEqual:@"off"] forKey:SGKeyShaderPortAmbience];
+        NSString *effect = tab ? barDefault(&key) : nil;
+        if (effect) {
+            // Off and manual picks belong to this film. Choosing the
+            // matching row again restores its default without a saved copy.
+            if (!identifier.length) identifier = @"off";
+            if ([identifier isEqual:effect]) identifier = nil;
+        } else if (tab) {
+            [defaults setBool:identifier.length && ![identifier isEqual:@"off"] forKey:SGKeyShaderPortAmbience];
+        }
         if (identifier.length) [defaults setObject:identifier forKey:key];
         else [defaults removeObjectForKey:key];
+        if (identifier.length && ![identifier isEqualToString:@"off"]) {
+            NSArray *existing = [defaults arrayForKey:SGKeyShaderPortRecents];
+            NSMutableArray<NSString *> *recents = [NSMutableArray array];
+            [recents addObject:identifier];
+            for (id item in existing) {
+                if ([item isKindOfClass:NSString.class] && ![item isEqualToString:identifier]) {
+                    [recents addObject:item];
+                    if (recents.count >= 16) break;
+                }
+            }
+            [defaults setObject:recents forKey:SGKeyShaderPortRecents];
+        }
         SGPrefsChanged();
     }
     // Retapping a selection can also repair a host that missed a previous layout.

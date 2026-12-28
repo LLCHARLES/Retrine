@@ -3,6 +3,7 @@
 #import "Core/SGCore.h"
 #import "Core/SGTopController.h"
 #import "Headers/SPTLinkDispatcherImplementation.h"
+#import "Shared/LocalFiles/LocalAudioOpen.h"
 #import "Shared/SpotifyMetadata/SGSpotifyAlbumIdentity.h"
 #import "Shared/WireGuard/SGWGABI.h"
 #import "Links.h"
@@ -119,9 +120,18 @@ static BOOL isRegisteredCallback(NSURL *url) {
     return NO;
 }
 
+static void acceptAudio(NSArray<NSURL *> *urls) {
+    SGStartPageGiveUp();
+    SGLocalAudioAcceptIncomingURLs(urls);
+}
+
 static BOOL (*originalOpenURL)(id, SEL, UIApplication *, NSURL *, NSDictionary *);
 static BOOL inboundOpenURL(id self, SEL cmd, UIApplication *app, NSURL *url, NSDictionary *options) {
     if (isInboundLink(url)) return acceptInbound(url);
+    if (SGLocalAudioCanOpenURL(url)) {
+        acceptAudio(@[url]);
+        return YES;
+    }
     return isRegisteredCallback(url) && originalOpenURL(self, cmd, app, url, options);
 }
 
@@ -133,11 +143,14 @@ static BOOL inboundActivity(id self, SEL cmd, UIApplication *app, NSUserActivity
 
 static NSSet<UIOpenURLContext *> *consumeLinkContexts(NSSet<UIOpenURLContext *> *contexts) {
     NSMutableSet *callbacks = [NSMutableSet set];
+    NSMutableArray *audio = [NSMutableArray array];
     for (UIOpenURLContext *context in contexts) {
         NSURL *url = context.URL;
         if (isInboundLink(url)) acceptInbound(url);
+        else if (SGLocalAudioCanOpenURL(url)) [audio addObject:url];
         else if (isRegisteredCallback(url)) [callbacks addObject:context];
     }
+    if (audio.count) acceptAudio(audio);
     return callbacks;
 }
 
@@ -190,6 +203,7 @@ static void replaceDelegateMethod(Class cls, SEL sel, IMP replacement, IMP *orig
     %orig;
     sg_linkDispatcher = (SPTLinkDispatcherImplementation *)self;
     [sg_inboundLinks setReady:loaded];
+    SGLocalAudioSetReady(loaded);
 }
 
 %end

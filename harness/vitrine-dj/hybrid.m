@@ -73,8 +73,10 @@ static void archive(void) {
     NSURL *file = [folder URLByAppendingPathComponent:SGDJTasteFileName(identity)];
     SGDJNote *note = [SGDJNote new];
     note.at = 1234; note.what = SGDJNoteLiked; note.song = @"spotify:track:aaaaaaaaaaaaaaaaaaaaaa";
+    SGDJSong *song = [SGDJSong new];
+    song.at = 1234; song.song = note.song; song.tempo = 120; song.language = @"en";
     NSDictionary *memory = @{@"account":@"listener", @"told":@{@"kind:1":@{@"name":@"Known",@"at":@1234,@"word":@1}},
-                             @"forgot":@{}, @"notes":@[note.line]};
+                             @"forgot":@{}, @"notes":@[note.line], @"songs":@[song.line]};
     BOOL (^current)(void) = ^BOOL { return YES; };
     CHECK(SGDJTasteFileWrite(folder, identity, memory, YES, current) && [SGDJTasteFileRead(file, @"listener") isEqual:memory], "DJ taste records and feedback survive Files round trip");
     CHECK(!SGDJTasteFileRead(file, @"other"), "another account cannot import the backup");

@@ -775,6 +775,7 @@ static void checkLayers(void) {
 - (UIWindow *)window { return (id)self.display; }
 - (UIView *)sg_miniPlayerGlass { return self.mini; }
 - (UIView *)sg_splitPlate { return nil; }
+- (CGFloat)sg_barLightOpacity { return 1; }
 - (BOOL)secondary { return NO; }
 - (SGPortPlates)plate { return SGPlateGlass; }
 - (SGPortRail)railAt:(CFTimeInterval)now { return (SGPortRail){.rect={0,0,200,60}}; }
@@ -919,6 +920,41 @@ static void checkPower(void) {
     for (int i=0; i<100; i++) HARNESS_CHECK(!SGPortMeasure(&load,.018,40));
     for (int i=0; i<89; i++) HARNESS_CHECK(!SGPortMeasure(&load,.005,40));
     HARNESS_CHECK(SGPortMeasure(&load,.005,40) && SGPortBudgetRate(load,60) == 60);
+
+    // M7: Optimize shaders tightens limits and triggers slowdown faster, while OFF matches defaults.
+    SGPerformanceLimits baseLimits = SGLimitsForOptimize(SGQuality, NSProcessInfoThermalStateNominal, NO);
+    SGPerformanceLimits optLimits = SGLimitsForOptimize(SGQuality, NSProcessInfoThermalStateNominal, YES);
+    HARNESS_CHECK(baseLimits.fps == 60 && baseLimits.scale == 1.0);
+    HARNESS_CHECK(optLimits.fps == 30 && optLimits.scale == 0.75);
+    SGPortLoad optLoad = {};
+    for (int i=0; i<3; i++) HARNESS_CHECK(!SGPortMeasureWithOptimize(&optLoad, .025, 40, YES));
+    HARNESS_CHECK(SGPortMeasureWithOptimize(&optLoad, .025, 40, YES) && optLoad.level == 1);
+
+    // M7: Slowdown reasons bitmask and Debug HUD zero-cost when disabled.
+    SGPortSlowdownReason reasons = SGPortComputeSlowdownReasons(optLoad, NSProcessInfoThermalStateFair, NO, YES, YES, YES);
+    HARNESS_CHECK((reasons & SGPortSlowdownGPULoad) && (reasons & SGPortSlowdownThermal) &&
+                  !(reasons & SGPortSlowdownLowPower) && (reasons & SGPortSlowdownReduceMotion) &&
+                  (reasons & SGPortSlowdownOptimizeShaders) && (reasons & SGPortSlowdownIdleRail));
+    UIView *hudHost = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 320, 480)];
+    UIView *hudChild = [[UIView alloc] initWithFrame:hudHost.bounds];
+    [hudHost addSubview:hudChild];
+    SGPortShaderHealth health = {
+        .spot = SGShaderPortSpotPlayer, .gpuMilliseconds = 4.2, .effectiveFPS = 30, .targetFPS = 60,
+        .renderScale = 0.75f, .slowdownLevel = 1, .reasons = reasons,
+        .thermalState = NSProcessInfoThermalStateFair, .touchCount = 2, .elementCount = 5
+    };
+    [defaults setBool:NO forKey:SGKeyShaderPortDebugHUD];
+    SGPortDebugHUDUpdate(hudChild, @"Prism", health);
+    HARNESS_CHECK(!SGPortDebugHUDViewForHost(hudChild) && hudHost.subviews.count == 1);
+    [defaults setBool:YES forKey:SGKeyShaderPortDebugHUD];
+    SGPortDebugHUDUpdate(hudChild, @"Prism", health);
+    SGPortDebugHUDView *hud = SGPortDebugHUDViewForHost(hudChild);
+    HARNESS_CHECK(hud && !hud.userInteractionEnabled && hud.health.touchCount == 2 && hud.health.elementCount == 5 &&
+                  hud.health.reasons == reasons && [hud.shaderName isEqualToString:@"Prism"]);
+    [defaults setBool:NO forKey:SGKeyShaderPortDebugHUD];
+    SGPortDebugHUDUpdate(hudChild, @"Prism", health);
+    HARNESS_CHECK(!SGPortDebugHUDViewForHost(hudChild));
+    [defaults removeObjectForKey:SGKeyShaderPortDebugHUD];
 }
 
 static void checkClipConsumer(UIView *host) {

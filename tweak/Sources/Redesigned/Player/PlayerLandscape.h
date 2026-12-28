@@ -10,6 +10,8 @@
 @property (nonatomic, readonly) BOOL hasClip;
 @property (nonatomic, copy) void (^clipChanged)(void);
 @property (nonatomic) BOOL suppressesClip;
+// Own layer: lay the clip out m1's mirrored way (left side only); otherwise it fills the frame.
+@property (nonatomic) BOOL mirrorClip;
 - (void)fadeFromRight:(BOOL)right enabled:(BOOL)enabled;
 @end
 

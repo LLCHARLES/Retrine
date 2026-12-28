@@ -26,6 +26,7 @@ extern double landscapeSeek;
 @interface SGRLandscapeLyricsController : UIViewController <SGPlayerStateObserver>
 - (void)rest;
 - (void)wake;
+- (void)showButtons:(BOOL)shown;
 @end
 
 static NSInteger subscriptions = 1; // An independent UIKit client stays subscribed.
@@ -280,9 +281,17 @@ static void checkTransport(SGRLandscapeLyricsController *screen, CGSize size, CG
         HARNESS_CHECK(!CGRectContainsPoint([element convertRect:element.bounds toView:view], empty));
 }
 
+static void hideRotationButton(BOOL hidden) {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    NSMutableDictionary *settings = [[defaults volatileDomainForName:NSArgumentDomain] mutableCopy];
+    settings[SGRKeyPlayerHideLyricsRotate] = hidden ? @YES : nil;
+    [defaults setVolatileDomain:settings forName:NSArgumentDomain];
+    post(SGRKeyPlayerHideLyricsRotate);
+}
+
 static void checkLyricHit(UIWindowScene *scene) {
     [NSUserDefaults.standardUserDefaults setVolatileDomain:@{SGRKeyPlayerLandscape:@YES, SGRKeyLyricsLandscape:@NO,
-        SGRKeyLandscapeProgress:@YES, SGRKeyPlayerLyricLine:@YES} forName:NSArgumentDomain];
+        SGRKeyLandscapeProgress:@YES, SGRKeyPlayerLyricLine:@YES, SGRKeyPlayerHideLyricsRotate:@YES} forName:NSArgumentDomain];
     post(NSUserDefaultsDidChangeNotification);
     SGRPlayerShowLandscape(YES);
     SGRLandscapeLyricsController *screen = (id)landscape(scene).rootViewController;
@@ -290,6 +299,19 @@ static void checkLyricHit(UIWindowScene *scene) {
     view.traitOverrides.displayScale = 2;
     view.bounds = CGRectMake(0, 0, 844, 390);
     [screen viewDidAppear:NO];
+    UIView *close = [screen valueForKey:@"_close"], *more = [screen valueForKey:@"_more"];
+    HARNESS_CHECK(close.hidden);
+    hideRotationButton(NO);
+    HARNESS_CHECK(!close.hidden && close.alpha == 1);
+    hideRotationButton(YES);
+    HARNESS_CHECK(close.hidden);
+    [screen showButtons:NO];
+    HARNESS_CHECK(close.hidden && !more.alpha);
+    [screen showButtons:YES];
+    [view setNeedsLayout];
+    [view layoutIfNeeded];
+    HARNESS_CHECK(close.hidden && more.alpha == 1 && [shaderViews objectForKey:@4] == close);
+    HARNESS_CHECK([view hitTest:close.center withEvent:nil] != close);
     UIView *line = [screen valueForKey:@"_line"];
     SGRPlayerScrubber *bar = [screen valueForKey:@"_scrubber"];
     SGRGlyphButton *button = [screen valueForKey:@"_lyricsButton"];
@@ -304,7 +326,6 @@ static void checkLyricHit(UIWindowScene *scene) {
         CGPoint rail = [bar convertPoint:CGPointMake(16, 14) toView:view];
         HARNESS_CHECK([view hitTest:rail withEvent:nil] == bar);
         HARNESS_CHECK([hit accessibilityActivate] && SGRPlayerLyricsOpen() && landscapeSeek == -1);
-        UIView *close = [screen valueForKey:@"_close"], *more = [screen valueForKey:@"_more"];
         UIView *clock = [screen valueForKey:@"_clock"];
         HARNESS_CHECK(CGRectGetMinY(close.frame) > view.safeAreaInsets.top &&
                       close.center.y == more.center.y && clock.center.y == close.center.y);
@@ -315,6 +336,7 @@ static void checkLyricHit(UIWindowScene *scene) {
         HARNESS_CHECK(!SGRPlayerLyricsOpen());
     }
     SGRPlayerShowLandscape(NO);
+    hideRotationButton(NO);
     puts("PASS landscape lyric and scrubber hits before and after closing lyrics");
 }
 
@@ -330,6 +352,8 @@ static void checkDetails(UIWindowScene *scene) {
     UILabel *clock = [screen valueForKey:@"_clock"];
     SGRPlayerScrubber *progress = [screen valueForKey:@"_scrubber"];
     HARNESS_CHECK(screen && !stage.alpha && clock.hidden && progress.hidden);
+    UIView *close = [screen valueForKey:@"_close"];
+    HARNESS_CHECK(close && !close.hidden && close.alpha == 1);
     checkTransport(screen, CGSizeMake(667, 375), 0);
     checkTransport(screen, CGSizeMake(932, 430), 64);
     checkBackground(screen);
@@ -755,6 +779,7 @@ void checkLandscapeLifecycle(UIWindowScene *scene) {
     if (device.userInterfaceIdiom == UIUserInterfaceIdiomPad) {
         SGTitleHarnessLyricsClosed = YES;
         settings(YES, NO);
+        hideRotationButton(YES);
         SGRPlayerRotateLyrics();
         SGRPlayerShowLandscape(YES);
         HARNESS_CHECK(subscriptions == 1 && !landscape(scene));
@@ -774,6 +799,9 @@ void checkLandscapeLifecycle(UIWindowScene *scene) {
         SGRLandscapeCover *cover = [screen valueForKey:@"_cover"];
         SGRPlayerScrubber *bar = [screen valueForKey:@"_scrubber"];
         HARNESS_CHECK(stage.window && stage.alpha && controls.alpha && !bar.hidden && cover.framed);
+        UIView *close = [screen valueForKey:@"_close"];
+        HARNESS_CHECK(close && !close.hidden && close.alpha == 1);
+        hideRotationButton(NO);
         HARNESS_CHECK(CGRectGetMaxX(cover.frame) < CGRectGetMinX(stage.frame));
         HARNESS_CHECK(CGRectGetMaxY(cover.frame) <= CGRectGetMinY(bar.frame));
         [screen rest];

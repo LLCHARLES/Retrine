@@ -310,6 +310,7 @@ SGLyricsResult *SGSpicyLyricsResult(id root) {
     result.provider = creditFor(body, &links);
     result.creditLinks = links;
     result.creditRequired = YES;
+    SGKaraokeDropForeignTranslations(lines);
     result.karaokeLines = lines;
     result.wordTimed = SGKaraokeLinesTiming(lines) == SGKaraokeTimingWords;
     result.synced = SGKaraokeLinesTiming(lines) != SGKaraokeTimingNone;
@@ -440,6 +441,7 @@ void SGSpicyLyricsAskWith(NSString *key, SGLyricsQuery *query, void (^done)(SGLy
     if (deliverCached(query, done)) return;
     NSTimeInterval now = uptime();
     if (sg_refused && now < sg_refusedUntil) {
+        query.requestContext.credentialRejected = YES;
         [query.requestContext noteFailure:YES];
         done(nil);
         return;
@@ -471,6 +473,7 @@ void SGSpicyLyricsAskWith(NSString *key, SGLyricsQuery *query, void (^done)(SGLy
         }
         if (status == 401 || status == 403) {
             query.requestContext.credentialRejected = YES;
+            [query.requestContext noteFailure:YES];
             sg_refused = errorCodeIn(root) ?: @"";
             sg_refusedUntil = uptime() + kRefusedWait;
             SGLog(@"spicy lyrics: the key was refused (%ld), not asking for %.0fs", (long)status, kRefusedWait);

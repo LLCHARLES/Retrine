@@ -217,11 +217,11 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -g -O0 -isysroot
     "$SRC/Shared/Lyrics/KaraokeTiming.m" "$SRC/Shared/Lyrics/Romanise.m" "$SRC/Shared/Lyrics/LyricsLanguage.m" \
     "$SRC/Shared/LyricsMeanings/Meanings.m" "$SRC/Shared/LyricsSources/SongMatch.m" \
     "$SRC/Shared/LyricsSources/SGTTML.m" "$SRC/Shared/AdBlock/Protobuf.m" \
-    "$SRC/Settings/SGPageStyle.m" "$SRC/../../harness/shared/settings-bars.m" "$SRC/Redesigned/Kit/SGRTokens.m" \
+    "$SRC/Settings/SGPageStyle.m" "$SRC/Core/SGBackdropLuma.m" "$SRC/../../harness/shared/settings-bars.m" "$SRC/Redesigned/Kit/SGRTokens.m" \
     "$SRC/Core/SGViewTree.m" "$SRC/Core/SGLocalize.m" "$HERE/../no-restart.m" \
     -framework UIKit -framework QuartzCore -framework CoreGraphics -framework CoreText \
     -framework Foundation -framework NaturalLanguage -framework Symbols \
-    "$HERE/../catalyst-start.c" -o "$APP/Contents/MacOS/SceneGate"
+    "$HERE/../catalyst-start.c" -Wl,-dead_strip -o "$APP/Contents/MacOS/SceneGate"
 
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>

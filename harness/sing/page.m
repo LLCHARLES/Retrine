@@ -33,6 +33,9 @@ static NSMutableArray *sg_observers;
 id SGPlayerState(void) { return (id)sg_song; }
 void SGAddPlayerStateObserver(id observer) { [sg_observers ?: (sg_observers = [NSMutableArray array]) addObject:observer]; }
 
+static BOOL sg_connected;
+BOOL SGPlayerPlaybackIsRemote(void) { return sg_connected; }
+
 static void play(BOOL plays) {
     sg_song.isPaused = !plays;
     for (id<SGPlayerStateObserver> each in sg_observers) [each playerStateDidChange:(id)sg_song];
@@ -307,6 +310,24 @@ int main(void) {
         sg_stopKind = SGSingStopBehind;
         SAY(SGSingCanRetry(), @"stopped by itself: retry offered");
         SGSetSingOn(NO);
+
+        puts("Karaoke in the player's menu");
+        NSString *savedURI = ((Song *)sg_song.track).URI;
+        ((Song *)sg_song.track).URI = @"spotify:track:harness";
+        SAY(SGSingMenuOffered(), @"a song, nothing missing: offered");
+        sg_elsewhere = YES;
+        SAY(SGSingMenuOffered(), @"off, what was last seen of another device does not count");
+        sg_elsewhere = NO;
+        for (NSString *uri in @[@"spotify:episode:harness", @"spotify:ad:harness", @"spotify:local:a:b:c:1"]) {
+            ((Song *)sg_song.track).URI = uri;
+            SAY(SGSingMenuOffered() == [uri hasPrefix:@"spotify:local:"], @"%@: %@", uri, SGSingMenuOffered() ? @"offered" : @"not offered");
+        }
+        ((Song *)sg_song.track).URI = @"spotify:track:harness";
+        sg_connected = YES;
+        SAY(!SGSingMenuOffered(), @"another device plays: not offered");
+        sg_connected = NO;
+        SAY(!sg_refused, @"asking changes nothing of what Karaoke does");
+        ((Song *)sg_song.track).URI = savedURI;
 
         puts("VoiceOver with Stage off");
         SGSetStageOn(NO);

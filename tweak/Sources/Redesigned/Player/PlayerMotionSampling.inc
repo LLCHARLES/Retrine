@@ -30,9 +30,9 @@ static void addLuminances(CGImageRef image, NSMutableData *into) {
     }
 }
 
-// The 75th percentile of the luminances: the bright end the text has to stand out against, past a few
-// highlights.
-static CGFloat brightEnd(NSData *luminances) {
+// The bright end of the luminances, which the text has to stand out against: the 75th percentile, past a few highlights.
+// Of a full-width still's head the brightest: a cover's own light title on dark ground lies right behind the header.
+static CGFloat brightEnd(NSData *luminances, BOOL fullWidth) {
     NSUInteger count = luminances.length / sizeof(float);
     if (!count) return 0;
     NSMutableData *sorted = [luminances mutableCopy];
@@ -40,13 +40,13 @@ static CGFloat brightEnd(NSData *luminances) {
         float x = *(const float *)a, y = *(const float *)b;
         return x < y ? -1 : x > y;
     });
-    return ((const float *)sorted.bytes)[(count - 1) * 3 / 4];
+    return ((const float *)sorted.bytes)[fullWidth ? count - 1 : (count - 1) * 3 / 4];
 }
 
 CGFloat SGRPlayerImageBrightEnd(CGImageRef image) {
     NSMutableData *luminances = [NSMutableData data];
     addLuminances(image, luminances);
-    return brightEnd(luminances);
+    return brightEnd(luminances, NO);
 }
 
 // The foot's colors from left to right (kFootSamples), each the mean of its share of the poster's last rows

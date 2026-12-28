@@ -13,6 +13,7 @@
 // The minimized row's own choice (SGRKeyBarInlineConnect) wins there.
 #define SGRHideBarConnect @"spotifyglass.redesign.hide.barConnect"
 #define SGRHideBarProgress @"spotifyglass.redesign.hide.barProgress"
+#define SGRHideBarCover @"spotifyglass.redesign.hide.barCover"
 extern __weak UIView *sgr_hiddenBarProgress;
 // Whether the card is in the minimized tab bar's row with its device button kept there (NowPlayingBar.x tuckExtras).
 BOOL SGRBarRowKeepsConnect(void);
@@ -34,6 +35,22 @@ typedef NS_ENUM(NSInteger, SGRBarArtists) {
     SGRBarArtistsAll, SGRBarArtistsMain, SGRBarArtistsNone,
 };
 #define SGRKeyBarArtists @"spotifyglass.redesign.nowPlayingBar.artists"
+typedef NS_ENUM(NSInteger, SGRBarTitleLines) {
+    SGRBarTitleLinesOne = 0,
+    SGRBarTitleLinesTwo = 1,
+};
+#define SGRKeyBarTitleLines @"spotifyglass.redesign.nowPlayingBar.titleLines"
+typedef NS_ENUM(NSInteger, SGRBarArtistPosition) {
+    SGRBarArtistUnder = 0,
+    SGRBarArtistBeside = 1,
+};
+#define SGRKeyBarArtistPosition @"spotifyglass.redesign.nowPlayingBar.artistPosition"
+typedef NS_ENUM(NSInteger, SGRBarButtonSize) {
+    SGRBarButtonSizeCompact = 0,
+    SGRBarButtonSizeStandard = 1,
+    SGRBarButtonSizeLarge = 2,
+};
+#define SGRKeyBarButtonSize @"spotifyglass.redesign.nowPlayingBar.buttonSize"
 #define SGRKeyBarNextButton @"spotifyglass.redesign.nowPlayingBar.nextButton"
 #define SGRKeyBarControls @"spotifyglass.redesign.nowPlayingBar.controls"
 #define SGRKeyBarInlineControls @"spotifyglass.redesign.nowPlayingBar.inlineControls"

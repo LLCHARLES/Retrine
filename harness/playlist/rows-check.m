@@ -169,7 +169,7 @@ static CGRect hairlineOf(BOOL rtl, NSString *identifier) {
     [row addSubview:signal];
     probe.reads = 0;
     HARNESS_CHECK(applyRow(cell));
-    HARNESS_CHECK(probe.reads == rowMisses + 3);
+    HARNESS_CHECK(probe.reads == rowMisses + 4);
     HARNESS_CHECK(CGRectEqualToRect(title.frame, CGRectMake(rtl ? 68 : 96, 6, 238, 22)));
     HARNESS_CHECK(CGRectEqualToRect(subtitle.frame, CGRectMake(rtl ? 68 : 94, 31, 240, 20)));
     HARNESS_CHECK(title.lineBreakMode == NSLineBreakByTruncatingTail && [subtitle.textColor isEqual:SGRPageSecondary()]);

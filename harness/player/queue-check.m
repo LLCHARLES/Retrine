@@ -9,6 +9,7 @@ void SGFixtureTag(UIImage *, NSString *);
 #import "../album-covers/automatic-stills.h"
 #endif
 #import "Core/SGCore.h"
+#import "Shared/AlbumQueue/AlbumQueueNotice.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/LyricsPiP/LyricsPiPOverlay.h"
 #import "Shared/Player/DJQueue.h"
@@ -38,6 +39,23 @@ static NSInteger shape = SGRBarArtworkShapeCircle;
 @implementation SGDJPlayableSnapshot
 @end
 NSNotificationName const SGDJQueueDidChangeNotification = @"fixture.djQueue";
+BOOL SGPlayerVoice(void) { return NO; }
+void SGPlayFeedback(NSInteger feedback) {}
+__attribute__((weak)) BOOL SGOpenSpotifyURI(NSURL *uri) { return NO; }
+UIColor *SGRPlayerLitColor(void) { return UIColor.systemGreenColor; }
+id SGRMenuStyle(id style, UIView *view) { return style; }
+void SGAskToErase(NSString *title, NSString *message, NSString *button, void (^then)(void)) {}
+BOOL SGAutoplayNow(void) { return NO; }
+void SGAddAutoplayObserver(id observer) {}
+void SGRemoveAutoplayObserver(id observer) {}
+void SGSetAutoplay(BOOL on, void (^done)(NSInteger error)) { if (done) done(0); }
+dispatch_block_t SGSpotifyMetadataRequest(NSString *path, NSData *body, void (^done)(NSData *data, NSInteger status, NSError *error)) {
+    if (done) done(nil, 0, nil);
+    return ^{};
+}
+@implementation SGGlassNotice
++ (void)showIn:(UIWindow *)window title:(NSString *)title detail:(NSString *)detail symbol:(NSString *)symbol {}
+@end
 static SGDJPlayableSnapshot *djSet, *selectedSet;
 static NSUInteger selectedIndex;
 static BOOL allowDJPick;

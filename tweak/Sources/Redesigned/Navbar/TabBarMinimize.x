@@ -124,6 +124,7 @@ static void scrolled(UIScrollView *scrollView) {
 }
 - (void)setContentOffset:(CGPoint)offset {
     %orig;
+    if (SGRUIKitTabBarOn()) return;
     UIScrollView *scroll = (UIScrollView *)self;
     if (sg_classified == scroll && !sg_inside) return;
     if (!scroll.isTracking && !scroll.isDecelerating) return;

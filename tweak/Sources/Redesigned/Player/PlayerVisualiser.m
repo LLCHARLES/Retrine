@@ -975,7 +975,6 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
     }
     if (changed && self.superview == SGRPlayerField()) SGRPlayerHoldField();
 }
-
 - (BOOL)inkMoving { return _link != nil; }
 
 // How many times a second the hills draw: calmer behind the lyrics, whose own link runs at the display's rate,

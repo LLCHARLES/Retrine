@@ -17,6 +17,16 @@
 #define SGRKeyMiniTint @"spotifyglass.redesign.nowPlayingBar.tintRGB"
 #define SGRKeyMiniTintMode @"spotifyglass.redesign.nowPlayingBar.tintMode"
 
+// Only styles with a custom tab shape need to replace UIKit's platter.
+static inline BOOL SGRUsesCustomTabSurface(void) {
+    SGVisualMode mode = SGCurrentVisualMode();
+    return mode != SGModeNormal && !SGModeCinema(mode);
+}
+
+static inline BOOL SGRUsesLegacyPlatter(void) {
+    return SGBelowiOS26() || SGRUsesCustomTabSurface();
+}
+
 typedef NS_ENUM(NSInteger, SGRMiniTintMode) {
     SGRMiniTintDefault, SGRMiniTintArtwork, SGRMiniTintCustom
 };
@@ -81,8 +91,7 @@ static inline void SGRPlaceBarFilm(UIView *pane, UIColor *color, CGFloat radius,
         film.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         film.layer.cornerCurve = kCACornerCurveContinuous;
         if (SGCurrentVisualMode()) {
-            CAGradientLayer *finish = [CAGradientLayer layer];
-            SGRModeGradient(finish, SGRModeBar);
+            CAGradientLayer *finish = SGRModePlateFor(SGCurrentVisualMode(), platter ? SGRModeTabs : SGRModeBar);
             finish.cornerCurve = kCACornerCurveContinuous;
             [film.layer addSublayer:finish];
             objc_setAssociatedObject(film, SGRBarFilmKey(), finish, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -97,11 +106,14 @@ static inline void SGRPlaceBarFilm(UIView *pane, UIColor *color, CGFloat radius,
     film.layer.cornerRadius = radius;
     if (SGCurrentVisualMode()) {
         CAGradientLayer *finish = objc_getAssociatedObject(film, SGRBarFilmKey());
-        if (!CGRectEqualToRect(finish.frame, film.bounds) || finish.cornerRadius != radius) {
+        CGFloat opacity = SGModeCinema(SGCurrentVisualMode()) ? SGRCinemaBarOpacity() : 1;
+        if (!CGRectEqualToRect(finish.frame, film.bounds) || finish.cornerRadius != radius ||
+            finish.opacity != (float)opacity) {
             [CATransaction begin];
             [CATransaction setDisableActions:YES];
             finish.frame = film.bounds;
             finish.cornerRadius = radius;
+            finish.opacity = opacity;
             [CATransaction commit];
         }
         return;
@@ -143,10 +155,12 @@ static inline UIUserInterfaceStyle SGRBarStyle(void) {
     return SGRThemeForPage(nil).style ?: UIUserInterfaceStyleDark;
 }
 
-// On dark themed platters even over white the film tops out at sRGB .3472;
-// .86 or brighter keeps selected glyphs above 4.5:1, regardless of the accent.
+// The moving ink and play glyph share a film's key color.
 static inline UIColor *SGRBarSelectedInk(void) {
-    if (SGAeroMode() || SGCurrentVisualMode() == SGModePixelCity) return SGColorRGB(0x071B30);
+    SGVisualMode mode = SGCurrentVisualMode();
+    if (SGModeCinema(mode)) return SGRModeMiniInk(mode);
+    if (mode == SGModeLunaXP) return UIColor.whiteColor;
+    if (mode) return SGColorRGB(0x071B30);
     if (!SGRThemeEnabled() || SGRBarStyle() == UIUserInterfaceStyleLight) return SGRAccent();
     CGFloat r, g, b;
     [SGRAccent() getRed:&r green:&g blue:&b alpha:NULL];
@@ -155,9 +169,17 @@ static inline UIColor *SGRBarSelectedInk(void) {
 }
 
 static inline UIColor *SGRBarTextInk(BOOL secondary) {
+    if (secondary && SGModeCinema(SGCurrentVisualMode())) return SGColorRGB(0xE0E4EA);
+    if (SGCurrentVisualMode() == SGModeTokyoStereo) return SGColorRGB(secondary ? 0xC1D1CD : 0x93FFDC);
     if (SGCurrentVisualMode() == SGModeAeroDay) return SGColorRGB(secondary ? 0x294862 : 0x082947);
     if (!SGRThemeEnabled() || SGRBarStyle() == UIUserInterfaceStyleLight) return secondary ? SGRSecondary() : SGRPrimary();
     return secondary ? [UIColor colorWithWhite:0.90 alpha:1] : UIColor.whiteColor;
+}
+
+static inline UIColor *SGRTabIdleInk(void) {
+    if (SGModeCinema(SGCurrentVisualMode()) && !UIAccessibilityDarkerSystemColorsEnabled())
+        return SGColorRGB(0xD9DADD);
+    return SGRBarTextInk(NO);
 }
 
 static inline NSInteger SGRTabTintRGB(void) {
@@ -174,7 +196,7 @@ static inline void SGRStyleTabBar(UITabBar *bar) {
     UIColor *ink = SGRTabTintInk();
     bar.overrideUserInterfaceStyle = ink == UIColor.blackColor ? UIUserInterfaceStyleLight : ink ? UIUserInterfaceStyleDark : SGRBarStyle();
     bar.tintColor = ink ?: SGRBarSelectedInk();
-    bar.unselectedItemTintColor = ink ?: (SGRThemeEnabled() ? SGRBarTextInk(NO) : nil);
+    bar.unselectedItemTintColor = ink ?: (SGRThemeEnabled() ? SGRTabIdleInk() : nil);
 }
 
 static inline void SGRTintTabPane(UIView *pane, BOOL platter) {
@@ -187,7 +209,3 @@ static inline void SGRTintTabPane(UIView *pane, BOOL platter) {
 }
 
 void SGRStyleTabPlatter(UIView *pane);
-
-static inline BOOL SGRUsesLegacyPlatter(void) {
-    return SGBelowiOS26() || SGAeroMode() || SGCurrentVisualMode() == SGModePixelCity;
-}

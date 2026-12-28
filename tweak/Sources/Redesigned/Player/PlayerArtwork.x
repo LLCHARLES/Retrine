@@ -855,7 +855,7 @@ void SGRPlayerCancelTrackMotion(void) {
 static void showTrackMotion(SGRMixPage *page, UIScrollView *pager) {
     if (!pendingTrackMotion || ![page.configuration.uri isEqual:pendingTrackMotion] || !centeredCell(page.cell, pager)) return;
     pendingTrackMotion = nil;
-    if (sg_lease || sg_coverKeptHidden || SGRPlayerIsTransitioning() || SGRPlayerPagerMoving(pager) || SGRPlayerMotionShowing()) return;
+    if (sg_lease || sg_coverKeptHidden || SGRPlayerIsTransitioning() || SGRPlayerPagerMoving(pager) || SGRPlayerCoverReplaced()) return;
     if (!SGEnabled(SGRKeyPlayerTrackDepth)) SGRTrackMotion(page.cover.superview, SGRPlayerTrackMetadata(), YES);
 }
 
@@ -1007,8 +1007,24 @@ NSInteger SGRPlayerCoverSize(void) {
     return MAX(SGRPlayerCoverSizeLeast, MIN(100, SGInt(SGRKeyPlayerCoverSize, 100)));
 }
 
+BOOL SGRPlayerCoverFills(void) {
+    return SGInt(SGRKeyPlayerCoverShape, 0) == 2 && UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone;
+}
+
+BOOL SGRPlayerCoverFillsFor(NSString *uri) {
+    return SGRPlayerCoverFills() && ([uri hasPrefix:@"spotify:track:"] || [uri hasPrefix:@"spotify:local:"]);
+}
+
 CGFloat SGRPlayerCoverRadius(void) {
     return SGInt(SGRKeyPlayerCoverShape, 0) == 1 ? 0 : SGRRadiusArtwork;
+}
+
+CGFloat SGRPlayerCoverRadiusFor(CGFloat displayedSide, BOOL thumbnail) {
+    CGFloat scale = thumbnail ? 1 : SGRPlayerCoverScale();
+    SGVisualMode mode = SGCurrentVisualMode();
+    if (mode && displayedSide > 0 && (thumbnail || !sg_cdEnabled))
+        return SGRModeCoverRadiusFor(mode, displayedSide / scale) * scale;
+    return thumbnail ? SGRRadiusCover : SGRPlayerCoverRadius() * scale;
 }
 
 static BOOL shrunk(void) {
@@ -1621,11 +1637,13 @@ static char kHoldKey, kBadgeGlassKey;
         label.alpha = on ? 1 : 0;
     };
     if (shown) {
-        if (badge.superview != cover) {
-            badge.center = CGPointMake(CGRectGetMidX(cover.bounds), 30);
+        // Over the covers' list where a clip or a full width cover has taken their place: the list is masked then.
+        UIView *host = SGRPlayerCoverReplaced() ? SGRPlayerCoverList().superview ?: cover : cover;
+        if (badge.superview != host) {
+            badge.center = [host convertPoint:CGPointMake(CGRectGetMidX(cover.bounds), 30) fromView:cover];
             state(NO);
             badge.transform = SGRReduceMotion() ? CGAffineTransformIdentity : CGAffineTransformMakeScale(0.9, 0.9);
-            [cover addSubview:badge];
+            [host addSubview:badge];
         }
         // A fade alone under Reduce Motion, where the Kit's spring would be no animation at all.
         SGRAnimate(SGRReduceMotion() ? SGRMotionFade : SGRMotionPress, ^{
@@ -1923,7 +1941,7 @@ static void retirePlaceholderTilt(UIView *tilt) {
     if (sg_coverKeptHidden) [UIView performWithoutAnimation:^{ concealMorphTilt(tilt); }];
     // Spotify owns the placeholder's transform and gestures through the switch to video.
     if (placeholder) {
-        cover.layer.cornerRadius = SGRRadiusArtwork;
+        cover.layer.cornerRadius = !sg_cdEnabled && SGCurrentVisualMode() ? SGRModeCoverRadius(cover.bounds.size.width) : SGRPlayerCoverRadius();
         saved.appliedSize = cover.bounds.size;
         saved.appliedCenter = cover.center;
         saved.resized = side > 0;
@@ -2191,6 +2209,7 @@ void SGRPlayerCoverLookChanged(void) {
     scaleEveryCover(YES);
     for (UIView *tilt in sg_tilts) [tilt setNeedsLayout];
     SGRPlayerLandscapeCoverStyleChanged();
+    SGRPlayerMotionFollowCover();
 }
 
 %ctor {

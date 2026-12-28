@@ -116,7 +116,7 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
     NSUInteger _uniformBytes;
     NSMutableDictionary<NSNumber *, NSString *> *_textures;
     NSMutableIndexSet *_samplers;
-    BOOL _wantsLyrics, _wantsWordAtlas, _feedback, _wantsClip, _wantsText, _wantsAudio, _wantsSound;
+    BOOL _wantsLyrics, _wantsWordAtlas, _feedback, _wantsClip, _wantsText, _wantsAudio, _wantsSound, _wantsTouch;
 }
 @end
 
@@ -243,6 +243,10 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
     for (NSString *name in @[@"level", @"levelSmooth", @"energy", @"bass", @"bassSmooth", @"mid", @"treble",
                              @"beat", @"beatCount", @"beatConfidence", @"beatPhase", @"bpm", @"heard"]) {
         if ([_structure memberByName:name]) { _wantsAudio = YES; break; }
+    }
+    for (NSString *name in @[@"touches", @"touchTimes", @"touchCount", @"downCount", @"newDowns",
+                             @"touchDown", @"sinceTouch", @"pinch", @"tap", @"tapElement"]) {
+        if ([_structure memberByName:name]) { _wantsTouch = YES; break; }
     }
     return self;
 }
@@ -403,6 +407,7 @@ SGPortFailure SGPortCommandFailure(NSError *error) {
     _wantsWave = _wantsSound && (!shader.bundledLyricVisualiser || !_wantsSpectrum);
     _wantsKeys = [_structure memberByName:@"key"] != nil;
     _wantsAudio = _program->_wantsAudio || _wantsKeys;
+    _wantsTouch = _program->_wantsTouch;
     for (NSString *name in _textures.allValues) {
         NSString *lower = name.lowercaseString;
         if ([lower hasPrefix:@"art"] || [lower hasPrefix:@"base"] || [lower hasPrefix:@"photo"] ||

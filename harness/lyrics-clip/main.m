@@ -429,6 +429,9 @@ static void dimmedArtwork(NSURL *out, CGSize size) {
 
 int motionMain(NSURL *out, int argc, char **argv);
 int scenesMain(NSURL *out, CGImageRef cover);
+#if LYRICS_CLIP_LOCKSCREEN
+int lockScreenMain(NSURL *out);
+#endif
 
 int main(int argc, char **argv) {
     @autoreleasepool {
@@ -584,6 +587,9 @@ int main(int argc, char **argv) {
         savePNG(preview, [out URLByAppendingPathComponent:@"preview.png"]);
         CGImageRelease(preview);
         failures += scenesMain(scenesOut, cover);
+#if LYRICS_CLIP_LOCKSCREEN
+        failures += lockScreenMain(out);
+#endif
         CGImageRelease(backdrop);
         CGImageRelease(plain);
         CGImageRelease(cover);

@@ -1,6 +1,7 @@
 #import "Core/SGLocalize.h"
 #import "Core/SGPrefs.h"
 #import "Redesigned/Artist/ReleaseCard.h"
+#import "Redesigned/Album/Album.h"
 #import "Core/SGUIMode.h"
 #import "Core/SGViewTree.h"
 #import "Shared/SpotifyMetadata/SGSpotifyMetadata.h"
@@ -1253,9 +1254,17 @@ static void verifyFullEditor(SGRArtistDiscography *view, UICollectionView *list,
     HARNESS_CHECK([fullRelease(list, 2, 0).accessibilityLabel isEqual:@"Wonder"] && labelTitled(list, @"EPs"));
     SGRArtistSetRelease(kHiddenArtist, kAlbumWonder, nil, @"single");
     HARNESS_CHECK([list numberOfItemsInSection:1] == 2 && [fullRelease(list, 1, 0).accessibilityLabel isEqual:@"Wonder"]);
-    SGRArtistSetRelease(kHiddenArtist, kAlbumWonder, @"2027-02-01", @"album");
+    NSDateFormatter *calendar = [NSDateFormatter new];
+    calendar.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+    calendar.dateFormat = @"yyyy-MM-dd";
+    NSString *tomorrow = [calendar stringFromDate:[calendar.calendar dateByAddingUnit:NSCalendarUnitDay value:1 toDate:NSDate.date options:0]];
+    SGRArtistSetRelease(kHiddenArtist, kAlbumWonder, tomorrow, @"album");
+    releasePreference(SGRKeyAlbumCountdown, NO, ^{
+        HARNESS_CHECK([fullRelease(list, 0, 0).accessibilityValue isEqual:[tomorrow stringByAppendingString:@" · Album"]]);
+    });
     UICollectionViewCell *first = fullRelease(list, 0, 0);
-    HARNESS_CHECK([first.accessibilityLabel isEqual:@"Wonder"] && [first.accessibilityValue isEqual:@"2027-02-01 · Album"]);
+    NSString *upcoming = [NSString stringWithFormat:@"D-1 · %@ · Album", tomorrow];
+    HARNESS_CHECK([first.accessibilityLabel isEqual:@"Wonder"] && [first.accessibilityValue isEqual:upcoming]);
     HARNESS_CHECK([list numberOfItemsInSection:1] == 1 && labelTitled(list, @"Albums"));
     [list.delegate collectionView:list didSelectItemAtIndexPath:discPath(0)];
     HARNESS_CHECK([artistHarnessRoute.absoluteString isEqual:kAlbumWonder]);

@@ -63,9 +63,8 @@ UIViewController *SGStageSettingsPage(BOOL linksToKaraoke) {
     });
     source.searchIdentifier = SGKeyStageBands;
     // What is wrong, or what it waits for: a stage that plays needs no words.
-    SGModRow *status = SGStatActionRow(SGL(@"settings.stage.status", @"Status"), nil, ^NSString *{ return SGStageStatusText(); }, ^{
-        SGPresentInformation(page, SGL(@"settings.stage.title", @"Stage"), SGStageStatusDetail() ?: SGStageStatusText());
-    });
+    SGModRow *status = SGStatActionRow(SGL(@"settings.stage.status", @"Status"), nil, ^NSString *{ return SGStageStatusText(); }, nil);
+    SGExplainRow(status, SGL(@"settings.stage.title", @"Stage"), ^NSString *{ return SGStageStatusDetail() ?: SGStageStatusText(); });
     SGWithStyle(status, SGActionStylePlain);
     status.visible = ^BOOL {
         SGSingState state = SGStageCurrentState();
@@ -76,11 +75,28 @@ UIViewController *SGStageSettingsPage(BOOL linksToKaraoke) {
     NSArray *choices = @[SGL(@"common.off", @"Off"), SGL(@"settings.stage.voice_only", @"Voice only"), SGL(@"settings.stage.studio", @"Studio"), SGL(@"settings.stage.club", @"Club"), SGL(@"settings.stage.hall", @"Concert hall"), SGL(@"settings.stage.open_air", @"Open air")];
     SGModRow *venue = SGPictureRow(title, choices, ^NSInteger { return SGStageVenueNow(); }, ^(NSInteger index) {
         SGSetInt(SGKeyStageVenue, index);
+        if (SGStageSeatNow() != SGStageSeatCustom) SGSetInt(SGKeyStageSeat, SGStageSeatCustom);
         SGStageChanged();
         [page.stage refresh];
     }, ^UIImage *(NSInteger index, CGSize size) { return SGStageVenuePicture((SGStageVenue)index, size); });
     venue.searchIdentifier = SGKeyStageVenue;
     venue.waitsOn = SGKeyStage;
+    NSArray *seats = @[
+        SGL(@"settings.stage.seat.custom", @"Custom"),
+        SGL(@"settings.stage.seat.center", @"Center"),
+        SGL(@"settings.stage.seat.front_row", @"Front Row"),
+        SGL(@"settings.stage.seat.balcony", @"Balcony"),
+        SGL(@"settings.stage.seat.on_stage", @"On Stage"),
+    ];
+    SGModRow *seat = SGMenuRow(SGL(@"settings.stage.seat.title", @"Seat"), seats, ^NSString *{
+        return seats[SGStageSeatNow()];
+    }, ^(NSInteger index) {
+        SGApplyStageSeat((SGStageSeat)index);
+        [page.stage refresh];
+        [page.tableView reloadData];
+    });
+    seat.searchIdentifier = SGKeyStageSeat;
+    seat.waitsOn = SGKeyStage;
     SGModRow *head = SGOptionRow(SGL(@"settings.stage.tracking", @"Head tracking"), SGL(@"settings.stage.tracking_note", @"With AirPods, the stage stays in place as you turn your head"), SGKeyStageHead);
     head.changed = ^(BOOL value) {
         SGSetStageHead(value);
@@ -103,7 +119,7 @@ UIViewController *SGStageSettingsPage(BOOL linksToKaraoke) {
     SGModRow *reverb = numberRow(SGL(@"settings.audioeffects.reverb.title", @"Reverb"), SGKeyStageReverb, 0, 100, 5, ^NSString *(double value) { return percent(value); });
     reverb.neutral = @50;
     NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithObjects:
-        SGNotedSection(nil, @[on, status, source, venue, echo, reverb, width], SGL(@"settings.stage.battery", @"Best with headphones. Uses more battery and can warm the iPhone.")),
+        SGNotedSection(nil, @[on, status, source, seat, venue, echo, reverb, width], SGL(@"settings.stage.battery", @"Best with headphones. Uses more battery and can warm the iPhone.")),
         SGNotedSection(nil, @[head, front],
                        SGL(@"settings.stage.headphones", @"Needs AirPods Pro, AirPods Max, or AirPods 3 or later. If you stay turned away this long, the stage moves in front of you again.")),
         SGNotedSection(model.title, @[model], SGL(@"settings.stage.shared", @"Karaoke uses this model too.")),

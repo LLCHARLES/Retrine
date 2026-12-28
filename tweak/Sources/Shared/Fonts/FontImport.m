@@ -492,7 +492,7 @@ static void import(NSArray<NSURL *> *picked, void (^done)(UIAlertController *)) 
         NSString *message = !fonts ? SGL(@"settings.font.failed.invalid_files.alert.message", @"iOS cannot read this file as a font. It may be damaged, or not a font at all. Choose another .ttf, .otf, .ttc or .otc file.")
             : !family ? SGL(@"settings.font.failed.multiple_families.alert.message", @"These files are more than one family. Pick the files of one family together.")
             : SGL(@"settings.font.failed.save.alert.message", @"The font could not be saved. Free some space on this device and add it again.");
-        done(importAlert(SGL(@"settings.font.failed.alert.title", @"Font not imported"), message));
+        done(importAlert(SGL(@"settings.font.failed.alert.title", @"Font Not Imported"), message));
     });
     });
 }

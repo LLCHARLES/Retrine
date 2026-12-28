@@ -21,6 +21,7 @@
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
+#import "Shared/Sing/Sing.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/ContextMenu/ContextMenu.h"
 #import "Shared/ContextMenu/MenuLayout.h"
@@ -148,6 +149,13 @@ double SGPlayerSpeed(void) { return 1.0; }
 BOOL SGPlayerSpeedAllowed(void) { return YES; }
 void SGSetPlayerSpeed(double speed) {}
 void SGPlayerShowSpeedPitchPanel(UIView *from) {}
+NSString *const SGDJMark = @"spotify:internal:vitrine-dj:";
+id SGPlayer(void) { return nil; }
+BOOL SGSingMenuOffered(void) { return NO; }
+BOOL SGSingOn(void) { return NO; }
+SGSingState SGSingCurrentState(void) { return SGSingStateOff; }
+NSString *SGSingStatusText(void) { return @"Off"; }
+UIViewController *SGKaraokePanelController(void) { return [UIViewController new]; }
 float SGPlayerPitch(void) { return 0; }
 void SGSetPlayerPitch(float semitones) {}
 BOOL SGPlayerPitchAvailable(void) { return NO; }
@@ -203,6 +211,8 @@ SGLyricsProvider *SGLyricsProviderFor(NSString *key) { return nil; }
 NSString *SGLyricsCreditFor(NSString *trackID) { return nil; }
 NSString *SGLyricsChosenSource(NSString *trackID) { return nil; }
 NSDictionary<NSString *, SGLyricsResult *> *SGLyricsOffersSoFar(NSString *trackID, NSArray<NSString *> **asking) { return @{}; }
+NSDictionary<NSString *, NSString *> *SGLyricsOffersUnanswered(NSString *trackID) { return @{}; }
+BOOL SGLyricsIsAnotherSong(NSString *trackID, SGLyricsResult *result) { return NO; }
 void SGLyricsChooseSource(NSString *trackID, NSString *key) {}
 void SGLyricsChooseAutomatic(NSString *trackID) {}
 void SGLyricsAskOffers(NSString *trackID) {}
@@ -212,6 +222,9 @@ NSArray *SGRVisualiserStyleIDs(void) { return @[]; }
 NSArray *SGRVisualiserStyleNames(void) { return @[]; }
 NSString *SGRVisualiserStyle(void) { return @""; }
 dispatch_block_t SGRPlayerBackgroundPresentation(UIView *anchor, BOOL (^current)(UIView *)) { return ^{}; }
+BOOL SGSingOSSupported(void) { return NO; }
+dispatch_block_t SGRPlayerSingStagePresentation(UIView *anchor, BOOL (^current)(UIView *)) { return ^{}; }
+NSString *SGRPlayerSingStageMenuSubtitle(void) { return @"Off"; }
 NSString *SGDSPSummary(void) { return nil; }
 void SGDSPShowSettingsSheet(UIView *from) {}
 UIAction *SGRLyricsSearchAction(NSString *trackID) { return nil; }

@@ -704,6 +704,23 @@ static void verifyCentredText(NSString *what, UILabel *label, CGFloat width) {
     verifyCentred(what, label, width);
 }
 
+static void verifyArtistBadge(UIView *header, SGRHeaderInfo *info, UIView *title) {
+    CGFloat width = info.bounds.size.width;
+    CGFloat standard = [info contentHeightForWidth:width];
+    UIView *marker = box(header, UIView.class, CGRectZero, @"ImageHeaderView.AIPersonaBadge");
+    [header setNeedsLayout]; [header layoutIfNeeded]; [info layoutIfNeeded];
+    UIView *badge = SGFirstView(info, ^BOOL(UIView *view) { return [view.accessibilityIdentifier isEqual:@"retrine.artist.aiBadge"]; });
+    HARNESS_CHECK(badge && badge.bounds.size.height > 0 && !badge.hidden);
+    verifyCentred(@"AI badge", badge, width);
+    UIView *listeners = [info valueForKey:@"length"], *play = [info valueForKey:@"play"];
+    HARNESS_CHECK(CGRectGetMinY(badge.frame) >= CGRectGetMaxY(title.frame) &&
+                  CGRectGetMaxY(badge.frame) <= CGRectGetMinY(listeners.frame) &&
+                  CGRectGetMaxY(listeners.frame) <= CGRectGetMinY(play.frame));
+    [marker removeFromSuperview];
+    [header setNeedsLayout]; [header layoutIfNeeded]; [info layoutIfNeeded];
+    HARNESS_CHECK(!badge.superview && standard == [info contentHeightForWidth:width]);
+}
+
 // `verify-title`: the artist's name the Music app's way on iOS 26 -- Large Title bold (capped at Extra Large), centred on
 // the page, the listeners line centred under it, both clear of the row under them; a name too long for a line wraps
 // centred, in two lines at most; a logo standing for the name is centred in its place, the listeners line still centred
@@ -712,6 +729,7 @@ static void verifyCentredText(NSString *what, UILabel *label, CGFloat width) {
 // checks, 1.5 s ahead of them, for title-check.py's screenshot; then a PASS line and exit 0, or a FAIL and exit 1.
 static void verifyTitle(UIView *root, BOOL rtl) {
     UIView *header = veilFind(root, @"_TtC35CreativeWorkPlatform_ImageHeaderKit15ImageHeaderView");
+    header.traitOverrides.displayScale = 2;
     [header setNeedsLayout];
     [header layoutIfNeeded];
     SGRHeaderInfo *info = (SGRHeaderInfo *)veilFind(root, @"SGRHeaderInfo");
@@ -761,6 +779,7 @@ static void verifyTitle(UIView *root, BOOL rtl) {
         verifyCentred(@"the logo", picture, width);
         verifyCentredText(@"the listeners line under the logo", listeners, width);
         HARNESS_CHECK(CGRectGetMaxY(picture.frame) <= CGRectGetMinY(listeners.frame) + 0.5);
+        verifyArtistBadge(header, info, picture);
         NSLog(@"[harness] PASS artist title%@ \"%@\": %@ centred (%@), logo %@ centred, listeners %@ under it", rtl ? @" rtl" : @"", name,
               NSStringFromCGRect(named), wraps ? @"wrapped" : @"one line", NSStringFromCGRect(picture.frame),
               NSStringFromCGRect(listeners.frame));

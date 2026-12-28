@@ -270,7 +270,7 @@ static void refreshFeed(void) {
 @end
 @implementation SGRShaderFeedObserver
 - (void)playerStateDidChange:(SPTPlayerState *)state {
-    if (SGShaderPortOn() || [NSUserDefaults.standardUserDefaults boolForKey:SGKeyShaderPortAmbience]) refreshFeed();
+    if (SGShaderPortOn() || ![SGShaderPortPickIdentifier(SGShaderPortSpotTabBar) isEqual:@"off"]) refreshFeed();
 }
 @end
 

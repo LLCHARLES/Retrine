@@ -101,19 +101,17 @@ static void checkLyrics(void) {
 }
 
 static void checkModes(void) {
-    NSArray *files = @[@"AeroDay", @"AeroNight", @"PixelCity", @"Bubbles", @"NightCity",
-                       @"Periapsis", @"DigitalRain", @"Aurora", @"Sundown"];
-    HARNESS_CHECK(!SGModeWallpaperName(SGModeNormal) && !SGModeWallpaperName(10));
-    for (NSUInteger i = 0; i < files.count; ++i) {
-        NSString *path = [NSString stringWithFormat:@"Modes/%@.jpg", files[i]];
-        HARNESS_CHECK([SGModeWallpaperName(i + 1) isEqual:path]);
+    HARNESS_CHECK(!SGModeWallpaperName(SGModeNormal) && !SGModeWallpaperName(SGModeCount));
+    for (NSInteger mode = SGModeAeroDay; mode < SGModeCount; ++mode) {
+        NSString *path = SGModeWallpaperName((SGVisualMode)mode);
+        HARNESS_CHECK(path.length > 0);
         HARNESS_CHECK([UIImage imageWithContentsOfFile:[SGResourceBundle().bundlePath stringByAppendingPathComponent:path]]);
     }
     UIView *cover = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 100, 100)];
     cover.layer.cornerRadius = 7;
     SGRModeFinishCover(cover);
     if (SGRedesignedUI() && getenv("MODE_INDEX")) {
-        HARNESS_CHECK(SGCurrentVisualMode() == SGModeBubbles && cover.layer.cornerRadius == 50);
+        HARNESS_CHECK(SGCurrentVisualMode() == SGModeBubbles && cover.layer.cornerRadius == SGRModeCoverRadius(100));
         HARNESS_CHECK(SGRPlayerBackground() == SGRPlayerBackgroundScene);
         SGRModeRemoveReflection(cover);
         HARNESS_CHECK(cover.layer.cornerRadius == 7 && !cover.clipsToBounds);

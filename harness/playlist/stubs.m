@@ -17,6 +17,8 @@ UIView *SGRArtistPageOf(UIView *view) { return nil; }
 CGRect SGRNowPlayingCardFrameIn(UIView *host, CGFloat *radius) { return CGRectNull; }
 UIView *SGRInlineGlassSource(CGFloat *shift) { return nil; }
 void SGRRowPlaceMore(UIView *row, UIView *title) {}
+BOOL SGRPlaylistSelecting(UIView *chip) { return ((UIControl *)chip).selected; }
+UIView *SGRPlaylistSelectHost(UIView *tile) { return nil; }
 
 // SGPageStyle.m: the cover viewer is presented over whatever is on top of the harness's window.
 UIViewController *SGTopController(void) {

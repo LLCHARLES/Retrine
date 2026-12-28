@@ -1,10 +1,14 @@
 #import "ReleaseCard.h"
+#import "Core/SGCore.h"
+#import "Redesigned/Album/Album.h"
+#import "Redesigned/Album/AlbumCountdown.h"
 #import "Redesigned/Kit/SGRModeFinish.h"
 #import "Redesigned/Kit/SGRTokens.h"
 
 @implementation SGRReleaseCard {
     UIImageView *_art;
     UILabel *_title, *_detail;
+    NSString *_releaseDay, *_caption;
     NSURLSessionDataTask *_task;
 }
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -51,14 +55,34 @@
     [_task cancel];
     _task = nil;
     _art.image = nil;
+    _releaseDay = _caption = nil;
 }
-- (void)display:(SGSpotifyRelease *)item detail:(NSString *)detail {
-    _title.text = self.accessibilityLabel = item.title;
+- (void)refreshCaption {
+    NSInteger days = SGEnabled(SGRKeyAlbumCountdown) ? SGRReleaseDaysUntil(_releaseDay, NSDate.date) : 0;
+    NSString *detail = _caption;
+    if (days) {
+        NSString *remaining = [NSString stringWithFormat:SGL(@"album.countdown.days", @"D-%ld"), (long)days];
+        detail = detail.length ? [NSString stringWithFormat:@"%@ · %@", remaining, detail] : remaining;
+    }
     _detail.text = self.accessibilityValue = detail;
     UIFont *font = [UIFont systemFontOfSize:13];
     _detail.font = !_listRow && [detail sizeWithAttributes:@{NSFontAttributeName:font}].width > SGRReleaseCoverSide
         ? [UIFont systemFontOfSize:12] : font;
     [self setNeedsLayout];
+}
+- (void)didMoveToWindow {
+    [super didMoveToWindow];
+    if (self.window) {
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(dayChanged:) name:UIApplicationSignificantTimeChangeNotification object:nil];
+        [self refreshCaption];
+    } else [NSNotificationCenter.defaultCenter removeObserver:self name:UIApplicationSignificantTimeChangeNotification object:nil];
+}
+- (void)dayChanged:(NSNotification *)note { [self refreshCaption]; }
+- (void)display:(SGSpotifyRelease *)item detail:(NSString *)detail {
+    _title.text = self.accessibilityLabel = item.title;
+    _releaseDay = item.date;
+    _caption = detail;
+    [self refreshCaption];
     _title.textColor = SGRPrimary();
     _detail.textColor = SGRSecondary();
     [_task cancel];

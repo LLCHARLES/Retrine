@@ -22,6 +22,7 @@
 #import "Home.h"
 #import "HomeSizing.h"
 #import "HomeArtwork.h"
+#import "HomeCinema.h"
 #import "HomeCaptions.inc"
 #import "Redesigned/Kit/SGRFocus.h"
 #import "Shared/Home/SGHomeFeed.h"
@@ -149,6 +150,7 @@ static NSInteger sg_blocksGridSection, sg_blocksShelfSection;
 
 static BOOL blocks(UICollectionViewLayout *layout, CGRect *grid, CGRect *shelf, CGFloat *before) {
     if (!objc_getAssociatedObject(layout, &kListKey) || layout.collectionView != sg_topList) return NO;
+    if (SGRHomeHasCustomSectionOrder()) return NO;
     if (sg_blocksKnown && sg_blocksLayout == layout) {
         *grid = sg_blocksGrid;
         *shelf = sg_blocksShelf;
@@ -734,6 +736,7 @@ static NSArray<UILabel *> *spotifyLabels(UIView *card, SGRLargeCardParts *parts)
 }
 
 static void restore(UIView *card, SGRLargeCardParts *parts) {
+    if (SGRHomeCinema()) SGRHomeCinemaClear(card);
     UIView *holder = SGRFindByIdentifier(card, @"Encore.ImageView", &kCoverKey);
     if (holder.alpha == 0) holder.alpha = 1;
     card.layer.cornerRadius = 0;
@@ -750,6 +753,11 @@ static void restore(UIView *card, SGRLargeCardParts *parts) {
 }
 
 static void setColor(SGRLargeCardParts *parts, UIColor *color, BOOL animated) {
+    if (SGRHomeCinema() && parts.surface.superview) {
+        UIView *card = parts.surface.superview;
+        SGRHomeCinemaPanel(card, parts.surface, card.layer.cornerRadius, color);
+        return;
+    }
     if (parts.themed) return;
     color = color ?: SGRStockElevated(UIColor.blackColor);
     if ([parts.surface.backgroundColor isEqual:color]) return;
@@ -873,7 +881,7 @@ static void layoutCard(UIView *card, SGRLargeCardParts *parts) {
     CGFloat side = CGRectGetWidth(card.bounds), height = CGRectGetHeight(card.bounds);
     SGRHomeTopPicksStyle style = cardStyle();
     BOOL stack = style == SGRHomeTopPicksStyleStacked;
-    UIImage *image = style == SGRHomeTopPicksStyleClassic ? parts.source.image : SGRHomeSquareCover(parts.source);
+    UIImage *image = style == SGRHomeTopPicksStyleClassic && !SGRHomeCinema() ? parts.source.image : SGRHomeSquareCover(parts.source);
     UIView *holder = parts.source.superview;
     if (holder.alpha != (image ? 0 : 1)) holder.alpha = image ? 0 : 1;
     if (parts.cover.image != image) parts.cover.image = image;
@@ -885,7 +893,7 @@ static void layoutCard(UIView *card, SGRLargeCardParts *parts) {
     if (SGRThemeStyle) {
         parts.themed = YES;
         SGRThemePalette *palette = SGRThemeForPage(@"home");
-        SGRThemeStyle(parts.surface, nil, palette.card);
+        SGRThemeStyle(parts.surface, nil, SGRHomeCinema() ? SGRHomeCinemaFill() : palette.card);
         SGRThemeStyle(parts.title, showcase ? UIColor.whiteColor : palette.primary, nil);
         SGRThemeStyle(parts.eyebrow, showcase ? UIColor.whiteColor : palette.secondary, nil);
         SGRThemeStyle(parts.detail, showcase ? UIColor.whiteColor : palette.secondary, nil);
@@ -904,7 +912,12 @@ static void layoutCard(UIView *card, SGRLargeCardParts *parts) {
         [CATransaction commit];
     }
     parts.cover.frame = CGRectMake(0, stack ? 8 : 0, side, showcase ? height : side);
-    SGRModeFinishCover(parts.cover);
+    if (SGRHomeCinema()) {
+        if (parts.cover.layer.cornerRadius != SGRCinemaCoverRadius(side))
+            parts.cover.layer.cornerRadius = SGRCinemaCoverRadius(side);
+        if (!parts.themed && !SGRThemeStyle) parts.surface.backgroundColor = SGRHomeCinemaFill();
+        SGRHomeCinemaPanel(card, parts.surface, card.layer.cornerRadius, nil);
+    } else SGRModeFinishCover(parts.cover);
     CGFloat inset = stack ? 0 : kFooterInset;
     CGFloat width = MAX(0, side - 2 * inset);
     CGFloat eyebrow = parts.eyebrow.text.length ? ceil(parts.eyebrow.font.lineHeight) : 0;

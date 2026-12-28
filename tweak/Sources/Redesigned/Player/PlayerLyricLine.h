@@ -82,8 +82,11 @@ static inline NSArray<UIView *> *SGRPlayerPreviewsToGiveBack(NSHashTable<UIView 
 // Controls section has its row (PlayerSettings.m).
 #define SGRKeyPlayerLyricLine @"spotifyglass.redesign.player.lyricLine"
 #define SGRKeyPlayerLyricLineProgress SGRKeyPlayerLyricLine @".progress"
+#define SGRKeyPlayerLyricLineFullScreen @"spotifyglass.redesign.player.lyricLine.fullScreen"
 #define SGRPlayerLyricLineDidChangeNotification @"SGRPlayerLyricLineDidChange"
 BOOL SGRPlayerLyricLineOn(void);
+BOOL SGRPlayerLyricLineFullScreenOn(void);
+void SGRSetPlayerLyricLineFullScreen(BOOL on);
 BOOL SGRPlayerLyricsSwitchedOff(void);
 BOOL SGRPlayerLyricLineWanted(void);
 // The two explicitly saved point sizes keep the under-cover layout. Compact is the default size.

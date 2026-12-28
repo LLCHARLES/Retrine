@@ -283,6 +283,7 @@ UIViewController *SGTopController(void) { return nil; }
 + (void)showIn:(UIWindow *)window title:(NSString *)title detail:(NSString *)detail symbol:(NSString *)symbol {}
 @end
 BOOL SGPlayerPlaybackIsLocal(void) { return YES; }
+BOOL SGPlayerPlaybackIsRemote(void) { return NO; }
 id<SPTPlayer> SGPublishedPlayer(void) { return (id)player; }
 SPTPlayerTrack *SGPlayerUpNextIn(SPTPlayerState *state) { return state.future.firstObject; }
 void SGPlayerSetMixStage(SGPlayerMixStage value) { mix = value; }

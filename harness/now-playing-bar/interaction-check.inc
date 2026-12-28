@@ -139,6 +139,8 @@ BOOL SGAlbumCoverShowsSelection(UIImageView *host, NSString *owner, NSString *al
 void SGGestureSetObserver(void (^observer)(SGGestureAction)) {}
 void SGPlayFeedback(SGFeedback kind) { [feedback addObject:@(kind)]; }
 void SGPrepareFeedback(SGFeedback kind) {}
+void SGScrubBarBegan(SGScrub *scrub, float position, BOOL song) {}
+void SGScrubBarMoved(SGScrub *scrub, float position) {}
 SGShownTrack *SGShownTrackUpcoming(SPTPlayerTrack *track) { return (id)track; }
 void SGShownTrackArtwork(SGShownTrack *shown, void (^done)(UIImage *)) {
     pendingArtwork[((SPTPlayerTrack *)(id)shown).trackTitle] = [done copy];

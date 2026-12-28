@@ -38,7 +38,7 @@ static NSArray<NSString *> *actionNames(void) {
 
 static BOOL headTracking(void) {
     if (SGHeadGesturesAvailable()) return YES;
-    SGPresentInformation(SGTopController(), SGL(@"settings.headgestures.alert.no_tracking.title", @"No head tracking"), SGL(@"settings.headgestures.alert.no_tracking.message", @"This iPhone cannot read the motion of headphones."));
+    SGPresentInformation(SGTopController(), SGL(@"settings.headgestures.alert.no_tracking.title", @"No Head Tracking"), SGL(@"settings.headgestures.alert.no_tracking.message", @"This iPhone cannot read the motion of headphones."));
     return NO;
 }
 
@@ -53,7 +53,7 @@ static BOOL anythingLearned(void) {
 
 // Both learned sizes back to the defaults, asked first; `done` runs once they are.
 static void forget(void (^done)(void)) {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"settings.headgestures.alert.forget.title", @"Forget your nod and shake?")
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"settings.headgestures.alert.forget.title", @"Forget Your Nod and Shake?")
         message:SGL(@"settings.headgestures.alert.forget.message", @"Both go back to the default sizes. You can teach them again.") preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"settings.headgestures.action.forget", @"Forget") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
         SGSetInt(SGKeyHeadNod, 0);

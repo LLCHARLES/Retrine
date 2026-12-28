@@ -619,7 +619,7 @@ typedef NS_ENUM(NSInteger, SGAddTabSection) {
 // The tab, its link and its icon go with it, so the sheet asks first.
 - (void)confirmRemove {
     NSString *name = _draft.title.length ? _draft.title : SGL(@"settings.addtab.this_tab.default_name", @"this tab");
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:nil message:[NSString stringWithFormat:SGL(@"settings.addtab.remove.alert.message", @"Remove %@ from the tab bar?"), name]
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:nil message:[NSString stringWithFormat:SGL(@"settings.addtab.remove.alert.message", @"Remove %@ from the Tab Bar?"), name]
                                                             preferredStyle:UIAlertControllerStyleActionSheet];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"settings.addtab.remove.alert.action", @"Remove Tab") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
         void (^remove)(void) = self->_remove;

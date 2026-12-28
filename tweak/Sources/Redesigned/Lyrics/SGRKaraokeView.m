@@ -43,6 +43,10 @@ static char kExtrasGlassKey;
 - (BOOL)accessibilityActivate { return self.activate ? self.activate() : NO; }
 @end
 
+@interface SGRKaraokeLineView (SGRMeaningBubble)
+@property (nonatomic, readonly) UIView *meaningBubble;
+@end
+
 @implementation SGRKaraokeView
 
 #import "SGRKaraokeFade.inc"
@@ -159,6 +163,7 @@ static char kExtrasGlassKey;
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sourceChosen:) name:SGLyricsSourceChosenNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(lookChanged) name:SGRLyricsLookDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(restyle) name:SGRLyricsStyleDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(restyle) name:SGRLyricsRhymesDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(playerPaletteChanged:) name:SGPageThemeDidChange object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(restyle) name:UIAccessibilityDarkerSystemColorsStatusDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(restyle) name:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
@@ -255,7 +260,7 @@ static char kExtrasGlassKey;
     CGFloat share = SGRLyricsSizeShare(_sizePlace);
     _fontSize = share == 1 ? look.size : round(look.size * share);
     _lineGap = look.spacing;
-    _blurScale = kBlurPerLine * look.blur;
+    _blurScale = look.blur;
     _maxBlur = kMaxBlur * look.blur;
     _anchor = look.anchor;
     _contextRadius = look.context == SGRLyricsContextCompact ? 1 : look.context == SGRLyricsContextBalanced ? 3 : NSIntegerMax;
@@ -767,7 +772,10 @@ static char kTranslationCoverContext;
     NSMutableArray *elements = [NSMutableArray array];
     if (!_empty.hidden) [elements addObject:_empty];
     for (NSNumber *key in [[_shown allKeys] sortedArrayUsingSelector:@selector(compare:)]) {
-        [elements addObject:_shown[key]];
+        SGRKaraokeLineView *line = _shown[key];
+        [elements addObject:line];
+        // The line is one element and hides what is in it, so its quote stands after it.
+        if (line.meaningBubble) [elements addObject:line.meaningBubble];
         if (_study && key.integerValue == _study.index) [elements addObject:_study];
     }
     if (cornerControlShown(_extrasBox)) [elements addObject:_extrasBox];

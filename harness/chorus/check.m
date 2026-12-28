@@ -1,5 +1,6 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRTokens.h"
+#import "Redesigned/Player/PlayerChip.h"
 #import "Redesigned/Player/PlayerChorus.h"
 #import "Redesigned/Player/PlayerLandscape.h"
 #import "Settings/SGPageStyle.h"
@@ -50,8 +51,19 @@ void SGKaraokeSeek(NSInteger ms) {
     [seeks addObject:@(ms)];
 }
 void SGPlayFeedback(SGFeedback feedback) {}
-void SGScrubBegan(float position) {}
-void SGScrubMoved(float position) {}
+void SGScrubBarBegan(SGScrub *scrub, float position, BOOL song) {}
+void SGScrubBarMoved(SGScrub *scrub, float position) {}
+static UIView *(^sg_hitFilter)(UIView *, CGPoint);
+static UIView *sg_filteredStack;
+BOOL SGRFilterHitTest(UIView *view, UIView *(^filter)(UIView *hit, CGPoint point)) {
+    sg_filteredStack = view;
+    sg_hitFilter = [filter copy];
+    return view != nil;
+}
+static UIView *hitInStack(UIView *stack, CGPoint point) {
+    UIView *hit = [stack hitTest:point withEvent:nil];
+    return stack == sg_filteredStack && sg_hitFilter ? sg_hitFilter(hit, point) : hit;
+}
 UIColor *SGRPrimary(void) { return UIColor.whiteColor; }
 UIColor *SGRSecondary(void) { return UIColor.lightGrayColor; }
 UIFont *SGCategoryCappedFont(UIFontTextStyle style, UIFontWeight weight, UIContentSizeCategory largest) {
@@ -127,22 +139,33 @@ static void checkChips(void) {
     SGRChorusPlaceBetween(unit, a, b, nil, 5);
     SGRChorusButton *button = (id)unit.subviews.lastObject;
     CHECK([button isKindOfClass:SGRChorusButton.class] && button.center.x == 201);
-    Touch *touch = [Touch new];
-    touch.point = [stack convertPoint:button.center fromView:unit];
-    touch.view = [stack hitTest:touch.point withEvent:nil];
-    CHECK(touch.view == controls && SGRChorusTakes(unit, button.center));
-    UIGestureRecognizer *tap = stack.gestureRecognizers.lastObject;
-    CHECK([tap.delegate gestureRecognizer:tap shouldReceiveTouch:(UITouch *)touch]);
-    touch.point = CGPointMake(201, 148);
-    touch.view = [stack hitTest:touch.point withEvent:nil];
-    CHECK(touch.view == play && ![tap.delegate gestureRecognizer:tap shouldReceiveTouch:(UITouch *)touch]);
+    CHECK(fabs(button.layer.cornerRadius - button.bounds.size.height / 2) < 0.01);
+    CHECK(button.layer.borderWidth > 0);
+    button.plain = YES;
+    [button placeAt:button.center like:a];
+    CHECK(button.layer.cornerRadius == 0 && button.layer.borderWidth == 0);
+    button.plain = NO;
+    [button placeAt:button.center like:a];
+    CHECK(fabs(button.layer.cornerRadius - button.bounds.size.height / 2) < 0.01);
+    CGPoint onChorus = [stack convertPoint:button.center fromView:unit];
+    CHECK([stack hitTest:onChorus withEvent:nil] == controls && SGRChorusTakes(unit, button.center));
+    CHECK(hitInStack(stack, onChorus) == button);
+    CGPoint onPlay = CGPointMake(201, 148);
+    CHECK([stack hitTest:onPlay withEvent:nil] == play && hitInStack(stack, onPlay) == play);
 
-    UIView *quality = [[UIView alloc] initWithFrame:CGRectMake(151, 28, 100, 20)];
+    UIControl *quality = [[UIControl alloc] initWithFrame:CGRectMake(151, 28, 100, 20)];
     [unit addSubview:quality];
+    SGRChipTakesTouches(unit, quality);
     SGRChorusPlaceBetween(unit, a, b, quality, 5);
     CHECK(CGRectGetMaxX(quality.frame) + 8 == CGRectGetMinX(button.frame));
     CHECK(CGRectGetMidX(CGRectUnion(quality.frame, button.frame)) == 201);
     CHECK(!SGRChorusTakes(unit, quality.center));
+    CHECK(SGRChipAt(unit, quality.center) == quality);
+    CHECK(hitInStack(stack, [stack convertPoint:quality.center fromView:unit]) == quality);
+    // Quality chip keeps its face even where play's area starts over it.
+    play.frame = CGRectMake(140, 12, 120, 64);
+    CHECK(hitInStack(stack, [stack convertPoint:quality.center fromView:unit]) == quality);
+    CHECK(SGRChorusFitsBeside(unit, 100, 300));
     b.frame = CGRectMake(165, 26, 32, 15);
     SGRChorusPlaceBetween(unit, a, b, quality, 5);
     CHECK(button.hidden && !SGRChorusTakes(unit, button.center));
@@ -231,6 +254,66 @@ int main(void) {
         SGRChorusRead();
         CHECK(!SGRChorusStretches(400).count && !SGRChorusAhead());
         enabled = YES;
+
+        // Separate marks & button toggles (with fallback to SGRKeyPlayerChoruses when unset).
+        NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+        [defaults removeObjectForKey:SGRKeyPlayerChorusMarks];
+        [defaults removeObjectForKey:SGRKeyPlayerChorusButton];
+        state.duration = 200;
+        state.isPaused = NO;
+        state.playbackSpeed = 1;
+        track = @"a";
+        report(0);
+        CHECK(SGRChorusMarksEnabled() && SGRChorusButtonEnabled());
+        CHECK(SGRChorusStretches(400).count == 2 && SGRChorusAhead());
+        [defaults setBool:NO forKey:SGRKeyPlayerChorusMarks];
+        SGRChorusRead();
+        CHECK(!SGRChorusMarksEnabled() && SGRChorusButtonEnabled());
+        CHECK(!SGRChorusStretches(400).count && SGRChorusAhead());
+        [defaults setBool:YES forKey:SGRKeyPlayerChorusMarks];
+        [defaults setBool:NO forKey:SGRKeyPlayerChorusButton];
+        SGRChorusRead();
+        CHECK(SGRChorusMarksEnabled() && !SGRChorusButtonEnabled());
+        CHECK(SGRChorusStretches(400).count == 2 && !SGRChorusAhead());
+        [defaults setBool:NO forKey:SGRKeyPlayerChorusMarks];
+        SGRChorusRead();
+        CHECK(!SGRChorusStretches(400).count && !SGRChorusAhead());
+        [defaults removeObjectForKey:SGRKeyPlayerChorusMarks];
+        [defaults removeObjectForKey:SGRKeyPlayerChorusButton];
+
+        // Repeated-block chorus detection fallback on headingless synced lyrics (>= 8 timed lines).
+        NSString *headingless = @"{\"lyrics\":{\"syncType\":\"LINE_SYNCED\",\"lines\":["
+            "{\"startTimeMs\":\"5000\",\"words\":\"Walking down the quiet street tonight\"},"
+            "{\"startTimeMs\":\"10000\",\"words\":\"City lights are fading out of sight\"},"
+            "{\"startTimeMs\":\"20000\",\"words\":\"Hold on to the summer sky!\"},"
+            "{\"startTimeMs\":\"26000\",\"words\":\"We can watch the stars collide\"},"
+            "{\"startTimeMs\":\"32000\",\"words\":\"Never let the rhythm die\"},"
+            "{\"startTimeMs\":\"40000\",\"words\":\"Shadows dancing on the window pane\"},"
+            "{\"startTimeMs\":\"46000\",\"words\":\"Listening to the pouring autumn rain\"},"
+            "{\"startTimeMs\":\"55000\",\"words\":\"hold on to the summer sky\"},"
+            "{\"startTimeMs\":\"61000\",\"words\":\"We can watch the stars collide...\"},"
+            "{\"startTimeMs\":\"67000\",\"words\":\"Never let the rhythm die!\"},"
+            "{\"startTimeMs\":\"76000\",\"words\":\"Bridge across the silver bay\"},"
+            "{\"startTimeMs\":\"84000\",\"words\":\"Hold on to the summer sky\"},"
+            "{\"startTimeMs\":\"90000\",\"words\":\"We can watch the stars collide\"},"
+            "{\"startTimeMs\":\"96000\",\"words\":\"Never let the rhythm die\"},"
+            "{\"startTimeMs\":\"104000\",\"words\":\"Fading softly into morning light\"}]}}";
+        lines = SGKaraokeLinesFromBody([headingless dataUsingEncoding:NSUTF8StringEncoding]);
+        track = @"d";
+        [seeks removeAllObjects];
+        report(0);
+        NSArray<NSValue *> *repeated = SGRChorusStretches(200);
+        CHECK(repeated.count == 3 && SGRChorusAhead());
+        CHECK(fabs(repeated[0].CGPointValue.x - 20) < 0.5);
+        CHECK(fabs(repeated[1].CGPointValue.x - 55) < 0.5);
+        CHECK(fabs(repeated[2].CGPointValue.x - 84) < 0.5);
+        SGRChorusJump();
+        CHECK([seeks isEqual:@[@20000]]);
+        SGRChorusJump();
+        CHECK(([seeks isEqual:@[@20000, @55000]]));
+        SGRChorusJump();
+        CHECK(([seeks isEqual:@[@20000, @55000, @84000]]));
+
         track = nil;
         SGRChorusRead();
         CHECK(!SGRChorusStretches(400).count);

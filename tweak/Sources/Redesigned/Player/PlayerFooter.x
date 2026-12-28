@@ -54,8 +54,9 @@
 #import "Shared/Navigation/TabIcons.h"
 #import "Shared/Navigation/Links.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Sing/Sing.h"
+#import "PlayerSingStagePanel.h"
 #import <AVFoundation/AVFoundation.h>
-#import <AVKit/AVKit.h>
 #import <stdatomic.h>
 #import <objc/message.h>
 
@@ -98,7 +99,7 @@ static const CGFloat kArtistToBar = 37, kBarToPlay = 90, kPlayToVolume = 92;
 static NSString *const kConnectSymbol = @"airplayaudio", *const kQueueSymbol = @"list.bullet";
 
 static char kConnectKey, kShareKey, kTrimmerKey, kSharedByKey, kQueueKey, kQueueIconKey, kLyricsGlyphKey, kReachKey, kRowKey;
-static char kQueueGlyphKey, kModelMenuKey;
+static char kQueueGlyphKey, kModelMenuKey, kStageGlyphKey;
 static __weak SGRGlyphButton *sg_queueGlyph;
 
 // StoredSource is a product read before or named by the person (SGRAppleKnownProductSymbol): above the name, which a
@@ -454,6 +455,10 @@ NSString *SGRPlayerRouteName(void) {
     return [output.portType isEqual:AVAudioSessionPortBuiltInSpeaker] ? nil : output.portName;
 }
 
+BOOL SGRPlayerPlaysElsewhere(void) {
+    return SGRConnectIsPlayingRemotely();
+}
+
 // Spotify's Connect holder listens to a tap recognizer; its nested control ignores activation.
 static BOOL fireTapRecognizers(UIView *view) {
     Ivar targetsIvar = class_getInstanceVariable(UIGestureRecognizer.class, "_targets");
@@ -494,37 +499,6 @@ static BOOL fireTapRecognizers(UIView *view) {
 
 void SGRPlayerOpenConnect(void) {
     if (!fireTapRecognizers(sg_connect)) SGRActivate(sg_connect);
-}
-
-// Own layer: m1's route button. An invisible system route picker laid over the AirPlay glyph: a tap opens
-// the system AirPlay picker (which presents fine in the landscape window, where Spotify's Connect sheet
-// crashed), a long press opens Spotify Connect. The glyph underneath stays the one drawn.
-static char kRoutePickerKey;
-@interface SGRRoutePickerHold : NSObject
-- (void)held:(UILongPressGestureRecognizer *)recognizer;
-@end
-@implementation SGRRoutePickerHold
-- (void)held:(UILongPressGestureRecognizer *)recognizer {
-    if (recognizer.state == UIGestureRecognizerStateBegan) { SGRPlayerExpectConnect(); SGRPlayerOpenConnect(); }
-}
-@end
-
-UIView *SGRPlayerRoutePickerIn(UIView *host) {
-    AVRoutePickerView *picker = objc_getAssociatedObject(host, &kRoutePickerKey);
-    if (!picker) {
-        picker = [AVRoutePickerView new];
-        picker.tintColor = UIColor.clearColor;
-        picker.activeTintColor = UIColor.clearColor;
-        picker.prioritizesVideoDevices = NO;
-        picker.accessibilityLabel = SGL(@"settings.home.pill.devices", @"Devices");
-        SGRRoutePickerHold *hold = [SGRRoutePickerHold new];
-        objc_setAssociatedObject(picker, &kRoutePickerKey, hold, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        [picker addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:hold action:@selector(held:)]];
-        objc_setAssociatedObject(host, &kRoutePickerKey, picker, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        [host addSubview:picker];
-    }
-    [host bringSubviewToFront:picker];
-    return picker;
 }
 
 // The queue's state as Spotify sets it, for the stand-in; Spotify's own glyph is drawn in clear.
@@ -594,6 +568,9 @@ static void standInForQueue(SPTEncoreIconView *icon) {
     UIView *row = self.row;
     // Its own band only: lifted back on top (placeReach), it is over views that take the touches elsewhere.
     if (![self pointInside:point withEvent:event] || !row.window || row.alpha < 0.01 || row.hidden) return nil;
+    UIView *name = SGRPlayerDeviceNameIn(row);   // outside the row's own bounds
+    UIView *named = [name hitTest:[name convertPoint:point fromView:self] withEvent:event];
+    if (named) return named;
     UIView *hit = [row hitTest:[row convertPoint:point fromView:self] withEvent:event];
     return hit == row ? nil : hit;
 }
@@ -1313,7 +1290,8 @@ void SGRPlayerLowerRow(UIView *row) {
     }
 
     CGRect stackFrame = [stack convertRect:stack.bounds toView:player];
-    CGRect drawn = [row convertRect:row.bounds toView:player];
+    UIView *name = SGRPlayerDeviceNameIn(row);
+    CGRect drawn = [row convertRect:name && !name.hidden ? CGRectUnion(row.bounds, name.frame) : row.bounds toView:player];
     CGFloat from = CGRectGetMaxY(stackFrame);
     CGRect band = CGRectMake(CGRectGetMinX(drawn), from, drawn.size.width, MAX(0, CGRectGetMaxY(drawn) - from));
     placeReach(row, stack, player, band, window.traitCollection.displayScale);
@@ -1402,43 +1380,161 @@ static void placeQueueGlyph(UIView *host, UIView *spotifyQueue, CGPoint center) 
     if (sharedBy.superview != row) SGRVanish(arrangedAround(sharedBy, host));
 
     UIView *queue = SGRFindByIdentifier(host, @"QueueButtonNowPlaying", &kQueueKey);
+    UIView *connect = SGRFindByIdentifier(host, @"Components.ConnectButtonOutputSwitcher", &kConnectKey);
+    BOOL hideLyrics = SGHidden(SGRKeyPlayerFooterHideLyrics);
+    BOOL hideDevices = SGHidden(SGRKeyPlayerFooterHideDevices);
+    BOOL hideQueue = SGHidden(SGRKeyPlayerFooterHideQueue);
+    BOOL showStage = SGSingOSSupported() && SGFlag(SGRKeyPlayerFooterShowStage, NO);
+
+    NSInteger visibleCount = (!hideLyrics ? 1 : 0) + (showStage ? 1 : 0) + (!hideDevices ? 1 : 0) + (!hideQueue ? 1 : 0);
+    CGFloat (^slotShare)(NSInteger) = ^CGFloat(NSInteger slot) {
+        CGFloat s = kMiddle;
+        if (visibleCount == 4) {
+            static const CGFloat kFour[4] = {0.16, 0.387, 0.613, 0.84};
+            s = kFour[MIN(MAX(slot, 0), 3)];
+        } else if (visibleCount == 3) {
+            s = slot == 0 ? kLeading : slot == 1 ? kMiddle : kTrailing;
+        } else if (visibleCount == 2) {
+            s = slot == 0 ? 0.33 : 0.67;
+        }
+        return rtl ? (1.0 - s) : s;
+    };
+    NSInteger nextSlot = 0;
+    CGFloat lyricsShare = !hideLyrics ? slotShare(nextSlot++) : 0;
+    CGFloat stageShare = showStage ? slotShare(nextSlot++) : 0;
+    CGFloat devicesShare = !hideDevices ? slotShare(nextSlot++) : 0;
+    CGFloat queueShare = !hideQueue ? slotShare(nextSlot++) : 0;
+
     CGPoint queueMiddle = CGPointMake(CGRectGetMidX(queue.bounds), CGRectGetMidY(queue.bounds));
     // The Agent prompt adds height below the row. The queue only moves sideways, so its y stays on the row.
-    CGFloat rowY = queue.window ? round([queue convertPoint:queueMiddle toView:host].y) : middleY;
+    CGFloat rowY = queue.window && !queue.hidden ? round([queue convertPoint:queueMiddle toView:host].y) : middleY;
     SGRGlyphButton *lyrics = SGRPlayerLyricsGlyphIn(host);
-    lyrics.bounds = CGRectMake(0, 0, 44, 44);
-    lyrics.center = CGPointMake(round(width * (rtl ? kTrailing : kLeading)), rowY);
     SGRPlayerLyricsChanged();
+    if (hideLyrics) {
+        lyrics.hidden = YES;
+        lyrics.userInteractionEnabled = NO;
+        lyrics.accessibilityElementsHidden = YES;
+    } else {
+        lyrics.hidden = NO;
+        lyrics.userInteractionEnabled = YES;
+        lyrics.accessibilityElementsHidden = NO;
+        lyrics.bounds = CGRectMake(0, 0, 44, 44);
+        lyrics.center = CGPointMake(round(width * lyricsShare), rowY);
+    }
 
-    UIView *connect = SGRFindByIdentifier(host, @"Components.ConnectButtonOutputSwitcher", &kConnectKey);
-    UIView *glyph = SGRPlayerConnectGlyphIn(host, connect);
-    CGFloat connectFrom = glyph ? moveTo(arrangedAround(connect, host), glyph, CGPointMake(CGRectGetMidX(glyph.bounds), CGRectGetMidY(glyph.bounds)), host, round(width * kMiddle)) : -1;
+    SGRGlyphButton *stageButton = objc_getAssociatedObject(host, &kStageGlyphKey);
+    if (showStage) {
+        if (!stageButton) {
+            stageButton = [SGRGlyphButton buttonWithSymbol:@"music.mic" pointSize:kLyricsGlyphSize title:SGL(@"player.mixer.title", @"Mixer & Stage")];
+            footerWeight(stageButton);
+            __weak SGRGlyphButton *weakStage = stageButton;
+            stageButton.onTap = ^{ SGRPlayerShowSingStagePanel(weakStage); };
+            reserveFooterTap(stageButton);
+            [host addSubview:stageButton];
+            objc_setAssociatedObject(host, &kStageGlyphKey, stageButton, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        stageButton.hidden = NO;
+        stageButton.userInteractionEnabled = YES;
+        stageButton.accessibilityElementsHidden = NO;
+        stageButton.glyph.tintColor = SGSingRuns() ? SGRPlayerLitColor() : footerRest(host);
+        stageButton.bounds = CGRectMake(0, 0, 44, 44);
+        stageButton.center = CGPointMake(round(width * stageShare), rowY);
+    } else if (stageButton) {
+        stageButton.hidden = YES;
+        stageButton.userInteractionEnabled = NO;
+        stageButton.accessibilityElementsHidden = YES;
+    }
+
+    UIView *connectHolder = arrangedAround(connect, host);
+    UIView *glyph = nil;
+    CGFloat connectFrom = -1;
+    if (hideDevices) {
+        if (connect) {
+            SGRVanish(connect);
+            connect.hidden = YES;
+        }
+        if (connectHolder) {
+            SGRVanish(connectHolder);
+            objc_setAssociatedObject(connectHolder, &kConnectHitKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+    } else {
+        if (connect) {
+            connect.hidden = NO;
+            if (connect.alpha == 0) connect.alpha = 1;
+            connect.userInteractionEnabled = YES;
+            connect.accessibilityElementsHidden = NO;
+        }
+        if (connectHolder) {
+            if (connectHolder.alpha == 0) connectHolder.alpha = 1;
+            connectHolder.userInteractionEnabled = YES;
+            connectHolder.accessibilityElementsHidden = NO;
+        }
+        glyph = SGRPlayerConnectGlyphIn(host, connect);
+        connectFrom = glyph ? moveTo(connectHolder, glyph, CGPointMake(CGRectGetMidX(glyph.bounds), CGRectGetMidY(glyph.bounds)), host, round(width * devicesShare)) : -1;
+    }
 
     UIView *queueIcon = SGRFindByIdentifier(queue, @"Encore.IconView", &kQueueIconKey);
-    standInForQueue((SPTEncoreIconView *)queueIcon);
-    CGFloat queueX = round(width * (rtl ? kLeading : kTrailing));
     UIView *queueHolder = arrangedAround(queue, host);
-    CGFloat queueFrom = moveTo(queueHolder, queue, queueMiddle, host, queueX);
-    placeQueueGlyph(host, queueHolder, CGPointMake(queueX, rowY));
-    UIView *queueGlyph = queueIcon ?: connectGlyphIn(queue);
-    if (CGRectIsEmpty(queueGlyph.bounds)) queueGlyph = nil;
-    coverQueue(queue, queueGlyph, queueHolder);
+    CGFloat queueX = round(width * queueShare);
+    CGFloat queueFrom = -1;
+    UIView *queueGlyph = nil;
+    if (hideQueue) {
+        if (queue) {
+            SGRVanish(queue);
+            queue.hidden = YES;
+        }
+        if (queueHolder) SGRVanish(queueHolder);
+        for (UIView *view = queue; view; view = view.superview) {
+            objc_setAssociatedObject(view, &kQueueHitKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            if (view == queueHolder) break;
+        }
+        SGRGlyphButton *redesignQueue = objc_getAssociatedObject(host, &kQueueGlyphKey);
+        if (redesignQueue) {
+            redesignQueue.hidden = YES;
+            redesignQueue.userInteractionEnabled = NO;
+            redesignQueue.accessibilityElementsHidden = YES;
+        }
+    } else {
+        if (queue) {
+            queue.hidden = NO;
+            if (queue.alpha == 0) queue.alpha = 1;
+            queue.userInteractionEnabled = YES;
+            queue.accessibilityElementsHidden = NO;
+        }
+        if (queueHolder && ![sg_queueStoodIn containsObject:queueHolder]) {
+            if (queueHolder.alpha == 0) queueHolder.alpha = 1;
+            queueHolder.userInteractionEnabled = YES;
+            queueHolder.accessibilityElementsHidden = NO;
+        }
+        SGRGlyphButton *redesignQueue = objc_getAssociatedObject(host, &kQueueGlyphKey);
+        if (redesignQueue) {
+            redesignQueue.hidden = NO;
+            redesignQueue.userInteractionEnabled = YES;
+            redesignQueue.accessibilityElementsHidden = NO;
+        }
+        standInForQueue((SPTEncoreIconView *)queueIcon);
+        queueFrom = moveTo(queueHolder, queue, queueMiddle, host, queueX);
+        placeQueueGlyph(host, queueHolder, CGPointMake(queueX, rowY));
+        queueGlyph = queueIcon ?: connectGlyphIn(queue);
+        if (CGRectIsEmpty(queueGlyph.bounds)) queueGlyph = nil;
+        coverQueue(queue, queueGlyph, queueHolder);
+    }
 
+    SGRPlayerPlaceDeviceName(host, glyph, width * (kMiddle - kLeading));
     SGRPlayerLowerRow(host);
-    SGRPlayerCoverConnect(arrangedAround(connect, host), glyph);
-    if (connect && glyph) SGRPlayerRoutePickerIn(host).frame = CGRectMake(round(width * kMiddle) - kFooterPlatter / 2, rowY - kFooterPlatter / 2, kFooterPlatter, kFooterPlatter);
+    if (!hideDevices) SGRPlayerCoverConnect(connectHolder, glyph);
 
     // Lyrics and the redesign's queue glyph dim as the Music app's footer buttons do (footerPress). Connect and Spotify's
     // own queue button keep the platter under the row in the unit's view; their glyphs are Spotify's image views.
-    if (connect && glyph) SGRPressGlyph(connect, glyph, host, kFooterPlatter, SGRPressScale);
+    if (!hideDevices && connect && glyph) SGRPressGlyph(connect, glyph, host, kFooterPlatter, SGRPressScale);
     // Under Spotify's glyph, not the middle of its control: the control is wider and taller than the glyph, which it does
     // not center, so a platter at its middle stood off the glyph, down and toward the leading side.
-    if (queue) SGRPressGlyph(queue, queueGlyph ?: queue, host, kFooterPlatter, queueGlyph ? SGRPressScale : 0);
+    if (!hideQueue && queue) SGRPressGlyph(queue, queueGlyph ?: queue, host, kFooterPlatter, queueGlyph ? SGRPressScale : 0);
 
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         SGLog(@"redesign player: footer lyrics at %.0f,%.0f (unit middle %.0f), connect %.0f (%@) to %.0f, queue %.0f to %.0f, share %@", lyrics.center.x, lyrics.center.y, middleY,
-              connectFrom, glyph ? @"glyph" : @"button", round(width * kMiddle), queueFrom, queueX, share ? @"gone" : @"not found");
+              connectFrom, glyph ? @"glyph" : @"button", round(width * devicesShare), queueFrom, queueX, share ? @"gone" : @"not found");
     });
 }
 %end

@@ -99,15 +99,54 @@
 
 @end
 
+// The switch at the end of the Autoplay heading. The whole of this is the switch to a finger.
+@interface SGRQueueAutoplaySwitch : UIView
+@property (nonatomic, readonly) UISwitch *control;
+@end
+
+@implementation SGRQueueAutoplaySwitch
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    _control = [UISwitch new];
+    _control.onTintColor = SGRPlayerLitColor();
+    _control.accessibilityLabel = SGL(@"settings.player.queue.autoplay", @"Autoplay");
+    [self addSubview:_control];
+    return self;
+}
+
+- (CGSize)sizeThatFits:(CGSize)size {
+    [_control sizeToFit];
+    return CGSizeMake(_control.bounds.size.width, MAX(44, _control.bounds.size.height));
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    _control.center = CGPointMake(CGRectGetMidX(self.bounds), CGRectGetMidY(self.bounds));
+}
+
+// A touch beside the switch is given to the part of it that takes touches, which is not the UISwitch itself.
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    return [self pointInside:point withEvent:event]
+        ? [_control hitTest:CGPointMake(CGRectGetMidX(_control.bounds), CGRectGetMidY(_control.bounds)) withEvent:event]
+        : nil;
+}
+
+@end
+
 // A heading of the Music app's queue: its title, the line under it, and the blend into the first song under the first
 // heading of the songs to come. Laid out by hand at the player's margin, the heading not pinned (the list is grouped).
 @interface SGRQueueMusicHeader : UITableViewHeaderFooterView
 @property (nonatomic, readonly) UILabel *title, *subtitle;
 @property (nonatomic, readonly) SGRQueueBlendView *blend;
-// History's Clear, at the heading's trailing end; hidden on the other headings.
+// History's Clear or Playing Next's Clear queue, at the heading's trailing end; hidden on the other headings.
 @property (nonatomic, readonly) UIButton *action;
 @property (nonatomic, copy) void (^onAction)(void);
+// Autoplay's switch, at the heading's trailing end when Spotify's account allows changing Autoplay.
+@property (nonatomic, readonly) SGRQueueAutoplaySwitch *autoplaySwitch;
+@property (nonatomic, copy) void (^onAutoplay)(BOOL on);
 - (void)setActionTitle:(NSString *)title;
+- (void)setAutoplaySwitchShown:(BOOL)shown on:(BOOL)on;
 - (CGFloat)heightForWidth:(CGFloat)width;
 @end
 
@@ -129,7 +168,10 @@
     _action = [UIButton buttonWithConfiguration:clear primaryAction:nil];
     _action.hidden = YES;
     [_action addTarget:self action:@selector(acted) forControlEvents:UIControlEventTouchUpInside];
-    for (UIView *view in @[_title, _subtitle, _blend, _action]) [self.contentView addSubview:view];
+    _autoplaySwitch = [SGRQueueAutoplaySwitch new];
+    _autoplaySwitch.hidden = YES;
+    [_autoplaySwitch.control addTarget:self action:@selector(autoplayToggled:) forControlEvents:UIControlEventValueChanged];
+    for (UIView *view in @[_title, _subtitle, _blend, _action, _autoplaySwitch]) [self.contentView addSubview:view];
     [self takeFonts];
     return self;
 }
@@ -138,12 +180,25 @@
     if (self.onAction) self.onAction();
 }
 
+- (void)autoplayToggled:(UISwitch *)sender {
+    if (self.onAutoplay) self.onAutoplay(sender.on);
+}
+
 - (void)setActionTitle:(NSString *)title {
     _action.hidden = !title.length;
     if (!title.length) return;
     UIButtonConfiguration *config = _action.configuration;
     config.title = title;
     _action.configuration = config;
+    [self setNeedsLayout];
+}
+
+- (void)setAutoplaySwitchShown:(BOOL)shown on:(BOOL)on {
+    _autoplaySwitch.hidden = !shown;
+    if (shown) {
+        _autoplaySwitch.control.onTintColor = SGRPlayerLitColor();
+        if (_autoplaySwitch.control.on != on) _autoplaySwitch.control.on = on;
+    }
     [self setNeedsLayout];
 }
 
@@ -163,6 +218,7 @@
     BOOL line = _subtitle.text.length > 0;
     CGFloat height = (line ? kMusicHeadTopWithLine : kMusicHeadTop) + ceil(_title.font.lineHeight) + (line ? kMusicHeadBottomWithLine : kMusicHeadBottom);
     if (line) height += kMusicHeadGap + ceil(_subtitle.font.lineHeight);
+    if (!_autoplaySwitch.hidden) height = MAX(height, 44);
     if (_blend.label.text.length) height += [_blend heightForWidth:width];
     return height;
 }
@@ -173,10 +229,16 @@
     CGFloat y = _subtitle.text.length ? kMusicHeadTopWithLine : kMusicHeadTop;
     BOOL rtlAction = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     CGFloat actionWidth = 0;
-    if (!_action.hidden) {
+    CGFloat middle = y + ceil(_title.font.lineHeight) / 2;
+    if (!_autoplaySwitch.hidden) {
+        CGSize size = [_autoplaySwitch sizeThatFits:CGSizeMake(inner / 2, CGFLOAT_MAX)];
+        actionWidth = ceil(size.width);
+        _autoplaySwitch.frame = CGRectMake(rtlAction ? SGRPlayerSideMargin : width - SGRPlayerSideMargin - actionWidth,
+                                           round(middle - size.height / 2), actionWidth, ceil(size.height));
+        actionWidth += kMusicHeadActionGap;
+    } else if (!_action.hidden) {
         CGSize size = [_action sizeThatFits:CGSizeMake(inner / 2, CGFLOAT_MAX)];
         actionWidth = ceil(size.width);
-        CGFloat middle = y + ceil(_title.font.lineHeight) / 2;
         _action.frame = CGRectMake(rtlAction ? SGRPlayerSideMargin : width - SGRPlayerSideMargin - actionWidth,
                                    round(middle - size.height / 2), actionWidth, ceil(size.height));
         actionWidth += kMusicHeadActionGap;
@@ -227,6 +289,10 @@ static NSArray<NSString *> *signatureOf(NSArray<SPTPlayerTrack *> *tracks) {
 @property (nonatomic, copy) void (^visibilityChanged)(void);
 @end
 
+@interface UITableView (SGRQueueMenuStyle)
+- (id)_contextMenuInteraction:(UIContextMenuInteraction *)interaction styleForMenuWithConfiguration:(UIContextMenuConfiguration *)configuration;
+@end
+
 @implementation SGRQueueAttachedTable
 - (void)didMoveToWindow {
     [super didMoveToWindow];
@@ -237,6 +303,10 @@ static NSArray<NSString *> *signatureOf(NSArray<SPTPlayerTrack *> *tracks) {
     BOOL changed = self.hidden != hidden;
     [super setHidden:hidden];
     if (changed && self.visibilityChanged) self.visibilityChanged();
+}
+
+- (id)_contextMenuInteraction:(UIContextMenuInteraction *)interaction styleForMenuWithConfiguration:(UIContextMenuConfiguration *)configuration {
+    return SGRMenuStyle([UITableView instancesRespondToSelector:_cmd] ? [super _contextMenuInteraction:interaction styleForMenuWithConfiguration:configuration] : nil, self);
 }
 @end
 

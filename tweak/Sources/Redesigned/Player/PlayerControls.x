@@ -24,6 +24,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "PlayerTheme.h"
 #import "Redesigned/Kit/SGRModeFinish.h"
+#import "Redesigned/Kit/SGRModeRail.h"
 #import "Redesigned/Kit/SGRPress.h"
 #import "Redesigned/Kit/SGRRefinements.h"
 #import "Shared/Haptics/Haptics.h"
@@ -35,7 +36,9 @@
 #import "Shared/SGMediaClock.h"
 #import "Shared/SponsorBlock/SponsorBlock.h"
 #import "Player.h"
+#import "PlayerChip.h"
 #import "PlayerChorus.h"
+#import "PlayerQuality.h"
 #import "PlayerMix.h"
 #import "Shared/AutoMix/AutoMixPreview.h"
 
@@ -84,7 +87,7 @@ SGRGlyphView *SGRPlayerGlyphFor(UIView *owner, const void *key, NSString *symbol
 // Centered by the autoresizing mask as well as here: the unit lays out before the buttons in its row
 // have a size, so a center set then is the middle of nothing, (0, 0), and no later pass of the unit's
 // comes to move it (trees/continuous/1.txt, 2026-09-17: glyphs at {-23.7, -14.7} in 56pt buttons).
-void SGRPlayerPlaceGlyph(UIView *view, UIView *host, CGFloat dy) {
+static void placeGlyph(UIView *view, UIView *host, CGFloat dy, BOOL play) {
     if (view.superview != host) {
         view.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin
                               | UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleBottomMargin;
@@ -93,7 +96,14 @@ void SGRPlayerPlaceGlyph(UIView *view, UIView *host, CGFloat dy) {
         [host bringSubviewToFront:view];
     }
     view.center = CGPointMake(CGRectGetMidX(host.bounds), CGRectGetMidY(host.bounds) + dy);
-    SGRBindPlayerGlyph(view);
+    if (play && SGCurrentVisualMode()) {
+        objc_setAssociatedObject(view, SGRPlayerGlyphKey(), @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (SGRThemeStyle) SGRThemeStyle(view, SGRModePlayInk(SGCurrentVisualMode()), nil);
+    } else SGRBindPlayerGlyph(view);
+}
+
+void SGRPlayerPlaceGlyph(UIView *view, UIView *host, CGFloat dy) {
+    placeGlyph(view, host, dy, NO);
 }
 
 #pragma mark - previous and next
@@ -399,10 +409,8 @@ void SGRPlayerPlayGlyphIn(UIView *host) {
     // Inside the button, over the disc it replaces, so it follows the button's own press.
     CGFloat points = SGCurrentVisualMode() ? round(kPlayGlyphSize * 0.68) : kPlayGlyphSize;
     SGRGlyphView *glyph = SGRPlayerGlyphFor(play, &kGlyphKey, symbolFor(SGRPlayerTransportPaused()), points);
-    SGRPlayerPlaceGlyph(glyph, button, 0);
+    placeGlyph(glyph, button, 0, YES);
     SGRModeControl(button, SGRModePlay, 64);
-    if (SGCurrentVisualMode() == SGModePixelCity && SGRThemeStyle)
-        SGRThemeStyle(glyph, SGRThemeForPage(@"player").canvas, nil);
     SGRPressGlyph(play, glyph, button, SGCurrentVisualMode() ? 64 : kPlayPlatter, SGRPressScale);
     sg_playView = play;
     sg_playButton = button;
@@ -562,10 +570,10 @@ BOOL SGRSeekTapLands(UIView *unit, UISlider *slider, CGPoint point) {
     CGRect bounds = slider.bounds;
     CGRect thumb = [slider thumbRectForBounds:bounds trackRect:[slider trackRectForBounds:bounds] value:slider.value];
     if (CGRectContainsPoint(CGRectInset([unit convertRect:thumb fromView:slider], -kThumbSlop, -kThumbSlop), point)) return NO;
-    // The audio quality badge between the times opens its details.
+    // The audio quality badge or chorus button between the times takes its own taps.
     UIView *badge = SGAudioQualityShownBadge(unit);
     if (badge && [badge pointInside:[unit convertPoint:point toView:badge] withEvent:nil]) return NO;
-    if (SGRChorusTakes(unit, point)) return NO;
+    if (SGRChipAt(unit, point) || SGRChorusTakes(unit, point)) return NO;
     for (UIView *time in @[SGRFindByIdentifier(unit, @"now-playing-time-take-label", &kTakeTimeKey) ?: NSNull.null,
                            SGRFindByIdentifier(unit, @"now-playing-time-remaning-label", &kRemainingTimeKey) ?: NSNull.null]) {
         if ([time isKindOfClass:UIView.class] && !time.hidden && CGRectContainsPoint([unit convertRect:time.bounds fromView:time], point)) return NO;
@@ -1226,30 +1234,12 @@ static SGRRailSplit restingShare(UISlider *slider, SGRBarRail *rail) {
     return split;
 }
 
-static void shapeRestingRail(SGRBarRail *rail, CGSize size, BOOL wave) {
+// The same two layers and pixel-coalesced split still drive progress, including
+// RTL. Rebuild the silhouette only after a resize. Dragging uses the usual rail.
+static void shapeRestingRail(SGRBarRail *rail, CGSize size) {
     if (size.width < 4 || size.height < 1) return;
     if (rail.layer.mask && CGSizeEqualToSize(rail.layer.mask.bounds.size, size)) return;
-    CAShapeLayer *mask = [CAShapeLayer layer];
-    mask.frame = (CGRect){CGPointZero, size};
-    UIBezierPath *path = [UIBezierPath bezierPath];
-    NSInteger count = MAX(1, lround(size.width / (wave ? 23 : 14)));
-    CGFloat step = size.width / count, mid = size.height/2;
-    if (wave) {
-        mask.lineWidth = 4;
-        mask.strokeColor = UIColor.blackColor.CGColor;
-        mask.fillColor = nil;
-        [path moveToPoint:CGPointMake(0, mid)];
-        for (NSInteger i = 0; i < count; ++i) {
-            CGFloat y = mid + (i % 2 ? 1 : -1) * (mid - 2) * 4/3;
-            [path addCurveToPoint:CGPointMake((i+1)*step, mid)
-                     controlPoint1:CGPointMake((i+0.36)*step, y) controlPoint2:CGPointMake((i+0.64)*step, y)];
-        }
-    } else {
-        for (NSInteger i = 0; i < count; ++i)
-            [path appendPath:[UIBezierPath bezierPathWithRect:CGRectMake(i*step + 1, 0, step - 2, size.height)]];
-    }
-    mask.path = path.CGPath;
-    rail.layer.mask = mask;
+    rail.layer.mask = SGRModeRailMask(SGCurrentVisualMode(), size);
 }
 
 static void placeRestingRail(UISlider *slider, SGRBarRail *rail) {
@@ -1257,10 +1247,8 @@ static void placeRestingRail(UISlider *slider, SGRBarRail *rail) {
     if (rail.modelOffset) retireTailAfterSeek(slider, rail);
     if (rail.modelUpdate == SGRApplyingModel) return;
     CGRect track = [slider trackRectForBounds:slider.bounds];
-    BOOL wave = SGCurrentVisualMode() == SGModeBubbles;
-    BOOL pixelated = SGCurrentVisualMode() == SGModePixelCity;
-    if ((wave || pixelated) && track.size.width >= 4 && track.size.height > 0) {
-        CGFloat height = wave ? 14 : 10;
+    CGFloat height = SGRModeRailHeight(SGCurrentVisualMode());
+    if (height && track.size.width >= 4 && track.size.height > 0) {
         track.origin.y = CGRectGetMidY(track) - height/2;
         track.size.height = height;
     }
@@ -1281,9 +1269,10 @@ static void placeRestingRail(UISlider *slider, SGRBarRail *rail) {
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     rail.frame = track;
-    rail.layer.cornerRadius = wave || pixelated ? 0 : track.size.height / 2;
-    if (wave || pixelated) shapeRestingRail(rail, track.size, wave);
+    rail.layer.cornerRadius = height ? 0 : track.size.height / 2;
+    if (height) shapeRestingRail(rail, track.size);
     [rail split:share reversed:rtl size:track.size];
+    if (SGCurrentVisualMode() == SGModeTokyoStereo) SGRTokyoStereoPlaceCue(rail.fill, rtl);
     [CATransaction commit];
 }
 
@@ -2069,6 +2058,7 @@ static Class sg_episodeSlider, sg_episodeAudio;
 %ctor {
     if (!SGRedesignedUI()) return;
     SGAudioQualitySetRedesignedGlass(SGRGlassEffect, SGRStoredGlassMaterial() == SGRGlassMaterialClear);
+    SGAudioQualitySetRedesignedMenu(SGRQualityMenu, SGRQualityNextText, SGRChorusFitsBeside, SGRChipTakesTouches);
     SGRChorusStart();
     sg_mixProgress = SGFlag(SGKeyAutoMixShowProgress, NO);
     [NSNotificationCenter.defaultCenter addObserverForName:UIAccessibilityDarkerSystemColorsStatusDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {

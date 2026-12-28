@@ -10,6 +10,7 @@ static Class observeLookup(const char *name) {
 #import "Shared/AppBackground/SGAppBackground.h"
 #undef objc_lookUpClass
 #import "Redesigned/Home/Home.h"
+#import "Redesigned/Home/HomeCinema.h"
 #import "Redesigned/Navbar/Navbar.h"
 #import "Core/SGPrefs.h"
 #import "Core/SGCore.h"
@@ -44,6 +45,8 @@ BOOL SGRHomeStyleLargeCard(UIView *card) { return NO; }
 void SGRHomeNoteMovingCard(UIView *card, BOOL entered) {}
 void SGRHomeStyleTile(UIView *tile) {}
 void SGRHomeUnstyleTile(UIView *tile) {}
+void SGRHomeCinemaShelf(UIView *card, UIView *art) {}
+void SGRHomeCinemaClear(UIView *card) {}
 void SGRHomeContentChanged(UIView *view) {}
 NSString *const SGPlayerTransitionNotification = @"transition";
 BOOL SGRedesignAvailable(void) { return ![NSProcessInfo.processInfo.arguments containsObject:@"legacy"]; }

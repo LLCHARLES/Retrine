@@ -2,6 +2,7 @@
 #import <AudioToolbox/AudioToolbox.h>
 #import <pthread.h>
 static AudioComponent remoteComponent;
+BOOL SGRedesignedUI(void) { return YES; }
 static AudioUnit unreadableHardware;
 static OSStatus fixtureGetProperty(AudioUnit unit, AudioUnitPropertyID property, AudioUnitScope scope, AudioUnitElement bus,
                                    void *data, UInt32 *size) {

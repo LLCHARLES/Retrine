@@ -22,6 +22,12 @@
 #define SGKeyShaderPortAmbience @"spotifyglass.shaderport.ambience"
 #define SGKeyShaderPortHeatOverride @"spotifyglass.shaderport.heatOverride"
 #define SGKeyShaderPortCardTrace @"spotifyglass.shaderport.cardTrace"
+#define SGKeyShaderPortOptimize @"spotifyglass.shaderport.optimize"
+#define SGKeyShaderPortDebugHUD @"spotifyglass.shaderport.debugHUD"
+#define SGKeyShaderPortBenchmarkResult @"spotifyglass.shaderport.benchmarkResult"
+#define SGKeyShaderPortFavorites @"spotifyglass.shaderport.favorites"
+#define SGKeyShaderPortCollections @"spotifyglass.shaderport.collections"
+#define SGKeyShaderPortRecents @"spotifyglass.shaderport.recents"
 
 typedef NS_ENUM(NSInteger, SGShaderPortSpot) {
     SGShaderPortSpotPlayer = 0,
@@ -67,7 +73,9 @@ void SGShaderPortChanged(void);
 @property (nonatomic, copy) NSDictionary *lockStyle;
 @property (nonatomic) BOOL builtInPrism;
 @property (nonatomic) BOOL bundledLyricVisualiser, bundledTabEffect;
+@property (nonatomic, copy) NSURL *bundledSceneVideo;   // Read-only asset supplied by the Cinema collection.
 @property (nonatomic, readonly) BOOL pairedBar;
+- (CGFloat)opacityOnPlate:(SGPortPlates)plate;
 @property (nonatomic, readonly) BOOL usesSceneVideo;
 @property (nonatomic) BOOL workshop;
 @property (nonatomic, copy) NSDictionary<NSNumber *, NSURL *> *imageFiles;
@@ -95,7 +103,10 @@ void SGShaderPortChanged(void);
 @end
 
 BOOL SGShaderPortOn(void);
+// Keep file ownership separate from playback. Only the user's copy can be removed.
 NSURL *SGPortSceneVideoURL(SGPortShader *shader);
+NSString *SGPortSceneVideoPreference(SGPortShader *shader);
+NSURL *SGPortScenePlaybackURL(SGPortShader *shader, NSURL *custom);
 void SGPortChooseSceneVideo(SGPortShader *shader);
 void SGPortRemoveSceneVideo(SGPortShader *shader);
 extern NSNotificationName const SGPortSceneVideoChanged;

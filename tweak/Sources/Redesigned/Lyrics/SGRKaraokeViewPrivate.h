@@ -18,7 +18,7 @@ static inline SGRThemePalette *playerLyricsPalette(SGRKaraokeView *view) {
 // blurred by one more than its distance and a line gone by by two more, up to kMaxBlur, the radius its lyrics view
 // holds every line under; the steps were measured off its
 // player (2026-11-25).
-static const CGFloat kBlurPerLine = 1.4, kMaxBlur = 6;   // m1/Apple Music's, scaled by the Lyrics page's blur
+static const CGFloat kBlurAhead = 1, kBlurBehind = 2, kMaxBlur = 4;
 // The line naming the source, under the lyrics, which fade out above it and the buttons beside it. It
 // wraps onto a second line rather than run under the buttons beside it, and a tap this far around it
 // opens the pages it links to.

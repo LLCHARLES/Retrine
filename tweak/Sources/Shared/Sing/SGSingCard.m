@@ -555,7 +555,7 @@ static CGFloat height(float rms) {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"settings.karaoke.state.alert.title", @"Karaoke") message:detail preferredStyle:UIAlertControllerStyleAlert];
     BOOL retries = SGSingCanRetry();
     if (retries) {
-        [alert addAction:[UIAlertAction actionWithTitle:SGL(@"settings.karaoke.state.action.tryagain", @"Try again") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        [alert addAction:[UIAlertAction actionWithTitle:SGL(@"settings.karaoke.state.action.tryagain", @"Try Again") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
             SGSetSingOn(NO);
             SGSetSingOn(YES);
         }]];

@@ -31,6 +31,7 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Playlist.h"
+#import "PlaylistEditSheet.h"
 
 NSString *const SGRPlaylistCurationIdentifier = @"PlaylistCuration.Row.CurationActionsToolbar";
 
@@ -43,7 +44,8 @@ static NSString *const kMixIdentifier = @"ListPlatform.ToolbarActions.MixButton"
 // takes the sheet's side margin and row height rather than the Kit's tokens, as Speed and pitch does.
 static const CGFloat kMinRowHeight = 56, kVerticalInset = 8, kSideMargin = 16, kGlyphSide = 24, kGlyphGap = 16;
 
-static char kToolbarKey, kSortKey, kBlockKey, kDecidedKey;
+static NSString *const kSelectIdentifier = @"PlaylistCuration.SelectButton";
+static char kToolbarKey, kSortKey, kBlockKey, kDecidedKey, kSelectKey;
 
 #pragma mark - Spotify's pills
 
@@ -90,8 +92,14 @@ static BOOL isSortGlyph(NSString *glyph) {
     return [name containsString:@"sort"] || [name containsString:@"arrowupdown"] || [name containsString:@"filter"];
 }
 
-static void pillsIn(UIView *toolbar, UIView **sort, UIView **mix) {
-    __block UIView *foundSort = nil, *foundMix = nil;
+static BOOL isEditGlyph(NSString *glyph, NSString *identifier) {
+    NSString *name = glyph.lowercaseString;
+    if ([name containsString:@"edit"] || [name containsString:@"pencil"]) return YES;
+    return [identifier.lowercaseString containsString:@"edit"];
+}
+
+static void pillsIn(UIView *toolbar, UIView **sort, UIView **mix, UIView **edit) {
+    __block UIView *foundSort = nil, *foundMix = nil, *foundEdit = nil;
     __block NSMutableArray<NSString *> *seen = [NSMutableArray array];
     SGForEachView(toolbar, ^(UIView *v) {
         NSString *identifier = v.accessibilityIdentifier;
@@ -105,6 +113,7 @@ static void pillsIn(UIView *toolbar, UIView **sort, UIView **mix) {
         NSString *glyph = pillGlyph(v);
         if (glyph) [seen addObject:[NSString stringWithFormat:@"%@=%@", pillWord(v) ?: identifier, glyph]];
         if (!foundSort && isSortGlyph(glyph)) foundSort = v;
+        if (!foundEdit && isEditGlyph(glyph, identifier)) foundEdit = v;
     });
     // Said once, so a build that renames the sort glyph says what it calls it instead of going quiet.
     static BOOL logged;
@@ -113,8 +122,13 @@ static void pillsIn(UIView *toolbar, UIView **sort, UIView **mix) {
         SGLog(@"redesign playlist: the curation pills draw %@; sort %@", [seen componentsJoinedByString:@", "],
               foundSort ? @"found" : @"NOT FOUND");
     }
-    *sort = foundSort;
-    *mix = foundMix;
+    if (sort) *sort = foundSort;
+    if (mix) *mix = foundMix;
+    if (edit) *edit = foundEdit;
+}
+
+BOOL SGRPlaylistHeaderHasSort(UIView *page) {
+    return NO;
 }
 
 void SGRPlaylistTakeSort(UIView *page, UIView *button) {
@@ -132,8 +146,8 @@ void SGRPlaylistTakeCuration(UIView *cell) {
     UIView *page = toolbar ? SGRPlaylistPageOf(cell) : nil;
     if (!page || objc_getAssociatedObject(page, &kToolbarKey) == toolbar) return;
     objc_setAssociatedObject(page, &kToolbarKey, toolbar, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    UIView *sort = nil, *mix = nil;
-    pillsIn(toolbar, &sort, &mix);
+    UIView *sort = nil, *mix = nil, *edit = nil;
+    pillsIn(toolbar, &sort, &mix, &edit);
     static BOOL logged;
     if (!logged) {
         logged = YES;
@@ -212,12 +226,15 @@ void SGRPlaylistTakeCuration(UIView *cell) {
 
 @interface SGRMenuBlock : UIView
 @property (nonatomic, weak) UIViewController *menu;
-- (void)showSort:(UIView *)sort mix:(UIView *)mix traits:(UITraitCollection *)traits;
+@property (nonatomic, weak) UIView *page;
+@property (nonatomic, weak) UIView *nativeEditPill;
+- (void)showSort:(UIView *)sort mix:(UIView *)mix select:(UIView *)select canEdit:(BOOL)canEdit traits:(UITraitCollection *)traits;
 - (CGFloat)wantedHeight;
 @end
 
 @implementation SGRMenuBlock {
-    SGRMenuRow *_sort, *_mix;
+    SGRMenuRow *_sort, *_mix, *_select, *_edit;
+    NSArray<SGRMenuRow *> *_rows;
     CGFloat _rowHeight;
 }
 
@@ -225,9 +242,14 @@ void SGRPlaylistTakeCuration(UIView *cell) {
     if (!(self = [super initWithFrame:frame])) return nil;
     _sort = [[SGRMenuRow alloc] initWithFrame:CGRectZero];
     _mix = [[SGRMenuRow alloc] initWithFrame:CGRectZero];
+    _select = [[SGRMenuRow alloc] initWithFrame:CGRectZero];
+    _edit = [[SGRMenuRow alloc] initWithFrame:CGRectZero];
     _sort.accessibilityIdentifier = @"spotifyglass.playlistSort";
     _mix.accessibilityIdentifier = @"spotifyglass.playlistMix";
-    for (SGRMenuRow *row in @[_sort, _mix]) {
+    _select.accessibilityIdentifier = @"spotifyglass.playlistSelect";
+    _edit.accessibilityIdentifier = @"spotifyglass.playlistEdit";
+    _rows = @[_select, _sort, _mix, _edit];
+    for (SGRMenuRow *row in _rows) {
         row.hidden = YES;
         [row addTarget:self action:@selector(sgr_rowTapped:) forControlEvents:UIControlEventTouchUpInside];
         [self addSubview:row];
@@ -238,21 +260,27 @@ void SGRPlaylistTakeCuration(UIView *cell) {
 // The glyphs are the system's rather than Spotify's: Encore draws its own into a view of its own, and a
 // copy of one is a snapshot to keep right, where these two say the same thing on every build. The words
 // stay Spotify's, so the rows are in the app's language.
-- (void)showSort:(UIView *)sort mix:(UIView *)mix traits:(UITraitCollection *)traits {
+- (void)showSort:(UIView *)sort mix:(UIView *)mix select:(UIView *)select canEdit:(BOOL)canEdit traits:(UITraitCollection *)traits {
     UIFont *font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody compatibleWithTraitCollection:traits];
     _rowHeight = MAX(kMinRowHeight, ceil(font.lineHeight) + 2 * kVerticalInset);
     _sort.pill = sort;
     _mix.pill = mix;
+    _select.pill = select;
     if (sort) [_sort showWord:pillWord(sort) symbol:@"arrow.up.arrow.down" font:font];
     if (mix) [_mix showWord:pillWord(mix) symbol:@"slider.horizontal.3" font:font];
+    if (select) [_select showWord:pillWord(select) symbol:@"checklist" font:font];
+    if (canEdit) [_edit showWord:SGL(@"settings.playlist.edit.title", @"Edit playlist") symbol:@"pencil" font:font];
     _sort.hidden = sort == nil;
     _mix.hidden = mix == nil;
+    _select.hidden = select == nil;
+    _select.selected = select && SGRPlaylistSelecting(select);
+    _edit.hidden = !canEdit;
     [self setNeedsLayout];
 }
 
 - (CGFloat)wantedHeight {
     CGFloat height = 0;
-    for (SGRMenuRow *row in @[_sort, _mix]) height += row.hidden ? 0 : _rowHeight;
+    for (SGRMenuRow *row in _rows) height += row.hidden ? 0 : _rowHeight;
     return height;
 }
 
@@ -265,7 +293,7 @@ void SGRPlaylistTakeCuration(UIView *cell) {
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGFloat y = 0;
-    for (SGRMenuRow *row in @[_sort, _mix]) {
+    for (SGRMenuRow *row in _rows) {
         if (row.hidden) continue;
         row.frame = CGRectMake(0, y, self.bounds.size.width, _rowHeight);
         y += _rowHeight;
@@ -276,17 +304,30 @@ void SGRPlaylistTakeCuration(UIView *cell) {
 // first and the pill is fired once it has: firing under an open sheet would put Spotify's next sheet behind
 // this one.
 - (void)sgr_rowTapped:(SGRMenuRow *)row {
-    UIView *pill = row.pill;
     UIViewController *menu = self.menu;
-    void (^fire)(void) = ^{
-        SGRActivate(pill);
-        static BOOL logged;
-        if (!logged) {
-            logged = YES;
-            SGLog(@"redesign playlist: the sheet fired %@, still on screen: %@", row.accessibilityLabel,
-                  pill.window ? @"yes" : @"no");
-        }
-    };
+    void (^fire)(void);
+    if (row == _edit) {
+        UIView *page = self.page;
+        UIView *nativeEdit = self.nativeEditPill;
+        fire = ^{
+            NSString *uri = nil, *name = nil, *desc = nil;
+            UIView *anchor = nil;
+            if (!SGRPlaylistPageEditInfo(page, &uri, &name, &desc, &anchor)) return;
+            dispatch_block_t nativeAction = nativeEdit ? ^{ SGRActivate(nativeEdit); } : nil;
+            SGRPlaylistOpenEditSheet(uri, name, desc, anchor, nativeAction);
+        };
+    } else {
+        UIView *pill = row.pill;
+        fire = ^{
+            SGRActivate(pill);
+            static BOOL logged;
+            if (!logged) {
+                logged = YES;
+                SGLog(@"redesign playlist: the sheet fired %@, still on screen: %@", row.accessibilityLabel,
+                      pill.window ? @"yes" : @"no");
+            }
+        };
+    }
     UIViewController *presented = menu.navigationController ?: menu;
     if (presented.presentingViewController) [presented dismissViewControllerAnimated:YES completion:fire];
     else fire();
@@ -360,10 +401,16 @@ static void install(UIViewController *menu) {
     // Sort is Spotify's own header button where the page has one -- one identifier, in the header, never
     // reused -- and the curation pill only where it has not, which is how it was found before the header's
     // button was (device 2026-09-20: the pill's glyph did not answer and the row went missing).
-    UIView *sort = nil, *mix = nil;
-    pillsIn(curationIn(page), &sort, &mix);
+    UIView *sort = nil, *mix = nil, *edit = nil;
+    UIView *curation = curationIn(page);
+    pillsIn(curation, &sort, &mix, &edit);
+    UIView *select = SGRPlaylistClosesCuration() ? SGRFindByIdentifier(curation, kSelectIdentifier, &kSelectKey) : nil;
     sort = objc_getAssociatedObject(page, &kSortKey) ?: sort;
-    [block showSort:sort mix:mix traits:table.traitCollection];
+    BOOL showSortMix = SGEnabled(SGRKeyPlaylistMenuSortMix);
+    BOOL canEdit = SGRPlaylistPageEditInfo(page, NULL, NULL, NULL, NULL);
+    block.page = page;
+    block.nativeEditPill = edit;
+    [block showSort:showSortMix ? sort : nil mix:showSortMix ? mix : nil select:select canEdit:canEdit traits:table.traitCollection];
     // Nothing to show yet is not an answer: the page fills in as it lays out, and the next pass is asked
     // again rather than the sheet being written off.
     CGFloat height = [block wantedHeight];
@@ -393,8 +440,6 @@ static void install(UIViewController *menu) {
 
 %ctor {
     if (!SGRedesignedUI()) return;
-    // Switched off (SGRKeyPlaylistMenuSortMix), the sheet is Spotify's alone.
-    if (!SGEnabled(SGRKeyPlaylistMenuSortMix)) return;
     %init;
     SGRequireClasses(@[@"_TtC24ContextMenu_InternalImpl25ContextMenuViewController"]);
 }

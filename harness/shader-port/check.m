@@ -224,7 +224,7 @@ int main(int argc, char **argv) { @autoreleasepool {
     checkBindings();
     checkState(@(argv[2]));
     NSMutableDictionary *library = [NSMutableDictionary dictionary];
-    collect([NSURL fileURLWithPath:@(argv[1])], YES, library);
+    collect([NSURL fileURLWithPath:@(argv[1])], YES, nil, library);
     CHECK(library.count);
     library[@"player"] = prism(SGShaderPortSpotPlayer);
     NSURL *lineFile = [[NSURL fileURLWithPath:@(__FILE__)] URLByDeletingLastPathComponent];

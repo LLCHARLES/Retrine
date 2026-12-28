@@ -43,9 +43,10 @@ static NSString *matchLanguage(NSString *wanted, NSArray<NSString *> *available)
         NSString *withScript = [NSString stringWithFormat:@"%@-%@", code, script];
         if ([available containsObject:withScript]) return withScript;
     }
-    if ([code isEqualToString:@"zh"] && !script.length && [available containsObject:@"zh-Hans"]) {
-        NSString *region = parts[NSLocaleCountryCode];
-        if (!region.length || [@[@"CN", @"SG", @"MY"] containsObject:region]) return @"zh-Hans";
+    if ([code isEqualToString:@"zh"] && !script.length) {
+        NSString *region = parts[NSLocaleCountryCode].uppercaseString;
+        if ([@[@"TW", @"HK", @"MO"] containsObject:region] && [available containsObject:@"zh-Hant"]) return @"zh-Hant";
+        if ((!region.length || [@[@"CN", @"SG", @"MY"] containsObject:region]) && [available containsObject:@"zh-Hans"]) return @"zh-Hans";
     }
     if (code.length && [available containsObject:code]) return code;
     return @"en";
@@ -119,7 +120,7 @@ static void load(void) {
             [defaults setBool:YES forKey:kChineseMigrated];
         }
         NSInteger choice = [defaults integerForKey:SGKeyLanguage];
-        NSArray<NSString *> *languages = @[@"en", @"ko", @"es", @"vi", @"ru", @"zh-Hans", @"cs", @"uk", @"pl", @"it"];
+        NSArray<NSString *> *languages = @[@"en", @"ko", @"es", @"vi", @"ru", @"zh-Hans", @"cs", @"uk", @"pl", @"it", @"zh-Hant"];
         NSString *wanted = choice > 0 && (NSUInteger)choice <= languages.count ? languages[choice - 1] : appLanguage();
         // An explicit choice must not silently fall back to English just because one bundle lacks the
         // language (an old copy left inside the app shadows the deb's). Try every location and keep the
@@ -171,4 +172,49 @@ NSString *SGL(NSString *key, NSString *english) {
 NSString *SGLanguage(void) {
     load();
     return sg_language;
+}
+
+NSArray<NSString *> *SGClassicModeTitles(void) {
+    return @[SGL(@"settings.visual_mode.normal", @"Normal"),
+             SGL(@"settings.visual_mode.day", @"Aero Day"),
+             SGL(@"settings.visual_mode.night", @"Aero Night"),
+             SGL(@"settings.visual_mode.pixel", @"Pixel City"),
+             SGL(@"settings.visual_mode.bubbles", @"Bubbles"),
+             SGL(@"settings.visual_mode.night_city", @"Night City"),
+             SGL(@"settings.visual_mode.periapsis", @"Periapsis"),
+             SGL(@"settings.visual_mode.rain", @"Digital Rain"),
+             SGL(@"settings.visual_mode.aurora", @"Aurora"),
+             SGL(@"settings.visual_mode.sundown", @"Route 66"),
+             SGL(@"settings.visual_mode.luna", @"Luna XP"),
+             SGL(@"settings.visual_mode.tokyo_stereo", @"Tokyo Stereo")];
+}
+
+NSLocale *SGLanguageLocale(void) {
+    static NSLocale *locale;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSMutableDictionary *parts = [[NSLocale componentsFromLocaleIdentifier:SGLanguage()] mutableCopy];
+        if (!parts[NSLocaleCountryCode]) parts[NSLocaleCountryCode] = NSLocale.currentLocale.countryCode;
+        locale = [NSLocale localeWithLocaleIdentifier:[NSLocale localeIdentifierFromComponents:parts]];
+    });
+    return locale;
+}
+
+NSString *SGLDuration(NSTimeInterval seconds, NSCalendarUnit units) {
+    NSDateComponentsFormatter *formatter = [NSDateComponentsFormatter new];
+    NSCalendar *calendar = [NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian];
+    calendar.locale = SGLanguageLocale();
+    formatter.calendar = calendar;
+    formatter.unitsStyle = NSDateComponentsFormatterUnitsStyleAbbreviated;
+    formatter.allowedUnits = units;
+    formatter.zeroFormattingBehavior = NSDateComponentsFormatterZeroFormattingBehaviorDropAll;
+    return [formatter stringFromTimeInterval:round(MAX(0, seconds))];
+}
+
+NSString *SGLTimeSaved(NSTimeInterval seconds) {
+    seconds = round(seconds);
+    NSCalendarUnit units = seconds < 60 ? NSCalendarUnitSecond
+        : seconds < 3600 ? NSCalendarUnitMinute | NSCalendarUnitSecond
+        : seconds < 86400 ? NSCalendarUnitHour | NSCalendarUnitMinute : NSCalendarUnitDay | NSCalendarUnitHour;
+    return SGLDuration(seconds, units);
 }

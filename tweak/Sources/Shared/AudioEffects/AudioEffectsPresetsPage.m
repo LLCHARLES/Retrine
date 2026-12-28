@@ -340,7 +340,7 @@ enum { kSaveRow, kImportRow, kActionRows };
 }
 
 - (void)askForName {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"settings.audioeffects.presets.save.alert.title", @"Save preset")
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"settings.audioeffects.presets.save.alert.title", @"Save Preset")
         message:SGL(@"settings.audioeffects.presets.save.alert.message", @"A preset of the same name is replaced.") preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
         field.placeholder = SGL(@"settings.audioeffects.presets.name.placeholder", @"Name");
@@ -744,7 +744,8 @@ static UIAction *presetAction(id selection, NSString *title, id current) {
     SGAutoEqApply(headphone, ^(NSString *error) {
         self->_applying = nil;
         [self reload:UITableViewRowAnimationNone];
-        if (error) SGPresentInformation(self, [NSString stringWithFormat:SGL(@"settings.audioeffects.headphones.applyerror.title", @"Could not apply %@"), headphone.name], error);
+        if (error) SGPresentInformation(self, [NSString stringWithFormat:SGL(@"settings.audioeffects.headphones.applyerror.title", @"Could Not Apply %@"), headphone.name],
+                                        [NSString stringWithFormat:@"%@\n\n%@", error, SGL(@"settings.audioeffects.headphones.applyerror.retry", @"Try again, or pick other headphones.")]);
     });
 }
 

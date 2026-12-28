@@ -575,19 +575,22 @@ static UIViewController *gatedPage(void) {
     ] footer:nil];
 }
 
-// The `alerts` page, for the alerts SGModPage itself brings up: a switch with an ⓘ (`info`) and a switch whose
-// warning comes up as it is turned on (`toggle=0.1`); `lock` asks the page why a locked row will not move.
-@interface SGModPage (HarnessAlerts)
-- (void)explainLock;
-@end
-
+// The `alerts` page, for the alerts and popovers SGModPage itself brings up: a switch with an ⓘ (`info`), a switch
+// whose warning comes up as it is turned on (`toggle=0.1`), and a locked flag row (`lock`) whose tap explains the lock.
 static UIViewController *alertsPage(void) {
+    static NSString *const kLockedFlag = @"spotifyglass.harness.alerts.locked";
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        SGFlagForcer force = ^id(NSString *key) { return [key isEqualToString:kLockedFlag] ? @YES : nil; };
+        SGRegisterFlagForcer(YES, force, force);
+    });
     SGModRow *info = SGOptionRow(@"With an info button", nil, @"spotifyglass.harness.alerts.info");
     info.info = @"What the row does, read out under its title.";
     SGModRow *warned = SGOptionRow(@"Unstable", nil, @"spotifyglass.harness.alerts.warned");
     warned.warning = @"This one can misbehave.";
     SGSetEnabled(warned.key, NO);
-    return [[SGModPage alloc] initWithTitle:@"Alerts" intro:nil sections:@[SGSection(nil, @[info, warned])] footer:nil];
+    SGModRow *locked = SGFlagRow(@"Locked flag", kLockedFlag);
+    return [[SGModPage alloc] initWithTitle:@"Alerts" intro:nil sections:@[SGSection(nil, @[info, warned, locked])] footer:nil];
 }
 
 static NSString *styleName(UIUserInterfaceStyle style) {
@@ -1051,7 +1054,7 @@ static void addBars(UIWindow *window) {
         findViews([table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]].accessoryView, UIButton.class, buttons);
         [buttons.firstObject sendActionsForControlEvents:UIControlEventTouchUpInside];
     } else if ([verb isEqualToString:@"lock"]) {
-        [(SGModPage *)self.nav.topViewController explainLock];
+        [table.delegate tableView:table didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:2 inSection:0]];
     } else if ([verb isEqualToString:@"information"]) {
         SGPresentInformation(self.nav.topViewController, @"Information", @"An alert the mod presents through SGPresentDark.");
     } else if ([verb isEqualToString:@"restart"]) {
@@ -1068,15 +1071,18 @@ static void addBars(UIWindow *window) {
                   styleName(shown.traitCollection.userInterfaceStyle), styleName(shown.presentationController.traitCollection.userInterfaceStyle),
                   NSStringFromCGRect([shown.view convertRect:shown.view.bounds toView:nil]), self.window.bounds.size.width);
         };
-        if (![value isEqualToString:@"alert"]) {
+        BOOL wantsAlert = [value isEqualToString:@"alert"], wantsPopover = [value isEqualToString:@"popover"];
+        if (!wantsAlert && !wantsPopover) {
             logFrame();
             return;
         }
         __block UIViewController *previous = nil;
         __block CGRect last = CGRectNull;
-        HarnessWhen(@"a settled alert presentation", ^BOOL {
+        HarnessWhen(wantsPopover ? @"a settled popover presentation" : @"a settled alert presentation", ^BOOL {
             UIViewController *shown = top();
-            if (![shown isKindOfClass:UIAlertController.class] || shown.viewIfLoaded.window != self.window ||
+            BOOL match = wantsAlert ? [shown isKindOfClass:UIAlertController.class]
+                                    : (shown != self.nav && shown.modalPresentationStyle == UIModalPresentationPopover);
+            if (!match || shown.viewIfLoaded.window != self.window ||
                 shown.isBeingPresented || shown.isBeingDismissed || shown.transitionCoordinator) {
                 previous = nil;
                 return NO;

@@ -39,17 +39,18 @@ xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fo
     "$SRC"/Settings/SGPage.m "$SRC/Settings/SGRestartBar.m" "$SRC"/Settings/SGModPage.m "$SRC/Settings/SGPictureCell.m" "$SRC"/Settings/SGSettingsSearch.m "$SRC"/Settings/SGSettingsIndex.m "$SRC"/Settings/SGGlowSwitch.m \
     "$SRC"/Settings/SGSourcesPage.m \
     "$SRC"/Core/SGLog.m "$SRC"/Core/SGPrefs.m "$SRC"/Core/SGViewTree.m "$SRC"/Core/SG*Glass*.m "$SRC"/Core/SGLocalize.m \
-    "$SRC/Core/SGVisualMode.m" "$SRC/Core/SGAccentWash.m" \
+    "$SRC/Core/SGVisualMode.m" "$SRC/Redesigned/Kit/SGRModeCover.m" "$SRC/Core/SGAccentWash.m" \
     "$SRC"/Core/SGBackdrop.m "$SRC"/Core/SGFlagForce.m "$mode" "$SRC"/Settings/SGPageStyle.m \
     "$SRC"/Redesigned/Kit/SGRTokens.m "$SRC"/Redesigned/Kit/SGRGlass.m "$SRC"/Redesigned/Kit/SGRPress.m "$SRC"/Redesigned/Kit/SGRHeroVeil.m "$SRC"/Settings/SGMarquee.m \
     "$SRC"/Redesigned/Navbar/NavbarLayout.m "$SRC"/Redesigned/Navbar/TabBarRoom.m "$SRC"/Redesigned/Navbar/TabBarLens.m "$SRC"/Shared/Navigation/TabIcons.m \
-    "$SRC"/Redesigned/Navbar/TabBarColor.m "$SRC"/Redesigned/Kit/SGRBackdropLuma.m \
+    "$SRC"/Redesigned/Navbar/TabBarColor.m "$SRC"/Core/SGBackdropLuma.m \
     "$SRC"/Redesigned/Kit/SGRAccentSwatches.m "$SRC"/Redesigned/Kit/SGRAccentHistory.m "$SRC"/Redesigned/Kit/SGRAccentSheet.m \
     "$SRC"/Shared/Navigation/StockNavbar.m "$SRC"/Shared/Navigation/BarTabs.m "$SRC"/Shared/Navigation/TabRoute.m "$SRC"/Shared/Navigation/StartPageSettings.m \
     "$SRC"/Shared/Gestures/TapActionStore.m "$SRC"/Shared/Gestures/TapActionsSettings.m "$SRC"/Shared/Gestures/GestureZones.m \
     "$SRC"/Redesigned/Kit/SGRMotionPolicy.m \
     "$SRC"/Shared/ShaderPort/SGShaderPortStore.m "$SRC"/Shared/ShaderPort/SGShaderPortSettings.m "$SRC/Core/SGFileHash.m" \
     "$SRC"/Shared/ShaderPort/SGShaderPortEngine.m "$SRC"/Shared/ShaderPort/SGPortInput.m \
+    "$SRC"/Shared/ShaderPort/SGPortDebugHUD.m "$SRC"/Shared/ShaderPort/SGPortBenchmark.m "$SRC"/Shared/ShaderPort/SGPortGallery.m \
     "$SRC"/Shared/ShaderPort/SGSceneVideo.m "$SRC"/Core/SGDataRoot.m -framework UniformTypeIdentifiers \
     "$SRC"/Shared/ShaderPort/SGPortRenderer.m "$SRC"/Shared/ShaderPort/SGPortLine.m \
     -framework Metal -framework CoreText -framework ImageIO -framework CoreMotion -framework Accelerate \

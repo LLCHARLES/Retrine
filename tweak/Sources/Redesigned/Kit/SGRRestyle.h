@@ -26,6 +26,7 @@ void SGRRefreshLargeTitles(void);
 // the layer; blank keeps collection views laying out and creating their cells.
 void SGRBlankView(UIView *view);
 void SGRConcealView(UIView *view);
+BOOL SGRFilterHitTest(UIView *view, UIView *(^filter)(UIView *hit, CGPoint point));
 Class SGRPrivateSwiftClass(NSString *module, NSString *suffix);
 
 // Alpha 0, no touches, hidden from accessibility, and kept so: the instance becomes a runtime subclass

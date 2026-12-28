@@ -239,3 +239,7 @@ SGModRow *SGLyricsRomanisedRow(void) { return SGOptionRow(@"Romanized lyrics", n
 SGModRow *SGMotionSourcesRow(void) { return SGStatRow(@"Sources", ^NSString *{ return @"Canvas, Apple Music"; }); }
 // The lock screen's background rows (LyricsBackgroundSettings.m), empty here.
 NSArray<SGModRow *> *SGLyricsBackgroundRows(NSString *prefix) { return @[]; }
+// TabBarUIKit.x, Apple's tab bar as an option: off here.
+BOOL SGRSystemTabBarAvailable(void) { return NO; }
+void SGRUIKitTabBarMinimizeChanged(void) {}
+BOOL SGRUIKitTabBarOn(void) { return NO; }

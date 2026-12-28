@@ -25,10 +25,23 @@ static BOOL validMemory(NSDictionary *memory) {
     }
     for (NSString *line in memory[@"notes"]) {
         if (![line isKindOfClass:NSString.class] || ![line hasSuffix:@"\n"]) return NO;
-        SGDJNote *note = [SGDJNote noteOf:[line substringToIndex:line.length - 1]];
-        if (![note.line isEqual:line] || !timestamp(@(note.at)) || !isfinite(note.heard) || !isfinite(note.length) ||
+        NSString *body = [line substringToIndex:line.length - 1];
+        SGDJNote *note = [SGDJNote noteOf:body];
+        NSUInteger fields = [body componentsSeparatedByString:@"\t"].count;
+        NSString *expected = fields >= 16 && fields <= 18 && note.what != SGDJNoteChoice
+            ? [[body stringByPaddingToLength:body.length + (28 - fields) withString:@"\t" startingAtIndex:0] stringByAppendingString:@"\n"]
+            : line;
+        if (!note || ![note.line isEqual:expected] || !timestamp(@(note.at)) || !isfinite(note.heard) || !isfinite(note.length) ||
             note.kind < -1 || note.kind >= SGDJKinds || note.end < SGDJEndFinished || note.end > SGDJEndOther ||
-            [@"pqoluhsad" rangeOfString:[line substringToIndex:1]].location == NSNotFound) return NO;
+            [@"pqoerluhsadc" rangeOfString:[line substringToIndex:1]].location == NSNotFound) return NO;
+    }
+    if (memory[@"songs"] != nil) {
+        if (![memory[@"songs"] isKindOfClass:NSArray.class] || [memory[@"songs"] count] > SGDJSongsMost) return NO;
+        for (NSString *line in memory[@"songs"]) {
+            if (![line isKindOfClass:NSString.class] || ![line hasSuffix:@"\n"]) return NO;
+            SGDJSong *song = [SGDJSong songOf:[line substringToIndex:line.length - 1]];
+            if (!song || ![song.line isEqual:line] || !timestamp(@(song.at))) return NO;
+        }
     }
     return YES;
 }

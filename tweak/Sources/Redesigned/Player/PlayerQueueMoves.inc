@@ -9,12 +9,29 @@
 
 - (BOOL)tableView:(UITableView *)table canMoveRowAtIndexPath:(NSIndexPath *)path {
     SGRQueueGroup *group = [self groupAt:path.section];
-    return _musicStyle && !_query.length && !_returning && group.upcoming && group.tracks.count > 1 && (_optimisticMove || queueEditable(_snapshot, _reportPlayer));
+    return _musicStyle && !_query.length && !_returning && group.upcoming && group.tracks.count > 1 && (_optimisticMove || _editor.busy || queueEditable(_snapshot, _reportPlayer));
 }
 
-// Only rows that move take the table's editing mode: their grip, no indent and no delete button.
+// Only rows that move or can be swiped take the table's editing mode: no indent and no delete button.
 - (BOOL)tableView:(UITableView *)table canEditRowAtIndexPath:(NSIndexPath *)path {
-    return [self tableView:table canMoveRowAtIndexPath:path];
+    SGRQueueGroup *group = [self groupAt:path.section];
+    return _musicStyle && !_query.length && !_returning && group.upcoming && group.tracks.count > 0 && !_displayedDJ && (_optimisticMove || _editor.busy || queueEditable(_snapshot, _reportPlayer));
+}
+
+- (UISwipeActionsConfiguration *)tableView:(UITableView *)table trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)path {
+    SGRQueueGroup *group = [self groupAt:path.section];
+    if (!_musicStyle || _query.length || _returning || !group.upcoming || _displayedDJ || !queueEditable(_snapshot, _reportPlayer)) return nil;
+    SPTPlayerTrack *track = [self trackAt:path];
+    if (!track) return nil;
+    __weak typeof(self) weakSelf = self;
+    NSString *(^now)(void) = [self keyLaterForTrack:track group:group row:path.row];
+    UIContextualAction *remove = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive
+                                                                         title:SGL(@"settings.player.queue.remove", @"Remove")
+                                                                       handler:^(UIContextualAction *action, UIView *view, void (^done)(BOOL)) {
+        [weakSelf removeKey:now()];
+        done(YES);
+    }];
+    return [UISwipeActionsConfiguration configurationWithActions:@[remove]];
 }
 
 - (UITableViewCellEditingStyle)tableView:(UITableView *)table editingStyleForRowAtIndexPath:(NSIndexPath *)path {
@@ -48,6 +65,8 @@
     _searchBar.userInteractionEnabled = NO;
     _dragSource = path;
     _dragSnapshot = _snapshot;
+    _dragEntries = [[self editor].entries copy];
+    _dragKey = [self editorKeyForTrack:[self trackAt:path] inGroup:[self groupAt:path.section] row:path.row];
     _dragPlayer = _reportPlayer;
     [self lift:[table cellForRowAtIndexPath:path]];
 }
@@ -191,18 +210,40 @@
     }
     if (![_dragSource isEqual:from]) return;
     _dragDestination = to;
-    if (!_dragSnapshot || _snapshot != _dragSnapshot || _query.length ||
-        _dragPlayer != SGPublishedPlayer() || _dragPlayer != _reportPlayer || !queueEditable(_snapshot, _dragPlayer)) return;
+    if (_query.length || _dragPlayer != SGPublishedPlayer() || _dragPlayer != _reportPlayer) return;
     if ([from isEqual:to] || from.section != to.section) return;
     SGRQueueGroup *group = [self groupAt:from.section];
     SPTPlayerTrack *moving = [self trackAt:from], *neighbor = [self trackAt:to];
     if (!group.upcoming || !moving || !neighbor) return;
     BOOL after = from.row < to.row;
+    if (_editor.busy) {
+        NSArray<SGQueueEntry *> *currentEntries = [self editor].entries;
+        NSString *movingKey = _dragKey.length ? SGQueueKeyNow(_dragEntries, _dragKey, currentEntries) : nil;
+        NSString *afterKey = nil;
+        if (to.row > 0) {
+            NSInteger predRow = after ? to.row : to.row - 1;
+            SPTPlayerTrack *pred = predRow >= 0 && predRow < (NSInteger)group.tracks.count ? group.tracks[predRow] : nil;
+            NSString *predKey = pred ? [self editorKeyForTrack:pred inGroup:group row:predRow] : nil;
+            afterKey = predKey.length ? SGQueueKeyNow(_dragEntries, predKey, currentEntries) : nil;
+        }
+        if (movingKey.length && [[self editor] move:movingKey after:afterKey]) {
+            _movedRow = YES;
+            _heldShow = nil;
+            _tracks = queueTracks([_editor.entries valueForKey:@"track"], kMaxRows, NO);
+            _groups = [self musicGroups];
+            _signature = [self signature];
+        }
+        return;
+    }
+    if (!_dragSnapshot || _snapshot != _dragSnapshot || !queueEditable(_snapshot, _dragPlayer)) return;
     NSArray *key = _reportedKey;
     if ([key isEqual:reportKey(SGPlayerState())] && !_heldRead && !_heldShow) {
         NSArray *next = movedTracks([_snapshot nextTracks], moving, neighbor, after);
         if (next) {
             [self submitTracks:next snapshot:_snapshot];
+            _fromEditor = YES;
+            [[self editor] queueIs:next];
+            _fromEditor = NO;
             _movedRow = YES;
             _tracks = queueTracks(next, kMaxRows, NO);
             _groups = [self musicGroups];

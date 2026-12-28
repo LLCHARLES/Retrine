@@ -51,10 +51,11 @@ static const Venue *venueNamed(int venue) {
 }
 
 // What a part glides to, and is at. Neutral: the angle 0, the rest 1.
-enum { kAngle, kGain, kSides, kShare, kGlides };
+enum { kAngle, kGain, kSides, kShare, kPartSpread, kGlides };
 
 typedef struct {
     _Atomic(SGStageSpot) spot;
+    _Atomic float spreadWanted;
     SGStageSpot last;
     float wanted[kGlides];
     float now[kGlides];
@@ -130,7 +131,14 @@ void SGSingStageSetPlace(SGSingStage *stage, SGStagePlace place, SGStageSpot spo
     atomic_store(&stage->parts[place].spot, spot);
 }
 
+void SGSingStageSetSpread(SGSingStage *stage, SGStagePlace place, float spread) {
+    if (place == SGStageBand) place = SGStageOther;
+    if (place < 0 || place >= SGStageParts) return;
+    atomic_store(&stage->parts[place].spreadWanted, between(spread, 0, 2, 1));
+}
+
 static void readSpot(Part *part, SGStagePlace place) {
+    part->wanted[kPartSpread] = atomic_load(&part->spreadWanted);
     SGStageSpot spot = atomic_load(&part->spot);
     if (spot.degrees == part->last.degrees && spot.meters == part->last.meters) return;
     part->last = spot;
@@ -179,6 +187,7 @@ SGSingStage *SGSingStageCreate(void) {
     SGSingStage *stage = calloc(1, sizeof *stage);
     if (!stage) return NULL;
     for (int p = 0; p < SGStageParts; p++) {
+        atomic_store(&stage->parts[p].spreadWanted, 1);
         SGSingStageSetPlace(stage, p, SGStageHome(p));
         readSpot(&stage->parts[p], p);
         memcpy(stage->parts[p].now, stage->parts[p].wanted, sizeof stage->parts[p].now);
@@ -202,7 +211,7 @@ float *SGSingStageInput(SGSingStage *stage, SGStagePlace part, int channel) {
 }
 
 static bool plain(const float *values) {
-    return values[kAngle] == 0 && values[kGain] == 1 && values[kSides] == 1;
+    return values[kAngle] == 0 && values[kGain] == 1 && values[kSides] == 1 && values[kPartSpread] == 1;
 }
 
 bool SGSingStageActs(SGSingStage *stage) {
@@ -306,7 +315,8 @@ static void runPart(SGSingStage *stage, int p, float headFrom, float headTo, flo
         float t = (float)(i + 1) / frames;
         float middle = (left[i] + right[i]) * 0.5f;
         float gain = (from[kGain] + (to[kGain] - from[kGain]) * t) * (keptFrom + (keptTo - keptFrom) * t);
-        float side = (left[i] - right[i]) * 0.5f * (from[kSides] + (to[kSides] - from[kSides]) * t) * (widthFrom + (widthTo - widthFrom) * t);
+        float spread = from[kPartSpread] + (to[kPartSpread] - from[kPartSpread]) * t;
+        float side = (left[i] - right[i]) * 0.5f * (from[kSides] + (to[kSides] - from[kSides]) * t) * (widthFrom + (widthTo - widthFrom) * t) * spread;
         part->low += lows * (middle - part->low);
         part->past[++part->at % kPast] = middle - part->low;
         float ear[2];

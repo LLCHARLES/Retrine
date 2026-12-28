@@ -119,6 +119,8 @@ static const SGRule rules[] = {
     {"ios-feature-settings", "use_playback_settings_gapless", SGRuleForce, NO, NULL},
     {"playback-settings", "use_playback_settings_crossfade", SGRuleForce, NO, NULL},
     {"playback-settings", "use_playback_settings_gapless", SGRuleForce, NO, NULL},
+    {"playback-settings", "use_playback_settings_audio_quality", SGRuleForce, NO, NULL},
+    {"ios-settings-mediaqualitypageplugin-impl", "use_playback_settings_audio_quality", SGRuleForce, NO, NULL},
     {NULL, "enable_common_capping", SGRuleRemove, NO, NULL},
     {NULL, "enable_pns_common_capping", SGRuleRemove, NO, NULL},
     {NULL, "enable_pick_and_shuffle_common_capping", SGRuleRemove, NO, NULL},

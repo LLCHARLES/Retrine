@@ -31,6 +31,7 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRModeFinish.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Kit/SGRDrawnCover.h"
 #import "PlaylistFocus.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Redesigned/Kit/SGRDiscView.h"
@@ -46,6 +47,7 @@
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/AnimatedArtwork/SGMotionClip.h"
 #import "PlaylistCover.h"
+#import "PlaylistEditSheet.h"
 #import "Playlist.h"
 #import "Redesigned/Library/SGRLikedArtwork.h"
 #import "Redesigned/Album/SGRCoverBeside.h"
@@ -54,7 +56,7 @@
 
 // A header whose cover square is smaller than this is one mid collapse or mid load, not one to measure
 // the hero from.
-static const CGFloat kMinHero = 120, kSquareFadeEnd = 90;
+static const CGFloat kMinHero = 120;
 
 // Whether a tap on the picture opens the cover full screen (SGRKeyPlaylistCoverViewer), read at launch.
 static BOOL sg_coverViewer;
@@ -188,7 +190,8 @@ static void bindBarPlay(UIView *page) {
 - (void)sgr_pinTopScrim;
 - (void)bindContainer:(UIView *)container requestedCard:(BOOL)card playlistURI:(NSString *)uri;
 @property (nonatomic) CGFloat restHeight;
-@property (nonatomic) BOOL drawn, drawnSquare;
+@property (nonatomic) BOOL drawn, drawnSquare, noDisc;
+@property (nonatomic, strong) UIView *shade;
 @property (nonatomic, weak) UIView *findHolder;
 - (void)placeDrawn;
 - (void)takeImage:(UIImage *)image;
@@ -208,6 +211,24 @@ static Class mixHeaderClass(void) {
 }
 
 static void applyHeader(UIView *layout);
+
+@interface SGRPlaylistShade : UIView
+@end
+@implementation SGRPlaylistShade
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    self.userInteractionEnabled = NO;
+    SGRSquareCoverShadow(self.layer);
+    return self;
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    self.layer.shadowPath = [UIBezierPath bezierPathWithRoundedRect:self.bounds cornerRadius:SGRRadiusHeaderCover].CGPath;
+}
+
+@end
 
 @implementation SGRPlaylistHero {
     __weak UIView *_layoutOwner;
@@ -275,10 +296,15 @@ static void applyHeader(UIView *layout);
                                                name:SGRFieldColorDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(setNeedsLayout) name:SGPageThemeDidChange object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sgr_coverChanged:) name:SGRPlaylistCoverChanged object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sgr_editsChanged:) name:SGRPlaylistEditsDidChange object:nil];
     _style = SGRPageStyleFor(SGRKeyPlaylistHeaderStyle);
     _mode = SGRMotionPreference();
     _motion = SGEnabled(SGRKeyPlaylistMotion);
     return self;
+}
+
+- (void)sgr_editsChanged:(NSNotification *)note {
+    if (self->_layoutOwner) applyHeader(self->_layoutOwner);
 }
 
 - (void)didMoveToWindow {
@@ -290,7 +316,18 @@ static void applyHeader(UIView *layout);
     [self sgr_preferences:nil];
 }
 
+static NSUInteger playlistHeaderPrefsMask(void) {
+    return ((NSUInteger)SGRPageStyleFor(SGRKeyLikedHeaderStyle) << 0) |
+           (SGHidden(SGRKeyPlaylistHideCount) ? (1u << 3) : 0u) |
+           (SGHidden(SGRKeyPlaylistHideLength) ? (1u << 4) : 0u) |
+           (SGHidden(SGRKeyPlaylistHideSaves) ? (1u << 5) : 0u) |
+           (SGHidden(SGRKeyLikedHideCount) ? (1u << 6) : 0u) |
+           (SGHidden(SGRKeyLikedHideLength) ? (1u << 7) : 0u) |
+           (SGHidden(SGRKeyLikedFindStays) ? (1u << 8) : 0u);
+}
+
 - (void)sgr_preferences:(NSNotification *)note {
+    static char kPrefsMaskKey;
     dispatch_async(dispatch_get_main_queue(), ^{
         if (!self.window) return;
         SGPrefsChanged();
@@ -298,10 +335,14 @@ static void applyHeader(UIView *layout);
         SGRMotionMode mode = SGRMotionPreference();
         BOOL motion = SGEnabled(SGRKeyPlaylistMotion);
         SGRPlaylistDisc look = SGInt(SGRKeyPlaylistDisc, SGRPlaylistDiscOff);
-        if (style == self->_style && mode == self->_mode && motion == self->_motion && look == self->_discLook) return;
+        NSUInteger mask = playlistHeaderPrefsMask();
+        NSNumber *prevMask = objc_getAssociatedObject(self, &kPrefsMaskKey);
+        if (style == self->_style && mode == self->_mode && motion == self->_motion && look == self->_discLook &&
+            prevMask && prevMask.unsignedIntegerValue == mask) return;
         self->_style = style;
         self->_mode = mode;
         self->_motion = motion;
+        objc_setAssociatedObject(self, &kPrefsMaskKey, @(mask), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         if (self->_layoutOwner) applyHeader(self->_layoutOwner);
     });
 }
@@ -337,8 +378,7 @@ static void applyHeader(UIView *layout);
 // The header's pass can run a step behind the scroll. A drawn cover follows the list directly,
 // including the artist page whose header doesn't lay out on every step.
 - (void)placeDrawn {
-    static const CGFloat kSquareFindClear = 28, kSquareShrink = 0.42 / 250;
-    static const CGFloat kDrawnFadeStart = 24, kDrawnFadeEnd = 167;
+    static const CGFloat kDrawnFadeStart = 24, kDrawnFadeEnd = 167, kNavBar = 44;
     CGFloat bar = _findHolder.bounds.size.height;
     CGFloat scrolled = _list ? _list.contentOffset.y + _list.adjustedContentInset.top - bar : 0;
     CGRect across = SGRCoverAcross(self.superview), room = SGRHeaderRoom(self.superview);
@@ -348,18 +388,31 @@ static void applyHeader(UIView *layout);
         if (_findHolder.alpha != alpha) _findHolder.alpha = alpha;
     }
     if (_pageStyle) {
+        _shade.hidden = YES;
         self.alpha = MIN(1, MAX(0, (kDrawnFadeEnd - scrolled) / (kDrawnFadeEnd - kDrawnFadeStart)));
         return;
     }
-    if (!CGRectIsEmpty(_besideFrame)) return;
-    CGFloat top = SGRSquareCoverTop(width);
-    CGFloat cleared = bar > 0 ? MAX(0, kSquareFindClear - (top - 68)) * MIN(1, pull / bar) : 0;
-    CGFloat start = _drawnSquare ? 0 : kDrawnFadeStart, end = _drawnSquare ? kSquareFadeEnd : kDrawnFadeEnd;
-    scrolled = MAX(0, MIN(end, scrolled));
-    CGFloat alpha = MIN(1, (end - scrolled) / (end - start));
-    CGFloat side = SGRSquareCoverSide(width) * (1 - scrolled * kSquareShrink) - cleared;
-    CGRect frame = _drawnSquare ? CGRectMake(CGRectGetMidX(room) - side / 2, top + pull + cleared, side, side)
-                                : CGRectMake(across.origin.x, -scrolled, across.size.width, _restHeight + pull);
+    if (!CGRectIsEmpty(_besideFrame)) {
+        _shade.hidden = YES;
+        return;
+    }
+    CGFloat down = MAX(0, scrolled);
+    if (_drawnSquare) {
+        CGFloat side = SGRSquareCoverSide(width), top = SGRSquareCoverTop(width);
+        CGRect frame = CGRectMake(CGRectGetMidX(room) - side / 2, top + pull - down, side, side);
+        if (self.alpha != 1) self.alpha = 1;
+        if (!CGRectEqualToRect(self.frame, frame)) self.frame = frame;
+        if (_shade) {
+            if (_shade.superview != self.superview) [self.superview insertSubview:_shade belowSubview:self];
+            _shade.hidden = NO;
+            if (!CGRectEqualToRect(_shade.frame, frame)) _shade.frame = frame;
+        }
+        return;
+    }
+    _shade.hidden = YES;
+    CGFloat end = MAX(1, _restHeight - self.window.safeAreaInsets.top - kNavBar);
+    CGFloat alpha = MAX(0, MIN(1, 1 - down / end));
+    CGRect frame = CGRectMake(across.origin.x, -down, across.size.width, _restHeight + pull);
     if (self.alpha != alpha) self.alpha = alpha;
     if (!CGRectEqualToRect(self.frame, frame)) self.frame = frame;
 }
@@ -522,16 +575,14 @@ static void applyHeader(UIView *layout);
 }
 
 - (void)sgr_fadeSquare {
-    CGFloat travel = _list.contentOffset.y + _list.adjustedContentInset.top - _info.reservedTopInset;
-    CGFloat alpha = _squareOnly ? MAX(0, MIN(1, 1 - travel / kSquareFadeEnd)) : 1;
-    for (UIView *part in _container.subviews) if (part.alpha != alpha) part.alpha = alpha;
+    for (UIView *part in _container.subviews) if (part.alpha != 1) part.alpha = 1;
 }
 
 - (void)sgr_updatePresentation {
     BOOL displaysMotion = _clip.layer.opacity == 1;
     BOOL wasDisc = _discOn;
     _discLook = SGInt(SGRKeyPlaylistDisc, SGRPlaylistDiscOff);
-    _discOn = _discLook && (_container || _drawn) && !_pageStyle && CGRectIsEmpty(_besideFrame) && !displaysMotion;
+    _discOn = !_noDisc && _discLook && (_container || _drawn) && !_pageStyle && CGRectIsEmpty(_besideFrame) && !displaysMotion;
     if (_discOn && !_disc) {
         _disc = [SGRDiscView new];
         [self insertSubview:_disc belowSubview:_surface];
@@ -613,7 +664,6 @@ static void applyHeader(UIView *layout);
     // Header ink uses half this distance as the 50% opacity crossover.
     return round(_restHeight * SGRStretchHeroDissolve) + self.printedBand;
 }
-
 - (void)layoutSubviews {
     [super layoutSubviews];
     [self sgr_publishCoverIfNeeded];
@@ -670,6 +720,7 @@ static void applyHeader(UIView *layout);
 - (void)takeImage:(UIImage *)image {
     if (_picture.image != image) {
         _picture.image = image;
+        _shade.alpha = image ? 1 : 0;
         if (_discOn) [self setNeedsLayout];
         _needsField = YES;
     }
@@ -809,6 +860,8 @@ static CGRect besideAvailable(UIView *layout, UIView *page, UIView *plane, CGRec
 // The hero sits in the plane Spotify's color wash is drawn on, which slides away as the header collapses, so
 // Core Animation carries it and its frame is only measured at rest: reading the header per frame flickers.
 // Pulled down past the top the plane grows and the hero stretches with it, bottom kept in place.
+static id headerControllerOf(UIViewController *headerVC);
+
 static void applyHero(UIView *layout, UIView *cover, UIImage *art, UIView *plane, UIView *block, CGFloat reach, CGFloat stretch,
                       CGRect beside, SGRPageStyle style, SGRPlaylistHeaderInfo *info, UIScrollView *list, UIView *bar) {
     if (!plane) return;
@@ -817,10 +870,12 @@ static void applyHero(UIView *layout, UIView *cover, UIImage *art, UIView *plane
         hero.findHolder.alpha = 1;
         hero.findHolder = nil;
         hero.drawn = NO;
+        hero.shade.hidden = YES;
         [hero takeImage:nil];
     }
     if ((!cover && !art) || !block) {
         hero.hidden = YES;
+        hero.shade.hidden = YES;
         [hero bindContainer:nil requestedCard:YES playlistURI:nil];
         return;
     }
@@ -844,8 +899,15 @@ static void applyHero(UIView *layout, UIView *cover, UIImage *art, UIView *plane
     hero.findHolder = art ? bar : nil;
     hero.besideFrame = pane ? pane.cover : (CGRectIsEmpty(beside) ? CGRectZero : [layout convertRect:beside toView:host]);
     CGRect frame = hero.besideFrame;
-    BOOL disc = SGInt(SGRKeyPlaylistDisc, SGRPlaylistDiscOff) != SGRPlaylistDiscOff;
+    BOOL episodes = SGRPlaylistIsYourEpisodes(headerControllerOf(SGRPlaylistHeaderOf(layout)));
+    hero.noDisc = episodes;
+    BOOL disc = !episodes && SGInt(SGRKeyPlaylistDisc, SGRPlaylistDiscOff) != SGRPlaylistDiscOff;
     hero.drawnSquare = art && !disc && CGRectIsEmpty(frame) && !SGRPlaylistFullCover();
+    if (hero.drawnSquare && !hero.shade) {
+        hero.shade = [SGRPlaylistShade new];
+        hero.shade.alpha = hero.picture.image ? 1 : 0;
+    }
+    if (!hero.drawnSquare) hero.shade.hidden = YES;
     hero.layer.cornerRadius = hero.drawnSquare ? SGRRadiusHeaderCover : info.leading ? SGRRadiusCover : 0;
     BOOL requestedCard = CGRectIsEmpty(frame) && !SGRPlaylistFullCover() &&
         [cover.accessibilityIdentifier isEqualToString:@"Components.Header.UI.ArtworkImage"];
@@ -1169,26 +1231,92 @@ static void concealHeaderPlay(UIView *play) {
     }
 }
 
+static char kPageLikedFlagKey, kPageEditInfoKey;
+
+BOOL SGRPlaylistPageIsLiked(UIView *view) {
+    UIView *page = SGRPlaylistPageOf(view);
+    if (page) {
+        NSNumber *flag = objc_getAssociatedObject(page, &kPageLikedFlagKey);
+        if (flag) return flag.boolValue;
+    }
+    UIViewController *headerVC = SGRPlaylistHeaderOf(view);
+    return headerVC ? SGRPlaylistModelIsLiked(viewModelOf(headerVC)) : NO;
+}
+
+BOOL SGRPlaylistPageEditInfo(UIView *page, NSString **uri, NSString **spotifyName, NSString **spotifyDescription, UIView **anchor) {
+    if (!page) return NO;
+    NSDictionary *dict = objc_getAssociatedObject(page, &kPageEditInfoKey);
+    NSString *u = dict[@"uri"];
+    if (!u.length) return NO;
+    if (uri) *uri = u;
+    if (spotifyName) *spotifyName = dict[@"name"];
+    if (spotifyDescription) *spotifyDescription = dict[@"description"];
+    if (anchor) *anchor = [dict[@"anchor"] isKindOfClass:UIView.class] ? dict[@"anchor"] : page;
+    return YES;
+}
+
 static BOOL sg_creatorLine, sg_creatorPicture, sg_description;
 static void showPlaylist(SGRPlaylistHeaderInfo *info, UIView *block, UIView *root, id model, BOOL artistPage, BOOL liked, CGFloat textWidth) {
     info.playlistCard = !artistPage && !liked;
-    NSString *title = modelString(model, @"playlistName") ?: (artistPage ? artistTitle(block) : firstText(block, nil, 1));
+    BOOL local = SGRPlaylistModelIsLocalFiles(model);
+    UIView *page = SGRPlaylistPageOf(root);
+    if (page) objc_setAssociatedObject(page, &kPageLikedFlagKey, @(liked), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    UIView *more = SGRFindByIdentifier(block, @"Components.UI.ContextMenuButton*", &kMoreKey);
+    NSString *uri = artistPage || liked || local ? nil : playlistURI(page, root, model, more);
+
+    NSString *spotifyTitle = modelString(model, @"playlistName") ?: (artistPage ? artistTitle(block) : firstText(block, nil, 1));
     BOOL line = artistPage || sg_creatorLine;
     NSString *name = line && !liked ? creatorIn(block) : nil, *length = line ? lengthIn(block) : nil;
     if (artistPage) {
         static char kArtistList;
-        UITableView *list = (id)SGRFindByIdentifier(SGRPlaylistPageOf(root), SGRCollectionArtistListIdentifier, &kArtistList);
+        UITableView *list = (id)SGRFindByIdentifier(page, SGRCollectionArtistListIdentifier, &kArtistList);
         length = SGRPlaylistArtistCount(list) ?: length;
+    } else if (liked) {
+        length = SGRPlaylistFilterLengthLine(length, NO, SGHidden(SGRKeyLikedHideCount), SGHidden(SGRKeyLikedHideLength));
+    } else if (!local) {
+        length = SGRPlaylistFilterLengthLine(length, SGHidden(SGRKeyPlaylistHideSaves), SGHidden(SGRKeyPlaylistHideCount), SGHidden(SGRKeyPlaylistHideLength));
     }
-    NSString *body = nil;
+    NSString *spotifyBody = nil;
     if (!liked && (artistPage || sg_description)) {
         NSString *raw = modelString(model, @"playlistDescription");
         if (raw != info.rawDescription && ![raw isEqualToString:info.rawDescription]) {
             info.rawDescription = raw;
             info.plainDescription = plainText(info.rawDescription);
         }
-        body = info.plainDescription;
+        spotifyBody = info.plainDescription;
     }
+    NSDictionary<NSString *, NSString *> *localEdit = uri ? SGRPlaylistEditForURI(uri) : nil;
+    NSString *title = localEdit[@"name"].length ? localEdit[@"name"] : spotifyTitle;
+    NSString *body = (localEdit && localEdit[@"description"] != nil) ? (localEdit[@"description"].length ? localEdit[@"description"] : nil) : spotifyBody;
+
+    if (page) {
+        if (uri) {
+            NSMutableDictionary *meta = [NSMutableDictionary dictionaryWithObject:uri forKey:@"uri"];
+            if (spotifyTitle) meta[@"name"] = spotifyTitle;
+            if (spotifyBody) meta[@"description"] = spotifyBody;
+            objc_setAssociatedObject(page, &kPageEditInfoKey, meta, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        } else {
+            objc_setAssociatedObject(page, &kPageEditInfoKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+    }
+    if (uri) {
+        __weak UIView *weakPage = page;
+        __weak UIView *weakInfo = info;
+        info.titleMenu = ^UIMenu *{
+            NSString *editURI = nil, *origName = nil, *origDesc = nil;
+            if (!SGRPlaylistPageEditInfo(weakPage, &editURI, &origName, &origDesc, NULL)) return nil;
+            UIAction *edit = [UIAction actionWithTitle:SGL(@"settings.playlist.edit.title", @"Edit playlist")
+                                                 image:[UIImage systemImageNamed:@"pencil"]
+                                            identifier:nil
+                                               handler:^(UIAction *action) {
+                SGRPlaylistOpenEditSheet(editURI, origName, origDesc, weakInfo, nil);
+            }];
+            return [UIMenu menuWithTitle:@"" children:@[edit]];
+        };
+    } else {
+        info.titleMenu = nil;
+    }
+
     if (artistPage) [info showTitle:title creator:name length:length about:body];
     else showDetails(info, title, name, length, body, textWidth);
 
@@ -1210,11 +1338,9 @@ static void showPlaylist(SGRPlaylistHeaderInfo *info, UIView *block, UIView *roo
 
     // More, pinned over the page rather than left in the block, which is concealed and scrolls away; and
     // Spotify's own Sort, from the find-on-page toolbar this header conceals, for the ⋯ sheet to fire.
-    UIView *page = SGRPlaylistPageOf(root);
-    UIView *more = SGRFindByIdentifier(block, @"Components.UI.ContextMenuButton*", &kMoreKey);
     SGRMirrorButton *pinned = SGRPinnedMore(page, &kPinnedMoreKey, more);
     pinned.menuLayoutKey = artistPage ? nil : SGRKeyPlaylistMenuLayout;
-    info.playlistURI = artistPage || liked ? nil : playlistURI(page, root, model, more);
+    info.playlistURI = uri;
     pinned.menuURI = info.playlistURI;
     pinned.followsHeaderMaterial = !artistPage;
     SGRLayoutCompactTitle(page, info, info.fillsRow ? nil : title, nil);
@@ -1408,6 +1534,9 @@ static void glassUp(UIView *box, const void *key) {
 }
 
 CGFloat SGRPlaylistRestingOffset(UIScrollView *list) {
+    if (SGRPlaylistPageIsLiked(list) && SGHidden(SGRKeyLikedFindStays)) {
+        return -list.adjustedContentInset.top;
+    }
     static char headerKey, contentKey;
     UIView *header = SGRFindByIdentifier(SGRPlaylistPageOf(list), @"PL.Header", &headerKey);
     UIView *content = SGRFindByIdentifier(header, @"_contentViewContainer", &contentKey);
@@ -1607,6 +1736,7 @@ static void applyHeader(UIView *layout) {
     UIView *toolbar = applyToolbar(headerRoot, scroll);
     id model = viewModelOf(headerVC);
     BOOL local = SGRPlaylistModelIsLocalFiles(model);
+    BOOL episodes = SGRPlaylistIsYourEpisodes(headerControllerOf(headerVC));
     UIImage *art = nil;
     UIView *bar = nil;
     if (!cover && plane && isCollectionArtist(headerRoot)) {
@@ -1615,17 +1745,19 @@ static void applyHeader(UIView *layout) {
             SGRPlaylistArtistSettle(scroll, headerRoot);
             art = SGRPlaylistArtistPhoto(headerRoot, layout);
         } else SGRPlaylistShowPage(layout);
-    } else if (!cover && plane && (local || SGRPlaylistModelIsLiked(model))) {
+    } else if (!cover && plane && (local || episodes || SGRPlaylistModelIsLiked(model))) {
         static char kAccessory;
         bar = SGRFindByIdentifier(page, @"_topAccessoryViewContainer", &kAccessory);
         if (SGRPlaylistLikedFit(headerControllerOf(headerVC), layout, bar.bounds.size.height))
-            art = SGRPlaylistDrawnCover(model, layout);
+            art = episodes ? SGRYourEpisodesCover() : SGRPlaylistDrawnCover(model, layout);
     }
     // Beside the cover a description is cut for the page, not for the column: what the fit measures.
     CGRect room = SGRHeaderRoom(headerRoot);
     CGFloat pageWidth = room.size.width, column = SGRHeaderTextWidth(pageWidth);
     BOOL mayStandBeside = !pane && (cover || art) && SGRCoverBesideEligible(layout);
-    SGRPageStyle style = !pane && !SGRSideways(headerRoot) && !local && (cover || art) && plane ? SGRPageStyleFor(SGRKeyPlaylistHeaderStyle) : SGRPageClassic;
+    BOOL isLikedModel = !isCollectionArtist(headerRoot) && SGRPlaylistModelIsLiked(model);
+    SGRPageStyle style = !pane && !SGRSideways(headerRoot) && !local && (cover || art) && plane
+        ? SGRPageStyleFor(isLikedModel ? SGRKeyLikedHeaderStyle : SGRKeyPlaylistHeaderStyle) : SGRPageClassic;
     SGRPlaylistHeaderInfo *info = applyInfo(block, headerRoot, headerVC, mayStandBeside ? pageWidth - 2 * 20 : column, &stacked, &liked, style != SGRPageClassic);
     BOOL tabletCover = !pane && (cover || art) && plane && layout.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPad;
 

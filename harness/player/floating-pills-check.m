@@ -81,6 +81,7 @@ BOOL SGRStarAddOn(void) { return sg_starAdd; }
 SGRPlayerBackgroundKind SGRPlayerBackground(void) { return SGRPlayerBackgroundStill; }
 SGAppFont SGAppFontDrawn(void) { return SGAppFontSystem; }
 BOOL SGEnabled(NSString *key) { return NO; }
+void SGSetEnabled(NSString *key, BOOL on) { [NSUserDefaults.standardUserDefaults setBool:on forKey:key]; }
 BOOL SGFlag(NSString *key, BOOL fallback) {
     if ([key isEqualToString:SGKeyHideVideoSwitch]) return sg_hideVideoSwitch;
     return fallback;

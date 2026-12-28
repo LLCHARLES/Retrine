@@ -1,10 +1,13 @@
 #import "Redesigned/Artist/ArtistDiscography.h"
+#import "Redesigned/Artist/ArtistHiddenReleases.h"
 #import "Redesigned/Artist/ReleaseCard.h"
 #import "Shared/SpotifyMetadata/SGScopedHeaders.h"
 #import "Shared/SpotifyMetadata/SGSpotifyMetadata.h"
 #import "Shared/SpotifyMetadata/SGSpotifyCollection.h"
 
 static SGAccountScope *account;
+UIViewController *SGTopController(void) { return nil; }
+void SGPresentDark(UIViewController *controller) {}
 static NSURL *opened;
 static BOOL headersReady, holdPage, cancelled;
 static NSUInteger failedKind;
@@ -237,6 +240,21 @@ static void checkFeatured(UIViewController *home, UICollectionView *list, UICont
         return [rail numberOfItemsInSection:0] == 3;
     });
     checkMore(list, rail, NO);
+    NSString *album = @"spotify:album:0000000000000000000004";
+    NSString *artist = @"spotify:artist:0000000000000000000001";
+    SGRFollowingSetReleaseHidden(album, @"Album", @"Artist", YES);
+    HARNESS_CHECK([rail numberOfItemsInSection:0] == 4);
+    SGRFollowingSetReleaseHidden(album, nil, nil, NO);
+    HARNESS_CHECK([rail numberOfItemsInSection:0] == 5);
+    SGRArtistSetReleaseHidden(artist, album, @"Album", @"Artist", YES);
+    SGSetEnabled(SGRKeyFollowingHideNonReleases, YES);
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRFollowingFilterDidChange object:nil];
+    HARNESS_CHECK([rail numberOfItemsInSection:0] == 4);
+    SGRArtistSetReleaseHidden(artist, album, nil, nil, NO);
+    HARNESS_CHECK([rail numberOfItemsInSection:0] == 5);
+    [defaults removeObjectForKey:SGRKeyFollowingHideNonReleases];
+    SGPrefsChanged();
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRFollowingFilterDidChange object:nil];
     holdPage = YES;
     account = [SGAccountScope new];
     [NSNotificationCenter.defaultCenter postNotificationName:SGAccountDidChange object:nil];

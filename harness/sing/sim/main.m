@@ -48,7 +48,7 @@ NSString *SGURIString(id uri) {
 
 static id sg_watcher, sg_reported, sg_player;
 void SGSpeedPitchSongValuesChanged(NSString *control) {}
-BOOL SGPlayerPlaybackIsRemote(void) { return NO; }
+__attribute__((weak)) BOOL SGPlayerPlaybackIsRemote(void) { return NO; }
 NSNotificationName const SGPlayerPlaybackLocationDidChangeNotification = @"fixture.location";
 
 // Which clock the mock player keeps (launch argument -clock): Spotify's last report run on by the time, read as it is

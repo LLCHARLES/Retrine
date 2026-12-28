@@ -1,4 +1,5 @@
 #import "Core/SGCore.h"
+#import "Settings/SGMotion.h"
 #import <objc/message.h>
 #include <stdatomic.h>
 #import "SGRField.h"
@@ -545,7 +546,13 @@ BOOL SGRArtworkSceneCanPrepare(UIWindow *window) {
                                       UIAccessibilityReduceMotionStatusDidChangeNotification]) {
         [center addObserver:self selector:@selector(updateMotionSoon) name:name object:nil];
     }
+    [center addObserver:self selector:@selector(frameRateChanged) name:SGMotionChangedNotification object:nil];
     SGRObservePlayerTransition(self, ^(id owner) { [owner updateMotion]; });
+}
+
+- (void)frameRateChanged {
+    _flow.moving = NO;
+    [self updateMotion];
 }
 
 - (BOOL)isFrontActive {

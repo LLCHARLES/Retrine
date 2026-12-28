@@ -19,6 +19,7 @@ static const NSUInteger SGReleaseShelfLimit = 12;
 @property (nonatomic) SGReleaseKind kind;
 @property (nonatomic) BOOL ep;
 @property (nonatomic) BOOL featured;
+- (BOOL)hiddenBy:(NSSet<NSString *> *)hidden;
 - (void)mergeAlbum:(SGSpotifyRelease *)details creditsOnly:(BOOL)creditsOnly;
 @end
 
@@ -29,6 +30,8 @@ NSDictionary *SGSpotifyReleaseAlbums(NSData *data, NSSet *wanted, BOOL includeTr
 // A partial primary date wins overlaps; a featured release must be provably newer.
 NSArray<SGSpotifyRelease *> *SGSpotifyLatestReleases(NSArray<SGSpotifyRelease *> *records);
 NSArray<SGSpotifyRelease *> *SGSpotifyFollowingReleases(NSArray<SGSpotifyRelease *> *records, NSString *today);
+NSArray<SGSpotifyRelease *> *SGSpotifyVisibleFollowing(NSArray<SGSpotifyRelease *> *items, BOOL releasesOnly,
+    NSDictionary *hidden, NSDictionary<NSString *, NSDictionary *> *artistHidden);
 static inline BOOL SGSpotifyReleaseDayValid(NSUInteger year, NSUInteger month, NSUInteger day) {
     BOOL leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
     NSUInteger days[] = {31, 28 + leap, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};

@@ -82,7 +82,8 @@ NSArray<SGModSection *> *SGRAppearanceSections(void) {
     NSArray *marks = @[SGL(@"settings.appearance.saved_mark.spotify", @"Spotify's"),
                        SGL(@"settings.appearance.saved_mark.plain_checkmark", @"Plain checkmark"),
                        SGL(@"settings.appearance.saved_mark.dot", @"Dot"),
-                       SGL(@"settings.appearance.saved_mark.heart", @"Heart")];
+                       SGL(@"settings.appearance.saved_mark.heart", @"Heart"),
+                       SGL(@"settings.appearance.saved_mark.star", @"Star")];
     SGModRow *mark = SGMenuRow(SGL(@"settings.appearance.saved_mark.title", @"Saved mark"), marks,
         ^NSString *{ return marks[(NSUInteger)SGRSavedMarkFrom(SGInt(SGRKeySavedMark, -1), SGHidden(SGRKeyPlainCheck))]; },
         ^(NSInteger index) {
@@ -207,7 +208,7 @@ NSArray<SGModSection *> *SGRAppearanceSections(void) {
     }
     [pages addObjectsFromArray:@[
         SGWithSymbol(SGNeedsRestart(SGSwitchRow(SGL(@"settings.appearance.play_page_color.title", @"Play in the page's color"),
-            SGL(@"settings.appearance.play_page_color.subtitle", @"The Play button's symbol and word take the page's color. Off, they take the accent color"),
+            SGL(@"settings.appearance.play_page_color.subtitle", @"Play uses the page color when on and the accent when off. Visual modes set their own Play colors on playlists and albums."),
             SGRKeyPlayInPageColour)), @"play.fill"),
         SGWithSymbol(playingTrack, @"music.note"),
         // Round artist Play lives on the Artists page with its cut-out (Artist/ArtistSettings.m).

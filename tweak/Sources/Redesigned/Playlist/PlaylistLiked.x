@@ -206,9 +206,10 @@ UIImage *SGRPlaylistArtistPhoto(UIView *root, UIView *layout) {
 #pragma mark - the header's height
 
 // These Swift generics only exist once instantiated, and each has its own headerHeight implementation.
-static CGFloat (*sOrigLikedHeight)(id, SEL), (*sOrigLocalHeight)(id, SEL);
+static CGFloat (*sOrigLikedHeight)(id, SEL), (*sOrigLocalHeight)(id, SEL), (*sOrigEpisodesHeight)(id, SEL);
 static char kBaseHeight;
 static const char *const kLikedImpl = "CollectionSongs_PlaylistImpl", *const kLocalImpl = "LocalFiles_LocalFilesHeaderImpl";
+static const char *const kEpisodesImpl = "CollectionEpisodes_PlaylistImpl";
 
 static BOOL isImpl(Class cls, const char *impl) {
     return strstr(class_getName(cls), impl) != NULL;
@@ -238,6 +239,15 @@ static CGFloat likedHeaderHeight(id self, SEL _cmd) {
 static CGFloat localHeaderHeight(id self, SEL _cmd) {
     CGFloat height = sOrigLocalHeight(self, _cmd);
     return isImpl(object_getClass(self), kLocalImpl) ? roomierHeight(self, height) : height;
+}
+
+static CGFloat episodesHeaderHeight(id self, SEL _cmd) {
+    CGFloat height = sOrigEpisodesHeight(self, _cmd);
+    return isImpl(object_getClass(self), kEpisodesImpl) ? roomierHeight(self, height) : height;
+}
+
+BOOL SGRPlaylistIsYourEpisodes(id controller) {
+    return sOrigEpisodesHeight && controller && isImpl(object_getClass(controller), kEpisodesImpl);
 }
 
 // Fixed constraints can survive a fresh header count when the description arrives or disappears.
@@ -389,6 +399,8 @@ void SGRPlaylistArtistSettle(UIScrollView *list, UIView *root) {
             MSHookMessageEx(cls, sel, (IMP)likedHeaderHeight, (IMP *)&sOrigLikedHeight);
         if (!sOrigLocalHeight && isImpl(cls, kLocalImpl))
             MSHookMessageEx(cls, sel, (IMP)localHeaderHeight, (IMP *)&sOrigLocalHeight);
+        if (!sOrigEpisodesHeight && isImpl(cls, kEpisodesImpl))
+            MSHookMessageEx(cls, sel, (IMP)episodesHeaderHeight, (IMP *)&sOrigEpisodesHeight);
     }
     return %orig;
 }

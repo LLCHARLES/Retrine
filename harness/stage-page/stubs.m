@@ -35,6 +35,58 @@ NSString *SGSingStatusDetail(void) {
 NSString *SGSingMissing(void) { return nil; }
 BOOL SGSingCanRetry(void) { return SGSingCurrentState() == SGSingStateFailed; }
 void SGSingForgetSongs(void) { SGSingCacheDelete(); }
+void SGSingForgetSong(NSString *filename, dispatch_block_t done) { SGSingCacheDeleteEntry(filename, done); }
+BOOL SGSingMasksSave(void) { return SGFlag(SGKeySingMasksSave, YES); }
+BOOL SGSingMasksUse(void) { return SGFlag(SGKeySingMasksUse, YES); }
+NSInteger SGSingMasksLimitMB(void) { NSInteger v = SGInt(SGKeySingMasksLimitMB, 500); return v >= 50 ? v : 500; }
+void SGSingMasksSettingsChanged(void) { SGSingCacheSetLimitMB(SGSingMasksLimitMB()); }
+static uint32_t sg_stubMuted;
+static NSInteger sg_stubSolo = -1;
+BOOL SGSingStemMuted(SGSingStem stem) { return stem >= 0 && stem < SGSingStemCount ? ((sg_stubMuted & (1u << stem)) != 0) : NO; }
+void SGSetSingStemMuted(SGSingStem stem, BOOL muted) {
+    if (stem < 0 || stem >= SGSingStemCount) return;
+    if (muted) sg_stubMuted |= (1u << stem);
+    else sg_stubMuted &= ~(1u << stem);
+    if (muted && sg_stubSolo == stem) sg_stubSolo = -1;
+}
+NSInteger SGSingSoloStem(void) { return sg_stubSolo; }
+void SGSetSingSoloStem(NSInteger stem) {
+    if (stem < 0 || stem >= SGSingStemCount) sg_stubSolo = -1;
+    else {
+        sg_stubSolo = (sg_stubSolo == stem) ? -1 : stem;
+        if (sg_stubSolo >= 0) sg_stubMuted &= ~(1u << sg_stubSolo);
+    }
+}
+void SGSingResetMixer(void) {
+    sg_stubMuted = 0;
+    sg_stubSolo = -1;
+    sg_level = 1.0f;
+}
+static float sg_stubSpread[SGStagePlaces] = {1, 1, 1, 1, 1};
+float SGStageSpreadOf(SGStagePlace place) { return place >= 0 && place < SGStagePlaces ? sg_stubSpread[place] : 1; }
+void SGSetStageSpread(SGStagePlace place, float spread) {
+    if (place >= 0 && place < SGStagePlaces) sg_stubSpread[place] = spread;
+}
+SGStageSeat SGStageSeatNow(void) { return (SGStageSeat)SGInt(SGKeyStageSeat, SGStageSeatCustom); }
+void SGApplyStageSeat(SGStageSeat seat) {
+    SGSetInt(SGKeyStageSeat, seat);
+    if (seat == SGStageSeatFrontRow) SGSetInt(SGKeyStageVenue, SGStageVenueClub);
+    SGStageChanged();
+}
+void SGStageResetAll(void) {
+    SGStageResetSpots();
+    for (int i = 0; i < SGStagePlaces; i++) sg_stubSpread[i] = 1;
+    SGSetInt(SGKeyStageVenue, SGStageVenueOff);
+    SGSetInt(SGKeyStageSeat, SGStageSeatCustom);
+}
+int sg_stageShownCount;
+// Minimal Redesigned/Player stubs for PlayerSingStagePanel.m
+UIColor *SGRAccentColor(void) { return UIColor.systemGreenColor; }
+BOOL SGRIsLandscapePlayer(UIWindow *window) { return NO; }
+CGRect SGRPlayerArtworkAreaIn(UIView *host) { return CGRectNull; }
+BOOL SGRPlayerClosePending(void) { return NO; }
+id SGRPlayerField(void) { return nil; }
+BOOL SGRPlayerIsVisible(void) { return YES; }
 BOOL SGSingOn(void) { return SGHidden(SGKeySing); }
 void SGSetSingOn(BOOL on) { SGSetEnabled(SGKeySing, on); }
 float SGSingLevel(void) { return sg_level; }
@@ -56,7 +108,10 @@ void SGSetStageOn(BOOL on) {
 BOOL SGStageHead(void) { return SGHidden(SGKeyStageHead); }
 void SGSetStageHead(BOOL on) { SGSetEnabled(SGKeyStageHead, on); }
 SGSingState SGStageCurrentState(void) { return SGStageOn() ? sg_singState : SGSingStateOff; }
-void SGStageShown(BOOL shown) { NSLog(@"[harness] the page is %@", shown ? @"shown: the engine separates" : @"gone: the engine may rest"); }
+void SGStageShown(BOOL shown) {
+    sg_stageShownCount += shown ? 1 : -1;
+    NSLog(@"[harness] the page is %@ (count=%d)", shown ? @"shown: the engine separates" : @"gone: the engine may rest", sg_stageShownCount);
+}
 BOOL SGStageSounds(void) { return SGStageCurrentState() == SGSingStateSinging; }
 NSString *SGStageStatusText(void) { return SGStageOn() ? @"As recorded" : @"Off"; }
 NSString *SGStageStatusDetail(void) { return nil; }
@@ -157,6 +212,11 @@ void SGSingComputeUnitsChanged(void) {}
 - (void)cancel {}
 - (void)remove {}
 - (void)removeOthers {}
+- (NSInteger)chosen { return [NSUserDefaults.standardUserDefaults integerForKey:SGKeySingModel]; }
+- (void)setChosen:(NSInteger)chosen {
+    [NSUserDefaults.standardUserDefaults setInteger:chosen forKey:SGKeySingModel];
+    [NSNotificationCenter.defaultCenter postNotificationName:SGSingChangedNotification object:nil];
+}
 @end
 SGModelStore *SGSingModels(void) {
     static FakeStore *store;

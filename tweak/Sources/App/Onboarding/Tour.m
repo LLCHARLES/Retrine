@@ -385,6 +385,7 @@ static BOOL adFree(void) {
     UILabel *_noteText;
     UIButton *_report;
     UIButton *_primary;
+    UIButton *_leave;   // Skip on the first run, Close on a replay
     UILabel *_footer;
     NSArray<UIView *> *_page;   // what comes in under the logo, in order
     BOOL _landed;
@@ -581,7 +582,20 @@ static BOOL adFree(void) {
     [self.view addSubview:_primary];
     [self.view addSubview:footer];
 
-    // Inside the safe area on every side, so in landscape nothing goes under the sensor housing.
+    // Onboarding can always be left: nothing on the page is applied, so no restart. Over the scroll view's top
+    // inset, in glass, so what scrolls under it stays legible.
+    UIButtonConfiguration *leave;
+    if (@available(iOS 26.0, *)) leave = [UIButtonConfiguration glassButtonConfiguration];
+    else leave = [UIButtonConfiguration grayButtonConfiguration];
+    leave.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
+    leave.baseForegroundColor = UIColor.whiteColor;
+    leave.contentInsets = NSDirectionalEdgeInsetsMake(10, 16, 10, 16);
+    leave.attributedTitle = [[NSAttributedString alloc] initWithString:seen ? SGL(@"common.close", @"Close") : SGL(@"settings.onboarding.skip", @"Skip")
+                                                            attributes:@{NSFontAttributeName: tourFont(UIFontTextStyleSubheadline, 15, UIFontWeightSemibold)}];
+    _leave = [UIButton buttonWithConfiguration:leave primaryAction:nil];
+    [_leave addTarget:self action:@selector(leaveTour) forControlEvents:UIControlEventTouchUpInside];
+    _leave.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:_leave];
     UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
     UILayoutGuide *frame = scroll.frameLayoutGuide, *content = scroll.contentLayoutGuide;
     [NSLayoutConstraint activateConstraints:@[
@@ -605,6 +619,9 @@ static BOOL adFree(void) {
         [footer.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:kMargin],
         [footer.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-kMargin],
         [footer.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-8],
+        [_leave.topAnchor constraintEqualToAnchor:safe.topAnchor constant:4],
+        [_leave.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-16],
+        [_leave.heightAnchor constraintGreaterThanOrEqualToConstant:44],
     ]];
     [self refresh];
 
@@ -636,7 +653,21 @@ static BOOL adFree(void) {
     }];
 }
 
+// Stores only that the tour was seen.
+- (void)leaveTour {
+    SGSetEnabled(SGKeyOnboardingSeen, YES);
+    [self dismissViewControllerAnimated:YES completion:^{ SGShowSigningFixIfPending(); }];
+}
+
+- (BOOL)accessibilityPerformEscape {
+    [self leaveTour];
+    return YES;
+}
+
 - (void)picked:(SGLookCard *)card {
+    // A stack counts each `hidden` its rows are given in an animation, the same one again too, so after a few taps on the
+    // picked card the other's did not show its note.
+    if (card.selected) return;
     _redesigned.selected = card == _redesigned;
     _legacy.selected = card == _legacy;
     [UIView animateWithDuration:0.25 animations:^{

@@ -76,7 +76,9 @@ CGRect SGRPlayerCoverCDFrameIn(UIView *host, CFTimeInterval *phase) {
 static CGFloat sg_coverScale = 1;
 CGFloat SGRPlayerCoverScale(void) { return sg_coverScale; }
 CGFloat SGRPlayerCoverRadius(void) { return 12; }
+CGFloat SGRPlayerCoverRadiusFor(CGFloat side, BOOL thumbnail) { return thumbnail ? 8 : 12 * sg_coverScale; }
 BOOL SGRPlayerMotionShowing(void) { return NO; }
+BOOL SGRPlayerCoverReplaced(void) { return NO; }
 BOOL SGRPlayerSkinShowing(void) { return NO; }
 BOOL SGRPlayerCoverHidden(void) { return sg_stage; }
 UIView *SGRPlayerOpeningStill(UIImage *image, CGRect bounds) { return nil; }
@@ -98,6 +100,7 @@ CGRect SGRPlayerOpeningCoverIn(UIView *host) {
     return CGRectMake(57, 130, 276, 276);
 }
 BOOL SGRPlayerBackdropShowing(void) { return NO; }
+CALayer *SGRPlayerMorphBackdrop(UIView *container, CGFloat *feather) { return nil; }
 NSNotificationName const SGCurrentArtworkDidChange = @"morph.artwork";
 UIImage *SGCurrentArtwork(void) { return sg_art; }
 const CGFloat SGRRadiusArtwork = 12;

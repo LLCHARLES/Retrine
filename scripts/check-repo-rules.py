@@ -24,12 +24,29 @@ PAGE_HEADERS = {Path("NativeDownloads/src/UI") / name for name in
 SOURCE_SUFFIXES = {".h", ".hpp", ".m", ".mm", ".x", ".xm", ".inc", ".c", ".cpp", ".swift"}
 KEY_EXCEPTIONS = {
     "Core/SGPrefs.h": {"SGKeyDriverTokenRotated": "vitrine.private.driver.token.rotated"},
+    "Redesigned/Artist/ArtistHiddenReleases.h": {
+        "SGRKeyFollowingHiddenReleases": "retrine.following.hiddenReleases",
+        "SGRKeyFollowingHideNonReleases": "retrine.following.hideNonReleases",
+    },
+    "Shared/ArtistProfile/SGArtistAIBadge.h": {
+        "SGKeyArtistAIBadge": "retrine.artist.aiBadge",
+        "SGKeyArtistAIOverrides": "retrine.artist.aiOverrides",
+    },
     "Redesigned/Player/Player.h": {
         "SGRKeyVisualiserStyle": "spotifyglass.visualizer.shader",
         "SGRKeyVisualiserShuffle": "spotifyglass.visualizer.shuffle",
         "SGRKeyVisualiserShuffleHome": "spotifyglass.visualizer.shuffle.home",
         "SGRKeyVisualiserIgnoreHeat": "spotifyglass.visualizer.ignoreHeat",
         "SGRKeyVisualiserParams": "spotifyglass.visualizer.params",
+        "SGRKeyPlayerFooterShowStage": "retrine.player.footer.showStage",
+    },
+    "Shared/Sing/Sing.h": {
+        "SGKeySingGuitar": "retrine.sing.guitar",
+        "SGKeySingPiano": "retrine.sing.piano",
+        "SGKeySingMasksSave": "retrine.sing.masks.save",
+        "SGKeySingMasksUse": "retrine.sing.masks.use",
+        "SGKeySingMasksLimitMB": "retrine.sing.masks.limitMB",
+        "SGKeyStageSeat": "retrine.sing.stage.seat",
     },
     # Notification payload fields and a Keychain service, not preferences.
     "Redesigned/Home/Home.h": {"SGRHomeFollowingListKey": "followingList"},

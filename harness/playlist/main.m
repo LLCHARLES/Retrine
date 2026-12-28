@@ -292,17 +292,90 @@ static void verifyMixActions(UIViewController *controller, BOOL independent, UIV
 - (void)sgr_creatorFired;
 - (void)sgr_pillFired:(UIView *)pill;
 @end
+static NSInteger sg_selectFired;
+static BOOL sg_selectUnderSheet;
+static void check(BOOL ok, NSString *what) { NSLog(@"[harness] %@ %@", ok ? @"PASS" : @"FAIL", what); }
+
 @implementation _TtC35ListUXPlatform_FreeTierPlaylistImpl17FTPViewController
 - (UINavigationItem *)navigationItem {
     if (!_playlistItem) _playlistItem = [SilentPlaylistItem new];
     return _playlistItem;
 }
 - (void)sgr_creatorFired { NSLog(@"[harness] the creator line opened the playlist's owner"); }
-- (void)sgr_pillFired:(UIView *)pill { NSLog(@"[harness] the sheet fired Spotify's %@ pill", pill.accessibilityLabel); }
+- (void)sgr_pillFired:(UIView *)pill {
+    NSLog(@"[harness] the sheet fired Spotify's %@ pill", pill.accessibilityLabel);
+    if (![pill.accessibilityIdentifier isEqualToString:@"PlaylistCuration.SelectButton"]) return;
+    sg_selectFired++;
+    ((UIControl *)pill).selected = !((UIControl *)pill).selected;
+    sg_selectUnderSheet = self.presentedViewController != nil;
+}
 @end
 
 @interface _TtC35ListUXPlatform_FreeTierPlaylistImpl32FTPTouchCancellingCollectionView : UIScrollView @end
 @implementation _TtC35ListUXPlatform_FreeTierPlaylistImpl32FTPTouchCancellingCollectionView @end
+
+@interface _TtC42ListUXPlatformConsumers_DefaultToolbarImpl23DefaultToolbarElementUI : UIView @end
+@implementation _TtC42ListUXPlatformConsumers_DefaultToolbarImpl23DefaultToolbarElementUI @end
+// Encore's glyph view and the icon it is built from, which answers its own name: how the curation row tells
+// Sort from Edit without reading the word on it.
+@interface MockEncoreIcon : NSObject
+@property (nonatomic, copy) NSString *name;
+@end
+@implementation MockEncoreIcon @end
+
+@interface SPTEncoreIconView : UIView {
+@public
+    id icon;
+}
+@end
+@implementation SPTEncoreIconView @end
+@interface _TtC21Reprise_ActionsBarKit28ActionsBarChipCollectionView : UICollectionView <UICollectionViewDataSource, UICollectionViewDelegateFlowLayout>
+@property (nonatomic, copy) NSArray<NSArray<NSString *> *> *chips;
+@property (nonatomic, weak) id target;
+@end
+@implementation _TtC21Reprise_ActionsBarKit28ActionsBarChipCollectionView
+- (NSInteger)collectionView:(UICollectionView *)row numberOfItemsInSection:(NSInteger)section { return self.chips.count; }
+- (CGSize)collectionView:(UICollectionView *)row layout:(UICollectionViewLayout *)layout sizeForItemAtIndexPath:(NSIndexPath *)path {
+    return CGSizeMake(90, 32);
+}
+- (UICollectionViewCell *)collectionView:(UICollectionView *)row cellForItemAtIndexPath:(NSIndexPath *)path {
+    UICollectionViewCell *cell = [row dequeueReusableCellWithReuseIdentifier:@"chip" forIndexPath:path];
+    NSArray<NSString *> *chip = self.chips[path.item];
+    UIButton *button = [[UIButton alloc] initWithFrame:cell.bounds];
+    button.accessibilityIdentifier = chip[1];
+    button.accessibilityLabel = [chip[0] stringByAppendingString:@" items"];
+    [button addTarget:self.target action:@selector(sgr_pillFired:) forControlEvents:UIControlEventTouchUpInside];
+    SPTEncoreIconView *icon = [[SPTEncoreIconView alloc] initWithFrame:CGRectMake(12, 8, 16, 16)];
+    MockEncoreIcon *glyph = [MockEncoreIcon new];
+    glyph.name = chip[2];
+    icon->icon = glyph;
+    [button addSubview:icon];
+    UILabel *word = [[UILabel alloc] initWithFrame:CGRectMake(36, 8, 50, 16)];
+    word.text = chip[0];
+    [button addSubview:word];
+    [cell.contentView addSubview:button];
+    return cell;
+}
+@end
+
+static UIView *chipRow(UIView *cell, id target) {
+    UIView *toolbar = [[_TtC42ListUXPlatformConsumers_DefaultToolbarImpl23DefaultToolbarElementUI alloc] initWithFrame:cell.bounds];
+    [cell addSubview:toolbar];
+    UICollectionViewFlowLayout *layout = [UICollectionViewFlowLayout new];
+    layout.scrollDirection = UICollectionViewScrollDirectionHorizontal;
+    layout.minimumLineSpacing = 8;
+    _TtC21Reprise_ActionsBarKit28ActionsBarChipCollectionView *row = [[_TtC21Reprise_ActionsBarKit28ActionsBarChipCollectionView alloc]
+        initWithFrame:CGRectMake(0, 8, cell.bounds.size.width, 32) collectionViewLayout:layout];
+    row.target = target;
+    row.chips = @[@[@"Add", @"PlaylistCuration.AddButton", @"plus"], @[@"Video", @"", @"video"], @[@"Edit", @"", @"edit"],
+                  @[@"Sort", @"", @"sortDown"], @[@"Mix", @"ListPlatform.ToolbarActions.MixButton", @"mix"],
+                  @[@"Select", @"PlaylistCuration.SelectButton", @"select"]];
+    row.dataSource = row;
+    row.delegate = row;
+    [row registerClass:UICollectionViewCell.class forCellWithReuseIdentifier:@"chip"];
+    [toolbar addSubview:row];
+    return toolbar;
+}
 
 // The page's view model, as the device showed it (2026-09-18): the header controller's defaultHeaderViewModel.
 // `other` on the launch line makes it someone else's playlist, `liked` Liked Songs.
@@ -385,20 +458,6 @@ static void verifyMixActions(UIViewController *controller, BOOL independent, UIV
 // A card inside a carousel: a cell too, but its own width, and its own color to keep.
 @interface MockCardCell : UICollectionViewCell @end
 @implementation MockCardCell @end
-
-// Encore's glyph view and the icon it is built from, which answers its own name: how the curation row tells
-// Sort from Edit without reading the word on it.
-@interface MockEncoreIcon : NSObject
-@property (nonatomic, copy) NSString *name;
-@end
-@implementation MockEncoreIcon @end
-
-@interface SPTEncoreIconView : UIView {
-@public
-    id icon;
-}
-@end
-@implementation SPTEncoreIconView @end
 
 @interface _TtC19LegacyUI_ECMCoreKit10ScrollView : UIScrollView @end
 @implementation _TtC19LegacyUI_ECMCoreKit10ScrollView @end
@@ -1082,6 +1141,12 @@ static void buildLikedSongs(UIViewController *page, UIScrollView *list, CGFloat 
         label(pillButton, CGRectMake(26, 8, width - 32, 16), pill[0], 11, UIColor.whiteColor, @"Encore.Label");
         [pillViews addObject:wrapper];
         pillX += width + 8;
+    }
+
+    BOOL chipsRow = [NSProcessInfo.processInfo.arguments containsObject:@"select"];
+    if (chipsRow) {
+        [toolbar removeFromSuperview];
+        chipRow(curation, page);
     }
 
     // `rebuilt` on the launch line: Spotify rebuilds the header's cells before the sheet opens. The row the
@@ -1943,6 +2008,35 @@ static void buildLikedSongs(UIViewController *page, UIScrollView *list, CGFloat 
             NSLog(@"[harness] the sheet's header is %@ %.0fpt: %@ (handover %d)",
                   block ? NSStringFromClass(block.class) : @"MISSING", block.bounds.size.height,
                   [rows componentsJoinedByString:@", "], handover);
+            UIControl *select = nil;
+            for (UIView *row in block.subviews) {
+                if (!row.hidden && [row.accessibilityLabel isEqualToString:@"Select"]) select = (UIControl *)row;
+            }
+            BOOL shown = [NSUserDefaults.standardUserDefaults boolForKey:@"spotifyglass.redesign.playlist.glassChips"];
+            check((select != nil) == (chipsRow && !shown), select ? @"Select is on the sheet" : @"Select is not on the sheet");
+            if (chipsRow) {
+                check(!select.selected, @"Select is not checked while the mode is off");
+                [select sendActionsForControlEvents:UIControlEventTouchUpInside];
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                    check(sg_selectFired == (shown ? 0 : 1), [NSString stringWithFormat:@"Spotify's Select fired %ld times", (long)sg_selectFired]);
+                    if (!select) return;
+                    check(!sg_selectUnderSheet, @"it fired once the sheet had gone");
+                    [pinnedMore sendActionsForControlEvents:UIControlEventTouchDown];
+                    [pinnedMore sendActionsForControlEvents:UIControlEventTouchUpInside];
+                    _TtC24ContextMenu_InternalImpl25ContextMenuViewController *again =
+                        [_TtC24ContextMenu_InternalImpl25ContextMenuViewController new];
+                    [page presentViewController:again animated:NO completion:^{
+                        [again.view setNeedsLayout];
+                        [again.view layoutIfNeeded];
+                        UIControl *on = nil;
+                        for (UIView *row in again.table.tableHeaderView.subviews) {
+                            if (!row.hidden && [row.accessibilityLabel isEqualToString:@"Select"]) on = (UIControl *)row;
+                        }
+                        check(on.selected, @"Select is checked while the mode is on");
+                    }];
+                });
+                return;
+            }
             for (UIView *row in block.subviews) {
                 if (!row.hidden) [(UIControl *)row sendActionsForControlEvents:UIControlEventTouchUpInside];
             }

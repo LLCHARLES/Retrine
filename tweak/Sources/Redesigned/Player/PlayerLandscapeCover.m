@@ -38,7 +38,9 @@ static const CGFloat kM1ColumnLeft = 0.495;
     UIView *_clipTint;
     CAGradientLayer *_clipTintMask;
     NSString *_blurKey;
+    BOOL _fadeRight, _fadeEnabled;
     NSURL *_file;
+    CGFloat _clipAspect;   // the clip's height over its width, from its poster (m1's way)
     AVQueuePlayer *_player;
     AVPlayerLooper *_looper;
 }
@@ -83,9 +85,17 @@ static const CGFloat kM1ColumnLeft = 0.495;
 }
 
 - (void)fadeFromRight:(BOOL)right enabled:(BOOL)enabled {
-    self.layer.mask = enabled ? _fade : nil;
-    _fade.startPoint = CGPointMake(right ? 1 : 0, 0.5);
-    _fade.endPoint = CGPointMake(right ? 0 : 1, 0.5);
+    // Stored, then applied in layout: a mirrored clip carries its own wash to the edges and the still
+    // picture's fade would cut it, and layout runs after this on every pass.
+    _fadeRight = right;
+    _fadeEnabled = enabled;
+    [self setNeedsLayout];
+}
+
+- (void)setMirrorClip:(BOOL)mirrorClip {
+    if (_mirrorClip == mirrorClip) return;
+    _mirrorClip = mirrorClip;
+    [self setNeedsLayout];
 }
 
 - (BOOL)hasClip {
@@ -111,12 +121,15 @@ static const CGFloat kM1ColumnLeft = 0.495;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     _fade.frame = self.bounds;
-    if (_clip && self.bounds.size.width > self.bounds.size.height) {
+    _fade.startPoint = CGPointMake(_fadeRight ? 1 : 0, 0.5);
+    _fade.endPoint = CGPointMake(_fadeRight ? 0 : 1, 0.5);
+    BOOL mirror = _clip && _mirrorClip && self.bounds.size.width > self.bounds.size.height;
+    self.layer.mask = mirror || !_fadeEnabled ? nil : _fade;
+    if (mirror) {
         // m1 SystemLandscape's clip layout, verbatim in structure: square full height zoomed, tall
         // larger a quarter across, mirrored stretched copy, wash dim + saturation, variable blur.
         CGFloat W = self.bounds.size.width, H = self.bounds.size.height;
-        CGSize size = _player.currentItem.presentationSize;
-        CGFloat aspect = size.width > 0 ? size.height / size.width : 1;
+        CGFloat aspect = _clipAspect > 0 ? _clipAspect : 1;
         BOOL tall = aspect > kTallFrom;
         CGRect clipRect;
         if (tall) {
@@ -146,7 +159,6 @@ static const CGFloat kM1ColumnLeft = 0.495;
         CGFloat dimFrom = clipLeft + clipWidth * kBlurFrom;
         _clipTintMask.locations = @[@(dimFrom / W), @(MIN(1, (dimFrom + kWashDimRamp) / W))];
         _clipDim.locations = @[@(dimFrom / W), @(MIN(1, (dimFrom + kWashDimRamp) / W))];
-        self.layer.mask = nil;
         [self sideBlurFrom:clipRight lead:clipLeft width:clipWidth size:self.bounds.size];
     } else {
         _clip.frame = self.bounds;
@@ -180,11 +192,37 @@ static const CGFloat kM1ColumnLeft = 0.495;
     // Own layer: pausing freezes the clip itself, as m1's does; it does not swap to the still cover.
     // The portrait clip source lets go while paused, so keep the file already playing here.
     if (!file && _file && !voice && !_suppressesClip && SGPlayerState().isPaused) file = _file;
+    if (file && (![file isEqual:_file] || _clipAspect <= 0)) {
+        // m1's way: the poster's proportions say whether the clip is the tall 3:4 one. Reading the
+        // player's presentationSize instead laid a tall clip out square until the item was ready,
+        // tight to the leading edge with no mirrored band before it.
+        _clipAspect = poster.size.width > 0 ? poster.size.height / poster.size.width : 0;
+        if (_clipAspect <= 0) {
+            _clipAspect = 1;
+            __weak SGRLandscapeCover *weakSelf = self;
+            [[AVURLAsset assetWithURL:file] loadTracksWithMediaType:AVMediaTypeVideo
+                                                  completionHandler:^(NSArray<AVAssetTrack *> *tracks, NSError *error) {
+                AVAssetTrack *track = tracks.firstObject;
+                if (!track) return;
+                CGSize size = CGSizeApplyAffineTransform(track.naturalSize, track.preferredTransform);
+                if (fabs(size.width) <= 0) return;
+                CGFloat aspect = fabs(size.height / size.width);
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    SGRLandscapeCover *cover = weakSelf;
+                    if (!cover || ![cover->_file isEqual:file]) return;
+                    cover->_clipAspect = aspect;
+                    [cover setNeedsLayout];
+                });
+            }];
+        }
+        [self setNeedsLayout];
+    }
     [self showClip:file animated:animated];
     [self playOrHold];
     // Until the playing track's own picture is in, the last one stays.
     NSString *owner = nil;
-    UIImage *picture = voice ? SGPlayerVoiceArtwork() : file ? poster : SGRNowPlayingArtwork(&owner, NULL);
+    // Paused with the clip held (above), poster is nil; keep the picture already up.
+    UIImage *picture = voice ? SGPlayerVoiceArtwork() : file ? (poster ?: _still.image) : SGRNowPlayingArtwork(&owner, NULL);
     SPTPlayerTrack *track = SGPlayerState().track;
     if (!voice && !file && ![owner isEqual:SGURIString(track.URI)]) {
         if (picture && track.URI && SGRTrackArtworkSource(track, NULL)) return;
@@ -243,8 +281,12 @@ static const CGFloat kM1ColumnLeft = 0.495;
 - (void)dropClip {
     [_looper disableLooping];
     [_player pause];
-    [_clipTint removeFromSuperview];
     _clipTint = nil;
+    _clipLayer = nil;
+    _clipCopy = nil;
+    _clipLead = nil;
+    _clipDim = nil;
+    _clipTintMask = nil;
     _blurKey = nil;
     _looper = nil;
     _player = nil;
@@ -254,24 +296,32 @@ static const CGFloat kM1ColumnLeft = 0.495;
 - (void)showClip:(NSURL *)file animated:(BOOL)animated {
     if (file == _file || [file isEqual:_file]) return;
     UIView *last = _clip;
+    UIView *lastTint = _clipTint;
     [self dropClip];
     _clip = nil;
-    if (_suppressesClip) [last removeFromSuperview];
-    else if (last) {
-        SGRAnimate(SGRMotionFade, ^{ last.alpha = 0; }, ^(BOOL finished) {
+    if (_suppressesClip) {
+        [last removeFromSuperview];
+        [lastTint removeFromSuperview];
+    } else if (last) {
+        SGRAnimate(SGRMotionFade, ^{ last.alpha = 0; lastTint.alpha = 0; }, ^(BOOL finished) {
             [last removeFromSuperview];
+            [lastTint removeFromSuperview];
         });
     }
     if (!file) {
+        _still.hidden = NO;
         if (self.clipChanged) self.clipChanged();
         return;
     }
+    // The still picture does not pad the clip out: the mirrored copies fill the sides (m1).
+    _still.hidden = YES;
     _file = file;
     _player = [AVQueuePlayer new];
     _player.muted = YES;
     _player.preventsDisplaySleepDuringVideoPlayback = NO;
     _looper = [AVPlayerLooper playerLooperWithPlayer:_player templateItem:[AVPlayerItem playerItemWithURL:file]];
     _clip = [UIView new];
+    _clip.clipsToBounds = YES;
     _clip.userInteractionEnabled = NO;
     _clipLayer = [AVPlayerLayer playerLayerWithPlayer:_player];
     _clipLayer.videoGravity = AVLayerVideoGravityResizeAspectFill;
@@ -309,8 +359,10 @@ static const CGFloat kM1ColumnLeft = 0.495;
     [self setNeedsLayout];
     if (animated) {
         _clip.alpha = 0;
+        _clipTint.alpha = 0;
         UIView *clip = _clip;
-        SGRAnimate(SGRMotionFade, ^{ clip.alpha = 1; }, nil);
+        UIView *tint = _clipTint;
+        SGRAnimate(SGRMotionFade, ^{ clip.alpha = 1; tint.alpha = 1; }, nil);
     }
     [self playOrHold];
     if (self.clipChanged) self.clipChanged();

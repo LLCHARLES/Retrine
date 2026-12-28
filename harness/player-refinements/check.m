@@ -46,6 +46,7 @@ const NSTimeInterval SGRCrossfade = 0.35;
 const CGFloat SGRRadiusArtwork = 12;
 UIColor *SGRPrimary(void) { return UIColor.whiteColor; }
 UIColor *SGRSecondary(void) { return [UIColor colorWithWhite:1 alpha:0.65]; }
+UIColor *SGRTertiary(void) { return [UIColor colorWithWhite:1 alpha:0.4]; }
 // The redesign's own green, in place of Spotify's.
 UIColor *SGRAccent(void) { return [UIColor colorWithRed:0x37 / 255.0 green:0xF2 / 255.0 blue:0 alpha:1]; }
 UIFont *SGMonospacedDigitsFont(UIFont *font) { return [UIFont monospacedDigitSystemFontOfSize:font.pointSize weight:UIFontWeightRegular]; }
@@ -422,11 +423,26 @@ static void checkAddMapping(void) {
         CHECK(got == cases[i].want, @"add glyph %@: got %ld, want %ld", cases[i].what, (long)got, (long)cases[i].want);
     }
 
-    // What the launch read (SGRPlainCheck.x), the settings being the launch arguments of the mode.
+    // What the launch read (SGRPlainCheck.x), the settings being the launch arguments of the mode. Mutate both stored
+    // keys in memory before the first call here to prove %ctor already snapshotted them at launch.
     NSDictionary<NSString *, NSNumber *> *chosen = @{@"both": @(star), @"plain": @(off), @"dot": @(off), @"off": @(off), @"heart": @(heart), @"native-rows": @(heart), @"spotify": @(native), @"saved-heart": @(native)};
+    NSDictionary<NSString *, NSNumber *> *chosenMark = @{@"both": @(plain), @"plain": @(plain), @"dot": @(dot), @"off": @(plain), @"heart": @(dot), @"native-rows": @(spotify), @"spotify": @(plain), @"saved-heart": @(SGRSavedMarkHeart)};
     SGRPlayerAddStyle want = chosen[sg_mode].integerValue;
+    SGRSavedMark wantMark = chosenMark[sg_mode].integerValue;
+    SGRPlayerAddStyle mutatedStyle = want == star ? off : star;
+    SGRSavedMark mutatedMark = wantMark == dot ? SGRSavedMarkHeart : dot;
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    NSDictionary *launchArgs = [defaults volatileDomainForName:NSArgumentDomain];
+    NSMutableDictionary *mutatedArgs = [launchArgs mutableCopy] ?: [NSMutableDictionary dictionary];
+    mutatedArgs[SGRKeyPlayerAddStyle] = @(mutatedStyle);
+    mutatedArgs[SGRKeySavedMark] = @(mutatedMark);
+    [defaults setVolatileDomain:mutatedArgs forName:NSArgumentDomain];
+    CHECK(SGInt(SGRKeyPlayerAddStyle, -1) == mutatedStyle && SGInt(SGRKeySavedMark, -1) == mutatedMark,
+          @"post-launch preference mutation did not take effect in defaults");
     CHECK(SGRPlayerAddStyleChosen() == want, @"the launch's add style: got %ld, want %ld", (long)SGRPlayerAddStyleChosen(), (long)want);
+    CHECK(SGRSavedMarkChosen() == wantMark, @"the launch's saved mark: got %ld, want %ld", (long)SGRSavedMarkChosen(), (long)wantMark);
     CHECK(SGRStarAddOn() == (want != off), @"the add button beside the title is %@ with style %ld", SGRStarAddOn() ? @"kept" : @"put away", (long)want);
+    [defaults setVolatileDomain:launchArgs ?: @{} forName:NSArgumentDomain];
 }
 
 // Spotify's add button: a UIButton whose Lottie animation sits in a child view.
