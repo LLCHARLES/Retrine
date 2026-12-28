@@ -765,16 +765,16 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
         CGFloat inset = column * (1 - scale) / 2;
         _cover.frame = CGRectInset(CGRectMake(left, _sides.coverTop, column, column), inset, inset);
     } else if (card) {
-        // Upstream's inset place for the still cover (own layer: a clip never takes it, see card above;
-        // the lyrics scrubber overlays the card's foot below, so the card does not shrink for it).
-        UIEdgeInsets safe = upright ? UIEdgeInsetsZero : self.view.safeAreaInsets;
+        // Own layer: m1's still-cover place under the centred style -- left 0.076 of the width, top
+        // 0.084 of the height (level with the song title), side 0.82 of the height, capped so it
+        // never reaches into the text column. A clip never takes it (see card above); the lyrics
+        // scrubber overlays the card's foot below, so the card does not shrink for it, and the place
+        // is the same over lyrics and over controls.
         CGFloat wide = upright ? height : width;
-        CGFloat outer = _right ? safe.right : safe.left;
-        CGFloat inner = round(wide * kColumnLeft) - kButton / 2;
-        CGFloat upper = safe.top + kButton, lower = tall - safe.bottom - actionHeight;
-        side = MAX(0, MIN(inner - outer, lower - upper) - 2 * kCardGap) * scale;
-        CGFloat leading = (outer + inner - side) / 2;
-        slot = CGRectMake(_right ? wide - leading - side : leading, (upper + lower - side) / 2, side, side);
+        CGFloat room = round(wide * kColumnLeft) - kButton / 2 - round(wide * 0.076);
+        side = MAX(0, MIN(tall * 0.82, room)) * scale;
+        CGFloat leading = round(wide * 0.076);
+        slot = CGRectMake(_right ? wide - leading - side : leading, round(tall * 0.084), side, side);
         _cover.frame = slot;
     } else if (_inset && _cover.hasClip && !_cinema && !decorate) {
         // Own layer: m1's clip place, under the centred artwork style only -- a square full height from
