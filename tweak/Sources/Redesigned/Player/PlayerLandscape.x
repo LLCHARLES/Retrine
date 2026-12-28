@@ -79,7 +79,7 @@ static const double kJump = 15;   // seconds, an episode's two buttons
 static const CGFloat kSkipDrag = 56, kSkipSpeed = 500, kSkipSlide = 40;   // the title's swipe: what skips, and how far the text slides
 static const CGFloat kHeadOver = 16, kHeadUnder = 6;   // what the title and the artist take of a touch above and below them
 static const NSTimeInterval kSkipWait = 0.5;   // for the new song, before the text goes back
-static char kAddKey, kShuffleKey, kRepeatKey, kCloseKey, kQueueKey, kTitleKey, kArtistKey;
+static char kAddKey, kShuffleKey, kRepeatKey, kCloseKey, kTitleKey, kArtistKey;
 
 static UIWindow *sg_window;
 static __weak UIWindow *sg_opaqueWindow;
