@@ -4,6 +4,7 @@
 #import <objc/runtime.h>
 #import "../download-mock.h"
 #import "Core/SGPrefs.h"
+#import "Shared/ArtistProfile/SGArtistProfileStore.h"
 #import "Redesigned/Kit/SGRHeaderInfo.h"
 #import "Redesigned/Kit/SGRWide.h"
 #import "Redesigned/Kit/SGRActionRow.h"
@@ -282,7 +283,11 @@ static void verifyMixActions(UIViewController *controller, BOOL independent, UIV
 
 #pragma mark - Spotify's classes, by name
 
-@interface _TtC27CollectionArtist_ArtistImpl30CollectionArtistViewController : UIViewController @end
+extern void SetPlaylistArtistPoster(UIImage *poster);
+
+@interface _TtC27CollectionArtist_ArtistImpl30CollectionArtistViewController : UIViewController
+@property (nonatomic, copy) NSString *URI;
+@end
 @implementation _TtC27CollectionArtist_ArtistImpl30CollectionArtistViewController @end
 
 @interface MockCollectionArtistHeaderViewController : UIViewController @end
@@ -924,6 +929,20 @@ static void buildLikedSongs(UIViewController *page, UIScrollView *list, CGFloat 
                 buildLikedSongs(artist, table, W);
                 return;
             }
+            _TtC27CollectionArtist_ArtistImpl30CollectionArtistViewController *artist = (id)page;
+            artist.URI = @"spotify:user:_:collection:artist:1Xyo4u8uXC1ZmMpatF05PJ";
+            UIImage *custom = veilRedStill();
+            SetPlaylistArtistPoster(custom);
+            HARNESS_CHECK(SGRPlaylistArtistPhoto(header, layout) == custom);
+            [layout setNeedsLayout];
+            [layout layoutIfNeeded];
+            HARNESS_CHECK(SGRPlaylistArtistPhoto(header, layout) == custom);
+            artist.URI = @"spotify:user:_:collection:artist:7n2wHs1TKAczGzO7Dd2rGr";
+            HARNESS_CHECK(SGRPlaylistArtistPhoto(header, layout) != custom);
+            artist.URI = @"spotify:user:_:collection:artist:1Xyo4u8uXC1ZmMpatF05PJ";
+            SetPlaylistArtistPoster(nil);
+            [NSNotificationCenter.defaultCenter postNotificationName:SGArtistProfileDidChange object:nil];
+            HARNESS_CHECK(SGRPlaylistArtistPhoto(header, layout) != custom);
             NSLog(@"[harness] PASS coverless playlist clips under the bar and clears at rest on FTP and CollectionArtist");
             exit(0);
         }

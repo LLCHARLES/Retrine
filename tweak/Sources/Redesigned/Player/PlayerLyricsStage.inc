@@ -457,7 +457,8 @@ BOOL SGRPlayerQueueSideShown(void) {
 // lyrics up through the grace a new track has (SGRPlayerLyricsNone), as the narrow player's lines stay up.
 static BOOL sideWantsLyrics(void) {
     if (sg_sidePick == SGRSidePickQueue) return NO;
-    return SGRPlayerLyricsAvailable() || (sg_open && !SGRPlayerLyricsNone());
+    return SGRPlayerLyricsAvailable() || (sg_open && !SGRPlayerLyricsNone()) ||
+        (sg_sidePick == SGRSidePickLyrics && SGRPlayerLyricsComing());
 }
 
 // The queue shares its sheet's controller, contained by the existing player so UIKit delivers traits and lifecycle.
@@ -489,6 +490,7 @@ static void showSide(SGRPlayerLyricsOverlay *overlay, BOOL lyrics, BOOL animated
     showing.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     BOOL changed = sg_open != lyrics;
     sg_open = lyrics;
+    [overlay updateLooking];
     void (^swap)(void) = ^{
         showing.alpha = 1;
         going.alpha = 0;

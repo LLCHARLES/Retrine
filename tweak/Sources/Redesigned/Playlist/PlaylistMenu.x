@@ -127,14 +127,51 @@ static void pillsIn(UIView *toolbar, UIView **sort, UIView **mix, UIView **edit)
     if (edit) *edit = foundEdit;
 }
 
-BOOL SGRPlaylistHeaderHasSort(UIView *page) {
-    return NO;
+static UIView *curationIn(UIView *page);
+
+static void SGRPlaylistSortPlaced(UIView *page) {
+    Class rowClass = SGRPlaylistSortRowClass();
+    if (!rowClass) return;
+    SGForEachView(page, ^(UIView *view) {
+        if ([view isMemberOfClass:rowClass]) [view setNeedsLayout];
+    });
 }
 
+@interface SGRPlaylistSortBinding : NSObject
+@property(nonatomic, weak) UIView *button;
+@end
+@implementation SGRPlaylistSortBinding
+@end
+
 void SGRPlaylistTakeSort(UIView *page, UIView *button) {
-    if (page && button && objc_getAssociatedObject(page, &kSortKey) != button) {
-        objc_setAssociatedObject(page, &kSortKey, button, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (!page) return;
+    if (![button isDescendantOfView:page]) button = nil;
+    SGRPlaylistSortBinding *binding = objc_getAssociatedObject(page, &kSortKey);
+    if (button ? binding.button == button : !binding) return;
+    if (button) {
+        binding = [SGRPlaylistSortBinding new];
+        binding.button = button;
+    } else binding = nil;
+    objc_setAssociatedObject(page, &kSortKey, binding, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    SGRPlaylistSortPlaced(page);
+}
+
+static UIView *headerSort(UIView *page) {
+    SGRPlaylistSortBinding *binding = objc_getAssociatedObject(page, &kSortKey);
+    UIView *button = binding.button;
+    if (binding && ![button isDescendantOfView:page]) {
+        SGRPlaylistTakeSort(page, nil);
+        return nil;
     }
+    return button;
+}
+
+BOOL SGRPlaylistHeaderHasSort(UIView *page) {
+    return headerSort(page) != nil;
+}
+
+static UIView *currentSort(UIView *page, UIView *pill) {
+    return headerSort(page) ?: ([pill isDescendantOfView:page] ? pill : nil);
 }
 
 // The cell that carries the curation row, as it lays out. Held from the page rather than from the cell: the
@@ -317,8 +354,19 @@ void SGRPlaylistTakeCuration(UIView *cell) {
             SGRPlaylistOpenEditSheet(uri, name, desc, anchor, nativeAction);
         };
     } else {
-        UIView *pill = row.pill;
+        BOOL sorting = row == _sort;
+        UIView *sortPage = sorting ? self.page : nil;
+        UIView *action = sorting ? nil : row.pill;
         fire = ^{
+            UIView *pill = action;
+            if (sorting) {
+                if (!sortPage) return;
+                pill = headerSort(sortPage);
+                if (!pill) {
+                    pillsIn(curationIn(sortPage), &pill, NULL, NULL);
+                    if (![pill isDescendantOfView:sortPage]) return;
+                }
+            }
             SGRActivate(pill);
             static BOOL logged;
             if (!logged) {
@@ -347,16 +395,16 @@ static UITableView *tableIn(UIView *root, int depth) {
     return nil;
 }
 
-// The curation row of the page: the one held from the cell's own pass while it is still in a window, and
+// The curation row of the page: the one held from the cell's own pass while it is still on this page, and
 // otherwise the one on the page now. A page opened and left alone can reach the sheet before the cell has
 // ever run a pass, since a collection view lays out only what it has to draw, and that kept Mix off the sheet
 // until the menu had been opened a few times (device 2026-09-20). And once Spotify rebuilds the header's
 // cells, the held row is out of the window and its Mix pill reads and fires nothing: the row went missing,
 // or stayed and did nothing. The walk is the page's live views, the cells on screen and no more, and only
-// when the held row is out of the window; the held row is what is left when the walk finds none.
+// when the held row is off the page; the held row is what is left when the walk finds none.
 static UIView *curationIn(UIView *page) {
     UIView *held = objc_getAssociatedObject(page, &kToolbarKey);
-    if (held.window) return held;
+    if ([held isDescendantOfView:page]) return held;
     UIView *found = SGRFindByIdentifier(page, SGRPlaylistCurationIdentifier, NULL);
     if (!found) return held;
     if (found != held) objc_setAssociatedObject(page, &kToolbarKey, found, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -405,7 +453,7 @@ static void install(UIViewController *menu) {
     UIView *curation = curationIn(page);
     pillsIn(curation, &sort, &mix, &edit);
     UIView *select = SGRPlaylistClosesCuration() ? SGRFindByIdentifier(curation, kSelectIdentifier, &kSelectKey) : nil;
-    sort = objc_getAssociatedObject(page, &kSortKey) ?: sort;
+    sort = currentSort(page, sort);
     BOOL showSortMix = SGEnabled(SGRKeyPlaylistMenuSortMix);
     BOOL canEdit = SGRPlaylistPageEditInfo(page, NULL, NULL, NULL, NULL);
     block.page = page;

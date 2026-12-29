@@ -3164,6 +3164,7 @@
 "settings.mod.backup.import_confirm.alert.message" = "Tu configuración se reemplaza por la del archivo, exportada desde la versión %@. Todo lo que no contenga vuelve a su valor predeterminado, excepto los preajustes de audio: los del archivo se añaden, reemplazando los del mismo nombre, y los tuyos se conservan. Spotify se reinicia.";
 "settings.mod.backup.import_confirm.alert.title" = "¿Importar configuración?";
 "settings.mod.backup.invalid_file.alert.message" = "Elige un archivo creado con Exportar configuración.";
+"settings.mod.backup.too_large" = "La copia de seguridad supera el límite de importación de 5 MiB.";
 "settings.mod.backup.invalid_file.alert.title" = "No es un archivo de configuración";
 "settings.mod.export_settings.title" = "Exportar configuración";
 "settings.mod.import_settings.title" = "Importar configuración";
@@ -4906,7 +4907,6 @@ Portado de él, en la página Premium, anuncios y privacidad: Ocultar anuncios (
 "settings.tabbar.range" = "Altura sobre la barra";
 "settings.tabbar.reset_backdrop" = "Restablecer desenfoque y degradado";
 "settings.tabbar.haptics" = "Vibrar al cambiar de pestaña";
-"settings.tabbar.keyboard" = "Abrir el teclado al ir a Buscar";
 "settings.tabbar.fallback" = "No hay pestañas visibles. La barra muestra las pestañas estándar disponibles hasta que muestres una.";
 "settings.tabbar.intro" = "Arrastra para reordenar, toca para mostrar u ocultar.";
 "settings.tabbar.item.hidden.a11y" = "Oculta";

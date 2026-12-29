@@ -25,8 +25,13 @@ __attribute__((objc_runtime_name("Toolbar_Core.ToolbarChipCollectionView")))
 #else
 __attribute__((objc_runtime_name("Reprise_ActionsBarKit.ActionsBarChipCollectionView")))
 #endif
-@interface ToolbarRow : UIView @end
-@implementation ToolbarRow @end
+@interface ToolbarRow : UICollectionView <UICollectionViewDataSource> @end
+@implementation ToolbarRow
+- (NSInteger)collectionView:(UICollectionView *)row numberOfItemsInSection:(NSInteger)section { return 6; }
+- (UICollectionViewCell *)collectionView:(UICollectionView *)row cellForItemAtIndexPath:(NSIndexPath *)path {
+    return [row dequeueReusableCellWithReuseIdentifier:@"chip" forIndexPath:path];
+}
+@end
 
 @interface FindButton : UIView
 @property(nonatomic) BOOL opened;
@@ -289,8 +294,21 @@ static void checkNestedToolbar(UIView *host, BOOL enabled) {
     CGFloat edge = page.safeAreaInsets.top + 44;
     UIView *toolbar = [[Toolbar alloc] initWithFrame:CGRectMake(0, edge+32, 320, 32)];
     [list addSubview:toolbar];
-    UIView *row = [[ToolbarRow alloc] initWithFrame:toolbar.bounds];
+    UICollectionViewFlowLayout *layout = [UICollectionViewFlowLayout new];
+    layout.scrollDirection = UICollectionViewScrollDirectionHorizontal;
+    layout.itemSize = CGSizeMake(80, 32);
+    layout.minimumLineSpacing = 8;
+    ToolbarRow *row = [[ToolbarRow alloc] initWithFrame:toolbar.bounds collectionViewLayout:layout];
+    row.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    [row registerClass:UICollectionViewCell.class forCellWithReuseIdentifier:@"chip"];
+    row.dataSource = row;
     [toolbar addSubview:row];
+    [row layoutIfNeeded];
+    HARNESS_CHECK(row.contentSize.width - row.bounds.size.width == 200);
+    row.contentOffset = CGPointMake(200, 0);
+    [row layoutIfNeeded];
+    UICollectionViewCell *last = [row cellForItemAtIndexPath:[NSIndexPath indexPathForItem:5 inSection:0]];
+    HARNESS_CHECK(row.contentOffset.x == 200 && last && CGRectContainsRect(toolbar.bounds, [last convertRect:last.bounds toView:toolbar]));
     list.contentOffset = CGPointMake(0, 48);
     HARNESS_CHECK(fabs(row.layer.opacity-(enabled ? 0.5 : 1)) < 0.001 && row.userInteractionEnabled);
     toolbar.frame = CGRectOffset(toolbar.frame, 0, 32);
@@ -298,6 +316,18 @@ static void checkNestedToolbar(UIView *host, BOOL enabled) {
     HARNESS_CHECK(row.layer.opacity == (enabled ? 0 : 1) && row.userInteractionEnabled == !enabled);
     list.contentOffset = CGPointZero;
     HARNESS_CHECK(row.layer.opacity == 1 && row.userInteractionEnabled);
+#if !LEGACY_LIST
+    if (enabled) {
+        UICollectionViewCell *closed = [[UICollectionViewCell alloc] initWithFrame:CGRectMake(0, 0, 320, 0)];
+        closed.clipsToBounds = YES;
+        toolbar.accessibilityIdentifier = SGRPlaylistCurationIdentifier;
+        [page addSubview:closed];
+        [closed addSubview:toolbar];
+        [row setNeedsLayout];
+        [row layoutIfNeeded];
+        HARNESS_CHECK(row.bounds.size.width == 520);
+    }
+#endif
     [page removeFromSuperview];
 }
 

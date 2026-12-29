@@ -81,7 +81,8 @@ static NSURL *staged;
 static dispatch_block_t completeDelivery;
 static NSUInteger metadataChecks;
 
-NSURL *SGUpdaterStage(NSString *version, NSURL *ipa, NSString *bundle, BOOL extensions, BOOL widgets, NSURL *work, NSProgress *progress) {
+NSURL *SGUpdaterStage(NSString *version, NSURL *ipa, NSString *expectedSpotifyVersion, NSString *bundle, BOOL extensions,
+                      BOOL widgets, NSURL *work, NSProgress *progress) {
     HARNESS_CHECK(!NSThread.isMainThread && !ipa && extensions && widgets == (installCase >= AcceptLoss));
     HARNESS_CHECK([version isEqual:@"1.0.0-beta.35"] && [bundle isEqual:@"com.vojta.updateharness"]);
     SGUpdateRelease *release = SGUpdateNewestRelease();
@@ -115,10 +116,10 @@ NSURL *SGUpdaterStage(NSString *version, NSURL *ipa, NSString *bundle, BOOL exte
     return [work URLByAppendingPathComponent:@"Payload/Test.app"];
 }
 
-NSString *SGUpdaterIPAVersion(NSURL *ipa) { return nil; }
+NSString *SGUpdaterIPAVersion(NSURL *ipa, NSProgress *progress) { return nil; }
 
-BOOL SGUpdaterSign(NSURL *app, NSData *p12, NSString *password, NSData *profile, NSString *bundle, BOOL extensions) {
-    HARNESS_CHECK(installCase >= DeclineLoss && !NSThread.isMainThread && extensions);
+BOOL SGUpdaterSign(NSURL *app, NSData *p12, NSString *password, NSData *profile, NSString *bundle, BOOL extensions, NSProgress *progress) {
+    HARNESS_CHECK(installCase >= DeclineLoss && !NSThread.isMainThread && extensions && progress && !progress.cancelled);
     return YES;
 }
 

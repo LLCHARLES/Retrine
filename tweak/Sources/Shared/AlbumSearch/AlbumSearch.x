@@ -46,8 +46,7 @@ static UIScrollView *albumOverlay(UIView *page) {
     });
 }
 
-static UIControl *trackMenuButton(UICollectionView *list, NSString *uri) {
-    NSString *identifier = [SGAlbumQueueButtonPrefix stringByAppendingString:[uri componentsSeparatedByString:@":"].lastObject];
+static UIControl *trackMenuButton(UICollectionView *list, NSString *identifier) {
     for (UICollectionViewCell *cell in list.visibleCells) {
         UIControl *button = (id)SGFirstView(cell, ^BOOL(UIView *view) {
             return [view isKindOfClass:UIControl.class] && [view.accessibilityIdentifier isEqual:identifier];
@@ -64,6 +63,76 @@ static BOOL openTrackMenu(UIControl *button) {
         [button sendActionsForControlEvents:UIControlEventTouchUpInside];
     else return [button accessibilityActivate];
     return YES;
+}
+
+static CGFloat scrollEnd(UIScrollView *scroll) {
+    return scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.size.height;
+}
+
+// Disc dividers and other components aren't in the track metadata. Walk actual viewports,
+// letting PCFF mirror each offset and UIKit reuse cells before resolving the button again.
+static void scanTrackRows(UIScrollView *scroll, CGFloat y, CGFloat end, CGFloat height, BOOL (^finished)(BOOL last)) {
+    scroll.contentOffset = CGPointMake(scroll.contentOffset.x, y);
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (!finished(y >= end))
+            scanTrackRows(scroll, MIN(end, y + height), end, height, finished);
+    });
+}
+
+static void showTrackMenu(SGTrackSearchResults *panel, UIView *page, NSString *albumURI, NSString *uri) {
+    if (!panel.window) return;
+    NSObject *request = [NSObject new];
+    panel.albumMenuRequest = request;
+    UICollectionView *list = albumList(page);
+    UIScrollView *overlay = albumOverlay(page);
+    NSString *identifier = [SGAlbumQueueButtonPrefix stringByAppendingString:[uri componentsSeparatedByString:@":"].lastObject];
+    CGPoint overlayOrigin = overlay.contentOffset, listOrigin = list.contentOffset;
+    void (^failed)(void) = ^{
+        [SGGlassNotice showIn:panel.window title:SGL(@"album.search.menu_failed", @"Can’t open track options. Try ⋯ next to the track on the album.")
+                             detail:nil symbol:@"exclamationmark.circle"];
+    };
+    BOOL (^current)(void) = ^BOOL{
+        return panel.albumMenuRequest == request && [panel.matches containsObject:uri] &&
+            page.window && panel.window == page.window && panel.userInteractionEnabled &&
+            !panel.results.hidden && [SGAlbumPageURI(page) isEqual:albumURI] && list && list == albumList(page);
+    };
+    if (!current()) { failed(); return; }
+    if (openTrackMenu(trackMenuButton(list, identifier))) return;
+    CGFloat height = list.bounds.size.height;
+    if (height <= 0) { failed(); return; }
+    void (^notFound)(void) = ^{
+        overlay.contentOffset = overlayOrigin;
+        list.contentOffset = listOrigin;
+        failed();
+    };
+    BOOL (^check)(BOOL) = ^BOOL(BOOL last) {
+        if (!current()) return YES;
+        [page layoutIfNeeded];
+        [list layoutIfNeeded];
+        if (openTrackMenu(trackMenuButton(list, identifier))) return YES;
+        if (!last) return NO;
+        notFound();
+        return YES;
+    };
+    void (^scanList)(void) = ^{
+        CGFloat top = -list.adjustedContentInset.top;
+        scanTrackRows(list, top, scrollEnd(list), height, check);
+    };
+    CGFloat top = -overlay.adjustedContentInset.top;
+    if (!overlay || scrollEnd(overlay) <= top) { scanList(); return; }
+    __block CGFloat firstListY;
+    __block BOOL first = YES;
+    scanTrackRows(overlay, top, scrollEnd(overlay), height, ^BOOL(BOOL last) {
+        if (check(NO)) return YES;
+        if (first) {
+            firstListY = list.contentOffset.y;
+            first = NO;
+        }
+        if (!last) return NO;
+        if (firstListY > -list.adjustedContentInset.top || list.contentOffset.y < scrollEnd(list)) scanList();
+        else notFound();
+        return YES;
+    });
 }
 
 static NSArray<UIAction *> *trackActions(SGTrackSearchResults *panel, UIView *page, NSString *albumURI, NSString *uri) {
@@ -86,15 +155,10 @@ static NSArray<UIAction *> *trackActions(SGTrackSearchResults *panel, UIView *pa
         image:[UIImage systemImageNamed:@"text.line.first.and.arrowtriangle.forward"] identifier:nil handler:^(UIAction *action) {
             SGQueueTracksWithConfirmation(@[uri], weak.window, nil);
         }]];
-    if (trackMenuButton(albumList(page), uri)) {
-        [actions addObject:[UIAction actionWithTitle:SGL(@"settings.album.hide.more.title", @"More options")
-            image:[UIImage systemImageNamed:@"ellipsis"] identifier:nil handler:^(UIAction *action) {
-                UIView *live = weakPage;
-                if ([SGAlbumPageURI(live) isEqual:albumURI] && openTrackMenu(trackMenuButton(albumList(live), uri))) return;
-                [SGGlassNotice showIn:weak.window title:SGL(@"album.search.menu_failed", @"Can’t open track options. Try ⋯ next to the track on the album.")
-                                     detail:nil symbol:@"exclamationmark.circle"];
-            }]];
-    }
+    [actions addObject:[UIAction actionWithTitle:SGL(@"settings.album.hide.more.title", @"More options")
+        image:[UIImage systemImageNamed:@"ellipsis"] identifier:nil handler:^(UIAction *action) {
+            showTrackMenu(weak, weakPage, albumURI, uri);
+        }]];
     return actions;
 }
 

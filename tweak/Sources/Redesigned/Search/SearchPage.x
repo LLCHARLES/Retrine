@@ -23,6 +23,7 @@
 #import "Redesigned/Kit/SGRHeaderLayout.h"
 #import "Redesigned/Theme/SGRTheme.h"
 #import "Search.h"
+#import "SearchKeyboard.h"
 #import "SearchGlowView.h"
 #import "Redesigned/Kit/SGRPass.h"
 
@@ -35,7 +36,7 @@ static const CGFloat kPillHeight = 44, kPillPad = 6, kPillFaceGap = 32;
 // The capsule's material goes and comes back over this long as Spotify fades the row out and in.
 static const NSTimeInterval kGlassFade = 0.15;
 
-static char kTitleKey, kGroupKey, kGlowKey, kPushedChildKey;
+static char kTitleKey, kGroupKey, kGlowKey;
 static NSHashTable<SGRSearchGlowView *> *sg_browseGlows;
 
 static __weak UICollectionView *sg_list;
@@ -78,34 +79,6 @@ static void layoutBrowseGlow(UIView *view) {
     CGRect frame = CGRectMake(0, 0, view.bounds.size.width, height);
     if (!CGRectEqualToRect(glow.frame, frame)) glow.frame = frame;
     [glow refreshAppearance];
-}
-
-static BOOL windowHasFirstResponder(UIView *root) {
-    if (!root) return NO;
-    return SGFirstView(root, ^BOOL(UIView *v) {
-        return v.isFirstResponder;
-    }) != nil;
-}
-
-static void activateSearchBarIfNeeded(UIViewController *controller) {
-    if (!SGHidden(SGRKeySearchOpensKeyboard)) return;
-    if (controller.presentedViewController || controller.navigationController.viewControllers.count > 1) return;
-    UIView *view = controller.viewIfLoaded;
-    if (!view.window || windowHasFirstResponder(view.window)) return;
-    UIView *bar = findOutsideList(view, @"SearchHeaderFind.SearchBar");
-    if (!bar) return;
-    __weak UIView *weakBar = bar;
-    __weak UIViewController *weakVC = controller;
-    dispatch_async(dispatch_get_main_queue(), ^{
-        UIView *liveBar = weakBar;
-        UIViewController *liveVC = weakVC;
-        if (!liveBar.window || !liveVC || liveVC.presentedViewController || windowHasFirstResponder(liveBar.window)) return;
-        UIView *input = SGFirstView(liveBar, ^BOOL(UIView *v) {
-            return [v isKindOfClass:UITextField.class] || [v isKindOfClass:UITextView.class];
-        });
-        if (input && [input canBecomeFirstResponder]) [input becomeFirstResponder];
-        else SGRActivate(liveBar);
-    });
 }
 
 // The page's parts, found once per page: the page lays out on every step of its header sliding. A miss costs a walk of the
@@ -260,17 +233,12 @@ static void layoutHeader(UIStackView *row) {
 %hook _TtC21Browse_BrowsePageImpl24BrowsePageViewController
 - (void)viewDidAppear:(BOOL)animated {
     %orig;
-    BOOL returnedFromChild = [objc_getAssociatedObject(self, &kPushedChildKey) boolValue];
-    objc_setAssociatedObject(self, &kPushedChildKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    if (!returnedFromChild) activateSearchBarIfNeeded((UIViewController *)self);
+    SGRSearchBrowseDidAppear((UIViewController *)self);
 }
 
 - (void)viewWillDisappear:(BOOL)animated {
     %orig;
-    UIViewController *vc = (UIViewController *)self;
-    BOOL pushedChild = vc.navigationController && vc.navigationController.viewControllers.count > 1 &&
-                       vc.navigationController.topViewController != vc;
-    objc_setAssociatedObject(self, &kPushedChildKey, pushedChild ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    SGRSearchBrowseWillDisappear((UIViewController *)self);
 }
 
 - (void)viewDidLayoutSubviews {
@@ -308,6 +276,7 @@ static void layoutHeader(UIStackView *row) {
 
 %ctor {
     if (!SGRedesignedUI()) return;
+    SGRMigrateSearchKeyboard();
     sg_browseGlows = [NSHashTable weakObjectsHashTable];
     [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil
                                                 usingBlock:^(NSNotification *note) {

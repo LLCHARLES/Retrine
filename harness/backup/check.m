@@ -105,6 +105,7 @@ NSUInteger SGAdBlockChecked(NSString *label) { return NSNotFound; }
 
 @interface DiagnosticState : NSObject
 @property (nonatomic) id track;
+@property (nonatomic) id restrictions;
 @property (nonatomic) NSString *URI, *contextURI, *trackTitle, *artistName;
 @property (nonatomic) NSDictionary *metadata;
 @property (nonatomic) BOOL isPaused, isPlaying, isLoading;
@@ -112,6 +113,8 @@ NSUInteger SGAdBlockChecked(NSString *label) { return NSNotFound; }
 @end
 @implementation DiagnosticState
 @end
+
+void checkTransport(uint64_t nowNS);
 
 static void checkDiagnostics(NSString *expected) {
     for (int synchronous = 0; synchronous <= 1; synchronous++) {
@@ -138,6 +141,8 @@ static void checkDiagnostics(NSString *expected) {
         HARNESS_CHECK(![text containsString:@"X-Phone-Token"] && ![text containsString:passwordCanary]);
         NSString *section = [@"\n[redacted]\n\n== playback transitions\n" stringByAppendingString:expected];
         HARNESS_CHECK([text containsString:[section stringByAppendingString:@"\n== player layout, this launch\n#34 ns=0 playerLayout"]]);
+        HARNESS_CHECK([text containsString:@"\n== system transport, this launch\n"]);
+        if (playerTimeNS) HARNESS_CHECK([text containsString:@"next registered=0 enabled=0"]);
         HARNESS_CHECK([text containsString:@"\n== player layout, latest churn\n#33 ns=0 playerLayout"]);
         HARNESS_CHECK([text containsString:
             @"\n== log, this launch\n1970-01-01 00:00:00 +0000 settings opened\n1970-01-01 00:00:00 +0000 spotify:local:(file)"
@@ -166,6 +171,7 @@ static void checkPlaybackExports(void) {
     sample.isLoading = YES;
     playerTimeNS += 37 * NSEC_PER_MSEC;
     publish((id)sample);
+    checkTransport(playerTimeNS);
     checkDiagnostics(@"+0ms paused=0 playing=1 loading=0 shuffling=0 speed=1\n"
                       "+37ms paused=0 playing=1 loading=1 shuffling=0 speed=1\n");
     for (int rate = 2; rate <= 66; rate++) {
@@ -1105,6 +1111,31 @@ static void checkAppearanceBackups(NSUserDefaults *store, NSString *suite) {
     HARNESS_CHECK(![store persistentDomainForName:suite].count);
 }
 
+static void checkBackupSize(NSString *path) {
+    NSURL *url = [NSURL fileURLWithPath:path];
+    const NSUInteger limit = 5 * 1024 * 1024;
+    NSDictionary *(^snapshot)(NSUInteger) = ^NSDictionary *(NSUInteger length) {
+        NSString *title = [@"" stringByPaddingToLength:length withString:@"x" startingAtIndex:0];
+        return exportSettings(@{SGKeyArtworkDesigns: @{@"albumLogo/spotify:album:0000000000000000000001":
+            @{@"title":title, @"artist":@"North", @"x":@0.25, @"y":@0.75, @"scale":@1.25, @"effect":@2}}});
+    };
+    shareSettings(snapshot(0));
+    NSData *empty = [NSData dataWithContentsOfURL:url];
+    HARNESS_CHECK(empty.length && empty.length < limit);
+    NSDictionary *valid = snapshot(limit - empty.length);
+    HARNESS_CHECK(valid[SGKeyArtworkDesigns]);
+    shareSettings(valid);
+    HARNESS_CHECK([owner.last isKindOfClass:UIActivityViewController.class]);
+    NSData *bytes = [NSData dataWithContentsOfURL:url];
+    HARNESS_CHECK(bytes.length == limit);
+    HARNESS_CHECK([readSettingsFile(url)[@"settings"] isEqual:valid]);
+    HARNESS_CHECK(![[[NSString alloc] initWithData:bytes encoding:NSUTF8StringEncoding] containsString:@"\n"]);
+    shareSettings(snapshot(limit - empty.length + 1));
+    HARNESS_CHECK([owner.last isKindOfClass:UIAlertController.class] && [(UIAlertController *)owner.last message].length);
+    HARNESS_CHECK([[NSData dataWithContentsOfURL:url] isEqual:bytes]);
+    owner.last = nil;
+}
+
 static void runChecks(UIWindowScene *scene) {
     @autoreleasepool {
         NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
@@ -1207,6 +1238,24 @@ static void runChecks(UIWindowScene *scene) {
         checkTrackColors();
         checkAppearanceBackups(store, suite);
         checkPlayerPreferenceBackups(store, suite);
+        NSDictionary *oldKeyboard = @{@"spotifyglass.redesign.navbar.searchKeyboard":@YES};
+        NSDictionary *keyboard = @{SGRKeySearchOpensKeyboard:@YES};
+        HARNESS_CHECK([exportSettings(oldKeyboard) isEqual:keyboard]);
+        for (NSDictionary *incoming in @[@{SGRKeySearchKeyboardWas:@"yes", SGKeySponsorBlock:@YES},
+                                         @{SGRKeySearchOpensKeyboard:@2, SGKeySponsorBlock:@YES}]) {
+            [store setPersistentDomain:oldKeyboard forName:suite];
+            importSettings(incoming, store, oldKeyboard);
+            HARNESS_CHECK(([[store persistentDomainForName:suite] isEqual:@{SGRKeySearchKeyboardWas:@YES, SGKeySponsorBlock:@YES}]));
+        }
+        [store setPersistentDomain:oldKeyboard forName:suite];
+        importSettings(@{}, store, oldKeyboard);
+        HARNESS_CHECK(![store persistentDomainForName:suite].count);
+        [store setPersistentDomain:oldKeyboard forName:suite];
+        importSettings(oldKeyboard, store, oldKeyboard);
+        HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:keyboard]);
+        NSDictionary *both = @{SGRKeySearchKeyboardWas:@YES, SGRKeySearchOpensKeyboard:@NO};
+        importSettings(both, store, keyboard);
+        HARNESS_CHECK([[store persistentDomainForName:suite] isEqual:@{SGRKeySearchOpensKeyboard:@NO}]);
         NSDictionary *switches = @{@"spotifyglass.speed.remember":@NO, @"spotifyglass.redesign.player.litDevice":@NO,
                                    SGRKeyQueueSearchStyle:@1, SGRKeyLyricsOptionsStyle:@2, SGRKeyLyricsTimestampStyle:@0,
                                    @"spotifyglass.nowPlayingBar.hideListeningBanner":@YES,
@@ -1215,7 +1264,7 @@ static void runChecks(UIWindowScene *scene) {
                                    @"spotifyglass.redesign.player.landscape.lyricsFirst":@YES, @"spotifyglass.redesign.player.landscape.awake":@YES,
                                    @"spotifyglass.redesign.player.landscape.tapOnly":@YES,
                                    @"spotifyglass.redesign.player.landscape.button1":@1, @"spotifyglass.redesign.player.landscape.button2":@2,
-                                   SGRKeyNavbarHaptics:@NO, SGRKeyNavbarKeyboard:@YES, SGRKeyNavbarBlur:@34,
+                                   SGRKeyNavbarHaptics:@NO, SGRKeySearchOpensKeyboard:@YES, SGRKeyNavbarBlur:@34,
                                    SGRKeyNavbarStrength:@65, SGRKeyNavbarRange:@109,
                                    SGKeyShaderPortHDR:@YES, SGKeyShaderPortAmbience:@YES, SGKeyShaderPortHeatOverride:@YES,
                                    SGKeyShaderPortTabBar:@"builtin:rail.tide",
@@ -1515,6 +1564,7 @@ static void runChecks(UIWindowScene *scene) {
         NSString *settings = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
         HARNESS_CHECK([settings containsString:@"\"settings\""] && ![settings containsString:passwordCanary]);
         owner.last = nil;
+        checkBackupSize(path);
         HARNESS_CHECK([@"stale" writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil]);
         HARNESS_CHECK(chmod(exportDirectory.fileSystemRepresentation, 0500) == 0);
         SGExportSettings();

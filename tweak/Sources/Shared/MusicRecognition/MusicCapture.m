@@ -1,6 +1,6 @@
 #import "AudD.h"
 #import "Core/SGPrefs.h"
-#import "Shared/Player/PlayerState.h"
+#import "Shared/Player/PlaybackActivity.h"
 #import <Network/Network.h>
 #import <ShazamKit/ShazamKit.h>
 
@@ -75,9 +75,20 @@ static BOOL spotifyPlaying(void) {
     return state.isPlaying && !state.isPaused && !SGPlayerPlaybackIsRemote();
 }
 
+static BOOL (^streamActive)(void);
+
+void SGMusicSetStreamActive(BOOL (^active)(void)) {
+    streamActive = [active copy];
+}
+
+static BOOL localPlayback(void) {
+    return (streamActive && streamActive()) || (!SGPlayerPlaybackIsRemote() && SGSpotifyBusy());
+}
+
 static AVAudioSessionCategoryOptions captureOptions(AVAudioSession *audio) {
-    AVAudioSessionCategoryOptions options = AVAudioSessionCategoryOptionMixWithOthers |
-        AVAudioSessionCategoryOptionAllowBluetoothA2DP | AVAudioSessionCategoryOptionAllowAirPlay;
+    AVAudioSessionCategoryOptions options = AVAudioSessionCategoryOptionAllowBluetoothA2DP | AVAudioSessionCategoryOptionAllowAirPlay;
+    // A mixable audio session is ineligible for Now Playing.
+    if (!localPlayback()) options |= AVAudioSessionCategoryOptionMixWithOthers;
     for (AVAudioSessionPortDescription *output in audio.currentRoute.outputs) {
         // Enabling HFP alongside A2DP would switch active stereo headphones to their call profile.
         if ([output.portType isEqual:AVAudioSessionPortBluetoothHFP]) options |= AVAudioSessionCategoryOptionAllowBluetoothHFP;
@@ -98,7 +109,7 @@ static AVAudioSessionCategoryOptions captureOptions(AVAudioSession *audio) {
     AVAudioSession *_audio;
     AVAudioSessionCategory _category;
     AVAudioSessionMode _mode;
-    AVAudioSessionCategoryOptions _options;
+    AVAudioSessionCategoryOptions _options, _captureOptions;
     SGMusicInput *_input;
     SHSession *_shazam;
     NSMutableData *_wav;
@@ -171,6 +182,7 @@ static AVAudioSessionCategoryOptions captureOptions(AVAudioSession *audio) {
         _changedCategory = [_audio setCategory:AVAudioSessionCategoryPlayAndRecord mode:AVAudioSessionModeDefault options:options error:NULL];
         if (!_changedCategory) return NO;
     }
+    _captureOptions = _audio.categoryOptions;
     _activated = [_audio setActive:YES error:NULL];
     if (!_activated || !_audio.inputAvailable) return NO;
     _engine = [AVAudioEngine new];
@@ -234,9 +246,18 @@ static AVAudioSessionCategoryOptions captureOptions(AVAudioSession *audio) {
     [_engine reset];
     _engine = nil;
     if (_audio) {
-        if (_activated && !spotifyPlaying())
-            [_audio setActive:NO withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation error:NULL];
-        if (_changedCategory) [_audio setCategory:_category mode:_mode options:_options error:NULL];
+        BOOL playing = localPlayback();
+        if ([_audio.category isEqual:AVAudioSessionCategoryPlayAndRecord] &&
+            [_audio.mode isEqual:AVAudioSessionModeDefault] && _audio.categoryOptions == _captureOptions) {
+            if (_activated && !playing)
+                [_audio setActive:NO withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation error:NULL];
+            if (_changedCategory) {
+                if (playing && ((_options & AVAudioSessionCategoryOptionMixWithOthers) ||
+                    (![_category isEqual:AVAudioSessionCategoryPlayback] && ![_category isEqual:AVAudioSessionCategoryPlayAndRecord])))
+                    [_audio setCategory:AVAudioSessionCategoryPlayback error:NULL];
+                else [_audio setCategory:_category mode:_mode options:_options error:NULL];
+            }
+        }
         _activated = _changedCategory = NO;
         _audio = nil;
     }

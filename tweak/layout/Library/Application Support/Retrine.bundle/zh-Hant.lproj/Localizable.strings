@@ -3328,6 +3328,7 @@
 "settings.mod.backup.import_confirm.alert.message" = "你的設定將被檔案中的設定替換，該檔案由版本 %@ 匯出。檔案中沒有的項將還原為預設，但音訊預設除外：檔案中的預設會被新增，同名預設會被替換，你原有的其他預設會保留。Spotify 會重新啟動。";
 "settings.mod.backup.import_confirm.alert.title" = "匯入設定？";
 "settings.mod.backup.invalid_file.alert.message" = "請選擇由「匯出設定」生成的檔案。";
+"settings.mod.backup.too_large" = "備份檔案超過了 5 MiB 的匯入限制。";
 "settings.mod.backup.invalid_file.alert.title" = "不是設定檔案";
 "settings.mod.capture.copy" = "複製摘要";
 "settings.mod.capture.issue" = "在 GitHub 上建立議題";
@@ -5262,7 +5263,6 @@
 "settings.tabbar.item.hint_toggle" = "顯示或隱藏分頁";
 "settings.tabbar.item.show_format.a11y" = "在分頁列上顯示 %@";
 "settings.tabbar.item.shown.a11y" = "已顯示";
-"settings.tabbar.keyboard" = "切換到搜尋時開啟鍵盤";
 "settings.tabbar.labels.icons_and_names" = "圖示和名稱";
 "settings.tabbar.labels.icons_only" = "僅圖示";
 "settings.tabbar.legacy.apart" = "僅最後一個可見分頁單獨顯示，其餘留在主分頁列上；你儲存的順序保持不變。";

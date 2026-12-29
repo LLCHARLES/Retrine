@@ -111,8 +111,7 @@ static BOOL perform(NSDictionary *command) {
         [weak.server stateChanged];
     });
 }
-- (NSDictionary *)snapshot {
-    [self refreshTrack];
++ (NSDictionary *)snapshotForTrack:(NSString *)trackID lyrics:(NSDictionary *)lyrics {
     SPTPlayerState *state = SGPlayerState();
     NSMutableArray *queue = [NSMutableArray array];
     for (SPTPlayerTrack *track in SGPlayerUpcomingTracks(state, queueLimit)) {
@@ -120,9 +119,13 @@ static BOOL perform(NSDictionary *command) {
         row[@"index"] = @(queue.count);
         [queue addObject:row];
     }
+    return SGRemotePlayback(state, describe(state.track, NO), trackID, SGKaraokePositionMs(),
+                            AVAudioSession.sharedInstance.outputVolume, queue, lyrics);
+}
+- (NSDictionary *)snapshot {
+    [self refreshTrack];
     if (!_lyrics) [self prepareLyrics];
-    return SGRemotePlayback(state, describe(state.track, NO), _trackID, SGKaraokePositionMs(),
-                            AVAudioSession.sharedInstance.outputVolume, queue, _lyrics);
+    return [SGWebRemoteFeed snapshotForTrack:_trackID lyrics:_lyrics];
 }
 @end
 
@@ -146,8 +149,6 @@ static BOOL perform(NSDictionary *command) {
 }
 - (void)close {
     [_server stop];
-    _feed.server = nil;
-    _feed = nil;
     _server = nil;
     listeningURL = nil;
     lastError = 0;
@@ -156,33 +157,43 @@ static BOOL perform(NSDictionary *command) {
     if (_monitor) nw_path_monitor_cancel(_monitor);
     _monitor = nil;
     [self close];
-    _lyricsReader = nil;
+}
+- (void)viewersChanged:(BOOL)present {
+    if (present) {
+        _lyricsReader = SGKaraokeAcquireReader();
+        _feed = [SGWebRemoteFeed new];
+        _feed.server = _server;
+    } else {
+        _feed.server = nil;
+        _feed = nil;
+        _lyricsReader = nil;
+    }
+}
+- (SGRemoteServer *)serverWithResources:(NSURL *)resources {
+    __weak SGWebRemote *weak = self;
+    return [[SGRemoteServer alloc] initWithResources:resources state:^NSDictionary *{
+        SGWebRemoteFeed *feed = weak.feed;
+        if (feed) return [feed snapshot];
+        NSString *track = SGKaraokePlayingTrack();
+        // Without a permanent reader the cache can outlive a deleted import until SSE reconnects.
+        NSArray *lines = track && SGKaraokeRuns() ? SGKaraokeLinesForTrack(track) : nil;
+        return [SGWebRemoteFeed snapshotForTrack:track lyrics:SGRemoteLyrics(SGKaraokeInTimeOrder(lines), SGKaraokeDelayMs())];
+    } control:^BOOL(NSDictionary *command) { return perform(command); }
+      viewers:^(BOOL present) { [weak viewersChanged:present]; }];
 }
 - (void)listen {
     [self close];
     NSString *key = SGWebRemotePasscode();
     if (!key.length) { lastError = EACCES; return; }
-    __weak SGWebRemote *weak = self;
-    NSURL *resources = [SGResourceBundle().resourceURL URLByAppendingPathComponent:@"WebRemote"];
-    _server = [[SGRemoteServer alloc] initWithResources:resources state:^NSDictionary *{
-        return [weak.feed snapshot];
-    } control:^BOOL(NSDictionary *command) { return perform(command); }];
+    _server = [self serverWithResources:[SGResourceBundle().resourceURL URLByAppendingPathComponent:@"WebRemote"]];
     [_server start:SGWebRemotePort() passcode:SGHidden(SGKeyWebRemoteOpen) ? nil : key status:^(NSString *url, int error) {
-        SGWebRemote *owner = weak;
-        if (!owner) return;
         lastError = error;
         listeningURL = url;
-        if (url) {
-            owner.feed = [SGWebRemoteFeed new];
-            owner.feed.server = owner.server;
-            [owner.feed refreshTrack];
-        }
     }];
 }
 - (void)start:(NSNotification *)note {
     if ([note.name isEqual:UIApplicationDidBecomeActiveNotification]) [_feed requestMissingLyrics];
     if (_monitor || !SGHidden(SGKeyWebRemote)) return;
-    _lyricsReader = SGKaraokeAcquireReader();
     _monitor = nw_path_monitor_create();
     __weak SGWebRemote *weak = self;
     __weak nw_path_monitor_t monitor = _monitor;

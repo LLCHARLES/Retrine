@@ -2988,6 +2988,7 @@
 "settings.mod.backup.import_confirm.alert.message" = "Twoje ustawienia zostaną zastąpione tymi z pliku wyeksportowanego z wersji %@. Wszystko, czego w nim nie ma, wraca do wartości domyślnych, z wyjątkiem presetów audio: te z pliku są dodawane, zastępując te o tej samej nazwie, a Twoje zostają. Spotify uruchomi się ponownie.";
 "settings.mod.backup.import_confirm.alert.title" = "Zaimportować ustawienia?";
 "settings.mod.backup.invalid_file.alert.message" = "Wybierz plik utworzony przez „Eksportuj ustawienia”.";
+"settings.mod.backup.too_large" = "Kopia zapasowa przekracza limit importu wynoszący 5 MiB.";
 "settings.mod.backup.invalid_file.alert.title" = "To nie jest plik ustawień";
 "settings.mod.capture.copy" = "Kopiuj podsumowanie";
 "settings.mod.capture.issue" = "Otwórz zgłoszenie na GitHubie";
@@ -4818,7 +4819,6 @@ Przeniesione z niego na stronę Premium, reklamy i prywatność: Ukryj reklamy (
 "settings.tabbar.item.hint_toggle" = "Pokazuje lub ukrywa kartę";
 "settings.tabbar.item.show_format.a11y" = "Pokaż na pasku: %@";
 "settings.tabbar.item.shown.a11y" = "Widoczne";
-"settings.tabbar.keyboard" = "Otwieraj klawiaturę w Szukaj";
 "settings.tabbar.labels.icons_and_names" = "Ikony i nazwy";
 "settings.tabbar.labels.icons_only" = "Tylko ikony";
 "settings.tabbar.legacy.apart" = "Tylko ostatnia widoczna karta jest wyświetlana osobno. Pozostałe zostają na głównym pasku; zapisana kolejność jest zachowana.";

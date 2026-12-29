@@ -5,6 +5,8 @@
 #import <objc/runtime.h>
 #import "../harness-fail.h"
 #import "../harness-wait.h"
+#import "../shared/progress-line.h"
+#import "../lyrics/display-witness.h"
 #import "../reduce-motion-fixture.h"
 #import "Shared/Player/PlayerEvents.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
@@ -14,7 +16,10 @@
 #import "Core/SGViewTree.h"
 #import "Core/SGPrefs.h"
 #import "Settings/SGModPage.h"
+#import "Settings/SGPageStyle.h"
 #import "Redesigned/Navbar/Navbar.h"
+#import "Redesigned/Search/SearchKeyboard.h"
+#import "Redesigned/Kit/SGRRepaint.h"
 #import "Redesigned/Navbar/TabBarLegacy.h"
 #import "Redesigned/Radio/RadioBrowser.h"
 #import "Redesigned/Radio/RadioPlayer.h"
@@ -27,11 +32,22 @@ static UIView *longBarPage(CGRect frame);
 
 #pragma mark - Spotify's classes, by the names the hooks look for
 
+@interface HarnessFeedPan : UIPanGestureRecognizer
+@property CGFloat y;
+@end
+@implementation HarnessFeedPan
+- (CGPoint)translationInView:(UIView *)view { return CGPointMake(0, self.y); }
+@end
+
 @interface HarnessFeedScroll : UIScrollView
 @property (nonatomic) BOOL flinging;
+@property (nonatomic) BOOL atRest;
+@property (nonatomic, strong) HarnessFeedPan *finger;
 @end
 @implementation HarnessFeedScroll
-- (BOOL)isTracking { return !self.flinging; }
+- (BOOL)isTracking { return !self.atRest && !self.flinging; }
+- (BOOL)isDragging { return self.finger != nil; }
+- (UIPanGestureRecognizer *)panGestureRecognizer { return self.finger ?: super.panGestureRecognizer; }
 - (BOOL)isDecelerating { return self.flinging; }
 @end
 
@@ -142,7 +158,7 @@ NSArray<NSString *> *SGHarnessTabArguments(void) {
     return fixtureArguments ?: NSProcessInfo.processInfo.arguments;
 }
 static __weak UIView *sgJamStrip;
-static __weak UIView *sgMockProgress;
+static __weak UIView *sgMockContent, *sgMockSlot, *sgMockProgress;
 
 // `glyphs`: the tabs' icons are Encore's glyph view, SPTEncoreIconView, made at launch (main) on SGHarnessGlyphView with
 // its `icon` ivar as the Spotify version keeps it, drawing a ring for an outline icon and a solid shape for a filled
@@ -287,6 +303,111 @@ __attribute__((objc_runtime_name("_TtC24MusicApp_ContainerWiring18SpotifyAppDele
 @implementation _TtC23NavigationUI_TabBarImpl18TabBarGradientView
 @end
 
+static UIImage *mockPaint(UIColor *color) {
+    return [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(1, 1)] imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        [color setFill];
+        [context fillRect:CGRectMake(0, 0, 1, 1)];
+    }];
+}
+
+// `view` at `frame` in `host`, as wide and as far from its bottom as there whatever size `host` takes.
+static void mockFill(UIView *view, UIView *host, CGRect frame, UIViewAutoresizing height) {
+    view.frame = frame;
+    view.autoresizingMask = UIViewAutoresizingFlexibleWidth | height;
+    [host addSubview:view];
+}
+
+// Spotify's slider, white from end to end, which PlayerControls.x reports each layout of.
+@interface MockSlider : UISlider
+@end
+@implementation MockSlider {
+    UIImageView *_fill;
+}
+- (CGRect)trackRectForBounds:(CGRect)bounds { return bounds; }
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    if (!_fill) [self addSubview:_fill = [[UIImageView alloc] initWithImage:mockPaint(UIColor.whiteColor)]];
+    _fill.frame = self.bounds;
+    for (UIView *stock in self.subviews) stock.hidden = stock != _fill;
+    SGRNowPlayingBarSliderLaidOut(self);
+}
+@end
+
+// The progress line of `content`: in the slot Spotify names, or the bare stripe of the versions that name none. The
+// slot stands 54 pt down the 56 pt card.
+static void mockLine(UIView *content, BOOL named) {
+    [sgMockSlot ?: sgMockProgress removeFromSuperview];
+    UIView *line = named ? [MockSlider new] : [[UIImageView alloc] initWithImage:mockPaint(UIColor.whiteColor)];
+    if (named) {
+        UIView *slot = [UIView new], *element = [UIView new];
+        slot.accessibilityIdentifier = @"now-playing-bar-duration";
+        mockFill(slot, content, CGRectMake(8, 54, content.bounds.size.width - 16, 2), UIViewAutoresizingFlexibleTopMargin);
+        mockFill(element, slot, slot.bounds, UIViewAutoresizingFlexibleHeight);
+        mockFill(line, element, element.bounds, UIViewAutoresizingFlexibleHeight);
+        sgMockSlot = slot;
+    } else {
+        line.frame = CGRectMake(8, 54, 370, 2);
+        [content addSubview:line];
+        sgMockSlot = nil;
+    }
+    sgMockProgress = line;
+}
+
+// What the card holds, in a view of Spotify's that clips to the same 56 pt as the card (iPhone, Spotify 9.2.10).
+static void mockContent(UIView *card, BOOL named) {
+    UIView *content = [UIView new];
+    content.accessibilityIdentifier = @"now-playing-bar-content";
+    content.clipsToBounds = YES;
+    mockFill(content, card, card.bounds, UIViewAutoresizingFlexibleHeight);
+    UIView *art = [[UIView alloc] initWithFrame:CGRectMake(8, 8, 40, 40)];
+    art.layer.cornerRadius = 4;
+    art.clipsToBounds = YES;
+    UIImageView *image = [[UIImageView alloc] initWithFrame:art.bounds];
+    image.backgroundColor = [UIColor colorWithRed:0.85 green:0.35 blue:0.55 alpha:1];
+    [art addSubview:image];
+    [content addSubview:art];
+    UILabel *title = [UILabel new], *artist = [UILabel new];
+    title.text = @"Stay High";
+    title.font = [UIFont boldSystemFontOfSize:13];
+    title.textColor = UIColor.whiteColor;
+    artist.text = @"Juice WRLD";
+    artist.font = [UIFont systemFontOfSize:13];
+    artist.textColor = [UIColor colorWithWhite:0.7 alpha:1];
+    UIStackView *lines = [[UIStackView alloc] initWithArrangedSubviews:@[title, artist]];
+    lines.axis = UILayoutConstraintAxisVertical;
+    lines.frame = CGRectMake(56, 8, 200, 40);
+    NSArray<NSString *> *launchArgs = NSProcessInfo.processInfo.arguments;
+    BOOL marqueeMode = [launchArgs containsObject:@"marquee"] || [launchArgs containsObject:@"under"] || [launchArgs containsObject:@"marquee-turns"];
+    [content addSubview:marqueeMode ? longBarPage(CGRectMake(56, 8, 180, 40)) : lines];
+    UIButton *play = [UIButton systemButtonWithImage:[UIImage systemImageNamed:@"play.fill"] target:nil action:nil];
+    play.tintColor = UIColor.whiteColor;
+    play.frame = CGRectMake(330, 12, 32, 32);
+    play.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
+    [content addSubview:play];
+    mockLine(content, named);
+    sgMockContent = content;
+}
+
+// The card, 386x56 at {8,0} with the album color, the artwork, two lines and the progress line
+// (trees/clean/home/01.txt, SPTNowPlayingBar).
+static UIView *mockCard(UIView *host) {
+    UIView *card = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 386, 56)];
+    card.accessibilityIdentifier = @"SPTNowPlayingBar";
+    card.backgroundColor = [UIColor colorWithRed:0x18 / 255.0 green:0x14 / 255.0 blue:0x1C / 255.0 alpha:1];
+    card.layer.cornerRadius = 8;
+    card.clipsToBounds = YES;
+    card.translatesAutoresizingMaskIntoConstraints = NO;
+    [host addSubview:card];
+    [NSLayoutConstraint activateConstraints:@[
+        [card.leadingAnchor constraintEqualToAnchor:host.leadingAnchor],
+        [card.trailingAnchor constraintEqualToAnchor:host.trailingAnchor],
+        [card.bottomAnchor constraintEqualToAnchor:host.bottomAnchor],
+        sgJam ? [card.heightAnchor constraintEqualToConstant:56] : [card.topAnchor constraintEqualToAnchor:host.topAnchor],
+    ]];
+    mockContent(card, YES);
+    return card;
+}
+
 @interface _TtC18NowPlaying_BarImpl27NowPlayingBarViewController : UIViewController
 @end
 @implementation _TtC18NowPlaying_BarImpl27NowPlayingBarViewController
@@ -300,21 +421,7 @@ __attribute__((objc_runtime_name("_TtC24MusicApp_ContainerWiring18SpotifyAppDele
         host.backgroundColor = album;
         [self.view addSubview:host];
     }
-    // The card, 386x56 at {8,0} with the album color, the artwork, two lines and the progress line
-    // (trees/clean/home/01.txt, SPTNowPlayingBar).
-    UIView *card = [UIView new];
-    card.accessibilityIdentifier = @"SPTNowPlayingBar";
-    card.backgroundColor = album;
-    card.layer.cornerRadius = 8;
-    card.clipsToBounds = YES;
-    card.translatesAutoresizingMaskIntoConstraints = NO;
-    [host addSubview:card];
-    [NSLayoutConstraint activateConstraints:@[
-        [card.leadingAnchor constraintEqualToAnchor:host.leadingAnchor],
-        [card.trailingAnchor constraintEqualToAnchor:host.trailingAnchor],
-        [card.bottomAnchor constraintEqualToAnchor:host.bottomAnchor],
-        sgJam ? [card.heightAnchor constraintEqualToConstant:56] : [card.topAnchor constraintEqualToAnchor:host.topAnchor],
-    ]];
+    UIView *card = mockCard(host);
     if (sgJam) {
         UIView *strip = [_TtGC7SwiftUI14_UIHostingViewV19Jam_AttachmentsImpl13JamHatElement_ new];
         strip.backgroundColor = [UIColor colorWithRed:0.1 green:0.45 blue:0.3 alpha:1];
@@ -340,44 +447,18 @@ __attribute__((objc_runtime_name("_TtC24MusicApp_ContainerWiring18SpotifyAppDele
         ]];
         sgJamStrip = strip;
     }
-    UIView *art = [[UIView alloc] initWithFrame:CGRectMake(8, 8, 40, 40)];
-    art.layer.cornerRadius = 4;
-    art.clipsToBounds = YES;
-    UIImageView *image = [[UIImageView alloc] initWithFrame:art.bounds];
-    image.backgroundColor = [UIColor colorWithRed:0.85 green:0.35 blue:0.55 alpha:1];
-    [art addSubview:image];
-    [card addSubview:art];
-    UILabel *title = [UILabel new], *artist = [UILabel new];
-    title.text = @"Stay High";
-    title.font = [UIFont boldSystemFontOfSize:13];
-    title.textColor = UIColor.whiteColor;
-    artist.text = @"Juice WRLD";
-    artist.font = [UIFont systemFontOfSize:13];
-    artist.textColor = [UIColor colorWithWhite:0.7 alpha:1];
-    UIStackView *lines = [[UIStackView alloc] initWithArrangedSubviews:@[title, artist]];
-    lines.axis = UILayoutConstraintAxisVertical;
-    lines.frame = CGRectMake(56, 8, 200, 40);
-    NSArray<NSString *> *launchArgs = NSProcessInfo.processInfo.arguments;
-    BOOL marqueeMode = [launchArgs containsObject:@"marquee"] || [launchArgs containsObject:@"under"] || [launchArgs containsObject:@"marquee-turns"];
-    [card addSubview:marqueeMode ? longBarPage(CGRectMake(56, 8, 180, 40)) : lines];
-    UIButton *play = [UIButton systemButtonWithImage:[UIImage systemImageNamed:@"play.fill"] target:nil action:nil];
-    play.tintColor = UIColor.whiteColor;
-    play.frame = CGRectMake(330, 12, 32, 32);
-    play.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
-    [card addSubview:play];
-    UIView *progress = [[UIView alloc] initWithFrame:CGRectMake(8, 54, 370, 2)];
-    progress.backgroundColor = UIColor.whiteColor;
-    [card addSubview:progress];
-    sgMockProgress = progress;
 }
 @end
 
 @interface _TtC18NowPlaying_BarImpl36NowPlayingBarContainerViewController : UIViewController
+- (void)attachBar:(UIViewController *)bar;
 @end
 @implementation _TtC18NowPlaying_BarImpl36NowPlayingBarContainerViewController
 - (void)viewDidLoad {
     [super viewDidLoad];
-    UIViewController *bar = [_TtC18NowPlaying_BarImpl27NowPlayingBarViewController new];
+    [self attachBar:[_TtC18NowPlaying_BarImpl27NowPlayingBarViewController new]];
+}
+- (void)attachBar:(UIViewController *)bar {
     [self addChildViewController:bar];
     bar.view.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:bar.view];
@@ -428,6 +509,8 @@ __attribute__((objc_runtime_name("_TtC24MusicApp_ContainerWiring18SpotifyAppDele
 @property (nonatomic, weak) UITapGestureRecognizer *tap;
 @end
 static NSUInteger navigationTaps, unrelatedTaps;
+static BOOL deferStockSelection;
+static UITapGestureRecognizer *deferredStockTap;
 @interface UnrelatedTabGesture : NSObject
 @end
 @implementation UnrelatedTabGesture
@@ -444,6 +527,10 @@ static NSUInteger navigationTaps, unrelatedTaps;
 
 // A tap on a mock item does what Spotify's does to the bar: its label goes white and the others gray.
 + (void)tapped:(UITapGestureRecognizer *)tap {
+    if (deferStockSelection) {
+        deferredStockTap = tap;
+        return;
+    }
     if ([NSProcessInfo.processInfo.arguments containsObject:@"actions"] && tap.view == tap.view.superview.subviews.firstObject) {
         for (UIResponder *r = tap.view; r; r = r.nextResponder) if ([r isKindOfClass:self]) {
             UITableView *list = (id)((_TtC23NavigationUI_TabBarImpl19TabBarContainerImpl *)r).selectedViewController.view;
@@ -1370,6 +1457,239 @@ static void checkHomeHold(SGHarnessChrome *chrome, UITabBar *main, UITabBar *apa
     printf("PASS Home hold from %s and subsequent tap\n", from.UTF8String);
 }
 
+@interface SearchCover : UIView
+@property (nonatomic) BOOL intercepted;
+@end
+@implementation SearchCover
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    UIView *hit = [super hitTest:point withEvent:event];
+    if (hit) self.intercepted = YES;
+    return hit;
+}
+@end
+
+static void checkCoveredSearch(UIButton *field, UITabBar *home, UITabBar *search, void (^tap)(UITabBar *)) {
+    SearchCover *cover = [[SearchCover alloc] initWithFrame:field.frame];
+    dispatch_block_t switchUnderCover = ^{
+        tap(home);
+        field.hidden = NO;
+        [field.window addSubview:cover];
+        tap(search);
+        cover.intercepted = NO;
+        HARNESS_AWAIT(cover.intercepted);
+        HARNESS_CHECK(!field.hidden);
+    };
+    switchUnderCover();
+    [cover removeFromSuperview];
+    HARNESS_AWAIT(field.hidden);
+
+    field.hidden = NO;
+    [field.window addSubview:cover];
+    tap(search);
+    cover.intercepted = NO;
+    HARNESS_AWAIT(cover.intercepted);
+    HARNESS_CHECK(!field.hidden);
+    [cover removeFromSuperview];
+    HARNESS_AWAIT(field.hidden);
+
+    switchUnderCover();
+    NSTimer *pending = SGRSearchPending(field.window);
+    tap(home);
+    [cover removeFromSuperview];
+    HARNESS_AWAIT(!pending.valid);
+    HARNESS_CHECK(!field.hidden);
+
+    switchUnderCover();
+    pending = SGRSearchPending(field.window);
+    HARNESS_CHECK(pending.valid);
+    HARNESS_AWAIT(!pending.valid);
+    [cover removeFromSuperview];
+    HARNESS_CHECK(!field.hidden);
+}
+
+@interface SearchPresenter : UIViewController
+@property (nonatomic, strong) UIViewController *sheet;
+@end
+@implementation SearchPresenter
+- (UIViewController *)presentedViewController { return self.sheet ?: super.presentedViewController; }
+@end
+
+@interface HarnessFLEXWindow : UIWindow @end
+@implementation HarnessFLEXWindow @end
+@interface HarnessUITextEffectsWindow : UIWindow @end
+@implementation HarnessUITextEffectsWindow @end
+@interface HarnessNonTextResponder : UIView @end
+@implementation HarnessNonTextResponder
+- (BOOL)isFirstResponder { return YES; }
+@end
+@interface HarnessTextResponder : UITextField @end
+@implementation HarnessTextResponder
+- (BOOL)isFirstResponder { return YES; }
+@end
+
+static void checkSearchReadiness(SGHarnessChrome *chrome, UIButton *field, UITabBar *home, UITabBar *search, void (^tap)(UITabBar *)) {
+    UIWindow *window = field.window;
+    tap(home);
+    field.hidden = NO;
+    deferStockSelection = YES;
+    tap(search);
+    deferStockSelection = NO;
+    HARNESS_CHECK(deferredStockTap.view == stockItem(chrome, @"Search") && [home valueForKey:@"pendingSelection"]);
+    __block BOOL dismissalComplete = NO;
+    after(0.45, ^{ dismissalComplete = YES; });
+    HARNESS_AWAIT(dismissalComplete && ![home valueForKey:@"pendingSelection"]);
+    HARNESS_CHECK(stockLit(chrome, @"Home") && !field.hidden);
+    SearchCover *cover = [[SearchCover alloc] initWithFrame:field.frame];
+    [window addSubview:cover];
+    [_TtC23NavigationUI_TabBarImpl19TabBarContainerImpl tapped:deferredStockTap];
+    deferredStockTap = nil;
+    HARNESS_AWAIT(cover.intercepted);
+    HARNESS_CHECK(stockLit(chrome, @"Search") && !field.hidden);
+    [cover removeFromSuperview];
+    HARNESS_AWAIT(field.hidden);
+
+    for (Class cls in @[HarnessFLEXWindow.class, HarnessUITextEffectsWindow.class]) {
+        tap(home);
+        field.hidden = NO;
+        UIWindow *overlay = [[cls alloc] initWithWindowScene:window.windowScene];
+        overlay.windowLevel = UIWindowLevelAlert;
+        overlay.rootViewController = [UIViewController new];
+        overlay.hidden = NO;
+        CGPoint center = CGPointMake(CGRectGetMidX(field.bounds), CGRectGetMidY(field.bounds));
+        HARNESS_CHECK([overlay hitTest:[field convertPoint:center toView:overlay] withEvent:nil]);
+        tap(search);
+        HARNESS_AWAIT(field.hidden);
+        overlay.hidden = YES;
+    }
+
+    tap(home);
+    field.hidden = NO;
+    UIView *text = [HarnessTextResponder new];
+    [window addSubview:text];
+    tap(search);
+    [SGRSearchPending(window) fire];
+    HARNESS_CHECK(!field.hidden);
+    [text removeFromSuperview];
+    UIView *other = [HarnessNonTextResponder new];
+    [window addSubview:other];
+    HARNESS_AWAIT(field.hidden);
+    [other removeFromSuperview];
+}
+
+static void checkSearchWindows(UIButton *field, UITabBar *home, UITabBar *search, void (^tap)(UITabBar *)) {
+    UIWindow *window = field.window;
+    UIWindow *overlay = [[UIWindow alloc] initWithWindowScene:window.windowScene];
+    overlay.windowLevel = UIWindowLevelAlert;
+    overlay.rootViewController = [UIViewController new];
+    SearchCover *cover = [[SearchCover alloc] initWithFrame:field.frame];
+    [overlay.rootViewController.view addSubview:cover];
+    tap(home);
+    overlay.hidden = NO;
+    HARNESS_CHECK(window.isKeyWindow);
+    tap(search);
+    HARNESS_AWAIT(cover.intercepted);
+    HARNESS_CHECK(!field.hidden);
+    overlay.hidden = YES;
+    HARNESS_AWAIT(field.hidden);
+
+    field.hidden = NO;
+    overlay.hidden = NO;
+    tap(search);
+    cover.intercepted = NO;
+    HARNESS_AWAIT(cover.intercepted);
+    HARNESS_CHECK(!field.hidden);
+    overlay.hidden = YES;
+    HARNESS_AWAIT(field.hidden);
+
+    field.hidden = NO;
+    [overlay makeKeyAndVisible];
+    HARNESS_AWAIT(overlay.isKeyWindow);
+    tap(search);
+    [SGRSearchPending(window) fire];
+    HARNESS_CHECK(!field.hidden);
+    overlay.hidden = YES;
+    [window makeKeyWindow];
+    HARNESS_AWAIT(field.hidden);
+
+    tap(home);
+    SearchPresenter *page = [SearchPresenter new];
+    [window.rootViewController addChildViewController:page];
+    UIView *parent = window.rootViewController.view;
+    page.view.frame = parent.bounds;
+    [parent addSubview:page.view];
+    [page didMoveToParentViewController:window.rootViewController];
+    [page.view addSubview:field];
+    field.hidden = NO;
+    page.sheet = [UIViewController new];
+    SGRRequestSearch(window, page, nil);
+    [SGRSearchPending(window) fire];
+    HARNESS_CHECK(!field.hidden);
+    page.sheet = nil;
+    UIAction *confirm = [UIAction actionWithHandler:^(UIAction *action) {
+        UIWindow *host = ((UIView *)action.sender).window;
+        SGRRequestSearch(host, nil, ^UIView *{ return host; });
+    }];
+    [field addAction:confirm forControlEvents:UIControlEventTouchUpInside];
+    HARNESS_AWAIT(field.hidden);
+    [field removeAction:confirm forControlEvents:UIControlEventTouchUpInside];
+    field.hidden = NO;
+    [SGRSearchPending(window) fire];
+    HARNESS_CHECK(!field.hidden);
+    overlay.hidden = NO;
+    tap(search);
+    SGRRequestSearch(window, page, nil);
+    cover.intercepted = NO;
+    HARNESS_AWAIT(cover.intercepted);
+    HARNESS_CHECK(!field.hidden);
+    overlay.hidden = YES;
+    HARNESS_AWAIT(field.hidden);
+    field.hidden = NO;
+    SGRRequestSearch(window, page, nil);
+    [SGRSearchPending(window) fire];
+    HARNESS_CHECK(!field.hidden);
+    [window addSubview:field];
+    [page willMoveToParentViewController:nil];
+    [page.view removeFromSuperview];
+    [page removeFromParentViewController];
+}
+
+static void checkRetainedSearchChild(UIViewController *host, dispatch_block_t revisit) {
+    UIWindow *window = host.view.window;
+    UIViewController *browse = [UIViewController new];
+    UINavigationController *stack = [[UINavigationController alloc] initWithRootViewController:browse];
+    [host addChildViewController:stack];
+    stack.view.frame = host.view.bounds;
+    [host.view addSubview:stack.view];
+    [stack didMoveToParentViewController:host];
+    UIButton *field = [[UIButton alloc] initWithFrame:CGRectMake(20, 120, 250, 48)];
+    field.accessibilityIdentifier = @"SearchHeaderFind.SearchBar";
+    __block NSUInteger openings = 0;
+    [field addAction:[UIAction actionWithHandler:^(UIAction *action) {
+        openings++;
+    }] forControlEvents:UIControlEventPrimaryActionTriggered];
+    [browse.view addSubview:field];
+    [window layoutIfNeeded];
+    for (NSNumber *duringPop in @[@NO, @YES]) {
+        [stack pushViewController:[UIViewController new] animated:NO];
+        SGRSearchBrowseWillDisappear(browse);
+        revisit();
+        HARNESS_CHECK(SGRSearchPending(window).valid);
+        [stack popViewControllerAnimated:NO];
+        [window layoutIfNeeded];
+        HARNESS_AWAIT(field.window == window);
+        if (duringPop.boolValue) [SGRSearchPending(window) fire];
+        SGRSearchBrowseDidAppear(browse);
+        [SGRSearchPending(window) fire];
+        HARNESS_CHECK(openings == 0);
+    }
+    revisit();
+    SGRSearchBrowseDidAppear(browse);
+    HARNESS_AWAIT(openings == 1);
+    [stack willMoveToParentViewController:nil];
+    [stack.view removeFromSuperview];
+    [stack removeFromParentViewController];
+}
+
 static void runTabActions(SGHarnessChrome *chrome) {
     SGRSetNavbarStockURIs(@{@"Search":@"spotify:find"});
     UITabBar *home = barHolding(chrome, @"Home"), *search = barHolding(chrome, @"Search");
@@ -1386,8 +1706,18 @@ static void runTabActions(SGHarnessChrome *chrome) {
         selectItem(bar, 0);
         [chrome.view layoutIfNeeded];
     };
+    NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
+    [store removeObjectForKey:SGRKeySearchOpensKeyboard];
+    SGSetEnabled(SGRKeySearchKeyboardWas, YES);
+    SGRMigrateSearchKeyboard();
+    HARNESS_CHECK(SGHidden(SGRKeySearchOpensKeyboard) && ![store objectForKey:SGRKeySearchKeyboardWas]);
+    SGSetEnabled(SGRKeySearchOpensKeyboard, NO);
+    SGSetEnabled(SGRKeySearchKeyboardWas, YES);
+    SGRMigrateSearchKeyboard();
+    HARNESS_CHECK(!SGHidden(SGRKeySearchOpensKeyboard) && ![store objectForKey:SGRKeySearchKeyboardWas]);
     tap(search);
     HARNESS_CHECK(stockLit(chrome, @"Search") && sgHarnessSelections == 1);
+    [SGRSearchPending(chrome.view.window) fire];
     dispatch_async(dispatch_get_main_queue(), ^{
         HARNESS_CHECK(openings == 0);
         [home setValue:@YES forKey:@"holding"];
@@ -1401,7 +1731,7 @@ static void runTabActions(SGHarnessChrome *chrome) {
         tap(home);
         HARNESS_CHECK(stockLit(chrome, @"Home") && sgHarnessSelections == 1);
         SGSetEnabled(SGRKeyNavbarHaptics, YES);
-        SGSetEnabled(SGRKeyNavbarKeyboard, YES);
+        SGSetEnabled(SGRKeySearchOpensKeyboard, YES);
         tap(search);
         HarnessWhen(@"Search button activated", ^BOOL { return openings > 0; }, ^{
             field.hidden = NO;
@@ -1412,9 +1742,20 @@ static void runTabActions(SGHarnessChrome *chrome) {
             [chrome.view layoutIfNeeded];
             dispatch_async(dispatch_get_main_queue(), ^{
                 HARNESS_CHECK(openings == 1 && sgHarnessSelections == 2);
-                [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyNavbarKeyboard];
-                [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyNavbarHaptics];
                 settled(chrome, ^{
+                    checkCoveredSearch(field, home, search, tap);
+                    HARNESS_CHECK(openings == 3);
+                    checkSearchWindows(field, home, search, tap);
+                    HARNESS_CHECK(openings == 8);
+                    checkSearchReadiness(chrome, field, home, search, tap);
+                    HARNESS_CHECK(openings == 12);
+                    [field removeFromSuperview];
+                    checkRetainedSearchChild(chrome, ^{
+                        tap(home);
+                        tap(search);
+                    });
+                    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeySearchOpensKeyboard];
+                    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyNavbarHaptics];
                     checkHomeHold(chrome, home, search, @"Search");
                     checkHomeHold(chrome, home, search, @"Your Library");
                     UITableView *list = (id)chrome.tabs.selectedViewController.view;
@@ -1647,7 +1988,35 @@ NSArray<NSString *> *SGHarnessVisibleTabs(UITabBar *bar);
 @implementation SGHarnessApp
 @end
 
+extern BOOL sgHarnessAppleBar;
+extern void SGHarnessVisibilityChanged(UIView *view);
+
+API_AVAILABLE(ios(26.0))
+@interface HarnessAccessoryController : UITabBarController
+@property (nonatomic, strong) UIView *place;
+@end
+@implementation HarnessAccessoryController
+- (void)setBottomAccessory:(UITabAccessory *)accessory { self.place = accessory.contentView; }
+@end
+
+API_AVAILABLE(ios(26.0))
+static UIView *installAccessory(UIWindow *window, HarnessAccessoryController *controller) {
+    UIView *place = controller.place;
+    HARNESS_CHECK(place && SGPageAccessoryRow);
+    UIView *wrapper = [[UIView alloc] initWithFrame:window.bounds];
+    [window addSubview:wrapper];
+    [wrapper addSubview:place];
+    return place;
+}
+
 #ifdef HARNESS_COMPOSED
+@interface HarnessTabBarPlatterView : UIView @end
+@implementation HarnessTabBarPlatterView @end
+@interface Harness_TtCC5UIKit20_UITabBarPlatterViewP33_11ContentView : UIView @end
+@implementation Harness_TtCC5UIKit20_UITabBarPlatterViewP33_11ContentView @end
+@interface Harness_TtCC5UIKit20_UITabBarPlatterViewP33_18BadgeContainerView : UIView @end
+@implementation Harness_TtCC5UIKit20_UITabBarPlatterViewP33_18BadgeContainerView @end
+
 @interface _TtC19NowPlaying_ViewImpl24NowPlayingViewController : UIViewController
 @end
 @implementation _TtC19NowPlaying_ViewImpl24NowPlayingViewController
@@ -1665,6 +2034,108 @@ API_AVAILABLE(ios(18.0))
     HARNESS_CHECK(![tab.identifier isEqual:@"retrine.radio"] && ![previous.identifier isEqual:@"retrine.radio"]);
 }
 @end
+
+API_AVAILABLE(ios(18.0))
+static void checkSystemSearch(_TtC23NavigationUI_TabBarImpl21NativeTabBarContainer *controller, UITab *home, UITab *search,
+                              SPTLinkDispatcherImplementation *dispatcher) {
+    UIWindow *window = controller.view.window;
+    SGSetEnabled(SGRKeySearchOpensKeyboard, YES);
+    __block NSUInteger openings = 0;
+    UIButton *field = [[UIButton alloc] initWithFrame:CGRectMake(20, 120, 250, 48)];
+    field.accessibilityIdentifier = @"SearchHeaderFind.SearchBar";
+    [field addAction:[UIAction actionWithHandler:^(UIAction *action) {
+        openings++;
+    }] forControlEvents:UIControlEventPrimaryActionTriggered];
+    SearchCover *cover = [[SearchCover alloc] initWithFrame:field.frame];
+    void (^choose)(UITab *) = ^(UITab *tab) {
+        UITab *previous = controller.selectedTab;
+        HARNESS_CHECK([controller tabBarController:controller shouldSelectTab:tab]);
+        controller.selectedTab = tab;
+        [controller tabBarController:controller didSelectTab:tab previousTab:previous];
+    };
+    [window addSubview:field];
+    [window addSubview:cover];
+    choose(search);
+    HARNESS_AWAIT(cover.intercepted);
+    HARNESS_CHECK(openings == 0);
+    [cover removeFromSuperview];
+    HARNESS_AWAIT(openings == 1);
+    [field removeFromSuperview];
+    checkRetainedSearchChild(controller.selectedViewController, ^{
+        choose(home);
+        choose(search);
+    });
+    SPNavigationController *nav = [[SPNavigationController alloc] initWithRootViewController:[UIViewController new]];
+    UIViewController *host = controller.selectedViewController;
+    [host addChildViewController:nav];
+    nav.view.frame = host.view.bounds;
+    [host.view addSubview:nav.view];
+    [nav didMoveToParentViewController:host];
+    dispatcher.navigation = nav;
+    SGSetEnabled(SGRKeyNavbar, YES);
+    for (NSString *uri in @[@"spotify:search", @"spotify:find"]) {
+        NSDictionary *entry = @{@"id":@"discover", @"uri":uri, @"title":@"Discover", @"icon":@"magnifyingglass", @"iconSet":@"symbols"};
+        NSDictionary *queue = @{@"id":@"queue", @"uri":@"spotify:queue", @"title":@"Queue", @"icon":@"list.bullet", @"iconSet":@"symbols"};
+        SGRSetNavbarLayout(@[@{@"id":@"Home"}, entry, queue, @{@"id":@"Create", @"hidden":@YES}]);
+        SGRRefreshTabBar();
+        UITab *custom = controller.tabs[1];
+        UITab *other = controller.tabs[2];
+        HARNESS_CHECK([custom.identifier isEqual:@"discover"]);
+        HARNESS_CHECK([other.identifier isEqual:@"queue"]);
+        HARNESS_CHECK(![controller tabBarController:controller shouldSelectTab:other]);
+        HARNESS_CHECK(controller.selectedTab == search && [nav.topViewController.title isEqual:@"spotify:queue"] && SGRNavbarConfirmedTab());
+        [window addSubview:cover];
+        HARNESS_CHECK(![controller tabBarController:controller shouldSelectTab:custom]);
+        HARNESS_CHECK([nav.topViewController.title isEqual:uri]);
+        [nav.topViewController.view addSubview:field];
+        [window layoutIfNeeded];
+        cover.intercepted = NO;
+        HARNESS_AWAIT(cover.intercepted);
+        if ([uri isEqual:@"spotify:search"]) {
+            HARNESS_CHECK(nav.viewControllers.count > 1);
+            HARNESS_CHECK(openings == 1);
+            [cover removeFromSuperview];
+            HARNESS_AWAIT(openings == 2);
+            HARNESS_CHECK(![controller tabBarController:controller shouldSelectTab:custom]);
+            [SGRSearchPending(window) fire];
+            HARNESS_CHECK(openings == 2);
+            [field removeFromSuperview];
+            SGSetInt(SGRKeyRadioPlacement, SGRRadioTab);
+            SGRRefreshTabBar();
+            UITab *radio = [controller.tabs filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"identifier == %@", @"retrine.radio"]].firstObject;
+            HARNESS_CHECK(radio && controller.selectedTab == search);
+            choose(radio);
+            HARNESS_CHECK(controller.selectedTab == radio);
+            HARNESS_CHECK(![controller tabBarController:controller shouldSelectTab:custom]);
+            HARNESS_CHECK(controller.selectedTab == search && [nav.topViewController.title isEqual:uri]);
+            [nav.topViewController.view addSubview:field];
+            [window layoutIfNeeded];
+            HARNESS_AWAIT(openings == 3);
+            [field removeFromSuperview];
+            SGSetInt(SGRKeyRadioPlacement, SGRRadioDisabled);
+            SGRRefreshTabBar();
+            [nav popToRootViewControllerAnimated:NO];
+        } else {
+            NSTimer *pending = SGRSearchPending(window);
+            HARNESS_CHECK(![controller tabBarController:controller shouldSelectTab:other]);
+            HARNESS_CHECK(controller.selectedTab == search && [nav.topViewController.title isEqual:@"spotify:queue"]);
+            [window addSubview:field];
+            [cover removeFromSuperview];
+            [pending fire];
+            HARNESS_CHECK(openings == 3);
+            [window addSubview:cover];
+            HARNESS_CHECK(![controller tabBarController:controller shouldSelectTab:custom]);
+            cover.intercepted = NO;
+            HARNESS_AWAIT(cover.intercepted);
+            pending = SGRSearchPending(window);
+            choose(home);
+            [cover removeFromSuperview];
+            [pending fire];
+            HARNESS_CHECK(openings == 3);
+        }
+    }
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeySearchOpensKeyboard];
+}
 
 static void runSystemTabs(UIWindow *window) {
     if (@available(iOS 18.0, *)) {
@@ -1687,7 +2158,10 @@ static void runSystemTabs(UIWindow *window) {
         [window makeKeyAndVisible];
         SPTLinkDispatcherImplementation *dispatcher = [SPTLinkDispatcherImplementation new];
         [dispatcher setMainUILoaded:YES];
-        HarnessWhen(@"Duo start page", ^BOOL { return !SGStartPagePending && controller.selectedTab == search; }, ^{
+        HarnessWhen(@"active Duo start page", ^BOOL {
+            return window.windowScene.activationState == UISceneActivationStateForegroundActive &&
+                   !SGStartPagePending && controller.selectedTab == search;
+        }, ^{
             HARNESS_CHECK(([[controller.tabs valueForKey:@"identifier"] isEqual:@[@"spotify:home", @"custom", @"spotify:find"]]));
             HARNESS_CHECK([search.title isEqual:@"Find"] && search.image && !sgHarnessSelections);
             HARNESS_CHECK([controller.tabs[1].title isEqual:@"Q"] && controller.tabs[1].image);
@@ -1719,6 +2193,66 @@ static void runSystemTabs(UIWindow *window) {
             SGSetInt(SGRKeyRadioPlacement, SGRRadioDisabled);
             SGRRefreshTabBar();
             HARNESS_CHECK(controller.selectedTab == home && ![controller.tabs containsObject:radio]);
+            extern UIColor *sgHarnessAccent;
+            sgHarnessAppleBar = YES;
+            UITabBar *bar = controller.tabBar;
+            bar.scrollEdgeAppearance = [UITabBarAppearance new];
+            controller.view.tintAdjustmentMode = UIViewTintAdjustmentModeDimmed;
+            for (UIColor *accent in @[UIColor.cyanColor, UIColor.magentaColor]) {
+                sgHarnessAccent = accent;
+                SGRRefreshTabBar();
+                [controller.view layoutIfNeeded];
+                HARNESS_CHECK(bar.tintAdjustmentMode == UIViewTintAdjustmentModeNormal && [bar.tintColor isEqual:accent]);
+                HARNESS_CHECK(home.image.renderingMode == UIImageRenderingModeAlwaysTemplate);
+                if (@available(iOS 26.1, *)) HARNESS_CHECK(home.selectedImage.renderingMode == UIImageRenderingModeAlwaysTemplate);
+                for (UITabBarAppearance *appearance in @[bar.standardAppearance, bar.scrollEdgeAppearance]) {
+                    for (UITabBarItemAppearance *item in @[appearance.stackedLayoutAppearance, appearance.inlineLayoutAppearance,
+                                                           appearance.compactInlineLayoutAppearance]) {
+                        HARNESS_CHECK([item.selected.iconColor isEqual:accent]);
+                        HARNESS_CHECK([item.selected.titleTextAttributes[NSForegroundColorAttributeName] isEqual:accent]);
+                    }
+                }
+            }
+            if (@available(iOS 26.0, *)) {
+                HarnessAccessoryController *fixture = [HarnessAccessoryController new];
+                SGSetEnabled(SGRKeyNavbarMinimize, YES);
+                [window insertSubview:fixture.view atIndex:0];
+                SGRUIKitTabBarLoaded(fixture);
+                HARNESS_CHECK(!fixture.place && fixture.tabBarMinimizeBehavior == UITabBarMinimizeBehaviorNever);
+                UIViewController *player = [_TtC18NowPlaying_BarImpl36NowPlayingBarContainerViewController new];
+                [controller addChildViewController:player];
+                player.view.frame = CGRectMake(0, 600, window.bounds.size.width, 56);
+                [controller.view addSubview:player.view];
+                [player didMoveToParentViewController:controller];
+                HARNESS_AWAIT(SGRNowPlayingBarPresentIn(window) && !CGRectIsEmpty(SGRNowPlayingBarFrameIn(window)));
+                HARNESS_CHECK(fixture.place && fixture.tabBarMinimizeBehavior == UITabBarMinimizeBehaviorOnScrollDown);
+                UIView *place = installAccessory(window, fixture);
+                bar.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+                [controller viewDidLayoutSubviews];
+                HARNESS_CHECK(SGFirstView(bar, ^BOOL(UIView *view) {
+                    return [NSStringFromClass(view.class) hasSuffix:@"PlatterView"] && !view.hidden &&
+                           view.overrideUserInterfaceStyle == UIUserInterfaceStyleDark;
+                }));
+                UIView *plate = [HarnessTabBarPlatterView new];
+                UIView *content = [Harness_TtCC5UIKit20_UITabBarPlatterViewP33_11ContentView new];
+                UIView *badge = [Harness_TtCC5UIKit20_UITabBarPlatterViewP33_18BadgeContainerView new];
+                [plate addSubview:content];
+                [plate addSubview:badge];
+                UIView *hidden = [HarnessTabBarPlatterView new];
+                hidden.hidden = YES;
+                UIView *child = [HarnessTabBarPlatterView new];
+                [hidden addSubview:child];
+                [bar addSubview:plate];
+                [bar addSubview:hidden];
+                place.traitOverrides.tabAccessoryEnvironment = UITabAccessoryEnvironmentInline;
+                [place updateTraitsIfNeeded];
+                HARNESS_CHECK(SGRUIKitTabBarMinimized());
+                [controller viewDidLayoutSubviews];
+                HARNESS_CHECK(plate.overrideUserInterfaceStyle == UIUserInterfaceStyleDark);
+                for (UIView *untouched in @[content, badge, hidden, child])
+                    HARNESS_CHECK(untouched.overrideUserInterfaceStyle == UIUserInterfaceStyleUnspecified);
+            }
+            checkSystemSearch(controller, home, search, dispatcher);
             puts("[harness] PASS system tabs");
             exit(0);
         });
@@ -1861,10 +2395,68 @@ static void checkHomeScroll(SGHarnessChrome *chrome) {
     feed.contentOffset = CGPointMake(0, 400);
     drainOffsets();
     HARNESS_CHECK(SGRTabBarMinimized());
+    feed.contentInset = UIEdgeInsetsMake(0, 0, 179, 0);
+    feed.frame = CGRectMake(0, 0, 390, 844);
+    feed.contentSize = CGSizeMake(390, 6235);
+    feed.contentOffset = CGPointMake(0, 5570);
+    drainOffsets();
+    HARNESS_AWAIT(!hasSpring(chrome.tabs.bar.layer) && !hasSpring(chrome.npb.layer));
+    feed.atRest = YES;
+    transitionEvent(1, YES, NO);
+    transitionEvent(1, YES, YES);
+    transitionEvent(2, NO, NO);
+    transitionEvent(2, NO, YES);
+    HARNESS_CHECK(!SGRTabBarMinimized());
+    // Home on a 13 Pro: dismissal refits the feed before the next touch.
+    feed.contentSize = CGSizeMake(390, 6729.3);
+    feed.contentOffset = CGPointMake(0, 6064.3);
+    drainOffsets();
+    HARNESS_CHECK(!SGRTabBarMinimized());
+    HARNESS_AWAIT(!hasSpring(chrome.tabs.bar.layer) && !hasSpring(chrome.npb.layer));
+    feed.atRest = NO;
+    feed.contentOffset = feed.contentOffset;
+    drainOffsets();
+    HARNESS_CHECK(!SGRTabBarMinimized());
+    feed.flinging = YES;
+    const struct { CGFloat y, height; } samples[] = {
+        {5062.7, 6182.7}, {4519.3, 6205.3}, {4539, 6247}, {4427, 6247},
+        {3955, 6284.7}, {3208.7, 6297.3}, {3241, 6346}, {3207.3, 6346}
+    };
+    for (NSUInteger i = 0; i < sizeof(samples)/sizeof(samples[0]); i++) {
+        feed.contentSize = CGSizeMake(390, samples[i].height);
+        feed.contentOffset = CGPointMake(0, samples[i].y);
+        drainOffsets();
+        BOOL minimized = SGRTabBarMinimized(), spring = hasSpring(chrome.tabs.bar.layer);
+        if (minimized || spring)
+            HARNESS_FAIL(@"Home sample %lu y=%g height=%g minimized=%d spring=%d",
+                         (unsigned long)i, feed.contentOffset.y, feed.contentSize.height, minimized, spring);
+    }
+    feed.contentOffset = CGPointMake(0, 500);
+    drainOffsets();
+    HARNESS_CHECK(!SGRTabBarMinimized());
+    feed.flinging = NO;
+    feed.finger = [HarnessFeedPan new];
+    feed.finger.y = -10;
+    feed.contentOffset = CGPointMake(0, 510);
+    drainOffsets();
+    feed.finger.y = -9;
+    feed.contentOffset = CGPointMake(0, 509);
+    drainOffsets();
+    HARNESS_CHECK(!SGRTabBarMinimized());
+    feed.finger = nil;
+    feed.flinging = YES;
+    feed.contentOffset = CGPointMake(0, 540);
+    drainOffsets();
+    HARNESS_CHECK(SGRTabBarMinimized());
     feed.contentOffset = CGPointZero;
     HARNESS_AWAIT(!SGRTabBarMinimized() && !hasSpring(chrome.tabs.bar.layer));
     HARNESS_CHECK([SGHarnessVisibleTabs(bar) isEqual:expected]);
     [feed removeFromSuperview];
+}
+
+// Whether the card and what it holds both clip, or both do not.
+static BOOL mockClips(BOOL clipping) {
+    return sgMockContent.clipsToBounds == clipping && sgMockContent.superview.clipsToBounds == clipping;
 }
 
 static void checkInlineSize(SGHarnessChrome *chrome, BOOL compact) {
@@ -1880,6 +2472,18 @@ static void checkInlineSize(SGHarnessChrome *chrome, BOOL compact) {
         HARNESS_CHECK(fabs(CGRectGetMinY(circle) - CGRectGetMinY(card)) < .5);
         HARNESS_CHECK(fabs(CGRectGetMaxY(circle) - CGRectGetMaxY(card)) < .5);
     }
+    UIView *glass = nil;
+    SGRNowPlayingCardSource(&glass);
+    // The line stands on the glass's bottom edge, reaches its round ends and is cut by nothing it stands in.
+    CGRect line = [sgMockProgress convertRect:sgMockProgress.bounds toView:glass];
+    CGFloat end = compact ? 16 : 22;
+    HARNESS_CHECK(fabs(CGRectGetMaxY(line) - glass.bounds.size.height) < .01 && fabs(line.size.height - 1) < .01);
+    HARNESS_CHECK(fabs(CGRectGetMinX(line) - end) < .5 && fabs(CGRectGetMaxX(line) - glass.bounds.size.width + end) < .5);
+    for (UIView *view = sgMockProgress.superview; view != glass.superview; view = view.superview) {
+        HARNESS_CHECK(view);
+        HARNESS_CHECK(!view.clipsToBounds || CGRectContainsRect(CGRectInset(view.bounds, -.01, -.01), [sgMockProgress convertRect:sgMockProgress.bounds toView:view]));
+    }
+    HARNESS_CHECK(mockClips(compact));
     expectEdges(chrome, compact ? @"compact" : @"full height");
 }
 
@@ -1896,8 +2500,362 @@ static void checkCompactSwitch(SGHarnessChrome *chrome) {
     }
 }
 
+static void checkEmptyPlayer(SGHarnessChrome *chrome, UIView *host) {
+    UIWindow *window = chrome.view.window;
+    HARNESS_CHECK(host.window == window && !host.hidden && host.alpha > 0 && !CGRectIsEmpty(host.bounds));
+    HARNESS_CHECK(!SGRNowPlayingBarPresentIn(window) && CGRectIsNull(SGPlayerBarRow(chrome.view)));
+    HARNESS_CHECK(CGRectIsNull(SGRNowPlayingBarFrameIn(window)));
+    for (UIView *pane in host.subviews) {
+        if ([pane isKindOfClass:UIVisualEffectView.class]) HARNESS_CHECK(pane.hidden || !pane.alpha);
+    }
+    CGFloat floating;
+    SGBarBottomInsetForView(chrome.view, &floating);
+    CGRect tabs = [chrome.tabs.bar convertRect:chrome.tabs.bar.bounds toView:window];
+    HARNESS_CHECK(fabs(CGRectGetMaxY(chrome.view.frame) - chrome.view.safeAreaInsets.bottom - floating - tabs.origin.y) < .5);
+}
+
+// Nothing the line stands in may cut its bottom off as the screen shows them, moving or still. A line placed from the
+// glass on screen is up to a frame behind it.
+static void expectLineUncut(NSString *what) {
+    UIView *glass = nil;
+    SGRNowPlayingCardSource(&glass);
+    CALayer *shown = glass.layer.presentationLayer, *line = sgMockProgress.layer.presentationLayer;
+    if (!shown || !line) return;
+    for (UIView *view = sgMockProgress.superview; view != glass.superview; view = view.superview) {
+        CALayer *holder = view.layer.presentationLayer, *mask = view.maskView.layer.presentationLayer;
+        if (!holder) continue;
+        CGFloat bottom = CGRectGetMaxY([line convertRect:line.bounds toLayer:holder]);
+        if (view.clipsToBounds && bottom > CGRectGetMaxY(holder.bounds) + .5)
+            HARNESS_FAIL(@"%@: %@ cuts the line %.1f pt below its bottom", what, view.accessibilityIdentifier, bottom - CGRectGetMaxY(holder.bounds));
+        if (mask && bottom > CGRectGetMaxY(mask.frame) + 1)
+            HARNESS_FAIL(@"%@: the outline over %@ cuts the line %.1f pt below its bottom", what, view.accessibilityIdentifier, bottom - CGRectGetMaxY(mask.frame));
+    }
+    if (mockClips(YES) && shown.bounds.size.height > sgMockContent.bounds.size.height + .5)
+        HARNESS_FAIL(@"%@: the card clips under a %.1f pt glass", what, shown.bounds.size.height);
+}
+
+// Whether no spring runs and the line stands on the glass's bottom edge, which it follows once more after its spring has
+// ended.
+static BOOL lineAtRest(SGHarnessChrome *chrome) {
+    UIView *glass = nil;
+    SGRNowPlayingCardSource(&glass);
+    CGFloat gap = CGRectGetHeight(glass.bounds) - CGRectGetMaxY([sgMockProgress convertRect:sgMockProgress.bounds toView:glass]);
+    return !hasSpring(chrome.tabs.bar.layer) && !hasSpring(chrome.npb.layer) && fabs(gap) < .001;
+}
+
+// `then` once the springs have ended and Spotify's clips are as `clipping`, the line whole all the way.
+static void lineSettles(SGHarnessChrome *chrome, NSString *what, BOOL clipping, dispatch_block_t then) {
+    HarnessWhen(what, ^BOOL {
+        expectLineUncut(what);
+        return lineAtRest(chrome) && mockClips(clipping);
+    }, ^{
+        // The render server may still draw a spring's last step in the frame its animation ends.
+        LyricsAfterDisplayFrames(then);
+    });
+}
+
+// What the screen shows of the bar at rest, on black: the line along the glass's bottom from one round end to the other,
+// and nothing the bar holds past the glass, not even what slides out of the card with a track. The compact glass is
+// lower than the card, whose own clip holds what slides there.
+static void checkLinePixels(CGFloat height) {
+    UIView *glass = nil;
+    SGRNowPlayingCardSource(&glass);
+    HARNESS_CHECK(glass.bounds.size.height == height);
+    UIWindow *window = glass.window;
+    const CGFloat scale = 3, margin = 8;
+    // Over the glass, whose light under the line's soft ends would count as the line's.
+    UIImageView *ground = [[UIImageView alloc] initWithImage:mockPaint(UIColor.blackColor)];
+    ground.frame = CGRectInset(glass.frame, -margin, -margin);
+    ground.layer.zPosition = glass.layer.zPosition;
+    UIImageView *sliding = [[UIImageView alloc] initWithImage:mockPaint(UIColor.greenColor)];
+    sliding.frame = CGRectMake(-margin, 4, sgMockContent.bounds.size.width + 2 * margin, 20);
+    [glass.superview insertSubview:ground aboveSubview:glass];
+    [sgMockContent insertSubview:sliding atIndex:0];
+    CGRect area = [glass.superview convertRect:ground.frame toView:window], shown = CGRectMake(margin, margin, glass.bounds.size.width, height);
+    UIImage *shot = shotOf(window, area);
+    [ground removeFromSuperview];
+    [sliding removeFromSuperview];
+    expectOneOutline(sgMockSlot ?: sgMockProgress, glass.superview);
+    expectProgressLine(shot, window, area, shown, 2);
+    if (height < sgMockContent.bounds.size.height) return;
+    NSData *data = shotPixels(shot);
+    const BarPixel *pixels = data.bytes;
+    int width = (int)CGImageGetWidth(shot.CGImage), rows = (int)CGImageGetHeight(shot.CGImage), drawn = 0;
+    for (int y = 0; y < rows; y++) for (int x = 0; x < width; x++) {
+        BarPixel pixel = pixels[y * width + x];
+        if (pixel.g <= 127 || pixel.r > 100 || pixel.b > 100) continue;
+        CGFloat depth = (y + .5) / scale - margin, across = (x + .5) / scale - margin;
+        CGFloat inset = depth > 0 && depth < height ? capsuleInset(height, depth) : height;
+        if (across < inset - .5 || across > shown.size.width - inset + .5)
+            HARNESS_FAIL(@"%.0f pt glass: the bar shows past its outline at %.1f, %.1f", height, across, depth);
+        drawn++;
+    }
+    HARNESS_CHECK(drawn);
+}
+
+static UIView *mockSheet(SGHarnessChrome *chrome) {
+    UIView *sheet = [[UIView alloc] initWithFrame:CGRectMake(0, 100, chrome.view.bounds.size.width, 64)];
+    sheet.accessibilityIdentifier = @"sheet-view";
+    [chrome.view addSubview:sheet];
+    return sheet;
+}
+
+static void expectSheetBar(UIView *container, UIView *glass) {
+    HARNESS_CHECK(mockClips(YES) && !glass.superview);
+    for (UIView *view = sgMockProgress; view != container.superview; view = view.superview) HARNESS_CHECK(!view.maskView);
+}
+
+// The minimized bar, taken from the tab bar into a sheet and back, the display drawing it there first if it `stays`.
+static void moveThroughSheet(SGHarnessChrome *chrome, BOOL stays, dispatch_block_t then) {
+    UIView *container = sgMockContent.superview, *glass = nil;
+    while (container.superview != chrome.npb) container = container.superview;
+    SGRNowPlayingCardSource(&glass);
+    HARNESS_CHECK(mockClips(NO) && glass.superview == container && sgMockContent.superview.maskView);
+    NSPredicate *own = [NSPredicate predicateWithBlock:^BOOL(NSLayoutConstraint *held, NSDictionary *bindings) {
+        return held.firstItem == container || held.secondItem == container;
+    }];
+    NSArray<NSLayoutConstraint *> *place = [chrome.npb.constraints filteredArrayUsingPredicate:own];
+    UIView *sheet = mockSheet(chrome);
+    CGFloat height = container.bounds.size.height;
+    [sheet addSubview:container];
+    [NSLayoutConstraint activateConstraints:@[
+        [container.leadingAnchor constraintEqualToAnchor:sheet.leadingAnchor],
+        [container.trailingAnchor constraintEqualToAnchor:sheet.trailingAnchor],
+        [container.topAnchor constraintEqualToAnchor:sheet.topAnchor],
+        [container.heightAnchor constraintEqualToConstant:height],
+    ]];
+    [container setNeedsLayout];
+    [sheet layoutIfNeeded];
+    expectSheetBar(container, glass);
+    dispatch_block_t back = ^{
+        expectSheetBar(container, glass);
+        [chrome.npb addSubview:container];
+        [NSLayoutConstraint activateConstraints:place];
+        [sheet removeFromSuperview];
+        [container setNeedsLayout];
+        [chrome.view layoutIfNeeded];
+        HARNESS_CHECK(mockClips(NO) && glass.superview == container);
+        lineSettles(chrome, @"line of the bar back from a sheet", NO, ^{
+            checkLinePixels(62);
+            then();
+        });
+    };
+    if (stays) LyricsAfterDisplayFrames(back);
+    else back();
+}
+
+// Another bar standing in a sheet leaves the tab bar's as it is.
+static void checkOtherSheetBar(SGHarnessChrome *chrome) {
+    UIView *content = sgMockContent, *slot = sgMockSlot, *progress = sgMockProgress, *mask = content.superview.maskView;
+    UIView *sheet = mockSheet(chrome);
+    // A new card's line takes the place of the one these name.
+    sgMockSlot = sgMockProgress = nil;
+    UIViewController *other = [_TtC18NowPlaying_BarImpl36NowPlayingBarContainerViewController new];
+    [chrome addChildViewController:other];
+    other.view.frame = sheet.bounds;
+    [sheet addSubview:other.view];
+    [other didMoveToParentViewController:chrome];
+    [sheet layoutIfNeeded];
+    HARNESS_CHECK(sgMockContent != content && [sgMockContent isDescendantOfView:sheet] && mockClips(YES));
+    sgMockContent = content;
+    sgMockSlot = slot;
+    sgMockProgress = progress;
+    HARNESS_CHECK(mask && content.superview.maskView == mask && mockClips(NO));
+    checkLinePixels(62);
+    [other willMoveToParentViewController:nil];
+    [sheet removeFromSuperview];
+    [other removeFromParentViewController];
+}
+
+// Spotify's sheets hold the same bar, which stands in them as Spotify drew it, wherever the glass was on the way there.
+static void checkSheets(SGHarnessChrome *chrome, dispatch_block_t then) {
+    SGSetEnabled(SGRKeyBarCompact, NO);
+    SGRSetTabBarMinimized(YES, NO);
+    checkOtherSheetBar(chrome);
+    void (^shrinking)(BOOL, dispatch_block_t) = ^(BOOL stays, dispatch_block_t next) {
+        SGRSetTabBarMinimized(NO, NO);
+        SGRSetTabBarMinimized(YES, YES);
+        after(.15, ^{
+            UIView *glass = nil;
+            SGRNowPlayingCardSource(&glass);
+            HARNESS_CHECK(hasSpring(glass.layer));
+            moveThroughSheet(chrome, stays, next);
+        });
+    };
+    moveThroughSheet(chrome, YES, ^{
+        shrinking(YES, ^{
+            shrinking(NO, ^{
+                SGSetEnabled(SGRKeyBarCompact, YES);
+                SGRSetTabBarMinimized(NO, NO);
+                HARNESS_CHECK(mockClips(YES));
+                then();
+            });
+        });
+    });
+}
+
+static void checkClipsWithLine(SGHarnessChrome *chrome, BOOL named, dispatch_block_t then) {
+    mockLine(sgMockContent, named);
+    SGSetEnabled(SGRKeyBarCompact, NO);
+    SGRNowPlayingBarFollowTabBar();
+    UIView *glass = nil;
+    SGRNowPlayingCardSource(&glass);
+    HARNESS_CHECK(mockClips(YES) && (named || (sgMockProgress.clipsToBounds && sgMockProgress.layer.cornerRadius == .5)));
+    checkLinePixels(56);
+    SGRSetTabBarMinimized(YES, NO);
+    HARNESS_CHECK(mockClips(NO));
+    checkLinePixels(62);
+    // Spotify puts another content in the card, then another card in the bar: the ones that leave clip again.
+    UIView *content = sgMockContent, *card = content.superview, *bar = card.superview;
+    [content removeFromSuperview];
+    mockContent(card, named);
+    SGRNowPlayingBarFollowTabBar();
+    HARNESS_CHECK(content.clipsToBounds && sgMockContent != content && mockClips(NO));
+    checkLinePixels(62);
+    content = sgMockContent;
+    [card removeFromSuperview];
+    mockCard(bar);
+    mockLine(sgMockContent, named);
+    SGRNowPlayingBarFollowTabBar();
+    HARNESS_CHECK(content.clipsToBounds && card.clipsToBounds && sgMockContent.superview != card && mockClips(NO));
+    checkLinePixels(62);
+    SGRSetTabBarMinimized(NO, NO);
+    HARNESS_CHECK(mockClips(YES));
+    checkLinePixels(56);
+
+    SGRSetTabBarMinimized(YES, YES);
+    HARNESS_CHECK(mockClips(NO) && hasSpring(glass.layer));
+    lineSettles(chrome, @"line as the bar shrinks", NO, ^{
+        checkLinePixels(62);
+        SGRSetTabBarMinimized(NO, YES);
+        HARNESS_CHECK(mockClips(NO) && hasSpring(glass.layer) && glass.bounds.size.height == 56);
+        lineSettles(chrome, @"line as the bar expands", YES, ^{
+            SGRSetTabBarMinimized(YES, NO);
+            SGRSetTabBarMinimized(NO, YES);
+            after(.15, ^{
+                expectLineUncut(@"line before the bar turns back");
+                SGRSetTabBarMinimized(YES, YES);
+                HARNESS_CHECK(mockClips(NO));
+                lineSettles(chrome, @"line as the bar turns back", NO, ^{
+                    checkLinePixels(62);
+                    SGRSetTabBarMinimized(NO, YES);
+                    HARNESS_CHECK(mockClips(NO) && hasSpring(glass.layer));
+                    [glass.layer removeAllAnimations];
+                    lineSettles(chrome, @"line after a canceled expansion", YES, ^{
+                        checkLinePixels(56);
+                        SGSetEnabled(SGRKeyBarCompact, YES);
+                        SGRNowPlayingBarFollowTabBar();
+                        // The compact glass changes only its width as it minimizes: the clips wait for nothing.
+                        SGRSetTabBarMinimized(YES, YES);
+                        HARNESS_CHECK(mockClips(YES) && hasSpring(glass.layer) && glass.bounds.size.height == 48);
+                        SGSetEnabled(SGRKeyBarCompact, NO);
+                        SGRNowPlayingBarFollowTabBar();
+                        HARNESS_CHECK(mockClips(NO) && glass.bounds.size.height == 62);
+                        SGSetEnabled(SGRKeyBarCompact, YES);
+                        SGRNowPlayingBarFollowTabBar();
+                        HARNESS_CHECK(mockClips(YES) && hasSpring(glass.layer) && glass.bounds.size.height == 48);
+                        lineSettles(chrome, @"line of the compact bar", YES, ^{
+                            checkLinePixels(48);
+                            SGRSetTabBarMinimized(NO, NO);
+                            lineSettles(chrome, @"line of the bar at rest", YES, then);
+                        });
+                    });
+                });
+            });
+        });
+    });
+}
+
+// With Compact off the minimized glass overhangs the card, so Spotify's clips would cut the line while the glass moves.
+static void checkMovingClip(SGHarnessChrome *chrome, dispatch_block_t then) {
+    checkClipsWithLine(chrome, NO, ^{
+        checkSheets(chrome, ^{
+            checkClipsWithLine(chrome, YES, ^{ checkSheets(chrome, then); });
+        });
+    });
+}
+
+API_AVAILABLE(ios(26.0))
+static void checkAccessoryRows(SGHarnessChrome *chrome) {
+    UIWindow *window = chrome.view.window;
+    CGFloat width = window.bounds.size.width;
+    sgHarnessAppleBar = YES;
+    SGSetEnabled(SGRKeyNavbarMinimize, YES);
+    HarnessAccessoryController *fixture = [HarnessAccessoryController new];
+    [window insertSubview:fixture.view atIndex:0];
+    SGRUIKitTabBarLoaded(fixture);
+    UIView *place = installAccessory(window, fixture);
+    for (NSNumber *inlineMode in @[@NO, @YES]) {
+        BOOL minimized = inlineMode.boolValue;
+        CGRect slot = minimized ? CGRectMake(84, 764, width - 105, 56) : CGRectMake(21, 697, width - 42, 56);
+        place.frame = slot;
+        place.traitOverrides.tabAccessoryEnvironment = minimized ? UITabAccessoryEnvironmentInline : UITabAccessoryEnvironmentRegular;
+        [place setNeedsLayout];
+        [place layoutIfNeeded];
+        HARNESS_CHECK(CGRectEqualToRect(SGRUIKitAccessoryFrame(window), slot));
+        CGRect row = CGRectMake(21, slot.origin.y, width - 42, 56);
+        HARNESS_CHECK(minimized ? CGRectEqualToRect(SGRUIKitMinimizedRow(window), row) : CGRectIsNull(SGRUIKitMinimizedRow(window)));
+        UIView *glass = nil;
+        SGRNowPlayingCardSource(&glass);
+        CGRect visible = [glass convertRect:glass.bounds toView:window];
+        HARNESS_CHECK(!CGRectIsEmpty(visible) && CGRectEqualToRect(SGRNowPlayingBarFrameIn(window), visible));
+        CGRect expected = CGRectMake(21, visible.origin.y, width - 42, visible.size.height);
+        HARNESS_CHECK(CGRectEqualToRect(SGPageAccessoryRow(window), expected));
+        CGFloat floating;
+        SGBarBottomInsetForView(chrome.view, &floating);
+        HARNESS_CHECK(fabs(CGRectGetMaxY(chrome.view.frame) - chrome.view.safeAreaInsets.bottom - floating - visible.origin.y) < .5);
+        UIView *child = sgr_nowPlayingRoot;
+        child.hidden = YES;
+        SGHarnessVisibilityChanged(child);
+        HARNESS_CHECK(!fixture.place && fixture.tabBarMinimizeBehavior == UITabBarMinimizeBehaviorNever);
+        HARNESS_CHECK(!SGRUIKitTabBarMinimized() && CGRectIsNull(SGPageAccessoryRow(window)));
+        checkEmptyPlayer(chrome, child.superview);
+        [place.superview removeFromSuperview];
+        child.hidden = NO;
+        SGHarnessVisibilityChanged(child);
+        HARNESS_CHECK(fixture.place && fixture.tabBarMinimizeBehavior == UITabBarMinimizeBehaviorOnScrollDown);
+        place = installAccessory(window, fixture);
+        place.frame = slot;
+        place.traitOverrides.tabAccessoryEnvironment = minimized ? UITabAccessoryEnvironmentInline : UITabAccessoryEnvironmentRegular;
+        [place setNeedsLayout];
+        [place layoutIfNeeded];
+        HARNESS_CHECK(glass.window == window && !glass.hidden && glass.alpha > 0);
+        HARNESS_CHECK(CGRectEqualToRect(SGPageAccessoryRow(window), expected) && !CGRectIsNull(SGPlayerBarRow(chrome.view)));
+    }
+    UIWindow *otherWindow = [UIWindow new];
+    otherWindow.traitOverrides.displayScale = 3;
+    for (UIView *other in @[[UIView new], otherWindow]) {
+        HARNESS_CHECK(CGRectIsNull(SGRUIKitAccessoryFrame(other)) && CGRectIsNull(SGRUIKitMinimizedRow(other)));
+        HARNESS_CHECK(CGRectIsNull(SGRNowPlayingBarFrameIn(other)) && CGRectIsNull(SGPageAccessoryRow(other)));
+    }
+    chrome.npb.hidden = YES;
+    SGHarnessVisibilityChanged(sgr_nowPlayingRoot);
+    HARNESS_CHECK(!fixture.place && fixture.tabBarMinimizeBehavior == UITabBarMinimizeBehaviorNever);
+    HARNESS_CHECK(!SGRUIKitTabBarMinimized() && CGRectIsNull(SGPageAccessoryRow(window)));
+    [place.superview removeFromSuperview];
+    chrome.npb.hidden = NO;
+    SGHarnessVisibilityChanged(sgr_nowPlayingRoot);
+    HARNESS_CHECK(fixture.place && fixture.tabBarMinimizeBehavior == UITabBarMinimizeBehaviorOnScrollDown);
+    [fixture.view removeFromSuperview];
+    SGPageAccessoryRow = nil;
+    sgHarnessAppleBar = NO;
+}
+
 static void runEdges(SGHarnessChrome *chrome) {
     expectEdges(chrome, @"at rest");
+    if (sgJam) {
+        CGRect card = SGRNowPlayingCardFrameIn(chrome.view, NULL);
+        CGRect bar = SGRNowPlayingBarFrameIn(chrome.view);
+        HARNESS_CHECK(fabs(CGRectGetMinY(bar) - (CGRectGetMinY(card) - 40)) < .5);
+        HARNESS_CHECK(CGRectEqualToRect(SGRNowPlayingBarFrameIn(chrome.view.window), [chrome.view convertRect:bar toView:chrome.view.window]));
+        UIView *child = sgr_nowPlayingRoot;
+        child.hidden = YES;
+        SGHarnessVisibilityChanged(child);
+        checkEmptyPlayer(chrome, child.superview);
+        child.hidden = NO;
+        SGHarnessVisibilityChanged(child);
+        HARNESS_CHECK(CGRectEqualToRect(SGRNowPlayingBarFrameIn(chrome.view), bar));
+    }
     NSArray *args = SGHarnessTabArguments();
     if (![args containsObject:@"regular"] && !sgJam) {
         UIView *glass = nil;
@@ -1906,15 +2864,43 @@ static void runEdges(SGHarnessChrome *chrome) {
         UIColor *veil = ((UIVisualEffectView *)glass).contentView.backgroundColor;
         HARNESS_CHECK(!veil || CGColorGetAlpha(veil.CGColor) == 0);
         CGRect line = [sgMockProgress convertRect:sgMockProgress.bounds toView:glass];
-        HARNESS_CHECK(glass.bounds.size.height == 48 && line.size.height == 1 && CGRectGetMaxY(line) == 46);
+        HARNESS_CHECK(glass.bounds.size.height == 48 && fabs(line.size.height - 1) < .01 && fabs(CGRectGetMaxY(line) - 48) < .01);
         HARNESS_CHECK(fabs(CGRectGetMinX(line) - 16) < .5 && fabs(CGRectGetMaxX(line) - glass.bounds.size.width + 16) < .5);
-        HARNESS_CHECK(sgMockProgress.clipsToBounds && sgMockProgress.layer.cornerRadius == .5);
     }
     if ([args containsObject:@"three"]) checkHomeScroll(chrome);
-    if ([args containsObject:@"none"] && ![args containsObject:@"regular"] && ![args containsObject:@"rtl"] &&
-        ![args containsObject:@"one"] && ![args containsObject:@"three"]) checkPlayerRestore(chrome);
+    BOOL standard = [args containsObject:@"none"] && ![args containsObject:@"regular"] && ![args containsObject:@"rtl"] &&
+                    ![args containsObject:@"one"] && ![args containsObject:@"three"];
+    if (standard) checkPlayerRestore(chrome);
     NSUInteger tabs = systemBarIn(chrome.tabs.bar).items.count;
+    if (standard) {
+        SGRSetTabBarMinimized(YES, NO);
+        HARNESS_CHECK(SGRTabBarMinimized());
+        UIViewController *child = (id)sgr_nowPlayingRoot.nextResponder;
+        _TtC18NowPlaying_BarImpl36NowPlayingBarContainerViewController *container = (id)child.parentViewController;
+        [child willMoveToParentViewController:nil];
+        [child.view removeFromSuperview];
+        [child removeFromParentViewController];
+        [container.view setNeedsLayout];
+        [container.view layoutIfNeeded];
+        checkEmptyPlayer(chrome, container.view);
+        HARNESS_CHECK(!SGRTabBarMinimized() && systemBarIn(chrome.tabs.bar).items.count == tabs);
+        [container attachBar:child];
+        [container.view layoutIfNeeded];
+        UIView *glass = nil;
+        SGRNowPlayingCardSource(&glass);
+        HARNESS_CHECK(SGRNowPlayingBarPresentIn(chrome.view.window) && glass.window && !glass.hidden && glass.alpha > 0);
+        SGRSetTabBarMinimized(YES, NO);
+        HARNESS_CHECK(SGRTabBarMinimized());
+        chrome.npb.hidden = YES;
+        SGHarnessVisibilityChanged(sgr_nowPlayingRoot);
+        HARNESS_CHECK(!SGRTabBarMinimized() && systemBarIn(chrome.tabs.bar).items.count == tabs);
+        SGRSetTabBarMinimized(YES, NO);
+        HARNESS_CHECK(!SGRTabBarMinimized());
+        chrome.npb.hidden = NO;
+        SGHarnessVisibilityChanged(sgr_nowPlayingRoot);
+    }
     SGRSetTabBarMinimized(YES, NO);
+    if (standard) HARNESS_CHECK(SGRTabBarMinimized());
     [chrome.view layoutIfNeeded];
     if (sgJam || [args containsObject:@"rtl"]) {
         HARNESS_CHECK(!SGRTabBarMinimized() && systemBarIn(chrome.tabs.bar).items.count == tabs);
@@ -1940,8 +2926,13 @@ static void runEdges(SGHarnessChrome *chrome) {
                     SGRSetTabBarMinimized(NO, YES);
                     settled(chrome, ^{
                         expectEdges(chrome, @"expanded on the spring");
-                        puts("PASS all edges");
-                        exit(0);
+                        dispatch_block_t finish = ^{
+                            if (@available(iOS 26.0, *)) if (standard) checkAccessoryRows(chrome);
+                            puts("PASS all edges");
+                            exit(0);
+                        };
+                        if (standard) checkMovingClip(chrome, finish);
+                        else finish();
                     });
                 });
             };
@@ -1950,6 +2941,7 @@ static void runEdges(SGHarnessChrome *chrome) {
                 [sgJamStrip removeFromSuperview];
                 chrome.npbHeight.constant = 64;
                 [chrome.view layoutIfNeeded];
+                HARNESS_CHECK(CGRectEqualToRect(SGRNowPlayingBarFrameIn(chrome.view), SGRNowPlayingCardFrameIn(chrome.view, NULL)));
                 minimized();
             });
         });

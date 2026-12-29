@@ -5,9 +5,12 @@
 #import "Redesigned/Radio/RadioTransport.h"
 #import "Redesigned/Radio/RadioPlacement.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/MusicRecognition/RecognitionSession.h"
 #import <MediaPlayer/MediaPlayer.h>
+#import <objc/runtime.h>
 #include "radio-info.inc"
 #include "network.inc"
+#include "cards.inc"
 
 static NSNumber *placement;
 BOOL SGRedesignedUI(void) { return YES; }
@@ -41,10 +44,11 @@ static BOOL paused, playbackCategory;
 @interface Spotify : NSObject
 @property BOOL isPlaying, isPaused, isLoading;
 @property BOOL pauseRequested;
+@property Spotify *current;
 @end
 @implementation Spotify
 - (id)pause:(id)options { self.pauseRequested = YES; return nil; }
-- (id)state { return self; }
+- (id)state { return self.current ?: self; }
 @end
 
 static Spotify *spotify;
@@ -53,11 +57,89 @@ id<SPTPlayer> SGPublishedPlayer(void) { return (id)spotify; }
 id SGPlayerInstance(void) { return spotify; }
 SPTPlayerState *SGPlayerState(void) { return (id)spotify; }
 void SGAddPlayerStateObserver(id<SGPlayerStateObserver> recipient) { observer = recipient; }
+BOOL SGPlayerPlaybackIsRemote(void) { return NO; }
+BOOL SGEnabled(NSString *key) { return NO; }
+NSString *SGMusicToken(void) { return nil; }
 
 static void report(BOOL playing) {
     spotify.isPlaying = playing;
     spotify.isPaused = !playing;
     [observer playerStateDidReport:SGPlayerState()];
+}
+
+@interface Audio : NSObject
+@property BOOL active;
+@property AVAudioSessionCategory category;
+@property AVAudioSessionMode mode;
+@property AVAudioSessionCategoryOptions categoryOptions;
+@end
+@implementation Audio
+- (UIApplicationState)applicationState { return UIApplicationStateActive; }
+- (AVAudioSessionRouteDescription *)currentRoute { return nil; }
+- (BOOL)isInputAvailable { return NO; }
+- (BOOL)setActive:(BOOL)active error:(NSError **)error { _active = active; return YES; }
+- (BOOL)setActive:(BOOL)active withOptions:(AVAudioSessionSetActiveOptions)options error:(NSError **)error {
+    return [self setActive:active error:error];
+}
+- (BOOL)setCategory:(AVAudioSessionCategory)category mode:(AVAudioSessionMode)mode options:(AVAudioSessionCategoryOptions)options error:(NSError **)error {
+    _category = category;
+    _mode = mode;
+    _categoryOptions = options;
+    return YES;
+}
+- (BOOL)setCategory:(AVAudioSessionCategory)category error:(NSError **)error {
+    return [self setCategory:category mode:AVAudioSessionModeDefault options:0 error:error];
+}
+@end
+
+static id<SGRecognitionSource> interruptedCapture(Audio *audio, AVAudioSessionCategory prior) {
+    [audio setCategory:prior error:NULL];
+    id<SGRecognitionSource> source = SGMusicCapture();
+    // Input disappears after activation, before an actual microphone tap.
+    HARNESS_CHECK(![source listen:SGMusicShazam keepAudio:NO] && audio.active && [audio.category isEqual:AVAudioSessionCategoryPlayAndRecord]);
+    return source;
+}
+
+static void captureHandoff(SGRRadioPlayer *player, SGRStation *station) {
+    Audio *audio = [Audio new];
+    Method session = class_getClassMethod(AVAudioSession.class, @selector(sharedInstance));
+    Method app = class_getClassMethod(UIApplication.class, @selector(sharedApplication));
+    IMP fake = imp_implementationWithBlock(^id(id cls) { return audio; });
+    IMP originalSession = method_setImplementation(session, fake);
+    IMP originalApp = method_setImplementation(app, fake);
+    report(YES);
+    id<SGRecognitionSource> source = interruptedCapture(audio, AVAudioSessionCategoryPlayback);
+    HARNESS_CHECK(!(audio.categoryOptions & AVAudioSessionCategoryOptionMixWithOthers));
+    [source cancel];
+    HARNESS_CHECK(audio.active && [audio.category isEqual:AVAudioSessionCategoryPlayback]);
+
+    report(NO);
+    [player play:station];
+    [player stream:live changed:SGRRadioPlaying];
+    source = interruptedCapture(audio, AVAudioSessionCategoryPlayback);
+    [source cancel];
+    HARNESS_CHECK(audio.active && [audio.category isEqual:AVAudioSessionCategoryPlayback]);
+    [player stop];
+
+    source = interruptedCapture(audio, AVAudioSessionCategorySoloAmbient);
+    spotify.current = [Spotify new];
+    spotify.current.isLoading = YES;
+    [source cancel];
+    HARNESS_CHECK(audio.active && [audio.category isEqual:AVAudioSessionCategoryPlayback] && !audio.categoryOptions);
+    spotify.current = nil;
+
+    source = interruptedCapture(audio, AVAudioSessionCategorySoloAmbient);
+    [audio setCategory:AVAudioSessionCategoryPlayback mode:AVAudioSessionModeSpokenAudio options:0 error:NULL];
+    [source cancel];
+    HARNESS_CHECK(audio.active && [audio.mode isEqual:AVAudioSessionModeSpokenAudio]);
+
+    source = interruptedCapture(audio, AVAudioSessionCategorySoloAmbient);
+    HARNESS_CHECK(audio.categoryOptions & AVAudioSessionCategoryOptionMixWithOthers);
+    [source cancel];
+    HARNESS_CHECK(!audio.active && [audio.category isEqual:AVAudioSessionCategorySoloAmbient]);
+    method_setImplementation(app, originalApp);
+    method_setImplementation(session, originalSession);
+    imp_removeBlock(fake);
 }
 
 static void catalog(void) {
@@ -142,6 +224,7 @@ int main(void) {
     @autoreleasepool {
         catalog();
         directory();
+        [[SGRRadioBrowser new] checkSearch];
         playbackDestinations();
         discoveryFreshness();
         continuousPlayback();
@@ -154,6 +237,7 @@ int main(void) {
         HARNESS_CHECK(!live && player.state == SGRRadioStopped && SGRRadioLocation() == SGRRadioDisabled);
         placement = @1;
         HARNESS_CHECK(SGRRadioLocation() == SGRRadioTab);
+        captureHandoff(player, station);
         report(YES);
         [player play:station];
         HARNESS_CHECK(spotify.pauseRequested && !live && player.state == SGRRadioWaitingForSpotify);

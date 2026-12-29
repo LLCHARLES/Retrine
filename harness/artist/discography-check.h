@@ -600,6 +600,39 @@ static void releasePreference(NSString *key, NSInteger value, dispatch_block_t c
     [NSNotificationCenter.defaultCenter postNotificationName:SGRReleasePresentationDidChange object:nil];
 }
 
+static void verifyVisibleSelection(SGRArtistDiscography *view) {
+    discPress(view, @"Select");
+    discPress(view, @"Select All");
+    if (featuredFixture) {
+        HARNESS_CHECK(labelTitled(view, @"3 releases selected"));
+        releasePreference(SGRKeyArtistHideAppears, YES, ^{
+            releasePreference(SGRKeyArtistHideAlbums, YES, ^{
+                releasePreference(SGRKeyArtistHideSingles, YES, ^{
+                    HARNESS_CHECK(labelTitled(view, @"3 releases selected"));
+                    releasePreference(SGRKeyArtistHideLatest, YES, ^{
+                        HARNESS_CHECK(labelTitled(view, @"0 releases selected"));
+                    });
+                });
+            });
+        });
+    } else {
+        HARNESS_CHECK(labelTitled(view, @"4 releases selected"));
+        releasePreference(SGRKeyArtistHideSingles, YES, ^{
+            HARNESS_CHECK(labelTitled(view, @"2 releases selected"));
+            discPress(view, @"Deselect All");
+            discPress(view, @"Select All");
+            HARNESS_CHECK(labelTitled(view, @"2 releases selected"));
+            releasePreference(SGRKeyArtistHideCompilations, YES, ^{
+                HARNESS_CHECK(labelTitled(view, @"1 release selected"));
+                releasePreference(SGRKeyArtistHideAlbums, YES, ^{
+                    HARNESS_CHECK(labelTitled(view, @"0 releases selected"));
+                });
+            });
+        });
+    }
+    discPress(view, @"Cancel");
+}
+
 static void verifyOverrides(SGRArtistDiscography *view, dispatch_block_t done) {
     UIViewController *root = view.window.rootViewController;
     UICollectionView *albums = (id)view.subviews[1], *singles = (id)view.subviews[3], *mix = (id)view.subviews[7];
@@ -721,18 +754,21 @@ static void verifyDiscSelection(SGRArtistDiscography *view, dispatch_block_t don
             discQuery(discSearch(view), @"ep");
             HARNESS_CHECK(albums.hidden && !singles.hidden && [singles numberOfItemsInSection:0] == 2);
             discPress(view, @"Select All");
-            HARNESS_CHECK(labelTitled(view, @"3 releases selected"));
+            HARNESS_CHECK(labelTitled(view, @"2 releases selected"));
             discPress(view, @"Deselect All");
-            HARNESS_CHECK(labelTitled(view, @"1 release selected"));
+            HARNESS_CHECK(labelTitled(view, @"0 releases selected"));
             discQuery(discSearch(view), @"wonder");
             discPress(view, @"Select All");
             discQuery(discSearch(view), @"");
-            HARNESS_CHECK(labelTitled(view, @"2 releases selected"));
+            HARNESS_CHECK(labelTitled(view, @"1 release selected"));
             publishArchive(YES);
             SGRArtistSetLocalAlbums(kHiddenArtist, @[localArchive], YES);
             discQuery(discSearch(view), @"Archives");
             discPress(view, @"Select All");
             discQuery(discSearch(view), @"");
+            HARNESS_CHECK(labelTitled(view, @"1 release selected"));
+            [albums.delegate collectionView:albums didSelectItemAtIndexPath:discPath(0)];
+            [singles.delegate collectionView:singles didSelectItemAtIndexPath:discPath(0)];
             discPress(view, @"Hide selected");
             HarnessWhen(@"confirm selected releases", ^BOOL {
                 UIViewController *alert = root.presentedViewController;
@@ -1539,6 +1575,10 @@ static void verifyReleaseFilters(UINavigationController *navigation, dispatch_bl
     HarnessWhen(@"Show all hydration pending", ^BOOL { return suspendedDetails != nil; }, ^{
         releaseSnapshot(page, native, @[@"Singles and EPs", kAlbumWonder]);
         releaseSnapshot(page, native, @[@"Albums", kAlbumShawn]);
+        [native layoutIfNeeded];
+        UICollectionViewCell *album = [native cellForItemAtIndexPath:discPath(1)];
+        HARNESS_CHECK(album.window);
+        box(album.contentView, UIImageView.class, CGRectMake(16, 8, 96, 96), @"Encore.ImageView");
         dispatch_block_t resume = suspendedDetails;
         suspendedDetails = nil;
         resume();
@@ -1550,6 +1590,20 @@ static void verifyReleaseFilters(UINavigationController *navigation, dispatch_bl
         UILabel *select = labelTitled(view, @"Select");
         HARNESS_CHECK(select.window && CGRectContainsRect(view.bounds, [select convertRect:select.bounds toView:view]));
         checkAlbumsSelection(list);
+        if (SGRedesignedUI()) {
+            releaseSnapshot(page, native, @[@"New releases", kAlbumShawn, @"Singles and EPs", kAlbumWonder]);
+            SGRReleaseCard *latest = (id)fullRelease(list, 0, 0);
+            [latest layoutIfNeeded];
+            HARNESS_CHECK(labelTitled(list, @"Latest releases") && [latest.accessibilityValue isEqual:@"Album • 2024"]);
+            HARNESS_CHECK(CGSizeEqualToSize(latest.art.bounds.size, CGSizeMake(96, 96)));
+            CGRect strip = pills.frame;
+            UIEdgeInsets insets = native.contentInset;
+            UIEdgeInsets stale = insets;
+            stale.top += strip.size.height * 2;
+            native.contentInset = stale;
+            HARNESS_CHECK(CGRectEqualToRect(pills.frame, strip) && CGRectGetMinY(view.frame) == CGRectGetMaxY(strip));
+            native.contentInset = insets;
+        }
         releaseSnapshot(page, native, catalog);
         SGRArtistSetRelease(kHiddenArtist, kWonderEdition, @"2027", @"album");
         HARNESS_CHECK([fullRelease(list, 0, 0).accessibilityValue isEqual:@"2027 · Album"]);
@@ -1861,6 +1915,13 @@ static void verifyPopularToggle(UICollectionView *music, BOOL nativeLatest, disp
     };
     [data applySnapshotUsingReloadData:snapshot(PopularPreview) completion:nil];
     __block SGRArtistDiscography *view;
+    UIView *(^reservedPreview)(void) = ^UIView *{
+        for (UIView *part in list.subviews) {
+            if ([part isKindOfClass:UICollectionViewCell.class]) continue;
+            if (CGRectEqualToRect(part.frame, CGRectMake(0, 320, list.bounds.size.width, 88))) return part;
+        }
+        return nil;
+    };
     void (^toggle)(PopularState, dispatch_block_t) = ^(PopularState state, dispatch_block_t next) {
         BOOL expand = state == PopularExpanded, waiting = state == PopularBetweenBatches;
         NSInteger footer = expand ? 10 : waiting ? 4 : 5;
@@ -1882,6 +1943,11 @@ static void verifyPopularToggle(UICollectionView *music, BOOL nativeLatest, disp
             HARNESS_CHECK(presentation && presentation.bounds.size.height == height + inset);
             HARNESS_CHECK(shelves && shelves.bounds.size.height == height && CGRectGetMinY(shelves.frame) == inset);
             HARNESS_CHECK(CGRectGetMinY(presentation.frame) + inset == top + (nativeLatest ? 104 : 0));
+            UIView *preview = reservedPreview();
+            if (waiting) {
+                CALayer *shown = preview.layer.presentationLayer;
+                HARNESS_CHECK(shown && !shown.hidden && shown.opacity == 1 && !preview.userInteractionEnabled && preview.accessibilityElementsHidden);
+            } else HARNESS_CHECK(!preview);
             if (nativeLatest) {
                 CALayer *card = [list cellForItemAtIndexPath:discPath(heading + 1)].layer.presentationLayer;
                 HARNESS_CHECK(card && CGRectGetMinY(card.frame) == top && CGRectGetMaxY(card.frame) == CGRectGetMinY(presentation.frame));
@@ -1933,7 +1999,10 @@ static void verifyPopularToggle(UICollectionView *music, BOOL nativeLatest, disp
                 [list layoutIfNeeded];
                 return data.snapshot.numberOfItems == source.items.count && CGRectGetMinY(view.superview.frame) == 320 &&
                     view.superview.bounds.size.height == view.height && CGRectGetMinY(view.frame) == 0;
-            }, finish);
+            }, ^{
+                HARNESS_CHECK(!reservedPreview());
+                finish();
+            });
         };
         dispatch_block_t afterSplit = ^{
             toggle(PopularExpanded, ^{
@@ -2014,6 +2083,7 @@ static void verifyDiscography(UICollectionView *list, SGRListSource *source, UIV
             [rail.delegate collectionView:rail didSelectItemAtIndexPath:discPath(0)];
             HARNESS_CHECK([artistHarnessRoute.absoluteString isEqual:guest]);
             HARNESS_CHECK(searchAlbums == 1 && trackRequests == 0);
+            verifyVisibleSelection(view);
             dispatch_block_t afterOrder = ^{
                 UICollectionView *currentRail = (id)shelves().subviews[1];
                 SGRArtistSetRelease(kHiddenArtist, guest, @"2024", @"ep");
@@ -2164,6 +2234,7 @@ static void verifyDiscography(UICollectionView *list, SGRListSource *source, UIV
             HARNESS_CHECK([[eps cellForItemAtIndexPath:discPath(0)].accessibilityValue isEqual:@"2020 · EP"]);
         });
         CGFloat full = view.bounds.size.height;
+        verifyVisibleSelection(view);
         UISearchTextField *search = discSearch(view);
         HARNESS_CHECK([search becomeFirstResponder]);
         discQuery(search, @"SHÁWN album 2024");

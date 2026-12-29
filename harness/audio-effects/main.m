@@ -1462,6 +1462,32 @@ static void checkCrossfades(void) {
     }
 }
 
+static void checkLiveToggle(void) {
+    SGDSPEngine *engine = SGDSPEngineCreate(kRate);
+    float left[137], right[137], previous = 0.2f;
+    bool smooth = true, drained = false;
+    SGDSPEngineRestart(engine);
+    for (unsigned at = 0; at < 3072;) {
+        unsigned count = MIN(137u, 1024u - at % 1024);
+        for (unsigned i = 0; i < count; ++i)
+            left[i] = right[i] = 0.2f + (at + i) / 8192.f;
+        drained = SGDSPEngineProcessLive(engine, left, right, count, at >= 2048);
+        for (unsigned i = 0; i < count; ++i) {
+            smooth &= left[i] >= 0.2f && fabsf(left[i] - previous) < 0.001f && left[i] == right[i];
+            previous = left[i];
+        }
+        at += count;
+        if (at == 2048) CHECK(previous == 0.2f + 1023 / 8192.f, "live effects adopt one block of delay");
+    }
+    CHECK(smooth && drained && previous == 0.2f + 3071 / 8192.f, "live toggles preserve sound and return smoothly to current input");
+    SGDSPEngineRestart(engine);
+    SGDSPEngineProcessEffects(engine, left, right, 137);
+    bool silent = true;
+    for (unsigned i = 0; i < 137; ++i) silent &= left[i] == 0 && right[i] == 0;
+    CHECK(silent, "stopped stream primes silence, not a delayed tail");
+    SGDSPEngineFree(engine);
+}
+
 static void checkPresetSwap(void) {
     SGDSPEngine *engine = SGDSPEngineCreate(kRate);
     enum { frames = kSGDSPEngineBlock };
@@ -1710,6 +1736,7 @@ int main(int argc, const char *argv[]) {
     @autoreleasepool {
         setvbuf(stdout, NULL, _IOLBF, 0);
         if (argc == 2 && !strcmp(argv[1], "ambient")) {
+            checkLiveToggle();
             checkPresetSwap();
             checkFaults();
             checkBass();

@@ -209,27 +209,32 @@ static NSInteger rowCount(UITableView *table) {
 
 // Picks the row as a tap would; a row that answers to no delegate is tapped through the first control in it.
 // Only the cells on screen exist, so a row further down is scrolled to first (the table is hidden).
-static void selectRow(UITableView *table, NSIndexPath *path) {
+static BOOL selectRow(UITableView *table, NSIndexPath *path, BOOL (^current)(void)) {
     id<UITableViewDelegate> delegate = table.delegate;
-    if ([delegate respondsToSelector:@selector(tableView:willSelectRowAtIndexPath:)]) path = [delegate tableView:table willSelectRowAtIndexPath:path];
-    if (!path) return;
+    if ([delegate respondsToSelector:@selector(tableView:willSelectRowAtIndexPath:)]) {
+        NSIndexPath *selection = [delegate tableView:table willSelectRowAtIndexPath:path];
+        if (![selection isEqual:path] || !current()) return NO;
+    }
     if ([delegate respondsToSelector:@selector(tableView:didSelectRowAtIndexPath:)]) {
         [table selectRowAtIndexPath:path animated:NO scrollPosition:UITableViewScrollPositionNone];
         [delegate tableView:table didSelectRowAtIndexPath:path];
-        return;
+        return YES;
     }
     UITableViewCell *cell = [table cellForRowAtIndexPath:path];
     if (!cell && path.section < table.numberOfSections && path.row < [table numberOfRowsInSection:path.section]) {
         [table scrollToRowAtIndexPath:path atScrollPosition:UITableViewScrollPositionMiddle animated:NO];
         [table layoutIfNeeded];
+        if (!current()) return NO;
         cell = [table cellForRowAtIndexPath:path];
     }
     UIControl *control = (UIControl *)SGFirstView(cell, ^BOOL(UIView *view) {
         return [view isKindOfClass:UIControl.class] && view.userInteractionEnabled;
     });
+    if (!control.enabled) return NO;
     // Fired outside the log line: a log type that is off skips its arguments.
     NSString *fired = SGRFireControl(control);
     SGLog(@"system menu: the sheet's table has no didSelect, so %@ (row %ld%@)", fired, (long)path.row, cell ? @"" : @", no cell");
+    return YES;
 }
 
 // The mod's own rows in the table's header or footer view: the view itself or its children, controls of the
@@ -284,6 +289,9 @@ static SGRMenuAnchor *anchorIn(UIView *host);
 @property (nonatomic, weak) UIControl *spotify;
 @property (nonatomic, weak) UIViewController *presenter;
 @property (nonatomic, weak) UIViewController *presented;
+@property (nonatomic, weak) UIPresentationController *showing;
+@property (nonatomic, weak) UIView *hiddenContainer;
+@property (nonatomic) BOOL boundPresentation;
 @property (nonatomic, weak) SGRMenuAnchor *anchor;
 // The player's: its lead items before Spotify's rows, and its own items after them.
 @property (nonatomic, copy) SGRMenuItems lead, items;
@@ -602,8 +610,45 @@ static void preparePopover(UIViewController *presented, SGRMenuSession *session,
     }
 }
 
+@class SGRSheetCredit;
+static NSMutableArray<SGRSheetCredit *> *sg_playerCredits;
+static char kRetiredCredits;
+
+static void retireDirectOwner(UIViewController *controller, SGRMenuSession *session) {
+    if (!session.direct || !session.ended || objc_getAssociatedObject(controller, &kSessionKey) != session) return;
+    // An outstanding response can still arrive on a different controller, but it
+    // cannot claim a fresh showing of the one that already supplied this sheet.
+    objc_setAssociatedObject(controller, &kRetiredCredits, sg_playerCredits.count ? sg_playerCredits.copy : nil,
+                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(controller, &kSessionKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    UIView *container = session.hiddenContainer;
+    if (!session.revealed) {
+        container.alpha = 1;
+        container.userInteractionEnabled = YES;
+    }
+    [session restorePresenterDimmers];
+}
+
+static SGRMenuSession *presentationOwner(UIViewController *controller) {
+    SGRMenuSession *session = objc_getAssociatedObject(controller, &kSessionKey);
+    if (!session.direct || !session.ended || !session.boundPresentation) return session;
+    UIViewController *outer = outerController(controller);
+    if (outer.presentingViewController && session.showing == outer.presentationController) return session;
+    retireDirectOwner(controller, session);
+    return nil;
+}
+
+static void dismissSheet(UIViewController *presenter, dispatch_block_t completion) {
+    UIViewController *controller = presenter.presentedViewController;
+    SGRMenuSession *owner = objc_getAssociatedObject(controller, &kSessionKey);
+    [presenter dismissViewControllerAnimated:NO completion:^{
+        if (!controller.presentingViewController) retireDirectOwner(controller, owner);
+        if (completion) completion();
+    }];
+}
+
 BOOL SGRSystemMenuHolds(UIViewController *sheet) {
-    SGRMenuSession *session = objc_getAssociatedObject(sheet, &kSessionKey);
+    SGRMenuSession *session = presentationOwner(sheet);
     return session && !session.revealed;
 }
 
@@ -659,8 +704,6 @@ static void raiseHost(UIView *container) {
 - (UIViewController *)ownerFrom:(UIViewController *)presenter;
 @end
 
-static NSMutableArray<SGRSheetCredit *> *sg_playerCredits;
-
 static UIViewController *menuSource(UIView *button) {
     for (UIResponder *r = button.nextResponder; r; r = r.nextResponder)
         if ([r isKindOfClass:UIViewController.class]) return (UIViewController *)r;
@@ -696,6 +739,10 @@ static UIViewController *menuSource(UIView *button) {
     // the sheet has them. Customizable pages retain both end groups even when empty so they can change later.
     NSArray<NSArray<SGRSheetRow *> *> *_groups;
     __weak UITableView *_table;
+    NSDictionary<NSIndexPath *, NSArray *> *_visibleInputs;
+    NSArray<NSNumber *> *_nativeRowCounts;
+    NSDictionary<NSIndexPath *, NSNumber *> *_groupOffsets;
+    BOOL _layoutQueued;
     UIControl *_artworkSelection;
     // Run once the rows are read: More's items, a quick pick waiting for its row.
     NSMutableArray<dispatch_block_t> *_deferred, *_whenRead;
@@ -791,6 +838,26 @@ static UIViewController *menuSource(UIView *button) {
     [self completeDeferredRows];
     if (!_adopting) [self settleRowPresentation];
     return NO;
+}
+
+- (void)playerTableReloaded:(UITableView *)table {
+    if (!self.playerIdentity || table != _table) return;
+    _visibleInputs = nil;
+    [self sheetLaidOut];
+}
+
+- (void)sheetLaidOut {
+    if (_readingRows || self.revealed || (self.ended && !_waiting)) return;
+    if (!self.pageLayoutKey && !(self.playerIdentity && _groups)) {
+        [self rowsChanged];
+        return;
+    }
+    if (_layoutQueued) return;
+    _layoutQueued = YES;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        self->_layoutQueued = NO;
+        if ((!self.ended || self->_waiting) && !self.revealed) [self rowsChanged];
+    });
 }
 
 - (void)rowsChanged {
@@ -964,7 +1031,8 @@ static UIViewController *menuSource(UIView *button) {
     }
 }
 
-+ (SGRSheetCredit *)creditFrom:(UIViewController *)presenter requesting:(SGRMenuSession *)request sheet:(UIViewController *)sheet {
++ (SGRSheetCredit *)creditFrom:(UIViewController *)presenter requesting:(SGRMenuSession *)request
+                         outer:(UIViewController *)outer sheet:(UIViewController *)sheet {
     if (request && !request.playerIdentity)
         return !request.libraryCreate && request.spotify.window == request->_credit.window ? request->_credit : nil;
     if (request && request->_dispatchingPlayer && [sg_playerCredits containsObject:request->_credit]) return request->_credit;
@@ -972,9 +1040,11 @@ static UIViewController *menuSource(UIView *button) {
     // Sleep Timer's options are another context sheet from the same presenter. During a
     // row action only a matching track subject identifies a leftover player response.
     NSString *subject = sg_firing && sheet && !isCreateSheet(sheet) ? [SGSongMenuModel model:sheet].uri : nil;
+    NSArray *retired = objc_getAssociatedObject(outer, &kRetiredCredits);
     for (SGRSheetCredit *credit in sg_playerCredits) {
         if (![credit ownerFrom:presenter]) continue;
         if (request && credit.holder == request) return credit;
+        if ([retired containsObject:credit]) continue;
         if (sg_firing && ![subject isEqual:credit.uri]) continue;
         if (!residual) residual = credit;
     }
@@ -1150,7 +1220,7 @@ static BOOL sharesPlayerWindow(UIWindow *source, UIWindow *anchor) {
         [self hide];
     };
     // An earlier sheet still there (its menu closed while it came) goes first.
-    if (root.presentedViewController) [root dismissViewControllerAnimated:NO completion:present];
+    if (root.presentedViewController) dismissSheet(root, present);
     else present();
 }
 
@@ -1180,10 +1250,11 @@ static BOOL sharesPlayerWindow(UIWindow *source, UIWindow *anchor) {
     UIViewController *outer = self.presented;
     UIViewController *from = outer.presentingViewController;
     if (from && from.presentedViewController == outer && !outer.isBeingDismissed)
-        [from dismissViewControllerAnimated:NO completion:^{ host.hidden = YES; }];
+        dismissSheet(from, ^{ host.hidden = YES; });
 }
 
 - (void)sheetArrived {
+    if (presentationOwner(self.presented) != self) return;
     if (_drain) {
         [self finishDrainIn:nil];
         return;
@@ -1197,7 +1268,7 @@ static BOOL sharesPlayerWindow(UIWindow *source, UIWindow *anchor) {
         pick();
     }
     if (_dropOnArrival && !_waiting) {
-        [self.presented.presentingViewController dismissViewControllerAnimated:NO completion:nil];
+        dismissSheet(self.presented.presentingViewController, nil);
         return;
     }
     if (![self readRows]) [self pollRows];
@@ -1232,14 +1303,14 @@ static BOOL sharesPlayerWindow(UIWindow *source, UIWindow *anchor) {
     UIViewController *outer = outerController(self.presented);
     UIViewController *from = outer.presentingViewController;
     BOOL ownsSheet = from && from.presentedViewController == outer && !outer.isBeingDismissed &&
-                     !self.revealed && objc_getAssociatedObject(outer, &kSessionKey) == self;
+                     !self.revealed && presentationOwner(outer) == self;
     // Dismissing a presenter also tears down UIKit's menu. Wait for it to disappear first.
     if (ownsSheet && (self.keepsSuccessor || systemMenu(presentedInTree(outer)))) {
         UIViewController *successor = [self watchSuccessor];
         if (successor) return successor;
     }
     if (sg_firing == self) sg_firing = nil;
-    if (ownsSheet) [from dismissViewControllerAnimated:NO completion:nil];
+    if (ownsSheet) dismissSheet(from, nil);
     return nil;
 }
 
@@ -1691,6 +1762,81 @@ static BOOL sameRow(SGRSheetRow *a, SGRSheetRow *b) {
         [a.title isEqual:b.title] && (a.identifier == b.identifier || [a.identifier isEqual:b.identifier]);
 }
 
+static SGRSheetRow *readTableRow(UITableView *table, NSIndexPath *path, BOOL player) {
+    SGRSheetRow *row = SGRContextMenuReadRow(table, path, YES);
+    if (row && player) {
+        // The shared reader returns the words and glyph but not the detached cell's accessory.
+        UITableViewCell *cell = [table cellForRowAtIndexPath:path] ?: [table.dataSource tableView:table cellForRowAtIndexPath:path];
+        NSNumber *check = cellCheck(cell);
+        objc_setAssociatedObject(row, &kRowCheck, check, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    return row;
+}
+
+// Watch the inputs to the shared reader without creating offscreen cells, sorting
+// labels or rendering glyphs. Only the reader decides which title and state win.
+static NSDictionary<NSIndexPath *, NSArray *> *visibleInputs(UITableView *table) {
+    NSMutableDictionary *inputs = [NSMutableDictionary dictionary];
+    id<UITableViewDelegate> delegate = table.delegate;
+    for (NSIndexPath *path in table.indexPathsForVisibleRows) {
+        UITableViewCell *cell = [table cellForRowAtIndexPath:path];
+        if (!cell) continue;
+        BOOL highlight = ![delegate respondsToSelector:@selector(tableView:shouldHighlightRowAtIndexPath:)] ||
+            [delegate tableView:table shouldHighlightRowAtIndexPath:path];
+        NSMutableArray *values = [NSMutableArray arrayWithObjects:cellCheck(cell), @(cell.userInteractionEnabled), @(highlight), nil];
+        SGForEachView(cell, ^(UIView *view) {
+            if (view.accessibilityIdentifier.length) [values addObject:view.accessibilityIdentifier];
+            if (![view isKindOfClass:UILabel.class] || !SGRContextMenuShows(view)) return;
+            UILabel *label = (UILabel *)view;
+            if (label.text.length) [values addObject:@[label.text, @(label.enabled), @(label.alpha), (id)label.textColor ?: NSNull.null]];
+        });
+        inputs[path] = values;
+    }
+    return inputs;
+}
+
+- (NSArray *)updatedControls:(NSArray<SGRSheetRow *> *)rows inSlot:(UIView *)slot {
+    NSArray<UIControl *> *controls = modRowsIn(slot);
+    if (rows.count != controls.count) return [self modRows:controls];
+    for (NSUInteger i = 0; i < rows.count; i++) {
+        SGRSheetRow *row = rows[i];
+        UIControl *control = controls[i];
+        if (row.control != control || ![row.title isEqual:control.accessibilityLabel] ||
+            row.enabled != control.enabled || rowCheck(row).boolValue != control.selected) return [self modRows:controls];
+    }
+    return rows;
+}
+
+// Player groups keep the two control slots and a slot per section, even when empty.
+// nil means that paths or row identities need rebuilding.
+- (NSArray *)updatedPlayerGroups:(UITableView *)table {
+    if (!_visibleInputs || _table != table || _nativeRowCounts.count != (NSUInteger)table.numberOfSections) return nil;
+    for (NSInteger section = 0; section < table.numberOfSections; section++)
+        if (_nativeRowCounts[section].integerValue != [table numberOfRowsInSection:section]) return nil;
+    NSDictionary *inputs = visibleInputs(table);
+    NSMutableArray *updated = nil;
+    for (NSIndexPath *path in inputs) {
+        if ([inputs[path] isEqual:_visibleInputs[path]]) continue;
+        NSUInteger slot = path.section + 1;
+        SGRSheetRow *row = readTableRow(table, path, YES);
+        NSNumber *offset = _groupOffsets[path];
+        if (!offset && !row) continue;
+        if (!offset || !sameRow(row, _groups[slot][offset.unsignedIntegerValue])) return nil;
+        if (!updated) updated = [_groups mutableCopy];
+        if (updated[slot] == _groups[slot]) updated[slot] = [_groups[slot] mutableCopy];
+        updated[slot][offset.unsignedIntegerValue] = row;
+    }
+    NSArray *header = [self updatedControls:_groups.firstObject inSlot:table.tableHeaderView];
+    NSArray *footer = [self updatedControls:_groups.lastObject inSlot:table.tableFooterView];
+    if (header != _groups.firstObject || footer != _groups.lastObject) {
+        if (!updated) updated = [_groups mutableCopy];
+        updated[0] = header;
+        updated[updated.count - 1] = footer;
+    }
+    _visibleInputs = inputs;
+    return updated ?: _groups;
+}
+
 static BOOL samePlayerGroups(NSArray<NSArray<SGRSheetRow *> *> *before, NSArray<NSArray<SGRSheetRow *> *> *after) {
     if (before.count != after.count) return NO;
     for (NSUInteger g = 0; g < before.count; g++) {
@@ -1704,14 +1850,15 @@ static BOOL samePlayerGroups(NSArray<NSArray<SGRSheetRow *> *> *before, NSArray<
     return YES;
 }
 
-- (BOOL)playerRowCurrent:(SGRSheetRow *)row {
-    if (!self.playerIdentity && ![self trackMenu]) return YES;
+- (BOOL)rowCurrent:(SGRSheetRow *)row {
     if (!row.enabled) return NO;
     NSIndexPath *path = row.path;
-    if (!path) return row.control.enabled && ([self trackMenu] || row.control.selected == rowCheck(row).boolValue);
-    if (path.section >= _table.numberOfSections || path.row >= [_table numberOfRowsInSection:path.section]) return NO;
-    SGRSheetRow *live = SGRContextMenuReadRow(_table, path, YES);
-    NSNumber *check = cellCheck([_table cellForRowAtIndexPath:path]);
+    if (!path) return row.control.enabled && (!self.playerIdentity || row.control.selected == rowCheck(row).boolValue);
+    UITableView *table = _table;
+    if (!table.window || table != tableIn(self.sheet.viewIfLoaded, 0) || path.section < 0 || path.row < 0 ||
+        path.section >= table.numberOfSections || path.row >= [table numberOfRowsInSection:path.section]) return NO;
+    SGRSheetRow *live = readTableRow(table, path, self.playerIdentity != nil);
+    NSNumber *check = rowCheck(live);
     return live.enabled && sameRow(row, live) && (!rowCheck(row) || !check || [check isEqual:rowCheck(row)]);
 }
 
@@ -1729,7 +1876,8 @@ static BOOL samePlayerGroups(NSArray<NSArray<SGRSheetRow *> *> *before, NSArray<
     UIControl *artwork = [controlID isEqual:SGArtistProfileRowIdentifier] || [controlID isEqual:SGFolderRowIdentifier] ? row.control : nil;
     UIAction *action = [UIAction actionWithTitle:row.title image:SGRShowMenuIcons() ? row.image : nil identifier:identifier handler:^(UIAction *picked) {
         SGRMenuSession *owner = weakSelf;
-        if (!owner || owner.ended || ![owner playerCurrent] || ![owner playerRowCurrent:row]) return;
+        if (!owner || owner.ended || ![owner playerCurrent] || !row.enabled) return;
+        if ((owner.playerIdentity || [owner trackMenu]) && ![owner rowCurrent:row]) return;
         owner->_artworkSelection = artwork;
         weakSelf.pick = ^{
             SGRMenuSession *session = weakSelf;
@@ -1765,7 +1913,7 @@ static BOOL samePlayerGroups(NSArray<NSArray<SGRSheetRow *> *> *before, NSArray<
     UIAction *action = [UIAction actionWithTitle:SGL(@"settings.player.lyric_line.title", @"Lyrics Line")
         image:SGRShowMenuIcons() ? [UIImage systemImageNamed:@"captions.bubble"] : nil identifier:SGRMenuLyricsSwitch handler:^(UIAction *picked) {
             if (![weakSelf canPickSheetOption] || (picked.attributes & UIMenuElementAttributesDisabled)) return;
-            if (live && ![weakSelf playerRowCurrent:live]) return;
+            if (live && ![weakSelf rowCurrent:live]) return;
             weakSelf.pick = ^{ [weakSelf fireQuick:SGRMenuLyricsSwitch]; };
         }];
     BOOL off = live ? [live.identifier isEqualToString:@"28"] : SGRPlayerLyricsSwitchedOff();
@@ -1787,7 +1935,7 @@ static BOOL samePlayerGroups(NSArray<NSArray<SGRSheetRow *> *> *before, NSArray<
         UIAction *action = [UIAction actionWithTitle:item[0] image:[UIImage systemImageNamed:item[1]] identifier:quick handler:^(UIAction *picked) {
             if (![weakSelf canPickSheetOption] || (picked.attributes & UIMenuElementAttributesDisabled)) return;
             SGRSheetRow *live = row ?: [weakSelf rowForQuick:quick];
-            if (live && ![weakSelf playerRowCurrent:live]) return;
+            if (live && ![weakSelf rowCurrent:live]) return;
             weakSelf.pick = ^{ if (live) [weakSelf fire:live]; else [weakSelf fireQuick:quick]; };
         }];
         [self applyRow:row ?: cached[quick] toAction:action];
@@ -1815,7 +1963,7 @@ static BOOL samePlayerGroups(NSArray<NSArray<SGRSheetRow *> *> *before, NSArray<
         UIAction *action = [UIAction actionWithTitle:title image:SGRShowMenuIcons() ? [UIImage systemImageNamed:symbol] : nil identifier:number handler:^(UIAction *picked) {
             if (![weakSelf canPickSheetOption] || (picked.attributes & UIMenuElementAttributesDisabled)) return;
             SGRSheetRow *live = row ?: [weakSelf rowForQuick:number];
-            if (live && ![weakSelf playerRowCurrent:live]) return;
+            if (live && ![weakSelf rowCurrent:live]) return;
             weakSelf.pick = ^{ if (live) [weakSelf fire:live]; else [weakSelf fireQuick:number]; };
         }];
         [self applyRow:row ?: cached[number] toAction:action];
@@ -1886,35 +2034,13 @@ static BOOL samePlayerGroups(NSArray<NSArray<SGRSheetRow *> *> *before, NSArray<
             if (SGSongMenuSheetLoading(sheet) && _rowAttempts < (NSUInteger)ceil(kQuickWait / kRowsPoll)) return NO;
         }
         _readingRows = YES;
-        SGAlbumQueueInstall(sheet);
-        SGArtistProfileInstall(sheet);
-        SGFolderMenuInstall(sheet);
-        SGStatsMenuInstall(sheet);
-        [table layoutIfNeeded];
-        NSMutableArray<NSArray<SGRSheetRow *> *> *groups = [NSMutableArray array];
-        NSArray<SGRSheetRow *> *header = [self modRows:modRowsIn(table.tableHeaderView)];
-        if (header.count || self.pageLayoutKey || [self trackMenu]) [groups addObject:header];
-        for (NSInteger section = 0; section < table.numberOfSections; section++) {
-            NSMutableArray<SGRSheetRow *> *rows = [NSMutableArray array];
-            for (NSInteger index = 0; index < [table numberOfRowsInSection:section]; index++) {
-                SGRSheetRow *row = SGRContextMenuReadRow(table, [NSIndexPath indexPathForRow:index inSection:section], YES);
-                if (row && self.playerIdentity) {
-                    NSNumber *check = cellCheck([table cellForRowAtIndexPath:row.path]);
-                    objc_setAssociatedObject(row, &kRowCheck, check, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-                }
-                if (row) [rows addObject:row];
-            }
-            read += rows.count;
-            if (rows.count) [groups addObject:rows];
-        }
-        NSArray<SGRSheetRow *> *footer = [self modRows:modRowsIn(table.tableFooterView)];
-        if (footer.count || self.pageLayoutKey || [self trackMenu]) [groups addObject:footer];
-        mod = header.count + footer.count;
+        NSArray *groups = self.playerIdentity && _groups ? [self updatedPlayerGroups:table] : nil;
+        if (!groups) groups = [self snapshotTable:table sheet:sheet nativeCount:&read controlCount:&mod];
         _readingRows = NO;
-        if (!read && (self.items || [self trackMenu] || !mod)) return NO;
+        if (!groups) return NO;
         if (![self acceptPlayerSheet]) return YES;
         if (self.playerIdentity) {
-            if (_table == table && samePlayerGroups(_groups, groups)) return YES;
+            if (_table == table && (groups == _groups || samePlayerGroups(_groups, groups))) return YES;
             _liveChecks = [NSMutableSet set];
         }
         _table = table;
@@ -1923,9 +2049,11 @@ static BOOL samePlayerGroups(NSArray<NSArray<SGRSheetRow *> *> *before, NSArray<
     _rowsRequested = _rowsExhausted = NO;
     [_poll invalidate];
     _poll = nil;
-    CFTimeInterval now = CACurrentMediaTime(), from = self.touchedAt ?: self.takenAt;
-    SGLog(@"system menu: %lu of Spotify's rows and %lu of the mod's read in %.0f ms, %.2f s after the %@", (unsigned long)read,
-          (unsigned long)mod, (now - started) * 1000, now - from, self.touchedAt ? @"⋯ touch" : @"takeover");
+    if (read || mod) {
+        CFTimeInterval now = CACurrentMediaTime(), from = self.touchedAt ?: self.takenAt;
+        SGLog(@"system menu: %lu of Spotify's rows and %lu of the mod's read in %.0f ms, %.2f s after the %@", (unsigned long)read,
+              (unsigned long)mod, (now - started) * 1000, now - from, self.touchedAt ? @"⋯ touch" : @"takeover");
+    }
     if (!self.ended && !self.song) [self updateSongHeader];
     if (self.items) [self matchQuick];
     if (self.direct || self.layoutKey || (self.libraryCreate && SGBelowiOS26())) [self storeRows];
@@ -1941,6 +2069,44 @@ static BOOL samePlayerGroups(NSArray<NSArray<SGRSheetRow *> *> *before, NSArray<
     [self completeRowWaiters];
     if (!self.song) [self refreshPlayerMenu];
     return YES;
+}
+
+- (NSArray *)snapshotTable:(UITableView *)table sheet:(UIViewController *)sheet
+               nativeCount:(NSUInteger *)read controlCount:(NSUInteger *)mod {
+    SGAlbumQueueInstall(sheet);
+    SGArtistProfileInstall(sheet);
+    SGFolderMenuInstall(sheet);
+    SGStatsMenuInstall(sheet);
+    [table layoutIfNeeded];
+    NSMutableArray<NSArray<SGRSheetRow *> *> *groups = [NSMutableArray array];
+    NSArray<SGRSheetRow *> *header = [self modRows:modRowsIn(table.tableHeaderView)];
+    BOOL keepEnds = self.playerIdentity || self.pageLayoutKey || [self trackMenu];
+    if (header.count || keepEnds) [groups addObject:header];
+    NSMutableArray *counts = self.playerIdentity ? [NSMutableArray array] : nil;
+    NSMutableDictionary *offsets = self.playerIdentity ? [NSMutableDictionary dictionary] : nil;
+    for (NSInteger section = 0; section < table.numberOfSections; section++) {
+        NSMutableArray<SGRSheetRow *> *rows = [NSMutableArray array];
+        NSInteger count = [table numberOfRowsInSection:section];
+        if (counts) [counts addObject:@(count)];
+        for (NSInteger index = 0; index < count; index++) {
+            SGRSheetRow *row = readTableRow(table, [NSIndexPath indexPathForRow:index inSection:section], self.playerIdentity != nil);
+            if (!row) continue;
+            if (offsets) offsets[row.path] = @(rows.count);
+            [rows addObject:row];
+        }
+        *read += rows.count;
+        if (rows.count || self.playerIdentity) [groups addObject:rows];
+    }
+    NSArray<SGRSheetRow *> *footer = [self modRows:modRowsIn(table.tableFooterView)];
+    if (footer.count || keepEnds) [groups addObject:footer];
+    *mod = header.count + footer.count;
+    if (!*read && (self.items || [self trackMenu] || !*mod)) return nil;
+    if (self.playerIdentity) {
+        _nativeRowCounts = counts;
+        _groupOffsets = offsets;
+        _visibleInputs = visibleInputs(table);
+    }
+    return groups;
 }
 
 - (void)refreshPageMenu {
@@ -2115,9 +2281,9 @@ static BOOL sameToggle(NSString *cached, NSString *live) {
 - (void)fire:(SGRSheetRow *)row {
     if (![self acceptPlayerSheet]) return;
     UIViewController *presented = self.presented;
-    if (!presented.presentingViewController || self.revealed) return;
+    if (!presented.presentingViewController || self.revealed || (self.direct && presentationOwner(presented) != self)) return;
     // A stored action can have been enabled for the previous track but disabled in this sheet.
-    if (!row.enabled || ![self playerRowCurrent:row]) {
+    if (![self rowCurrent:row]) {
         [self reveal];
         return;
     }
@@ -2129,8 +2295,11 @@ static BOOL sameToggle(NSString *cached, NSString *live) {
     } else if (row.control) {
         [row.control sendActionsForControlEvents:UIControlEventTouchUpInside];
     } else {
-        UITableView *table = _table;
-        if (table.window) selectRow(table, row.path);
+        if (!selectRow(_table, row.path, ^BOOL{ return [self rowCurrent:row]; })) {
+            sg_firing = nil;
+            [self reveal];
+            return;
+        }
     }
     // A completed action can leave the original card up. Only a push reveals it; a modal keeps its presenter.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kSettle * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -2173,6 +2342,7 @@ static BOOL sameToggle(NSString *cached, NSString *live) {
     dispatch_async(dispatch_get_main_queue(), ^{
         UIViewController *presented = self.presented;
         if (self.revealed) return;
+        if (self.direct && presented && presentationOwner(presented) != self) return;
         if (self->_adopting) {
             self.pick = pick;
             self->_dropOnArrival = !pick;
@@ -2195,20 +2365,20 @@ static BOOL sameToggle(NSString *cached, NSString *live) {
         UIView *trigger = SGBelowiOS26() && (!self.direct || self.libraryCreate) ? self.anchor.superview : nil;
         if (!pick) {
             UIViewController *presenter = presented.presentingViewController;
-            [presenter dismissViewControllerAnimated:NO completion:^{
+            dismissSheet(presenter, ^{
                 [self restorePresenterDimmers];
                 if (self.bulkSelected) SGRPresentBulkTranslation(presenter, self.pageURI);
                 else if (self.colorSubject && [self playerCurrent])
                     SGShowTrackColors(self.direct ? SGTopController() : presenter, self.colorSubject);
                 else SGRDropdownReturnFocus(trigger);
-            }];
+            });
             // Never a hidden sheet left behind: should UIKit have turned the dismissal down, it is asked again.
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                 UIViewController *still = self.presented;
-                if (!still.presentingViewController || still.isBeingDismissed || self.revealed || [self watchSuccessor] ||
-                    objc_getAssociatedObject(still, &kSessionKey) != self) return;
+                if (!still.presentingViewController || still.isBeingDismissed || self.revealed ||
+                    presentationOwner(still) != self || [self watchSuccessor]) return;
                 SGLog(@"system menu: Spotify's hidden sheet was still up after the menu closed, dismissed again");
-                [still.presentingViewController dismissViewControllerAnimated:NO completion:nil];
+                dismissSheet(still.presentingViewController, nil);
             });
             return;
         }
@@ -2224,7 +2394,7 @@ static BOOL sameToggle(NSString *cached, NSString *live) {
             UIViewController *sheet = self.sheet;
             NSString *uri = sheet ? [SGSongMenuModel model:sheet].uri : nil;
             if ((self.song && ![self.song isEqual:songOf(self.spotify)]) || !sheet.viewIfLoaded.window || presented.isBeingDismissed ||
-                objc_getAssociatedObject(presented, &kSessionKey) != self || (_songURI != uri && ![_songURI isEqual:uri])) {
+                presentationOwner(presented) != self || (_songURI != uri && ![_songURI isEqual:uri])) {
                 [self settleRowPresentation];
                 return;
             }
@@ -2239,7 +2409,14 @@ static BOOL sameToggle(NSString *cached, NSString *live) {
 // and the player.
 - (void)hide {
     if (self.revealed || (self.ended && sg_firing == self)) return;
-    UIView *container = self.container;
+    if (self.direct && presentationOwner(self.presented) != self) return;
+    UIPresentationController *presentation = outerController(self.presented).presentationController;
+    UIView *container = presentation.containerView;
+    if (self.direct && container && !self.boundPresentation) {
+        self.showing = presentation;
+        self.hiddenContainer = container;
+        self.boundPresentation = YES;
+    }
     container.alpha = 0;
     container.userInteractionEnabled = NO;
     if (!self.libraryCreate || !SGUseLegacyGlass() || !container.window || container.window == sg_host || self.ended) return;
@@ -2280,6 +2457,7 @@ static BOOL sameToggle(NSString *cached, NSString *live) {
 
 - (void)reveal {
     if (self.revealed || ![self acceptPlayerSheet]) return;
+    if (self.direct && self.presented && presentationOwner(self.presented) != self) return;
     self.revealed = YES;
     if (sg_song == self) sg_song = nil;
     lightRow(self, NO);
@@ -2305,7 +2483,7 @@ static BOOL sameToggle(NSString *cached, NSString *live) {
 // showing is looked at afresh rather than left to a session that is over.
 static SGRMenuSession *sessionFor(UIViewController *controller, BOOL fresh) {
     for (UIViewController *vc = controller; vc; vc = vc.parentViewController) {
-        SGRMenuSession *session = objc_getAssociatedObject(vc, &kSessionKey);
+        SGRMenuSession *session = presentationOwner(vc);
         if (!session) continue;
         if (!fresh || !session.opened || session.direct || presentedInTree(outerController(vc))) return session;
         SGLog(@"system menu: a ⋯ sheet appears again holding an earlier showing's session (on %@), let go", NSStringFromClass(vc.class));
@@ -2318,6 +2496,63 @@ BOOL SGPlayerMenuReplaced(UIViewController *menu) {
     SGRMenuSession *session = sessionFor(menu, NO);
     return session && !session.revealed;
 }
+
+// Even a batch with unchanged counts can replace offscreen actions. Invalidate
+// after UIKit applies the mutation; nested notifications share one deferred read.
+static void playerTableReloaded(UITableView *table) {
+    [sessionFor(menuSource(table), NO) playerTableReloaded:table];
+}
+
+%hook _TtC24ContextMenu_InternalImplP33_8435B466A27588C97AB8E35FE583992A20ContextMenuTableView
+- (void)reloadData {
+    %orig;
+    playerTableReloaded((UITableView *)self);
+}
+- (void)reloadRowsAtIndexPaths:(NSArray<NSIndexPath *> *)paths withRowAnimation:(UITableViewRowAnimation)animation {
+    %orig;
+    playerTableReloaded((UITableView *)self);
+}
+- (void)reloadSections:(NSIndexSet *)sections withRowAnimation:(UITableViewRowAnimation)animation {
+    %orig;
+    playerTableReloaded((UITableView *)self);
+}
+- (void)reconfigureRowsAtIndexPaths:(NSArray<NSIndexPath *> *)paths {
+    %orig;
+    playerTableReloaded((UITableView *)self);
+}
+- (void)performBatchUpdates:(void (^)(void))updates completion:(void (^)(BOOL))completion {
+    %orig;
+    playerTableReloaded((UITableView *)self);
+}
+- (void)endUpdates {
+    %orig;
+    playerTableReloaded((UITableView *)self);
+}
+- (void)moveRowAtIndexPath:(NSIndexPath *)from toIndexPath:(NSIndexPath *)to {
+    %orig;
+    playerTableReloaded((UITableView *)self);
+}
+- (void)moveSection:(NSInteger)from toSection:(NSInteger)to {
+    %orig;
+    playerTableReloaded((UITableView *)self);
+}
+- (void)insertRowsAtIndexPaths:(NSArray<NSIndexPath *> *)paths withRowAnimation:(UITableViewRowAnimation)animation {
+    %orig;
+    playerTableReloaded((UITableView *)self);
+}
+- (void)deleteRowsAtIndexPaths:(NSArray<NSIndexPath *> *)paths withRowAnimation:(UITableViewRowAnimation)animation {
+    %orig;
+    playerTableReloaded((UITableView *)self);
+}
+- (void)insertSections:(NSIndexSet *)sections withRowAnimation:(UITableViewRowAnimation)animation {
+    %orig;
+    playerTableReloaded((UITableView *)self);
+}
+- (void)deleteSections:(NSIndexSet *)sections withRowAnimation:(UITableViewRowAnimation)animation {
+    %orig;
+    playerTableReloaded((UITableView *)self);
+}
+%end
 
 #pragma mark - the ⋯
 
@@ -2599,11 +2834,13 @@ static SGRMenuSession *pendingSheetRequest(void) {
         %orig;
         return;
     }
+    if (!presented.presentingViewController)
+        retireDirectOwner(presented, objc_getAssociatedObject(presented, &kSessionKey));
     UIWindow *in = self.viewIfLoaded.window;
     // The sheet the player's menu asked Spotify for: into the mod's window, unseen.
     SGRMenuSession *requesting = pendingSheetRequest();
     UIViewController *candidate = requesting || sg_playerCredits.count ? sheetIn(presented) : nil;
-    SGRSheetCredit *credit = [SGRMenuSession creditFrom:self requesting:requesting sheet:candidate];
+    SGRSheetCredit *credit = [SGRMenuSession creditFrom:self requesting:requesting outer:presented sheet:candidate];
     if (!((!requesting || requesting.playerIdentity) && credit && candidate) && systemMenu(presented)) {
         %orig;
         return;
@@ -2671,9 +2908,9 @@ static SGRMenuSession *pendingSheetRequest(void) {
                 active.ended = YES;
                 [active restorePresenterDimmers];
                 SGRDropdownInterrupt(in);
-                [presenter dismissViewControllerAnimated:NO completion:^{
+                dismissSheet(presenter, ^{
                     [presenter presentViewController:presented animated:animated completion:completion];
-                }];
+                });
                 return;
             }
             SGRDropdownInterrupt(in);
@@ -2705,7 +2942,7 @@ static SGRMenuSession *pendingSheetRequest(void) {
 static SGRMenuSession *claimPresentedPlayerSheet(UIViewController *outer, UIViewController *sheet) {
     SGRMenuSession *requesting = pendingSheetRequest();
     if ((requesting && !requesting.playerIdentity) || !outer.presentingViewController || outer.isBeingDismissed || claimRecent()) return nil;
-    SGRSheetCredit *credit = [SGRMenuSession creditFrom:outer.presentingViewController requesting:requesting sheet:sheet];
+    SGRSheetCredit *credit = [SGRMenuSession creditFrom:outer.presentingViewController requesting:requesting outer:outer sheet:sheet];
     UIViewController *owner = [credit ownerFrom:outer.presentingViewController];
     if (!owner || !outer.presentationController.containerView) return nil;
     SGRMenuSession *session = [SGRMenuSession reserveCredit:credit requesting:requesting];
@@ -2743,8 +2980,7 @@ static SGRMenuSession *claimPresentedPlayerSheet(UIViewController *outer, UIView
     // player's sheet stays hidden at every layout until it is shown.
     if (session && (!session.opened || session.direct) && !session.revealed) [session hide];
     // A playlist hook can install its controls after this hook returns from the same layout pass.
-    if (session.pageLayoutKey) dispatch_async(dispatch_get_main_queue(), ^{ [session rowsChanged]; });
-    else [session rowsChanged];
+    [session sheetLaidOut];
 }
 
 - (void)viewWillAppear:(BOOL)animated {

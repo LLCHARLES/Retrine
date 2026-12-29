@@ -143,6 +143,7 @@ SGRPagePreview *SGRSearchPreview(void) {
 }
 
 NSArray<SGModSection *> *SGRSearchSections(void) {
+    SGRMigrateSearchKeyboard();
     NSString *videosName = SGL(@"settings.search_tab.hide.watch_feeds.title", @"Video carousels");
     NSString *otherName = SGL(@"settings.search_tab.hide.other.title", @"Everything else");
     NSString *cardsName = SGL(@"settings.search_tab.cards.header", @"Category cards");

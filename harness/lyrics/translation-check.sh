@@ -16,7 +16,7 @@ sed -n '/^#pragma mark - Keep screen on/,$p' "$SRC/Redesigned/Lyrics/LyricsTools
 sed '/^#pragma mark - Keep screen on/,$d' "$SRC/Redesigned/Lyrics/LyricsTools.m" > "$OUT/tools.m"
 sed -n '/^BOOL SGRPlayerLyricsAvailable(void) {/,/^}/p' "$SRC/Redesigned/Player/PlayerLyrics.x" > "$OUT/lyrics-available.inc"
 sed '/^%hook /,$d' "$SRC/Shared/Player/PlayerEvents.x" > "$OUT/lyrics-player-events.inc"
-sed -n '/^SGModRow \*SGSliderRow(/,/^}/p' "$SRC/Settings/SGModPage.m" > "$OUT/lyrics-style.inc"
+sed -n '/^SGModRow \*SGSliderRow(/,/^}/p' "$SRC/Settings/SGModPageRows.inc" > "$OUT/lyrics-style.inc"
 sed -n '/^typedef void (\^SGRLookChange)/,/^static void presentStyleSheet(/{ /^static void presentStyleSheet(/!p; }' "$SRC/Redesigned/Lyrics/LyricsLookSettings.m" >> "$OUT/lyrics-style.inc"
 sed -n '/^static BOOL appleMusicMarks(/,/^}/p' "$HERE/../lyrics-page/main.m" >> "$OUT/lyrics-style.inc"
 xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -g -O0 -isysroot "$SDK" \

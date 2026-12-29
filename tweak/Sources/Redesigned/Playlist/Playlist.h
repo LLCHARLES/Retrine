@@ -24,7 +24,7 @@
 // Threading: main thread only.
 #import <UIKit/UIKit.h>
 #import "Core/SGLog.h"
-#import "PlaylistMetadataFilter.h"
+#import "PlaylistEditStore.h"
 
 // Read at launch, each on until switched off (PlaylistSettings.m). PlaylistHeader.x: a tap on the header's
 // picture opens the cover full screen (Kit/SGRCoverViewer.h).
@@ -53,9 +53,6 @@ typedef NS_ENUM(NSInteger, SGRPlaylistDisc) {
 #define SGRKeyPlaylistHideSaves @"spotifyglass.redesign.playlist.hide.saves"
 #define SGRKeyPlaylistHideRowCovers @"spotifyglass.redesign.playlist.hide.rowCovers"
 #define SGRKeyPlaylistHideAddedByPicture @"spotifyglass.redesign.playlist.hide.addedByPicture"
-// Local playlist name & description overrides (dictionary: playlist URI -> @{@"name": ..., @"description": ...}).
-#define SGRKeyPlaylistEdits @"spotifyglass.redesign.playlist.edits"
-#define SGRPlaylistEditsDidChange @"SGRPlaylistEditsDidChange"
 
 // Dedicated Liked Songs settings (applied when SGRPlaylistModelIsLiked(model) is YES).
 #define SGRKeyLikedHeaderStyle @"spotifyglass.redesign.liked.headerStyle"
@@ -70,12 +67,6 @@ typedef NS_ENUM(NSInteger, SGRPlaylistDisc) {
 static inline SGRLikedRowLine SGRLikedRowLineNow(void) {
     id raw = [NSUserDefaults.standardUserDefaults objectForKey:SGRKeyLikedRowLine];
     return [raw isKindOfClass:NSNumber.class] ? SGRLikedRowLineFromInteger([raw integerValue]) : SGRLikedRowLineArtist;
-}
-
-static inline NSDictionary<NSString *, NSString *> *SGRPlaylistEditForURI(NSString *uri) {
-    if (!sgr_validPlaylistURI(uri)) return nil;
-    id raw = [NSUserDefaults.standardUserDefaults objectForKey:SGRKeyPlaylistEdits];
-    return SGRPlaylistEditsValid(raw) ? ((NSDictionary *)raw)[uri] : nil;
 }
 
 UIViewController *SGRPlaylistSettingsPage(void);
@@ -99,7 +90,10 @@ extern NSString *const SGRCollectionArtistListIdentifier;
 extern NSString *const SGRPlaylistCurationIdentifier;
 BOOL SGRPlaylistClosesCuration(void);
 BOOL SGRPlaylistHeaderHasSort(UIView *page);
-void SGRPlaylistSortPlaced(UIView *curation);
+static inline Class SGRPlaylistSortRowClass(void) {
+    return NSClassFromString(@"_TtC21Reprise_ActionsBarKit28ActionsBarChipCollectionView")
+        ?: NSClassFromString(@"Reprise_ActionsBarKit.ActionsBarChipCollectionView");
+}
 UIView *SGRPlaylistSelectHost(UIView *tile);
 BOOL SGRPlaylistSelecting(UIView *chip);
 UIView *SGRPlaylistChipGlass(UIView *chip);

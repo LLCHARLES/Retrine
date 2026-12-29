@@ -3165,6 +3165,7 @@
 "settings.mod.backup.import_confirm.alert.message" = "Ваши настройки будут заменены параметрами из файла, экспортированного из версии %@. Отсутствующие в нём пункты сбросятся по умолчанию, кроме аудиопресетов: пресеты из файла добавятся (заменяя одноимённые), а ваши останутся. Spotify перезапустится.";
 "settings.mod.backup.import_confirm.alert.title" = "Импортировать настройки?";
 "settings.mod.backup.invalid_file.alert.message" = "Выберите файл, созданный через «Экспортировать настройки».";
+"settings.mod.backup.too_large" = "Размер резервной копии превышает лимит импорта в 5 МиБ.";
 "settings.mod.backup.invalid_file.alert.title" = "Не является файлом настроек";
 "settings.mod.export_settings.title" = "Экспортировать настройки";
 "settings.mod.import_settings.title" = "Импортировать настройки";
@@ -4911,7 +4912,6 @@
 "settings.tabbar.range" = "Высота над панелью";
 "settings.tabbar.reset_backdrop" = "Сбросить размытие и затемнение";
 "settings.tabbar.haptics" = "Вибрация при смене вкладки";
-"settings.tabbar.keyboard" = "Открывать клавиатуру при переходе в поиск";
 "settings.tabbar.fallback" = "Нет видимых вкладок. На панели показываются доступные стандартные вкладки, пока вы не включите хотя бы одну.";
 "settings.tabbar.intro" = "Перетащите для изменения порядка, нажмите для показа или скрытия.";
 "settings.tabbar.item.hidden.a11y" = "Скрыто";

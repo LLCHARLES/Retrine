@@ -204,7 +204,7 @@ static void checkCustomSearch(UIStackView *row, UITabBar *main, SPNavigationCont
     }
     SGRSetNavbarLayout(@[@{@"id":@"Home"}, preset, @{@"id":raw.text, @"hidden":@YES}]);
     SGRSetNavbarSplit(split ? @[preset] : @[]);
-    SGSetEnabled(SGRKeyNavbarKeyboard, YES);
+    SGSetEnabled(SGRKeySearchOpensKeyboard, YES);
     [home layoutSubviews];
     UITabBar *bar = split ? [main valueForKey:@"partner"] : main;
     NSUInteger index = split ? 0 : 1;
@@ -244,7 +244,7 @@ static void checkCustomSearch(UIStackView *row, UITabBar *main, SPNavigationCont
         [home layoutSubviews];
         dispatch_async(dispatch_get_main_queue(), ^{
             HARNESS_CHECK(openings == 1 && sgHarnessSelections == 1 && nav.topViewController == page);
-            [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyNavbarKeyboard];
+            [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeySearchOpensKeyboard];
             puts("[harness] PASS custom Search");
             exit(0);
         });

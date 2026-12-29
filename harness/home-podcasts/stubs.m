@@ -19,6 +19,7 @@ BOOL SGRHomeLook(void) { return NO; }
 UIMenu *SGRHomeOptionsMenu(UICollectionView *list) { return nil; }
 UIView *SGBarTab(NSString *ident) { return nil; }
 id SGRHomeFeedReceipt(UICollectionView *list) { return nil; }
+id SGRHomeFeedContentIdentity(UICollectionView *list) { return nil; }
 NSArray *SGRHomeFeedModel(UICollectionView *list) { return nil; }
 #endif
 UIView *SGRRadioHomeShelf(void) { return nil; }

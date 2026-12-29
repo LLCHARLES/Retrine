@@ -2,7 +2,8 @@
 #import "RadioPlacement.h"
 #import "Core/SGUIMode.h"
 #import "Core/SGLocalize.h"
-#import "Shared/Player/PlayerState.h"
+#import "Shared/Player/PlaybackActivity.h"
+#import "Shared/MusicRecognition/RecognitionSession.h"
 
 NSNotificationName const SGRRadioDidChange = @"SGRRadioDidChange";
 
@@ -17,20 +18,6 @@ __attribute__((constructor)) static void observePlacement(void) {
             [NSNotificationCenter.defaultCenter postNotificationName:SGRRadioPlacementChanged object:nil];
         });
     }];
-}
-
-static BOOL spotifyActive(SPTPlayerState *state) {
-    return !state.isPaused && (state.isPlaying || state.isLoading);
-}
-
-static id<SPTPlayer> spotifyPlayer(void) {
-    id<SPTPlayer> source = SGPublishedPlayer();
-    return [source respondsToSelector:@selector(pause:)] ? source : SGPlayerInstance();
-}
-
-static BOOL spotifyBusy(void) {
-    id<SPTPlayer> player = spotifyPlayer();
-    return spotifyActive(SGPlayerState()) || ([player respondsToSelector:@selector(state)] && spotifyActive(player.state));
 }
 
 @interface SGRRadioPlayer () <SGPlayerStateObserver>
@@ -48,6 +35,7 @@ static BOOL spotifyBusy(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         player = [SGRRadioPlayer new];
+        SGMusicSetStreamActive(^BOOL { return player->_stream && player.active; });
         SGAddPlayerStateObserver(player);
         [NSNotificationCenter.defaultCenter addObserver:player selector:@selector(placementChanged:) name:SGRRadioPlacementChanged object:nil];
     });
@@ -93,7 +81,7 @@ static BOOL spotifyBusy(void) {
 - (void)closeStream {
     SGRRadioStream *stream = _stream;
     _stream = nil;
-    if (stream) [stream closeRestoringAudioCategory:!spotifyBusy()];
+    if (stream) [stream closeRestoringAudioCategory:!SGSpotifyBusy()];
     _track = nil;
 }
 
@@ -114,7 +102,7 @@ static BOOL spotifyBusy(void) {
 }
 
 - (void)connect {
-    if (SGRRadioLocation() == SGRRadioDisabled || spotifyBusy()) {
+    if (SGRRadioLocation() == SGRRadioDisabled || SGSpotifyBusy()) {
         [self stop];
         return;
     }
@@ -134,11 +122,11 @@ static BOOL spotifyBusy(void) {
     _stations = [stations containsObject:station] ? [stations copy] : @[station];
     _station = station;
     _source = 0;
-    if (!spotifyBusy()) {
+    if (!SGSpotifyBusy()) {
         [self connect];
         return;
     }
-    id<SPTPlayer> player = spotifyPlayer();
+    id<SPTPlayer> player = SGSpotifyPlayer();
     if (![player respondsToSelector:@selector(pause:)]) {
         [self enter:SGRRadioFailed];
         return;
@@ -150,8 +138,8 @@ static BOOL spotifyBusy(void) {
 - (void)playerStateDidReport:(SPTPlayerState *)state {
     if (state != SGPlayerState() || !_station) return;
     if (_state == SGRRadioWaitingForSpotify) {
-        if (state && !spotifyBusy()) [self connect];
-    } else if (spotifyActive(state)) [self stop];
+        if (state && !SGSpotifyBusy()) [self connect];
+    } else if (SGSpotifyActive(state)) [self stop];
 }
 
 - (void)playerStateDidChange:(SPTPlayerState *)state {

@@ -926,10 +926,9 @@ static void exportHistory(SGListeningPage *page) {
     UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, SGL(@"settings.stats.a11y.preparing_export", @"Preparing export"));
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSError *error;
-        NSData *data = SGHistoryJSON(snapshot, &error);
         NSURL *url = [directory URLByAppendingPathComponent:@"Retrine-listening-history.json"];
-        BOOL saved = data && [NSFileManager.defaultManager createDirectoryAtURL:directory withIntermediateDirectories:YES attributes:nil error:&error]
-                          && [data writeToURL:url options:NSDataWritingAtomic error:&error];
+        BOOL saved = [NSFileManager.defaultManager createDirectoryAtURL:directory withIntermediateDirectories:YES attributes:nil error:&error]
+                  && SGWriteHistoryJSON(snapshot, url, &error);
         dispatch_async(dispatch_get_main_queue(), ^{
             if (!delegate.owner || pickerOwner(delegate.page) != delegate.owner) { [delegate finish]; return; }
             if (!saved) {
@@ -1069,17 +1068,22 @@ UIViewController *SGListeningStatsPage(void) {
         page.snapshot = nil;
         page.loading = YES;
         values[@"status"] = SGL(@"settings.stats.status.loading", @"Loading…");
-        if (!SGListeningLog()) {
+        SGPlayLog *log = SGListeningLog();
+        if (!log) {
             page.loading = NO;
             [page showSummaryError];
             values[@"status"] = SGL(@"settings.stats.status.error_retry", @"Could not load history. Reopen to retry.");
             [page.tableView reloadData];
             return;
         }
+        if (log.loadError || (page.snapshotGeneration != log.playsGeneration && !log.plays.count)) {
+            [page showSummaryError];
+            [page.tableView reloadData];
+        }
         SGListeningRead(^(NSArray<SGPlay *> *snapshot) {
             SGListeningPage *page = weakPage;
             if (!page || page.generation != generation) return;
-            if (SGListeningLog().loadError) {
+            if (!snapshot || log.loadError) {
                 page.loading = NO;
                 [page showSummaryError];
                 values[@"status"] = SGL(@"settings.stats.status.error_retry", @"Could not load history. Reopen to retry.");

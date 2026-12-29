@@ -88,6 +88,8 @@ static void checkLyrics(void) {
     HARNESS_CHECK(lyricsChoice() == SGRLyricsBackgroundStill);
     reduced = NO;
     Conditions.processInfo.thermalState = NSProcessInfoThermalStateFair;
+    HARNESS_CHECK(lyricsChoice() == SGRLyricsBackgroundAnimated);
+    Conditions.processInfo.thermalState = NSProcessInfoThermalStateSerious;
     HARNESS_CHECK(lyricsChoice() == SGRLyricsBackgroundStill);
     Conditions.processInfo.thermalState = NSProcessInfoThermalStateNominal;
     SGSetEnabled(SGKeyOptimizeLowPower, NO);
@@ -113,6 +115,10 @@ static void checkModes(void) {
     if (SGRedesignedUI() && getenv("MODE_INDEX")) {
         HARNESS_CHECK(SGCurrentVisualMode() == SGModeBubbles && cover.layer.cornerRadius == SGRModeCoverRadius(100));
         HARNESS_CHECK(SGRPlayerBackground() == SGRPlayerBackgroundScene);
+        cover.bounds = CGRectZero;
+        SGRModeFinishCover(cover);
+        cover.bounds = CGRectMake(0, 0, 64, 64);
+        HARNESS_CHECK(CGRectEqualToRect(cover.layer.sublayers.firstObject.frame, cover.bounds));
         SGRModeRemoveReflection(cover);
         HARNESS_CHECK(cover.layer.cornerRadius == 7 && !cover.clipsToBounds);
     } else {
@@ -169,6 +175,7 @@ static void checkPowerAndBlur(void) {
     process.thermalState = NSProcessInfoThermalStateFair;
     process.lowPowerModeEnabled = NO;
     refreshOptimizedMode();
+    HARNESS_CHECK(!SGOptimizedModeActive() && host.subviews.count == 2);
     process.thermalState = NSProcessInfoThermalStateNominal;
     refreshOptimizedMode();
     HARNESS_CHECK(host.subviews.count == 2);

@@ -403,8 +403,10 @@ int main(void) {
         HARNESS_CHECK([view valueForKey:@"_link"] && outputReader);
         thermal = NSProcessInfoThermalStateFair;
         [(id<Probe>)view playerStateDidChange:SGPlayerState()];
-        HARNESS_CHECK(SGRPlayerVisualiserShowing() && ![view valueForKey:@"_link"] && !outputReader);
+        HARNESS_CHECK(SGRPlayerVisualiserShowing() && [view valueForKey:@"_link"] && outputReader);
         thermal = NSProcessInfoThermalStateSerious;
+        [(id<Probe>)view playerStateDidChange:SGPlayerState()];
+        HARNESS_CHECK(SGRPlayerVisualiserShowing() && ![view valueForKey:@"_link"] && !outputReader);
         ignoreHeat = YES;
         [(id<Probe>)view playerStateDidChange:SGPlayerState()];
         HARNESS_CHECK(SGRPlayerVisualiserShowing() && [view valueForKey:@"_link"] && outputReader);

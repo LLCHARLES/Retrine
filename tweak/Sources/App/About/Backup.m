@@ -151,7 +151,13 @@ static UIAlertController *settingsAlert(NSString *title, NSString *message, UIAl
 static BOOL importable(NSString *key, id value, NSDictionary *registered, NSDictionary *catalog);
 
 // Resolve the source's pending migration before crossing installs. Rollback state stays local.
-static NSDictionary *coverChoices(NSDictionary *source) {
+static NSDictionary *migratedChoices(NSDictionary *source) {
+    if (source[SGRKeySearchKeyboardWas]) {
+        NSMutableDictionary *choices = [source mutableCopy];
+        choices[SGRKeySearchOpensKeyboard] = source[SGRKeySearchOpensKeyboard] ?: source[SGRKeySearchKeyboardWas];
+        [choices removeObjectForKey:SGRKeySearchKeyboardWas];
+        source = choices;
+    }
     id clips = source[SGKeyMotionSources], photo = source[SGRKeyArtistApplePhoto];
     if (!source[SGKeyArtistPhotoSources] && (clips || photo) &&
         (!clips || importable(SGKeyMotionSources, clips, nil, nil)) && (!photo || [photo isKindOfClass:NSNumber.class])) {
@@ -178,31 +184,39 @@ static NSDictionary *exportSettings(NSDictionary *stored) {
     }
     NSDictionary *registered = [NSUserDefaults.standardUserDefaults volatileDomainForName:NSRegistrationDomain];
     NSMutableDictionary *settings = [NSMutableDictionary dictionary];
-    [coverChoices(stored) enumerateKeysAndObjectsUsingBlock:^(NSString *key, id value, BOOL *stop) {
+    [migratedChoices(stored) enumerateKeysAndObjectsUsingBlock:^(NSString *key, id value, BOOL *stop) {
         if ([key isEqual:SGKeyDSPUserPresets]) settings[key] = SGDSPBackupPresets(value, NO);
         else if (importable(key, value, registered, nil) && [NSJSONSerialization isValidJSONObject:@[value]]) settings[key] = value;
     }];
     return settings;
 }
 
-void SGExportSettings(void) {
+static const NSUInteger kSettingsLimitBytes = 5 * 1024 * 1024;
+
+static void shareSettings(NSDictionary *settings) {
     NSDictionary *file = @{
         @"mod": @(SG_VERSION),
         @"spotify": [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"unknown",
-        @"settings": exportSettings(storedDefaults()),
+        @"settings": settings,
     };
     NSError *error = nil;
-    NSData *data = [NSJSONSerialization dataWithJSONObject:file options:NSJSONWritingPrettyPrinted | NSJSONWritingSortedKeys error:&error];
+    NSData *data = [NSJSONSerialization dataWithJSONObject:file options:NSJSONWritingSortedKeys error:&error];
     NSURL *url = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:@"spotifyglass-settings.json"]];
     UIViewController *top = SGTopController();
-    if (!data || ![data writeToURL:url options:NSDataWritingAtomic error:&error]) {
-        [top presentViewController:settingsAlert(SGL(@"settings.mod.export_settings.title", @"Export settings"), error.localizedDescription, nil, nil) animated:YES completion:nil];
+    BOOL oversized = data.length > kSettingsLimitBytes;
+    if (oversized || !data || ![data writeToURL:url options:NSDataWritingAtomic error:&error]) {
+        NSString *message = oversized ? SGL(@"settings.mod.backup.too_large", @"The backup exceeds the 5 MiB import limit.") : error.localizedDescription;
+        [top presentViewController:settingsAlert(SGL(@"settings.mod.export_settings.title", @"Export settings"), message, nil, nil) animated:YES completion:nil];
         return;
     }
     UIActivityViewController *sheet = [[UIActivityViewController alloc] initWithActivityItems:@[url] applicationActivities:nil];
     sheet.popoverPresentationController.sourceView = top.view;
     SGPresentDark(sheet);
     [top presentViewController:sheet animated:YES completion:nil];
+}
+
+void SGExportSettings(void) {
+    shareSettings(exportSettings(storedDefaults()));
 }
 
 static NSMutableString *diagnosticMetadata(void) {
@@ -225,6 +239,8 @@ static NSMutableString *diagnosticMetadata(void) {
     [text appendString:SGPlaybackTransitionDiagnostics()];
     [text appendString:@"\n== player layout, this launch\n"];
     [text appendString:SGPlayerLayoutDiagnostics()];
+    [text appendString:@"\n== system transport, this launch\n"];
+    [text appendString:SGTransportDiagnostics()];
     return text;
 }
 
@@ -391,7 +407,7 @@ static Class settingClass(NSString *key, NSDictionary *registered) {
             "redesign.home.previews redesign.home.shortcutGlass redesign.home.songSuggestions redesign.home.topPicks redesign.home.topPicksColour redesign.home.topPicksHeading "
             "redesign.inlinePlayer.artist redesign.library.hideChips redesign.lyrics.autoHide redesign.lyrics.autoTranslation redesign.lyrics.breakLabels redesign.lyrics.fullRate "
             "redesign.lyrics.keepAwake redesign.lyrics.landscape redesign.lyrics.rhymes redesign.lyrics.study redesign.lyricsPronunciation redesign.lyricsTranslation redesign.navbar redesign.navbar.fade redesign.navbar.hideLabels "
-            "redesign.navbar.haptics redesign.navbar.searchKeyboard redesign.navbar.blurPercent redesign.navbar.fadePercent redesign.navbar.fadeAbovePt shaderport.hdr shaderport.ambience shaderport.heatOverride shaderport.cardTrace "
+            "redesign.navbar.haptics redesign.navbar.blurPercent redesign.navbar.fadePercent redesign.navbar.fadeAbovePt shaderport.hdr shaderport.ambience shaderport.heatOverride shaderport.cardTrace "
             "nowPlayingBar.hideListeningBanner redesign.navbar.minimize redesign.navbar.symbols redesign.nowPlayingBar.artworkShape redesign.nowPlayingBar.inlineConnect redesign.nowPlayingBar.nextButton "
             "redesign.pageTitleWhenScrolled redesign.pageZoom redesign.pages.coverBeside redesign.pages.flatHeaderButtons redesign.plainCheck redesign.playInPageColour redesign.player.animatedStill "
             "redesign.player.animatedVisualizer redesign.player.holdNoClip redesign.player.noClipBackground redesign.player.background redesign.player.background.artwork redesign.player.followsCover redesign.player.headerGlass "
@@ -805,7 +821,7 @@ static BOOL validPinSnapshot(NSDictionary *settings, NSDictionary *stored, NSDic
 }
 
 static NSError *importSettings(NSDictionary *settings, NSUserDefaults *store, NSDictionary *stored) {
-    settings = coverChoices(fromSpotiExport(settings));
+    settings = migratedChoices(fromSpotiExport(settings));
     NSDictionary *registered = [store volatileDomainForName:NSRegistrationDomain];
     id designs = settings[SGKeyArtworkDesigns];
     if (designs) {
@@ -823,9 +839,14 @@ static NSError *importSettings(NSDictionary *settings, NSUserDefaults *store, NS
         if (settings[key] && ![settings[key] isEqual:@0] && ![settings[key] isEqual:@1]) coversFit = NO;
     if (coversFit && stored[SGRKeyFullBleedCovers] && ![store boolForKey:SGRKeyFullCoverMigrated])
         [store setBool:YES forKey:SGRKeyFullCoverMigrated];
-    for (NSString *key in stored)
-        if (!settings[key] && !keptWhenMissing(key) && (coversFit || ![covers containsObject:key]) &&
-            importable(key, stored[key], registered, nil)) [store removeObjectForKey:key];
+    for (NSString *key in stored) {
+        if ([key isEqual:SGRKeySearchKeyboardWas]) {
+            id replacement = settings[SGRKeySearchOpensKeyboard];
+            if (!replacement || importable(SGRKeySearchOpensKeyboard, replacement, registered, nil))
+                [store removeObjectForKey:key];
+        } else if (!settings[key] && !keptWhenMissing(key) && (coversFit || ![covers containsObject:key]) &&
+                   importable(key, stored[key], registered, nil)) [store removeObjectForKey:key];
+    }
     NSUInteger skipped = 0;
     NSDictionary *existing = stored[SGKeyDSPUserPresets];
     NSDictionary *catalog = [existing isKindOfClass:NSDictionary.class] ? existing : @{};
@@ -866,8 +887,6 @@ static NSError *importSettings(NSDictionary *settings, NSUserDefaults *store, NS
 - (void)finish;
 @end
 
-static const NSUInteger kSettingsImportLimitBytes = 5 * 1024 * 1024;
-
 static BOOL settingsPresentationAttached(UIViewController *owner, UIViewController *modal) {
     if (modal.presentingViewController) return YES;
     for (UIViewController *page = owner; page; page = page.parentViewController) {
@@ -880,18 +899,18 @@ static BOOL settingsPresentationAttached(UIViewController *owner, UIViewControll
 // so a file that grows after the size check cannot make the import allocate without a limit.
 static NSDictionary *readSettingsFile(NSURL *url) {
     NSNumber *size = nil;
-    if (![url getResourceValue:&size forKey:NSURLFileSizeKey error:nil] || size.unsignedLongLongValue > kSettingsImportLimitBytes) return nil;
+    if (![url getResourceValue:&size forKey:NSURLFileSizeKey error:nil] || size.unsignedLongLongValue > kSettingsLimitBytes) return nil;
     NSInputStream *stream = [NSInputStream inputStreamWithURL:url];
     [stream open];
     NSMutableData *data = [NSMutableData data];
     uint8_t buffer[16384];
     NSInteger count = 0;
-    while (data.length <= kSettingsImportLimitBytes
-           && (count = [stream read:buffer maxLength:MIN(sizeof(buffer), kSettingsImportLimitBytes + 1 - data.length)]) > 0) {
+    while (data.length <= kSettingsLimitBytes
+           && (count = [stream read:buffer maxLength:MIN(sizeof(buffer), kSettingsLimitBytes + 1 - data.length)]) > 0) {
         [data appendBytes:buffer length:(NSUInteger)count];
     }
     [stream close];
-    if (count < 0 || data.length > kSettingsImportLimitBytes) return nil;
+    if (count < 0 || data.length > kSettingsLimitBytes) return nil;
     id file = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
     return [file isKindOfClass:NSDictionary.class] && [file[@"settings"] isKindOfClass:NSDictionary.class] ? file : nil;
 }

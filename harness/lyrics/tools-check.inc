@@ -83,6 +83,8 @@ static void toolsChecks(UIWindow *window) {
     SGRKaraokeView *view = [[SGRKaraokeView alloc] initWithFrame:CGRectMake(0, 0, 360, 600)];
     view.traitOverrides.displayScale = 2;
     view.sizePlace = SGRLyricsPlacePlayer;
+    UIView *loadingWrapper = [UIView new];
+    [root.view addSubview:loadingWrapper];
     [root.view addSubview:view];
     [view tick];
     check(view.hidden && !SGRPlayerLyricsAvailable(), @"an unknown lookup is not a confirmed miss");
@@ -118,9 +120,35 @@ static void toolsChecks(UIWindow *window) {
     [retry sendActionsForControlEvents:UIControlEventTouchUpInside];
     check([retried isEqual:track] && loadingChanged && view.hidden && !toolNamed(view, @"Retry"),
           @"retry requests this song and signals the player's loading overlay without a second retry");
-    [NSNotificationCenter.defaultCenter removeObserver:observer];
     SGHarnessLooking = SGHarnessMissing = NO;
     SGHarnessRetryLyrics = nil;
+    SGKaraokeKeepLines(track, @[sungLine(1000, @"Imported verse")]);
+    [NSNotificationCenter.defaultCenter postNotificationName:SGKaraokeLinesKeptNotification object:track];
+    UIView *(^row)(NSInteger) = ^UIView *(NSInteger i) { return [view valueForKey:@"shown"][@(i)]; };
+    check(extrasWait(^BOOL { return [row(0).accessibilityLabel isEqual:@"Imported verse"] && loadingWrapper.alpha == 0; }),
+          @"measured imported lyrics cover the player's loading wrapper");
+    UIScrollView *scroll = [view valueForKey:@"scroll"];
+    [scroll.delegate scrollViewWillBeginDragging:scroll];
+    UIView *browsed = row(0);
+    [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsDidReloadNotification object:@"other"];
+    [view tick];
+    check([[view valueForKey:@"browsing"] boolValue] && row(0) == browsed && loadingWrapper.alpha == 0,
+          @"a different song's reload leaves the browsed import on screen");
+    SGKaraokeKeepLines(track, nil);
+    SGHarnessLooking = YES;
+    loadingChanged = NO;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsDidReloadNotification object:track];
+    [NSNotificationCenter.defaultCenter postNotificationName:SGKaraokeLinesKeptNotification object:track];
+    check(extrasWait(^BOOL {
+        return loadingChanged && view.hidden && loadingWrapper.alpha == 1 &&
+               ![view valueForKey:@"tops"] && ![[view valueForKey:@"shown"] count] && ![[view valueForKey:@"browsing"] boolValue];
+    }), @"deleting the import clears measured rows and reveals the loading wrapper on the same song");
+    [NSNotificationCenter.defaultCenter removeObserver:observer];
+    SGHarnessLooking = NO;
+    SGKaraokeKeepLines(track, @[sungLine(1000, @"Replacement verse")]);
+    [NSNotificationCenter.defaultCenter postNotificationName:SGKaraokeLinesKeptNotification object:track];
+    check(extrasWait(^BOOL { return [row(0).accessibilityLabel isEqual:@"Replacement verse"] && !view.hidden && loadingWrapper.alpha == 0; }),
+          @"replacement lyrics render and cover the loading wrapper again");
     SGKaraokeKeepLines(track, @[]);
     [view tick];
     [toolNamed(view, @"Import LRC…") sendActionsForControlEvents:UIControlEventTouchUpInside];
@@ -151,7 +179,6 @@ static void toolsChecks(UIWindow *window) {
     UIAction *offer = (id)itemIn(source.menu, @"Studio");
     check(!offer.attributes && tap(offer) && [(UIAction *)itemIn(source.menu, @"Studio") state] == UIMenuElementStateOn,
           @"a live offer becomes selectable and displays its selection");
-    UIView *(^row)(NSInteger) = ^UIView *(NSInteger i) { return [view valueForKey:@"shown"][@(i)]; };
     check(extrasWait(^BOOL { return [row(0).accessibilityLabel isEqual:@"Studio verse"]; }),
           @"switching away from the linked file displays the other provider");
     UIAction *file = (id)itemIn(source.menu, @"Imported lyrics");
@@ -172,7 +199,6 @@ static void toolsChecks(UIWindow *window) {
     HARNESS_AWAIT(row(0) && row(1));
     check(row(0).alpha == 0 && row(1).alpha == 1 && ![view lineUnder:row(0).center],
           @"a clipped earlier verse leaves as a whole and is not a seek target");
-    UIScrollView *scroll = [view valueForKey:@"scroll"];
     [scroll.delegate scrollViewWillBeginDragging:scroll];
     check(row(0).alpha == 1, @"hand browsing restores earlier verses");
     [view followSong];

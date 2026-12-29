@@ -109,4 +109,6 @@ sh "$HERE/../launch-catalyst.sh" "$APP" 'theme: PlanLabel-first direct badge and
 sh "$HERE/../launch-catalyst.sh" "$APP" 'theme: Spotify pick plus Light launch uses the clamped accent' --args themed-launch
 sh "$HERE/../launch-catalyst.sh" "$APP" 'theme: retained pages and cell reuse passed' --args navigation
 sh "$HERE/../launch-catalyst.sh" "$APP" 'theme: retained pages and cell reuse passed' --args navigation look
+sh "$HERE/../launch-catalyst.sh" "$APP" 'theme: chip sizing passed' --args pixel
+sh "$HERE/../launch-catalyst.sh" "$APP" 'theme: chip sizing passed' --args bubbles
 sh "$HERE/../launch-catalyst.sh" "$APP" 'theme: bright, dark, saturated, coverless, cleared and stale artwork passed'

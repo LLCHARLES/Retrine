@@ -27,6 +27,10 @@ for f in $navbar $systembar Shared/Navigation/StartPage.x Shared/Navigation/Link
     "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/$f" > "$OUT/gen/$name.m"
 done
 
+# Exercise the actual accessory geometry without the Spotify import hook.
+sed -n '/^#import /p; /^#pragma mark - the mini player/,/^#pragma mark - the pages/p' \
+    "$SRC/Redesigned/Navbar/TabBarUIKit.x" > "$OUT/gen/Accessory.m"
+
 SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
 if [ "${HARNESS_COMPOSED:-0}" = 1 ]; then
     xcrun swiftc -target "$(uname -m)-apple-ios17.0-simulator" -sdk "$SDK" -parse-as-library -wmo -emit-object \

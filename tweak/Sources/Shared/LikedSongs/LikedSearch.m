@@ -119,6 +119,7 @@ static const CGFloat minimumFieldHeight = 36;
 
 - (void)dismiss {
     if (!self.userInteractionEnabled) return;
+    self.albumMenuRequest = nil;
     if (self.selection.selecting) [self.selection cancel];
     self.selection.panel = nil;
     [self stopFollowingAlbum];
@@ -311,13 +312,16 @@ static const CGFloat minimumFieldHeight = 36;
 
 - (void)edit {
     if (self.field.markedTextRange || !self.userInteractionEnabled) return;
-    self.query = SGLikedNormalized(self.field.text);
+    NSString *query = SGLikedNormalized(self.field.text);
+    if (![self.query isEqual:query]) self.albumMenuRequest = nil;
+    self.query = query;
     [self displayResults:self.query.length != 0];
 }
 
 - (void)displayResults:(BOOL)show {
     self.fieldTop.constant = fieldPadding;
     if (!show) {
+        self.albumMenuRequest = nil;
         if (!self.playAlbumTrack) { [self dismiss]; return; }
         if (self.selection.selecting) [self.selection cancel];
         self.select.enabled = NO;

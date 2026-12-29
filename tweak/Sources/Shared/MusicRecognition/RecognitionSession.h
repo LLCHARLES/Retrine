@@ -39,6 +39,7 @@ typedef NS_ENUM(NSInteger, SGMusicState) {
 
 BOOL SGMusicOfflineError(NSError *error);
 id<SGRecognitionSource> SGMusicCapture(void);
+void SGMusicSetStreamActive(BOOL (^active)(void));
 
 @interface SGMusicClock : NSObject
 @property (nonatomic, readonly) BOOL paused;

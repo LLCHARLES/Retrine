@@ -497,13 +497,14 @@ static BOOL finerTiming(NSArray<SGKaraokeLine *> *shown, NSArray<SGKaraokeLine *
             [self dropMeasuredLines];
         }
     }
+    BOOL updateRecovery = !_lines || !_empty.hidden;
     if (!_lines && kept.count) {
         _lines = kept;
         SGLog(@"karaoke: showing %lu lines of %@", (unsigned long)_lines.count, track);
         [self timeLines];
         [self setNeedsLayout];
     }
-    if (!_lines || !_empty.hidden) [self updateRecoveryFor:track kept:kept];
+    if (updateRecovery) [self updateRecoveryFor:track kept:kept];
     [self setShowing:_tops != nil || !_empty.hidden];
     // Keep screen on: held while lines are shown and the song moves, let go a few seconds into a pause.
     if (_plain && _lines.count) [self plainAwake];

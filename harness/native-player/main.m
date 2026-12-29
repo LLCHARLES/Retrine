@@ -12,6 +12,9 @@
 #import <objc/runtime.h>
 #import "Native/Player/NowPlaying.h"
 #import "Native/Appearance/Appearance.h"
+#import "Native/Appearance/Repaint.h"
+#import "Native/Home/Home.h"
+#import "Native/Playlist/Playlist.h"
 #import "Core/SGBackdrop.h"
 #import "Core/SGPrefs.h"
 #import "Shared/Gestures/Gestures.h"
@@ -21,9 +24,37 @@
 
 #pragma mark - Spotify's classes, mocked
 
-// Hooked by PlayerDeclutter.x but not looked at here.
-@interface _TtC12Element_List18CollectionViewCell : UICollectionViewCell @end
+@interface SharedAttributesCell : UICollectionViewCell @end
+@implementation SharedAttributesCell
+- (UICollectionViewLayoutAttributes *)preferredLayoutAttributesFittingAttributes:(UICollectionViewLayoutAttributes *)attributes {
+    return attributes;
+}
+@end
+@interface _TtC12Element_List18CollectionViewCell : SharedAttributesCell @end
 @implementation _TtC12Element_List18CollectionViewCell @end
+@interface _TtC35ListUXPlatform_FreeTierPlaylistImpl25ElementCollectionViewCell : SharedAttributesCell @end
+@implementation _TtC35ListUXPlatform_FreeTierPlaylistImpl25ElementCollectionViewCell @end
+@interface _TtC16Home_EvoPageImpl33EvoLoadableResourceViewController : UIViewController @end
+@implementation _TtC16Home_EvoPageImpl33EvoLoadableResourceViewController @end
+@interface _TtC16Home_CarouselKit29TouchCancellingCollectionView : UICollectionView @end
+@implementation _TtC16Home_CarouselKit29TouchCancellingCollectionView @end
+
+__attribute__((objc_runtime_name("SGCustomVideo")))
+@interface HarnessVideo : NSObject
+@property(nonatomic, copy) UIView *(^cover)(void);
+@end
+@implementation HarnessVideo
++ (instancetype)shared {
+    static HarnessVideo *video;
+    if (!video) video = [HarnessVideo new];
+    return video;
+}
+- (void)refresh { if (self.cover) self.cover(); }
+- (void)useCover:(UIView *(^)(void))cover motionChanged:(void (^)(UIView *))changed {
+    self.cover = cover;
+    [self refresh];
+}
+@end
 @interface _TtC12Element_List21SupplementaryItemView : UICollectionReusableView @end
 @implementation _TtC12Element_List21SupplementaryItemView
 - (UICollectionViewLayoutAttributes *)preferredLayoutAttributesFittingAttributes:(UICollectionViewLayoutAttributes *)attributes {
@@ -185,6 +216,77 @@ static void checkCreditsCard(void) {
     proposed.size = CGSizeMake(358, 220);
     CGSize fitted = [cell preferredLayoutAttributesFittingAttributes:proposed].size;
     check(@"9.2.2 credits card collapses", fitted.height == 0, NSStringFromCGSize(fitted));
+}
+
+static void checkCollapsingCells(void) {
+    UICollectionViewCell *home = [_TtC12Element_List18CollectionViewCell new];
+    UIView *page = [mockClass("Home_EvoPageImplHarness") new];
+    [page addSubview:[mockClass("Discovery_PromoElementHarness") new]];
+    [home.contentView addSubview:page];
+    UICollectionViewCell *playlist = [_TtC35ListUXPlatform_FreeTierPlaylistImpl25ElementCollectionViewCell new];
+    UIView *pills = [UIView new];
+    pills.accessibilityIdentifier = @"PlaylistCuration.Row.CurationActionsToolbar";
+    [playlist.contentView addSubview:pills];
+    UICollectionViewLayoutAttributes *proposed = [UICollectionViewLayoutAttributes
+        layoutAttributesForCellWithIndexPath:[NSIndexPath indexPathForItem:0 inSection:0]];
+    proposed.size = CGSizeMake(320, 80);
+    for (UICollectionViewCell *cell in @[home, playlist]) {
+        NSString *key = cell == home ? SGHideHomePromo : SGHidePlaylistPills;
+        SGSetEnabled(key, YES);
+        cell.clipsToBounds = NO;
+        UICollectionViewLayoutAttributes *fit = [cell preferredLayoutAttributesFittingAttributes:proposed];
+        HARNESS_CHECK(fit != proposed && CGSizeEqualToSize(fit.size, CGSizeMake(320, 0)));
+        HARNESS_CHECK(proposed.size.height == 80 && cell.clipsToBounds);
+        [cell preferredLayoutAttributesFittingAttributes:proposed];
+        [cell prepareForReuse];
+        HARNESS_CHECK(!cell.clipsToBounds);
+        HARNESS_CHECK([cell preferredLayoutAttributesFittingAttributes:proposed].size.height == 0);
+        SGSetEnabled(key, NO);
+        HARNESS_CHECK([cell preferredLayoutAttributesFittingAttributes:proposed].size.height == 80 && !cell.clipsToBounds);
+        SGSetEnabled(key, YES);
+        for (NSNumber *reuse in @[@YES, @NO]) {
+            cell.clipsToBounds = YES; // Popular has temporarily clipped an unclipped row.
+            HARNESS_CHECK([cell preferredLayoutAttributesFittingAttributes:proposed].size.height == 0);
+            cell.clipsToBounds = NO;
+            if (reuse.boolValue) [cell prepareForReuse];
+            else {
+                SGSetEnabled(key, NO);
+                HARNESS_CHECK([cell preferredLayoutAttributesFittingAttributes:proposed].size.height == 80);
+            }
+            HARNESS_CHECK(!cell.clipsToBounds);
+        }
+        cell.clipsToBounds = YES;
+        SGSetEnabled(key, YES);
+        [cell preferredLayoutAttributesFittingAttributes:proposed];
+        [cell prepareForReuse];
+        HARNESS_CHECK(cell.clipsToBounds);
+        SGSetEnabled(key, NO);
+    }
+}
+
+static void checkHomeAttachment(void) {
+    UIViewController *page = [_TtC16Home_EvoPageImpl33EvoLoadableResourceViewController new];
+    UICollectionView *list = [[_TtC16Home_CarouselKit29TouchCancellingCollectionView alloc]
+        initWithFrame:CGRectMake(0, 0, 390, 750) collectionViewLayout:[UICollectionViewFlowLayout new]];
+    [page.view addSubview:list];
+    [page viewDidLayoutSubviews];
+    HARNESS_CHECK(sg_homeRoot == list);
+    UIView *cell = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 390, 100)];
+    UIView *surface = [[UIView alloc] initWithFrame:cell.bounds];
+    [cell addSubview:surface];
+    for (NSUInteger pass = 0; pass < 2; pass++) {
+        surface.layer.backgroundColor = [UIColor colorWithWhite:0.07 alpha:1].CGColor;
+        HARNESS_CHECK(surface.layer.backgroundColor);
+        [list addSubview:cell];
+        [list layoutSubviews];
+        HARNESS_CHECK(!surface.layer.backgroundColor);
+        [cell removeFromSuperview];
+    }
+    [list addSubview:cell];
+    [cell removeFromSuperview];
+    surface.layer.backgroundColor = UIColor.blackColor.CGColor;
+    [list layoutSubviews];
+    HARNESS_CHECK(surface.layer.backgroundColor);
 }
 
 static void runScrubChecks(UIWindow *window) {
@@ -380,6 +482,101 @@ static void runCoverChecks(UIWindow *window) {
 
 #pragma mark - app
 
+static void checkPlayerSwitches(UIWindow *window) {
+    SGSetEnabled(SGKeyPlayer, NO);
+    SGSetEnabled(SGKeyPlayerBackdrop, NO);
+    UIViewController *plane = [_TtC21NowPlaying_ScrollImpl27NPVBackgroundViewController new];
+    plane.view.frame = window.bounds;
+    plane.view.layer.backgroundColor = UIColor.blueColor.CGColor;
+    UIView *surface = [[UIView alloc] initWithFrame:plane.view.bounds];
+    surface.layer.backgroundColor = UIColor.redColor.CGColor;
+    UIView *gradient = [NSClassFromString(@"StackGradientView") new];
+    gradient.alpha = 0.5;
+    [surface addSubview:gradient];
+    CAGradientLayer *wash = [CAGradientLayer layer];
+    [plane.view.layer addSublayer:wash];
+    [plane.view addSubview:surface];
+    [plane viewDidLayoutSubviews];
+
+    UIViewController *header = [_TtC20NowPlaying_ModesImpl18HeaderElementsUnit new];
+    UIStackView *row = [[UIStackView alloc] initWithFrame:CGRectMake(0, 0, 300, 48)];
+    row.distribution = UIStackViewDistributionEqualSpacing;
+    for (NSUInteger i = 0; i < 2; i++) {
+        UIView *button = [UIView new];
+        [button.widthAnchor constraintEqualToConstant:48].active = YES;
+        [row addArrangedSubview:button];
+    }
+    [header.view addSubview:row];
+    [header viewDidLayoutSubviews];
+    UIViewController *duration = [_TtC20NowPlaying_ModesImpl19DurationElementUnit new];
+    UILabel *time = [UILabel new];
+    UIFont *original = [UIFont italicSystemFontOfSize:10];
+    time.font = original;
+    [duration.view addSubview:time];
+    [duration viewDidLayoutSubviews];
+    UIView *line = [_TtC22Lyrics_NPVContainerKit19LyricsContainerView new];
+    line.alpha = 0.875;
+    [line layoutSubviews];
+
+    UIScrollView *list = [[_TtC35NowPlaying_ContentLayerPlatformImpl24AccessibleCollectionView alloc]
+        initWithFrame:CGRectMake(0, 0, 320, 320)];
+    UIView *cell = [[_TtC28NowPlaying_ContentLayersImpl16CoverArtCellImpl alloc] initWithFrame:list.bounds];
+    UIView *tilt = [[_TtC35CreativeWorkCommons_CoverArtTiltKit16CoverArtTiltView alloc] initWithFrame:cell.bounds];
+    tilt.layer.cornerRadius = 5;
+    tilt.layer.shadowOpacity = 0.25;
+    tilt.layer.shadowRadius = 7;
+    tilt.layer.shadowColor = UIColor.redColor.CGColor;
+    tilt.layer.shadowOffset = CGSizeMake(1, 2);
+    UIImageView *art = [[UIImageView alloc] initWithFrame:tilt.bounds];
+    art.image = [UIImage systemImageNamed:@"star.fill"];
+    art.layer.cornerRadius = 3;
+    art.clipsToBounds = NO;
+    [tilt addSubview:art];
+    [cell addSubview:tilt];
+    [list addSubview:cell];
+    [window addSubview:list];
+    [tilt layoutSubviews];
+    [list layoutSubviews];
+    UIView *video = tilt.subviews.lastObject;
+    HARNESS_CHECK(video != art && video.layer.cornerRadius == 5);
+    UIView *previous = nil;
+    for (NSUInteger pass = 0; pass < 2; pass++) {
+        SGSetEnabled(SGKeyPlayer, YES);
+        SGSetEnabled(SGKeyPlayerBackdrop, YES);
+        UIView *glass = header.view.subviews.firstObject;
+        HARNESS_CHECK(header.view.subviews.count == 3 && glass != row && !glass.hidden);
+        UIView *backdrop = plane.view.subviews.firstObject;
+        HARNESS_CHECK(sg_npvBackdropRoot == plane.view && backdrop != surface && backdrop != previous);
+        HARNESS_CHECK(SGBackdropImageView(backdrop).image);
+        [plane viewDidLayoutSubviews];
+        UIView *late = [[UIView alloc] initWithFrame:surface.bounds];
+        [surface addSubview:late];
+        late.layer.backgroundColor = UIColor.yellowColor.CGColor;
+        HARNESS_CHECK(!late.layer.backgroundColor);
+        surface.layer.backgroundColor = UIColor.greenColor.CGColor;
+        HARNESS_CHECK(!plane.view.layer.backgroundColor && !surface.layer.backgroundColor && wash.hidden && gradient.alpha == 0);
+        HARNESS_CHECK(art.clipsToBounds && art.layer.cornerRadius == 12 && video.layer.cornerRadius == 12);
+        HARNESS_CHECK(tilt.layer.shadowOpacity == 0.45f && tilt.layer.shadowPath);
+        HARNESS_CHECK(fabs(line.alpha - 0.72) < 0.0001 && time.font.pointSize == 11);
+        SGSetEnabled(SGKeyPlayer, NO);
+        HARNESS_CHECK(glass.hidden && backdrop.superview == plane.view);
+        SGSetEnabled(SGKeyPlayerBackdrop, NO);
+        HARNESS_CHECK(!sg_npvBackdropRoot && !backdrop.superview && plane.view.subviews.count == 1);
+        HARNESS_CHECK(CGColorEqualToColor(plane.view.layer.backgroundColor, UIColor.blueColor.CGColor));
+        HARNESS_CHECK(CGColorEqualToColor(surface.layer.backgroundColor, UIColor.redColor.CGColor));
+        HARNESS_CHECK(CGColorEqualToColor(late.layer.backgroundColor, UIColor.yellowColor.CGColor));
+        [late removeFromSuperview];
+        HARNESS_CHECK(!wash.hidden && gradient.alpha == 0.5);
+        HARNESS_CHECK(!art.clipsToBounds && art.layer.cornerRadius == 3 && video.layer.cornerRadius == 5);
+        HARNESS_CHECK(tilt.layer.shadowOpacity == 0.25 && !tilt.layer.shadowPath && tilt.layer.shadowRadius == 7);
+        HARNESS_CHECK(CGColorEqualToColor(tilt.layer.shadowColor, UIColor.redColor.CGColor) &&
+                      CGSizeEqualToSize(tilt.layer.shadowOffset, CGSizeMake(1, 2)));
+        HARNESS_CHECK(line.alpha == 0.875 && [time.font isEqual:original]);
+        previous = backdrop;
+    }
+    [list removeFromSuperview];
+}
+
 static UIImageView *backgroundImage(UIViewController *controller, UIWindow *window) {
     controller.view.frame = window.bounds;
     [window addSubview:controller.view];
@@ -572,6 +769,10 @@ static void runFooterChecks(UIWindow *window) {
             exit(0);
         }
         if (!hiddenPreviewRun()) {
+            self.window.traitOverrides.displayScale = 2;
+            checkPlayerSwitches(self.window);
+            checkHomeAttachment();
+            checkCollapsingCells();
             runScrubChecks(self.window);
             runStepChecks(self.window);
             runTickChecks(self.window);
@@ -594,6 +795,7 @@ static void runFooterChecks(UIWindow *window) {
 // Before every %ctor, so the native look's gate reads on.
 __attribute__((constructor(101))) static void sg_harnessDefaults(void) {
     [NSUserDefaults.standardUserDefaults setBool:NO forKey:@"spotifyglass.redesign"];
+    [NSUserDefaults.standardUserDefaults setBool:YES forKey:SGKeyHomeGradient];
     [NSUserDefaults.standardUserDefaults setBool:[NSProcessInfo.processInfo.arguments containsObject:@"native-ui"] forKey:SGKeyAmoled];
     // PlayerDeclutter snapshots this switch in its constructor, just as a real launch does.
     [NSUserDefaults.standardUserDefaults setBool:hiddenPreviewRun() forKey:SGHideLyricsInline];

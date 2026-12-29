@@ -125,7 +125,7 @@ static NSArray<SGKaraokeLine *> *withoutMade(NSArray<SGKaraokeLine *> *lines) {
         SGRAutoTranslationUnavailable(_track, language);
         return;
     }
-    NSUInteger revision = SGRAutoTranslationClaim(_track, language);
+    NSUInteger revision = SGRAutoTranslationClaim(_track, language, _lines);
     if (!revision) return;
     __weak SGRKaraokeView *weakSelf = self;
     [self translateWith:^(NSArray *lines, NSString *track, NSString *to, SGRTranslated progress, SGRTranslated done) {

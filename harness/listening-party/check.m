@@ -121,6 +121,7 @@ static const SGPartyPositionReader position = {sourceSeconds, leadSeconds};
 @property (nonatomic) double seek;
 @property (nonatomic, strong) Sample *state;
 @property (nonatomic, strong) SPTPlayOptions *options;
+@property (nonatomic, copy) void (^completion)(id);
 @property (nonatomic, copy) void (^failure)(NSError *);
 @end
 @implementation Player
@@ -134,6 +135,10 @@ static const SGPartyPositionReader position = {sourceSeconds, leadSeconds};
 - (id)resume:(id)options { _paused = NO; return nil; }
 - (id)playContext:(SPTPlayerContext *)context options:(SPTPlayOptions *)options {
     _options = options;
+    return self;
+}
+- (id)addCallback:(void (^)(id))callback on:(dispatch_queue_t)queue {
+    _completion = callback;
     return self;
 }
 - (id)addErrorCallback:(void (^)(NSError *))callback on:(dispatch_queue_t)queue {
@@ -302,6 +307,44 @@ static void interruptions(void) {
     player.failure([NSError errorWithDomain:@"fixture" code:1 userInfo:nil]);
     follow(nil);
     HARNESS_CHECK(!player.options && sync.badge == SGPartyStatusBadgeUnavailable);
+    [state setValue:@YES forKey:@"isPaused"];
+    follow(song);
+    HARNESS_CHECK(!player.paused && sync.badge == SGPartyStatusBadgeNone && sync.driftMs);
+}
+
+static void settlement(void) {
+    SGPartyClock *clock = clockSamples();
+    SGPartySync *sync = [SGPartySync new];
+    Player *player = [Player new];
+    Sample *state = fixture();
+    void (^follow)(double) = ^(double now) {
+        [sync follow:playback() clock:clock nowMs:now player:(id)player state:state uri:nil position:position];
+    };
+    follow(2000);
+    HARNESS_CHECK(player.completion && player.failure);
+    void (^oldFailure)(NSError *) = player.failure;
+    player.options = nil;
+    [sync resetForWelcome];
+    follow(2100);
+    HARNESS_CHECK(player.options.seekTo.doubleValue == 10.1);
+    oldFailure([NSError errorWithDomain:@"old" code:1 userInfo:nil]);
+    player.completion(nil);
+    player.options = nil;
+    follow(2200);
+    HARNESS_CHECK(!player.options && !player.paused && sync.badge == SGPartyStatusBadgeNone);
+    follow(5100);
+    HARNESS_CHECK(player.paused && sync.badge == SGPartyStatusBadgeUnavailable);
+
+    [sync resetForWelcome];
+    HARNESS_CHECK(sync.badge == SGPartyStatusBadgeNone);
+    player.paused = NO;
+    follow(6000);
+    HARNESS_CHECK(player.options.seekTo.doubleValue == 14);
+    player.options = nil;
+    follow(9000);
+    HARNESS_CHECK(!player.options && !player.paused);
+    follow(12000);
+    HARNESS_CHECK(player.paused && sync.badge == SGPartyStatusBadgeUnavailable);
 }
 
 int main(void) {
@@ -313,6 +356,7 @@ int main(void) {
         seekFlushesLead();
         paused();
         interruptions();
+        settlement();
         puts("Listening party: protocol, transport, host, drift and interruption checks passed");
     }
 }

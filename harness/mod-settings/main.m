@@ -23,6 +23,7 @@
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "Core/SGPowerMode.h"
+#import "Core/SGVisualMode.h"
 #import "Settings/SGPage.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
@@ -552,6 +553,50 @@ __attribute__((constructor(101))) static void harnessClasses(void) {
     objc_registerClassPair(objc_allocateClassPair(UIViewController.class, kDrawerController, 0));
     objc_registerClassPair(objc_allocateClassPair(UICollectionView.class, kDrawerClass, 0));
     objc_registerClassPair(objc_allocateClassPair(UIViewController.class, kSettingsClass, 0));
+}
+
+static void checkFlagSummary(void) {
+    UIViewController *home = [UIViewController new];
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:home];
+    SGOpenModSettings(home.view);
+    SGModPage *page = (id)nav.topViewController;
+    SGModRow *flags = nil;
+    for (SGModSection *section in page.sections) for (SGModRow *row in section.rows)
+        if ([row.searchIdentifier isEqual:@"page.allflags"]) flags = row;
+    HARNESS_CHECK(flags.value);
+    NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
+    [store registerDefaults:@{@"spotifyglass.flag.registered": @YES}];
+    [page loadViewIfNeeded];
+    [page viewWillAppear:NO];
+    HARNESS_CHECK(!flags.value());
+    SGSetFlagOverride(@"fixture", @NO);
+    [page viewWillAppear:NO];
+    HARNESS_CHECK([flags.value() isEqual:@"1"]);
+    [store setBool:YES forKey:@"harness.unrelated"];
+    HARNESS_CHECK([flags.value() isEqual:@"1"]);
+    [store removeObjectForKey:@"harness.unrelated"];
+    [store removeObjectForKey:@"spotifyglass.flag.fixture"];
+    [page viewWillAppear:NO];
+    HARNESS_CHECK(!flags.value());
+}
+
+static void checkVisualRestart(void) {
+    SGModPage *appearance = (id)SGAppearancePage();
+    SGModRow *visual = nil;
+    for (SGModSection *section in appearance.sections) for (SGModRow *row in section.rows)
+        if ([row.searchIdentifier isEqual:SGKeyVisualMode]) visual = row;
+    HARNESS_CHECK(visual.page && SGRestartCount() == 0);
+    for (NSString *identifier in @[@"retrine.mode.1", @"retrine.mode.0"]) {
+        UIViewController *picker = visual.page();
+        UIControl *chip = (id)SGFirstView(picker.view, ^BOOL(UIView *v) {
+            return [v.accessibilityIdentifier isEqual:identifier];
+        });
+        HARNESS_CHECK(chip);
+        [chip sendActionsForControlEvents:UIControlEventTouchUpInside];
+        UIBarButtonItem *save = picker.navigationItem.rightBarButtonItem;
+        HARNESS_CHECK([UIApplication.sharedApplication sendAction:save.action to:save.target from:save forEvent:nil]);
+        HARNESS_CHECK(SGRestartCount() == ([identifier isEqual:@"retrine.mode.1"] ? 1 : 0));
+    }
 }
 
 // The `gated` page: a switch, ten rows of filler, then a headed and noted section whose twelve rows show only
@@ -1218,7 +1263,11 @@ static void addBars(UIWindow *window) {
             HARNESS_CHECK([side.view.backgroundColor isEqual:grey] && [drawer.backgroundColor isEqual:grey]);
             HARNESS_CHECK(!SGRIsGlassShape(first) && [glyph.tintColor isEqual:UIColor.whiteColor]);
         }
+        drawer.contentInset = UIEdgeInsetsMake(56, 4, 22, 8);
         empty(drawer);
+        HARNESS_CHECK(UIEdgeInsetsEqualToEdgeInsets(drawer.contentInset, UIEdgeInsetsMake(56, 4, 22, 8)));
+        drawer.contentInset = UIEdgeInsetsMake(0, 4, 22, 8);
+        [drawer layoutSubviews];
         HARNESS_CHECK(count(drawer) == 1 && drawer.contentInset.top == 56);
         HARNESS_CHECK(entry.superview == drawer && entry.subviews.firstObject == first);
         [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyHomePlayingColour];
@@ -1230,8 +1279,12 @@ static void addBars(UIWindow *window) {
         [settings viewDidLayoutSubviews];
         [list layoutIfNeeded];
         HARNESS_CHECK(count(list) == 1 && list.contentInset.bottom == 73);
+        list.contentInset = UIEdgeInsetsMake(9, 4, 73, 8);
         empty(list);
-        HARNESS_CHECK(count(list) == 1 && list.contentInset.bottom == 73);
+        HARNESS_CHECK(count(list) == 1 && UIEdgeInsetsEqualToEdgeInsets(list.contentInset, UIEdgeInsetsMake(9, 4, 73, 8)));
+        list.contentInset = UIEdgeInsetsMake(9, 3, 17, 5);
+        [list layoutSubviews];
+        HARNESS_CHECK(list.contentInset.bottom == 73);
         UIViewController *root = [NSClassFromString(@(kSettingsClass)) new];
         UINavigationController *stack = [[UINavigationController alloc] initWithRootViewController:root];
         for (NSNumber *replacement in @[@NO, @YES]) {
@@ -1250,6 +1303,8 @@ static void addBars(UIWindow *window) {
         }
         HARNESS_CHECK(count(drawer) == 1 && drawer.contentInset.top == 56);
         [side.view removeFromSuperview];
+        if (redesigned) checkVisualRestart();
+        checkFlagSummary();
         fprintf(stderr, "[harness] rows PASS: restored 17, preserved 42, reattached 73/129, drawer 56\n");
         if ([NSProcessInfo.processInfo.arguments.lastObject isEqual:@"rows"]) exit(0);
     } else if ([verb isEqualToString:@"styles"]) {

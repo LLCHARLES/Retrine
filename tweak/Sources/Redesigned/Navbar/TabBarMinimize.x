@@ -22,6 +22,7 @@ static SGRMinimizeTrack sg_track;
 static BOOL sg_waitForTouch;
 static BOOL sg_pending;
 static CGFloat sg_dragAnchor;
+static CGFloat sg_lastOffset, sg_lastHeight;
 static BOOL sg_dragging;
 
 static void clearClassified(void) {
@@ -52,6 +53,10 @@ static void applyScroll(void) {
     if (sg_track.minimized != SGRTabBarMinimized()) return;
     CGFloat range;
     CGFloat offset = scrollPosition(scrollView, &range);
+    CGFloat height = scrollView.contentSize.height;
+    CGFloat travel = offset - sg_lastOffset, growth = height - sg_lastHeight;
+    sg_lastOffset = offset;
+    sg_lastHeight = height;
     // Rubber-band resistance at the foot isn't travel. A shrinking top inset can briefly put
     // the feed above its new top, so keep the pan direction there without counting the excess.
     if (dragging(scrollView) && offset <= range) {
@@ -66,7 +71,16 @@ static void applyScroll(void) {
         sg_dragging = YES;
         sg_track.turn = fmax(0, fmin(range, advancing ? offset : turn));
         if (advancing) return;
-    } else sg_dragging = NO;
+    } else {
+        sg_dragging = NO;
+        // A refit above the viewport moves the offset and the foot together.
+        // Count only travel beyond that shared movement, never a reversal
+        // inferred from a size change below the viewport.
+        if (scrollView.isDecelerating) {
+            if (growth > 0 && travel > 0) sg_track.turn += fmin(growth, travel);
+            if (growth < 0 && travel < 0) sg_track.turn += fmax(growth, travel);
+        }
+    }
     BOOL legacy = SGBelowiOS26();
     BOOL minimized = SGRMinimizeStepEx(&sg_track, offset, 0, range, !legacy || SGEnabled(SGRKeyNavbarExpandOnScrollUp));
     BOOL sideways = SGRSideways(scrollView.window);
@@ -90,6 +104,8 @@ static void scrolled(UIScrollView *scrollView) {
         if (scrollView == sg_page) sg_waitForTouch = YES;
         sg_page = scrollView;
         sg_dragging = NO;
+        sg_lastOffset = offset;
+        sg_lastHeight = scrollView.contentSize.height;
         sg_track = (SGRMinimizeTrack){fmax(0, fmin(offset, range)), minimized};
     }
     if (scrollView.isTracking) sg_waitForTouch = NO;

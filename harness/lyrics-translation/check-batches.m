@@ -113,7 +113,12 @@ static void checkBulkRows(SGRAutoTranslator provider, NSArray *script, NSArray *
     NSArray *restored = aiLines(source);
     SGLyricsSyncSavedTranslation(track, @"ko", restored);
     CHECK([[restored valueForKey:@"translation"] isEqual:expected]);
-    SGLyricsDeleteTranslation(track, @"ko");
+    __block BOOL deleted = NO;
+    SGLyricsDeleteTranslationWithCompletion(track, @"ko", ^(NSError *error) {
+        CHECK(!error);
+        deleted = YES;
+    });
+    waitFor(^BOOL { return deleted; });
 }
 
 static void checkBatches(void) {
@@ -183,6 +188,7 @@ static void checkBatches(void) {
     testKeys = savedKeys;
     googleEnabled = savedGoogle;
     bingEnabled = savedBing;
+    // The delete callback can reach main before its queued summary finishes.
     SGLyricsSavedAI(@"notes", @"barrier", @"ko");
     CHECK([NSFileManager.defaultManager removeItemAtURL:SGLyricsTestCacheRoot() error:nil]);
     puts("Batch recovery: sparse bisection, terminal errors, stale answers, memo eligibility, bulk storage and interrupted progress");

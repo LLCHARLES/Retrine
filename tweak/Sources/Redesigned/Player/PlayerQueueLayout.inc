@@ -421,6 +421,7 @@ static const CGFloat kSnapDistance = 200;
     if (!_returning) return;
     _returning = NO;
     [self applyHeldTracks];
+    [self presentPendingMetadata];
 }
 
 - (void)applyHeldTracks {

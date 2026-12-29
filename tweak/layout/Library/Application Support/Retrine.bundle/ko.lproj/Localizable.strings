@@ -2877,6 +2877,7 @@
 "settings.mod.backup.import_confirm.alert.message" = "현재 설정이 버전 %@에서 내보낸 파일의 설정으로 대체됩니다. 파일에 없는 설정은 기본값으로 복원되지만, 오디오 프리셋은 예외입니다. 파일의 프리셋이 추가되고 이름이 같으면 교체되며, 기존 프리셋은 그대로 남습니다. Spotify가 다시 시작됩니다.";
 "settings.mod.backup.import_confirm.alert.title" = "설정을 가져오겠습니까?";
 "settings.mod.backup.invalid_file.alert.message" = "설정 내보내기로 생성된 파일을 선택하세요.";
+"settings.mod.backup.too_large" = "백업 파일이 가져오기 제한인 5 MiB를 초과합니다.";
 "settings.mod.backup.invalid_file.alert.title" = "설정 파일이 아님";
 "settings.mod.export_settings.title" = "설정 내보내기";
 "settings.mod.import_settings.title" = "설정 가져오기";
@@ -4490,7 +4491,6 @@ Premium, 광고 및 개인정보 페이지에서 포팅된 기능: 광고 숨기
 "settings.tabbar.range" = "막대 위로 퍼지는 높이";
 "settings.tabbar.reset_backdrop" = "배경 흐림 및 페이드 초기화";
 "settings.tabbar.haptics" = "탭 전환 시 진동";
-"settings.tabbar.keyboard" = "검색 탭에서 키보드 열기";
 "settings.tabbar.intro" = "드래그하여 순서를 변경하고, 탭하여 표시하거나 숨깁니다.";
 "settings.tabbar.item.hidden.a11y" = "숨김";
 "settings.tabbar.item.hint_edit" = "탭을 열어 편집합니다";

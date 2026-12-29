@@ -223,11 +223,45 @@ static void replaceDelegateMethod(Class cls, SEL sel, IMP replacement, IMP *orig
 %end
 
 static const long long kCreditsArtistOptions = 0x1 | 0x4; // Current stack, allow external applications.
-static const long long kGoToArtistOptions = 0x2; // Pop stack if possible.
+static const long long kPopStackIfPossible = 0x2;
+static char kQueuePending;
 
-%group SGCreditsNavigation
+// Spotify makes the dimmer pass touches at finger-up, but its modal presenter skips the
+// dismissing sheet and immediately asks the still-occupied player to present again.
+static BOOL queueAfterPlayerTransition(dispatch_block_t open) {
+    UIViewController *player = SGAppWindow().rootViewController.presentedViewController;
+    if (![player isKindOfClass:NSClassFromString(@"NowPlaying_ViewPageImpl.NowPlayingOverlayContainer")]) return NO;
+    if (objc_getAssociatedObject(player, &kQueuePending)) return YES;
+    UIViewController *sheet = player.presentedViewController;
+    if (sheet && ![sheet isKindOfClass:NSClassFromString(@"NavigationUI_SheetImpl.ContainerViewController")]) return NO;
+    if (sheet ? !sheet.isBeingDismissed : !player.isBeingPresented) return NO;
+    id<UIViewControllerTransitionCoordinator> transition = (sheet ?: player).transitionCoordinator;
+    if (sheet && transition.isInteractive) return YES;
+
+    // UIKit may call the completion even if registration returns NO and we route synchronously.
+    __block BOOL queued = NO;
+    queued = [transition animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
+        if (!queued) return;
+        BOOL cancelled = context.isCancelled;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            objc_setAssociatedObject(player, &kQueuePending, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            if (!cancelled && player.presentingViewController && !player.isBeingDismissed && !player.presentedViewController)
+                open();
+        });
+    }];
+    if (queued) objc_setAssociatedObject(player, &kQueuePending, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return queued;
+}
+
+%group SGPlayerNavigation
 %hook SPTLinkDispatcherImplementation
 - (void)navigateToURI:(NSURL *)uri options:(long long)options reason:(id)reason completionHandler:(id)completion resultHandler:(id)result {
+    if (options == kPopStackIfPossible && !completion && !result && NSThread.isMainThread &&
+        [uri.absoluteString isEqualToString:@"spotify:now-playing:queue"] && SGRedesignedUI()) {
+        if (queueAfterPlayerTransition(^{
+            %orig;
+        })) return;
+    }
     if (options == kCreditsArtistOptions && NSThread.isMainThread &&
         SGSpotifyValidURI([uri.absoluteString componentsSeparatedByString:@"?"].firstObject, @"artist")) {
         UIWindow *window = SGAppWindow();
@@ -239,8 +273,8 @@ static const long long kGoToArtistOptions = 0x2; // Pop stack if possible.
             [SGTopControllerInWindow(window, nil, nil) isKindOfClass:NSClassFromString(@"TrackCredits_CreditsPageImpl.CreditsViewController")]) {
             // The current-stack route pushes under Now Playing. Go to Artist lets
             // Spotify collapse the overlay and its presented sheets before routing.
-            SGLog(@"links: player credits artist options=%lld -> %lld", options, kGoToArtistOptions);
-            options = kGoToArtistOptions;
+            SGLog(@"links: player credits artist options=%lld -> %lld", options, kPopStackIfPossible);
+            options = kPopStackIfPossible;
         }
     }
     %orig;
@@ -277,7 +311,7 @@ static const long long kGoToArtistOptions = 0x2; // Pop stack if possible.
     %init;
     if (SGWGMethodMatches(class_getInstanceMethod(dispatcher, @selector(navigateToURI:options:reason:completionHandler:resultHandler:)),
                           "v", @[@"@", @"q", @"@", @"@?", @"@?"])) {
-        %init(SGCreditsNavigation);
+        %init(SGPlayerNavigation);
     }
     %init(SGSceneLinks, SGSpotifySceneDelegate = NSClassFromString(@"MusicApp_ContainerWiring.SpotifySceneDelegate"));
     SGRequireClasses(@[@"SPTLinkDispatcherImplementation"]);

@@ -20,6 +20,7 @@ typedef struct {
 typedef struct {
     SGRBarPicture cover;
     SGRBarLabels labels;
+    NSString *labelsID;
 } SGRBarPresentation;
 
 static BOOL trackDepthEnabled(void) {
@@ -140,21 +141,24 @@ static BOOL singleBarCover(UIView *view, UIImageView **host) {
     }
     SGRBarLabels live = SGRBarRenderedLabels(_pager, track);
     BOOL text = live.title.length > 0;
-    if (text && _waiting.text) {
-        _accepted.labels = (SGRBarLabels){[live.title copy], [live.artists copy]};
-        _waiting.text = NO;
-    } else [self acceptCredits:live];
+    if (text) [self acceptLabels:live];
     return (SGRTrackContent){cover, text};
 }
 
 - (void)refreshCredits {
-    [self acceptCredits:SGRBarRenderedLabels(_pager, _shownTrack)];
+    [self acceptLabels:SGRBarRenderedLabels(_pager, _shownTrack)];
 }
 
-- (void)acceptCredits:(SGRBarLabels)live {
-    if (_waiting.text || !_accepted.labels.title || _expected || _pager.dragging || _pager.decelerating) return;
-    if (![live.title isEqual:_accepted.labels.title] || [live.artists isEqual:_accepted.labels.artists]) return;
-    if (live.artists.length) _accepted.labels.artists = [live.artists copy];
+- (void)acceptLabels:(SGRBarLabels)live {
+    if (!live.title.length || ![_playing isEqual:SGRTrackQueueID(_shownTrack)]) return;
+    if (!_waiting.text && (_expected || _pager.dragging || _pager.decelerating)) return;
+    if (![_accepted.labelsID isEqual:_playing] || ![_accepted.labels.title isEqual:live.title]) {
+        _accepted.labelsID = [_playing copy];
+        _accepted.labels = (SGRBarLabels){[live.title copy], [live.artists copy]};
+    } else if (live.artists.length && ![live.artists isEqual:_accepted.labels.artists]) {
+        _accepted.labels.artists = [live.artists copy];
+    }
+    _waiting.text = NO;
 }
 
 - (void)remember:(SPTPlayerTrack *)track {
@@ -280,7 +284,8 @@ static BOOL singleBarCover(UIView *view, UIImageView **host) {
     UIImageView *bitmap = [[UIImageView alloc] initWithImage:frozen.cover.picture];
     UIView *leaving = coverFace(bitmap, _artwork);
     if (!_shownTrack.trackTitle.length) return;
-    SGRBarLabels labels = frozen.labels.title ? frozen.labels : SGRBarTrackLabels(old);
+    SGRBarLabels labels = [frozen.labelsID isEqual:origin] ? frozen.labels :
+        [SGRTrackQueueID(old) isEqual:origin] ? SGRBarTrackLabels(old) : (SGRBarLabels){0};
     UIView *oldText = labels.title.length ? SGRBarLeavingText(_pager, labels) : nil;
     __weak UIScrollView *pager = _pager;
     __weak SGRBarSwipe *owner = self;

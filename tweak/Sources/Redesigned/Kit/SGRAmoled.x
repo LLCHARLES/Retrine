@@ -55,13 +55,23 @@ static CGColorRef copyBlack(CGColorRef color) {
 }
 %end
 
-// Spotify's settings list paints nothing of its own and shows whatever sits under it, which is not
-// the base gray the hooks above turn black. The list is the top surface, so it takes the black.
+// Manage Defaults shares the Saved-in sheet's backing; standalone Settings owns its surface.
 %hook _TtC21Settings_PlatformImpl26SettingsListViewController
 - (void)viewDidLayoutSubviews {
     %orig;
-    for (UIView *sub in ((UIViewController *)self).view.subviews) {
-        if ([sub isKindOfClass:UICollectionView.class]) sub.backgroundColor = UIColor.blackColor;
+    UIView *root = ((UIViewController *)self).view;
+    BOOL inSavedSheet = NO;
+    for (UIView *ancestor = root.superview; ancestor; ancestor = ancestor.superview) {
+        if (SGClassNamed(ancestor.class, @"ATPContainerView")) {
+            inSavedSheet = YES;
+            break;
+        }
+    }
+    UIColor *fill = inSavedSheet ? UIColor.clearColor : UIColor.blackColor;
+    for (UIView *sub in root.subviews) {
+        if (![sub isKindOfClass:UICollectionView.class]) continue;
+        if (![sub.backgroundColor isEqual:fill]) sub.backgroundColor = fill;
+        if (inSavedSheet && sub.opaque) sub.opaque = NO;
     }
 }
 %end

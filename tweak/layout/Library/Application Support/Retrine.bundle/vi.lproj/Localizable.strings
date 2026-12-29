@@ -3086,6 +3086,7 @@
 "settings.mod.backup.import_confirm.alert.message" = "Cài đặt của bạn sẽ được thay bằng tệp xuất từ phiên bản %@. Những mục không có trong tệp sẽ về mặc định, ngoại trừ cấu hình âm thanh: các cấu hình trong tệp được thêm vào và ghi đè nếu trùng tên, còn cấu hình của bạn vẫn được giữ. Spotify sẽ khởi động lại.";
 "settings.mod.backup.import_confirm.alert.title" = "Nhập cài đặt?";
 "settings.mod.backup.invalid_file.alert.message" = "Hãy chọn tệp được tạo bởi tính năng Xuất cài đặt.";
+"settings.mod.backup.too_large" = "Bản sao lưu vượt quá giới hạn nhập 5 MiB.";
 "settings.mod.backup.invalid_file.alert.title" = "Không phải tệp cài đặt";
 "settings.mod.export_settings.title" = "Xuất cài đặt";
 "settings.mod.import_settings.title" = "Nhập cài đặt";
@@ -4828,7 +4829,6 @@
 "settings.tabbar.range" = "Chiều cao phía trên thanh";
 "settings.tabbar.reset_backdrop" = "Đặt lại độ mờ và lớp chuyển màu";
 "settings.tabbar.haptics" = "Rung khi chuyển thẻ";
-"settings.tabbar.keyboard" = "Mở bàn phím khi chuyển sang Tìm kiếm";
 "settings.tabbar.fallback" = "Không có tab nào hiển thị. Thanh sẽ hiện các tab mặc định khả dụng cho đến khi bạn hiện một tab.";
 "settings.tabbar.intro" = "Kéo để sắp xếp lại, chạm để hiện hoặc ẩn.";
 "settings.tabbar.item.hidden.a11y" = "Đã ẩn";

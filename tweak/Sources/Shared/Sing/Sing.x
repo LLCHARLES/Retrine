@@ -145,7 +145,7 @@ static const double kCrossfadeMost = 12;
 // Spotify playing with its music output silent this long: it plays on another device.
 static const NSTimeInterval kNoOutputFor = 3;
 
-static _Atomic(SGSingEngine *) sg_engine;   // made the first time the mic is on, never freed
+static _Atomic(SGSingEngine *) sg_engine;   // stable handle; the worker can retire its PCM independently
 static atomic_bool sg_formatTaken;          // Spotify's output is in a format Sing takes
 static atomic_bool sg_staged;               // the stage has run: Spotify's sound comes through the chain
 static atomic_bool sg_formatRefused;        // the stage was handed buffers it does not take
@@ -262,8 +262,9 @@ static OSStatus stage(UInt32 frames, AudioBufferList *data, SGPlayerPull pull, v
 
 #pragma mark - Spotify's audio thread
 
-static BOOL engineHasBufferedFrames(SGSingEngine *engine) {
+static BOOL needsDrain(SGSingEngine *engine) {
     if (!engine) return NO;
+    if (sg_drainPending) return YES;
     SGSingEngineStats stats = SGSingEngineReadStats(engine);
     return stats.written > stats.played;
 }
@@ -464,7 +465,7 @@ static void loaderChanged(void) {
     SGSingEngine *engine = atomic_load(&sg_engine);
     // Instruments in: the songs kept with it, before a window is separated with it.
     if (sg_apart) updateSongs();
-    if (engine) SGSingEngineSetSeparator(engine, stageWithoutModel() ? nil : separatorNow());
+    if (engine) SGSingEngineSetSeparator(engine, SGSingEngineOn(engine) && !stageWithoutModel() ? separatorNow() : nil);
     updateBand();
     switch (SGSingLoaderFastState()) {
         case SGSingFastReady:
@@ -1113,6 +1114,17 @@ void SGSingPartChanged(void) {
 
 static BOOL modelNeeded(void);
 
+// Match the loader's quick off/on grace without keeping the stage or its timer alive.
+static void reconcileBuffers(BOOL on) {
+    static NSUInteger epoch;
+    NSUInteger ticket = ++epoch;
+    if (on) return;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(SGSingLoaderKeepSeconds * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        SGSingEngine *engine = atomic_load(&sg_engine);
+        if (engine && ticket == epoch) SGSingEngineReleaseIdleBuffers(engine);
+    });
+}
+
 static void apply(void) {
     BOOL standalone = stageWithoutModel();
     BOOL on = standalone ? stageSource() == SGStageBands : SGSingRuns() && !SGSingMissing();
@@ -1126,7 +1138,8 @@ static void apply(void) {
     if (SGSingDevicePolicy() == SGSingForegroundGPU && (!gpuStems() || stageSource() != SGStageStems) &&
         SGSingLoaderFastState() != SGSingFastNone) SGSingLoaderDropFast(@"foreground stems ended");
     SGSingEngine *engine = atomic_load(&sg_engine);
-    if (on && !engine) {
+    BOOL creating = on && !engine;
+    if (creating) {
         engine = SGSingEngineCreate();
         if (!engine) return;
         os_unfair_lock_lock(&sg_formatLock);
@@ -1167,15 +1180,18 @@ static void apply(void) {
     // Instruments may have been kept.
     if (sg_apart) updateSongs();
     if (!engine) return;
-    SGSingEngineSetSeparator(engine, standalone ? nil : separatorNow());
+    BOOL wasOn = SGSingEngineOn(engine);
+    if (sg_stopKind || sg_refused) on = NO;
+    SGSingEngineSetSeparator(engine, on && !standalone ? separatorNow() : nil);
     holdBudget(engine);
     SGSingEngineSetPaused(engine, standalone || held || rest || sg_interrupted);
     SGSingEngineSetPlaybackPaused(engine, SGPlayerState().isPaused);
     os_unfair_lock_lock(&sg_commandAdmission);
-    if (sg_stopKind || sg_refused) on = NO;
     SGSingEngineSetOn(engine, on);
+    on = SGSingEngineOn(engine);
     BOOL cancelled = !on && SGSingCommandFinish(SGSingCommandRead());
     os_unfair_lock_unlock(&sg_commandAdmission);
+    if (creating || wasOn != on) reconcileBuffers(on);
     if (cancelled) updateCap();
     double lead = SGSingEngineLead(engine);
     if ((!on || held || rest || sg_interrupted) && lead > 0.05) SGLog(@"sing: keeps the %.2f s held ahead, played as it is, until Spotify pauses, seeks or skips", lead);
@@ -2351,10 +2367,7 @@ static void tick(void) {
 
 static BOOL stageNeeded(void) {
     SGSingEngine *engine = atomic_load(&sg_engine);
-    if (!engine) return NO;
-    if (SGSingEngineOn(engine) || SGSingHeldLead() > 0 || sg_watch != nil) return YES;
-    if (sg_drainPending) return YES;
-    return engineHasBufferedFrames(engine);
+    return engine && (SGSingEngineOn(engine) || sg_watch || needsDrain(engine));
 }
 
 static void syncStage(void) {
@@ -2372,10 +2385,9 @@ static BOOL watchNeeded(void) {
     BOOL playing = player.isPlaying && !player.isPaused;
     BOOL playback = playing || player.isLoading;
     SGSingEngine *engine = atomic_load(&sg_engine);
-    BOOL draining = engine && (sg_drainPending || engineHasBufferedFrames(engine));
     return (engine && SGSingCommandRead().at)
         || (sg_interrupted && playing && !player.isLoading && engine)
-        || (playing && draining)
+        || (playing && needsDrain(engine))
         || SGSingLoaderPreparingSeconds() >= 0
         || (SGSingRuns() && (stageSource() == SGStageBands || !SGSingMissing()) &&
             (playback || sg_elsewhere || SGSingLoaderCurrentState() == SGSingLoaderLoading
@@ -2642,10 +2654,13 @@ static void readHeat(void) {
             }
             SGSingLoaderPurge(@"iOS warned that memory is low");
             // Over a stop for falling behind, which would load the model again with the next track whatever the memory.
-            if (!SGSingRuns() || (sg_stopKind && sg_stopKind != SGSingStopBehind)) return;
-            sg_stopKind = SGSingStopMemory;
-            apply();
-            announce();
+            if (SGSingRuns() && (!sg_stopKind || sg_stopKind == SGSingStopBehind)) {
+                sg_stopKind = SGSingStopMemory;
+                apply();
+                announce();
+            }
+            SGSingEngine *engine = atomic_load(&sg_engine);
+            if (engine) SGSingEngineReleaseIdleBuffers(engine);
         };
         [center addObserverForName:UIApplicationDidReceiveMemoryWarningNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
             if (NSThread.isMainThread) memoryWarning();

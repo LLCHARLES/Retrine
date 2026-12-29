@@ -9,7 +9,7 @@
 #import "Shared/Player/SGMusicSpectrum.h"
 #import <objc/runtime.h>
 
-static char ambientKey;
+static char ambientKey, flowColorsKey;
 static const NSTimeInterval secondsPerTurn[] = {120, 72, 40};
 static const NSTimeInterval stepSeconds = 1.0 / 12;
 static const float restingOpacity = 0.42;
@@ -20,6 +20,7 @@ static const float restingOpacity = 0.42;
 
 @implementation SGRPageAmbient {
     SGRFlowLayer *_field;
+    __weak UIWindowScene *_scene;
     __weak UIImage *_sample;
     NSString *_sampleTrack;
     NSTimer *_timer;
@@ -130,10 +131,6 @@ static const float restingOpacity = 0.42;
 }
 
 - (void)refresh {
-    [self refreshWithPalette:nil];
-}
-
-- (void)refreshWithPalette:(SGRPalette *)palette {
     UIWindow *window = self.window;
     SPTPlayerState *state = SGPlayerState();
     NSString *track = nil;
@@ -145,36 +142,42 @@ static const float restingOpacity = 0.42;
         _sample = nil;
         _sampleTrack = nil;
     }
-    if (!image || self.hidden || !window || CGRectIsEmpty(self.bounds) || _appHeld || _sceneHeld ||
+    if (!image || self.hidden || CGRectIsEmpty(self.bounds) || _appHeld || _sceneHeld || !_scene ||
         UIApplication.sharedApplication.applicationState != UIApplicationStateActive ||
-        window.windowScene.activationState != UISceneActivationStateForegroundActive ||
-        !state.isPlaying || state.isPaused || SGRPlayerIsVisible() || SGRPlayerLandscapeCovers(window)) {
+        _scene.activationState != UISceneActivationStateForegroundActive) {
         [self setRunning:NO];
-        if (_field.hidden) _sample = nil;
         return;
     }
-    _period = secondsPerTurn[SGRPageAmbientSpeed()];
-    if (!_sample) {
+    // Prepare changed artwork in the active scene even while navigation has detached the page.
+    if (_field.hidden) {
+        NSArray *colors = objc_getAssociatedObject(image, &flowColorsKey);
+        if (!colors && _sample) return;
         _sample = image;
         _sampleTrack = [track copy];
-        __weak typeof(self) weakSelf = self;
-        [SGRPalette paletteForImage:image request:(SGRPaletteRequest){.flow = YES} completion:^(SGRPalette *palette) {
-            typeof(self) view = weakSelf;
-            if (view && view->_sample == image && [track isEqual:view->_sampleTrack])
-                [view refreshWithPalette:palette];
-        }];
-        return;
-    }
-    if (palette.flowColors) {
-        [_field setColors:palette.flowColors animated:NO];
+        if (!colors) {
+            __weak typeof(self) weakSelf = self;
+            [SGRPalette paletteForImage:image request:(SGRPaletteRequest){.flow = YES} completion:^(SGRPalette *palette) {
+                if (!palette.flowColors) return;
+                objc_setAssociatedObject(image, &flowColorsKey, palette.flowColors, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                [weakSelf refresh];
+            }];
+            return;
+        }
+        if (!window) return;
+        [_field setColors:colors animated:NO];
         _field.hidden = NO;
     }
-    [self setRunning:!_field.hidden && !UIAccessibilityIsReduceMotionEnabled() && !SGRMotionHeldForPowerOrHeat() && !SGOptimizedModeActive()];
+    _period = secondsPerTurn[SGRPageAmbientSpeed()];
+    [self setRunning:window && state.isPlaying && !state.isPaused && !SGRPlayerIsVisible() && !SGRPlayerLandscapeCovers(window) &&
+                     !UIAccessibilityIsReduceMotionEnabled() && !SGRMotionHeldForPowerOrHeat() && !SGOptimizedModeActive()];
 }
 
 - (void)didMoveToWindow {
     [super didMoveToWindow];
-    _sceneHeld = NO;
+    if (self.window && self.window.windowScene != _scene) {
+        _scene = self.window.windowScene;
+        _sceneHeld = NO;
+    }
     [self refresh];
 }
 
@@ -193,7 +196,7 @@ static const float restingOpacity = 0.42;
     }
     if ([name isEqual:UIApplicationWillResignActiveNotification] || [name isEqual:UIApplicationDidEnterBackgroundNotification]) _appHeld = YES;
     if ([name isEqual:UIApplicationDidBecomeActiveNotification]) _appHeld = NO;
-    if (note.object == self.window.windowScene) {
+    if (note.object == _scene) {
         if ([name isEqual:UISceneWillDeactivateNotification] || [name isEqual:UISceneDidEnterBackgroundNotification]) _sceneHeld = YES;
         if ([name isEqual:UISceneDidActivateNotification]) _sceneHeld = NO;
     }

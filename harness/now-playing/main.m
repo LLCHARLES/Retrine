@@ -725,6 +725,14 @@ static void rowDeadlines(void) {
     center.nowPlayingInfo = spotifyInfo(@"Song", 25, 1);
     check([sg_system[MPMediaItemPropertyArtist] isEqual:@"Artist"] && harnessRowDelay == (int64_t)(1.001 * NSEC_PER_SEC),
           @"seek into a rest arms its exit, four seconds before the next lead");
+    line.backing = lineOf(@"Backing", 19000, 22000);
+    sg_lines = @[line, lineOf(@"later", 35000, 36000)];
+    center.nowPlayingInfo = spotifyInfo(@"Song", 26, 1);
+    check([sg_system[MPMediaItemPropertyArtist] isEqual:@"two words"] && harnessRowDelay == 2 * NSEC_PER_MSEC,
+          @"the row keeps the lead through four seconds after backing ends");
+    center.nowPlayingInfo = spotifyInfo(@"Song", 26.01, 1);
+    check([sg_system[MPMediaItemPropertyArtist] isEqual:@"Artist"], @"the row rests after the backing grace interval");
+    line.backing = nil;
     line.words = @[lineOf(@"one sufficiently long phrase", 0, 2000).words.firstObject,
                    lineOf(@"and another phrase", 2000, 20000).words.firstObject];
     center.nowPlayingInfo = spotifyInfo(@"Song", 0, 1);

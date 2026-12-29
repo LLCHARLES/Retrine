@@ -176,7 +176,7 @@ static const NSTimeInterval kBrowseHold = 3;   // after scrolling by hand, how l
         [self placeLine:row at:index budget:0];
         offset = [self baselineOfLine:row at:index] - y;
     }
-    BOOL animate = offset && !SGRReduceMotion() && UIView.areAnimationsEnabled;
+    BOOL animate = offset && !reduceLyricsScrollMotion() && UIView.areAnimationsEnabled;
     _rebasedOffset = @(animate ? offset : 0);
     if (animate) {
         [CATransaction begin];

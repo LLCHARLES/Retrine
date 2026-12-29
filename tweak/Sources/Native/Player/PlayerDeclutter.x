@@ -44,13 +44,6 @@ static BOOL hasPlayerControls(UIView *view) {
     }) != nil;
 }
 
-// Whether the cell is one of the player's cards: its own first subview or its content view's names the page.
-// Spotify's cell has held the name in both places (Redesigned/Player/PlayerCards.x, and the trees above).
-static BOOL onPlayer(UICollectionViewCell *cell) {
-    return SGClassNamed(cell.subviews.firstObject.class, @"NowPlaying_ScrollAPI")
-        || SGClassNamed(cell.contentView.subviews.firstObject.class, @"NowPlaying_ScrollAPI");
-}
-
 // An ad among the cards (a sponsored playlist's "Advertisement" card, 9.1.78): built of Encore's own views, it is
 // told apart only by its identifiers, Components.UI.Ads.FullbleedDisplayAd and the like. Hide ads drops it.
 static BOOL holdsAd(UIView *cell) {
@@ -58,29 +51,18 @@ static BOOL holdsAd(UIView *cell) {
 }
 
 static NSString *hiddenKeyFor(UICollectionViewCell *cell) {
-    // Only the player's cards are looked into: they name the page, which every other list's cells do not.
-    if (!(hideAds || cardMask) || !onPlayer(cell)) return nil;
-    // A cell inside another card's list: the outer card decides.
-    BOOL nested;
-    SGNativeOuterList(cell, &nested, NULL);
-    if (nested) return nil;
     // The ad card has been seen only with the name on its content view, so only that shape is searched for ads.
     if (hideAds && SGClassNamed(cell.contentView.subviews.firstObject.class, @"NowPlaying_ScrollAPI") && holdsAd(cell)) return SGKeyHideAds;
     return SGNativeHiddenMarkerIn(cell, cards, kCards, cardMask);
 }
 
-%hook _TtC12Element_List18CollectionViewCell
-- (UICollectionViewLayoutAttributes *)preferredLayoutAttributesFittingAttributes:(UICollectionViewLayoutAttributes *)attributes {
-    UICollectionViewLayoutAttributes *result = %orig;
-    NSString *key = hiddenKeyFor((UICollectionViewCell *)self);
-    if (!key || hasPlayerControls((UIView *)self)) return result;
-    result.size = CGSizeMake(result.size.width, 0);
-    ((UIView *)self).clipsToBounds = YES;
+static BOOL collapsed(UICollectionViewCell *cell) {
+    NSString *key = hiddenKeyFor(cell);
+    if (!key || hasPlayerControls(cell)) return NO;
     static dispatch_once_t once;
     dispatch_once(&once, ^{ SGLog(@"collapsed the first card, %@", key); });
-    return result;
+    return YES;
 }
-%end
 
 static NSString *const kPlayerListID = @"scrolling_npv_collection_view_accessibility_identifier";
 
@@ -372,6 +354,7 @@ static BOOL inCoverCell(UIView *tilt) {
     SGObserveNativePreferences(^{
         cardMask = SGNativeMarkerMask(cards, kCards);
         hideAds = SGHidden(SGKeyHideAds);
+        SGNativePlayerFilter = (hideAds || cardMask) ? collapsed : NULL;
     });
     %init;
     // Unmarked section headers cannot be attributed to one card switch. Only hide
@@ -380,7 +363,6 @@ static BOOL inCoverCell(UIView *tilt) {
         %init(SGHiddenPlayerHeaders);
     }
     SGRequireClasses(@[
-        @"_TtC12Element_List18CollectionViewCell",
         @"_TtC20NowPlaying_ModesImpl28PlaybackControlsElementsUnit",
         @"_TtC20NowPlaying_ModesImpl18FooterElementsUnit",
         @"_TtC20NowPlaying_ModesImpl23InformationElementsUnit",

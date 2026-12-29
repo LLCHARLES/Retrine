@@ -21,9 +21,9 @@
 
 // Sheet Liquid Glass backing, wash clearing, Apple Music top bar controls, and child ATPMainView.
 void SGRSavedInStyleContainer(UIView *container);
-// Header buttons, hidden bottom Done pill, table inset cleanup, search bar, New playlist row, and child ATPTableView.
+// Header buttons (including legacy glass), hidden Done pill, search bar, New playlist row, and child ATPTableView.
 void SGRSavedInStyleSheet(UIView *sheet);
-// Visible rows (8pt artwork, New playlist tile glass, typography, indicators, hairlines), search headers, and section divider.
+// Visible rows, search headers and divider; publish the selection to the top bar after all rows are styled.
 void SGRSavedInStyleList(UITableView *list);
 // Single cell pass when a cell lays out inside ATPTableView outside a table layout pass.
 void SGRSavedInStyleCell(UITableViewCell *cell);

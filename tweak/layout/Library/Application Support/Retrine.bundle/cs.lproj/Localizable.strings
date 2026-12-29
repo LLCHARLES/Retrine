@@ -3105,6 +3105,7 @@
 "settings.mod.backup.import_confirm.alert.message" = "Tvoje nastavení nahradí to ze souboru, exportované z verze %@. Co v něm není, se vrátí na výchozí hodnotu. Výjimkou jsou zvukové předvolby: ty ze souboru se přidají a nahradí stejně pojmenované, tvoje zůstanou. Spotify se restartuje.";
 "settings.mod.backup.import_confirm.alert.title" = "Importovat nastavení?";
 "settings.mod.backup.invalid_file.alert.message" = "Vyber soubor vytvořený přes Exportovat nastavení.";
+"settings.mod.backup.too_large" = "Záloha překračuje limit pro import 5 MiB.";
 "settings.mod.backup.invalid_file.alert.title" = "Toto není soubor s nastavením";
 "settings.mod.capture.copy" = "Kopírovat souhrn";
 "settings.mod.capture.issue" = "Založit issue na GitHubu";
@@ -4898,7 +4899,6 @@ Copyright (c) GD Studio (README neuvádí rok)
 "settings.tabbar.item.hint_toggle" = "Zobrazí nebo skryje panel";
 "settings.tabbar.item.show_format.a11y" = "Zobrazit %@ na liště";
 "settings.tabbar.item.shown.a11y" = "Zobrazeno";
-"settings.tabbar.keyboard" = "Otevřít klávesnici v Hledat";
 "settings.tabbar.labels.icons_and_names" = "Ikony a názvy";
 "settings.tabbar.labels.icons_only" = "Jen ikony";
 "settings.tabbar.legacy.apart" = "Zvlášť je jen poslední viditelný panel. Ostatní zůstávají na hlavní liště; tvoje uložené pořadí se nemění.";

@@ -1,6 +1,26 @@
 #import "../shared/redesigned-page-stubs.m"
 #import "../shared/no-music-spectrum.h"
 #import "../album/motion-player-double.h"
+#import "Shared/ArtistProfile/SGArtistProfileStore.h"
+
+NSNotificationName const SGArtistProfileDidChange = @"SGArtistProfileDidChange";
+NSNotificationName const SGAccountDidChange = @"SGAccountDidChange";
+static SGArtistProfile *fixtureProfile;
+@interface SGArtistProfile ()
+@property (nonatomic, strong, readwrite) UIImage *poster;
+@end
+@implementation SGArtistProfile
++ (NSArray *)artistsForAccount:(SGAccountScope *)scope { return nil; }
++ (UIImage *)avatarForArtist:(NSString *)uri account:(SGAccountScope *)scope { return nil; }
++ (instancetype)forArtist:(NSString *)uri {
+    return [uri isEqual:@"spotify:artist:1Xyo4u8uXC1ZmMpatF05PJ"] ? fixtureProfile : nil;
+}
+@end
+
+void SetPlaylistArtistPoster(UIImage *poster) {
+    fixtureProfile = poster ? [SGArtistProfile new] : nil;
+    fixtureProfile.poster = poster;
+}
 
 #ifndef SGR_ROWS_THEME
 UIColor *SGRThemeBackgroundSource(UIView *view, CGColorRef displayed) { return nil; }

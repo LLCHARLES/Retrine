@@ -176,6 +176,7 @@ static UIImage *picture(void) {
 @property(nonatomic) BOOL splitSections;
 @property(nonatomic) BOOL emptyFirstSection;
 @property(nonatomic, strong) UICollectionViewCell *banner;
+@property(nonatomic) BOOL bannerUnmaterialized;
 @property(nonatomic, strong) UICollectionViewCell *first;
 @property(nonatomic, strong) UICollectionViewCell *suggestion;
 // How often the list was asked how many sections or items it has.
@@ -221,6 +222,7 @@ static UIImage *picture(void) {
 }
 - (UICollectionViewCell *)cellForItemAtIndexPath:(NSIndexPath *)path {
     if (_splitSections) return !path.section || _suggestionsOnly ? _suggestion : path.item == 0 ? _first : nil;
+    if (_bannerUnmaterialized && path.item == 0) return nil;
     NSMutableArray<UICollectionViewCell *> *order = [NSMutableArray array];
     for (UICollectionViewCell *cell in @[_banner ?: NSNull.null, _suggestion ?: NSNull.null, _first ?: NSNull.null])
         if ((id)cell != NSNull.null) [order addObject:cell];

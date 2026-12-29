@@ -667,6 +667,8 @@ static void checkOpening(NSString *uri, BOOL full, BOOL beside, NSString *result
     }
 }
 
+static NSURL *writeBandedMovie(NSURL *url, size_t width, size_t height, CGAffineTransform transform, BOOL sideways, BOOL changing);
+
 static void checkVerifiedEdition(void) {
     NSURL *folder = [SGDataRoot(NSCachesDirectory) URLByAppendingPathComponent:@"Motion"];
     HARNESS_CHECK([NSFileManager.defaultManager createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:nil]);
@@ -690,7 +692,7 @@ static void checkVerifiedEdition(void) {
     NSMutableString *name = [NSMutableString string];
     for (size_t i = 0; i < sizeof digest; i++) [name appendFormat:@"%02x", digest[i]];
     NSURL *local = [folder URLByAppendingPathComponent:[name stringByAppendingPathExtension:@"mp4"]];
-    HARNESS_CHECK([bytes writeToURL:local atomically:YES]);
+    writeBandedMovie(local, 96, 128, CGAffineTransformIdentity, NO, NO);
     holdPageIdentifiers = controlledOpening = YES;
     checkOpening(portrait, NO, NO, @"portrait", local);
     checkOpening(portrait, YES, YES, @"portrait", local);

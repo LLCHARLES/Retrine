@@ -10,6 +10,8 @@
 #import "Redesigned/Kit/SGRRestyle.h"
 #import "Redesigned/Kit/SGRAnimatedCovers.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/SGLastTrack.h"
+#import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/ShaderPort/SGShaderPort.h"
 #import "Core/SGPrefs.h"
 #import "Core/SGPowerMode.h"
@@ -222,7 +224,7 @@ static UIImage *SGRNowPlayingArtwork(NSString **uri, NSString **identity) {
 }
 static void SGRPlayerVisualiserUpdate(void) { visualiserUpdates++; }
 
-static void SGMotionPoster(NSURL *file, void (^done)(UIImage *poster)) {
+void SGMotionPoster(NSURL *file, void (^done)(UIImage *poster)) {
     posterReads++;
     if (holdPoster) pendingPoster = [done copy];
     else done(tallPoster);
@@ -379,6 +381,44 @@ static UIView *overlay;
 static int posts;
 static NSURL *fileA, *fileB;
 static NSString *const kTrack = @"spotify:track:a";
+
+@implementation SGShownTrack
+@end
+SGShownTrack *SGShownTrackNow(void) {
+    SGShownTrack *shown = [SGShownTrack new];
+    [shown setValue:@"spotify:track:preview" forKey:@"uri"];
+    return shown;
+}
+CGFloat SGMotionPixels(void) { return 320; }
+SGMotionTicket *SGAlbumCoverResolve(NSString *uri, CGFloat pixels, void (^done)(NSURL *)) { return nil; }
+static void (^previewReply)(NSURL *, NSString *);
+SGMotionTicket *SGMotionRequestSongClip(NSString *uri, NSURL *canvas, NSString *artist, NSString *album, NSString *song,
+                                      CGFloat pixels, void (^done)(NSURL *, NSString *)) {
+    previewReply = [done copy];
+    return nil;
+}
+#include "Redesigned/Player/PlayerMotionPreview.inc"
+
+static void previewPosterMiss(void) {
+    __block NSUInteger misses = 0;
+    holdPoster = YES;
+    SGRPlayerMotionPreview(^(BOOL found) { HARNESS_CHECK(!found); misses++; });
+    HARNESS_CHECK(previewReply);
+    previewReply(fileA, @"fixture");
+    previewReply = nil;
+    HARNESS_CHECK(pendingPoster);
+    pendingPoster(nil);
+    pendingPoster = nil;
+    HARNESS_CHECK(misses == 1 && !SGRPlayerMotionPreview(nil));
+    holdPoster = NO;
+    __block BOOL arrived = NO;
+    SGRPlayerMotionPreview(^(BOOL found) { arrived = found; });
+    HARNESS_CHECK(previewReply);
+    previewReply(fileB, @"fixture");
+    previewReply = nil;
+    HARNESS_CHECK(arrived && SGRPlayerMotionPreview(nil));
+    SGRPlayerMotionPreviewStop();
+}
 
 @interface InteractiveFieldController : FixtureFieldController @end
 @implementation InteractiveFieldController
@@ -1475,6 +1515,7 @@ int main(void) { @autoreleasepool { @try {
     field_observe();
     motion_observe();
 
+    previewPosterMiss();
     fullBleedOpen();
     skipWhileClosed();
     coveredInk();

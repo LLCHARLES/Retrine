@@ -29,7 +29,7 @@ sed -n '/^static NSString \*hexColor/,/^BOOL SGIsDebugBuild/{ /^BOOL SGIsDebugBu
 xcrun clang -target "$(uname -m)-apple-ios17.0-$target" "$@" -fobjc-arc -Os -Wl,-dead_strip -isysroot "$SDK" \
     -I"$SRC" -I"$BUILD" -I"$SRC/Shared/Flags" -I"$SRC/Shared/Player" -DSG_VERSION=\"test\" \
     "$HERE/check.m" "$SRC/Core/SGPrefs.m" "$SRC/Core/SGLocalize.m" "$SRC/Core/SGGlass.m" "$SRC/Core/SGViewTree.m" \
-    "$HERE/../player-layout/fixture.m" \
+    "$HERE/../player-layout/fixture.m" "$HERE/transport.m" \
     "$SRC/Core/SGDataRoot.m" "$SRC/Shared/ArtworkManager/SGArtworkStudio.m" \
     "$SRC/Shared/AnimatedArtwork/SGArtistLogos.m" "$SRC/Shared/AnimatedArtwork/SGArtistLogoMedia.m" \
     -framework ImageIO -framework Vision -framework CoreImage -framework CoreVideo -lz \

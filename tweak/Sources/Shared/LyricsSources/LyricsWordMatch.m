@@ -545,7 +545,7 @@ static NSString *rewritten(NSString *text, NSUInteger offset, NSDictionary *lett
     return full;
 }
 
-static SGKaraokeLine *filledLine(SGKaraokeLine *line, NSDictionary *letters) {
+static SGKaraokeLine *rewrittenLine(SGKaraokeLine *line, NSDictionary *letters, BOOL reversible) {
     NSMutableArray<SGKaraokeWord *> *words = [NSMutableArray arrayWithCapacity:line.words.count];
     NSUInteger offset = 0;
     for (SGKaraokeWord *word in line.words) {
@@ -560,9 +560,9 @@ static SGKaraokeLine *filledLine(SGKaraokeLine *line, NSDictionary *letters) {
         else [words addObject:full];
     }
     SGKaraokeLine *copy = [line copy];
-    copy.sourceWords = line.sourceWords ?: line.words;
+    copy.sourceWords = reversible ? (line.sourceWords ?: line.words) : nil;
     copy.words = words;
-    copy.filledWords = copy.words;
+    copy.filledWords = reversible ? copy.words : nil;
     return copy;
 }
 
@@ -572,8 +572,8 @@ static NSArray *applyLetters(NSArray<SGKaraokeLine *> *lines, NSDictionary *lett
     NSUInteger row = 0;
     for (SGKaraokeLine *line in lines) {
         NSDictionary *own = letters[@(row++)], *backing = line.backing ? letters[@(row++)] : nil;
-        SGKaraokeLine *copy = own ? filledLine(line, own) : backing ? [line copy] : line;
-        if (backing) copy.backing = filledLine(line.backing, backing);
+        SGKaraokeLine *copy = own ? rewrittenLine(line, own, YES) : backing ? [line copy] : line;
+        if (backing) copy.backing = rewrittenLine(line.backing, backing, YES);
         [full addObject:copy];
     }
     return full.copy;
@@ -827,27 +827,6 @@ static NSUInteger eachOtherRun(SGWordSheet *a, SGWordSheet *b, const int32_t *op
     return same;
 }
 
-static SGKaraokeLine *rewrittenLine(SGKaraokeLine *line, NSDictionary *letters) {
-    NSMutableArray<SGKaraokeWord *> *words = [NSMutableArray arrayWithCapacity:line.words.count];
-    NSUInteger offset = 0;
-    for (SGKaraokeWord *word in line.words) {
-        if (offset && !word.joined) offset++;
-        SGKaraokeWord *full = SGKaraokeWord.new;
-        full.text = rewritten(word.text ?: @"", offset, letters);
-        full.start = word.start;
-        full.end = word.end;
-        full.joined = word.joined;
-        offset += word.text.length;
-        if (word.text.length && !full.text.length) words.lastObject.end = word.end;
-        else [words addObject:full];
-    }
-    SGKaraokeLine *copy = [line copy];
-    copy.words = words;
-    copy.sourceWords = nil;
-    copy.filledWords = nil;
-    return copy;
-}
-
 NSArray<SGKaraokeLine *> *SGLyricsJoinedLines(NSArray<SGKaraokeLine *> *timed, NSArray<SGKaraokeLine *> *words, BOOL clean) {
     if (SGKaraokeLinesTiming(timed) != SGKaraokeTimingWords) return nil;
     NSMutableDictionary<NSString *, NSNumber *> *numbers = [NSMutableDictionary dictionary];
@@ -887,7 +866,7 @@ NSArray<SGKaraokeLine *> *SGLyricsJoinedLines(NSArray<SGKaraokeLine *> *timed, N
     for (SGKaraokeLine *line in timed) {
         NSDictionary *own = letters[@(row)];
         row += line.backing ? 2 : 1;
-        SGKaraokeLine *full = own ? rewrittenLine(line, own) : line;
+        SGKaraokeLine *full = own ? rewrittenLine(line, own, NO) : line;
         if (own) full.givenText = line.givenText;
         [joined addObject:full];
     }

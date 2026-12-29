@@ -27,6 +27,7 @@
 #import "Redesigned/Kit/SGRModeRail.h"
 #import "Redesigned/Kit/SGRPress.h"
 #import "Redesigned/Kit/SGRRefinements.h"
+#import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Shared/Haptics/Haptics.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/Player/AudioQuality.h"
@@ -1830,8 +1831,9 @@ static BOOL miniBarSlider(UIView *slider) {
         }
     }
     %orig;
-    SGRProgressRailChanged(slider, slider.isTracking || slider == sg_scrubSlider);
     SGRBarRail *rest = objc_getAssociatedObject(slider, &kBarKey);
+    if (!rest) SGRNowPlayingBarSliderLaidOut(slider);
+    SGRProgressRailChanged(slider, slider.isTracking || slider == sg_scrubSlider);
     if (rest && !rest.hidden) placeRestingRail(slider, rest);
     // At rest neither track color nor a disabled band depends on the value
     // or bounds. UIKit and the tracker still get every layout, including resizes.

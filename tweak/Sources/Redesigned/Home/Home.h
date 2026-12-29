@@ -121,12 +121,13 @@ void SGRHomeSelectShelf(NSString *identity);
 void SGRHomeSetShelfShown(NSString *identity, BOOL shown); // nil restores all
 UICollectionView *SGRHomeShelfList(UIView *shelf);
 id SGRHomeFeedReceipt(UICollectionView *list);
+id SGRHomeFeedContentIdentity(UICollectionView *list);
 NSArray *SGRHomeFeedModel(UICollectionView *list);
 BOOL SGRHomeTopPicksActive(void);
 BOOL SGRHomeCanEditShelves(UICollectionView *list);
 void SGRHomePinShelf(UICollectionView *list, NSString *identity);
 UIMenu *SGRHomeOptionsMenu(UICollectionView *list);
-CGFloat SGRHomeTopPicksHeight(UICollectionViewLayout *layout, id receipt, NSInteger section);
+CGFloat SGRHomeTopPicksHeight(UICollectionViewLayout *layout, id contentIdentity, NSInteger section);
 NSString *SGRHomeShelfHideKey(NSString *identity);
 BOOL SGRHomeShelfHidden(NSString *identity);
 NSString *SGRHomeTopPicksFrom(void);               // the identity stored under SGRKeyHomeTopPicksFrom, nil for the first shelf

@@ -138,12 +138,37 @@ void SGMusicSheetCheck(UINavigationController *nav) {
                 HARNESS_CHECK([lines numberOfRowsInSection:0] == 3);
                 HARNESS_CHECK([lines cellForRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:0]].contentView.alpha == 1);
                 HARNESS_CHECK([lines cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]].contentView.alpha < 1);
+                NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+                NSTimer *timer = [sheet valueForKey:@"timer"];
+                HARNESS_CHECK(timer.valid);
                 tap(sheet, SGL(@"settings.player.landscape.pause", @"Pause"));
+                HARNESS_CHECK(!timer.valid);
+                [center postNotificationName:UIApplicationWillResignActiveNotification object:UIApplication.sharedApplication];
+                [center postNotificationName:UIApplicationDidBecomeActiveNotification object:UIApplication.sharedApplication];
+                HARNESS_CHECK(![sheet valueForKey:@"timer"]);
+                SGMusicClock *clock = [sheet valueForKey:@"clock"];
+                clock.delta += 0.75 - [clock secondsAt:CACurrentMediaTime()];
                 tap(sheet, @"−0.5 s");
+                HARNESS_CHECK([lines cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]].contentView.alpha == 1);
                 tap(sheet, @"+0.5 s");
+                HARNESS_CHECK([lines cellForRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:0]].contentView.alpha == 1);
+                HARNESS_CHECK(![sheet valueForKey:@"timer"]);
                 tap(sheet, SGL(@"settings.dj.model.resume", @"Resume"));
+                for (NSNotificationName name in @[UIApplicationWillResignActiveNotification, UIApplicationDidEnterBackgroundNotification]) {
+                    timer = [sheet valueForKey:@"timer"];
+                    HARNESS_CHECK(timer.valid);
+                    [center postNotificationName:name object:UIApplication.sharedApplication];
+                    HARNESS_CHECK(!timer.valid && ![sheet valueForKey:@"timer"]);
+                    BOOL background = [name isEqual:UIApplicationDidEnterBackgroundNotification];
+                    clock.delta += (background ? 1 : 61) - [clock secondsAt:CACurrentMediaTime()];
+                    [center postNotificationName:UIApplicationDidBecomeActiveNotification object:UIApplication.sharedApplication];
+                    NSIndexPath *current = [NSIndexPath indexPathForRow:background ? 1 : 2 inSection:0];
+                    HARNESS_CHECK([lines cellForRowAtIndexPath:current].contentView.alpha == 1);
+                }
+                timer = [sheet valueForKey:@"timer"];
+                HARNESS_CHECK(timer.valid);
                 tap(sheet, SGL(@"recognition.again", @"Listen Again"));
-                HARNESS_CHECK(input.active);
+                HARNESS_CHECK(input.active && !timer.valid);
                 [sheet dismissViewControllerAnimated:NO completion:^{
                     HARNESS_CHECK(!input.active && input.cancelled);
                     SGMusicClear(NSUserDefaults.standardUserDefaults);

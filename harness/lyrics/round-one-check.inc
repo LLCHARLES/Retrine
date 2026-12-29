@@ -53,7 +53,7 @@ static void unresolvedChecks(void) {
         SGHarnessOnDevice = ^(NSArray *sent, SGHarnessDone done) {
             sentTexts = sent; done(@[@"second", @"third"], nil);
         };
-        NSUInteger revision = SGRAutoTranslationClaim(track, @"en");
+        NSUInteger revision = SGRAutoTranslationClaim(track, @"en", lines);
         SGRTranslateLyrics(lines, track, @"en", revision,
             ^(NSArray *sent, NSString *song, NSString *target, SGRAutoTranslated progress, SGRAutoTranslated done) {
                 SGRAutoTranslateInOrder(sent, song, target, revision, ^BOOL { return YES; }, progress, done);

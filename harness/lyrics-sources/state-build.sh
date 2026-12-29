@@ -24,6 +24,7 @@ xcrun -sdk macosx clang -target $(uname -m)-apple-ios17.0-macabi -isysroot "$SDK
     -I"$SRC" -I"$SRC/Shared/Lyrics" -I"$SRC/Shared/LyricsSources" -I"$OUT" -DSG_VERSION=\"0.0.0\" -DSG_LYRICS_DELIVERY_TEST -DSG_LYRICS_PUBLICATION_TEST \
     -I"$SRC/Shared/WebRemote" "$SRC/Shared/WebRemote/SGRemotePlayback.m" "$SRC/Shared/WebRemote/SGRemoteHTTP.m" \
     -I"$SRC/Shared/LyricsTranslation" "$OUT/saved-translation.m" "$SRC/Core/TranslationStore/SGTranslationFiles.m" "$SRC/Core/TranslationStore/SGTranslationTransfer.m" -lz \
+    "$SRC/Core/TranslationStore/SGTranslationStage.m" "$SRC/Core/TranslationStore/SGTranslationZIP.m" \
     "$SRC/Shared/LyricsSources/LyricsModels.m" "$SRC/Shared/LyricsSources/LyricsCreditRegistry.m" "$SRC/Shared/LyricsSources/LyricsCredits.m" \
     "$SRC/Shared/LyricsSources/AMLL.m" "$SRC/Shared/LyricsSources/LyricsWordMatch.m" "$SRC/Shared/LyricsSources/LyricsWords.m" \
     "$SRC/Shared/LyricsSources/SGBoundedRequest.m" "$SRC/Shared/LyricsSources/LyricsCatalog.m" "$SRC/Shared/LyricsSources/Musixmatch.m" "$HERE/pixie-boundaries.m" \

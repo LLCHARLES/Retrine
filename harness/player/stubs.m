@@ -74,6 +74,7 @@ UIImage *SGRAccentTintedImage(UIImage *image, UIColor *override) { return image;
 void SGRAccentSetLayerOverride(CALayer *layer, UIColor *override) {}
 // NowPlayingBar.x: no now playing bar follows the tab bar here.
 void SGRNowPlayingBarFollowTabBar(void) {}
+void SGRNowPlayingBarSliderLaidOut(UISlider *slider) {}
 void SGRPresentLyricsStyleSheet(UIViewController *owner) {}
 BOOL SGRPageFullCover(NSString *key) { return NO; }
 __weak UIView *sgr_hiddenBarProgress;

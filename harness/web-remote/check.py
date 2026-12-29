@@ -73,6 +73,18 @@ def event(reader):
     return json.loads(line[6:])
 
 
+def viewers(count, transitions, requests=0, fire=False):
+    deadline = time.monotonic() + 5
+    while True:
+        result = signal('viewers', fire=fire)
+        streams, timer, changes, observer, reader, lyrics = map(int, result.split())
+        if streams == count and changes >= transitions:
+            break
+        check(time.monotonic() < deadline, 'viewer transition timed out: ' + result)
+    check(changes == transitions and lyrics == requests, 'unexpected viewer or lyric demand: ' + result)
+    check(timer == observer == reader == bool(count), 'heartbeat/feed/reader lifetime: ' + result)
+
+
 def test():
     baseline = signal('sockets')
     check(baseline == '0', 'listener before enable')
@@ -82,6 +94,7 @@ def test():
         busy.listen()
         check(signal('start', port=busy.getsockname()[1], code=code).startswith('error '), 'bind failure')
     start(code=code)
+    viewers(0, 0)
     for field in ['', 'Host: invalid\r\n', f'Host: {host}\r\nHost: {host}\r\n', f'Host: {host}\r\n more\r\n']:
         raw(f'GET / HTTP/1.1\r\n{field}\r\n'.encode(), 403)
     raw(b'GET / HTTP/1.1\r\nX:'.ljust(8192, b'x'), 431)
@@ -113,6 +126,7 @@ def test():
     cookie = 'Cookie: retrine_remote_session=' + session[1] + '\r\n'
     http('/api/state', 200, 'Authorization: Bearer ' + session[1] + '\r\n')
     http('/api/artwork', 302, 'Authorization: Bearer ' + code + '\r\n')
+    signal('permanentReader', value=True)
     state = json.loads(http('/api/state', 200, cookie).split('\r\n\r\n')[1])
     check(state['track']['artist'] == 'Test Artist' and state['track']['trackID'] == 'trackID', 'metadata')
     check(state['queue'][0]['uid'] == 'occurrence' and state['queue'][0]['artwork'] == 'https://i.scdn.co/image/test', 'queue')
@@ -123,16 +137,37 @@ def test():
     check(lyrics['timing'] == 'words' and lyrics['delayMs'] == -30 and row['words'][0]['start'] == 1100 and
           row['backing']['text'] == 'Backing' and row['translation'] == 'Translation' and row['pronunciation'] == 'Reading' and
           row['align'] == 'trailing', 'timed lyrics')
+    signal('permanentReader', value=False)
+    viewers(0, 0)
     with stream(cookie) as feed:
         first = event(feed)
         check(first['track']['title'] == 'title\r\n\nevent: forged' and
               first['lyrics']['lines'][0]['text'] == 'word\n\ndata: forged', 'newline round-trip')
+        viewers(1, 1, fire=True)
+        check(feed.readline() == b': heartbeat\n' and feed.readline() == b'\n', 'missing heartbeat')
+        with stream(cookie) as other:
+            event(other)
+            event(feed)
+            viewers(2, 1)
+        viewers(1, 1)
         signal('title')
         check(event(feed)['track']['title'] == 'updated', 'state push')
         signal('lyrics')
         check(event(feed)['lyrics']['lines'][0]['translation'] == 'changed', 'lyrics push')
         http('/api/logout', 204, cookie, {})
         check(not feed.read(1), 'logout did not end SSE')
+    viewers(0, 2)
+    auth = 'Authorization: Bearer ' + code + '\r\n'
+    signal('deleteImport')
+    check(not json.loads(http('/api/state', 200, auth).split('\r\n\r\n')[1])['lyrics']['lines'], 'deleted import before SSE reconnect')
+    viewers(0, 2)
+    http('/api/artwork', 302, auth)
+    http('/api/control', 204, auth, dict(action='play'))
+    viewers(0, 2)
+    with stream(auth) as feed:
+        event(feed)
+        viewers(1, 3, requests=1)
+    viewers(0, 4, requests=1)
     http('/api/state', 401, cookie)
     cookies = []
     for _ in range(17):
@@ -143,7 +178,6 @@ def test():
     http('/api/logout', 204, cookies[8], {})
     http('/api/state', 401, cookies[8])
     http('/api/state', 200, cookies[-1])
-    auth = 'Authorization: Bearer ' + code + '\r\n'
     with ExitStack() as clients:
         for _ in range(4):
             event(clients.enter_context(stream(auth)))

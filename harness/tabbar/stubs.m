@@ -17,7 +17,8 @@
 
 SGAppFont SGAppFontDrawn(void) { return SGAppFontSystem; }
 
-UIColor *SGRAccentColor(void) { return nil; }
+UIColor *sgHarnessAccent;
+UIColor *SGRAccentColor(void) { return sgHarnessAccent; }
 NSNotificationName const SGRNowPlayingArtworkDidChangeNotification = @"harness.artwork";
 UIImage *SGRNowPlayingArtwork(NSString **uri, NSString **identity) { return nil; }
 BOOL SGAlbumCoverShowsSelection(UIImageView *host, NSString *owner, NSString *album) { return NO; }
@@ -85,7 +86,9 @@ void SGTapHeld(NSString *place) {
     sgHarnessHeldPlace = [place copy];
     SGTapPerform(place, SGTapHold);
 }
+NSString *sgHarnessSideSwipePlace;
 void SGTapSwiped(NSString *place, SGTapKind kind) {
+    if (kind == SGTapSwipeSide) sgHarnessSideSwipePlace = [place copy];
     SGTapPerform(place, kind);
 }
 void SGTapSpeak(UIView *view, NSString *place) {}
@@ -124,8 +127,18 @@ void SGHarnessSetCovered(BOOL covered) {
 }
 CGRect SGRSettledPlayerRect(UIWindow *window) { return sgHarnessCovered ? window.bounds : CGRectNull; }
 BOOL SGRPlayerLandscapeCovers(UIWindow *window) { return NO; }
-@class SGRLook;
-SGRLook *SGRLookNow(void) { return nil; }
+@interface SGRLook : NSObject
+@property (nonatomic) BOOL square;
+@property (nonatomic) UIColor *barInk, *barDim;
+@end
+@implementation SGRLook
+@end
+static SGRLook *sgHarnessLook;
+void SGHarnessSetSquareLook(BOOL square) {
+    sgHarnessLook = square ? [SGRLook new] : nil;
+    sgHarnessLook.square = square;
+}
+SGRLook *SGRLookNow(void) { return sgHarnessLook; }
 void SGRLookDressTabBar(UITabBar *bar, UIView *platter, UITabBarItem *chosen) {}
 void SGRLookDressCard(UIView *glass, UIView *bar, CGFloat radius) {}
 UIFont *SGRLookFont(UIFont *font) { return font; }
@@ -178,6 +191,7 @@ void SGRBarMotionStop(void) {}
 BOOL SGRPageFullCover(NSString *key) { return NO; }
 id SGPublishedPlayer(void) { return nil; }
 id SGPlayerInstance(void) { return nil; }
+void SGMusicSetStreamActive(BOOL (^active)(void)) {}
 @implementation SGRRadioStream
 - (void)start:(NSURL *)url station:(SGRStation *)station {
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -235,12 +249,6 @@ void SGPlayFeedback(SGFeedback feedback) {
 void SGPrepareFeedback(SGFeedback feedback) {}
 SGShownTrack *SGShownTrackUpcoming(SPTPlayerTrack *track) { return nil; }
 void SGShownTrackArtwork(SGShownTrack *track, void (^done)(UIImage *)) { done(nil); }
-// TabBarUIKit.x, Apple's tab bar as an option: off here.
+BOOL sgHarnessAppleBar;
 BOOL SGRSystemTabBarAvailable(void) { return NO; }
-CGRect SGRUIKitAccessoryFrame(UIView *host) { return CGRectNull; }
-CGRect SGRUIKitMinimizedRow(UIView *host) { return CGRectNull; }
-BOOL SGRUIKitTabBarMinimized(void) { return NO; }
-BOOL SGRUIKitTabBarOn(void) { return NO; }
-void SGRUIKitTabBarLaidOut(void) {}
-void SGRUIKitTabBarLoaded(UITabBarController *container) {}
-void SGRUIKitTabBarMinimizeChanged(void) {}
+BOOL SGRUIKitTabBarOn(void) { return sgHarnessAppleBar; }

@@ -15,6 +15,17 @@ static void checkUnsizedPlatter(void) {
     }
 }
 
+// A bar that is no capsule: a card with corners inside its glass's cuts the line's ends.
+extern void SGHarnessSetSquareLook(BOOL square);
+static void checkSquareCard(void) {
+    SGHarnessSetSquareLook(YES);
+    SGRNowPlayingBarFollowTabBar();
+    UIView *glass = nil, *card = SGRNowPlayingCardSource(&glass);
+    HARNESS_CHECK(card.layer.cornerRadius == 2 && [card.layer.cornerCurve isEqual:kCACornerCurveCircular]);
+    SGHarnessSetSquareLook(NO);
+    SGRNowPlayingBarFollowTabBar();
+}
+
 static CGFloat splitDiameter(UIView *circle) {
     CGRect frame = shownFrame(circle, circle.window);
     HARNESS_CHECK(fabs(frame.size.height-frame.size.width)<.5);
@@ -292,7 +303,10 @@ static void runLegacy(UIWindow *window) {
         CGRect slot = SGRTabBarInlineSlot(window,56);
         HARNESS_CHECK(!CGRectIsNull(slot));
         HARNESS_AWAIT(fabs(CGRectGetMidY(SGRNowPlayingCardFrameIn(window,NULL)) - CGRectGetMidY(slot)) < .5);
+        // A minimizing turned back leaves the card's springs running, and the line on the glass the screen shows.
+        HARNESS_AWAIT(lineAtRest(chrome));
         checkCompactSwitch(chrome);
+        checkSquareCard();
         CGPoint p = CGPointMake(CGRectGetMidX(slot),CGRectGetMidY(slot));
         HARNESS_CHECK([[window hitTest:p withEvent:nil] isDescendantOfView:chrome.npb]);
         transitionEvent(1, YES, NO);

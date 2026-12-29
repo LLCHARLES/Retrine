@@ -1,4 +1,5 @@
 #import "Redesigned/Lyrics/WordStudy.h"
+static CAAnimation *motionFor(CALayer *layer, NSString *path);
 extern NSUInteger SGHarnessStudyRequests;
 extern void (^SGHarnessStudyResponse)(BOOL, SGLyricsStudyReply);
 
@@ -228,6 +229,7 @@ static void studyChecks(UIWindow *window) {
     line.pronunciation = sungLine(0, @"wʌn tuː θriː fɔːr faɪv sɪks");
     NSMutableArray *song = [NSMutableArray arrayWithObjects:line, sungLine(4000, @"next line"), nil];
     for (NSInteger i = 2; i <= 64; i++) [song addObject:sungLine(4000 * i, [NSString stringWithFormat:@"line %ld", (long)i])];
+    song[3] = sungLine(12000, @"…");
     SGKaraokeKeepLines(@"harness", song);
     UIViewController *root = [UIViewController new];
     window.rootViewController = root;
@@ -281,10 +283,19 @@ static void studyChecks(UIWindow *window) {
         check(extrasWait(^BOOL { return !root.presentedViewController && !sheet.view.window && !root.transitionCoordinator; }),
               @"Done dismisses the study sheet");
     }
+    NSNumber *savedReduced = SGHarnessReducedMotion;
+    SGHarnessReducedMotion = @NO;
     SGHarnessStartClock(4250, 0, -1, 0);
     autoTick(page);
     check(extrasWait(^BOOL { return row(1).active && !strip.superview; }) &&
-          [(SGRWordStudy *)[page valueForKey:@"study"] index] == 1, @"advancing the clock moves the study strip off the old line");
+          [(SGRWordStudy *)[page valueForKey:@"study"] index] == 1 && !motionFor(row(1).layer, @"position"),
+          @"advancing the clock places the active line and study strip together");
+    SGHarnessStartClock(12250, 0, -1, 0);
+    autoTick(page);
+    [CATransaction flush];
+    check(row(3).active && row(3).studyText && ![page valueForKey:@"study"] && motionFor(row(3).layer, @"position").duration > 0,
+          @"a line without lexical tokens scrolls after the previous study strip is removed");
+    SGHarnessReducedMotion = savedReduced;
     [page removeFromSuperview];
     NSUInteger detached = SGHarnessStudyRequests;
     [defaults setBool:NO forKey:SGRKeyLyricsStudy];

@@ -40,6 +40,15 @@
 
 // Open keyboard automatically on Search tab visit (once per visit, avoiding back-navigation loops); default OFF.
 #define SGRKeySearchOpensKeyboard @"spotifyglass.redesign.search.opensKeyboard"
+#define SGRKeySearchKeyboardWas @"spotifyglass.redesign.navbar.searchKeyboard"
+
+static inline void SGRMigrateSearchKeyboard(void) {
+    NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
+    if (![store objectForKey:SGRKeySearchKeyboardWas]) return;
+    if ([store objectForKey:SGRKeySearchOpensKeyboard]) [store removeObjectForKey:SGRKeySearchKeyboardWas];
+    else SGMigrateKey(SGRKeySearchKeyboardWas, SGRKeySearchOpensKeyboard);
+}
+
 // Hide recent searches; default shown (NO).
 #define SGRKeySearchHideRecents @"spotifyglass.redesign.search.hide.recents"
 // Granular Search content show/hide toggles (all default shown / SGShownRow).

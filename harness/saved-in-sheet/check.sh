@@ -1,6 +1,6 @@
 #!/bin/sh
 # The Saved in sheet (Redesigned/Pages/SavedInSheet.m through SaveFolderGlass.x's passes, with SGRPlainCheck.x for
-# selection indicators) as a Mac Catalyst app; no simulator. Both .x files go through Logos. Needs Theos ($THEOS, else
+# selection indicators and SGRAmoled.x for Settings) as a Mac Catalyst app; no simulator. Needs Theos ($THEOS, else
 # ~/theos). Runs across iOS 26+ (`modern`) and `< iOS 26` (`legacy`) on default Saved mark, plus explicit PlainCheck,
 # Dot, Heart and Star Saved marks. The build goes to a temporary folder (or OUT) and is removed on exit unless OUT is given.
 set -eu
@@ -12,11 +12,12 @@ APP=$OUT/SavedInSheetCheck.app
 mkdir -p "$APP/Contents/MacOS"
 "$LOGOS" -c generator=internal "$SRC/Redesigned/Pages/SaveFolderGlass.x" > "$OUT/SaveFolderGlass.m"
 "$LOGOS" -c generator=internal "$SRC/Redesigned/Kit/SGRPlainCheck.x" > "$OUT/SGRPlainCheck.m"
+"$LOGOS" -c generator=internal "$SRC/Redesigned/Kit/SGRAmoled.x" > "$OUT/SGRAmoled.m"
 SDK=$(xcrun --sdk macosx --show-sdk-path)
 xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -g -O0 -isysroot "$SDK" \
     -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" \
     -I"$SRC" -I"$SRC/Redesigned/Pages" -I"$SRC/Redesigned/Kit" -Wall -Werror -Wno-unused-parameter -Wno-deprecated-declarations \
-    "$HERE/../catalyst-start.c" "$OUT/SaveFolderGlass.m" "$OUT/SGRPlainCheck.m" "$HERE/check.m" "$HERE/../scene.m" \
+    "$HERE/../catalyst-start.c" "$OUT/SaveFolderGlass.m" "$OUT/SGRPlainCheck.m" "$OUT/SGRAmoled.m" "$HERE/check.m" "$HERE/../scene.m" \
     "$SRC/Redesigned/Pages/SavedInSheet.m" "$SRC/Redesigned/Kit/SGRRefinements.m" \
     "$SRC/Redesigned/Kit/SGRPass.m" "$SRC/Redesigned/Kit/SGRRestyle.m" \
     "$SRC/Core/SGLog.m" "$SRC/Core/SGViewTree.m" "$SRC/Core/SGPrefs.m" \

@@ -53,6 +53,72 @@ static void perform(UIView *button, NSString *name) {
         ((UILabel *)[button viewWithTag:2]).text, [button.accessibilityCustomActions valueForKey:@"name"], SGRHomeHiddenShelves());
 }
 
+static void checkRetainedTopTint(UIViewController *home, UIControl *music, UICollectionView *list,
+                                 UICollectionViewDiffableDataSource *source) {
+    NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
+    id saved = [prefs objectForKey:SGRKeyHomeTopPicksColour];
+    _TtC12Element_List18CollectionViewCell *row = (id)[list cellForItemAtIndexPath:slot(1)];
+    UICollectionView *shelf = (id)row.contentView.subviews.firstObject.subviews.firstObject;
+    [shelf layoutIfNeeded];
+    UICollectionViewCell *first = [shelf cellForItemAtIndexPath:slot(0)];
+    HARNESS_CHECK(first && SGRHomeInTopPicks(first));
+    UIView *card = [[UIView alloc] initWithFrame:first.contentView.bounds];
+    card.accessibilityIdentifier = @"Components.UI.HomeCard";
+    [first.contentView addSubview:card];
+    UIView *holder = [UIView new];
+    holder.accessibilityIdentifier = @"Encore.ImageView";
+    [card addSubview:holder];
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
+    format.scale = 1;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(1, 1) format:format];
+    UIImage *blue = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        [UIColor.blueColor setFill];
+        [context fillRect:CGRectMake(0, 0, 1, 1)];
+    }];
+    [holder addSubview:[[UIImageView alloc] initWithImage:blue]];
+    SGRHomePageTint *page = SGRHomeTintForList(list);
+    UICollectionViewLayoutAttributes *fit = [list.collectionViewLayout layoutAttributesForItemAtIndexPath:slot(1)].copy;
+    for (NSNumber *enabled in @[@NO, @YES]) {
+        SGSetEnabled(SGRKeyHomeTopPicksColour, enabled.boolValue);
+        HARNESS_CHECK(SGRHomeStyleLargeCard(card));
+        __block BOOL sampled = NO;
+        dispatch_async(dispatch_get_main_queue(), ^{ sampled = YES; });
+        waitFor(@"initial Top picks cover", ^BOOL { return sampled; });
+        BOOL (^correct)(void) = ^BOOL {
+            return enabled.boolValue ? [page.color isEqual:UIColor.blueColor] : page.color == nil;
+        };
+        HARNESS_CHECK(correct());
+
+        id receipt = SGRHomeFeedReceipt(list);
+        NSDiffableDataSourceSnapshot *snapshot = source.snapshot;
+        [snapshot reloadItemsWithIdentifiers:@[@2]];
+        __block BOOL applied = NO;
+        [source applySnapshot:snapshot animatingDifferences:NO completion:^{ applied = YES; }];
+        waitFor(@"new receipt with the first shelf retained", ^BOOL {
+            return applied && SGRHomeFeedReceipt(list) != receipt;
+        });
+        [row preferredLayoutAttributesFittingAttributes:fit];
+        HARNESS_CHECK([shelf cellForItemAtIndexPath:slot(0)] == first && card.window && correct());
+
+        CGFloat natural = row.naturalHeight;
+        row.naturalHeight = 1;
+        [row preferredLayoutAttributesFittingAttributes:fit];
+        HARNESS_CHECK(!page.color);
+        row.naturalHeight = natural;
+        [row preferredLayoutAttributesFittingAttributes:fit];
+        HARNESS_CHECK(correct());
+    }
+    selectChip(music, YES);
+    [home viewDidLayoutSubviews];
+    [row preferredLayoutAttributesFittingAttributes:fit];
+    HARNESS_CHECK(SGRHomeTintForList(list) != page && !SGRHomeTintForList(list).color);
+    selectChip(music, NO);
+    [home viewDidLayoutSubviews];
+    [card removeFromSuperview];
+    [prefs setObject:saved forKey:SGRKeyHomeTopPicksColour];
+    SGPrefsChanged();
+}
+
 static void checkShortcuts(_TtC19Home_FunkisPageImpl20FunkisViewController *home, UIControl *music, UIControl *following) {
     NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
     BOOL top = SGRHomeLook() && SGEnabled(SGRKeyHomeTopPicks);
@@ -66,14 +132,17 @@ static void checkShortcuts(_TtC19Home_FunkisPageImpl20FunkisViewController *home
     SGPrefsChanged();
     selectChip(following, NO);
     feed = @[@[@"shortcuts"], @[@"shelf", @[@"", @"First"]], @[@"shelf", @[@"More like", @"Artist"]]];
+    UICollectionViewCompositionalLayoutConfiguration *configuration = [UICollectionViewCompositionalLayoutConfiguration new];
+    if (focus) configuration.interSectionSpacing = 24;
     UICollectionViewLayout *layout = [[UICollectionViewCompositionalLayout alloc]
         initWithSectionProvider:^NSCollectionLayoutSection *(NSInteger section, id<NSCollectionLayoutEnvironment> env) {
             NSCollectionLayoutSize *size = [NSCollectionLayoutSize sizeWithWidthDimension:[NSCollectionLayoutDimension fractionalWidthDimension:1]
                 heightDimension:[NSCollectionLayoutDimension estimatedDimension:84]];
             return [NSCollectionLayoutSection sectionWithGroup:[NSCollectionLayoutGroup verticalGroupWithLayoutSize:size
                 subitems:@[[NSCollectionLayoutItem itemWithLayoutSize:size]]]];
-        }];
+        } configuration:configuration];
     UICollectionView *list = addFeed(home, layout);
+    if (focus) list.frame = CGRectMake(0, 0, 390, 650);
     list.traitOverrides.displayScale = 2;
     list.traitOverrides.preferredContentSizeCategory = UIContentSizeCategoryAccessibilityLarge;
     list.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
@@ -83,18 +152,25 @@ static void checkShortcuts(_TtC19Home_FunkisPageImpl20FunkisViewController *home
     FixtureTopCard *cards = [FixtureTopCard new];
     UICollectionViewDiffableDataSource *source = [[UICollectionViewDiffableDataSource alloc] initWithCollectionView:list
         cellProvider:^UICollectionViewCell *(UICollectionView *collection, NSIndexPath *path, id item) {
-            UICollectionViewCell *cell = [collection dequeueReusableCellWithReuseIdentifier:@"shelf" forIndexPath:path];
+            _TtC12Element_List18CollectionViewCell *cell = (id)[collection dequeueReusableCellWithReuseIdentifier:@"shelf" forIndexPath:path];
             [cell.contentView.subviews.firstObject removeFromSuperview];
             UIView *element = [[FixtureHome_EvoPageImpl13HomeStructure alloc] initWithFrame:CGRectMake(0, 0, 320, 84)];
             [cell.contentView addSubview:element];
-            Class cls = path.section ? _TtC16Home_CarouselKit29TouchCancellingCollectionView.class : UICollectionView.class;
-            BOOL carousel = path.section == 1 && feed.count > 3;
+            BOOL shelfFirst = feed.firstObject != NSNull.null && [feed[0][0] isEqual:@"shelf"];
+            BOOL grid = !path.section && !shelfFirst;
+            Class cls = grid ? UICollectionView.class : _TtC16Home_CarouselKit29TouchCancellingCollectionView.class;
+            BOOL recents = focus && [feed[path.section][0] isEqual:@"recents"];
+            BOOL carousel = recents || (path.section == (shelfFirst ? 0 : 1) && (focus ? feed.count == 3 : feed.count > 3));
+            cell.naturalHeight = focus && carousel ? 244 : 84;
+            if (focus && carousel) element.frame = CGRectMake(0, 0, 390, 244);
             UICollectionViewLayout *inner = carousel ? [[UICollectionViewCompositionalLayout alloc]
                 initWithSectionProvider:^NSCollectionLayoutSection *(NSInteger section, id<NSCollectionLayoutEnvironment> env) {
-                    NSCollectionLayoutSize *size = [NSCollectionLayoutSize sizeWithWidthDimension:[NSCollectionLayoutDimension absoluteDimension:100]
-                        heightDimension:[NSCollectionLayoutDimension absoluteDimension:84]];
-                    return [NSCollectionLayoutSection sectionWithGroup:[NSCollectionLayoutGroup horizontalGroupWithLayoutSize:size
+                    NSCollectionLayoutSize *size = [NSCollectionLayoutSize sizeWithWidthDimension:[NSCollectionLayoutDimension absoluteDimension:focus ? 98 : 100]
+                        heightDimension:[NSCollectionLayoutDimension absoluteDimension:focus ? 144 : 84]];
+                    NSCollectionLayoutSection *row = [NSCollectionLayoutSection sectionWithGroup:[NSCollectionLayoutGroup horizontalGroupWithLayoutSize:size
                         subitems:@[[NSCollectionLayoutItem itemWithLayoutSize:size]]]];
+                    if (focus) row.contentInsets = NSDirectionalEdgeInsetsMake(39, 0, recents ? 0 : 17, 0);
+                    return row;
                 }] : [UICollectionViewFlowLayout new];
             UICollectionView *shelf = [[cls alloc] initWithFrame:element.bounds collectionViewLayout:inner];
             shelf.backgroundColor = UIColor.blackColor;
@@ -108,7 +184,7 @@ static void checkShortcuts(_TtC19Home_FunkisPageImpl20FunkisViewController *home
                 shelf.dataSource = cards;
             }
             [element addSubview:shelf];
-            if (!path.section) return cell;
+            if (grid) return cell;
             UIView *heading = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 320, 64)];
             heading.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
             heading.accessibilityIdentifier = @"Components.UI.SectionHeadingHome";
@@ -181,6 +257,11 @@ static void checkShortcuts(_TtC19Home_FunkisPageImpl20FunkisViewController *home
     [home viewDidLayoutSubviews];
     expectTop(top ? 1 : 0);
     HARNESS_CHECK(([layout layoutAttributesForItemAtIndexPath:slot(0)].size.height == 0) == SGHidden(SGRKeyHomeHideShortcuts));
+    if (focus && [prefs boolForKey:@"harness.retainedTint"]) {
+        checkRetainedTopTint(home, music, list, source);
+        puts("PASS Focus retained Top picks tint");
+        exit(0);
+    }
     if (focus) {
         UIButton *(^options)(void) = ^UIButton *{
             UIView *button = headingButton(list, 1);
@@ -197,6 +278,7 @@ static void checkShortcuts(_TtC19Home_FunkisPageImpl20FunkisViewController *home
             return [options().menu.children.firstObject.title isEqual:@"Use Spotify’s order"];
         });
         HARNESS_CHECK([SGRHomeTopPicksFrom() isEqual:@"First"]);
+        HARNESS_CHECK([layout layoutAttributesForItemAtIndexPath:slot(1)].size.height == 233);
         UIAction *hideShelf = (UIAction *)options().menu.children.lastObject;
         HARNESS_CHECK([hideShelf.title isEqual:@"Hide shelf"]);
         [hideShelf performWithSender:menu target:nil];
@@ -211,6 +293,26 @@ static void checkShortcuts(_TtC19Home_FunkisPageImpl20FunkisViewController *home
         HARNESS_CHECK([restoreShelf.title isEqual:@"First"]);
         [restoreShelf performWithSender:list target:nil];
         expectTop(1);
+        SGRHomePinShelf(list, @"First");
+        selectChip(music, YES);
+        feed = @[@[@"shortcuts"], @[@"musicPreview", @[@"", @"Preview"]], @[@"recents", @[@"", @"First"]],
+                 @[@"musicPreview", @[@"", @"Second"]], @[@"musicPreview", @[@"", @"Third"]], feed[2]];
+        apply(10);
+        waitFor(@"Music pinned Recents fits its cards and collapsed previews take no space", ^BOOL{
+            [list layoutIfNeeded];
+            return [layout layoutAttributesForItemAtIndexPath:slot(1)].size.height == 0 &&
+                [layout layoutAttributesForItemAtIndexPath:slot(2)].size.height == 233 &&
+                [layout layoutAttributesForItemAtIndexPath:slot(3)].size.height == 0 &&
+                [layout layoutAttributesForItemAtIndexPath:slot(4)].size.height == 0 &&
+                layout.collectionViewContentSize.height == 449;
+        });
+        CGRect pinned = [layout layoutAttributesForItemAtIndexPath:slot(2)].frame;
+        CGRect grid = [layout layoutAttributesForItemAtIndexPath:slot(0)].frame;
+        CGRect next = [layout layoutAttributesForItemAtIndexPath:slot(5)].frame;
+        HARNESS_CHECK(CGRectGetMinY(grid) - CGRectGetMaxY(pinned) == 24);
+        // The swap lifts both blocks 2pt and leaves the following section in place.
+        HARNESS_CHECK(CGRectGetMinY(next) - CGRectGetMaxY(grid) == 26);
+        HARNESS_CHECK(CGRectGetMaxY(next) == 449);
         return;
     }
     UIView *button = headingButton(list, 2);
@@ -284,6 +386,15 @@ static void checkShortcuts(_TtC19Home_FunkisPageImpl20FunkisViewController *home
         id observer = [center addObserverForName:SGRHomeFilterResolved object:home.view queue:nil usingBlock:^(NSNotification *note) {
             resolved = YES;
         }];
+        NSDiffableDataSourceSnapshot *unchanged = source.snapshot;
+        [unchanged reloadItemsWithIdentifiers:@[source.snapshot.itemIdentifiers.lastObject]];
+        __block BOOL applied = NO;
+        [source applySnapshot:unchanged animatingDifferences:NO completion:^{ applied = YES; }];
+        waitFor(@"unchanged partial feed with shortcuts offscreen", ^BOOL {
+            [list layoutIfNeeded];
+            return applied && !list.hasUncommittedUpdates && [list.indexPathsForVisibleItems containsObject:last];
+        });
+        resolved = NO;
         UICollectionViewCell *cell = [list cellForItemAtIndexPath:last];
         [cell setNeedsLayout];
         [cell layoutIfNeeded];
@@ -439,7 +550,9 @@ static void checkShortcuts(_TtC19Home_FunkisPageImpl20FunkisViewController *home
         NSMutableArray *longFeed = [feed mutableCopy];
         for (NSInteger i = 3; i < 24; i++)
             [longFeed addObject:@[@"shelf", @[@"", [NSString stringWithFormat:@"Shelf %ld", (long)i]]]];
-        feed = longFeed;
+        NSMutableArray *incomplete = longFeed.mutableCopy;
+        incomplete[0] = NSNull.null;
+        feed = incomplete;
         __block NSDictionary *firstHistory;
         NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
         id observer = [center addObserverForName:NSUserDefaultsDidChangeNotification object:prefs queue:nil usingBlock:^(NSNotification *note) {
@@ -452,6 +565,36 @@ static void checkShortcuts(_TtC19Home_FunkisPageImpl20FunkisViewController *home
         [center removeObserver:observer];
         HARNESS_CHECK(firstHistory[@"Shelf 22"] && firstHistory[@"Shelf 23"]);
         HARNESS_CHECK([layout layoutAttributesForItemAtIndexPath:slot(1)].size.height == 268);
+        CGRect featured = [layout layoutAttributesForItemAtIndexPath:slot(1)].frame;
+        CGRect shortcuts = [layout layoutAttributesForItemAtIndexPath:slot(0)].frame;
+        HARNESS_CHECK(CGRectGetMaxY(featured) <= CGRectGetMinY(shortcuts));
+        CGFloat bottom = 2200 + list.adjustedContentInset.bottom - list.bounds.size.height;
+        list.contentOffset = CGPointMake(0, bottom);
+        [list layoutIfNeeded];
+        NSIndexPath *last = slot(23);
+        HARNESS_CHECK([list.indexPathsForVisibleItems containsObject:last] && ![list.indexPathsForVisibleItems containsObject:slot(0)]);
+        SGRHomePageTint *binding = SGRHomeTintForList(list);
+        binding.color = UIColor.orangeColor;
+        feed = longFeed;
+        for (NSUInteger pass = 0; pass < 2; pass++) {
+            id receipt = SGRHomeFeedReceipt(list);
+            NSDiffableDataSourceSnapshot *snapshot = source.snapshot;
+            [snapshot reloadItemsWithIdentifiers:@[snapshot.itemIdentifiers.lastObject]];
+            __block BOOL applied = NO;
+            [source applySnapshot:snapshot animatingDifferences:NO completion:^{ applied = YES; }];
+            waitFor(@"refresh while scrolled to the bottom", ^BOOL{
+                [list layoutIfNeeded];
+                return applied && SGRHomeFeedReceipt(list) != receipt && [list cellForItemAtIndexPath:last];
+            });
+            [[list cellForItemAtIndexPath:last] preferredLayoutAttributesFittingAttributes:[layout layoutAttributesForItemAtIndexPath:last]];
+            CGRect shelf = [layout layoutAttributesForItemAtIndexPath:slot(1)].frame;
+            CGRect grid = [layout layoutAttributesForItemAtIndexPath:slot(0)].frame;
+            if (!CGRectEqualToRect(shelf, featured) || !CGRectEqualToRect(grid, shortcuts))
+                HARNESS_FAIL(@"refresh %lu: featured=%@ grid=%@ height=%g offset=%g", (unsigned long)pass,
+                    NSStringFromCGRect(shelf), NSStringFromCGRect(grid), list.contentSize.height, list.contentOffset.y);
+            HARNESS_CHECK(list.contentSize.height == 2200 && list.contentOffset.y == bottom);
+            HARNESS_CHECK([binding.color isEqual:UIColor.orangeColor]);
+        }
         for (NSNumber *offset in @[@720, @256, @0]) {
             list.contentOffset = CGPointMake(0, offset.doubleValue);
             if (offset.integerValue == 720) [layout invalidateLayout];
@@ -459,11 +602,15 @@ static void checkShortcuts(_TtC19Home_FunkisPageImpl20FunkisViewController *home
             HARNESS_CHECK(list.contentOffset.y == offset.doubleValue);
             HARNESS_CHECK(list.contentSize.height == 2200);
             HARNESS_CHECK([layout layoutAttributesForItemAtIndexPath:slot(1)].size.height == 268);
+            HARNESS_CHECK(CGRectEqualToRect(featured, [layout layoutAttributesForItemAtIndexPath:slot(1)].frame));
+            HARNESS_CHECK(CGRectEqualToRect(shortcuts, [layout layoutAttributesForItemAtIndexPath:slot(0)].frame));
+            HARNESS_CHECK([SGRHomeTintForList(list).color isEqual:UIColor.orangeColor]);
         }
         // At zero the inset feed is already scrolled, so UIKit anchors a shelf through the swap.
         CGFloat rest = -list.adjustedContentInset.top;
         list.contentOffset = CGPointMake(0, rest);
         expectTop(1);
+        HARNESS_CHECK([((UILabel *)[headingButton(list, 1) viewWithTag:2]).text isEqual:@"First"]);
         perform(headingButton(list, 2), use);
         expectTop(2);
         HARNESS_CHECK(list.contentOffset.y == rest);
@@ -517,6 +664,44 @@ static void checkShortcuts(_TtC19Home_FunkisPageImpl20FunkisViewController *home
         expectOffscreen(2, NO, @"first eligible shelf advances when hidden");
         settingsRow(@"First").storeSwitch(YES);
         expectOffscreen(1, NO, @"restored first shelf wins without scrolling");
+        list.contentOffset = CGPointMake(0, rest);
+        expectTop(1);
+        perform(headingButton(list, 2), use);
+        expectTop(2);
+        [list scrollToItemAtIndexPath:slot(13) atScrollPosition:UICollectionViewScrollPositionCenteredVertically animated:NO];
+        expectOffscreen(2, NO, @"pinned shelf before delayed rename");
+        HARNESS_CHECK(offscreen(1));
+        NSMutableArray *renamed = longFeed.mutableCopy;
+        renamed[1] = longFeed[2];
+        renamed[2] = @[@"shelf", @[@"", @"Renamed"]];
+        feed = renamed;
+        // Read the swap when the new shelf is published, before UIKit can fit another cell.
+        __block BOOL published = NO;
+        id publication = [center addObserverForName:NSUserDefaultsDidChangeNotification object:prefs queue:nil usingBlock:^(NSNotification *note) {
+            if (published || !NSThread.isMainThread || ![prefs dictionaryForKey:SGRKeyHomeShelvesSeen][@"Renamed"]) return;
+            published = YES;
+            CGRect newPin = [layout layoutAttributesForItemAtIndexPath:slot(1)].frame;
+            CGRect oldPin = [layout layoutAttributesForItemAtIndexPath:slot(2)].frame;
+            if (newPin.origin.y >= oldPin.origin.y)
+                HARNESS_FAIL(@"deferred rename still swaps the old pin: old=%g new=%g", oldPin.origin.y, newPin.origin.y);
+        }];
+        delayNextModel = YES;
+        __block BOOL applied = NO;
+        [source applySnapshot:source.snapshot animatingDifferences:NO completion:^{ applied = YES; }];
+        waitFor(@"deferred pinned shelf rename", ^BOOL{ return applied && published; });
+        [center removeObserver:publication];
+        expectOffscreen(1, NO, @"pin moved to renamed offscreen shelf");
+        HARNESS_CHECK(CGRectGetMinY([layout layoutAttributesForItemAtIndexPath:slot(2)].frame) > CGRectGetMaxY([layout layoutAttributesForItemAtIndexPath:slot(0)].frame));
+        SGRHomePinShelf(list, nil);
+        list.contentOffset = CGPointMake(0, rest);
+        [list layoutIfNeeded];
+        feed = [longFeed subarrayWithRange:NSMakeRange(1, longFeed.count - 1)];
+        apply(21);
+        waitFor(@"first shelf after removing the grid", ^BOOL{
+            [list layoutIfNeeded];
+            CGRect first = [layout layoutAttributesForItemAtIndexPath:slot(0)].frame;
+            return first.origin.y == 0 && first.size.height == 268 && SGRHomeInTopPicks(headingButton(list, 0));
+        });
         puts("PASS offscreen first shelf after reset, hide and restore");
     }
     puts("PASS shelf shortcuts");

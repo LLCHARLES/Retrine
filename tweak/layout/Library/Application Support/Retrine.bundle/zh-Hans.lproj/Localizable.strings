@@ -3164,6 +3164,7 @@
 "settings.mod.backup.import_confirm.alert.message" = "你的设置将被文件中的设置替换，该文件由版本 %@ 导出。文件中没有的项将恢复默认，但音频预设除外：文件中的预设会被添加，同名预设会被替换，你原有的其他预设会保留。Spotify 会重启。";
 "settings.mod.backup.import_confirm.alert.title" = "导入设置？";
 "settings.mod.backup.invalid_file.alert.message" = "请选择由“导出设置”生成的文件。";
+"settings.mod.backup.too_large" = "备份文件超过了 5 MiB 的导入限制。";
 "settings.mod.backup.invalid_file.alert.title" = "不是设置文件";
 "settings.mod.export_settings.title" = "导出设置";
 "settings.mod.import_settings.title" = "导入设置";
@@ -4906,7 +4907,6 @@
 "settings.tabbar.range" = "标签栏上方的渐隐高度";
 "settings.tabbar.reset_backdrop" = "重置模糊和渐隐效果";
 "settings.tabbar.haptics" = "切换标签页时振动";
-"settings.tabbar.keyboard" = "切换到搜索时打开键盘";
 "settings.tabbar.fallback" = "当前没有可见的标签页。在你显示某个标签页之前，标签栏会显示可用的默认标签页。";
 "settings.tabbar.intro" = "拖移可重新排序，轻点可显示或隐藏。";
 "settings.tabbar.item.hidden.a11y" = "已隐藏";

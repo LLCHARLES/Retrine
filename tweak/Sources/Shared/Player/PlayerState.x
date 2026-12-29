@@ -141,13 +141,20 @@ enum { PlaybackTransitionCapacity = 64 };
 static PlaybackTransition transitions[PlaybackTransitionCapacity];
 static uint64_t transitionCount;
 
+static uint64_t firstTransition(void) {
+    return transitionCount - MIN(transitionCount, PlaybackTransitionCapacity);
+}
+
+uint64_t SGPlaybackTransitionOriginNS(void) {
+    return transitionCount ? transitions[firstTransition() % PlaybackTransitionCapacity].uptimeNS : 0;
+}
+
 NSString *SGPlaybackTransitionDiagnostics(void) {
     NSCAssert(NSThread.isMainThread, @"Playback diagnostics require the main thread");
     if (!transitionCount) return @"(none)\n";
     NSMutableString *text = [NSMutableString string];
-    uint64_t first = transitionCount - MIN(transitionCount, PlaybackTransitionCapacity);
-    uint64_t startNS = transitions[first % PlaybackTransitionCapacity].uptimeNS;
-    for (uint64_t i = first; i < transitionCount; i++) {
+    uint64_t startNS = SGPlaybackTransitionOriginNS();
+    for (uint64_t i = firstTransition(); i < transitionCount; i++) {
         PlaybackTransition entry = transitions[i % PlaybackTransitionCapacity];
         [text appendFormat:@"+%llums paused=%d playing=%d loading=%d shuffling=%d speed=%.17g\n",
             (entry.uptimeNS - startNS) / NSEC_PER_MSEC, entry.paused, entry.playing,

@@ -558,12 +558,13 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
         }
         _field.backdropCovered = _backdrop != nil;
     }
-    _cover.suppressesClip = lyrics;
-    _cover.hidden = lyrics && _cinema && !_sides.two;
+    _cover.hidden = [self noArtwork] || (lyrics && _cinema && !_sides.two);
+    _cover.suppressesClip = lyrics || _cover.hidden;
     if (lyrics) return;
     BOOL withoutClip = SGRPlayerTrackHasNoClip();
     SGRPlayerConfigureField(_field, withoutClip);
-    _field.motionHeld = state.isPaused || _backdrop || SGRPlayerMotionClip(NULL) || (withoutClip && SGRPlayerNoClipHoldEnabled());
+    BOOL showingClip = !_cover.suppressesClip && !SGPlayerVoice() && SGRPlayerMotionClip(NULL);
+    _field.motionHeld = state.isPaused || _backdrop || showingClip || (withoutClip && SGRPlayerNoClipHoldEnabled());
 }
 
 - (void)holdField {
@@ -628,9 +629,9 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
 - (void)landscapeSettingsChanged {
     [self configureActions];
     _cinema = SGFlag(SGRKeyLandscapeCinema, NO);
-    [self syncBackground:SGPlayerState()];
     _right = SGFlag(SGRKeyLandscapeRight, NO);
     _artworkStyle = SGRLandscapeArtworkStyleNow();
+    [self syncBackground:SGPlayerState()];
     _inset = _artworkStyle == SGRLandscapeArtworkCentred;
     _awake = SGFlag(SGRKeyLandscapeAwake, NO);
     BOOL tapOnly = SGFlag(SGRKeyLandscapeTapOnly, NO);
@@ -753,7 +754,6 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     BOOL decorate = !noArt && !_lines && !_cinema && !_sides.two && SGFlag(SGRKeyPlayerCoverCD, NO);
     CGFloat scale = _cinema && !_sides.two ? 1 : SGRPlayerCoverScale();
     BOOL card = _inset && !_cover.hasClip && !_sides.two && !_cinema;   // own layer: inset is for the still cover only, a clip keeps the full-height fade
-    _cover.hidden = noArt;
     _cover.framed = _sides.two || card;
     CGFloat x = _right ? width - picture : 0;
     CGFloat side = picture * scale;

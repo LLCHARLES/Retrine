@@ -3,6 +3,7 @@
 // line's -at at -rate, and holds at -pauseAt for -holdFor seconds before it runs on.
 #import <UIKit/UIKit.h>
 #import "Shared/Lyrics/Lyrics.h"
+#import "Shared/LyricsTranslation/TranslationInventory.h"
 #import "Shared/Sing/Sing.h"
 #import "Core/SGPrefs.h"
 
@@ -123,6 +124,9 @@ NSMutableDictionary<NSString *, NSDictionary<NSString *, NSString *> *> *SGHarne
 static NSMutableDictionary<NSString *, NSNumber *> *sg_jobTokens;
 static NSUInteger sg_lastToken;
 static NSString *pairKey(NSString *track, NSString *language) { return [NSString stringWithFormat:@"%@|%@", track, language]; }
+NSString *SGLyricsTranslationRecordKey(NSString *track, NSString *language) {
+    return track.length && language.length ? pairKey(track, language) : nil;
+}
 void SGLyricsSyncSavedTranslation(NSString *track, NSString *language, NSArray<SGKaraokeLine *> *lines) {
     NSDictionary<NSString *, NSString *> *saved = SGHarnessSavedTranslations[pairKey(track, language)];
     for (SGKaraokeLine *line in lines) {
@@ -179,7 +183,8 @@ void SGLyricsDeleteTranslationWithCompletion(NSString *track, NSString *language
 void SGHarnessDeleteAllTranslations(void) {
     [SGHarnessSavedTranslations removeAllObjects];
     [sg_jobTokens removeAllObjects];
-    [NSNotificationCenter.defaultCenter postNotificationName:@"harness.lyricsAIResultDidChange" object:nil];
+    [NSNotificationCenter.defaultCenter postNotificationName:@"harness.lyricsAIResultDidChange" object:nil
+                                                    userInfo:@{SGLyricsLibraryChangeKey:@(SGLyricsLibraryDeleteAll)}];
     [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsTranslationsDidChangeNotification object:nil];
 }
 NSUInteger SGHarnessTranslationJobs(void) { return sg_jobTokens.count; }

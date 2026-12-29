@@ -97,8 +97,8 @@ static const CGFloat kQueueSearchHeight = 48;
     for (SGRQueueGroup *group in _groups) {
         NSMutableArray *positions = [NSMutableArray array];
         NSIndexSet *indices = [group.tracks indexesOfObjectsPassingTest:^BOOL(SPTPlayerTrack *track, NSUInteger i, BOOL *stop) {
-            if ([track.trackTitle rangeOfString:self->_query options:options].location == NSNotFound &&
-                [(track.artistName ?: @"") rangeOfString:self->_query options:options].location == NSNotFound) return NO;
+            if ([([self titleForTrack:track] ?: @"") rangeOfString:self->_query options:options].location == NSNotFound &&
+                [([self artistForTrack:track] ?: @"") rangeOfString:self->_query options:options].location == NSNotFound) return NO;
             if (group.upcoming) [positions addObject:@(start + i)];
             return YES;
         }];

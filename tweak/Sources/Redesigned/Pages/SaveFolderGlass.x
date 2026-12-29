@@ -1,7 +1,6 @@
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRPass.h"
-#import "Redesigned/Kit/SGRChips.h"
 #import "SavedInSheet.h"
 
 static Class resolveClass(const char *mangled, NSString *demangled) {
@@ -35,8 +34,6 @@ static Class resolveClass(const char *mangled, NSString *demangled) {
     });
     SGRPassView(mainView, ^(UIView *v) {
         SGRSavedInStyleSheet(v);
-        if (legacy) SGRGlassIdentifiedControls(v, @[@"SavedInHeaderAddToPlaylist.back",
-                                                    @"Components.Header.UI.Toolbar.ButtonContainer"]);
     });
     SGRPassView(tableView, ^(UIView *v) {
         if ([v isKindOfClass:UITableView.class]) SGRSavedInStyleList((UITableView *)v);

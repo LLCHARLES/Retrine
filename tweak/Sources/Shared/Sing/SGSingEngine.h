@@ -64,6 +64,9 @@ bool SGSingEngineVocalsAlone(SGSingEngine *engine);
 bool SGSingEngineWantsModel(SGSingEngine *engine);
 void SGSingEngineSetOn(SGSingEngine *engine, bool on);
 bool SGSingEngineOn(SGSingEngine *engine);
+// Off only: release PCM storage on the worker once the last render has drained.
+// Switching on cancels pending retirement or allocates fresh storage before admission.
+void SGSingEngineReleaseIdleBuffers(SGSingEngine *engine);
 // On, not held, with a separator or a saved song and not given up: the lead is kept up for the vocals.
 bool SGSingEngineSeparating(SGSingEngine *engine);
 // The vocals' level from 0 (gone) through 1 (as the song has them) to 2 (the vocals alone, the rest gone).

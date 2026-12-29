@@ -579,6 +579,16 @@ static void runChecks(void) {
     HARNESS_CHECK(!disc.needsRestart && disc.thumbnail);
     HARNESS_CHECK(setting(SGRPlaylistSettingsPage(), SGRKeyPlaylistGlassChips).needsRestart);
     UIViewController *search = SGRPagePreviewPage(@"Search", SGRSearchPreview(), SGRestartNote, SGRSearchSections());
+    NSMutableSet *keys = [NSMutableSet set];
+    for (SGModSection *section in ((SGModPage *)search).sections) {
+        for (SGModRow *row in section.rows) {
+            if (!row.key) continue;
+            HARNESS_CHECK(![keys containsObject:row.key]);
+            [keys addObject:row.key];
+        }
+    }
+    SGModRow *keyboard = setting(search, SGRKeySearchOpensKeyboard);
+    HARNESS_CHECK([((SGModPage *)search).sections.firstObject.rows containsObject:keyboard] && !keyboard.defaultOn && !keyboard.needsRestart);
     SGModRow *suggestions = setting(search, SGRKeySearchSuggestions);
     HARNESS_CHECK(!suggestions.needsRestart && suggestions.chosen && setting(search, SGRKeySearchTopCard).needsRestart);
     suggestions.chosen(SGRSearchSuggestionsRows);

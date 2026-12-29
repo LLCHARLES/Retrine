@@ -43,9 +43,9 @@ static BOOL boundedSheet(id text) {
     [text enumerateSubstringsInRange:NSMakeRange(0, [text length])
                             options:NSStringEnumerationByLines | NSStringEnumerationSubstringNotRequired
                          usingBlock:^(NSString *line, NSRange range, NSRange enclosing, BOOL *stop) {
-        if (++lines > 4000) *stop = YES;
+        if (++lines > kMostTimedRows) *stop = YES;
     }];
-    return lines <= 4000;
+    return lines <= kMostTimedRows;
 }
 
 static BOOL boundedRecord(id record) {
@@ -66,6 +66,7 @@ static NSInteger secondsIn(id record) {
 // it is sung more than once, and the tags LRC opens with ([ar:…], [length:…]) are not timestamps, so
 // they fall out on their own.
 static NSArray<SGKaraokeLine *> *linesFromLRC(NSString *lrc, BOOL strict) {
+    if (!boundedSheet(lrc)) return nil;
     NSRegularExpression *stamp = SGLyricsLRCStamp();
     NSMutableArray<NSDictionary *> *stamped = [NSMutableArray array];
     BOOL hasText = NO;

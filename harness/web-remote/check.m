@@ -1,4 +1,5 @@
-#import "Shared/WebRemote/SGRemoteServer.h"
+#import "Shared/WebRemote/SGRemoteServer.m"
+#import <Network/Network.h>
 #import "Shared/WebRemote/SGRemoteHTTP.h"
 #import "Shared/WebRemote/SGRemotePlayback.h"
 #import <libproc.h>
@@ -26,7 +27,6 @@ static NSString *lastCommand;
 static SPTPlayerTrack *track;
 static SPTPlayerState *state;
 static SGKaraokeLine *line;
-static SGRemoteServer *server;
 static char mainKey;
 
 @interface Player : NSObject
@@ -44,14 +44,103 @@ static char mainKey;
 }
 @end
 
-static NSDictionary *snapshot(void) {
+static Player *player;
+static BOOL perform(NSDictionary *command) {
     CHECK(dispatch_get_specific(&mainKey));
-    NSURL *artwork = [NSURL URLWithString:@"https://i.scdn.co/image/test"];
-    NSDictionary *current = SGRemoteTrack(track, track.URI, track.UID, artwork);
-    NSMutableDictionary *upcoming = [current mutableCopy];
-    upcoming[@"index"] = @0;
-    return SGRemotePlayback(state, current, @"trackID", 1200, 0.5, @[upcoming], SGRemoteLyrics(@[line], -30));
+    return SGRemotePerform(command, (id)player, state, @[track], ^BOOL(NSNumber *level, BOOL up) {
+        lastCommand = level ? [NSString stringWithFormat:@"volume %.2f", level.doubleValue] : up ? @"up" : @"down";
+        return YES;
+    });
 }
+
+@protocol SGPlayerStateObserver <NSObject>
+@end
+static __weak id observer, reader;
+static NSUInteger transitions, requests;
+static BOOL permanentReader, importDeleted, missing;
+static void SGAddPlayerStateObserver(id object) { observer = object; }
+static SPTPlayerState *SGPlayerState(void) { CHECK(dispatch_get_specific(&mainKey)); return state; }
+static NSArray *SGPlayerUpcomingTracks(SPTPlayerState *current, NSUInteger limit) { return @[track]; }
+static NSString *SGURIString(id uri) { return uri; }
+static NSString *SGTrackUID(SPTPlayerTrack *item) { return item.UID; }
+static NSURL *SGTrackPicture(NSDictionary *metadata, BOOL small) { return [NSURL URLWithString:@"https://i.scdn.co/image/test"]; }
+BOOL SGKaraokeRuns(void) { return permanentReader; }
+id SGKaraokeAcquireReader(void) {
+    if (!reader && !permanentReader) missing = importDeleted;
+    id token = [NSObject new];
+    reader = token;
+    return token;
+}
+NSString *SGKaraokePlayingTrack(void) { return @"trackID"; }
+NSString *SGKaraokeLinesTrack(NSString *key) { return key; }
+NSArray *SGKaraokeLinesForTrack(NSString *key) { return missing ? nil : @[line]; }
+NSArray *SGKaraokeInTimeOrder(NSArray *lines) { return lines; }
+NSInteger SGKaraokePositionMs(void) { return 1200; }
+NSInteger SGKaraokeDelayMs(void) { return -30; }
+void SGKaraokeRequestLyrics(NSString *key) { requests++; }
+static NSString *SGLyricsGeminiLanguage(void) { return @"en"; }
+static void SGLyricsLoadTranslation(NSString *key, NSString *language, NSArray *lines, BOOL (^current)(void), void (^done)(void)) {}
+
+#define NOTICE(name) NSNotificationName const name = @#name
+NOTICE(SGKaraokeLinesKeptNotification);
+NOTICE(SGRAutoTranslationDidChangeNotification);
+NOTICE(SGLyricsTranslationSavedNotification);
+NOTICE(SGLyricsTranslationRemovedNotification);
+NOTICE(SGLyricsTranslationsDidChangeNotification);
+NOTICE(SGLyricsOffsetsDidChangeNotification);
+NOTICE(SGLyricsWordTimingDidChangeNotification);
+NOTICE(SGLyricsReadingsDidChangeNotification);
+NOTICE(SGLyricsRomanisedDidChangeNotification);
+NOTICE(SGKaraokeLookupReadyNotification);
+NOTICE(SGLyricsDidReloadNotification);
+NOTICE(UIApplicationDidEnterBackgroundNotification);
+NOTICE(UIApplicationWillTerminateNotification);
+NOTICE(SGWillRestartNotification);
+NOTICE(UIApplicationWillEnterForegroundNotification);
+NOTICE(UIApplicationDidBecomeActiveNotification);
+
+@interface AVAudioSession : NSObject
++ (instancetype)sharedInstance;
+- (float)outputVolume;
+@end
+@implementation AVAudioSession
++ (instancetype)sharedInstance {
+    static AVAudioSession *session;
+    if (!session) session = [self new];
+    return session;
+}
+- (float)outputVolume { return 0.5; }
+@end
+
+#import "remote.inc"
+
+@interface FixtureRemote : SGWebRemote
+@end
+@implementation FixtureRemote
+- (void)start:(NSNotification *)note {}
+- (void)viewersChanged:(BOOL)present {
+    CHECK(dispatch_get_specific(&mainKey));
+    CHECK(present == (self.feed == nil));
+    transitions++;
+    [super viewersChanged:present];
+}
+@end
+static FixtureRemote *remote;
+
+@implementation SGRemoteServer (HeartbeatCheck)
+- (void)inspectHeartbeat:(BOOL)fire {
+    SGRemoteRun *run = _run;
+    __block NSUInteger count;
+    __block BOOL armed;
+    dispatch_sync(io, ^{
+        count = run.streams.count;
+        armed = run.timer && !dispatch_source_testcancel(run.timer);
+        if (fire && armed) dispatch_source_set_timer(run.timer, DISPATCH_TIME_NOW, heartbeat, 0);
+    });
+    printf("%lu %d %lu %d %d %lu\n", (unsigned long)count, armed, (unsigned long)transitions,
+           observer != nil, reader != nil, (unsigned long)requests);
+}
+@end
 
 static void setup(NSString *path) {
     dispatch_queue_set_specific(dispatch_get_main_queue(), &mainKey, &mainKey, NULL);
@@ -72,15 +161,9 @@ static void setup(NSString *path) {
     line.backing.givenText = @"Backing";
     line.pronunciation = [SGKaraokeLine new];
     line.pronunciation.givenText = @"Reading";
-    Player *player = [Player new];
-    server = [[SGRemoteServer alloc] initWithResources:[NSURL fileURLWithPath:path] state:^NSDictionary *{ return snapshot(); }
-        control:^BOOL(NSDictionary *command) {
-            CHECK(dispatch_get_specific(&mainKey));
-            return SGRemotePerform(command, (id)player, state, @[track], ^BOOL(NSNumber *level, BOOL up) {
-                lastCommand = level ? [NSString stringWithFormat:@"volume %.2f", level.doubleValue] : up ? @"up" : @"down";
-                return YES;
-            });
-        }];
+    player = [Player new];
+    remote = [FixtureRemote new];
+    remote.server = [remote serverWithResources:[NSURL fileURLWithPath:path]];
 }
 
 static void boundaries(void) {
@@ -112,6 +195,7 @@ static int sockets(void) {
 
 static void command(NSDictionary *input) {
     NSString *cmd = input[@"cmd"];
+    SGRemoteServer *server = remote.server;
     if ([cmd isEqual:@"start"]) {
         [server start:[input[@"port"] intValue] passcode:input[@"code"] status:^(NSString *url, int error) {
             if (error) printf("error %d\n", error);
@@ -120,9 +204,18 @@ static void command(NSDictionary *input) {
         return;
     }
     if ([cmd isEqual:@"stop"]) [server stop];
-    if ([cmd isEqual:@"release"]) server = nil;
+    if ([cmd isEqual:@"release"]) remote.server = nil;
+    if ([cmd isEqual:@"viewers"]) { [server inspectHeartbeat:[input[@"fire"] boolValue]]; return; }
+    if ([cmd isEqual:@"permanentReader"]) permanentReader = [input[@"value"] boolValue];
+    if ([cmd isEqual:@"deleteImport"]) {
+        CHECK(!reader && !permanentReader && !missing);
+        importDeleted = YES;
+    }
     if ([cmd isEqual:@"title"]) { [track setValue:@"updated" forKey:@"trackTitle"]; [server stateChanged]; }
-    if ([cmd isEqual:@"lyrics"]) { line.translation = @"changed"; [server stateChanged]; }
+    if ([cmd isEqual:@"lyrics"]) {
+        line.translation = @"changed";
+        [NSNotificationCenter.defaultCenter postNotificationName:SGKaraokeLinesKeptNotification object:nil];
+    }
     if ([cmd isEqual:@"last"]) { puts(lastCommand.UTF8String); return; }
     if ([cmd isEqual:@"sockets"]) { printf("%d\n", sockets()); return; }
     puts("ok");
@@ -138,7 +231,7 @@ int main(int argc, char **argv) {
             while (fgets(bytes, sizeof(bytes), stdin)) @autoreleasepool {
                 NSDictionary *input = [NSJSONSerialization JSONObjectWithData:[@(bytes) dataUsingEncoding:NSUTF8StringEncoding]
                     options:0 error:nil];
-                dispatch_sync(dispatch_get_main_queue(), ^{ command(input); });
+                dispatch_sync(dispatch_get_main_queue(), ^{ @autoreleasepool { command(input); } });
             }
             exit(0);
         });

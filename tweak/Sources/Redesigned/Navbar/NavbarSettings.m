@@ -5,7 +5,7 @@
 #import "NavbarRadio.h"
 #import "BarBackdrop.h"
 #import "BarTint.h"
-#import "BarGeometry.h"
+#import "CollapsedBar.h"
 #import "TabBarLegacy.h"
 #import "TabBarLens.h"
 #import "Settings/SGSettingsIndex.h"
@@ -77,24 +77,13 @@ static NSString *collapsedEntryID(NSDictionary *entry) {
 }
 
 static NSDictionary *previewTrailingEntry(NSArray<NSDictionary *> *main, NSArray<NSDictionary *> *apart) {
-    NSArray<NSDictionary *> *all = [main arrayByAddingObjectsFromArray:apart];
-    if (!SGEnabled(SGRKeyNavbarCollapsedLink)) {
-        NSString *picked = [NSUserDefaults.standardUserDefaults stringForKey:SGRKeyNavbarCollapsedTrailing];
-        if (picked.length) {
-            for (NSDictionary *entry in all) {
-                if ([collapsedEntryID(entry) isEqualToString:picked] || [entry[SGRNavbarID] isEqualToString:picked]) return entry;
-            }
-        }
-    }
-    if (apart.count) return apart.lastObject;
-    NSDictionary *customSearch = nil;
-    for (NSDictionary *entry in all) {
+    return SGRCollapsedTrailing([main arrayByAddingObjectsFromArray:apart], apart, ^BOOL(NSDictionary *entry, NSString *picked) {
+        return [collapsedEntryID(entry) isEqualToString:picked] || [entry[SGRNavbarID] isEqualToString:picked];
+    }, ^SGRCollapsedSearch(NSDictionary *entry) {
         NSString *uri = entry[SGRNavbarURI] ?: SGStockNavbarPage(entry[SGRNavbarID]);
-        if (![uri isEqualToString:@"spotify:search"] && ![uri isEqualToString:@"spotify:find"]) continue;
-        if (!entry[SGRNavbarURI]) return entry;
-        if (!customSearch) customSearch = entry;
-    }
-    return customSearch;
+        if (![uri isEqualToString:@"spotify:search"] && ![uri isEqualToString:@"spotify:find"]) return SGRCollapsedNotSearch;
+        return entry[SGRNavbarURI] ? SGRCollapsedCustomSearch : SGRCollapsedStockSearch;
+    });
 }
 
 #pragma mark - the preview
@@ -244,6 +233,8 @@ static const CGFloat kPreviewTitleShare = 0.45, kPreviewDetailShare = 0.3;   // 
     UILabel *_title, *_artist;
     UIStackView *_controls;
     UIView *_progress;
+    SGRBarControls _controlMode;
+    NSInteger _buttonSize, _artworkShape, _artistPosition;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -278,22 +269,34 @@ static const CGFloat kPreviewTitleShare = 0.45, kPreviewDetailShare = 0.3;   // 
 }
 
 - (void)refresh {
-    _cover.hidden = SGHidden(SGRHideBarCover);
-    _progress.hidden = SGHidden(SGRHideBarProgress);
+    BOOL hideCover = SGHidden(SGRHideBarCover), hideProgress = SGHidden(SGRHideBarProgress);
     SGRBarArtists artistMode = SGInt(SGRKeyBarArtists, SGRBarArtistsAll);
     BOOL showArtist = artistMode != SGRBarArtistsNone && SGHidden(SGRKeyBarInlineArtist);
-    _artist.hidden = !showArtist;
+    NSInteger shape = SGInt(SGRKeyBarArtworkShape, NSNotFound);
+    NSInteger position = SGInt(SGRKeyBarArtistPosition, SGRBarArtistUnder);
+    if (_cover.hidden != hideCover || _progress.hidden != hideProgress || _artist.hidden != !showArtist ||
+        _artworkShape != shape || _artistPosition != position) {
+        _cover.hidden = hideCover;
+        _progress.hidden = hideProgress;
+        _artist.hidden = !showArtist;
+        _artworkShape = shape;
+        _artistPosition = position;
+        [self setNeedsLayout];
+    }
+    SGRBarControls controls = SGInt(SGRKeyBarInlineControls, SGRBarPlayOnly);
+    NSInteger sizeChoice = SGInt(SGRKeyBarButtonSize, SGRBarButtonSizeStandard);
+    if (_controls.arrangedSubviews.count && _controlMode == controls && _buttonSize == sizeChoice) return;
+    _controlMode = controls;
+    _buttonSize = sizeChoice;
     for (UIView *sub in _controls.arrangedSubviews) {
         [_controls removeArrangedSubview:sub];
         [sub removeFromSuperview];
     }
-    SGRBarControls controls = SGInt(SGRKeyBarInlineControls, SGRBarPlayOnly);
     NSMutableArray<NSString *> *symbols = [NSMutableArray array];
     if (controls == SGRBarPreviousPlayNext) [symbols addObject:@"backward.fill"];
     if (controls == SGRBarPlayLike) [symbols addObject:@"heart.fill"];
     [symbols addObject:@"play.fill"];
     if (controls >= SGRBarPlayNext) [symbols addObject:@"forward.fill"];
-    NSInteger sizeChoice = SGInt(SGRKeyBarButtonSize, SGRBarButtonSizeStandard);
     CGFloat pointSize = sizeChoice == SGRBarButtonSizeCompact ? 11 : sizeChoice == SGRBarButtonSizeLarge ? 15 : 13;
     UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:pointSize weight:UIImageSymbolWeightSemibold];
     for (NSString *name in symbols) {
@@ -318,7 +321,7 @@ static const CGFloat kPreviewTitleShare = 0.45, kPreviewDetailShare = 0.3;   // 
         CGRect coverFrame = CGRectMake(leadX, (height - coverSide) / 2, coverSide, coverSide);
         if (rtl) coverFrame.origin.x = bounds.size.width - CGRectGetMaxX(coverFrame);
         _cover.frame = coverFrame;
-        SGRBarArtworkShape shape = SGInt(SGRKeyBarArtworkShape, SGRBarDefaultArtworkShape(self.window));
+        NSInteger shape = _artworkShape == NSNotFound ? SGRBarDefaultArtworkShape(self.window) : _artworkShape;
         _cover.layer.cornerRadius = shape == SGRBarArtworkShapeCircle ? coverSide / 2 : 6;
         leadX += coverSide + 8;
     }
@@ -328,7 +331,7 @@ static const CGFloat kPreviewTitleShare = 0.45, kPreviewDetailShare = 0.3;   // 
     _controls.frame = ctrlFrame;
     CGFloat textWidth = MAX(0, bounds.size.width - leadX - ctrlSize.width - pad - 8);
     CGFloat titleH = ceil(_title.font.lineHeight), artistH = ceil(_artist.font.lineHeight);
-    BOOL beside = SGInt(SGRKeyBarArtistPosition, SGRBarArtistUnder) == SGRBarArtistBeside;
+    BOOL beside = _artistPosition == SGRBarArtistBeside;
     if (!_artist.hidden && beside) {
         CGFloat titleW = MIN(ceil([_title.text sizeWithAttributes:@{NSFontAttributeName: _title.font}].width), textWidth * 0.6);
         CGFloat artistW = MAX(0, textWidth - titleW - 4);
@@ -461,13 +464,8 @@ static NSArray<UITabBarItem *> *itemsFor(NSArray<NSDictionary *> *entries, BOOL 
     BOOL names = !SGHidden(SGRKeyNavbarHideLabels);
     NSArray *main = groups[0], *apart = groups[1];
     if (_collapsed) {
-        NSArray<NSDictionary *> *all = [main arrayByAddingObjectsFromArray:apart];
         NSDictionary *trailing = previewTrailingEntry(main, apart);
-        NSDictionary *leading = nil;
-        for (NSDictionary *entry in all) {
-            if (entry != trailing) { leading = entry; break; }
-        }
-        if (!leading) leading = all.firstObject;
+        NSDictionary *leading = SGRCollapsedLeading(main, apart, nil, trailing);
         NSArray *leadItems = leading ? @[leading] : @[];
         NSArray *trailItems = (trailing && trailing != leading) ? @[trailing] : @[];
         [_main setItems:itemsFor(leadItems, NO) animated:NO];
@@ -541,19 +539,12 @@ static NSArray<UITabBarItem *> *itemsFor(NSArray<NSDictionary *> *entries, BOOL 
     CGFloat range = SGRBackdropValue(SGRKeyNavbarRange);
     _fade.frame = CGRectMake(0, CGRectGetMinY(bars) - range, bounds.size.width, barHeight + range);
     if (_collapsed) {
-        CGFloat circle = SGRBarApartItemWidthPt;
-        CGFloat inset = SGRBarPlatterInsetPt;
-        CGFloat gap = 8;
         BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-        CGRect lead = CGRectMake(inset, CGRectGetMinY(bars), circle, barHeight);
-        CGRect trail = CGRectMake(bounds.size.width - inset - circle, CGRectGetMinY(bars), circle, barHeight);
-        if (rtl) { CGRect tmp = lead; lead = trail; trail = tmp; }
-        _main.frame = lead;
-        _apart.frame = trail;
-        CGFloat capLeft = rtl ? (_apart.hidden ? inset : CGRectGetMaxX(trail) + gap) : CGRectGetMaxX(lead) + gap;
-        CGFloat capRight = rtl ? CGRectGetMinX(lead) - gap : (_apart.hidden ? bounds.size.width - inset : CGRectGetMinX(trail) - gap);
+        SGRCollapsedFrames frames = SGRCollapsedBarFrames(bars, rtl, !_apart.hidden, SGRBarApartItemWidthPt);
+        _main.frame = frames.leading;
+        _apart.frame = frames.trailing;
         CGFloat capH = MIN(barHeight - 4, 48);
-        _miniCapsule.frame = CGRectMake(capLeft, CGRectGetMidY(bars) - capH / 2, MAX(40, capRight - capLeft), capH);
+        _miniCapsule.frame = CGRectMake(frames.slot.origin.x, CGRectGetMidY(bars) - capH / 2, MAX(40, frames.slot.size.width), capH);
         for (UITabBar *bar in @[_main, _apart]) {
             [bar layoutIfNeeded];
             SGRShrinkTabTitles(bar);
@@ -753,7 +744,7 @@ static BOOL tabSection(NSInteger section) {
 }
 
 enum {
-    SGRActionHaptics, SGRActionKeyboard, SGRActionStartPage, SGRActionTaps,
+    SGRActionHaptics, SGRActionStartPage, SGRActionTaps,
     SGRActionCollapsedLink, SGRActionCollapsedTrailing, SGRActionCount
 };
 
@@ -779,6 +770,7 @@ static NSMutableArray<SGModRow *> *editorRows(NSInteger count) {
     SGRNavbarGroups *_groups;
     BOOL _fallback, _reordering, _reloadPending, _applyingUndo;
     SGRTabBarPreview *_preview;
+    BOOL _miniRefreshPending;
     UISegmentedControl *_modeControl;
     UIView *_header;
     SGRLabelCard *_withNames, *_iconsOnly;
@@ -863,7 +855,16 @@ static const NSUInteger kMaxUndoDepth = 50;
 }
 
 - (void)defaultsDidChange:(NSNotification *)note {
-    if (_preview.collapsed) [_preview refreshMiniCapsule];
+    if (!NSThread.isMainThread) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self defaultsDidChange:nil]; });
+        return;
+    }
+    if (_miniRefreshPending || !_preview.collapsed) return;
+    _miniRefreshPending = YES;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        self->_miniRefreshPending = NO;
+        if (self->_preview.collapsed) [self->_preview refreshMiniCapsule];
+    });
 }
 
 - (void)previewModeChanged:(UISegmentedControl *)control {
@@ -1295,16 +1296,13 @@ static const NSUInteger kMaxUndoDepth = 50;
                 cell.accessibilityTraits = UIAccessibilityTraitButton;
                 break;
             }
-            BOOL haptics = path.row == SGRActionHaptics;
-            NSString *key = haptics ? SGRKeyNavbarHaptics : SGRKeyNavbarKeyboard;
-            SGFillCell(cell, haptics ? SGL(@"settings.tabbar.haptics", @"Vibrate when switching tabs") :
-                       SGL(@"settings.tabbar.keyboard", @"Open keyboard on Search"),
-                       haptics ? SGL(@"settings.sponsorblock.haptic_note", @"Uses Vibrations > Controls.") : nil, nil, nil);
+            SGFillCell(cell, SGL(@"settings.tabbar.haptics", @"Vibrate when switching tabs"),
+                       SGL(@"settings.sponsorblock.haptic_note", @"Uses Vibrations > Controls."), nil, nil);
             UISwitch *toggle = [UISwitch new];
             toggle.onTintColor = SGAccentFill();
-            toggle.on = SGFlag(key, haptics);
+            toggle.on = SGEnabled(SGRKeyNavbarHaptics);
             [toggle addAction:[UIAction actionWithHandler:^(UIAction *action) {
-                SGSetEnabled(key, ((UISwitch *)action.sender).on);
+                SGSetEnabled(SGRKeyNavbarHaptics, ((UISwitch *)action.sender).on);
             }] forControlEvents:UIControlEventValueChanged];
             cell.accessoryView = toggle;
             break;

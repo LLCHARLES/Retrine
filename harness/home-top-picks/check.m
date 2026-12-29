@@ -57,6 +57,75 @@ static void checkSizes(void) {
     }
 }
 
+typedef struct { uint8_t r, g, b, a; } Pixel;
+static Pixel cardPixel(UIView *card, CGFloat y) {
+    Pixel pixel = {0};
+    CGColorSpaceRef rgb = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef context = CGBitmapContextCreate(&pixel, 1, 1, 8, sizeof(pixel), rgb,
+                                                 kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+    CGColorSpaceRelease(rgb);
+    CGContextScaleCTM(context, 2, 2);
+    CGContextTranslateCTM(context, -70, -y);
+    [card.layer renderInContext:context];
+    CGContextRelease(context);
+    return pixel;
+}
+
+static void checkStackedArtwork(UIView *card, UIView *holder, UIImageView *source, SGRLargeCardParts *parts) {
+    UIGraphicsImageRendererFormat *format = UIGraphicsImageRendererFormat.defaultFormat;
+    format.scale = 2;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(140, 140) format:format];
+    UIImage *portrait = [renderer imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+        CGContextFillEllipseInRect(ctx.CGContext, CGRectMake(0, 0, 140, 140));
+    }];
+    source.image = portrait;
+    HARNESS_CHECK(SGRHomeStyleLargeCard(card));
+    UIImageView *cover = SGRHomeLargeCardCover(card);
+    HARNESS_CHECK(cover.image == portrait && CGRectGetMinX(cover.layer.contentsRect) == 0 &&
+                  CGRectGetMaxX(cover.layer.contentsRect) == 1 && CGRectContainsRect(card.bounds, cover.frame));
+    source.image = nil;
+    HARNESS_CHECK(SGRHomeStyleLargeCard(card) && !cover.image && holder.alpha == 1);
+    source.image = portrait;
+
+    UIView *container = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 140, 140)];
+    container.clipsToBounds = YES;
+    [card addSubview:container];
+    [container addSubview:holder];
+    [source removeFromSuperview];
+    UIView *placeholder = [[UIView alloc] initWithFrame:holder.bounds];
+    placeholder.layer.cornerRadius = 4;
+    placeholder.backgroundColor = UIColor.redColor;
+    UIView *glyph = [[UIView alloc] initWithFrame:CGRectMake(66, 66, 4, 4)];
+    glyph.backgroundColor = UIColor.greenColor;
+    [placeholder addSubview:glyph];
+    [holder addSubview:placeholder];
+    UIImageView *dj = [[UIImageView alloc] initWithImage:SGPlaceholderArtwork(UIColor.blueColor)];
+    dj.accessibilityIdentifier = @"SGR.DJArtwork";
+    for (id art in @[NSNull.null, source, NSNull.null, dj, NSNull.null]) {
+        [dj removeFromSuperview];
+        if (art == source) [holder insertSubview:source atIndex:0];
+        else if (art == dj) [holder addSubview:dj];
+        else if (source.superview) source.image = nil;
+        [card sendSubviewToBack:container];
+        HARNESS_CHECK(SGRHomeStyleLargeCard(card));
+        HARNESS_CHECK(CGRectEqualToRect(cover.frame, CGRectMake(0, 8, 140, 140)) && cover.layer.cornerRadius == 8);
+        HARNESS_CHECK(parts.back.zPosition < cover.layer.zPosition && parts.middle.zPosition < cover.layer.zPosition);
+        Pixel back = cardPixel(card, 2), middle = cardPixel(card, 6);
+        HARNESS_CHECK(back.a == 255 && middle.a == 255 && back.r == back.g && middle.r == middle.g && back.r < middle.r);
+        HARNESS_CHECK(cardPixel(card, 149).a == 0);
+        if (art != NSNull.null) {
+            HARNESS_CHECK(cover.image == ((UIImageView *)art).image && holder.alpha == 0 && !cover.backgroundColor);
+        } else {
+            Pixel top = cardPixel(card, 9), bottom = cardPixel(card, 147);
+            HARNESS_CHECK(top.r == 255 && !top.g && bottom.r == 255 && !bottom.g);
+            HARNESS_CHECK(cardPixel(card, 78).g == 255);
+        }
+    }
+    placeholder.backgroundColor = UIColor.clearColor;
+    HARNESS_CHECK(SGRHomeStyleLargeCard(card));
+    HARNESS_CHECK(cardPixel(card, 78).g == 255 && cardPixel(card, 9).a == 255 && !cardPixel(card, 149).a);
+}
+
 static void checkCard(NSInteger style) {
     UICollectionView *shelf = [[_TtC16Home_CarouselKit29TouchCancellingCollectionView alloc]
         initWithFrame:CGRectMake(0, 0, 390, 400) collectionViewLayout:[UICollectionViewFlowLayout new]];
@@ -65,10 +134,11 @@ static void checkCard(NSInteger style) {
     card.traitOverrides.displayScale = 2;
     card.accessibilityIdentifier = @"Components.UI.HomeCard";
     [shelf addSubview:card];
-    UIView *holder = [UIView new];
+    UIView *holder = [[UIView alloc] initWithFrame:CGRectMake(2, 2, 136, 136)];
     holder.accessibilityIdentifier = @"Encore.ImageView";
     [card addSubview:holder];
-    [holder addSubview:[[UIImageView alloc] initWithImage:SGPlaceholderArtwork(UIColor.orangeColor)]];
+    UIImageView *source = [[UIImageView alloc] initWithImage:SGPlaceholderArtwork(UIColor.orangeColor)];
+    [holder addSubview:source];
     UILabel *title = [UILabel new], *detail = [UILabel new];
     title.text = @"Mix";
     detail.text = @"Playlist • Artist";
@@ -79,6 +149,8 @@ static void checkCard(NSInteger style) {
     SGRThemeStyle = paint;
     HARNESS_CHECK(SGRHomeStyleLargeCard(card));
     SGRLargeCardParts *parts = objc_getAssociatedObject(card, &kPartsKey);
+    UIImageView *zoom = SGRHomeLargeCardCover(card);
+    HARNESS_CHECK(zoom.image && zoom.superview == card && !zoom.hidden && zoom.alpha > 0);
     HARNESS_CHECK([parts.title.text isEqual:@"Mix"] && title.alpha == 0 && holder.alpha == 0);
     HARNESS_CHECK([parts.surface.backgroundColor isEqual:UIColor.whiteColor]);
     HARNESS_CHECK(parts.surface.hidden == (style == 3));
@@ -107,10 +179,28 @@ static void checkCard(NSInteger style) {
     SGRHomeResetLargeCard(card);
     HARNESS_CHECK([parts.title.textColor isEqual:UIColor.whiteColor] && [parts.surface.backgroundColor isEqual:UIColor.orangeColor]);
     HARNESS_CHECK([parts.detail.textColor isEqual:(style == 5 || style == 2) ? UIColor.whiteColor : SGRStockSecondary()]);
+    if (style == SGRHomeTopPicksStyleStacked) checkStackedArtwork(card, holder, source, parts);
     objc_setAssociatedObject(shelf.collectionViewLayout, &kLargeKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     HARNESS_CHECK(!SGRHomeStyleLargeCard(card) && title.alpha == 1 && detail.alpha == 1 && holder.alpha == 1);
+    HARNESS_CHECK(!SGRHomeLargeCardCover(card));
+    HARNESS_CHECK(CGRectEqualToRect(holder.frame, CGRectMake(2, 2, 136, 136)) && CGAffineTransformIsIdentity(holder.transform));
+    HARNESS_CHECK(!holder.layer.zPosition && !holder.backgroundColor && !card.layer.zPosition && !card.backgroundColor);
     HARNESS_CHECK(!parts.back.superlayer && !parts.middle.superlayer && !parts.surface.superview && !parts.cover.superview);
     HARNESS_CHECK(card.subviews.count == 3 && !card.layer.masksToBounds && !card.layer.cornerRadius);
+    if (style == SGRHomeTopPicksStyleStacked) {
+        objc_setAssociatedObject(shelf.collectionViewLayout, &kLargeKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        HARNESS_CHECK(SGRHomeStyleLargeCard(card) && holder.alpha == 0);
+        UIView *next = [[UIView alloc] initWithFrame:card.frame];
+        next.traitOverrides.displayScale = 2;
+        next.accessibilityIdentifier = card.accessibilityIdentifier;
+        [shelf addSubview:next];
+        [next addSubview:holder.superview];
+        HARNESS_CHECK(SGRHomeStyleLargeCard(next) && SGRHomeLargeCardCover(next).image && holder.alpha == 0);
+        HARNESS_CHECK(SGRHomeStyleLargeCard(card) && holder.alpha == 0);
+        objc_setAssociatedObject(shelf.collectionViewLayout, &kLargeKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        HARNESS_CHECK(!SGRHomeStyleLargeCard(card) && holder.alpha == 0);
+        HARNESS_CHECK(!SGRHomeStyleLargeCard(next) && holder.alpha == 1);
+    }
 }
 
 static void checkPreview(UIWindow *window) {

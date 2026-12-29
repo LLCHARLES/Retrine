@@ -293,6 +293,7 @@ static NSArray<UIView *> *barsIn(UIWindow *window, UITableView *table) {
 
 CGFloat (^SGPlayerBarDrop)(void);
 CGRect (^SGPlayerBarRow)(UIView *host);
+CGRect (^SGPageAccessoryRow)(UIView *host);
 NSNotificationName const SGPlayerBarMovedNotification = @"SGPlayerBarMoved";
 
 void SGPlayerBarMoved(void) {
@@ -308,7 +309,7 @@ CGFloat SGBarBottomInsetForView(UIView *view, CGFloat *floating) {
     for (UIView *v in window ? barsIn(window, (UITableView *)view) : nil) {
         if (v.hidden || v.alpha == 0 || v.bounds.size.height == 0) continue;
         BOOL player = [v isKindOfClass:nowPlayingClass];
-        if (oneRow && player) continue;
+        if (player && (oneRow || (SGPlayerBarRow && CGRectIsNull(SGPlayerBarRow(view))))) continue;
         CGFloat y = SGFrameIn(v, window).origin.y;
         top = MIN(top, y);
         moved = MIN(moved, y + (player ? drop : 0));
@@ -319,7 +320,9 @@ CGFloat SGBarBottomInsetForView(UIView *view, CGFloat *floating) {
         // the tab row. The page itself can end above the window bottom at the offline banner.
         CGFloat foot = SGPlayerBarDrop && !oneRow && top < height ? CGRectGetMaxY(SGFrameIn(view, window)) : height;
         CGFloat covered = foot - moved;
-        *floating = (moved > top ? covered : MAX(safe, covered)) - safe;
+        CGRect row = SGPageAccessoryRow && !oneRow && window ? SGPageAccessoryRow(window) : CGRectNull;
+        if (!CGRectIsNull(row)) *floating = CGRectGetMaxY(SGFrameIn(view, window)) - CGRectGetMinY(row) - safe;
+        else *floating = (moved > top ? covered : MAX(safe, covered)) - safe;
     }
     return MAX(0, height - top - safe);
 }
@@ -381,7 +384,14 @@ static CGFloat foldEnd(UIView *view) {
 
 BOOL SGPageBarSpan(UIView *host, UITableView *table, CGFloat widest, CGFloat *x, CGFloat *width) {
     static const CGFloat kLeastBar = 200;
-    if (!roomy(table) && !oneSided(table)) return NO;
+    if (!roomy(table) && !oneSided(table)) {
+        CGRect row = SGPageAccessoryRow && host.traitCollection.verticalSizeClass != UIUserInterfaceSizeClassCompact
+            ? SGPageAccessoryRow(host) : CGRectNull;
+        if (CGRectIsNull(row)) return NO;
+        *width = MIN(row.size.width, widest);
+        *x = CGRectGetMidX(row) - *width / 2;
+        return YES;
+    }
     UIEdgeInsets margins = table.layoutMargins;
     CGFloat left = margins.left, right = host.bounds.size.width - margins.right, fold = foldEnd(host);
     if (fold > left && right - fold >= kLeastBar) left = fold;

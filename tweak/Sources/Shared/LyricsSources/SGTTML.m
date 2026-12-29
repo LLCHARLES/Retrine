@@ -58,6 +58,9 @@ static NSInteger msOfClock(NSString *clock) {
 @interface SGTTMLContainer : NSObject
 @property (nonatomic, strong) NSMutableArray<SGKaraokeWord *> *words;
 @property (nonatomic, strong) NSMutableString *untimed;
+@property (nonatomic, strong) NSMutableString *word;
+@property (nonatomic) NSInteger wordStart, wordEnd;
+@property (nonatomic) NSUInteger wordDepth;
 @property (nonatomic, copy) NSString *translation, *language, *roman;
 @property (nonatomic) BOOL spaced;   // whitespace has gone by, so the next word is not joined
 @property (nonatomic) NSInteger begins, ends;
@@ -149,12 +152,10 @@ typedef NS_ENUM(NSInteger, SGTTMLPart) {
     SGTTMLPart _part, _reading;                  // the head's list open, and what the <text> read belongs to
     NSString *_language;                         // the xml:lang of that list
     NSMutableString *_plain;                     // every character of the line, for a line-timed <p>
-    NSMutableString *_word;                      // the characters of the span being read
     NSMutableString *_annotation;
     NSString *_annotationLanguage;
     BOOL _isTranslation;
-    NSInteger _wordStart, _wordEnd;
-    NSUInteger _spanDepth, _bgDepth, _wordDepth, _annotationDepth, _elementDepth, _elements;
+    NSUInteger _bgDepth, _annotationDepth, _elementDepth, _elements;
     BOOL _byModel, _untimed;
 }
 
@@ -176,8 +177,7 @@ typedef NS_ENUM(NSInteger, SGTTMLPart) {
     [_stack removeAllObjects];
     [_stack addObject:[SGTTMLContainer new]];
     _backing = nil;
-    _word = nil;
-    _spanDepth = _bgDepth = _wordDepth = 0;
+    _bgDepth = 0;
     _plain = [NSMutableString string];
 }
 
@@ -231,26 +231,28 @@ typedef NS_ENUM(NSInteger, SGTTMLPart) {
         _annotationDepth = _elementDepth;
         _isTranslation = [role isEqual:@"x-translation"];
         _annotationLanguage = attributes[@"xml:lang"] ?: attributes[@"lang"];
-        if (_reading == SGTTMLPartNone && !_word) _annotation = NSMutableString.string;
+        if (_reading == SGTTMLPartNone && !self.top.word) _annotation = NSMutableString.string;
         return;
     }
-    _spanDepth++;
-    if ([role isEqualToString:@"x-bg"] && !_backing) {
-        _backing = [SGTTMLContainer new];
-        _backing.begins = msOfClock(attributes[@"begin"]);
+    if ([role isEqualToString:@"x-bg"] && !_bgDepth) {
+        if (!_backing) {
+            _backing = [SGTTMLContainer new];
+            _backing.begins = msOfClock(attributes[@"begin"]);
+        }
         _backing.ends = msOfClock(attributes[@"end"]);
         [_stack addObject:_backing];
-        _bgDepth = _spanDepth;
+        _bgDepth = _elementDepth;
         return;
     }
     // Ordinary nested spans belong to the word around them.
-    if (_word) return;
+    SGTTMLContainer *into = self.top;
+    if (into.word) return;
     NSInteger start = msOfClock(attributes[@"begin"]), end = msOfClock(attributes[@"end"]);
     if (start < 0 && !attributes[@"begin"]) return;
-    _word = [NSMutableString string];
-    _wordStart = start;
-    _wordEnd = attributes[@"end"] ? end : start;
-    _wordDepth = _spanDepth;
+    into.word = [NSMutableString string];
+    into.wordStart = start;
+    into.wordEnd = attributes[@"end"] ? end : start;
+    into.wordDepth = _elementDepth;
 }
 
 - (void)parser:(NSXMLParser *)parser foundCharacters:(NSString *)characters {
@@ -265,11 +267,8 @@ typedef NS_ENUM(NSInteger, SGTTMLPart) {
         return;
     }
     [_plain appendString:characters];
-    if (_word) {
-        [_word appendString:characters];
-        return;
-    }
-    if (_spanDepth == _bgDepth || !self.top.words.count) [self.top.untimed appendString:characters];
+    SGTTMLContainer *into = self.top;
+    [(into.word ?: into.untimed) appendString:characters];
 }
 
 - (void)parser:(NSXMLParser *)parser didEndElement:(NSString *)element namespaceURI:(NSString *)uri
@@ -310,33 +309,32 @@ typedef NS_ENUM(NSInteger, SGTTMLPart) {
         return;
     }
     if (![element isEqualToString:@"span"] || !_stack.count) return;
-    if (_word && _spanDepth == _wordDepth) {
+    SGTTMLContainer *into = self.top;
+    if (into.word && _elementDepth < into.wordDepth) {
         NSCharacterSet *space = NSCharacterSet.whitespaceAndNewlineCharacterSet;
-        SGTTMLContainer *into = self.top;
-        [into flushUntil:_wordStart];
-        if (into.untimed.length && [_word stringByTrimmingCharactersInSet:space].length) {
-            [_word insertString:into.untimed atIndex:0];
+        NSMutableString *content = into.word;
+        [into flushUntil:into.wordStart];
+        if (into.untimed.length && [content stringByTrimmingCharactersInSet:space].length) {
+            [content insertString:into.untimed atIndex:0];
             [into.untimed setString:@""];
         }
-        NSString *text = [_word stringByTrimmingCharactersInSet:space];
-        if (_word.length && [space characterIsMember:[_word characterAtIndex:0]]) into.spaced = YES;
+        NSString *text = [content stringByTrimmingCharactersInSet:space];
+        if (content.length && [space characterIsMember:[content characterAtIndex:0]]) into.spaced = YES;
         if (text.length) {
             SGKaraokeWord *word = [SGKaraokeWord new];
             word.text = text;
-            word.start = _wordStart;
-            word.end = _wordEnd;
+            word.start = into.wordStart;
+            word.end = into.wordEnd;
             word.joined = into.words.count > 0 && !into.spaced;
             [into.words addObject:word];
-            into.spaced = [space characterIsMember:[_word characterAtIndex:_word.length - 1]];
+            into.spaced = [space characterIsMember:[content characterAtIndex:content.length - 1]];
         }
-        _word = nil;
-        _wordDepth = 0;
+        into.word = nil;
     }
-    if (_bgDepth && _spanDepth == _bgDepth) {
+    if (_elementDepth < _bgDepth) {
         [_stack removeLastObject];
         _bgDepth = 0;
     }
-    if (_spanDepth) _spanDepth--;
 }
 
 - (SGKaraokeLine *)lineFrom:(NSArray<SGKaraokeWord *> *)words {

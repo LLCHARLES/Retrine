@@ -62,7 +62,10 @@ static void SGRDJDraw(UIView *holder) {
     if (!confirmed && !placeholderFallback) {
         [overlay removeFromSuperview];
         // A reused Spotify cell must not retain the previous DJ overlay.
-        if (overlay) objc_setAssociatedObject(holder, &SGRDJOverlayKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (overlay) {
+            objc_setAssociatedObject(holder, &SGRDJOverlayKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            if ([row.accessibilityIdentifier isEqual:@"Components.UI.HomeCard"]) [row setNeedsLayout];
+        }
 
         return;
     }
@@ -90,7 +93,11 @@ static void SGRDJDraw(UIView *holder) {
     }
     // Avoid triggering repeated UIKit layout/compositing for unchanged artwork.
     // The same overlay object is reused while its Spotify holder remains a DJ card.
-    if (overlay.superview != holder) [holder addSubview:overlay];
+    if (overlay.superview != holder) {
+        [holder addSubview:overlay];
+        // A late DJ download replaces the placeholder drawn by the large card.
+        if ([row.accessibilityIdentifier isEqual:@"Components.UI.HomeCard"]) [row setNeedsLayout];
+    }
     if (!CGRectEqualToRect(overlay.frame, holder.bounds)) overlay.frame = holder.bounds;
     if (overlay.image != SGRDJCover) overlay.image = SGRDJCover;
     // Spotify's Home image holder starts square and often gets its radius only after a tap.

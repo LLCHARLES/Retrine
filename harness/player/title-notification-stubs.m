@@ -242,7 +242,11 @@ int sg_mixerPanelRefreshCount, sg_mixerPanelTeardownCount;
 void SGPlayFeedback(SGFeedback feedback) {}
 void SGScrubBarBegan(SGScrub *scrub, float position, BOOL song) {}
 void SGScrubBarMoved(SGScrub *scrub, float position) {}
-NSURL *SGRPlayerMotionClip(UIImage **poster) { return nil; }
+NSURL *SGTitleHarnessClip;
+NSURL *SGRPlayerMotionClip(UIImage **poster) {
+    if (poster) *poster = SGTitleHarnessClip ? [UIImage systemImageNamed:@"music.note"] : nil;
+    return SGTitleHarnessClip;
+}
 NSNotificationName const SGRPlayerMotionDidChangeNotification = @"harness.motion";
 NSNotificationName const SGRPlayerRouteDidChangeNotification = @"harness.route";
 NSNotificationName const SGTrackColorsChanged = @"harness.ink";

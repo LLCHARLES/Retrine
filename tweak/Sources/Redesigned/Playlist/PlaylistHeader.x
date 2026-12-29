@@ -239,6 +239,7 @@ static void applyHeader(UIView *layout);
     BOOL _motion;
     CAGradientLayer *_scrim, *_titleShade, *_dissolve;
     __weak UIImageView *_cover;
+    NSString *_artworkURI;
     CGFloat _coverWidth;
     CGSize _coverPageSize;
     BOOL _needsField;
@@ -306,7 +307,9 @@ static void applyHeader(UIView *layout);
 }
 
 - (void)sgr_editsChanged:(NSNotification *)note {
-    if (self->_layoutOwner) applyHeader(self->_layoutOwner);
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (self->_layoutOwner) applyHeader(self->_layoutOwner);
+    });
 }
 
 - (void)didMoveToWindow {
@@ -380,6 +383,7 @@ static NSUInteger playlistHeaderPrefsMask(void) {
 // The header's pass can run a step behind the scroll. A drawn cover follows the list directly,
 // including the artist page whose header doesn't lay out on every step.
 - (void)placeDrawn {
+    if (_cover || _coverWidth) [self sgr_resetCover];
     static const CGFloat kDrawnFadeStart = 24, kDrawnFadeEnd = 167, kNavBar = 44;
     CGFloat bar = _findHolder.bounds.size.height;
     CGFloat scrolled = _list ? _list.contentOffset.y + _list.adjustedContentInset.top - bar : 0;
@@ -525,6 +529,13 @@ static NSUInteger playlistHeaderPrefsMask(void) {
 }
 
 - (void)setPlaylistURI:(NSString *)uri {
+    if (_artworkURI != uri && ![_artworkURI isEqual:uri]) {
+        _artworkURI = [uri copy];
+        if (_cover && _cover.image == _picture.image) {
+            _coverWidth = 0;
+            _coverPageSize = CGSizeZero;
+        } else [self sgr_resetCover];
+    }
     if (!SGEnabled(SGRKeyPlaylistMotion)) uri = nil;
     if (_playlistURI == uri || [_playlistURI isEqual:uri]) return;
     _playlistURI = [uri copy];
@@ -739,14 +750,25 @@ static NSUInteger playlistHeaderPrefsMask(void) {
     [self sgr_publishCoverIfNeeded];
 }
 
+- (void)sgr_resetCover {
+    _cover = nil;
+    _coverWidth = 0;
+    _coverPageSize = CGSizeZero;
+    [self takeImage:nil];
+}
+
 - (void)followCover:(UIImageView *)source {
+    if (_cover != source || (!source && _picture.image)) {
+        [self sgr_resetCover];
+        _cover = source;
+        if (_squareOnly) _veil.surface = source;
+        if (source) {
+            __weak SGRPlaylistHero *weakSelf = self;
+            SGRObserveImage(source, ^(UIImageView *view) { [weakSelf takeCover:view late:YES]; });
+        }
+    }
+    if (source) [self takeCover:source late:NO];
     [self sgr_publishCoverIfNeeded];
-    if (!source) return;
-    [self takeCover:source late:NO];
-    if (_cover == source) return;
-    _cover = source;
-    __weak SGRPlaylistHero *weakSelf = self;
-    SGRObserveImage(source, ^(UIImageView *view) { [weakSelf takeCover:view late:YES]; });
 }
 
 // Spotify regenerates a mosaic as the square shrinks. Even above kMinHero a smaller rendition can
@@ -756,6 +778,7 @@ static NSUInteger playlistHeaderPrefsMask(void) {
 // whose artwork is still being fetched while the page is already on screen. The log line says once that the
 // watch, and not one of the header's passes, is what filled the hero.
 - (void)takeCover:(UIImageView *)source late:(BOOL)late {
+    if (late && source != _cover) return;
     UIImage *image = source.image;
     CGFloat width = source.bounds.size.width;
     if (!image || width < kMinHero) return;
@@ -888,6 +911,7 @@ static void applyHero(UIView *layout, UIView *cover, UIImage *art, UIView *plane
     if ((!cover && !art) || !block) {
         hero.hidden = YES;
         hero.shade.hidden = YES;
+        [hero sgr_resetCover];
         [hero bindContainer:nil requestedCard:YES playlistURI:nil];
         return;
     }
@@ -962,12 +986,12 @@ static void applyHero(UIView *layout, UIView *cover, UIImage *art, UIView *plane
         if (!CGRectEqualToRect(hero.frame, frame)) hero.frame = frame;
         hero.alpha = 1;
     }
+    [hero bindContainer:cover requestedCard:requestedCard playlistURI:info.playlistURI];
     if (art) {
         [hero placeDrawn];
         [hero takeImage:art];
     } else [hero followCover:SGRHeaderArtworkIn(cover)];
     hero.fieldColor = SGRPlaylistFieldColor(layout);
-    [hero bindContainer:cover requestedCard:requestedCard playlistURI:info.playlistURI];
     if (hero.hidden || previousStyle != style || previousSquare != hero.drawnSquare ||
         wasStacked != CGRectIsEmpty(hero.besideFrame) || previousHeight != hero.restHeight || pane || info.leading)
         [hero setNeedsLayout];
@@ -1295,7 +1319,7 @@ static void showPlaylist(SGRPlaylistHeaderInfo *info, UIView *block, UIView *roo
         length = SGRPlaylistFilterLengthLine(length, SGHidden(SGRKeyPlaylistHideSaves), SGHidden(SGRKeyPlaylistHideCount), SGHidden(SGRKeyPlaylistHideLength));
     }
     NSString *spotifyBody = nil;
-    if (!liked && (artistPage || sg_description)) {
+    if (!liked) {
         NSString *raw = modelString(model, @"playlistDescription");
         if (raw != info.rawDescription && ![raw isEqualToString:info.rawDescription]) {
             info.rawDescription = raw;
@@ -1305,7 +1329,8 @@ static void showPlaylist(SGRPlaylistHeaderInfo *info, UIView *block, UIView *roo
     }
     NSDictionary<NSString *, NSString *> *localEdit = uri ? SGRPlaylistEditForURI(uri) : nil;
     NSString *title = localEdit[@"name"].length ? localEdit[@"name"] : spotifyTitle;
-    NSString *body = (localEdit && localEdit[@"description"] != nil) ? (localEdit[@"description"].length ? localEdit[@"description"] : nil) : spotifyBody;
+    NSString *body = localEdit[@"description"] ?: spotifyBody;
+    if (liked || (!artistPage && !sg_description) || !body.length) body = nil;
 
     if (page) {
         if (uri) {

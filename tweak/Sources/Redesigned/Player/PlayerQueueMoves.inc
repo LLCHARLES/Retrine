@@ -164,6 +164,7 @@
         // On a matching presentation UIKit still needs to rematerialize the autoscrolled cells.
         UITableView *table = self.tableView;
         CGFloat y = table.contentOffset.y;
+        _pendingMeta = nil;
         [table reloadData];
         [table layoutIfNeeded];
         [self restoreOffsetY:y];
@@ -171,6 +172,7 @@
     }
     _finishingDrop = NO;
     [self reconcileArtwork:SGPlayerState() repaint:NO];
+    [self presentPendingMetadata];
     [self repaintVisibleArtwork];
     [self showBlend];
     [self reportScroll];

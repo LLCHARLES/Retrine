@@ -48,6 +48,7 @@ NSHashTable<UIView *> *sgr_nowPlayingPainted;
 @implementation SGLegacyGlassView
 - (void)setSolidFill:(UIColor *)fill { HARNESS_FAIL(@"unexpected Legacy bar glass"); }
 @end
+SGPaneKind SGGlassPaneKind(void) { return SGPaneSystem; }
 UIView *SGGlassFor(UIView *host, const void *key) { HARNESS_FAIL(@"unexpected bar glass"); }
 UIVisualEffect *CoverFixtureBarGlassEffect(void) { HARNESS_FAIL(@"unexpected bar glass effect"); }
 void SGRShowGlass(UIView *shape, BOOL shown) { HARNESS_FAIL(@"unexpected bar glass visibility"); }

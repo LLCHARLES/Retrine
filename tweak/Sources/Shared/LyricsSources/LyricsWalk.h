@@ -60,6 +60,7 @@ BOOL SGLyricsWalkIsAnotherSong(SGLyricsWalk *walk, NSString *key, SGLyricsResult
 BOOL SGLyricsWalkCanJoin(SGLyricsWalk *walk, NSString *key);
 
 BOOL SGLyricsCurrentWalk(SGLyricsWalk *walk);
+void SGLyricsCancelInvocations(SGLyricsWalk *walk);
 SGLyricsResult *SGLyricsFetchedSnapshot(SGLyricsResult *fresh);
 BOOL SGLyricsCompleteSync(SGLyricsResult *answer);
 SGKaraokeTiming SGLyricsSheetTiming(NSArray<SGKaraokeLine *> *lines);

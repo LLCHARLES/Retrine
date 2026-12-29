@@ -470,6 +470,7 @@ static void checkDepth(UIScrollView *pager, UIView *art, UIImageView *native, Ha
     sg_state.track = start;
     [sg_swipe trackChanged:start visible:YES];
     HARNESS_CHECK(!leaving.window && host.subviews.count == rest.count + 2);
+    HARNESS_CHECK([((SGRBarText *)sg_swipe.metadataPreview).title.text isEqual:@"Next"]);
     harnessMotion = reduceMotion;
     HARNESS_AWAIT(!art.layer.filters && !pager.layer.filters);
     [sg_swipe trackChanged:start visible:YES];
@@ -541,7 +542,7 @@ static void checkDepth(UIScrollView *pager, UIView *art, UIImageView *native, Ha
             sg_state.track = partial;
             [sg_swipe trackChanged:partial visible:YES];
             SGRBarText *out = (id)sg_swipe.metadataPreview;
-            HARNESS_CHECK(barPixel(sg_swipe.preview).r == 255 && [out.title.text isEqual:@"Current"] &&
+            HARNESS_CHECK(barPixel(sg_swipe.preview).r == 255 && [out.title.text isEqual:rapid ? @"Next" : @"Current"] &&
                           [out.artists.text isEqual:@"Artist"]);
             [out layoutIfNeeded];
             HARNESS_CHECK([out.title convertPoint:CGPointZero toView:host].x == 56 &&
@@ -583,6 +584,11 @@ static void checkDepth(UIScrollView *pager, UIView *art, UIImageView *native, Ha
     SGRBarText *firstText = objc_getAssociatedObject(first.page, &kTextKey);
     HARNESS_CHECK([firstText.title.text isEqual:@"우린 그렇게 사랑해서"] &&
                   [firstText.artists.text isEqual:@"강민경, CHOI JUNG HOON of JANNABI"]);
+    first.item = [HarnessInformation itemWithID:@"current:spotify:track:next" title:@"Updated title" subtitle:@"강민경"];
+    [first render:@"Updated title" artist:@"강민경"];
+    sg_state.track = start;
+    [sg_swipe trackChanged:start visible:YES];
+    HARNESS_CHECK([((SGRBarText *)sg_swipe.metadataPreview).title.text isEqual:@"Updated title"]);
     [first removeFromSuperview];
     pager.contentOffset = CGPointMake(300, 0);
     native.image = red;

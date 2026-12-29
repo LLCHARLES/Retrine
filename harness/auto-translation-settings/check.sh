@@ -13,7 +13,7 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -g -O0 -isysroot
     -I"$SRC" -Wall -Wextra -Wno-unused-parameter -Wno-deprecated-declarations \
     "$SRC/Redesigned/Lyrics/AutoTranslationSettings.m" "$SRC/Settings/SGPage.m" "$SRC/../../harness/shared/settings-bars.m" \
     "$SRC/Redesigned/Lyrics/AutoTranslatorName.m" \
-    "$SRC/Core/SGLocalize.m" "$HERE/check.m" "$HERE/../catalyst-start.c" \
+    "$SRC/Core/SGLocalize.m" "$HERE/../native-glass-mode.m" "$HERE/check.m" "$HERE/../catalyst-start.c" \
     -framework UIKit -framework QuartzCore -framework Foundation \
     -o "$APP/Contents/MacOS/Check"
 cat > "$APP/Contents/Info.plist" <<'PLIST'

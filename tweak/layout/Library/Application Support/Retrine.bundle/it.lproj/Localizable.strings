@@ -3364,6 +3364,7 @@
 "settings.mod.backup.import_confirm.alert.message" = "Le tue impostazioni verranno sostituite da quelle del file, esportato dalla versione %@. Tutto ciò che manca tornerà ai valori predefiniti, tranne i preset audio: quelli del file verranno aggiunti, sostituendo eventuali preset con lo stesso nome, mentre i tuoi resteranno. Spotify si riavvierà.";
 "settings.mod.backup.import_confirm.alert.title" = "Importare le impostazioni?";
 "settings.mod.backup.invalid_file.alert.message" = "Scegli un file creato con Esporta impostazioni.";
+"settings.mod.backup.too_large" = "Il backup supera il limite di importazione di 5 MiB.";
 "settings.mod.backup.invalid_file.alert.title" = "Non è un file di impostazioni";
 "settings.mod.capture.copy" = "Copia riepilogo";
 "settings.mod.capture.issue" = "Apri issue su GitHub";
@@ -5244,7 +5245,6 @@
 "settings.tabbar.item.hint_toggle" = "Mostra o nasconde la scheda";
 "settings.tabbar.item.show_format.a11y" = "Mostra %@ sulla barra";
 "settings.tabbar.item.shown.a11y" = "Mostrata";
-"settings.tabbar.keyboard" = "Apri tastiera in Cerca";
 "settings.tabbar.labels.icons_and_names" = "Icone e nomi";
 "settings.tabbar.labels.icons_only" = "Solo icone";
 "settings.tabbar.legacy.apart" = "Solo l'ultima scheda visibile è mostrata separata. Le altre restano sulla barra principale; il tuo ordine salvato è mantenuto.";

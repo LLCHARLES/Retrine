@@ -47,7 +47,7 @@ static const CGFloat kM1ColumnLeft = 0.495;
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
-    _suppressesClip = SGRActiveLyricsBackground() != SGRLyricsBackgroundPlayer;
+    _suppressesClip = YES;
     self.userInteractionEnabled = NO;
     self.accessibilityElementsHidden = YES;
     _still = [UIImageView new];

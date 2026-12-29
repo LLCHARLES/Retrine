@@ -8,6 +8,7 @@ BOOL SGRSidewaysWidth(CGFloat width) { return NO; }
 #include "rows.inc"
 
 static NSArray *feed;
+static BOOL delayNextModel;
 
 void CheckPlayingColour(void (^expect)(UIColor *), void (^scroll)(void));
 void CheckRetainedHomeColour(void (^show)(BOOL second), void (^expect)(UIColor *));
@@ -22,6 +23,11 @@ void SGRedesignForceFlags(NSString *owner, NSDictionary *flags) {}
 @end
 @implementation SGRHomeFeed
 + (NSArray *)sectionsOf:(id)page items:(NSArray *)items generation:(id)generation awaitingGeneration:(BOOL *)pending {
+    if (delayNextModel) {
+        delayNextModel = NO;
+        *pending = YES;
+        return nil;
+    }
     return feed ?: @[@[@"musicPreview"]];
 }
 + (NSArray *)sectionsOf:(id)page { return feed; }
@@ -72,11 +78,12 @@ void SGRedesignForceFlags(NSString *owner, NSDictionary *flags) {}
 @implementation _TtCO22Reprise_LiquidGlassKit11LiquidGlass13ChipGlassView
 @end
 @interface _TtC12Element_List18CollectionViewCell : UICollectionViewCell
+@property CGFloat naturalHeight;
 @end
 @implementation _TtC12Element_List18CollectionViewCell
 - (UICollectionViewLayoutAttributes *)preferredLayoutAttributesFittingAttributes:(UICollectionViewLayoutAttributes *)attrs {
     UICollectionViewLayoutAttributes *fit = attrs.copy;
-    fit.size = CGSizeMake(attrs.size.width, self.contentView.hidden ? 0 : 84);
+    fit.size = CGSizeMake(attrs.size.width, self.contentView.hidden ? 0 : (self.naturalHeight ?: 84));
     return fit;
 }
 @end

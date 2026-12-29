@@ -209,7 +209,7 @@ static CGFloat backingSpaceBefore(NSUInteger index, NSIndexSet *active, NSArray<
     if (twoVoices) width = floor(width * kVocalGroupShare);
     if (width <= 0) return;
     SGRKaraokeStyle *style = [self styleForSpoken:spoken translated:translated notes:notes];
-    NSArray<SGKaraokeLine *> *snapshot = SGRKaraokeLayoutSnapshots(lines);
+    NSArray<SGKaraokeLine *> *snapshot = SGRKaraokeLayoutSnapshots([self shownLinesFor:lines]);
     CGFloat gap = _lineGap;
     BOOL plain = lines.count && SGKaraokeLinesTiming(lines) == SGKaraokeTimingNone;
     BOOL progressive = _progressiveBacking && !plain;

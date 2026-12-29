@@ -61,6 +61,7 @@ void SGRHomeNoteMovingCard(UIView *card, BOOL entered) {}
 CGFloat SGRHomeTileRadius = 14;
 void SGRHomeMeasureAgain(UIView *view) {}
 id SGRHomeFeedReceipt(UICollectionView *list) { return nil; }
+id SGRHomeFeedContentIdentity(UICollectionView *list) { return nil; }
 NSArray *SGRHomeFeedModel(UICollectionView *list) { return nil; }
 UICollectionView *SGRHomeShelfList(UIView *shelf) { return nil; }
 

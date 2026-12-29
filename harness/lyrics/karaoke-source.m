@@ -37,6 +37,7 @@ NSNumber *SGHarnessContrast, *SGHarnessTransparency;
 #define UIAccessibilityDarkerSystemColorsEnabled() (SGHarnessContrast ? SGHarnessContrast.boolValue : UIAccessibilityDarkerSystemColorsEnabled())
 #define UIAccessibilityIsReduceTransparencyEnabled() (SGHarnessTransparency ? SGHarnessTransparency.boolValue : UIAccessibilityIsReduceTransparencyEnabled())
 #define SGRReduceMotion() (SGHarnessReducedMotion ? SGHarnessReducedMotion.boolValue : SGRReduceMotion())
+#define UIAccessibilityIsReduceMotionEnabled() (SGHarnessReducedMotion ? SGHarnessReducedMotion.boolValue : UIAccessibilityIsReduceMotionEnabled())
 #if __has_include("Redesigned/Lyrics/SGRKaraokeRows.m")
 #import "Redesigned/Lyrics/SGRKaraokeRows.m"
 #endif
@@ -51,5 +52,6 @@ NSNumber *SGHarnessContrast, *SGHarnessTransparency;
 #import "Redesigned/Lyrics/SGRKaraokeView+Menu.m"
 #import "Redesigned/Lyrics/SGRKaraokeView+Playback.m"
 #import "Redesigned/Lyrics/SGRKaraokeView+Translations.m"
+#undef SGRReduceMotion
 #import "Redesigned/Lyrics/SGRKaraokeView+Viewport.m"
 #endif

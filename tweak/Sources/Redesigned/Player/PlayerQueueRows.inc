@@ -94,18 +94,32 @@ static const CGFloat kMusicHistoryGap = 25;
     return (NSInteger)[self groupAt:section].tracks.count;
 }
 
+- (void)configureText:(UIListContentConfiguration *)content cell:(UITableViewCell *)cell track:(SPTPlayerTrack *)track shown:(SGRExplicitBadgeStyle)shown {
+    NSString *title = [self titleForTrack:track], *artist = [self artistForTrack:track];
+    content.secondaryText = artist;
+    [self setTitleIn:content cell:cell track:track shown:shown];
+    cell.contentConfiguration = content;
+    cell.accessibilityLabel = artist.length ? [NSString stringWithFormat:@"%@, %@", title, artist] : title;
+}
+
+- (void)refreshTextIn:(UITableViewCell *)cell track:(SPTPlayerTrack *)track {
+    UIListContentConfiguration *content = (id)cell.contentConfiguration;
+    if (![content isKindOfClass:UIListContentConfiguration.class]) return;
+    SGRExplicitBadgeStyle shown = shownBadge(track);
+    NSString *title = [self titleForTrack:track], *artist = [self artistForTrack:track];
+    if ([objc_getAssociatedObject(cell, &kCellBadgeKey) isEqual:@(shown)] &&
+        (track.trackTitle.length || content.text == title || [content.text isEqual:title]) &&
+        (content.secondaryText == artist || [content.secondaryText isEqual:artist])) return;
+    [self configureText:content cell:cell track:track shown:shown];
+}
+
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
     UITableViewCell *cell = [table dequeueReusableCellWithIdentifier:@"track"]
         ?: [[SGRQueueTrackCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"track"];
     clearCut(cell);
     cell.backgroundColor = [UIColor colorWithWhite:1 alpha:0.08];
     SPTPlayerTrack *track = [self trackAt:path];
-    NSString *uri = SGURIString(track.URI);
-    SGRQueueMeta *meta = uri.length ? _meta[uri] : nil;
-    NSString *title = track.trackTitle.length ? track.trackTitle : meta.title;
-    NSString *artist = track.artistName.length ? track.artistName : (isEpisodeURI(uri) ? (episodeShowName(track) ?: meta.artist) : meta.artist);
     UIListContentConfiguration *content = [UIListContentConfiguration subtitleCellConfiguration];
-    content.secondaryText = artist;
     content.textProperties.color = self.embedded ? SGRPrimary() : UIColor.whiteColor;
     content.textProperties.font = SGCategoryCappedFont(UIFontTextStyleBody, UIFontWeightRegular, UIContentSizeCategoryAccessibilityMedium);
     content.textProperties.numberOfLines = 1;
@@ -139,11 +153,9 @@ static const CGFloat kMusicHistoryGap = 25;
     }
     if (SGCurrentVisualMode()) content.imageProperties.cornerRadius = SGRModeCoverRadius(_musicStyle ? kMusicCoverSide : kCoverSide);
     cell.showsReorderControl = _musicStyle && !_query.length;
-    [self setTitleIn:content cell:cell track:track shown:shownBadge(track)];
-    cell.contentConfiguration = content;
+    [self configureText:content cell:cell track:track shown:shownBadge(track)];
     [self repaintCell:cell atPath:path];
     cell.isAccessibilityElement = YES;
-    cell.accessibilityLabel = artist ? [NSString stringWithFormat:@"%@, %@", title, artist] : title;
     SGRQueueGroup *group = [self groupAt:path.section];
     BOOL playable = group.upcoming || ([self canReplay:group] && [self replayable:track back:NULL]);
     cell.accessibilityTraits = playable ? UIAccessibilityTraitButton : UIAccessibilityTraitStaticText;
@@ -178,14 +190,7 @@ static const CGFloat kMusicHistoryGap = 25;
     // A prepared cell can return without another cellForRow: (even after its download failed).
     SPTPlayerTrack *track = [self trackAt:path];
     [self requestMetaForTrack:track];
-    UIListContentConfiguration *content = (id)cell.contentConfiguration;
-    if (![content isKindOfClass:UIListContentConfiguration.class]) return;
-    SGRExplicitBadgeStyle shown = shownBadge(track);
-    BOOL titleChanged = ![objc_getAssociatedObject(cell, &kCellBadgeKey) isEqual:@(shown)];
-    if (titleChanged) {
-        [self setTitleIn:content cell:cell track:track shown:shown];
-        cell.contentConfiguration = content;
-    }
+    if (!_reordering && !_returning) [self refreshTextIn:cell track:track];
     [self repaintCell:cell atPath:path];
 }
 

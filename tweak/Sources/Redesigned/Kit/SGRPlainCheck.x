@@ -430,7 +430,7 @@ void SGRPlainCheckOnGlass(UIButton *button, BOOL on) {
 %end
 
 @interface SPTEncoreIconView : UIView @end
-static void layoutCurationIcon(UIView *view);
+void SGRPlainCheckRefreshCurationIcon(UIView *view);
 static char kCheckboxObservation;
 
 @interface SGRCurationIconState : NSObject
@@ -457,7 +457,7 @@ static char kCheckboxObservation;
         return;
     }
     UIView *view = self.iconView;
-    if (view) layoutCurationIcon(view);
+    if (view) SGRPlainCheckRefreshCurationIcon(view);
 }
 - (void)dealloc { self.checkbox = nil; }
 @end
@@ -543,7 +543,7 @@ static id curationContents(UIView *view, id nativeContents, BOOL fromSetter) {
     return nil;
 }
 
-static void layoutCurationIcon(UIView *view) {
+void SGRPlainCheckRefreshCurationIcon(UIView *view) {
     CALayer *layer = view.layer;
     id contents = curationContents(view, layer.contents, NO);
     if (layer.contents != contents) {
@@ -557,15 +557,15 @@ static void layoutCurationIcon(UIView *view) {
 %hook SPTEncoreIconView
 - (void)layoutSubviews {
     %orig;
-    layoutCurationIcon(self);
+    SGRPlainCheckRefreshCurationIcon(self);
 }
 - (void)didMoveToWindow {
     %orig;
-    layoutCurationIcon(self);
+    SGRPlainCheckRefreshCurationIcon(self);
 }
 - (void)didMoveToSuperview {
     %orig;
-    layoutCurationIcon(self);
+    SGRPlainCheckRefreshCurationIcon(self);
 }
 %end
 

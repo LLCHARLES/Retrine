@@ -16,6 +16,7 @@
 static BOOL sg_testMasterOn;
 static SGPlayerOutputWatcher sg_testWatcher;
 static SGPlayerOutputEffects sg_testEffects;
+static dispatch_semaphore_t detached;
 static SGPlayerOutputProcessor sg_testReader;
 static int sg_setEffectsCalls, sg_setReaderCalls;
 static BOOL sg_engineAlive;
@@ -42,7 +43,11 @@ NSString *SGL(NSString *key, NSString *fallback) { return fallback; }
 BOOL SGPlayerWatchMusicOutput(SGPlayerOutputWatcher w) { sg_testWatcher = w; return YES; }
 BOOL SGPlayerMusicOutputRunning(void) { return YES; }
 void SGPlayerSetOutputControl(BOOL on, double gainDB, double thresholdDB, double releaseMS) {}
-void SGPlayerSetOutputEffects(SGPlayerOutputEffects e) { sg_testEffects = e; ++sg_setEffectsCalls; }
+void SGPlayerSetOutputEffects(SGPlayerOutputEffects e) {
+    sg_testEffects = e;
+    ++sg_setEffectsCalls;
+    if (!e && detached) dispatch_semaphore_signal(detached);
+}
 void SGPlayerSetOutputReader(SGPlayerOutputProcessor r) { sg_testReader = r; ++sg_setReaderCalls; }
 void SGPlayerSetOutputProcessing(SGPlayerOutputEffects e, SGPlayerOutputProcessor r) {
     SGPlayerSetOutputEffects(e);
@@ -86,6 +91,10 @@ void SGDSPEngineProcess(SGDSPEngine *e, float *left, float *right, uint32_t fram
 }
 void SGDSPEngineProcessEffects(SGDSPEngine *e, float *left, float *right, uint32_t frames) {
     for (uint32_t i = 0; i < frames; ++i) { left[i] *= sg_engineGain; right[i] *= sg_engineGain; }
+}
+bool SGDSPEngineProcessLive(SGDSPEngine *e, float *left, float *right, uint32_t frames, bool disabling) {
+    if (!disabling) SGDSPEngineProcessEffects(e, left, right, frames);
+    return disabling;
 }
 
 static OSStatus mockGetFormat(AudioUnit u, AudioUnitPropertyID p, AudioUnitScope s, AudioUnitElement el, void *data, UInt32 *size) {
@@ -141,9 +150,12 @@ int main(void) {
         sg_testReader(&flags, 64, &buf.list);
         HARNESS_CHECK(readerCalls == 2 && fabsf(readerLastSample - 0.4f) < 1e-5f);
 
-        // Toggle master effects OFF -> effects cleared to NULL; reader STAYS live with final PCM!
+        // Toggle master effects OFF -> finish the delayed tail before detaching; reader stays live.
         sg_testMasterOn = NO;
+        detached = dispatch_semaphore_create(0);
         dispatch_sync(applyQueue(), ^{ applyMaster(); });
+        HARNESS_CHECK(sg_testEffects && sg_testEffects(l, r, 64, 44100, 0));
+        HARNESS_CHECK(!dispatch_semaphore_wait(detached, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC)));
         HARNESS_CHECK(sg_testEffects == NULL && sg_testReader == readOutput);
         for (int i = 0; i < 64; ++i) l[i] = r[i] = 0.6f;
         sg_testReader(&flags, 64, &buf.list);

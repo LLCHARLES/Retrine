@@ -86,7 +86,7 @@ static const double kLeastKept = 1, kWorthKept = 0.5, kLookAgain = 0.25;
 // off this one's. So without a separator what is not kept this near a break rests too, this much at a time, until what is kept
 // goes on; and of what leads up to the break less than kWorthKept will do.
 static const double kEdgeStep = 0.5, kWorthEdge = 0.1;
-// What is held is separated again no nearer than this to what plays when it is written, in seconds: more than a render takes.
+// Leave this much of the current mix ahead of a new crossfade, in seconds.
 static const double kAgainAhead = 0.25;
 // What the song less its vocals is split into, where the model gives the drums and the bass: they and the rest.
 enum { kDrums, kBass, kOther, kInstruments };
@@ -94,20 +94,41 @@ enum { kDrums, kBass, kOther, kInstruments };
 enum { kSubGuitar, kSubPiano, kSubInstruments };
 static const float kSubPianoHz = 1200.0f, kSubGuitarHz = 4200.0f;
 
+// A slice spans at most two pages. A two-second window can touch one extra page
+// when unaligned. Keep both sets of spares so neither side ever waits for the other.
+enum {
+    kPageFrames = kSGSingMaxSlice, kStemPages = kRing / kPageFrames,
+    kReaderPages = 2, kWindowPages = 2 * kMaxRate / kPageFrames + 1,
+    kPoolPages = kStemPages + kReaderPages + kWindowPages,
+    kOverlapFrames = 2 * kMaxRate - (uint64_t)kSGSingEngineHop * kMaxRate / kSGSingRate,
+    kStemViews = 3, kViewRead = 1 << 2,
+    kSingOn = 1, kSingRunning = 2,
+};
+typedef struct { float pcm[kSGSingMostStems][2][kPageFrames]; } StemPage;
+typedef struct { StemPage *page[kStemPages]; } StemView;
+typedef struct {
+    float left[kRing], right[kRing];
+    StemPage pool[kPoolPages];
+    float under[kSGSingMostStems][2][kOverlapFrames];
+    StemView views[kStemViews];
+    atomic_uint published;
+    unsigned reader;
+} SingRings;
+
 struct SGSingEngine {
     ClientRate configs[kRates];
     _Atomic(const ClientRate *) config;
     _Atomic uint64_t sequence, writtenTicks, requested, acknowledged;
     _Atomic uint64_t pinned, reserved;   // oldest input being copied, end of render's write reservation
-    float *left, *right;                    // rings, a frame at position p at p % kRing
-    float *stemRings[kSGSingMostStems][2];  // the vocals', the drums' and the bass's, silent where the model gives none
+    SingRings *rings;
 
     // Positions in frames of Spotify's sound since the engine was made: what was pulled, what was played,
     // and up to where the vocals are in.
     _Atomic uint64_t written, played, ready;
     _Atomic uint64_t base;        // where the worker starts over, at the latest flush
     atomic_uint generation;       // counts the flushes
-    atomic_bool on, paused, hasSeparator;
+    atomic_uint activity;         // kSingOn grants admission; kSingRunning owns the rings until dry and drained
+    atomic_bool retire, paused, hasSeparator;
     atomic_bool hasSongs, lastKept, wantsModel;
     _Atomic uint64_t keptTicks, modelTicks;
     atomic_bool mixing, gaveUp;   // the render's, for the stats and Sing.x
@@ -129,7 +150,6 @@ struct SGSingEngine {
     _Atomic double leadCap;
 
     // The render thread's own.
-    atomic_bool running;
     float amount, vocalsGain, otherGain;
     float startGain;              // gain of the dry side only; the separated side is never attenuated
     bool quietStart;              // until the first mix or the deadline; Behind never rearms it
@@ -163,7 +183,6 @@ struct SGSingEngine {
     float *window[2], *stems[kSGSingMostStems][2], *modelInput[2], *modelOutput[2];
     bool gaveInstruments;          // a model has given the drums and the bass: their rings are written from then on
     // The worker's, on its way through what is held once more: what lay where its last window ends, to fade back into.
-    float *under[kSGSingMostStems][2];
     uint64_t underFrom, underTo;
     _Atomic uint64_t aloneUntil;                // SGSingEngineVocalsAlone: up to where, 0 for nowhere
     _Atomic unsigned chances;                   // counts what may give the drums and the bass of what is held: another separator, a fuller song, a break gone
@@ -200,7 +219,17 @@ static void wakeAudio(SGSingEngine *engine) {
 }
 
 static bool audioDue(SGSingEngine *engine) {
-    return atomic_load(&engine->written) >= atomic_load(&engine->dueWritten) && atomic_load(&engine->played) >= atomic_load(&engine->duePlayed);
+    return (atomic_load(&engine->written) >= atomic_load(&engine->dueWritten) && atomic_load(&engine->played) >= atomic_load(&engine->duePlayed))
+        || (atomic_load(&engine->retire) && !atomic_load(&engine->activity));
+}
+
+static void resetSeparation(SGSingEngine *engine, uint64_t written) {
+    atomic_store(&engine->base, written);
+    atomic_store(&engine->ready, written);
+    atomic_fetch_add(&engine->generation, 1);
+    atomic_store(&engine->aloneUntil, 0);
+    atomic_store(&engine->lastKept, false);
+    atomic_store(&engine->wantsModel, false);
 }
 
 // Starts the rings over where the mixer is now.
@@ -217,14 +246,8 @@ static void startOver(SGSingEngine *engine, uint64_t request) {
     uint64_t written = atomic_load(&engine->written);
     if (old) atomic_fetch_add(&engine->dropped, (written - atomic_load(&engine->played)) * old->ticks);
     atomic_store(&engine->played, written);
-    atomic_store(&engine->base, written);
-    atomic_store(&engine->ready, written);
+    resetSeparation(engine, written);
     atomic_store(&engine->acknowledged, request);
-    atomic_fetch_add(&engine->generation, 1);
-    atomic_store(&engine->aloneUntil, 0);
-    atomic_store(&engine->lastKept, false);
-    atomic_store(&engine->wantsModel, false);
-    wakeAudio(engine);
     engine->amount = 0;
     engine->quietStart = true;
     engine->startFrames = 0;
@@ -239,7 +262,7 @@ static OSStatus pullInto(SGSingEngine *engine, uint64_t at, uint64_t count, SGSi
     while (count) {
         uint64_t index = at % kRing, run = MIN(count, kRing - index);
         UInt32 sounding = (UInt32)run;
-        OSStatus status = pull(context, (UInt32)run, engine->left + index, engine->right + index, kept ? &sounding : NULL);
+        OSStatus status = pull(context, (UInt32)run, engine->rings->left + index, engine->rings->right + index, kept ? &sounding : NULL);
         if (status != noErr) return status;
         if (kept) *kept += sounding;
         if (sounding < run) return noErr;
@@ -271,19 +294,30 @@ static int64_t startsAt(SGSingEngine *engine, const ClientRate *cfg, uint64_t wr
     return MIN((int64_t)cfg->hop, (int64_t)(missing + model) + cfg->reserve * 2 + frames);
 }
 
+// Claim the entire view in the same operation that selects it. Only a later
+// serialized render can transfer this claim to a different publication.
+static const StemView *readStems(SingRings *rings) {
+    unsigned view = atomic_fetch_or(&rings->published, kViewRead) & ~kViewRead;
+    return &rings->views[view];
+}
+
 OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, float *right, SGSingPull pull, void *context) {
     // Larger than any slice an output asks for, and more than the rings leave room for: passed as it is.
     const ClientRate *cfg = atomic_load(&engine->config);
     if (!cfg || !frames || frames > cfg->rate / 4) return pull(context, frames, left, right, NULL);
-    bool on = atomic_load_explicit(&engine->on, memory_order_relaxed);
+    unsigned activity = atomic_load(&engine->activity);
+    bool starting = activity == kSingOn && atomic_compare_exchange_strong(&engine->activity, &activity, kSingOn | kSingRunning);
+    bool on = activity & kSingOn;
     uint64_t request = atomic_load(&engine->requested);
-    if (request != atomic_load(&engine->acknowledged) || (!engine->running && on)) {
+    if (request != atomic_load(&engine->acknowledged) || starting) {
         atomic_fetch_add(&engine->sequence, 1);
         startOver(engine, request);
-        engine->running = on;
+        if (!on) atomic_fetch_and(&engine->activity, ~kSingRunning);
         atomic_fetch_add(&engine->sequence, 1);
+        wakeAudio(engine);
+        if (!on) return pull(context, frames, left, right, NULL);
     }
-    if (!engine->running) return pull(context, frames, left, right, NULL);
+    if (!activity) return pull(context, frames, left, right, NULL);
     if (atomic_exchange_explicit(&engine->freshBudget, false, memory_order_relaxed)) {
         engine->wasWorking = false;
         engine->quietStart = true;
@@ -318,6 +352,7 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
             atomic_fetch_add(&engine->sequence, 1);
             startOver(engine, request);
             atomic_fetch_add(&engine->sequence, 1);
+            wakeAudio(engine);
             return pull(context, frames, left, right, NULL);
         }
         // What this render plays and the lead does not hold is pulled whatever it is. The rest reads ahead, and a part of
@@ -338,6 +373,7 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
     }
 
     uint64_t ready = atomic_load_explicit(&engine->ready, memory_order_acquire);
+    const StemView *view = readStems(engine->rings);
     int64_t ahead = (int64_t)ready - (int64_t)played;
     // Work that resumes (cooled down, a model loaded again) has no vocals ahead yet: that is a start, not falling behind.
     if (working && !engine->wasWorking) {
@@ -414,7 +450,7 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
     uint64_t index = played % kRing;
     for (UInt32 i = 0; i < frames; i++, index = index + 1 == kRing ? 0 : index + 1) {
         uint64_t position = played + i;
-        float x = engine->left[index], y = engine->right[index];
+        float x = engine->rings->left[index], y = engine->rings->right[index];
         engine->vocalsGain += vocalsStep;
         engine->otherGain += otherStep;
         bool holding = quiet && engine->startFrames < 6 * cfg->rate;
@@ -431,8 +467,9 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
         bool separated = position < ready;
         engine->amount = separated ? engine->amount + fmaxf(-fade, fminf(amountTo - engine->amount, fade)) : 0;
         dry += working && !separated;
-        // Past `ready` the stems are the worker's.
-        float a = engine->amount, v = separated ? engine->stemRings[0][0][index] : 0, w = separated ? engine->stemRings[0][1][index] : 0;
+        const StemPage *page = view->page[index / kPageFrames];
+        unsigned sample = index % kPageFrames;
+        float a = engine->amount, v = separated ? page->pcm[0][0][sample] : 0, w = separated ? page->pcm[0][1][sample] : 0;
         const float *gain = engine->instrumentGain;
         const float *sub = engine->subGain;
         if (a == 1) engine->startGain = 1;
@@ -441,7 +478,7 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
             int at = i % kSGStageFrames;
             float restLeft = x - v, restRight = y - w;
             for (int k = 0; k < kOther; k++) {
-                float l = separated ? engine->stemRings[1 + k][0][index] : 0, r = separated ? engine->stemRings[1 + k][1][index] : 0;
+                float l = separated ? page->pcm[1 + k][0][sample] : 0, r = separated ? page->pcm[1 + k][1][sample] : 0;
                 restLeft -= l, restRight -= r;
                 in[SGStageDrums + k][0][at] = l * gain[k] * engine->otherGain;
                 in[SGStageDrums + k][1][at] = r * gain[k] * engine->otherGain;
@@ -477,8 +514,8 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
             // The song less its vocals, as it came and as it is to sound.
             float songLeft = x - v, songRight = y - w, restLeft = songLeft, restRight = songRight;
             if (subActive) {
-                float drumsL = engine->stemRings[1][0][index], drumsR = engine->stemRings[1][1][index];
-                float bassL = engine->stemRings[2][0][index], bassR = engine->stemRings[2][1][index];
+                float drumsL = page->pcm[1][0][sample], drumsR = page->pcm[1][1][sample];
+                float bassL = page->pcm[2][0][sample], bassR = page->pcm[2][1][sample];
                 float otherRawL = songLeft - drumsL - bassL, otherRawR = songRight - drumsR - bassR;
                 float inL = isfinite(otherRawL) ? otherRawL : 0, inR = isfinite(otherRawR) ? otherRawR : 0;
                 if (!engine->subPrimed) {
@@ -498,8 +535,8 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
                 // Each at its gain; the rest is what the drums and the bass leave.
                 restLeft *= gain[kOther], restRight *= gain[kOther];
                 for (int k = 0; k < kOther; k++) {
-                    restLeft += (gain[k] - gain[kOther]) * engine->stemRings[1 + k][0][index];
-                    restRight += (gain[k] - gain[kOther]) * engine->stemRings[1 + k][1][index];
+                    restLeft += (gain[k] - gain[kOther]) * page->pcm[1 + k][0][sample];
+                    restRight += (gain[k] - gain[kOther]) * page->pcm[1 + k][1][sample];
                 }
             }
             float dryGain = (1 - a) * (engine->startGain - 1);
@@ -530,7 +567,7 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
         atomic_store_explicit(&engine->historyCount, n + 1, memory_order_release);
     }
     // The lead given back and the vocals faded out: a straight pull from the next render on.
-    if (!on && played == written && engine->startGain == 1) engine->running = false;
+    if (!on && played == written && engine->startGain == 1) atomic_fetch_and(&engine->activity, ~kSingRunning);
     atomic_fetch_add(&engine->sequence, 1);
     if (atomic_load(&engine->sleeping) && audioDue(engine)) wakeAudio(engine);
     return noErr;
@@ -593,7 +630,7 @@ static bool copyWindow(SGSingEngine *engine, const ClientRate *cfg, uint64_t sta
     }
     unsigned count = before + length + pad, index = first % kRing, run = MIN(count, kRing - index);
     for (int c = 0; c < 2; c++) {
-        const float *ring = c ? engine->right : engine->left;
+        const float *ring = c ? engine->rings->right : engine->rings->left;
         float *window = engine->window[c];
         memcpy(window - before, ring + index, run * sizeof(float));
         memcpy(window - before + run, ring, (count - run) * sizeof(float));
@@ -646,34 +683,76 @@ static bool inBreak(SGSingEngine *engine, unsigned generation, uint64_t start, u
     return in && !(version & 1) && version == atomic_load(&engine->rest.version);
 }
 
-// A stem of the window at `start`, `span` frames, into its ring, crossfaded with the last window's up to `previousEnd`;
-// silence for a NULL `stem`. `skip` frames at the start of the window were skipped when writing behind `ready`.
-static void writeRing(float *ring, float *stem, uint64_t start, uint64_t span, uint64_t previousEnd, unsigned edge) {
-    uint64_t shared = MIN(span, previousEnd > start ? previousEnd - start : 0), index = start % kRing;
-    float denom = (float)(previousEnd > start + edge ? previousEnd - start - edge : 1);
-    for (uint64_t i = 0; i < shared; i++) {
-        float a = i < edge ? 0 : (float)(i - edge) / denom;
-        float value = ring[index] * (1 - a) + (stem ? stem[i] : 0) * a;
-        ring[index] = value;
-        if (stem) stem[i] = value;
-        if (++index == kRing) index = 0;
+// Only the worker publishes. A new reader can only claim the current view.
+// An older reader cannot advance `played` until it has finished its last load.
+static StemView *editStems(SGSingEngine *engine, uint64_t from, uint64_t to) {
+    SingRings *rings = engine->rings;
+    unsigned current = atomic_load(&rings->published) & ~kViewRead, next = 0;
+    while (next == current || next == rings->reader) next++;
+    StemView *view = &rings->views[next];
+    *view = rings->views[current];
+    bool used[kPoolPages] = {0};
+    for (unsigned p = 0; p < kStemPages; p++) used[view->page[p] - rings->pool] = true;
+    uint64_t playing = atomic_load(&engine->played) / kPageFrames;
+    for (unsigned i = 0; i < kReaderPages; i++)
+        used[rings->views[rings->reader].page[(playing + i) % kStemPages] - rings->pool] = true;
+    unsigned spare = 0;
+    for (uint64_t p = from / kPageFrames; p * kPageFrames < to; p++) {
+        while (used[spare]) spare++;
+        StemPage **slot = &view->page[p % kStemPages];
+        // Until the first instrumental mix the untouched channels are still calloc silence.
+        memcpy(&rings->pool[spare], *slot, engine->gaveInstruments ? sizeof **slot : sizeof (*slot)->pcm[0]);
+        *slot = &rings->pool[spare++];
     }
-    for (uint64_t i = shared; i < span;) {
-        uint64_t run = MIN(span - i, kRing - index);
-        if (stem) memcpy(ring + index, stem + i, run * sizeof(float));
-        else memset(ring + index, 0, run * sizeof(float));
-        i += run;
-        index = 0;
+    return view;
+}
+
+static void publishStems(SingRings *rings, StemView *view) {
+    unsigned old = atomic_exchange(&rings->published, (unsigned)(view - rings->views));
+    if (old & kViewRead) rings->reader = old & ~kViewRead;
+}
+
+static float *stemAt(StemView *view, int stem, int channel, uint64_t position) {
+    return view->page[position / kPageFrames % kStemPages]->pcm[stem][channel] + position % kPageFrames;
+}
+
+// Blend the overlap into both the new pages and the worker's loudness input.
+static void writeStems(SGSingEngine *engine, int stems, uint64_t start, unsigned skip, unsigned span, uint64_t previousEnd, unsigned edge) {
+    uint64_t from = start + skip, to = start + span;
+    StemView *view = editStems(engine, from, to);
+    float denom = (float)(previousEnd > from + edge ? previousEnd - from - edge : 1);
+    engine->gaveInstruments |= stems > 1;
+    for (int s = 0; s < (engine->gaveInstruments ? kSGSingMostStems : 1); s++) {
+        for (int c = 0; c < 2; c++) {
+            float *stem = s < stems ? engine->stems[s][c] : NULL;
+            uint64_t i = from;
+            for (; i < MIN(to, previousEnd); i++) {
+                float a = i < from + edge ? 0 : (float)(i - from - edge) / denom;
+                float *at = stemAt(view, s, c, i);
+                *at = *at * (1 - a) + (stem ? stem[i - start] : 0) * a;
+                if (stem) stem[i - start] = *at;
+            }
+            while (i < to) {
+                uint64_t run = MIN(to - i, kPageFrames - i % kPageFrames);
+                float *at = stemAt(view, s, c, i);
+                if (stem) memcpy(at, stem + (i - start), run * sizeof(float));
+                else memset(at, 0, run * sizeof(float));
+                i += run;
+            }
+        }
     }
+    publishStems(engine->rings, view);
 }
 
 // What the window about to be written ends over, from `from` to `to`.
 static void keepUnder(SGSingEngine *engine, uint64_t from, uint64_t to) {
+    SingRings *rings = engine->rings;
+    StemView *view = &rings->views[atomic_load(&rings->published) & ~kViewRead];
     engine->underFrom = from;
     engine->underTo = to;
     for (int s = 0; s < kSGSingMostStems; s++) {
         for (int c = 0; c < 2; c++) {
-            for (uint64_t i = from; i < to; i++) engine->under[s][c][i - from] = engine->stemRings[s][c][i % kRing];
+            for (uint64_t i = from; i < to; i++) rings->under[s][c][i - from] = *stemAt(view, s, c, i);
         }
     }
 }
@@ -682,14 +761,20 @@ static void keepUnder(SGSingEngine *engine, uint64_t from, uint64_t to) {
 // to what plays than `safe`.
 static void fadeUnder(SGSingEngine *engine, uint64_t safe) {
     uint64_t from = MAX(engine->underFrom, safe), to = engine->underTo;
+    if (from >= to) {
+        engine->underFrom = engine->underTo = 0;
+        return;
+    }
+    StemView *view = editStems(engine, from, to);
     for (int s = 0; s < kSGSingMostStems; s++) {
         for (int c = 0; c < 2; c++) {
             for (uint64_t i = from; i < to; i++) {
-                float a = (float)(i - from) / (float)(to - from), *at = &engine->stemRings[s][c][i % kRing];
-                *at = *at * (1 - a) + engine->under[s][c][i - engine->underFrom] * a;
+                float a = (float)(i - from) / (float)(to - from), *at = stemAt(view, s, c, i);
+                *at = *at * (1 - a) + engine->rings->under[s][c][i - engine->underFrom] * a;
             }
         }
     }
+    publishStems(engine->rings, view);
     engine->underFrom = engine->underTo = 0;
 }
 
@@ -700,7 +785,7 @@ static bool reaches(uint64_t start, uint64_t held, uint64_t played, uint64_t eac
 }
 
 // Whether a window now would come with the drums and the bass. Caller holds `engine->lock`.
-static bool givesInstrumentsLocked(SGSingEngine *engine, SGSingSeparator *separator, unsigned generation) {
+static bool givesInstrumentsLocked(SGSingEngine *engine, unsigned generation) {
     // A song kept from the vocals alone would give its window without them.
     bool full = false, alone = false;
     for (int i = 0; engine->songs.generation == generation && i < engine->songs.count; i++) {
@@ -708,7 +793,7 @@ static bool givesInstrumentsLocked(SGSingEngine *engine, SGSingSeparator *separa
         full |= stems > 1;
         alone |= stems == 1;
     }
-    return !alone && (full || separator.stems > 1);
+    return !alone && (full || ((__bridge SGSingSeparator *)engine->separator).stems > 1);
 }
 
 // Arm under the control lock, then recheck both render counters. A simultaneous render must
@@ -730,6 +815,28 @@ static void notifyWorker(SGSingEngine *engine) {
     pthread_cond_signal(&engine->wake);
 }
 
+// Retirement runs between jobs, never during a prediction or a copy. The render
+// releases kSingRunning only after its final ring access; the lock excludes enable.
+static bool awaitWorkLocked(SGSingEngine *engine) {
+    while (atomic_load(&engine->alive)) {
+        if (atomic_load(&engine->retire)) {
+            if (atomic_load(&engine->activity)) {
+                waitForAudio(engine, atomic_load(&engine->generation), UINT64_MAX, 0);
+                continue;
+            }
+            free(engine->rings);
+            engine->rings = NULL;
+            engine->gaveInstruments = false;
+            // An enable can wake us before its first render. No previous window survives.
+            resetSeparation(engine, atomic_load(&engine->written));
+            atomic_store(&engine->retire, false);
+        }
+        if (SGSingEngineSeparating(engine) && !engine->playbackPaused) return true;
+        pthread_cond_wait(&engine->wake, &engine->lock);
+    }
+    return false;
+}
+
 static void *work(void *argument) {
     SGSingEngine *engine = argument;
     pthread_setname_np("spotifyglass.sing");
@@ -743,14 +850,13 @@ static void *work(void *argument) {
     bool missedEdge = false;
     for (;;) @autoreleasepool {
         pthread_mutex_lock(&engine->lock);
-        SGSingSeparator *separator;
         const ClientRate *cfg;
         SGSingPlace places[kSGSingMostPlaces] = {0};
         int count;
         unsigned length;
         bool redoes = false, through = false;
         for (;;) {
-            if (!atomic_load(&engine->alive)) {
+            if (!awaitWorkLocked(engine)) {
                 pthread_mutex_unlock(&engine->lock);
                 return NULL;
             }
@@ -758,10 +864,6 @@ static void *work(void *argument) {
             unsigned chancesNow = atomic_load(&engine->chances);
             if (chancesNow != chances && start >= atomic_load(&engine->ready)) chances = chancesNow, againFrom = 0;
             cfg = atomic_load(&engine->config);
-            if (!SGSingEngineSeparating(engine) || engine->playbackPaused) {
-                pthread_cond_wait(&engine->wake, &engine->lock);
-                continue;
-            }
             unsigned now = atomic_load(&engine->generation);
             if (now != generation) {
                 generation = now;
@@ -778,8 +880,7 @@ static void *work(void *argument) {
             uint64_t written = atomic_load_explicit(&engine->written, memory_order_acquire);
             uint64_t played = atomic_load_explicit(&engine->played, memory_order_relaxed);
             uint64_t readyNow = atomic_load(&engine->ready);
-            separator = (__bridge SGSingSeparator *)engine->separator;
-            uint64_t model = separator ? atomic_load(&engine->averageMicroseconds) * cfg->rate / 1000000 : 0;
+            uint64_t model = engine->separator ? atomic_load(&engine->averageMicroseconds) * cfg->rate / 1000000 : 0;
             if (retryAt && failedEpoch == engine->separatorEpoch && played < retryAt) {
                 waitForAudio(engine, generation, 0, retryAt);
                 continue;
@@ -793,7 +894,7 @@ static void *work(void *argument) {
             redoes = !through && !againFrom && again < start && atomic_load(&engine->aloneUntil) > again
                      && written >= again + cfg->window + cfg->down.radius
                      && reaches(again, start, played, model * 3 / 2, cfg->hop, cfg)
-                     && givesInstrumentsLocked(engine, separator, generation);
+                     && givesInstrumentsLocked(engine, generation);
             if (redoes) {
                 held = start, heldEnd = previousEnd, heldAlone = atomic_load(&engine->aloneUntil);
                 engine->underFrom = engine->underTo = 0;
@@ -808,7 +909,7 @@ static void *work(void *argument) {
                 atomic_store(&engine->aloneUntil, heldAlone);
                 through = false;
             }
-            bool waits = missed == start && !separator;
+            bool waits = missed == start && !engine->separator;
             uint64_t lookAgain = waits && !missedEdge ? start + (uint64_t)(kLookAgain * cfg->rate) : 0;
             unsigned least = engine->hasSongs && missed != start && start < played + kLeastKept * cfg->rate ? kLeastKept * cfg->rate : cfg->window;
             uint64_t end = start + least + cfg->down.radius;
@@ -837,6 +938,7 @@ static void *work(void *argument) {
             }
             break;
         }
+        SGSingSeparator *separator = (__bridge SGSingSeparator *)engine->separator;
         uint64_t separatorEpoch = engine->separatorEpoch;
         pthread_mutex_unlock(&engine->lock);
         CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
@@ -953,7 +1055,7 @@ static void *work(void *argument) {
             atomic_fetch_add(&engine->windows, 1);
             updateTarget(engine, cfg, average / 1e6);
         }
-        // What the render may read by now stays as it is.
+        // Keep the entrance of a late crossfade ahead of what plays.
         uint64_t published = atomic_load(&engine->ready), safe = atomic_load(&engine->played) + (uint64_t)(kAgainAhead * cfg->rate), skip = 0;
         unsigned writeSpan = length > cfg->edge ? length - cfg->edge : length;
         if (start < published && safe > start) {
@@ -968,17 +1070,11 @@ static void *work(void *argument) {
             }
             previousEnd = MAX(previousEnd, MIN(published, start + skip + overlap));
         }
-        engine->gaveInstruments |= stems > 1;
         if (start < published) {
             if (start + hop < published) keepUnder(engine, start + hop, start + writeSpan);
             else engine->underFrom = engine->underTo = 0;
         }
-        for (int s = 0; s < (engine->gaveInstruments ? kSGSingMostStems : 1); s++) {
-            for (int c = 0; c < 2; c++) {
-                writeRing(engine->stemRings[s][c], s < stems ? engine->stems[s][c] + skip : NULL,
-                          start + skip, writeSpan - skip, previousEnd, skip ? 0 : cfg->edge);
-            }
-        }
+        writeStems(engine, stems, start, skip, writeSpan, previousEnd, skip ? 0 : cfg->edge);
         // A break rested through once more is no better the next time.
         if (stems == 1 && !silent) atomic_store(&engine->aloneUntil, start + writeSpan), againFrom = rests ? againFrom : 0;
         else if (atomic_load(&engine->aloneUntil) > start + skip) atomic_store(&engine->aloneUntil, start + skip + overlap);
@@ -1007,12 +1103,19 @@ void SGSingEngineChangeOutput(SGSingEngine *engine, double rate) {
     engine->error = nil;
     atomic_fetch_add(&engine->sequence, 1);
     startOver(engine, atomic_load(&engine->requested));
-    engine->running = false;
+    atomic_fetch_and(&engine->activity, ~kSingRunning);
     atomic_store(&engine->config, cfg);
     if (cfg) updateTarget(engine, cfg, atomic_load(&engine->windows) ? atomic_load(&engine->averageMicroseconds) / 1e6 : 1);
     atomic_fetch_add(&engine->sequence, 1);
     notifyWorker(engine);
     pthread_mutex_unlock(&engine->lock);
+}
+
+static SingRings *makeRings(void) {
+    SingRings *rings = calloc(1, sizeof *rings);
+    if (!rings) return NULL;
+    for (unsigned p = 0; p < kStemPages; p++) rings->views[0].page[p] = &rings->pool[p];
+    return rings;
 }
 
 SGSingEngine *SGSingEngineCreate(void) {
@@ -1027,11 +1130,10 @@ SGSingEngine *SGSingEngineCreate(void) {
         free(engine);
         return NULL;
     }
-    engine->left = calloc(kRing, sizeof(float));
-    engine->right = calloc(kRing, sizeof(float));
+    engine->rings = makeRings();
     engine->audio = dispatch_semaphore_create(0);
     engine->masks = SGSingMasksCreate();
-    bool made = engine->left && engine->right && engine->audio && engine->masks;
+    bool made = engine->rings && engine->audio && engine->masks;
     for (int c = 0; c < 2; c++) {
         engine->window[c] = calloc(2 * (kMaxRate + kPadding), sizeof(float));
         engine->modelInput[c] = calloc(kSGSingWindowFrames, sizeof(float));
@@ -1040,9 +1142,7 @@ SGSingEngine *SGSingEngineCreate(void) {
         if (engine->modelOutput[c]) engine->modelOutput[c] += kPadding;
         made &= engine->window[c] && engine->modelInput[c] && engine->modelOutput[c];
         for (int s = 0; s < kSGSingMostStems; s++) {
-            made &= (engine->stemRings[s][c] = calloc(kRing, sizeof(float))) != NULL;
             made &= (engine->stems[s][c] = calloc(2 * kMaxRate, sizeof(float))) != NULL;
-            made &= (engine->under[s][c] = calloc(2 * kMaxRate, sizeof(float))) != NULL;
         }
     }
     for (int k = 0; k < kInstruments; k++) engine->instrumentGain[k] = 1;
@@ -1097,13 +1197,10 @@ void SGSingEngineDestroy(SGSingEngine *engine) {
         if (engine->modelOutput[c]) free(engine->modelOutput[c] - kPadding);
         free(engine->modelInput[c]);
     }
-    free(engine->left);
-    free(engine->right);
+    free(engine->rings);
     for (int s = 0; s < kSGSingMostStems; s++) {
         for (int c = 0; c < 2; c++) {
-            free(engine->stemRings[s][c]);
             free(engine->stems[s][c]);
-            free(engine->under[s][c]);
         }
     }
     SGSingStageFree(engine->stage);
@@ -1137,13 +1234,30 @@ void SGSingEngineSetSeparator(SGSingEngine *engine, SGSingSeparator *separator) 
 void SGSingEngineSetOn(SGSingEngine *engine, bool on) {
     pthread_mutex_lock(&engine->lock);
     // Switched on again, it tries again with a full budget.
-    if (atomic_exchange(&engine->on, on) != on) {
+    if (SGSingEngineOn(engine) != on) {
         if (on) {
+            if (!engine->rings) {
+                engine->rings = makeRings();
+                if (!engine->rings) {
+                    engine->error = SGL(@"settings.karaoke.error.no_memory_song", @"Karaoke could not set aside memory for the song.");
+                    pthread_mutex_unlock(&engine->lock);
+                    return;
+                }
+                engine->error = nil;
+            }
+            atomic_store(&engine->retire, false);
             atomic_store(&engine->freshBudget, true);
             atomic_store(&engine->gaveUp, false);
-        }
+            atomic_fetch_or(&engine->activity, kSingOn);
+        } else atomic_fetch_and(&engine->activity, ~kSingOn);
         notifyWorker(engine);
     }
+    pthread_mutex_unlock(&engine->lock);
+}
+
+void SGSingEngineReleaseIdleBuffers(SGSingEngine *engine) {
+    pthread_mutex_lock(&engine->lock);
+    if (!SGSingEngineOn(engine) && engine->rings && !atomic_exchange(&engine->retire, true)) notifyWorker(engine);
     pthread_mutex_unlock(&engine->lock);
 }
 
@@ -1156,11 +1270,11 @@ bool SGSingEngineGaveUp(SGSingEngine *engine) {
 }
 
 bool SGSingEngineOn(SGSingEngine *engine) {
-    return atomic_load(&engine->on);
+    return atomic_load(&engine->activity) & kSingOn;
 }
 
 bool SGSingEngineSeparating(SGSingEngine *engine) {
-    return engine && atomic_load(&engine->config) && atomic_load(&engine->on) && !atomic_load(&engine->paused)
+    return engine && atomic_load(&engine->config) && SGSingEngineOn(engine) && !atomic_load(&engine->paused)
         && (atomic_load(&engine->hasSeparator) || atomic_load(&engine->hasSongs)) && !atomic_load(&engine->gaveUp);
 }
 
@@ -1277,7 +1391,7 @@ static SingClock readClock(SGSingEngine *engine) {
         clock.played = atomic_load(&engine->played);
         clock.writtenTicks = atomic_load(&engine->writtenTicks);
         clock.dropped = atomic_load(&engine->dropped);
-        clock.running = atomic_load(&engine->running);
+        clock.running = atomic_load(&engine->activity) & kSingRunning;
         clock.pending = atomic_load(&engine->requested) != atomic_load(&engine->acknowledged);
         if (clock.sequence == atomic_load(&engine->sequence)) break;
     }

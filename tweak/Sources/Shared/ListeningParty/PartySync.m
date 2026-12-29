@@ -100,11 +100,28 @@ static id<SGPlaybackCommand> play(id<SGContextPlayer> player, NSString *uri, dou
     return [player playContext:context options:options];
 }
 
+@protocol SGPartyCommand <SGPlaybackCommand>
+- (id)addCallback:(void (^)(id))callback on:(dispatch_queue_t)queue;
+@end
+
 @implementation SGPartySync {
     NSString *_target;
     BOOL _failed, _switching;
     NSUInteger _generation;
-    double _nextSeekMs;
+    double _nextSeekMs, _settleByMs;
+}
+- (void)resetForWelcome {
+    _generation++;
+    _target = nil;
+    _switching = _failed = NO;
+    _nextSeekMs = _settleByMs = 0;
+    _badge = SGPartyStatusBadgeNone;
+    _driftMs = nil;
+}
+- (void)switchCompleted:(NSUInteger)generation {
+    if (generation != _generation || !_switching) return;
+    // Command success may precede the player snapshot. Allow the normal seek cooldown.
+    _settleByMs = _nextSeekMs;
 }
 - (void)switchFailed:(NSUInteger)generation {
     if (generation != _generation || !_switching) return;
@@ -123,6 +140,9 @@ static id<SGPlaybackCommand> play(id<SGContextPlayer> player, NSString *uri, dou
     }
     _driftMs = nil;
     _badge = SGPartyBadge(playback[@"trackState"]);
+    BOOL arrived = [target isEqual:uri];
+    if (arrived) _switching = _failed = NO;
+    else if (_switching && now >= _settleByMs) [self switchFailed:_generation];
     if (advert(state.track, uri)) {
         _badge = SGPartyStatusBadgeAd;
         return;
@@ -143,22 +163,30 @@ static id<SGPlaybackCommand> play(id<SGContextPlayer> player, NSString *uri, dou
     double durationMs = [playback[@"durationMs"] doubleValue];
     if (durationMs > 0) targetMs = fmin(durationMs, targetMs);
     const double cooldownMs = 3000;
-    if (![target isEqual:uri]) {
+    if (!arrived) {
         if (_switching) return;
         _switching = YES;
         _nextSeekMs = now + cooldownMs;
+        _settleByMs = _nextSeekMs + cooldownMs;
         NSUInteger generation = ++_generation;
-        id<SGPlaybackCommand> command = play(player, target, targetMs / 1000);
-        if (!command) [self switchFailed:generation];
-        else if ([command respondsToSelector:@selector(addErrorCallback:on:)]) {
-            __weak SGPartySync *weak = self;
+        id<SGPartyCommand> command = (id)play(player, target, targetMs / 1000);
+        if (!command) {
+            [self switchFailed:generation];
+            return;
+        }
+        __weak SGPartySync *weak = self;
+        if ([command respondsToSelector:@selector(addCallback:on:)]) {
+            [command addCallback:^(id value) {
+                [weak switchCompleted:generation];
+            } on:dispatch_get_main_queue()];
+        }
+        if ([command respondsToSelector:@selector(addErrorCallback:on:)]) {
             [command addErrorCallback:^(NSError *error) {
                 [weak switchFailed:generation];
             } on:dispatch_get_main_queue()];
         }
         return;
     }
-    _switching = NO;
     if (running != playing) {
         if (running) [player resume:nil];
         else [player pause:nil];

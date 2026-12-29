@@ -748,7 +748,7 @@ static BOOL validBundle(NSString *bundle) {
     dispatch_async(updateQueue(), ^{
         __block NSString *version;
         readDocument(url, ^BOOL(NSURL *local) {
-            version = SGUpdaterIPAVersion(local);
+            version = SGUpdaterIPAVersion(local, progress);
             return version.length > 0;
         });
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -890,14 +890,11 @@ static BOOL validBundle(NSString *bundle) {
             return;
         }
         __block NSURL *app;
-        BOOL readable = YES;
-        if (ipa) {
-            readable = readDocument(ipa, ^BOOL(NSURL *local) {
-                if (![spotifyVersion isEqual:SGUpdaterIPAVersion(local)]) return NO;
-                if (!progress.cancelled) app = SGUpdaterStage(version, local, bundle, extensions, widgets, work, progress);
-                return YES;
-            });
-        } else if (!progress.cancelled) app = SGUpdaterStage(version, nil, bundle, extensions, widgets, work, progress);
+        BOOL (^stage)(NSURL *) = ^BOOL(NSURL *local) {
+            app = SGUpdaterStage(version, local, spotifyVersion, bundle, extensions, widgets, work, progress);
+            return YES;
+        };
+        BOOL readable = ipa ? readDocument(ipa, stage) : stage(nil);
         if (!app || progress.cancelled) {
             if (mayRefresh && !progress.cancelled && progress.userInfo[SGUpdaterRejectedDigestsKey]) {
                 BOOL removed = removeWork(work);
@@ -917,7 +914,7 @@ static BOOL validBundle(NSString *bundle) {
         }
         [self phase:SGL(@"updater.signing", @"Signing Retrine…")];
         BOOL signedApp = [certificate withCredentials:^BOOL(NSData *p12, NSString *password, NSData *profile) {
-            return !progress.cancelled && SGUpdaterSign(app, p12, password, profile, bundle, extensions);
+            return SGUpdaterSign(app, p12, password, profile, bundle, extensions, progress);
         }];
         if (!signedApp || progress.cancelled) {
             [self cleanup:work error:progress.cancelled ? nil : SGL(@"updater.sign_error", @"Signing failed. Check the certificate, profile and bundle ID.")];

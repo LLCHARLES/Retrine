@@ -1115,12 +1115,20 @@ static void checkTTMLRoles(void) {
         "<span ttm:role='x-roman'><span>ROMAN</span></span>!</span></p></tt>").firstObject;
     CHECK([SGKaraokeLineText(line) isEqual:@"Hello world!"] && line.words.count == 1);
     CHECK([SGKaraokeLineText(line.backing) isEqual:@"Oh yeah!"] && line.backing.words.count == 1);
+
+    SGKaraokeLine *nested = SGTTMLLines(@"<tt><p begin='1' end='5'>"
+        "<span begin='1' end='2'>le<span role='x-bg'><span begin='1' end='2'>echo</span>"
+        "<span> back<span role='x-roman'>hidden</span></span></span>ad</span>"
+        "<span> and <span>more</span><span role='x-translation'><span>hidden</span></span> </span>"
+        "<span begin='4' end='5'>again</span></p></tt>").firstObject;
+    CHECK([SGKaraokeLineText(nested) isEqual:@"lead and more again"]);
+    CHECK([SGKaraokeLineText(nested.backing) isEqual:@"echo back"]);
 }
 
 static void checkTTMLVariants(void) {
     SGKaraokeLine *spread = SGTTMLLines(@"<tt><p begin='1' end='5'><span begin='1' end='2'>red</span>, one two "
         "<span begin='4' end='4.5'>boat</span> three<span>x</span></p></tt>").firstObject;
-    CHECK([SGKaraokeLineText(spread) isEqual:@"red, one two boat three"]);
+    CHECK([SGKaraokeLineText(spread) isEqual:@"red, one two boat threex"]);
     CHECK(spread.words.count == 5 && spread.words[1].start == 2000 && spread.words[1].end == 3000 &&
         spread.words[2].end == 4000 && spread.words[4].start == 4500 && spread.words[4].end == 5000);
     SGKaraokeLine *backing = SGTTMLLines(@"<tt><p begin='1' end='5'>red<span role='x-bg' begin='3' end='4'>(ooh)</span></p></tt>").firstObject;
@@ -1288,6 +1296,17 @@ static void checkMalformedTiming(void) {
     for (NSUInteger i = 0; i < 20000; i++) [repeated appendString:@"[00:00]"];
     [repeated appendString:@"Hi"];
     CHECK(!SGLyricsLRCResult(repeated));
+    NSString *stamps = [@"" stringByPaddingToLength:7 * 150 withString:@"[00:01]" startingAtIndex:0];
+    NSString *verse = [@"" stringByPaddingToLength:1024 withString:@"日" startingAtIndex:0];
+    NSString *row = [stamps stringByAppendingString:verse];
+    NSString *expanded = [NSString stringWithFormat:@"%@\n%@", row, row];
+    CHECK(!SGLyricsLRCResult(expanded) && !SGLyricsStrictLRCResult(expanded));
+    NSString *oversized = [@"" stringByPaddingToLength:8192 withString:@"日" startingAtIndex:0];
+    CHECK(!SGLyricsLRCResult([@"[00:01]" stringByAppendingString:oversized]));
+    CHECK(!SGKaraokeEstimatedLines(@[@0], @[oversized]));
+    SGLyricsResult *chorus = SGLyricsLRCResult(@"[00:01][00:03]日本");
+    CHECK(chorus.karaokeLines.count == 2 && chorus.karaokeLines.lastObject.words.count == 2);
+    CHECK([SGKaraokeLineText(chorus.karaokeLines.lastObject) isEqual:@"日本"]);
     // The one stamp and its conversion to milliseconds the two LRC parsers share (LyricsSources.h): a
     // fraction of no digit, of one (tenths), of two (hundredths) and of three (thousandths).
     for (NSArray *each in @[@[@"[01:02]", @62000], @[@"[01:02.3]", @62300], @[@"[01:02.35]", @62350],

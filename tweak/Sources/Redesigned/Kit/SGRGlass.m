@@ -162,7 +162,7 @@ static UIView *newShape(SGRGlassMode mode) {
 
 #pragma mark - inside a control
 
-static char kInsideModeKey, kFilmKey;
+static char kInsideModeKey, kInsideRadiusKey, kInsideCapsuleKey, kFilmKey;
 
 BOOL SGRIsGlassShape(UIView *view) {
     return SGIsGlassSurface(view) || objc_getAssociatedObject(view, &kInsideModeKey) != nil;
@@ -233,10 +233,14 @@ static UIView *glassInsideAt(UIView *control, const void *key, CGSize size, SGRG
     if (control.subviews.firstObject != shape) [control insertSubview:shape atIndex:0];
     shape.hidden = size.width <= 0 || size.height <= 0;
     CGRect bounds = CGRectMake(0, 0, size.width, size.height);
-    if (!CGRectEqualToRect(shape.bounds, bounds)) {
+    BOOL capsule = radius < 0;
+    if (capsule) radius = MIN(size.width, size.height) / 2;
+    NSNumber *previous = objc_getAssociatedObject(shape, &kInsideRadiusKey);
+    if (!CGRectEqualToRect(shape.bounds, bounds) || !previous || previous.doubleValue != radius ||
+        capsule != [objc_getAssociatedObject(shape, &kInsideCapsuleKey) boolValue]) {
+        objc_setAssociatedObject(shape, &kInsideRadiusKey, @(radius), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(shape, &kInsideCapsuleKey, @(capsule), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         shape.bounds = bounds;
-        BOOL capsule = radius < 0;
-        if (capsule) radius = MIN(size.width, size.height) / 2;
         if (theme) {
             // A blur's tinted content does not follow the native glass corner configuration.
             shape.layer.cornerRadius = radius;

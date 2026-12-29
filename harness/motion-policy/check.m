@@ -1,7 +1,9 @@
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/Navbar/Navbar.h"
+#import "Core/SGPowerMode.h"
 #import <objc/runtime.h>
 #import "../harness-fail.h"
+#import "../reduce-motion-fixture.h"
 
 static NSMutableDictionary *prefs;
 static BOOL redesigned = YES;
@@ -43,6 +45,68 @@ static void motion(void) {
     __block BOOL settled = NO;
     SGRAnimateLayout(nil, ^{}, ^(BOOL finished) { settled = finished; });
     HARNESS_CHECK(settled);
+}
+
+static NSProcessInfoThermalState heat;
+static BOOL lowPower;
+static NSProcessInfoThermalState thermalState(id self, SEL cmd) { return heat; }
+static BOOL lowPowerEnabled(id self, SEL cmd) { return lowPower; }
+
+static void checkBarMotion(SGRMotionMode expected) {
+    SGRMotionMode current = SGRCurrentMotion();
+    HARNESS_CHECK(current == expected);
+    SGRMotionTiming bar = SGRMotionToken(SGRMotionBar, current);
+    if (expected == SGRMotionReduced) {
+        HARNESS_CHECK(SGRReduceMotion());
+        HARNESS_CHECK(bar.duration == 0);
+    } else {
+        HARNESS_CHECK(!SGRReduceMotion());
+        HARNESS_CHECK(bar.duration > 0 && bar.damping == 1);
+        if (expected == SGRMotionSnappy)
+            HARNESS_CHECK(bar.duration < SGRMotionToken(SGRMotionBar, SGRMotionStandard).duration);
+    }
+}
+
+static void systemMotion(void) {
+    Class info = object_getClass(NSProcessInfo.processInfo);
+    Method thermal = class_getInstanceMethod(info, @selector(thermalState));
+    Method power = class_getInstanceMethod(info, @selector(isLowPowerModeEnabled));
+    HARNESS_CHECK(thermal && power);
+    IMP originalThermal = method_setImplementation(thermal, (IMP)thermalState);
+    IMP originalPower = method_setImplementation(power, (IMP)lowPowerEnabled);
+    harnessMotion = allowMotion;
+    prefs[SGKeyOptimizeLowPower] = @YES;
+    for (NSNumber *mode in @[@(SGRMotionStandard), @(SGRMotionSnappy)]) {
+        prefs[SGRKeyMotionMode] = mode;
+        heat = NSProcessInfoThermalStateNominal;
+        lowPower = NO;
+        checkBarMotion(mode.integerValue);
+        lowPower = YES;
+        checkBarMotion(SGRMotionReduced);
+        lowPower = NO;
+        checkBarMotion(mode.integerValue);
+
+        harnessMotion = reduceMotion;
+        checkBarMotion(SGRMotionReduced);
+        harnessMotion = allowMotion;
+
+        heat = NSProcessInfoThermalStateCritical;
+        checkBarMotion(SGRMotionReduced);
+        heat = NSProcessInfoThermalStateSerious;
+        checkBarMotion(SGRMotionReduced);
+        heat = NSProcessInfoThermalStateFair;
+        checkBarMotion(mode.integerValue);
+
+        prefs[SGKeyOptimizeLowPower] = @NO;
+        heat = NSProcessInfoThermalStateSerious;
+        checkBarMotion(SGRMotionReduced);
+        prefs[SGKeyOptimizeLowPower] = @YES;
+    }
+    prefs[SGRKeyMotionMode] = nil;
+    prefs[SGKeyOptimizeLowPower] = nil;
+    harnessMotion = useHostMotion;
+    method_setImplementation(power, originalPower);
+    method_setImplementation(thermal, originalThermal);
 }
 
 static NSMutableArray *taps;
@@ -90,6 +154,7 @@ static void haptics(void) {
 int main(void) {
     @autoreleasepool {
         prefs = [NSMutableDictionary dictionary];
+        systemMotion();
         motion();
         haptics();
         puts("PASS motion tiers, reduced completions, feedback tiers, tab and Controls gates, native isolation");

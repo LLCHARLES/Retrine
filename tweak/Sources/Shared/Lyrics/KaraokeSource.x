@@ -16,7 +16,7 @@
 #if SG_CLOVER
 #import "Shared/ShaderPort/SGShaderPort.h"
 #endif
-#import "Shared/LyricsSources/LyricsSources.h"
+#import "Shared/LyricsSources/LyricsModels.h"
 #import "Shared/LyricsSources/LyricsSourceState.h"
 #import "Shared/LyricsSources/LyricsWords.h"
 #import "Shared/Sing/Sing.h"
@@ -727,6 +727,8 @@ static void installLines(NSString *track, NSArray<SGKaraokeLine *> *lines, BOOL 
     id authority = sg_sheetAuthorities[track];
     if ([authority isKindOfClass:SGLyricsResult.class] && [authority communityAt] && !SGLyricsHasTranslations(lines))
         [authority setCommunityAt:nil];
+    if (answer.submittedLines && (answer.communityAt == answer.submittedCommunityAt ||
+        [answer.communityAt isEqual:answer.submittedCommunityAt]) && SGLyricsStoreSameLines(answer.submittedLines, lines)) return;
     if (!fromStore && authority != fileAuthority && !sg_storeRequests[track].importedFirst &&
         lines.count && !SGLocalFileIs(track) && SGFlag(SGKeyLyricsOffline, YES) && SGLyricsMayPersist(track, authority)) {
         if (!sg_storeWrites) sg_storeWrites = [NSHashTable weakObjectsHashTable];
@@ -1729,29 +1731,39 @@ void SGKaraokeRequestExplicitly(NSString *trackID) {
     requestLyrics(trackID, YES, visit);
 }
 
-static void importsChanged(NSArray<NSString *> *uris) {
+static void importsChanged(NSArray<NSString *> *uris, NSDictionary *details) {
+    NSArray<NSString *> *removed = details[SGImportedLRCRemovedNamesKey];
+    BOOL (^wins)(NSString *, NSString *) = details[SGImportedLRCWinsMatchKey];
     NSString *playing = SGKaraokePlayingTrack();
     NSMutableSet *affected = [NSMutableSet set];
     for (NSString *uri in uris) {
         if ([uri hasPrefix:@"spotify:track:"]) [affected addObject:[uri substringFromIndex:@"spotify:track:".length]];
         else if (SGLocalFileIs(uri)) [affected addObject:SGLocalFileLyricsKey(uri)];
     }
+    NSSet *linkChanges = [affected copy];
     for (NSString *key in sg_requestMarks)
         if (requested(key) && SGLocalFileIs(key)) [affected addObject:key];
     for (NSString *key in sg_lyrics)
         if (SGLocalFileIs(key)) [affected addObject:key];
     if (SGLocalFileIs(playing)) [affected addObject:playing];
     for (NSString *key in affected) {
+        BOOL linkChanged = [linkChanges containsObject:key];
+        NSString *filename = SGImportedLRCFilename(sg_lyrics[key]);
+        BOOL deleted = filename && [removed containsObject:filename];
+        if (filename && !linkChanged && !deleted && !(wins && wins(key, filename))) continue;
         SGLyricsForgetAutomaticFallback(key);
         if (SGLyricsPinnedID(key)) continue;
         NSString *choice = SGLyricsChosenSource(key);
         if (choice && ![choice isEqual:SGImportedLRCKey]) continue;
-        if (choice) {
-            if (!SGImportedLRCLinkedTo(key)) SGLyricsDropChoice(key, choice);
-        }
+        BOOL current = [key isEqual:playing];
+        BOOL removedSheet = deleted || (linkChanged && !SGImportedLRCLinkedTo(key));
+        if (choice && removedSheet) SGLyricsDropChoice(key, choice);
         forgetKeeper(key);
         SGLyricsForgetAnswerForImportChange(key);
-        if ([key isEqual:playing]) SGKaraokeRequestLyrics(key);
+        if (current) {
+            if (removedSheet) [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsDidReloadNotification object:key];
+            SGKaraokeRequestLyrics(key);
+        }
         announce(key);
     }
 }
@@ -2228,11 +2240,10 @@ id SGKaraokeAcquireReader(void) {
             SGKaraokeRequestLyrics(key);
         }
     }];
-    // An imported or deleted LRC file can change any local file's lyrics, found or missed: they are
-    // forgotten, but for a look still out, and the file playing is asked for again.
+    // Name matches have no URI link, so deletion also identifies the installed file by name.
     id imports = [center addObserverForName:SGImportedLRCDidChangeNotification object:nil queue:nil
                                                 usingBlock:^(NSNotification *note) {
-        importsChanged(note.object);
+        importsChanged(note.object, note.userInfo);
     }];
     // Spotify asks for a track's lyrics only while a page of its own shows them, so a track the player
     // moved on to in the background came back to the app with none, and the redesign's lyrics, which

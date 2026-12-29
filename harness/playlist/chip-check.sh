@@ -5,6 +5,7 @@ SRC=${SRC:-$(cd "$HERE/../../tweak/Sources" && pwd)}
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Redesigned/Playlist/PlaylistChips.x" > "$OUT/chips.m"
+"${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Redesigned/Playlist/PlaylistSortChip.x" > "$OUT/sort.m"
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Redesigned/Playlist/PlaylistChipsGlass.x" > "$OUT/glass.m"
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Redesigned/Playlist/PlaylistRecommendations.x" > "$OUT/recommendations.m"
 SDK=$(xcrun --sdk macosx --show-sdk-path)
@@ -34,7 +35,7 @@ HARNESS_BUILD_DIR="$OUT/detail" sh "$HERE/rows-check.sh" chips
 for legacy in 0 1; do
     xcrun clang -DLEGACY_LIST=$legacy @"$OUT/detail/chips.rsp" \
         "$HERE/../catalyst-start.c" "$HERE/../scene.m" "$HERE/chip-check.m" \
-        "$OUT/chips.m" "$OUT/glass.m" "$OUT/recommendations.m" "$OUT/sections.o" \
+        "$OUT/chips.m" "$OUT/sort.m" "$OUT/glass.m" "$OUT/recommendations.m" "$OUT/sections.o" \
         -L"$SDK/usr/lib/swift" -L"$SDK/System/iOSSupport/usr/lib/swift" \
         -o "$APP/Contents/MacOS/playlist-chip"
     codesign -f -s - "$APP" >/dev/null 2>&1

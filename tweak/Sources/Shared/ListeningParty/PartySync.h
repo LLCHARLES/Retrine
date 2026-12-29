@@ -26,6 +26,7 @@ NSDictionary *SGPartyHostPlayback(SPTPlayerState *state, NSString *uri, SGPartyP
 @interface SGPartySync : NSObject
 @property (nonatomic, readonly) SGPartyStatusBadge badge;
 @property (nonatomic, readonly) NSNumber *driftMs;
+- (void)resetForWelcome;
 - (void)follow:(NSDictionary *)playback clock:(SGPartyClock *)clock nowMs:(double)now
         player:(id<SGContextPlayer>)player state:(SPTPlayerState *)state uri:(NSString *)uri position:(SGPartyPositionReader)position;
 @end

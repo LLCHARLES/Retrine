@@ -268,6 +268,16 @@ static void checkPlaceholder(UIWindow *window) {
     CALayer *line = row.layer.sublayers.lastObject;
     HARNESS_CHECK(CGRectEqualToRect(line.frame, CGRectMake(76, 63.5, 310, 0.5)) && !line.hidden);
     [cell prepareForReuse];
+    title.accessibilityIdentifier = @"Track.Row.Content.Title";
+    title.lineBreakMode = NSLineBreakByClipping;
+    [cell layoutSubviews];
+    HARNESS_CHECK(title.lineBreakMode == NSLineBreakByTruncatingTail);
+    [row removeFromSuperview];
+    UIView *next = [[UIView alloc] initWithFrame:cell.bounds];
+    next.accessibilityIdentifier = @"Encore.ListRow";
+    [cell.contentView addSubview:next];
+    [cell layoutSubviews];
+    HARNESS_CHECK(CGRectEqualToRect(next.layer.sublayers.lastObject.frame, CGRectMake(16, 63.5, 370, 0.5)));
 }
 
 @interface MarkerProbe : UIView
@@ -301,8 +311,6 @@ static CGRect hairlineOf(BOOL rtl, NSString *identifier) {
     UIView *menu = [[UIView alloc] initWithFrame:CGRectMake(rtl ? 16 : 342, 10, 44, 44)];
     menu.accessibilityIdentifier = @"Components.UI.ContextMenuButton";
     [row addSubview:menu];
-    // Track.Row also has one unsuccessful Encore.ListRow search.
-    NSUInteger rowMisses = [identifier isEqual:@"Track.Row"] ? 1 : 0;
     MarkerProbe *probe = [MarkerProbe new];
     [row addSubview:probe];
     UIView *badge = [[UIView alloc] initWithFrame:CGRectMake(rtl ? 312 : 76, 34, 14, 14)];
@@ -311,35 +319,35 @@ static CGRect hairlineOf(BOOL rtl, NSString *identifier) {
     UIView *signal = [[UIView alloc] initWithFrame:CGRectMake(rtl ? 310 : 76, 9, 16, 16)];
     signal.accessibilityIdentifier = @"Components.UI.PlayIndicator";
     [row addSubview:signal];
-    probe.reads = 0;
-    HARNESS_CHECK(applyRow(cell));
-    HARNESS_CHECK(probe.reads == rowMisses + 4);
+    HARNESS_CHECK(applyRow(cell, rowParts(cell)));
     HARNESS_CHECK(CGRectEqualToRect(title.frame, CGRectMake(rtl ? 68 : 96, 6, 238, 22)));
     HARNESS_CHECK(CGRectEqualToRect(subtitle.frame, CGRectMake(rtl ? 68 : 94, 31, 240, 20)));
     HARNESS_CHECK(title.lineBreakMode == NSLineBreakByTruncatingTail && [subtitle.textColor isEqual:SGRPageSecondary()]);
     badge.hidden = signal.hidden = YES;
-    HARNESS_CHECK(applyRow(cell));
+    probe.reads = 0;
+    HARNESS_CHECK(applyRow(cell, rowParts(cell)) && probe.reads == 0);
     HARNESS_CHECK(title.frame.size.width == 258 && subtitle.frame.size.width == 258);
     UIView *holder = [[UIView alloc] initWithFrame:row.bounds];
     [row addSubview:holder];
+    HARNESS_CHECK(applyRow(cell, rowParts(cell)));
     UIView *age = [[UIView alloc] initWithFrame:CGRectMake(rtl ? 86 : 300, 20, 16, 20)];
     age.accessibilityIdentifier = @"Components.UI.19andOverIcon";
     [holder addSubview:age];
-    HARNESS_CHECK(applyRow(cell));
+    HARNESS_CHECK(applyRow(cell, rowParts(cell)));
     HARNESS_CHECK(CGRectEqualToRect(title.frame, CGRectMake(rtl ? 106 : 76, 6, 220, 22)));
     HARNESS_CHECK(CGRectEqualToRect(subtitle.frame, CGRectMake(rtl ? 106 : 76, 31, 220, 20)));
     holder.hidden = YES;
-    HARNESS_CHECK(applyRow(cell));
+    HARNESS_CHECK(applyRow(cell, rowParts(cell)));
     HARNESS_CHECK(title.frame.size.width == 258 && subtitle.frame.size.width == 258);
     [age removeFromSuperview];
     UIView *replacement = [[UIView alloc] initWithFrame:CGRectMake(rtl ? 106 : 280, 31, 16, 16)];
     replacement.accessibilityIdentifier = age.accessibilityIdentifier;
     [row addSubview:replacement];
-    HARNESS_CHECK(applyRow(cell));
+    HARNESS_CHECK(applyRow(cell, rowParts(cell)));
     HARNESS_CHECK(title.frame.size.width == 258 && subtitle.frame.size.width == 200);
     title.transform = subtitle.transform = CGAffineTransformMakeScale(0.9, 0.9);
     probe.reads = 0;
-    HARNESS_CHECK(applyRow(cell) && probe.reads == rowMisses);
+    HARNESS_CHECK(applyRow(cell, rowParts(cell)) && probe.reads == 0);
     CALayer *line = nil;
     for (CALayer *layer in row.layer.sublayers) if (CGRectGetHeight(layer.frame) < 1) line = layer;
     if (!line || line.hidden || CGRectGetWidth(line.frame) < 1)

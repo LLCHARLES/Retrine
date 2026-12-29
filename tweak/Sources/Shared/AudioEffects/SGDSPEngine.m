@@ -80,6 +80,7 @@ struct SGDSPEngine {
     float lastWetLeft, lastWetRight;
     bool wasDry;
     uint32_t fill;                    // frames in the block being gathered
+    uint32_t liveMix;
     uint64_t written, read;           // frames into and out of the ring, the written ones a block ahead
     float blockLeft[kSGDSPEngineBlock], blockRight[kSGDSPEngineBlock];
     float fromLeft[kSGDSPEngineBlock], fromRight[kSGDSPEngineBlock];
@@ -166,6 +167,7 @@ static void startOver(SGDSPEngine *engine) {
     engine->lastWetLeft = engine->lastWetRight = 0;
     engine->wasDry = false;
     engine->fill = 0;
+    engine->liveMix = 0;
     engine->read = 0;
     engine->written = kSGDSPEngineBlock;
     memset(engine->ringLeft, 0, kSGDSPEngineBlock * sizeof(float));
@@ -412,7 +414,9 @@ static void runBlock(SGDSPEngine *engine, bool outputControl) {
     engine->written += kSGDSPEngineBlock;
 }
 
-static void processFrames(SGDSPEngine *engine, float *left, float *right, uint32_t frames, bool outputControl) {
+typedef enum { FullOutput, EffectsOnly, FadeIn, FadeOut } ProcessMode;
+
+static void processFrames(SGDSPEngine *engine, float *left, float *right, uint32_t frames, ProcessMode mode) {
     if (atomic_exchange_explicit(&engine->restart, false, memory_order_acquire)) startOver(engine);
     uint32_t in = 0, out = 0;
     while (in < frames) {
@@ -423,7 +427,7 @@ static void processFrames(SGDSPEngine *engine, float *left, float *right, uint32
         engine->fill += take;
         in += take;
         if (engine->fill == kSGDSPEngineBlock) {
-            runBlock(engine, outputControl);
+            runBlock(engine, mode == FullOutput);
             engine->fill = 0;
         }
         // As many frames out as came in: the ring is always a block ahead, so it has them, and the frames
@@ -432,8 +436,28 @@ static void processFrames(SGDSPEngine *engine, float *left, float *right, uint32
             uint32_t at = (uint32_t)(engine->read & (kRing - 1));
             uint32_t count = in - out;
             if (count > kRing - at) count = kRing - at;
-            memcpy(left + out, engine->ringLeft + at, count * sizeof(float));
-            memcpy(right + out, engine->ringRight + at, count * sizeof(float));
+            if (mode == FadeOut || (mode == FadeIn && engine->liveMix < kSGDSPEngineBlock)) {
+                bool ambient = engine->ringAmbient[at / kSGDSPEngineBlock];
+                for (uint32_t i = 0; i < count; ++i) {
+                    if (mode == FadeOut) {
+                        if (engine->liveMix) --engine->liveMix;
+                    } else if (engine->read + i >= kSGDSPEngineBlock && engine->liveMix < kSGDSPEngineBlock) ++engine->liveMix;
+                    float mix = engine->liveMix ? sg_ramp[engine->liveMix - 1] : 0;
+                    float l = left[out + i], r = right[out + i];
+                    left[out + i] = l + mix * (engine->ringLeft[at + i] - l);
+                    right[out + i] = r + mix * (engine->ringRight[at + i] - r);
+                    if (ambient) {
+                        float dry = (l + r) * 0.5f;
+                        engine->ringMusic[at + i] = dry + mix * (engine->ringMusic[at + i] - dry);
+                    } else {
+                        engine->ringLeft[at + i] = left[out + i];
+                        engine->ringRight[at + i] = right[out + i];
+                    }
+                }
+            } else {
+                memcpy(left + out, engine->ringLeft + at, count * sizeof(float));
+                memcpy(right + out, engine->ringRight + at, count * sizeof(float));
+            }
             engine->read += count;
             out += count;
         }
@@ -445,11 +469,16 @@ void SGDSPEngineRestart(SGDSPEngine *engine) {
 }
 
 void SGDSPEngineProcess(SGDSPEngine *engine, float *left, float *right, uint32_t frames) {
-    processFrames(engine, left, right, frames, true);
+    processFrames(engine, left, right, frames, FullOutput);
 }
 
 void SGDSPEngineProcessEffects(SGDSPEngine *engine, float *left, float *right, uint32_t frames) {
-    processFrames(engine, left, right, frames, false);
+    processFrames(engine, left, right, frames, EffectsOnly);
+}
+
+bool SGDSPEngineProcessLive(SGDSPEngine *engine, float *left, float *right, uint32_t frames, bool disabling) {
+    processFrames(engine, left, right, frames, disabling ? FadeOut : FadeIn);
+    return disabling && !engine->liveMix;
 }
 
 bool SGDSPEngineMusic(const SGDSPEngine *engine, float *mono, uint32_t frames) {

@@ -373,15 +373,14 @@ static void exerciseMotion(UINavigationController *nav, BOOL artist) {
             SGPrefsChanged();
         }
         postMotion(SGOptimizedModeDidChange);
-        BOOL movingAtFair = optOut.boolValue;
-        checkMotion(NSProcessInfoThermalStateFair, NO, movingAtFair);
+        checkMotion(NSProcessInfoThermalStateFair, NO, YES);
         checkMotion(NSProcessInfoThermalStateNominal, NO, YES);
         checkMotion(NSProcessInfoThermalStateSerious, NO, NO);
         checkMotion(NSProcessInfoThermalStateNominal, NO, YES);
         checkMotion(NSProcessInfoThermalStateCritical, NO, NO);
-        checkMotion(NSProcessInfoThermalStateFair, NO, movingAtFair);
+        checkMotion(NSProcessInfoThermalStateFair, NO, YES);
         checkMotion(NSProcessInfoThermalStateFair, YES, NO);
-        checkMotion(NSProcessInfoThermalStateFair, NO, movingAtFair);
+        checkMotion(NSProcessInfoThermalStateFair, NO, YES);
         checkMotion(NSProcessInfoThermalStateNominal, NO, YES);
         checkMotion(NSProcessInfoThermalStateNominal, YES, NO);
         checkMotion(NSProcessInfoThermalStateNominal, NO, YES);

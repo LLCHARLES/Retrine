@@ -60,12 +60,15 @@ static BOOL configure(int fd) {
 @property (atomic) BOOL stopped;
 @property (nonatomic) SGRemoteState state;
 @property (nonatomic) SGRemoteControl control;
+@property (nonatomic) SGRemoteViewers viewers;
+@property (nonatomic) BOOL viewing;
 @property (nonatomic) NSURL *resources;
 @property (nonatomic) SGRemoteAuth *auth;
 @property (nonatomic) NSString *ip, *host;
 @property (nonatomic) dispatch_source_t listener, timer;
 @property (nonatomic) NSMutableSet<SGRemoteClient *> *clients;
 @property (nonatomic) BOOL publishing, dirty;
+- (NSArray<SGRemoteClient *> *)streams;
 @end
 
 @implementation SGRemoteRun
@@ -73,6 +76,7 @@ static BOOL configure(int fd) {
 - (void)drop:(SGRemoteClient *)client {
     if (![_clients containsObject:client]) return;
     [_clients removeObject:client];
+    if (client.stream && !self.streams.count) [self setHeartbeat:NO];
     int fd = client.fd;
     shutdown(fd, SHUT_RDWR);
     dispatch_source_cancel(client.reader);
@@ -83,12 +87,12 @@ static BOOL configure(int fd) {
 
 - (void)stop {
     self.stopped = YES;
+    if (_viewing) _viewers(NO);
     dispatch_async(io, ^{
         if (self.listener) {
             shutdown((int)dispatch_source_get_handle(self.listener), SHUT_RDWR);
             dispatch_source_cancel(self.listener);
-            dispatch_source_cancel(self.timer);
-            self.listener = self.timer = nil;
+            self.listener = nil;
         }
         for (SGRemoteClient *client in self.clients.allObjects) [self drop:client];
         self.auth = nil;
@@ -148,6 +152,26 @@ static BOOL configure(int fd) {
     return active;
 }
 
+- (void)setHeartbeat:(BOOL)active {
+    if (active) {
+        _timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, io);
+        dispatch_source_set_timer(_timer, dispatch_time(DISPATCH_TIME_NOW, heartbeat), heartbeat, NSEC_PER_SEC);
+        dispatch_source_set_event_handler(_timer, ^{
+            for (SGRemoteClient *client in self.streams)
+                [self send:[@": heartbeat\n\n" dataUsingEncoding:NSUTF8StringEncoding] to:client];
+        });
+        dispatch_resume(_timer);
+    } else {
+        dispatch_source_cancel(_timer);
+        _timer = nil;
+    }
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (self.stopped) return;
+        self.viewing = active;
+        self.viewers(active);
+    });
+}
+
 - (NSData *)encode:(NSDictionary *)state {
     NSMutableDictionary *payload = [state mutableCopy];
     payload[@"requiresPasscode"] = @(_auth.required);
@@ -200,6 +224,7 @@ static BOOL configure(int fd) {
     if ([path isEqual:@"/api/events"]) {
         if (self.streams.count >= maxStreams) { [self reply:503 to:client]; return; }
         client.stream = YES;
+        if (!_timer) [self setHeartbeat:YES];
         [self send:SGRemoteResponse(200, @"text/event-stream", nil, nil) to:client];
         [self publish];
         return;
@@ -287,13 +312,6 @@ static BOOL configure(int fd) {
     dispatch_group_enter(listenerClosed);
     dispatch_source_set_cancel_handler(_listener, ^{ close(fd); dispatch_group_leave(listenerClosed); });
     dispatch_resume(_listener);
-    _timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, io);
-    dispatch_source_set_timer(_timer, dispatch_time(DISPATCH_TIME_NOW, heartbeat), heartbeat, NSEC_PER_SEC);
-    dispatch_source_set_event_handler(_timer, ^{
-        for (SGRemoteClient *client in self.streams)
-            [self send:[@": heartbeat\n\n" dataUsingEncoding:NSUTF8StringEncoding] to:client];
-    });
-    dispatch_resume(_timer);
     return 0;
 }
 @end
@@ -303,9 +321,11 @@ static BOOL configure(int fd) {
     NSURL *_resources;
     SGRemoteState _state;
     SGRemoteControl _control;
+    SGRemoteViewers _viewers;
 }
 
-- (instancetype)initWithResources:(NSURL *)resources state:(SGRemoteState)state control:(SGRemoteControl)control {
+- (instancetype)initWithResources:(NSURL *)resources state:(SGRemoteState)state control:(SGRemoteControl)control
+                          viewers:(SGRemoteViewers)viewers {
     if ((self = [super init])) {
         static dispatch_once_t once;
         dispatch_once(&once, ^{
@@ -315,6 +335,7 @@ static BOOL configure(int fd) {
         _resources = resources;
         _state = [state copy];
         _control = [control copy];
+        _viewers = [viewers copy];
     }
     return self;
 }
@@ -325,6 +346,7 @@ static BOOL configure(int fd) {
     run.resources = _resources;
     run.state = _state;
     run.control = _control;
+    run.viewers = _viewers;
     run.auth = [[SGRemoteAuth alloc] initWithPasscode:passcode];
     dispatch_async(io, ^{
         dispatch_group_notify(listenerClosed, io, ^{

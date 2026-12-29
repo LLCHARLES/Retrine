@@ -84,6 +84,7 @@ BOOL SGPageBarSpan(UIView *host, UITableView *table, CGFloat widest, CGFloat *x,
 CGFloat SGBarBottomInsetForView(UIView *view, CGFloat *floating);
 extern CGFloat (^SGPlayerBarDrop)(void);
 extern CGRect (^SGPlayerBarRow)(UIView *host);
+extern CGRect (^SGPageAccessoryRow)(UIView *host);
 extern NSNotificationName const SGPlayerBarMovedNotification;
 void SGPlayerBarMoved(void);
 // Keep a preview above the scrolling rows, preserving an offset already at the top.

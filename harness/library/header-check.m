@@ -327,6 +327,63 @@ static void heldCell(void) {
     puts("PASS collapsed cell: content in place kept from UIKit's pass, hooks run, resized and restored cells filled");
 }
 
+@interface FixtureGradientView : UIView @end
+@implementation FixtureGradientView @end
+@interface FixtureListSectionFooter : UIView @end
+@implementation FixtureListSectionFooter @end
+
+static void footerFade(void) {
+    UIView *cell = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 320, 200)];
+    UIView *row = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 320, 60)];
+    UIView *footer = [[FixtureListSectionFooter alloc] initWithFrame:CGRectMake(0, 44, 320, 40)];
+    [cell addSubview:row];
+    [cell addSubview:[[FixtureGradientView alloc] initWithFrame:cell.bounds]];
+    [cell addSubview:footer];
+    SGRClearCellPaint(cell);
+    HARNESS_CHECK([row.layer.mask isKindOfClass:CAGradientLayer.class]);
+    footer.frame = CGRectMake(0, 140, 320, 40);
+    SGRClearCellPaint(cell);
+    HARNESS_CHECK(!row.layer.mask);
+    CALayer *own = [CALayer layer];
+    row.layer.mask = own;
+    SGRClearCellPaint(cell);
+    HARNESS_CHECK(row.layer.mask == own);
+}
+
+@interface TypographyObserver : NSObject
+@property BOOL changed;
+@end
+@implementation TypographyObserver
+- (void)observeValueForKeyPath:(NSString *)path ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
+    self.changed = YES;
+}
+@end
+
+static void stackedFallback(void) {
+    UIView *space = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 1194, 500)];
+    space.traitOverrides.userInterfaceIdiom = UIUserInterfaceIdiomPad;
+    space.traitOverrides.horizontalSizeClass = UIUserInterfaceSizeClassRegular;
+    space.traitOverrides.preferredContentSizeCategory = UIContentSizeCategoryLarge;
+    space.traitOverrides.displayScale = 2;
+    SGRHeaderInfo *info = [[SGRHeaderInfo alloc] initWithFrame:space.bounds];
+    [space addSubview:info];
+    BOOL (^fit)(CGFloat) = ^BOOL(CGFloat height) {
+        [info sgr_coverBesideIn:space available:CGRectMake(0, 0, 1194, height) fitHeight:YES
+                     direction:UIUserInterfaceLayoutDirectionLeftToRight stackedParent:space stackedFrame:space.bounds
+                          more:nil download:nil refresh:nil];
+        return info.sgr_coverBeside;
+    };
+    [info showTitle:[@"Wide " stringByPaddingToLength:3000 withString:@"title " startingAtIndex:0]
+            creator:nil length:nil about:nil];
+    HARNESS_CHECK(!fit(300));
+    TypographyObserver *observer = [TypographyObserver new];
+    [info.titleView addObserver:observer forKeyPath:@"numberOfLines" options:0 context:NULL];
+    HARNESS_CHECK(!fit(300) && !fit(0) && !observer.changed);
+    [info.titleView removeObserver:observer forKeyPath:@"numberOfLines"];
+    [info showTitle:@"Short" creator:nil length:nil about:nil];
+    HARNESS_CHECK(fit(300) && !fit(0));
+}
+
 static void headerColumn(void) {
     const struct { CGFloat page, x, width; } pages[] = {
         {320, 20, 280}, {393, 20, 353}, {440, 20, 400}, {672, 20, 632}, {834, 101, 632}, {1194, 281, 632},
@@ -399,6 +456,8 @@ int main(void) {
     @autoreleasepool {
         checkRotation();
         heldCell();
+        footerFade();
+        stackedFallback();
         headerColumn();
         playlistDescription();
         retiredControl();

@@ -6,9 +6,9 @@ OUT=${OUT:-$(dirname "$0")/build}
 rm -rf "$OUT"; mkdir -p "$OUT/gen" "$OUT/NativePlayerHarness.app"
 
 for f in Native/Player/PlayerScrub.x Native/Player/PlayerDeclutter.x Native/Player/Player.x Native/Player/PlayerGestures.x Shared/Gestures/Gestures.x \
-    Shared/Player/ProgressBarSteps.x \
-    Native/Declutter/ListUpdates.x Native/Player/LyricsCard.x Native/Appearance/Repaint.x Native/Navbar/Navbar.x \
-    Native/Navbar/TabBarHooks.x Native/Home/HomeDeclutter.x Native/Album/Album.x Native/Artist/Artist.x \
+    Shared/Player/ProgressBarSteps.x Native/Player/CoverUpdates.x \
+    Native/Declutter/ListUpdates.x Native/Declutter/CellSizing.x Native/Player/LyricsCard.x Native/Appearance/Repaint.x Native/Navbar/Navbar.x \
+    Native/Navbar/TabBarHooks.x Native/Home/HomeDeclutter.x Native/Home/HomeGradient.x Native/Playlist/Playlist.x Native/Album/Album.x Native/Artist/Artist.x \
     Native/Appearance/Amoled.x Native/Appearance/ExplicitBadge.x Native/Lyrics/LyricsPage.x; do
     [ -f "$SRC/$f" ] || continue
     name=$(basename "$f" .x)
@@ -20,7 +20,7 @@ xcrun swiftc -target "$(uname -m)-apple-ios17.0-simulator" -sdk "$SDK" -parse-as
     "$SRC/Shared/Navigation/StockTabItems.swift" -o "$OUT/gen/items.o"
 xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fobjc-arc -g -O0 \
     -I"$SRC" -I"$SRC/Native/Player" -I"$SRC/Shared/Player" -I"$SRC/Shared/Gestures" -I"$SRC/Native/Declutter" -I"$SRC/Native/Appearance" \
-    -I"$SRC/Native/Navbar" -I"$SRC/Native/Home" -I"$SRC/Native/Artist" -I"$SRC/Native/Album" -isysroot "$SDK" -Wno-deprecated-declarations \
+    -I"$SRC/Native/Navbar" -I"$SRC/Native/Home" -I"$SRC/Native/Playlist" -I"$SRC/Native/Artist" -I"$SRC/Native/Album" -isysroot "$SDK" -Wno-deprecated-declarations \
     "$(dirname "$0")/main.m" "$(dirname "$0")/player-stubs.m" "$(dirname "$0")/native-ui.m" "$(dirname "$0")/../scene.m" "$OUT"/gen/*.m \
     "$OUT/gen/items.o" -L"$(dirname "$(xcrun --find swiftc)")/../lib/swift/iphonesimulator" -L"$SDK/usr/lib/swift" \
     "$(dirname "$0")/../sponsorblock/markers-check.m" "$SRC"/Shared/SponsorBlock/SponsorBlockMarkers.m \
@@ -29,6 +29,7 @@ xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fo
     "$SRC"/Core/SGBackdrop.m "$SRC"/Core/SGFlagForce.m "$SRC"/Core/SGUIMode.m "$SRC"/Core/SGLocalize.m \
     "$SRC"/Shared/Gestures/GestureHold.m "$SRC"/Shared/Gestures/GestureZones.m \
     "$SRC"/Native/Declutter/Declutter.m "$SRC"/Native/Appearance/NativePreferences.m "$SRC"/Native/Appearance/PlayerSurfaces.m "$SRC"/Native/Navbar/NavbarLayout.m \
+    "$SRC"/Native/Player/FrontCover.m "$SRC"/Native/Home/HomeGradientChoices.m \
     "$SRC"/Shared/Navigation/StockNavbar.m "$SRC"/Shared/Navigation/BarTabs.m "$SRC"/Shared/Gestures/TapActionStore.m \
     "$SRC"/Native/LocalFiles/LocalLyricsPage.m "$SRC"/Shared/Lyrics/KaraokeTiming.m "$SRC"/Shared/AdBlock/Protobuf.m "$SRC"/Core/SGImageContext.m \
     -framework UIKit -framework QuartzCore -framework CoreGraphics -framework CoreImage -framework Foundation \

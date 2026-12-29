@@ -1252,6 +1252,41 @@ static void checkQuickFollowing(void) {
     puts("[harness] PASS quick Following, cancellation, timeout and live LTR/RTL pill");
 }
 
+static void checkHomeTabReturn(CGSize size, BOOL hasContent) {
+    HarnessHomePage *page = openPage(size, NO);
+    arrive(page, @[]);
+    if (!hasContent) page->contentViewController = nil;
+    page.feedList.traitOverrides.displayScale = 2;
+    UIView *header = page.element.header;
+    UILabel *title = objc_getAssociatedObject(header, &kTitleKey);
+    UIView *buttons = buttonsIn(header);
+    UIView *holder = objc_getAssociatedObject(header, &kGlassKey);
+    UIView *pane = holder.subviews.firstObject;
+    HARNESS_CHECK(title.bounds.size.height > 0 && pane && !pane.hidden);
+    NSUInteger feedPasses = sg_feedPasses, pagePasses = page.pagePasses;
+    [page.view removeFromSuperview];
+    scrollTitle(page, 0.5);
+    HARNESS_CHECK(title.alpha == 1 && title.transform.ty == 0);
+    scrollTitle(page, 0);
+    [host().view addSubview:page.view];
+    scrollTitle(page, 0.5);
+    for (UIView *part in @[title, buttons, page.avatar]) {
+        HARNESS_CHECK(part.alpha == 0.5 && part.transform.ty == -title.bounds.size.height / 2);
+    }
+    scrollTitle(page, 1);
+    for (UIView *part in @[title, buttons, page.avatar]) {
+        HARNESS_CHECK(part.alpha == 0 && part.transform.ty == -title.bounds.size.height);
+    }
+    HARNESS_CHECK(pane.hidden && holder.transform.ty == -title.bounds.size.height);
+    scrollTitle(page, 0);
+    for (UIView *part in @[title, buttons, page.avatar]) {
+        HARNESS_CHECK(part.alpha == 1 && part.transform.ty == 0);
+    }
+    HARNESS_CHECK(!pane.hidden && !holder.hidden && holder.transform.ty == 0);
+    HARNESS_CHECK(sg_feedPasses == feedPasses && page.pagePasses == pagePasses);
+    closePage(page);
+}
+
 static void checkScrollPill(BOOL pinned) {
     HarnessHomePage *page = openPage(kPortrait, NO);
     arrive(page, @[]);
@@ -1981,9 +2016,30 @@ static void checkAlternateLayout(NSInteger layout) {
     UIView *shelf = harnessTopPicksShelf(CGRectMake(0, 0, 390, 400));
     UIImageView *source = [UIImageView new];
     UIButton *card = addCard(shelf, @"Components.UI.HomeCard", @"Mix", (CGRect){CGPointZero, size}, source);
-    source.image = picture(UIColor.orangeColor);
-    HARNESS_CHECK(SGRHomeStyleLargeCard(card));
+    card.traitOverrides.displayScale = 2;
+    UIView *content = [[UIView alloc] initWithFrame:card.bounds];
+    [card addSubview:content];
+    UIView *branch = [[UIView alloc] initWithFrame:content.bounds];
+    [branch addSubview:source.superview];
+    UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(0, 140, 140, 20)];
+    title.accessibilityIdentifier = @"Encore.Label-internal";
+    title.text = @"Placeholder Placeholder";
+    [branch addSubview:title];
+    [content addSubview:branch];
+    [card layoutIfNeeded];
     UIImageView *copy = harnessTopPicksCopy(card);
+    HARNESS_CHECK(copy && !copy.image && title.alpha == 0);
+    [branch removeFromSuperview];
+    title.text = @"Late Shift";
+    source.image = picture(UIColor.orangeColor);
+    [content addSubview:branch];
+    [card layoutIfNeeded];
+    NSMutableArray *captions = [NSMutableArray array];
+    for (UIView *view in card.subviews) {
+        if ([view isKindOfClass:UILabel.class] && view.alpha && !view.hidden && ((UILabel *)view).text.length)
+            [captions addObject:((UILabel *)view).text];
+    }
+    HARNESS_CHECK([captions containsObject:@"Late Shift"] && ![captions containsObject:@"Placeholder Placeholder"]);
     HARNESS_CHECK(copy.image == source.image && CGRectContainsRect(card.bounds, copy.frame));
     if (!focus && !gallery) {
         HARNESS_CHECK(copy.frame.origin.x > 120 && copy.frame.size.width == 144);
@@ -2215,6 +2271,8 @@ static void run(void) {
         puts("PASS pinned Home pill");
         exit(0);
     }
+    withPage(^{ checkHomeTabReturn(CGSizeMake(390, 844), YES); });
+    withPage(^{ checkHomeTabReturn(kPortrait, NO); });
     if (SGBelowiOS26()) {
         UIEdgeInsets saved = host().additionalSafeAreaInsets;
         host().additionalSafeAreaInsets = UIEdgeInsetsMake(44, saved.left, saved.bottom, saved.right);

@@ -245,7 +245,8 @@ void SGLyricsLoadSavedAI(NSString *kind, NSString *track, NSString *variant, voi
 // Main-thread memory result, including an answer that could not be written to disk. A miss loads
 // asynchronously and announces available disk results. Notation 0 follows language.
 NSDictionary<NSString *, NSString *> *SGLyricsAIValues(NSString *kind, NSString *track, NSString *variant);
-extern NSNotificationName const SGLyricsAIResultDidChangeNotification; // track ID, or nil after deleting all
+// A track ID for one AI result, nil for a library refresh. Only DeleteAll clears the whole library.
+extern NSNotificationName const SGLyricsAIResultDidChangeNotification;
 
 void SGLyricsSaveAI(NSString *kind, NSString *track, NSString *variant, NSDictionary<NSString *, NSString *> *byLine);
 

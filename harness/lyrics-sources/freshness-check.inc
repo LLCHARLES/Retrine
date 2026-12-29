@@ -522,7 +522,7 @@ static void checkOfflineFreshness(void) {
     SGKaraokeRequestLyrics(track);
     pumpUntil(^BOOL { return replies.count != 0; });
     sg_linkedSong = track; sg_importedReplies = [NSMutableDictionary dictionary];
-    importsChanged(@[[@"spotify:track:" stringByAppendingString:track]]);
+    importsChanged(@[[@"spotify:track:" stringByAppendingString:track]], nil);
     SGKaraokeRequestLyrics(track);
     pumpUntil(^BOOL { return sg_importedReplies[track] != nil; });
     sg_importedReplies[track](linkedReply(@"LinkedImport"));

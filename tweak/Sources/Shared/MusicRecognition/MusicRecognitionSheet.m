@@ -60,6 +60,7 @@ static UIView *rings(void) {
     BOOL _resolved, _wantsLyrics;
     SGMusicClock *_clock;
     NSTimer *_timer;
+    BOOL _visible, _appActive;
     UITableView *_lines;
     SGLyricsResult *_result;
     NSInteger _active;
@@ -105,6 +106,11 @@ static UIView *rings(void) {
         [_content.bottomAnchor constraintEqualToAnchor:layout.bottomAnchor constant:-16],
         [_content.widthAnchor constraintEqualToAnchor:_scroll.frameLayoutGuide.widthAnchor constant:-40]
     ]];
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    [center addObserver:self selector:@selector(activityChanged:) name:UIApplicationWillResignActiveNotification object:nil];
+    [center addObserver:self selector:@selector(activityChanged:) name:UIApplicationDidEnterBackgroundNotification object:nil];
+    [center addObserver:self selector:@selector(activityChanged:) name:UIApplicationDidBecomeActiveNotification object:nil];
+    _appActive = UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
     _session = [SGRecognitionSession new];
     __weak SGMusicRecognitionSheet *weak = self;
     _session.changed = ^(SGMusicState state, SGMusicMatch *song) { [weak show:state song:song]; };
@@ -128,10 +134,33 @@ static UIView *rings(void) {
     SGMusicEngine engine = SGInt(SGKeyMusicEngine, SGMusicAutomatic);
     [_session start:SGMusicCapture() engine:engine authorizedAudD:engine != SGMusicShazam && SGMusicToken().length > 0];
 }
-- (void)stop {
-    [_session cancel];
+- (void)stopTimer {
     [_timer invalidate];
     _timer = nil;
+}
+- (BOOL)hasTimedLyrics {
+    return _result.synced && _result.texts.count == _result.starts.count;
+}
+- (void)updateTimer {
+    if (!_visible || !_appActive || _clock.paused || ![self hasTimedLyrics]) {
+        [self stopTimer];
+        return;
+    }
+    if (_timer) return;
+    __weak SGMusicRecognitionSheet *weak = self;
+    _timer = [NSTimer scheduledTimerWithTimeInterval:0.1 repeats:YES block:^(NSTimer *timer) {
+        [weak tick];
+    }];
+    [self tick];
+}
+- (void)activityChanged:(NSNotification *)note {
+    _appActive = [note.name isEqual:UIApplicationDidBecomeActiveNotification];
+    [self updateTimer];
+}
+- (void)stop {
+    _visible = NO;
+    [self stopTimer];
+    [_session cancel];
 }
 - (void)viewWillDisappear:(BOOL)animated {
     [super viewWillDisappear:animated];
@@ -139,9 +168,15 @@ static UIView *rings(void) {
 }
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
+    _visible = YES;
     if (_session.state == SGMusicReady) [self show:SGMusicReady song:nil];
+    else [self updateTimer];
 }
-- (void)dealloc { [_timer invalidate]; [_session cancel]; }
+- (void)dealloc {
+    [NSNotificationCenter.defaultCenter removeObserver:self];
+    [_timer invalidate];
+    [_session cancel];
+}
 - (void)close { [self stop]; [self dismissViewControllerAnimated:YES completion:nil]; }
 - (BOOL)accessibilityPerformEscape { [self close]; return YES; }
 - (void)navigate:(NSURL *)url {
@@ -157,8 +192,7 @@ static UIView *rings(void) {
     [UIApplication.sharedApplication openURL:[NSURL URLWithString:UIApplicationOpenSettingsURLString] options:@{} completionHandler:nil];
 }
 - (void)show:(SGMusicState)state song:(SGMusicMatch *)song {
-    [_timer invalidate];
-    _timer = nil;
+    [self stopTimer];
     _song = song;
     _clock = nil;
     _lyrics = nil;
@@ -272,23 +306,18 @@ static UIView *rings(void) {
     [_lines.heightAnchor constraintEqualToConstant:246].active = YES;
     [_lyrics addArrangedSubview:_lines];
     if (result.provider.length) [_lyrics addArrangedSubview:label(result.provider, UIFontTextStyleCaption1)];
-    if (!result.synced || result.texts.count != result.starts.count) return;
+    if (![self hasTimedLyrics]) return;
     UIButton *pause = [self button:SGL(@"settings.player.landscape.pause", @"Pause") action:@selector(toggle:) primary:NO];
     UIStackView *controls = stack(@[[self button:@"−0.5 s" action:@selector(earlier) primary:NO], pause,
                                     [self button:@"+0.5 s" action:@selector(later) primary:NO]], 6);
     controls.axis = UILayoutConstraintAxisHorizontal;
     controls.distribution = UIStackViewDistributionFillEqually;
     [_lyrics addArrangedSubview:controls];
-    __weak SGMusicRecognitionSheet *weak = self;
-    NSUInteger generation = _session.generation;
-    _timer = [NSTimer scheduledTimerWithTimeInterval:0.1 repeats:YES block:^(NSTimer *timer) {
-        SGMusicRecognitionSheet *sheet = weak;
-        if (sheet && sheet->_session.generation == generation) [sheet tick];
-    }];
-    [self tick];
+    [self updateTimer];
 }
 - (void)toggle:(UIButton *)button {
     [_clock toggleAt:CACurrentMediaTime()];
+    [self updateTimer];
     UIButtonConfiguration *config = button.configuration;
     config.title = _clock.paused ? SGL(@"settings.dj.model.resume", @"Resume") : SGL(@"settings.player.landscape.pause", @"Pause");
     button.configuration = config;

@@ -5,22 +5,12 @@ static const CGFloat kColumnGap = 12, kButtonSide = 40, kButtonGap = 8, kDots = 
 static const CGFloat kPlayWidth = 112, kPlayInset = 14, kTextGap = 8;
 static const CGFloat kTallestRow = 70, kRowMargin = 16;
 static const NSTimeInterval kTypingRest = 0.4;
-// Spotify lists up to five suggestions above the first result.
-static const NSInteger kLastRowLookedAt = 10;
-static char kSuggestionsKey, kTopKey, kGlassKey;
+static char kGlassKey;
 
 @interface SGRSearchResultAlbum : NSObject
 + (NSArray<NSString *> *)albumIn:(UIView *)element;
 + (NSArray<NSString *> *)resultIn:(UIView *)element;
 @end
-
-static UIView *searchResultRow(UIView *content) {
-    return SGFirstView(content, ^BOOL(UIView *v) { return [v.accessibilityIdentifier containsString:@"RowSearch"]; });
-}
-
-static UIView *elementIn(UIView *content) {
-    return SGFirstView(content, ^BOOL(UIView *view) { return SGClassNamed(view.class, @"11ElementView"); });
-}
 
 static BOOL activateView(UIView *view) {
     if (!view) return NO;
@@ -32,7 +22,7 @@ static BOOL activateView(UIView *view) {
 }
 
 static SGRRestingCover *albumOf(UICollectionViewCell *cell) {
-    UIView *element = elementIn(cell.contentView);
+    UIView *element = partsIn(cell).element;
     NSArray<NSString *> *album = element ? [SGRSearchResultAlbum albumIn:element] : nil;
     if (!album) return nil;
     SGRRestingCover *cover = [SGRRestingCover new];
@@ -48,24 +38,6 @@ static CGRect cardColumn(CGRect bounds) {
     bounds.origin.x += round((bounds.size.width - width) / 2);
     bounds.size.width = width;
     return bounds;
-}
-
-static BOOL isTopResult(UICollectionView *list, NSIndexPath *path, BOOL suggestion) {
-    if (!path || path.section != 0 || path.item > kLastRowLookedAt) return NO;
-    if (!autocomplete(list)) return [list.accessibilityIdentifier isEqual:@"search.results"] && path.item == 0;
-    NSMutableIndexSet *rows = objc_getAssociatedObject(list, &kSuggestionsKey);
-    if (!rows) {
-        rows = [NSMutableIndexSet indexSet];
-        objc_setAssociatedObject(list, &kSuggestionsKey, rows, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    if ([rows containsIndex:path.item] != suggestion) {
-        if (suggestion) [rows addIndex:path.item];
-        else [rows removeIndex:path.item];
-        NSIndexPath *next = [NSIndexPath indexPathForItem:path.item + 1 inSection:0];
-        UICollectionViewCell *after = [list cellForItemAtIndexPath:next];
-        if (after && !queryRow(after)) [after invalidateIntrinsicContentSize];
-    }
-    return !suggestion && (!path.item || [rows containsIndex:path.item - 1]);
 }
 
 static BOOL isSongURI(NSString *uri) {
@@ -169,6 +141,8 @@ static UIFont *playFont(void) {
 }
 @end
 
+static void readResult(SGRSearchCard *card, UICollectionViewCell *cell);
+
 @implementation SGRSearchCard
 
 - (void)nameAdd {
@@ -210,7 +184,7 @@ static UIFont *playFont(void) {
 
 - (void)tapped {
     UICollectionViewCell *cell = [self.superview isKindOfClass:UICollectionViewCell.class] ? (UICollectionViewCell *)self.superview : nil;
-    UIView *row = searchResultRow(cell.contentView);
+    UIView *row = partsIn(cell).row;
     if (row && [row accessibilityActivate]) return;
     activateView([self rowControl]);
 }
@@ -267,14 +241,14 @@ static UIFont *playFont(void) {
 }
 
 - (NSArray<NSString *> *)resultInCell:(UICollectionViewCell *)cell {
-    UIView *element = elementIn(cell.contentView);
+    UIView *element = partsIn(cell).element;
     return element ? [SGRSearchResultAlbum resultIn:element] : nil;
 }
 
 - (void)playTapped {
     UICollectionViewCell *cell = [self.superview isKindOfClass:UICollectionViewCell.class] ? (UICollectionViewCell *)self.superview : nil;
-    NSString *uri = [self resultInCell:cell].firstObject ?: _play.uri;
-    _play.uri = uri;
+    readResult(self, cell);
+    NSString *uri = _play.uri;
     SPTPlayerState *state = SGPlayerState();
     id<SPTPlayer> player = SGPlayer();
     if ([_play isCurrent:state]) {
@@ -313,7 +287,15 @@ static NSCache<NSString *, UIImage *> *largePictures(void) {
     return cache;
 }
 
+static void invalidateResult(SGRSearchCard *card) {
+    ++card.wanted;
+    card.address = nil;
+    card.large.image = nil;
+    card.play.uri = nil;
+}
+
 static void fetchLarge(SGRSearchCard *card, NSString *address, NSURL *url) {
+    NSUInteger wanted = card.wanted;
     __weak SGRSearchCard *weakCard = card;
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url cachePolicy:NSURLRequestReturnCacheDataElseLoad timeoutInterval:20];
     request.allowsConstrainedNetworkAccess = NO;
@@ -326,20 +308,21 @@ static void fetchLarge(SGRSearchCard *card, NSString *address, NSURL *url) {
             return;
         }
         dispatch_async(dispatch_get_main_queue(), ^{
-            [largePictures() setObject:image forKey:address];
             SGRSearchCard *strongCard = weakCard;
-            if (strongCard && [strongCard.address isEqualToString:address]) strongCard.large.image = image;
+            if (strongCard.wanted != wanted || ![strongCard.address isEqualToString:address]) return;
+            [largePictures() setObject:image forKey:address];
+            strongCard.large.image = image;
         });
     }] resume];
 }
 
 static void readResult(SGRSearchCard *card, UICollectionViewCell *cell) {
-    if (card.address) return;
     NSArray<NSString *> *result = [card resultInCell:cell];
+    NSString *address = result ? largeAddress(result[1]) : nil;
+    if (result && [card.play.uri isEqual:result[0]] && [card.address isEqual:(address ?: @"")]) return;
+    if (card.address || card.play.uri) invalidateResult(card);
     if (!result) return;
     card.play.uri = result[0];
-    [card.play draw];
-    NSString *address = largeAddress(result[1]);
     card.address = address ?: @"";
     card.large.image = address ? [largePictures() objectForKey:address] : nil;
     NSURL *url = address && !card.large.image ? [NSURL URLWithString:address] : nil;
@@ -380,12 +363,6 @@ static UIView *holderOf(UIView *button, UIView *column) {
     UIView *view = button;
     while (view.superview && ![column isDescendantOfView:view.superview]) view = view.superview;
     return view;
-}
-
-static UIView *buttonIn(UIView *content, UIView *column, NSString *identifier) {
-    return SGFirstView(content, ^BOOL(UIView *v) {
-        return [v.accessibilityIdentifier isEqualToString:identifier] && SGShownUnder(holderOf(v, column), content);
-    });
 }
 
 static void whiteDots(SGRSearchCard *card, UIView *more) {
@@ -448,11 +425,11 @@ static void restoreParts(SGRSearchCard *card) {
     cell.contentView.alpha = 1;
     card.largeCover = card.column = nil;
     card.read = nil;
-    card.address = nil;
+    invalidateResult(card);
     card.rowY = -1;
 }
 
-static BOOL findParts(SGRSearchCard *card, UIView *content) {
+static BOOL findParts(SGRSearchCard *card, UIView *content, NSArray<UIView *> *textViews) {
     UIView *cover = nil;
     for (UIView *v = card.cover; v && v != content; v = v.superview) {
         if (v.clipsToBounds && fabs(v.bounds.size.width - kCover) < kCircleSlack &&
@@ -461,7 +438,10 @@ static BOOL findParts(SGRSearchCard *card, UIView *content) {
     if (cover && cover == card.largeCover && [card.column isDescendantOfView:content]) return YES;
     restoreParts(card);
     if (!cover) return NO;
-    UIView *column = SGFirstView(content, ^BOOL(UIView *v) { return textOf(v) != nil; });
+    UIView *column = nil;
+    for (UIView *v in textViews) {
+        if (textOf(v)) { column = v; break; }
+    }
     while (column && ![cover isDescendantOfView:column.superview]) column = column.superview;
     if (!column) return NO;
     card.largeCover = cover;
@@ -472,24 +452,21 @@ static BOOL findParts(SGRSearchCard *card, UIView *content) {
     return YES;
 }
 
-static BOOL readText(SGRSearchCard *card) {
+static BOOL readText(SGRSearchCard *card, NSArray<UIView *> *textViews) {
     NSMutableArray<NSString *> *lines = [NSMutableArray array];
-    __block BOOL explicitMark = NO;
-    SGForEachView(card.column, ^(UIView *v) {
+    BOOL explicitMark = NO;
+    for (UIView *v in textViews) {
+        if (![v isDescendantOfView:card.column] || !SGShownUnder(v, card.column)) continue;
         NSString *text = textOf(v);
-        BOOL mark = !text && [v.accessibilityIdentifier isEqualToString:@"Components.UI.ExplicitIcon"];
-        if ((!text && !mark) || !SGShownUnder(v, card.column)) return;
-        if (mark) explicitMark = YES;
-        else [lines addObject:text];
-    });
+        if ([v.accessibilityIdentifier isEqualToString:@"Components.UI.ExplicitIcon"]) explicitMark = YES;
+        else if (text) [lines addObject:text];
+    }
     if (!lines.count) return NO;
     NSString *title = lines.firstObject, *under = lines.count > 1 ? lines[1] : @"";
     NSArray *read = @[title, under, @(explicitMark)];
     if ([read isEqualToArray:card.read]) return YES;
     SGRRestingCoversMoved();
     card.read = read;
-    card.address = nil;
-    card.play.uri = nil;
     card.largeTitle.text = title;
     NSMutableAttributedString *subtitle = [[NSMutableAttributedString alloc] initWithString:under];
     if (explicitMark) {
@@ -556,13 +533,14 @@ static BOOL layoutCard(UICollectionViewCell *cell, SGRSearchCard *card, CGFloat 
         SGRHoldContent(cell, heldRect);
         [content layoutIfNeeded];
     }
-    if (!findParts(card, content)) return NO;
-    if (!readText(card)) {
+    SGRSearchRowParts *parts = partsIn(cell);
+    if (!findParts(card, content, parts.textViews)) return NO;
+    if (!readText(card, parts.textViews)) {
         restoreParts(card);
         return NO;
     }
     if (content.alpha != 1) content.alpha = 1;
-    UIView *row = searchResultRow(content);
+    UIView *row = parts.row;
     for (UIGestureRecognizer *pan in row.gestureRecognizers) {
         if (!pan.enabled || ![pan isKindOfClass:UIPanGestureRecognizer.class]) continue;
         pan.enabled = NO;
@@ -577,9 +555,14 @@ static BOOL layoutCard(UICollectionViewCell *cell, SGRSearchCard *card, CGFloat 
     card.largeTitle.textColor = SGRPrimary();
     card.subtitle.textColor = SGRSecondary();
 
-    UIView *more = buttonIn(content, card.column, @"Components.UI.ContextMenuButton");
-    UIView *add = buttonIn(content, card.column, @"Components.UI.AddToButton");
-    UIView *follow = buttonIn(content, card.column, @"Components.UI.StateButton");
+    UIView *more = nil, *add = nil, *follow = nil;
+    for (UIView *button in parts.buttons) {
+        if (!SGShownUnder(holderOf(button, card.column), content)) continue;
+        NSString *ident = button.accessibilityIdentifier;
+        if (!more && [ident isEqual:@"Components.UI.ContextMenuButton"]) more = button;
+        if (!add && [ident isEqual:@"Components.UI.AddToButton"]) add = button;
+        if (!follow && [ident isEqual:@"Components.UI.StateButton"]) follow = button;
+    }
     BOOL playable = !card.play.uri || canPlayURI(card.play.uri);
     BOOL buttons = playable || more || add || follow;
     if (card.play.hidden == playable) card.play.hidden = !playable;

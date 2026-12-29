@@ -16,6 +16,7 @@
 #import <objc/runtime.h>
 
 extern double landscapeSeek;
+extern NSURL *SGTitleHarnessClip;
 @interface LandscapeTouch : UITouch
 @property(nonatomic) CGPoint at;
 @end
@@ -252,6 +253,28 @@ static void checkBackground(SGRLandscapeLyricsController *screen) {
     HARNESS_CHECK(photo.superview == field && field.motionHeld && field.backdropCovered);
     background(SGRPlayerBackgroundAnimated);
     HARNESS_CHECK(!photo.superview && !field.backdropCovered && !field.motionHeld && field.fluid);
+    SGRLandscapeCover *cover = [screen valueForKey:@"cover"];
+    SGTitleHarnessClip = [NSURL fileURLWithPath:@"/landscape-fixture.mp4"];
+    SGTitleHarnessState(@"spotify:track:A", @"Song", @"Artist", NO);
+    id firstPlayer = [cover valueForKey:@"player"], firstLooper = [cover valueForKey:@"looper"];
+    HARNESS_CHECK(firstPlayer && firstLooper && [cover valueForKey:@"clip"] && field.motionHeld);
+    [NSUserDefaults.standardUserDefaults setVolatileDomain:@{SGRKeyPlayerLandscape:@YES, SGRKeyLyricsLandscape:@NO,
+        SGRKeyPlayerBackground:@(SGRPlayerBackgroundAnimated), SGRKeyLandscapeArtworkStyle:@(SGRLandscapeArtworkNone)}
+        forName:NSArgumentDomain];
+    post(NSUserDefaultsDidChangeNotification);
+    [screen.view layoutIfNeeded];
+    post(SGRPlayerMotionDidChangeNotification);
+    post(SGRNowPlayingArtworkDidChangeNotification);
+    HARNESS_CHECK(cover.hidden && cover.suppressesClip && ![cover valueForKey:@"player"] && ![cover valueForKey:@"looper"] &&
+                  ![cover valueForKey:@"clip"] && !field.motionHeld);
+    background(SGRPlayerBackgroundAnimated);
+    [screen.view layoutIfNeeded];
+    post(SGRNowPlayingArtworkDidChangeNotification);
+    id restoredPlayer = [cover valueForKey:@"player"], restoredLooper = [cover valueForKey:@"looper"];
+    HARNESS_CHECK(!cover.hidden && !cover.suppressesClip && !CGRectIsEmpty(cover.bounds) && field.motionHeld &&
+                  restoredPlayer && restoredPlayer != firstPlayer && restoredLooper && restoredLooper != firstLooper &&
+                  [cover valueForKey:@"clip"]);
+    SGTitleHarnessClip = nil;
     SGTitleHarnessState(@"spotify:track:no-clip", @"Song", @"Artist", NO);
     HARNESS_CHECK(field.flows && !field.fluid);
     background(SGRPlayerBackgroundVisualiser);

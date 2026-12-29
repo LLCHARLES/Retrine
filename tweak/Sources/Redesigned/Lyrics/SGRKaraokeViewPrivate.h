@@ -5,6 +5,12 @@
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 #import "Shared/Player/PlayerState.h"
 #import "Redesigned/Theme/SGRTheme.h"
+#import "Redesigned/Kit/SGRMotionPolicy.h"
+
+// Keep the reading position traceable even when power limits suppress decorative motion.
+static inline BOOL reduceLyricsScrollMotion(void) {
+    return UIAccessibilityIsReduceMotionEnabled() || SGRMotionPreference() == SGRMotionReduced;
+}
 
 static inline SGRThemePalette *playerLyricsPalette(SGRKaraokeView *view) {
     if (view.sizePlace != SGRLyricsPlacePlayer) return nil;
@@ -240,6 +246,7 @@ static inline BOOL timedVerse(SGKaraokeLine *line) {
 - (NSArray<NSString *> *)correctionKeys;
 - (SGKaraokeLine *)shownLine:(NSUInteger)index;
 - (NSArray<SGKaraokeLine *> *)shownLines;
+- (NSArray<SGKaraokeLine *> *)shownLinesFor:(NSArray<SGKaraokeLine *> *)lines;
 - (void)askMeanings;
 @end
 

@@ -203,6 +203,7 @@ static const SGPartyPositionReader position = {SGSingSourcePosition, SGSingLeadO
     if ([type isEqual:@"error"]) { [self stop:packet[@"code"]]; return; }
     if ([type isEqual:@"closed"]) { [self stop:packet[@"reason"]]; return; }
     if ([type isEqual:@"welcome"] && !_connected) {
+        [_sync resetForWelcome];
         _credentials = @{@"roomToken":packet[@"roomToken"], @"memberToken":packet[@"memberToken"]};
         _entry = nil;
         _roomCode = packet[@"roomCode"];

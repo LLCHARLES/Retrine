@@ -313,7 +313,7 @@ static void ensureMarqueeActivityObserver(void) {
         _measuredWidth = ceil([_label sizeThatFits:CGSizeMake(CGFLOAT_MAX, CGFLOAT_MAX)].width);
         _rightToLeft = readsRightToLeft(_label.text);
     }
-    BOOL powerStill = SGLowPowerStills() || (NSProcessInfo.processInfo.thermalState >= NSProcessInfoThermalStateFair && SGEnabled(SGKeyOptimizeLowPower));
+    BOOL powerStill = SGLowPowerStills() || SGOptimizedModeFor(NO, NSProcessInfo.processInfo.thermalState);
     BOOL scrolls = size.width > 0 && _measuredWidth - size.width > 0.5 && !UIAccessibilityIsReduceMotionEnabled() && self.window && !powerStill;
     NSLineBreakMode breaks = scrolls ? NSLineBreakByClipping : NSLineBreakByTruncatingTail;
     if (_label.lineBreakMode != breaks) _label.lineBreakMode = _copy.lineBreakMode = breaks;

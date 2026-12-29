@@ -65,6 +65,7 @@ static NSString *trimmed(NSString *text) {
     SGCoverChange _coverChange;
     BOOL _hasStoredCover;
     BOOL _coverLoading;
+    BOOL _saving;
     NSUInteger _coverRequest;
     SGLocalInfoLookup *_infoLookup;
     BOOL _findingInfo;
@@ -226,10 +227,11 @@ static NSString *trimmed(NSString *text) {
 
 - (void)changed {
     BOOL dirty = self.isDirty;
-    self.navigationItem.rightBarButtonItem.enabled = dirty && !_coverLoading;
+    self.navigationItem.rightBarButtonItem.enabled = dirty && !_coverLoading && !_saving;
+    self.navigationItem.leftBarButtonItem.enabled = !_saving;
     _coverButton.enabled = !_coverLoading;
     // A swipe down then asks before the changes go (presentationControllerDidAttemptToDismiss:).
-    self.modalInPresentation = dirty || _coverLoading;
+    self.modalInPresentation = dirty || _coverLoading || _saving;
     BOOL restorable = self.differsFromFile;
     UIListContentConfiguration *content = [UIListContentConfiguration cellConfiguration];
     content.text = SGL(@"settings.edit_info.restore.title", @"Restore file's info");
@@ -346,24 +348,36 @@ static NSString *trimmed(NSString *text) {
 }
 
 - (void)save {
-    if (_coverLoading) return;
+    if (_coverLoading || _saving) return;
+    _saving = YES;
     ++_infoRequest;
     [_infoLookup cancel];
+    _findingInfo = NO;
+    _findInfoButton.enabled = NO;
     _coverRequest++;
     [self.view endEditing:YES];
-    if (!SGLocalFileSaveEdit(_uri, self.names, _coverData, _coverChange != SGCoverRemoved)) {
+    self.view.userInteractionEnabled = NO;
+    [self changed];
+    SGLocalFileSaveEditAsync(_uri, self.names, _coverData, _coverChange != SGCoverRemoved, ^(BOOL saved) {
+        if (saved) {
+            [self dismissViewControllerAnimated:YES completion:nil];
+            return;
+        }
+        self->_saving = NO;
+        self->_findInfoButton.enabled = YES;
+        self.view.userInteractionEnabled = YES;
+        [self changed];
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"settings.edit_info.cover_save_failed.title", @"The cover could not be saved")
                                                                        message:SGL(@"settings.edit_info.cover_save_failed.message", @"Free some space on this device and try again.")
                                                                 preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:SGL(@"common.ok", @"OK") style:UIAlertActionStyleDefault handler:nil]];
         SGPresentDark(alert);
         [self presentViewController:alert animated:YES completion:nil];
-        return;
-    }
-    [self dismissViewControllerAnimated:YES completion:nil];
+    });
 }
 
 - (void)cancel {
+    if (_saving) return;
     if (self.isDirty) [self confirmDiscard];
     else {
         ++_infoRequest;
@@ -388,7 +402,7 @@ static NSString *trimmed(NSString *text) {
 }
 
 - (void)presentationControllerDidAttemptToDismiss:(UIPresentationController *)presentationController {
-    [self confirmDiscard];
+    if (!_saving) [self confirmDiscard];
 }
 
 - (void)pickCoverFromFiles:(BOOL)files {

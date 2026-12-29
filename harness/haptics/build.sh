@@ -22,6 +22,12 @@ xcrun clang -fobjc-arc -target $(uname -m)-apple-ios17.0-macabi -isysroot "$SDK"
     -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" -O2 -Wall -Werror -I"$SRC" \
     isrc.m "$SRC/Shared/Haptics/SpotifyISRC.m" -framework Foundation -o "$OUT/isrc"
 "$OUT/isrc"
+"${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Shared/Haptics/MusicHaptics.x" > "$OUT/MusicHaptics.m"
+xcrun clang -fobjc-arc -target $(uname -m)-apple-ios17.0-macabi -isysroot "$SDK" \
+    -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" -I"$OUT" -I"$SRC" -I"$SRC/Shared/Haptics" \
+    interruption.m "$SRC/Shared/Haptics/SGMusicAnalyzer.m" -framework Foundation -framework UIKit \
+    -framework AudioToolbox -framework AVFoundation -framework CoreHaptics -o "$OUT/interruption"
+"$OUT/interruption"
     ;;
 analyzer)
 xcrun --sdk macosx clang -fobjc-arc -O2 -Wall -Werror -I ../../tweak/Sources -framework Foundation -framework AudioToolbox \

@@ -1,3 +1,5 @@
+#import "Redesigned/Kit/SGRMotionPolicy.h"
+
 extern void SGHarnessPause(BOOL);
 
 @interface SGRKaraokeView (TimingCheck)
@@ -62,6 +64,10 @@ static void timingChecks(UIWindow *window) {
 
     SGHarnessPlayingTrack = @"focus-budget";
     SGHarnessReducedMotion = @NO;
+    id savedMotion = [defaults objectForKey:SGRKeyMotionMode];
+    id savedOptimization = [defaults objectForKey:SGKeyOptimizeLowPower];
+    SGSetInt(SGRKeyMotionMode, SGRMotionStandard);
+    SGSetEnabled(SGKeyOptimizeLowPower, YES);
     NSArray *starts = @[@0, @1000, @1150, @1200, @2200, @2550];
     NSArray *ends = @[@1000, @1150, @1950, @2250, @2550, @2950];
     NSMutableArray *lines = [NSMutableArray array];
@@ -109,10 +115,21 @@ static void timingChecks(UIWindow *window) {
         resumeLayer();
         return error < 0.5 ? total : NAN;
     };
+    Class process = object_getClass(NSProcessInfo.processInfo);
+    Method power = class_getInstanceMethod(process, @selector(isLowPowerModeEnabled));
+    Method heat = class_getInstanceMethod(process, @selector(thermalState));
+    __block BOOL lowPower = YES;
+    __block NSProcessInfoThermalState thermal = NSProcessInfoThermalStateNominal;
+    IMP originalPower = method_setImplementation(power, imp_implementationWithBlock(^BOOL(id receiver) { return lowPower; }));
+    IMP originalHeat = method_setImplementation(heat, imp_implementationWithBlock(^NSProcessInfoThermalState(id receiver) { return thermal; }));
     double rapid = wave(1000, 1, 1, 0.15);
-    check(rapid <= 0.151, @"the whole cascade settles inside a 150 ms line");
+    check(SGOptimizedModeActive() && rapid > 0 && rapid <= 0.151, @"Low Power Mode keeps the cascade inside a 150 ms line");
+    lowPower = NO;
+    thermal = NSProcessInfoThermalStateSerious;
     double overlap = wave(1150, 1, 2, 0.8);
-    check(overlap > 0.5 && overlap <= 0.801, @"an overlapping entrance does not shorten the lead's 800 ms focus");
+    check(SGOptimizedModeActive() && overlap > 0.5 && overlap <= 0.801,
+          @"under serious heat an overlapping entrance does not shorten the lead's 800 ms focus");
+    thermal = NSProcessInfoThermalStateFair;
     double late = wave(2100, 2, 3, 0.075);
     check(late <= 0.076, @"late 2x focus uses only the remaining 75 ms, including the final row delay");
     double slow = wave(2350, 0.5, 4, 0.4);
@@ -156,7 +173,10 @@ static void timingChecks(UIWindow *window) {
         resumeLayer();
         return moving && continuous && settled;
     };
-    check(accelerate(NO), @"0.5x to 2x after 40 ms keeps every row and credit continuous and settled at 230 ms");
+    lowPower = YES;
+    check(accelerate(NO), @"Low Power Mode: 0.5x to 2x after 40 ms keeps every row and credit continuous and settled at 230 ms");
+    imp_removeBlock(method_setImplementation(power, originalPower));
+    imp_removeBlock(method_setImplementation(heat, originalHeat));
     check(accelerate(YES), @"resuming a paused scrub at 2x keeps every row and credit continuous and settled in 100 ms");
     [view glideTo:1000];
     view.positionMs = 1000;
@@ -176,6 +196,12 @@ static void timingChecks(UIWindow *window) {
     [CATransaction flush];
     check(!motionFor(row(4).layer, @"position"), @"Reduce Motion disables even the longest cascade");
     SGHarnessReducedMotion = @NO;
+    SGSetInt(SGRKeyMotionMode, SGRMotionReduced);
+    [view glideTo:2550];
+    [CATransaction flush];
+    check((row(5).accessibilityTraits & UIAccessibilityTraitSelected) && !motionFor(row(5).layer, @"position"),
+          @"the Reduced preference alone places the new focus immediately");
+    SGSetInt(SGRKeyMotionMode, SGRMotionStandard);
     [view glideTo:1000];
     [CATransaction flush];
     CAAnimation *lead = motionFor(row(1).layer, @"position"), *following = motionFor(row(3).layer, @"position");
@@ -183,6 +209,9 @@ static void timingChecks(UIWindow *window) {
           @"double cascade delays the second following line by 200 ms");
     [defaults setObject:savedLook forKey:SGRKeyLyricsLook];
     [view removeFromSuperview];
+    [defaults setObject:savedMotion forKey:SGRKeyMotionMode];
+    [defaults setObject:savedOptimization forKey:SGKeyOptimizeLowPower];
+    SGPrefsChanged();
     SGHarnessReducedMotion = nil;
     SGHarnessStartClock(0, 1, -1, 0);
 }

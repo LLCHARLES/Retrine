@@ -19,7 +19,10 @@ UIColor *SGRAccentColor(void) { return UIColor.whiteColor; }
 UIFont *SGMonospacedDigitsFont(UIFont *font) { return font; }
 // The Friday ring's reading of a page (HomeHeader.x), which these sections do not need.
 void SGRHomeContentChanged(UIView *view) {}
-CGFloat SGRHomeTopPicksHeight(UICollectionViewLayout *layout, id receipt, NSInteger section) { return 0; }
+static id largeFeed;
+CGFloat SGRHomeTopPicksHeight(UICollectionViewLayout *layout, id contentIdentity, NSInteger section) {
+    return contentIdentity && contentIdentity == largeFeed && section == 2 ? 310 : 0;
+}
 BOOL SGRHomeTopPicksActive(void) { return NO; }
 BOOL SGRHomeInTopPicks(UIView *view) { return NO; }
 UIFont *SGCategoryCappedFont(UIFontTextStyle style, UIFontWeight weight, UIContentSizeCategory largest) {
@@ -93,10 +96,18 @@ static BOOL fixtureImage(void *caller) {
     self.heading = title;
     return self;
 }
+- (void)prepareForReuse {
+    [super prepareForReuse];
+    self.changedHeight = 0;
+}
 - (UICollectionViewLayoutAttributes *)preferredLayoutAttributesFittingAttributes:(UICollectionViewLayoutAttributes *)attributes {
     fittings++;
     UICollectionViewLayoutAttributes *result = [attributes copy];
-    result.size = CGSizeMake(attributes.size.width, self.changedHeight ?: 200);
+    UIView *root = self.contentView.subviews.firstObject.subviews.firstObject;
+    CGFloat height = self.changedHeight ?: 200;
+    if ([root isKindOfClass:UIStackView.class] && ((UIStackView *)root).axis == UILayoutConstraintAxisVertical)
+        height = [root systemLayoutSizeFittingSize:UILayoutFittingCompressedSize].height;
+    result.size = CGSizeMake(attributes.size.width, height);
     return result;
 }
 @end
@@ -126,6 +137,139 @@ static Class fixtureClass(NSString *name) {
 #define NSClassFromString(name) fixtureClass(name)
 #include "HomeSections.gen.m"
 #undef NSClassFromString
+
+@implementation SGRHomeEditor
++ (NSArray *)storedSectionOrder {
+    return [NSUserDefaults.standardUserDefaults arrayForKey:SGRKeyHomeSectionOrder];
+}
++ (NSArray *)orderedSectionIndicesForIdentities:(NSArray *)ids savedOrder:(NSArray *)order {
+    return SGRHomeOrderedSectionIndices(ids, order);
+}
++ (NSUInteger)customShortcutsSlotIndexForIdentities:(NSArray *)ids savedOrder:(NSArray *)order {
+    return SGRHomeCustomShortcutsSlotIndex(ids, order);
+}
++ (void)presentFromView:(UIView *)sourceView { HARNESS_FAIL(@"unexpected editor"); }
++ (void)presentFromController:(UIViewController *)owner { HARNESS_FAIL(@"unexpected editor"); }
+@end
+
+static __weak UICollectionViewCell *preparing;
+
+static void prepareShelf(_TtC12Element_List18CollectionViewCell *cell, UICollectionViewLayoutAttributes *attributes, CGFloat height) {
+    cell.changedHeight = height;
+    preparing = cell;
+    HARNESS_CHECK([cell preferredLayoutAttributesFittingAttributes:attributes].size.height == height);
+}
+
+static void checkPrefetchedShelf(UICollectionView *list, dispatch_block_t refresh) {
+    UICollectionViewLayout *layout = list.collectionViewLayout;
+    NSIndexPath *path = [NSIndexPath indexPathForItem:0 inSection:2];
+    _TtC12Element_List18CollectionViewCell *cell = (id)[list cellForItemAtIndexPath:path];
+    SGRHomeSectionsState *state = stateForList(list);
+    [state drain];
+    UICollectionViewLayoutAttributes *attributes = [layout layoutAttributesForItemAtIndexPath:path];
+    NSUInteger before = requestedRefits;
+    prepareShelf(cell, attributes, 222);
+    preparing = nil;
+    HARNESS_CHECK([[list indexPathForCell:cell] isEqual:path]);
+    [state drain];
+    HARNESS_CHECK(requestedRefits == before);
+    list.contentOffset = CGPointMake(0, 544);
+    [list layoutIfNeeded];
+    HARNESS_CHECK(![list.indexPathsForVisibleItems containsObject:path]);
+    cell.changedHeight = 0;
+    [layout invalidateLayout];
+    [list layoutIfNeeded];
+    HARNESS_CHECK([layout layoutAttributesForItemAtIndexPath:path].size.height == 222);
+    HARNESS_CHECK(list.contentSize.height == 1366);
+    list.contentOffset = CGPointMake(0, 566);
+    largeFeed = SGRHomeFeedContentIdentity(list);
+    [layout invalidateLayout];
+    [list layoutIfNeeded];
+    HARNESS_CHECK(list.contentSize.height == 1454);
+    list.contentOffset = CGPointMake(0, 654);
+    [list layoutIfNeeded];
+    refresh();
+    [layout invalidateLayout];
+    [list layoutIfNeeded];
+    HARNESS_CHECK([layout layoutAttributesForItemAtIndexPath:path].size.height == 310);
+    HARNESS_CHECK(list.contentOffset.y == 654 && list.contentSize.height == 1454);
+    largeFeed = nil;
+    list.contentOffset = CGPointZero;
+    [list layoutIfNeeded];
+    HARNESS_CHECK(list.contentSize.height == 1344);
+}
+
+static void checkScrolledOrder(UICollectionView *list, dispatch_block_t refresh) {
+    UICollectionViewLayout *layout = list.collectionViewLayout;
+    NSIndexPath *grid = [NSIndexPath indexPathForItem:0 inSection:0];
+    NSIndexPath *middle = [NSIndexPath indexPathForItem:0 inSection:4];
+    UICollectionViewCell *cell = [list cellForItemAtIndexPath:grid];
+    SGRHomeSectionsState *state = stateForList(list);
+    [state drain];
+    NSUInteger before = requestedRefits;
+    [cell preferredLayoutAttributesFittingAttributes:[layout layoutAttributesForItemAtIndexPath:middle]];
+    [cell preferredLayoutAttributesFittingAttributes:[layout layoutAttributesForItemAtIndexPath:grid]];
+    [state drain];
+    HARNESS_CHECK(requestedRefits == before);
+
+    NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
+    [prefs setObject:@[@"Visible shelf", SGRHomeSectionIDCustomShortcuts, SGRHomeSectionIDShortcuts] forKey:SGRKeyHomeSectionOrder];
+    UIView *strip = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 400, 60)];
+    [list addSubview:strip];
+    SEL key = sel_registerName("sgr_customShortcutsStrip");
+    objc_setAssociatedObject(list, key, strip, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRHomeStripHeightChanged object:list];
+    [state drain];
+    [list layoutIfNeeded];
+    list.contentOffset = CGPointMake(0, 224);
+    [list layoutIfNeeded];
+    CGSize size = list.contentSize;
+    CGPoint offset = list.contentOffset;
+    HARNESS_CHECK(size.height == 1428 && offset.y == 224);
+    void (^checkOrder)(NSString *) = ^(NSString *phase) {
+        [layout invalidateLayout];
+        [list layoutIfNeeded];
+        HARNESS_CHECK(CGRectEqualToRect([layout layoutAttributesForItemAtIndexPath:grid].frame, CGRectMake(0, 1228, 400, 200)));
+        HARNESS_CHECK(CGRectEqualToRect([layout layoutAttributesForItemAtIndexPath:middle].frame, CGRectMake(0, 248, 400, 200)));
+        HARNESS_CHECK(CGRectEqualToRect(strip.frame, CGRectMake(0, 1144, 400, 60)));
+        if (!CGSizeEqualToSize(list.contentSize, size) || !CGPointEqualToPoint(list.contentOffset, offset))
+            HARNESS_FAIL(@"%@ refresh: size %@ offset %@", phase, NSStringFromCGSize(list.contentSize), NSStringFromCGPoint(list.contentOffset));
+    };
+    checkOrder(@"before");
+    beginStore(state.source);
+    checkOrder(@"during");
+    refresh();
+    checkOrder(@"after");
+    list.contentOffset = CGPointZero;
+    [strip removeFromSuperview];
+    objc_setAssociatedObject(list, key, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRHomeStripHeightChanged object:list];
+    HARNESS_CHECK([layout layoutAttributesForItemAtIndexPath:grid].frame.origin.y == 1144);
+    HARNESS_CHECK(layout.collectionViewContentSize.height == 1344);
+    CGRect viewport = CGRectMake(0, 225, 400, 246);
+    NSArray<UICollectionViewLayoutAttributes *> *visible = [layout layoutAttributesForElementsInRect:viewport];
+    HARNESS_CHECK(visible.count == 1 && [visible.firstObject.indexPath isEqual:middle] && visible.firstObject.frame.origin.y == 248);
+
+    UICollectionViewLayoutAttributes *item = [UICollectionViewLayoutAttributes layoutAttributesForCellWithIndexPath:middle];
+    UICollectionViewLayoutAttributes *label = [UICollectionViewLayoutAttributes layoutAttributesForSupplementaryViewOfKind:@"heading" withIndexPath:middle];
+    UICollectionViewLayoutAttributes *back = [UICollectionViewLayoutAttributes layoutAttributesForDecorationViewOfKind:@"heading" withIndexPath:middle];
+    item.frame = label.frame = back.frame = CGRectMake(0, 472, 400, 200);
+    NSArray *elements = orderedAttributes(state, viewport, ^NSArray *(CGRect range) {
+        if (CGRectEqualToRect(range, viewport)) return @[];
+        HARNESS_CHECK(CGRectEqualToRect(range, item.frame));
+        return @[item, [item copy], label, [label copy], back, [back copy]];
+    });
+    HARNESS_CHECK(elements.count == 3 && item.frame.origin.y == 472);
+    NSMutableIndexSet *categories = [NSMutableIndexSet indexSet];
+    for (UICollectionViewLayoutAttributes *attr in elements) {
+        HARNESS_CHECK(attr.frame.origin.y == 248);
+        [categories addIndex:attr.representedElementCategory];
+    }
+    HARNESS_CHECK(categories.count == 3);
+    [prefs removeObjectForKey:SGRKeyHomeSectionOrder];
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRHomeShelvesChanged object:nil];
+    NSLog(@"[harness] PASS bound scroll refit, reordered viewport, element identities and strip removal");
+}
 
 @interface Fixture_Home_HeadingElementKit : UIView @end
 @implementation Fixture_Home_HeadingElementKit @end
@@ -206,6 +350,9 @@ typedef UICollectionViewCell *(^ShelfProvider)(UICollectionView *, NSIndexPath *
 @interface ShelvesList : UICollectionView
 @end
 @implementation ShelvesList
+- (NSIndexPath *)indexPathForCell:(UICollectionViewCell *)cell {
+    return cell == preparing ? nil : [super indexPathForCell:cell];
+}
 - (BOOL)hasUncommittedUpdates { return holdUpdates || super.hasUncommittedUpdates; }
 - (UICollectionViewLayout *)collectionViewLayout {
     HARNESS_CHECK(NSThread.isMainThread);
@@ -254,6 +401,7 @@ static void finishShelves(void) {
 @synthesize collectionViewRenderer = collectionViewRenderer;
 - (void)viewDidLoad {
     [super viewDidLoad];
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyHomeSectionOrder];
     [NSUserDefaults.standardUserDefaults setBool:YES forKey:SGRHomeShelfHideKey(@"Hidden shelf")];
     SGPrefsChanged();
     __weak typeof(self) weakSelf = self;
@@ -397,13 +545,134 @@ static void waitUntil(BOOL (^condition)(void), NSString *event) {
     NSLog(@"[harness] PASS off-main receipt race and same-identifier replacement");
     finishShelves();
 }
+- (void)checkFirstPreparedShelf {
+    UICollectionView *list = self.list;
+    UICollectionViewLayout *layout = list.collectionViewLayout;
+    NSIndexPath *first = [NSIndexPath indexPathForItem:0 inSection:0];
+    NSIndexPath *next = [NSIndexPath indexPathForItem:0 inSection:1];
+    CGRect frame = list.frame;
+    list.frame = CGRectMake(0, 0, 400, 100);
+    [list layoutIfNeeded];
+    HARNESS_CHECK(![list.indexPathsForVisibleItems containsObject:next]);
+    _TtC12Element_List18CollectionViewCell *cell = (id)[list cellForItemAtIndexPath:first];
+    UICollectionViewLayoutAttributes *attributes = [layout layoutAttributesForItemAtIndexPath:first];
+    [self.bareSource _storeState:self.bareSource.titles];
+    prepareShelf(cell, attributes, 222);
+    preparing = nil;
+    [stateForList(list) drain];
+    [list layoutIfNeeded];
+    HARNESS_CHECK([layout layoutAttributesForItemAtIndexPath:next].size.height == 222);
+    HARNESS_CHECK(list.contentSize.height == 492);
+    cell.changedHeight = 0;
+    list.frame = frame;
+    [self.bareSource _storeState:self.bareSource.titles];
+    [layout invalidateLayout];
+    [list layoutIfNeeded];
+}
+- (void)checkPreparedDJBindingAfterDrain:(BOOL)late {
+    UICollectionView *list = self.list;
+    UICollectionViewLayout *layout = list.collectionViewLayout;
+    NSIndexPath *path = [NSIndexPath indexPathForItem:0 inSection:1];
+    _TtC12Element_List18CollectionViewCell *cell = (id)[list cellForItemAtIndexPath:path];
+    UIView *element = cell.contentView.subviews.firstObject;
+    UIView *shelf = element.subviews.firstObject;
+    [shelf removeFromSuperview];
+    UIView *heading = [Fixture_Home_HeadingElementKit new];
+    UIView *dj = [_TtGC13Element_UIKit15LazyElementViewVV22Discovery_DJElementKit12DJMDCElement5Props_ new];
+    [dj.heightAnchor constraintEqualToConstant:170].active = YES;
+    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[heading, dj]];
+    stack.axis = UILayoutConstraintAxisVertical;
+    [element addSubview:stack];
+    SGRHomeSectionsState *state = stateForList(list);
+    [state drain];
+    NSUInteger before = requestedRefits;
+    preparing = cell;
+    HARNESS_CHECK([cell preferredLayoutAttributesFittingAttributes:[layout layoutAttributesForItemAtIndexPath:path]].size.height == 170);
+    HARNESS_CHECK(!heading.alpha);
+    if (late) [state drain];
+    preparing = nil;
+    HARNESS_CHECK([[list indexPathForCell:cell] isEqual:path]);
+    if (late) {
+        [cell setNeedsLayout];
+        [cell layoutIfNeeded];
+    }
+    [state drain];
+    HARNESS_CHECK(requestedRefits == before);
+    CGRect frame = list.frame;
+    list.frame = CGRectMake(0, 0, 400, 100);
+    [list layoutIfNeeded];
+    HARNESS_CHECK(![list.indexPathsForVisibleItems containsObject:path]);
+    [layout invalidateLayout];
+    [list layoutIfNeeded];
+    HARNESS_CHECK([layout layoutAttributesForItemAtIndexPath:path].size.height == 170);
+    HARNESS_CHECK(list.contentSize.height == 418);
+    [stack removeFromSuperview];
+    [element addSubview:shelf];
+    list.frame = frame;
+    [list layoutIfNeeded];
+    HARNESS_CHECK(list.contentSize.height == 448);
+}
+- (void)checkLateDJ {
+    UICollectionView *list = self.list;
+    UICollectionViewLayout *layout = list.collectionViewLayout;
+    NSIndexPath *path = [NSIndexPath indexPathForItem:0 inSection:0];
+    _TtC12Element_List18CollectionViewCell *cell = (id)[list cellForItemAtIndexPath:path];
+    UIView *element = cell.contentView.subviews.firstObject;
+    UIView *shelf = element.subviews.firstObject;
+    [shelf removeFromSuperview];
+    UIView *heading = [Fixture_Home_HeadingElementKit new];
+    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[heading]];
+    stack.axis = UILayoutConstraintAxisVertical;
+    [heading.heightAnchor constraintEqualToConstant:52].active = YES;
+    [element addSubview:stack];
+    preparing = cell;
+    HARNESS_CHECK([cell preferredLayoutAttributesFittingAttributes:[layout layoutAttributesForItemAtIndexPath:path]].size.height == 52);
+    UIView *dj = [_TtGC13Element_UIKit15LazyElementViewVV22Discovery_DJElementKit12DJMDCElement5Props_ new];
+    [dj.heightAnchor constraintEqualToConstant:170].active = YES;
+    [stack addArrangedSubview:dj];
+    preparing = nil;
+    [stateForList(list) drain];
+    waitUntil(^BOOL{
+        [list layoutIfNeeded];
+        return !heading.alpha && [layout layoutAttributesForItemAtIndexPath:path].size.height == 170;
+    }, @"a late DJ to be fitted without its heading");
+    [stack removeFromSuperview];
+    [element addSubview:shelf];
+    SGRHomeMeasureAgain(cell);
+    waitUntil(^BOOL{ return [layout layoutAttributesForItemAtIndexPath:path].size.height == 200; }, @"the restored shelf");
+}
+- (void)checkExplicitPreparedRefit {
+    UICollectionView *list = self.list;
+    UICollectionViewLayout *layout = list.collectionViewLayout;
+    NSIndexPath *path = [NSIndexPath indexPathForItem:0 inSection:1];
+    _TtC12Element_List18CollectionViewCell *cell = (id)[list cellForItemAtIndexPath:path];
+    prepareShelf(cell, [layout layoutAttributesForItemAtIndexPath:path], 222);
+    SGRHomeMeasureAgain(cell);
+    [stateForList(list) drain];
+    cell.changedHeight = 181;
+    preparing = nil;
+    [cell setNeedsLayout];
+    [cell layoutIfNeeded];
+    waitUntil(^BOOL{ return [layout layoutAttributesForItemAtIndexPath:path].size.height == 181; },
+              @"a pathless explicit refit to survive binding");
+    cell.changedHeight = 0;
+    SGRHomeMeasureAgain(cell);
+    waitUntil(^BOOL{ return [layout layoutAttributesForItemAtIndexPath:path].size.height == 200; }, @"the original height");
+}
 - (void)checkMissingTransaction {
     HARNESS_CHECK(!class_getInstanceMethod(self.bareSource.class, @selector(currentTransaction)));
     UICollectionView *list = self.list;
+    waitUntil(^BOOL{ return !stateForList(list).background; }, @"the shelf drain to enter the foreground");
     NSIndexPath *first = [NSIndexPath indexPathForItem:0 inSection:0], *next = [NSIndexPath indexPathForItem:0 inSection:1];
     [list layoutIfNeeded];
     _TtC12Element_List18CollectionViewCell *cell = (id)[list cellForItemAtIndexPath:first];
     HARNESS_CHECK(cell && [list.collectionViewLayout layoutAttributesForItemAtIndexPath:first].size.height == 200);
+    [self checkFirstPreparedShelf];
+    [self checkPreparedDJBindingAfterDrain:NO];
+    [self checkPreparedDJBindingAfterDrain:YES];
+    [self checkLateDJ];
+    [self checkExplicitPreparedRefit];
+    cell = (id)[list cellForItemAtIndexPath:first];
     [self.bareSource _storeState:@[@"Hidden shelf", @"Visible shelf"]];
     cell.heading.text = @"Hidden shelf";
     HARNESS_CHECK([cell preferredLayoutAttributesFittingAttributes:[list.collectionViewLayout layoutAttributesForItemAtIndexPath:first]].size.height == 0);
@@ -444,17 +713,105 @@ static void waitUntil(BOOL (^condition)(void), NSString *event) {
     UICollectionViewLayout *layout = list.collectionViewLayout;
     UICollectionViewDiffableDataSource *old = self.source;
     id source = old.impl;
-    SGRHomeStoreReceipt *a1 = beginStore(source);
     NSIndexPath *first = [NSIndexPath indexPathForItem:0 inSection:0];
     NSIndexPath *friday = [NSIndexPath indexPathForItem:0 inSection:1];
+    void (^commit)(NSDiffableDataSourceSnapshot *) = ^(NSDiffableDataSourceSnapshot *snapshot) {
+        __block BOOL complete = NO;
+        [self.source applySnapshot:snapshot animatingDifferences:NO completion:^{ complete = YES; }];
+        waitUntil(^BOOL{ return complete && !list.hasUncommittedUpdates; }, @"new diffable epoch");
+        [list layoutIfNeeded];
+    };
     void (^apply)(NSInteger) = ^(NSInteger phase) {
         id generation = [ShelfFeedFixture generation:phase];
         [ShelfFeedFixture publish:generation renderer:self.renderer];
-        __block BOOL complete = NO;
-        [self.source applySnapshot:[generation snapshot] animatingDifferences:NO completion:^{ complete = YES; }];
-        waitUntil(^BOOL{ return complete; }, @"new diffable epoch");
-        [list layoutIfNeeded];
+        commit([generation snapshot]);
     };
+    _TtC12Element_List18CollectionViewCell *hidden = (id)[list cellForItemAtIndexPath:first];
+    HARNESS_CHECK(hidden);
+    hidden.heading.text = @"Hidden shelf";
+    SGRHomeMeasureAgain(hidden);
+    waitUntil(^BOOL{
+        [list layoutIfNeeded];
+        return [layout layoutAttributesForItemAtIndexPath:first].size.height == 0 && list.contentSize.height == 2464;
+    }, @"first shelf hidden by its cell");
+    list.contentOffset = CGPointMake(0, 1664);
+    dispatch_block_t checkBottom = ^{
+        [layout invalidateLayout];
+        [list layoutIfNeeded];
+        HARNESS_CHECK([layout layoutAttributesForItemAtIndexPath:first].size.height == 0);
+        HARNESS_CHECK(list.contentSize.height == 2464 && list.contentOffset.y == 1664);
+    };
+    checkBottom();
+    SGRHomeStoreReceipt *a1 = beginStore(source);
+    checkBottom();
+    beginStore(source);
+    checkBottom();
+    id delayed = [ShelfFeedFixture generation:3];
+    commit([delayed snapshot]);
+    [stateForList(list) drain];
+    checkBottom();
+    [ShelfFeedFixture publish:delayed renderer:self.renderer];
+    checkBottom();
+    apply(3);
+    checkBottom();
+    list.contentOffset = CGPointZero;
+    [list layoutIfNeeded];
+    NSIndexPath *inside = [NSIndexPath indexPathForItem:0 inSection:2];
+    _TtC12Element_List18CollectionViewCell *second = (id)[list cellForItemAtIndexPath:inside];
+    HARNESS_CHECK(second);
+    second.heading.text = @"Hidden shelf";
+    SGRHomeMeasureAgain(second);
+    waitUntil(^BOOL{
+        [list layoutIfNeeded];
+        return list.contentSize.height == 2240 && [layout layoutAttributesForItemAtIndexPath:inside].size.height == 0;
+    }, @"cell-hidden shelf inside the viewport");
+    delayed = [ShelfFeedFixture generation:3];
+    commit([delayed snapshot]);
+    [stateForList(list) drain];
+    [layout layoutAttributesForElementsInRect:list.bounds];
+    [stateForList(list) drain];
+    [list layoutIfNeeded];
+    HARNESS_CHECK([layout layoutAttributesForItemAtIndexPath:first].size.height == 0);
+    HARNESS_CHECK([layout layoutAttributesForItemAtIndexPath:inside].size.height == 0);
+    HARNESS_CHECK([layout layoutAttributesForItemAtIndexPath:friday].frame.origin.y == 24);
+    HARNESS_CHECK(list.contentSize.height == 2240 && list.contentOffset.y == 0);
+
+    NSDiffableDataSourceSnapshot *shorter = self.source.snapshot;
+    [shorter deleteSectionsWithIdentifiers:@[@11]];
+    commit(shorter);
+    NSDiffableDataSourceSnapshot *appended = self.source.snapshot;
+    [appended appendSectionsWithIdentifiers:@[@12]];
+    [appended appendItemsWithIdentifiers:@[@12] intoSectionWithIdentifier:@12];
+    commit(appended);
+    NSIndexPath *last = [NSIndexPath indexPathForItem:0 inSection:11];
+    [list scrollToItemAtIndexPath:last atScrollPosition:UICollectionViewScrollPositionBottom animated:NO];
+    [list layoutIfNeeded];
+    _TtC12Element_List18CollectionViewCell *extra = (id)[list cellForItemAtIndexPath:last];
+    HARNESS_CHECK(extra);
+    extra.heading.text = @"Hidden shelf";
+    SGRHomeMeasureAgain(extra);
+    waitUntil(^BOOL{
+        [list layoutIfNeeded];
+        return list.contentSize.height == 2016 && [layout layoutAttributesForItemAtIndexPath:last].size.height == 0;
+    }, @"unpublished appended shelf to collapse");
+    apply(3);
+    waitUntil(^BOOL{
+        [list layoutIfNeeded];
+        return [layout layoutAttributesForItemAtIndexPath:last].size.height == 200 && list.contentSize.height == 2240;
+    }, @"readable last item must not inherit its predecessor's drop");
+    [list scrollToItemAtIndexPath:last atScrollPosition:UICollectionViewScrollPositionBottom animated:NO];
+    [list layoutIfNeeded];
+    HARNESS_CHECK([list.indexPathsForVisibleItems containsObject:last]);
+    list.contentOffset = CGPointZero;
+    [list layoutIfNeeded];
+    apply(5);
+    apply(3);
+    // UIKit keeps the previous visible row anchored when the replacement appears above it.
+    [list scrollToItemAtIndexPath:first atScrollPosition:UICollectionViewScrollPositionTop animated:NO];
+    waitUntil(^BOOL{
+        [list layoutIfNeeded];
+        return [list cellForItemAtIndexPath:first] && [layout layoutAttributesForItemAtIndexPath:first].size.height == 200;
+    }, @"visible replacement at a previously cell-hidden index");
     apply(5);
     __block BOOL returned = NO;
     dispatch_async(self.applyQueue, ^{
@@ -465,6 +822,7 @@ static void waitUntil(BOOL (^condition)(void), NSString *event) {
     NSIndexPath *banner = nil;
     HARNESS_CHECK(SGRHomeArtworkSlots(list, &banner, NULL, NULL) && [banner isEqual:friday]);
     HARNESS_CHECK([layout layoutAttributesForItemAtIndexPath:first].size.height == 0);
+    HARNESS_CHECK([layout layoutAttributesForItemAtIndexPath:friday].size.height == 200);
     _TtC12Element_List18CollectionViewCell *outgoing = (id)[list cellForItemAtIndexPath:friday];
     HARNESS_CHECK(outgoing && [[list indexPathForCell:outgoing] isEqual:friday]);
     UICollectionViewLayoutAttributes *previous = [UICollectionViewLayoutAttributes layoutAttributesForCellWithIndexPath:first];
@@ -614,6 +972,20 @@ static void waitUntil(BOOL (^condition)(void), NSString *event) {
         if (lookOff) HARNESS_CHECK([cell.contentView.subviews.firstObject.subviews.firstObject.backgroundColor isEqual:UIColor.blackColor]);
         // With real item attributes UIKit may retain a measured, zero-height shelf as a prepared cell.
         HARNESS_CHECK(![self.list.indexPathsForVisibleItems containsObject:[NSIndexPath indexPathForItem:0 inSection:1]]);
+        if (!NSProcessInfo.processInfo.environment[@"SG_SHELF_CASE"] && !NSProcessInfo.processInfo.environment[@"SG_SHELF_ANIMATED"]) {
+            dispatch_block_t refresh = ^{
+                id receipt = beginStore(self.source.impl);
+                HARNESS_CHECK(SGRHomeFeedReceipt(self.list) == receipt);
+                id generation = [ShelfFeedFixture generation:2];
+                [ShelfFeedFixture publish:generation renderer:self.renderer];
+                __block BOOL complete = NO;
+                [self.source applySnapshot:[generation snapshot] animatingDifferences:NO completion:^{ complete = YES; }];
+                waitUntil(^BOOL{ return complete && !self.list.hasUncommittedUpdates; }, @"scrolled feed refresh");
+                HARNESS_CHECK(SGRHomeFeedReceipt(self.list) && SGRHomeFeedReceipt(self.list) != receipt);
+            };
+            checkPrefetchedShelf(self.list, refresh);
+            checkScrolledOrder(self.list, refresh);
+        }
         NSLog(@"[harness] PASS trailing model does not lend stale classifications to a same-identity reordered commit");
         self.phase++;
         [self applyPhase];

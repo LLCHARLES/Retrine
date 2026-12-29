@@ -139,6 +139,8 @@ id SGPlayer(void) { return player; }
 
 static SGSpotifyMetadataReply albumReply;
 static BOOL failBatch;
+static NSString *holdBatchFor;
+static dispatch_block_t finishBatch;
 static NSString *const guestTrack = @"spotify:track:0000000000000000000001";
 
 dispatch_block_t SGSpotifyMetadataRequest(NSString *path, NSData *body, SGSpotifyMetadataReply reply) {
@@ -154,9 +156,11 @@ dispatch_block_t SGSpotifyMetadataRequest(NSString *path, NSData *body, SGSpotif
         return ^{};
     }
     NSMutableArray *entries = [NSMutableArray arrayWithObject:SGPBVarint(2, 10)];
+    BOOL hold = NO;
     for (SGPBField *entity in SGPBParse(body)) {
         NSArray *fields = SGPBParse(entity.payload);
         NSString *uri = SGPBText(SGPBFirst(fields, 1));
+        if ([uri isEqual:holdBatchFor]) hold = YES;
         HARNESS_CHECK(SGPBFirst(SGPBParse(SGPBFirst(fields, 2).payload), 1).varint == 10);
         BOOL guest = [uri isEqual:guestTrack];
         NSMutableArray *track = [NSMutableArray arrayWithArray:@[
@@ -170,7 +174,13 @@ dispatch_block_t SGSpotifyMetadataRequest(NSString *path, NSData *body, SGSpotif
                                         SGPBString(2, uri), SGPBBytes(3, payload)]);
         [entries addObject:SGPBBytes(3, entry)];
     }
-    reply(SGPBSerialize(@[SGPBBytes(2, SGPBSerialize(entries))]), 200, nil);
+    NSData *data = SGPBSerialize(@[SGPBBytes(2, SGPBSerialize(entries))]);
+    if (hold) {
+        holdBatchFor = nil;
+        finishBatch = ^{ reply(data, 200, nil); };
+        return ^{ finishBatch = nil; };
+    }
+    reply(data, 200, nil);
     return ^{};
 }
 
@@ -291,10 +301,109 @@ static void sortBy(UIButton *sort, NSString *title) {
     HARNESS_FAIL(@"missing order %@", title);
 }
 
-static void exerciseActions(UITableView *table, BOOL visible) {
+@interface AlbumDiscs : NSObject <UICollectionViewDataSource, UIScrollViewDelegate>
+@property (nonatomic, weak) AlbumList *list;
+@property (nonatomic, strong) NSIndexPath *opened;
+@property (nonatomic) NSUInteger openings;
+@end
+
+@implementation AlbumDiscs
+- (NSInteger)numberOfSectionsInCollectionView:(UICollectionView *)view { return 2; }
+- (NSInteger)collectionView:(UICollectionView *)view numberOfItemsInSection:(NSInteger)section { return 8; }
+- (UICollectionViewCell *)collectionView:(UICollectionView *)view cellForItemAtIndexPath:(NSIndexPath *)path {
+    UICollectionViewCell *cell = [view dequeueReusableCellWithReuseIdentifier:@"track" forIndexPath:path];
+    for (UIView *subview in cell.contentView.subviews) [subview removeFromSuperview];
+    if (!path.item) return cell;
+    __weak typeof(self) weak = self;
+    UIButton *native = [UIButton buttonWithType:UIButtonTypeSystem primaryAction:[UIAction actionWithHandler:^(UIAction *action) {
+        weak.openings++;
+        weak.opened = path;
+    }]];
+    native.accessibilityIdentifier = path.section == 1 && path.item == 1 ?
+        @"Components.UI.ContextMenuButton-0000000000000000000001" : @"Components.UI.ContextMenuButton-0000000000000000000002";
+    [cell.contentView addSubview:native];
+    return cell;
+}
+- (void)scrollViewDidScroll:(UIScrollView *)scroll {
+    CGPoint offset = scroll.contentOffset;
+    dispatch_async(dispatch_get_main_queue(), ^{ self.list.contentOffset = offset; });
+}
+@end
+
+static void offscreenOptions(AlbumList *list, UIScrollView *overlay, UISearchTextField *field, UITableView *table, BOOL above) {
+    AlbumDiscs *discs = [AlbumDiscs new];
+    discs.list = list;
+    CGSize size = overlay.contentSize;
+    UICollectionViewFlowLayout *layout = (id)list.collectionViewLayout;
+    layout.itemSize = CGSizeMake(list.bounds.size.width, list.bounds.size.height / 4);
+    layout.minimumLineSpacing = 0;
+    [list registerClass:UICollectionViewCell.class forCellWithReuseIdentifier:@"track"];
+    list.dataSource = discs;
+    [list reloadData];
+    [list layoutIfNeeded];
+    if (above) {
+        overlay.contentSize = list.contentSize;
+        overlay.contentOffset = CGPointMake(0, list.contentSize.height - list.bounds.size.height);
+        list.contentOffset = overlay.contentOffset;
+        overlay.delegate = discs;
+    } else overlay.contentSize = overlay.bounds.size;
+    [list layoutIfNeeded];
+    NSIndexPath *target = [NSIndexPath indexPathForItem:1 inSection:1];
+    HARNESS_CHECK(![list.indexPathsForVisibleItems containsObject:target]);
+    UIButton *button = trackOptions(table);
+    UIAction *action = menuItems(button)[@"More options"];
+    HARNESS_CHECK(action);
+    CGFloat start = top(field);
+    [button sendAction:action];
+    if (!above) {
+        HARNESS_CHECK(!discs.opened && finishBatch && [table numberOfRowsInSection:0] == 500);
+        finishBatch();
+        finishBatch = nil;
+    }
+    await(^BOOL{ return discs.opened || notice; }, @"offscreen native track options");
+    HARNESS_CHECK(discs.openings == 1 && [discs.opened isEqual:target] &&
+                  [list.indexPathsForVisibleItems containsObject:target] && !notice);
+    if (!above) HARNESS_CHECK([table numberOfRowsInSection:0] == 502);
+    HARNESS_CHECK(!above || CGPointEqualToPoint(overlay.contentOffset, list.contentOffset));
+    HARNESS_CHECK(field.window && top(field) == start && [field.text isEqual:(above ? @"ZOE" : @"Lead")] && table.window && !table.hidden);
+    overlay.delegate = nil;
+    overlay.contentOffset = CGPointZero;
+    list.contentOffset = CGPointZero;
+    if (above) {
+        overlay.contentSize = overlay.bounds.size;
+        [list layoutIfNeeded];
+        type(field, @"Lead");
+        UIButton *latest = trackOptions(table);
+        UITableViewCell *guest = [table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:0]];
+        UIButton *pending = (id)guest.accessoryView;
+        UIAction *offscreen = menuItems(pending)[@"More options"];
+        UIAction *visible = menuItems(latest)[@"More options"];
+        HARNESS_CHECK(offscreen && visible);
+        for (NSNumber *clear in @[@NO, @YES]) {
+            discs.opened = nil;
+            [pending sendAction:offscreen];
+            HARNESS_CHECK(!discs.opened && !notice);
+            if (clear.boolValue) type(field, @"");
+            else [latest sendAction:visible];
+            __block BOOL drained = NO;
+            dispatch_async(dispatch_get_main_queue(), ^{ drained = YES; });
+            await(^BOOL{ return drained; }, @"queued scan after interruption");
+            HARNESS_CHECK(!notice && list.contentOffset.y == 0 && overlay.contentOffset.y == 0);
+            if (clear.boolValue) HARNESS_CHECK(!discs.opened && table.hidden);
+            else HARNESS_CHECK(discs.opened && discs.opened.section == 0);
+        }
+        type(field, @"ZOE");
+    }
+    overlay.contentSize = size;
+    list.dataSource = nil;
+    [list reloadData];
+    [list layoutIfNeeded];
+}
+
+static void exerciseActions(UITableView *table) {
     UIButton *button = trackOptions(table);
     NSDictionary *items = menuItems(button);
-    HARNESS_CHECK((items[@"More options"] != nil) == visible);
+    HARNESS_CHECK(items[@"More options"]);
     UIAction *like = items[@"Add to Liked Songs"], *queue = items[@"Add to Queue"], *add = items[@"Add to Playlist"];
     HARNESS_CHECK(like && queue && add);
     available = NO;
@@ -627,8 +736,10 @@ static void checks(UIWindowScene *scene) {
     field = activate(page, list);
     type(field, @"Lead");
     UITableView *pinned = SGTableIn(field.superview, 4);
-    respond(@[@{@"track":firstDisc}, single]);
-    await(^BOOL{ return [pinned numberOfRowsInSection:0] == 502; }, @"pinned results");
+    holdBatchFor = firstDisc.lastObject[@"uri"];
+    respond(@[single, @{@"track":firstDisc}]);
+    await(^BOOL{ return finishBatch && [pinned numberOfRowsInSection:0] == 500; }, @"pinned results before final batch");
+    offscreenOptions(list, overlay, field, pinned, NO);
     [window layoutIfNeeded];
     overlay.contentOffset = CGPointMake(0, 150);
     pinned.contentOffset = CGPointMake(0, 150);
@@ -684,7 +795,7 @@ static void checks(UIWindowScene *scene) {
     native.accessibilityIdentifier = @"Components.UI.ContextMenuButton-0000000000000000000002";
     [row.contentView addSubview:native];
     list.rows = @[row];
-    exerciseActions(more, NO);
+    exerciseActions(more);
     HARNESS_CHECK(!opened && !field.isFirstResponder);
     UIViewController *playlistPicker = [UIViewController new];
     playlistPicker.modalPresentationStyle = UIModalPresentationFullScreen;
@@ -696,17 +807,27 @@ static void checks(UIWindowScene *scene) {
     HARNESS_CHECK(field.window && [field.text isEqual:@"ZOE"] && !more.hidden &&
                   [onlyResult(more).textLabel.text isEqual:@"Été 서울"]);
     native.accessibilityIdentifier = @"Components.UI.ContextMenuButton-0000000000000000000001";
-    exerciseActions(more, YES);
     UIButton *options = trackOptions(more);
     UIAction *nativeAction = menuItems(options)[@"More options"];
     HARNESS_CHECK(nativeAction && !field.isFirstResponder);
-    list.rows = nil;
+    NSString *album = controller.restorationIdentifier;
+    controller.restorationIdentifier = @"spotify:album:0000000000000000000003";
     [options sendAction:nativeAction];
+    HARNESS_CHECK(!opened && [notice hasPrefix:@"Can’t open track options"]);
+    controller.restorationIdentifier = album;
+    notice = nil;
+    list.rows = nil;
+    [options sendAction:menuItems(options)[@"More options"]];
+    await(^BOOL{ return notice != nil; }, @"missing native button");
     HARNESS_CHECK(!opened && !played && notice.length && more.window);
     notice = nil;
+    offscreenOptions(list, overlay, field, more, YES);
     list.rows = @[row];
+    options = trackOptions(more);
+    overlay.contentOffset = CGPointMake(0, 120);
     [options sendAction:menuItems(options)[@"More options"]];
-    HARNESS_CHECK(opened && !played && !notice);
+    HARNESS_CHECK(opened && !played && !notice && overlay.contentOffset.y == 120 && list.contentOffset.y == 0);
+    overlay.contentOffset = CGPointZero;
     HARNESS_CHECK(more.window && more.superview.userInteractionEnabled && [field.text isEqual:@"ZOE"] &&
                   [onlyResult(more).textLabel.text isEqual:@"Été 서울"]);
     [navigation setViewControllers:@[[UIViewController new], controller] animated:NO];
