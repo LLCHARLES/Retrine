@@ -1,13 +1,22 @@
 #import "Core/SGUIMode.h"
 #import "Native/Player/FrontCover.h"
+#import <objc/runtime.h>
+
+static char observerKey;
+void SGNativeObserveCoverHolder(UIView *holder, id<SGNativeCoverObserver> observer) {
+    objc_setAssociatedObject(holder, &observerKey, observer, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
 
 %hook UIView
 - (void)didAddSubview:(UIView *)view {
     SGNativeForgetCover(self);
     %orig;
+    [objc_getAssociatedObject(self, &observerKey) coverChildrenChangedRemoving:nil];
 }
 - (void)willRemoveSubview:(UIView *)view {
     SGNativeForgetCover(self);
+    [objc_getAssociatedObject(self, &observerKey) coverChildrenChangedRemoving:view];
+    [objc_getAssociatedObject(view, &observerKey) coverChildrenChangedRemoving:view];
     %orig;
 }
 // Reordering siblings does not necessarily send attachment callbacks.

@@ -152,7 +152,7 @@ def ensure_tunnel():
         args = ["iproxy", "-s", "127.0.0.1", "-l", "-u", UDID, f"{PORT}:{DEVICE_PORT}"] if UDID else [
             "iproxy", f"{PORT}:{DEVICE_PORT if DEVICE_PORT_SETTING else PORT}"]
         try:
-            subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True, cwd="/")
         except OSError:
             startup_failure()
         for _ in range(30):

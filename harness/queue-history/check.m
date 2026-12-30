@@ -3,6 +3,7 @@
 // PlayerQueue.m with Spotify as the only behavioral double; harness/player/queue-check.m keeps the list's other checks.
 #import <UIKit/UIKit.h>
 #import "../album-covers/automatic-stills.h"
+NSDictionary *SGAlbumCoverPeekRecord(NSString *uri) { return nil; }
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "Shared/AlbumQueue/AlbumQueueNotice.h"

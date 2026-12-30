@@ -1083,6 +1083,27 @@ static UIViewController *showAllController(UICollectionView *list) {
     return [responder isKindOfClass:releasesController] ? (UIViewController *)responder : nil;
 }
 
+static char kCoveredKey;
+
+void SGRArtistSetReleasesCovered(UICollectionView *list, BOOL covered) {
+    BOOL handoff = SGRedesignedUI() && covered != (objc_getAssociatedObject(list, &kCoveredKey) != nil);
+    if (handoff) objc_setAssociatedObject(list, &kCoveredKey, covered ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (list.hidden != covered) list.hidden = covered;
+    if (!handoff) return;
+    // A hidden collection still self-sizes. Collapsing its rows can pull the entire
+    // snapshot and the next page into the viewport underneath the replacement.
+    SGRReleaseSizes *sizes = objc_getAssociatedObject(list, &kReleaseSizesKey);
+    if (!covered) {
+        scheduleReleaseFit(list, sizes);
+        return;
+    }
+    if (!sizes.filtering) return;
+    [sizes.emptySectionItems removeAllObjects];
+    UICollectionViewLayout *layout = list.collectionViewLayout;
+    [SGRPageMeasurements(layout).sgr_pageRowHeights removeAllObjects];
+    [layout invalidateLayout];
+}
+
 static UIView *showAllOrigin(UICollectionView *list) {
     return SGRArtistReleasesOrigin(showAllController(list));
 }
@@ -1430,13 +1451,14 @@ static void fitDiscography(UICollectionView *list, SGRReleaseSizes *sizes, NSDic
 // Offscreen release slots stay estimated until UIKit has a preferred size. Submit the snapshot's
 // slots after the current fitting pass, without materializing cells or resetting the rest of the page.
 static void scheduleReleaseFit(UICollectionView *list, SGRReleaseSizes *sizes) {
-    if (!sizes || sizes.scheduled) return;
+    if (!sizes || sizes.scheduled || objc_getAssociatedObject(list, &kCoveredKey)) return;
     sizes.scheduled = YES;
     __weak UICollectionView *weakList = list;
     dispatch_async(dispatch_get_main_queue(), ^{
         sizes.scheduled = NO;
         UICollectionView *current = weakList;
-        if (!current.window || objc_getAssociatedObject(current, &kReleaseSizesKey) != sizes) return;
+        if (!current.window || objc_getAssociatedObject(current, &kReleaseSizesKey) != sizes ||
+            objc_getAssociatedObject(current, &kCoveredKey)) return;
         UIView *page = SGRArtistPageOf(current);
         UIView *owner = page ?: showAllOrigin(current);
         if (!owner) return;
@@ -1643,7 +1665,8 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
         sizes.rows = nil;
         scheduleReleaseFit(list, sizes);
     }
-    BOOL release = row && row != NSNull.null && SGRArtistReleaseHidden(SGRArtistPageArtist(owner, NULL), row);
+    BOOL release = row && row != NSNull.null && !objc_getAssociatedObject(list, &kCoveredKey) &&
+        SGRArtistReleaseHidden(SGRArtistPageArtist(owner, NULL), row);
     if (!page) {
         BOOL empty = row == NSNull.null && [sizes.emptySectionItems containsObject:path];
         if (!release && !empty && objc_getAssociatedObject(cell, &kSettledKey)) SGRRestoreCell(cell, &kSettledKey);

@@ -27,6 +27,8 @@
 #import "NowPlaying.h"
 #import "Native/Appearance/Appearance.h"
 #import "Shared/Player/AudioQuality.h"
+#import "Shared/Player/PlayerState.h"
+#import "Shared/AnimatedArtwork/SGAlbumCovers.h"
 #import "Shared/AutoMix/SGTransitionGlow.h"
 #import "VideoCover.inc"
 
@@ -138,7 +140,99 @@ static void removeBackdrop(UIView *plane) {
 }
 %end
 
+@protocol SGNativeConfiguredCell <NSObject>
+@property(nonatomic, readonly) SPTPlayerTrack *currentTrack;
+@end
+
+@interface SGNativePlayingCover : NSObject <SGNativeCoverObserver>
+@property(nonatomic, weak) UIView *owner, *holder;
+@property(nonatomic, weak) UIImageView *host;
+@end
+
+static NSMapTable<UIView *, SGNativePlayingCover *> *playingCovers;
+
+@implementation SGNativePlayingCover
+- (void)coverChildrenChangedRemoving:(UIView *)removed {
+    UIView *owner = self.owner;
+    if (removed == self.holder || !owner || ![self.holder isDescendantOfView:owner]) {
+        SGAlbumCoverBindHost(self.host, nil, nil);
+        if (owner) [playingCovers removeObjectForKey:owner];
+        SGNativeObserveCoverHolder(self.holder, nil);
+        return;
+    }
+    UIImageView *host = nil;
+    for (UIView *child in self.holder.subviews) {
+        if (child != removed && [child isKindOfClass:UIImageView.class] &&
+            ![child conformsToProtocol:@protocol(SGAlbumCoverPresentation)]) host = (UIImageView *)child;
+    }
+    if (self.host != host) {
+        SGAlbumCoverBindHost(self.host, nil, nil);
+        self.host = host;
+    }
+    if (!host) return;
+    SPTPlayerTrack *track = [owner respondsToSelector:@selector(currentTrack)]
+        ? [(id<SGNativeConfiguredCell>)owner currentTrack] : SGPlayerState().track;
+    SGAlbumCoverBindHost(host, SGURIString(track.URI), SGTrackAlbumURI(track));
+}
+@end
+
+void SGNativeBindPlayingCover(UIView *owner, UIView *artwork) {
+    static char holderKey;
+    UIView *holder = SGFindIdentifier(artwork, @"Encore.ImageView", &holderKey);
+    SGNativePlayingCover *cover = [playingCovers objectForKey:owner];
+    if (cover.holder != holder) {
+        SGAlbumCoverBindHost(cover.host, nil, nil);
+        if (cover.holder) SGNativeObserveCoverHolder(cover.holder, nil);
+        if (!holder) {
+            [playingCovers removeObjectForKey:owner];
+            return;
+        }
+        cover = [SGNativePlayingCover new];
+        cover.owner = owner;
+        cover.holder = holder;
+        SGNativeObserveCoverHolder(holder, cover);
+        [playingCovers setObject:cover forKey:owner];
+    }
+    [cover coverChildrenChangedRemoving:nil];
+}
+
+static void bindPlayerCells(UIScrollView *list) {
+    for (UIView *cell in list.subviews) {
+        if (SGNativeIsCoverCell(cell) && [cell respondsToSelector:@selector(currentTrack)])
+            SGNativeBindPlayingCover(cell, cell);
+    }
+    if (list.dragging || list.decelerating) return;
+    UIView *cell = SGNativeFrontCell(list);
+    if (cell && round(CGRectGetMidX(cell.frame)) != round(CGRectGetMidX(list.bounds))) return;
+    SGNativeBindPlayingCover(list, SGNativeIsCoverCell(cell) && ![cell respondsToSelector:@selector(currentTrack)] ? cell : nil);
+}
+
+%hook _TtC28NowPlaying_ContentLayersImpl16CoverArtCellImpl
+- (void)setCurrentTrack:(SPTPlayerTrack *)track {
+    %orig;
+    SGNativeBindPlayingCover((UIView *)self, (UIView *)self);
+}
+%end
+
+@interface SGNativePlayingCovers : NSObject <SGPlayerStateObserver>
+@end
+@implementation SGNativePlayingCovers
+- (void)playerStateDidChange:(SPTPlayerState *)state {}
+- (void)playerStateDidReport:(SPTPlayerState *)state {
+    static NSString *uri, *album;
+    NSString *next = SGURIString(state.track.URI), *nextAlbum = SGTrackAlbumURI(state.track);
+    if ((uri == next || [uri isEqual:next]) && (album == nextAlbum || [album isEqual:nextAlbum])) return;
+    uri = next;
+    album = nextAlbum;
+    for (SGNativePlayingCover *cover in playingCovers.objectEnumerator.allObjects) {
+        if ([cover.owner isKindOfClass:UIScrollView.class]) bindPlayerCells((UIScrollView *)cover.owner);
+        else [cover coverChildrenChangedRemoving:nil];
+    }
+}
+@end
+
 static void refreshArtwork(UIScrollView *list) {
+    bindPlayerCells(list);
     placeNativeVideo(list, backdropOn ? kArtRadius : 0);
     if (!backdropOn) return;
     BOOL missing = NO;
@@ -215,8 +309,19 @@ static void styleTilt(UIView *tilt) {
 %hook _TtC35CreativeWorkCommons_CoverArtTiltKit16CoverArtTiltView
 - (void)layoutSubviews {
     %orig;
-    [tilts addObject:(UIView *)self];
-    if (backdropOn) styleTilt((UIView *)self);
+    UIView *tilt = (UIView *)self;
+    [tilts addObject:tilt];
+    if (tilt.bounds.size.width < SGNativeCoverMinWidth) {
+        static char titleKey;
+        for (UIView *row = tilt.superview; row; row = row.superview) {
+            if (![row isKindOfClass:UIStackView.class] || ((UIStackView *)row).axis != UILayoutConstraintAxisHorizontal) continue;
+            if (SGFindIdentifier(row, @"now-playing-title-label", &titleKey)) {
+                SGNativeBindPlayingCover(tilt, tilt);
+                break;
+            }
+        }
+    }
+    if (backdropOn) styleTilt(tilt);
 }
 %end
 
@@ -325,6 +430,10 @@ static void refreshAppearance(void) {
     lyrics = [NSHashTable weakObjectsHashTable];
     durations = [NSHashTable weakObjectsHashTable];
     lists = [NSHashTable weakObjectsHashTable];
+    playingCovers = [NSMapTable weakToWeakObjectsMapTable];
+    static SGNativePlayingCovers *covers;
+    covers = [SGNativePlayingCovers new];
+    SGAddPlayerStateObserver(covers);
     SGObserveNativePreferences(^{ refreshAppearance(); });
     %init;
     SGRequireClasses(@[

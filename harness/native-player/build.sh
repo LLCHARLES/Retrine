@@ -6,7 +6,7 @@ OUT=${OUT:-$(dirname "$0")/build}
 rm -rf "$OUT"; mkdir -p "$OUT/gen" "$OUT/NativePlayerHarness.app"
 
 for f in Native/Player/PlayerScrub.x Native/Player/PlayerDeclutter.x Native/Player/Player.x Native/Player/PlayerGestures.x Shared/Gestures/Gestures.x \
-    Shared/Player/ProgressBarSteps.x Native/Player/CoverUpdates.x \
+    Shared/Player/ProgressBarSteps.x Native/Player/CoverUpdates.x Native/NowPlayingBar/NowPlayingBar.x Shared/AnimatedArtwork/SGListCoverHook.x \
     Native/Declutter/ListUpdates.x Native/Declutter/CellSizing.x Native/Player/LyricsCard.x Native/Appearance/Repaint.x Native/Navbar/Navbar.x \
     Native/Navbar/TabBarHooks.x Native/Home/HomeDeclutter.x Native/Home/HomeGradient.x Native/Playlist/Playlist.x Native/Album/Album.x Native/Artist/Artist.x \
     Native/Appearance/Amoled.x Native/Appearance/ExplicitBadge.x Native/Lyrics/LyricsPage.x; do
@@ -16,8 +16,8 @@ for f in Native/Player/PlayerScrub.x Native/Player/PlayerDeclutter.x Native/Play
 done
 
 SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
-xcrun swiftc -target "$(uname -m)-apple-ios17.0-simulator" -sdk "$SDK" -parse-as-library -emit-object \
-    "$SRC/Shared/Navigation/StockTabItems.swift" -o "$OUT/gen/items.o"
+xcrun swiftc -target "$(uname -m)-apple-ios17.0-simulator" -sdk "$SDK" -parse-as-library -emit-object -wmo \
+    "$SRC/Shared/Navigation/StockTabItems.swift" "$SRC/Shared/AlbumQueue/AlbumPage.swift" -o "$OUT/gen/items.o"
 xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fobjc-arc -g -O0 \
     -I"$SRC" -I"$SRC/Native/Player" -I"$SRC/Shared/Player" -I"$SRC/Shared/Gestures" -I"$SRC/Native/Declutter" -I"$SRC/Native/Appearance" \
     -I"$SRC/Native/Navbar" -I"$SRC/Native/Home" -I"$SRC/Native/Playlist" -I"$SRC/Native/Artist" -I"$SRC/Native/Album" -isysroot "$SDK" -Wno-deprecated-declarations \
@@ -26,7 +26,7 @@ xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fo
     "$(dirname "$0")/../sponsorblock/markers-check.m" "$SRC"/Shared/SponsorBlock/SponsorBlockMarkers.m \
     "$SRC"/Shared/SponsorBlock/SponsorBlockModel.m "$SRC"/Shared/SponsorBlock/SponsorBlockPrefs.m \
     "$SRC"/Core/SGLog.m "$SRC"/Core/SGPrefs.m "$SRC"/Core/SGViewTree.m "$SRC"/Core/SG*Glass*.m \
-    "$SRC/Shared/ImageFraming/SGImageFraming.m" \
+    "$SRC/Shared/ImageFraming/SGImageFraming.m" -I"$SRC/Shared/AnimatedArtwork" -I"$SRC/Native/NowPlayingBar" -framework ImageIO \
     "$SRC"/Core/SGBackdrop.m "$SRC"/Core/SGFlagForce.m "$SRC"/Core/SGUIMode.m "$SRC"/Core/SGLocalize.m \
     "$SRC"/Shared/Gestures/GestureHold.m "$SRC"/Shared/Gestures/GestureZones.m \
     "$SRC"/Native/Declutter/Declutter.m "$SRC"/Native/Appearance/NativePreferences.m "$SRC"/Native/Appearance/PlayerSurfaces.m "$SRC"/Native/Navbar/NavbarLayout.m \

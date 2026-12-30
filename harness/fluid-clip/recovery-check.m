@@ -57,7 +57,7 @@ static BOOL stillSucceeds;
 static NSString *sg_track, *sg_shown, *sg_shownUID, *sg_noClip, *sg_stillOf;
 static id sg_motionPoster;
 static NSURL *sg_motionFile;
-static void setClip(NSURL *file, id poster) {
+static void setClip(NSURL *file, id poster, BOOL canvas) {
     sg_motionFile = file;
     sg_motionPoster = poster;
 }

@@ -132,7 +132,7 @@ static NSUInteger lastIndexOf(NSArray<SPTPlayerTrack *> *tracks, SPTPlayerTrack 
             [self showPlayerState:state key:key];
             if (!_fetching && ![_completedKey isEqual:key]) [self refreshQueue];
         } else {
-            if (SGAlbumCoverHasStills()) [self reconcileArtwork:state repaint:YES];
+            if (SGAlbumCoverHasStills() || _hasAlbumFrames) [self reconcileArtwork:state repaint:YES];
             [self updateHistoryVisibility];
         }
         return;

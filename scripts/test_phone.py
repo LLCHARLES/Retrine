@@ -13,6 +13,8 @@ class RelayPorts(unittest.TestCase):
              patch("shutil.which", return_value="/bin/iproxy"), patch("subprocess.Popen") as spawn, \
              patch("subprocess.check_output", side_effect=["42", "iproxy -u ALPHA 8185:8085"]):
             tunnel()
+        self.assertEqual(spawn.call_args.kwargs["cwd"], "/")
+        self.assertIs(spawn.call_args.kwargs["start_new_session"], True)
         return spawn.call_args.args[0]
 
     def test_unqualified_explicit_device_port(self):

@@ -1,7 +1,9 @@
 #import "../harness-fail.h"
 #import "../shared/no-artist-profile.h"
-#import "../shared/native-album-fixture.h"
-#import "../shared/no-album-page.h"
+#import "../shared/no-album-framing.h"
+#define SG_FIXTURE_REAL_OVERLAY
+#import "../album-covers/automatic-stills.h"
+#import "../album-covers/framing-fixture.h"
 #import <objc/runtime.h>
 #import "Core/SGViewTree.h"
 #import "Core/SGPrefs.h"
@@ -16,6 +18,13 @@
 #import "Shared/Player/SpeedPitch.h"
 
 BOOL SGAlbumDownloadMoves(UIView *more, UIView *download) { return NO; }
+UIViewController *SGTopController(void) { return nil; }
+NSString *SGAlbumCoverUniqueAlbum(NSString *key) { return nil; }
+NSDictionary *SGAlbumCoverPeekRecord(NSString *uri) { return nil; }
+NSArray *SGListeningBannerFormats(void) { return @[]; }
+BOOL SGApplyListeningBanner(UIView *tooltip, NSArray *formats) { return NO; }
+@interface _TtC18NowPlaying_BarImpl27NowPlayingBarViewController : UIViewController @end
+@implementation _TtC18NowPlaying_BarImpl27NowPlayingBarViewController @end
 #import "Shared/LyricsPiP/LyricsPiP.h"
 
 BOOL SGArtistFollowing(UIView *page, NSString *identity, BOOL *following, dispatch_block_t changed) { return NO; }
@@ -493,6 +502,7 @@ static void checkRecycledCard(UIWindow *window) {
 
 @interface HarnessTrack : NSObject
 @property (nonatomic, copy) NSString *URI, *trackTitle, *artistName;
+@property (nonatomic, copy) NSDictionary *metadata;
 @end
 @implementation HarnessTrack @end
 @interface HarnessState : NSObject
@@ -505,12 +515,19 @@ static void checkRecycledCard(UIWindow *window) {
 - (BOOL)isLoading { return NO; }
 @end
 static HarnessState *state;
-static __weak id<SGPlayerStateObserver> observer;
+static NSHashTable<id<SGPlayerStateObserver>> *observers;
 static SGLyricsResult *sheet;
 @implementation SGLyricsResult @end
 SPTPlayerState *SGPlayerState(void) { return (id)state; }
 NSString *SGURIString(id uri) { return uri; }
-void SGAddPlayerStateObserver(id<SGPlayerStateObserver> viewer) { observer = viewer; }
+void SGAddPlayerStateObserver(id<SGPlayerStateObserver> viewer) {
+    if (!observers) observers = [NSHashTable weakObjectsHashTable];
+    [observers addObject:viewer];
+}
+static void reportPlayer(void) {
+    for (id<SGPlayerStateObserver> viewer in observers.allObjects)
+        if ([viewer respondsToSelector:@selector(playerStateDidReport:)]) [viewer playerStateDidReport:SGPlayerState()];
+}
 NSString *SGKaraokePlayingTrack(void) { return state.track.URI; }
 NSInteger SGKaraokeDelayMs(void) { return 0; }
 NSNumber *SGLyricsPinnedID(NSString *key) { return nil; }
@@ -542,6 +559,108 @@ static NSMutableArray<NSTimer *> *scheduled;
 }
 @end
 
+static UIView *emptyHolder(UIView *root) {
+    UIView *holder = [[UIView alloc] initWithFrame:root.bounds];
+    holder.accessibilityIdentifier = @"Encore.ImageView";
+    [root addSubview:holder];
+    return holder;
+}
+
+static UIImageView *installCover(UIView *holder) {
+    UIImageView *image = [[UIImageView alloc] initWithFrame:holder.bounds];
+    image.image = splitCover();
+    [holder addSubview:image];
+    return image;
+}
+
+static void checkPlayingCovers(UIWindow *window) {
+    NSString *album = @"spotify:album:0000000000000000000496";
+    state = [HarnessState new];
+    state.track = [HarnessTrack new];
+    state.track.URI = @"spotify:track:one";
+    state.track.metadata = @{@"album_uri":album};
+    reportPlayer();
+    UIView *scene = [[UIView alloc] initWithFrame:window.bounds];
+    scene.traitOverrides.displayScale = 2;
+    [window addSubview:scene];
+    UIViewController *bar = [_TtC18NowPlaying_BarImpl27NowPlayingBarViewController new];
+    bar.view.frame = CGRectMake(0, 0, 40, 40);
+    bar.view.accessibilityIdentifier = @"SPTNowPlayingBar";
+    [scene addSubview:bar.view];
+    UIView *miniHolder = emptyHolder(bar.view);
+    [bar viewDidLayoutSubviews];
+    HARNESS_CHECK(SGImageFramingSave(SGImageFramingAlbum, album, (SGImageFraming){0.25,0.5,2}));
+    UIScrollView *list = [[NSClassFromString(@"_TtC35NowPlaying_ContentLayerPlatformImpl24AccessibleCollectionView") alloc]
+        initWithFrame:CGRectMake(0, 50, 300, 300)];
+    UIView *cell = [[NSClassFromString(@"_TtC28NowPlaying_ContentLayersImpl16CoverArtCellImpl") alloc] initWithFrame:list.bounds];
+    [scene addSubview:list];
+    [list addSubview:cell];
+    UIView *squareHolder = emptyHolder(cell);
+    [cell setValue:state.track forKey:@"currentTrack"];
+    [list layoutSubviews];
+    UIView *tilt = [[NSClassFromString(@"_TtC35CreativeWorkCommons_CoverArtTiltKit16CoverArtTiltView") alloc]
+        initWithFrame:CGRectMake(0, 0, 44, 44)];
+    UILabel *label = [UILabel new];
+    label.accessibilityIdentifier = @"now-playing-title-label";
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[tilt, label]];
+    [scene addSubview:row];
+    UIView *titleHolder = emptyHolder(tilt);
+    UIImageView *canvas = installCover(emptyHolder(scene));
+    [tilt layoutSubviews];
+    NSMutableArray<UIImageView *> *covers = [NSMutableArray array];
+    for (UIView *holder in @[miniHolder, squareHolder, titleHolder]) {
+        UIImageView *first = installCover(holder);
+        HARNESS_CHECK(coverSides(first, YES, YES));
+        UIImageView *replacement = installCover(holder);
+        HARNESS_CHECK(coverSides(first, YES, NO));
+        [first removeFromSuperview];
+        HARNESS_CHECK(coverSides(replacement, YES, YES));
+        [covers addObject:replacement];
+    }
+    UIImageView *mini = covers[0], *square = covers[1], *title = covers[2];
+    HARNESS_CHECK(coverSides(canvas, YES, NO));
+    HARNESS_CHECK(SGImageFramingSave(SGImageFramingAlbum, album, (SGImageFraming){0.75,0.5,2}));
+    mini.image = splitCover();
+    for (UIImageView *cover in covers) HARNESS_CHECK(coverSides(cover, NO, NO));
+    list.contentSize = CGSizeMake(600, 300);
+    list.contentOffset = CGPointMake(150, 0);
+    [list layoutSubviews];
+    HARNESS_CHECK(coverSides(square, NO, NO));
+    list.contentOffset = CGPointZero;
+    [list layoutSubviews];
+    HARNESS_CHECK(coverSides(square, NO, NO));
+    NSString *other = @"spotify:album:0000000000000000000497";
+    HARNESS_CHECK(SGImageFramingSave(SGImageFramingAlbum, other, (SGImageFraming){0.25,0.5,2}));
+    HarnessTrack *incoming = [HarnessTrack new];
+    incoming.URI = @"spotify:track:two";
+    incoming.metadata = @{@"album_uri":other};
+    UIView *next = [[cell.class alloc] initWithFrame:CGRectMake(300, 0, 300, 300)];
+    [list addSubview:next];
+    UIImageView *nextImage = installCover(emptyHolder(next));
+    [next setValue:incoming forKey:@"currentTrack"];
+    list.contentOffset = CGPointMake(300, 0);
+    [list layoutSubviews];
+    HARNESS_CHECK(coverSides(nextImage, YES, YES));
+    list.contentOffset = CGPointMake(150, 0);
+    [list layoutSubviews];
+    state.track = incoming;
+    reportPlayer();
+    HARNESS_CHECK(coverSides(square, NO, NO) && coverSides(nextImage, YES, YES));
+    HARNESS_CHECK(coverSides(mini, YES, YES) && coverSides(title, YES, YES));
+    [cell setValue:incoming forKey:@"currentTrack"];
+    HARNESS_CHECK(coverSides(square, YES, YES));
+    SGImageFramingClear(SGImageFramingAlbum, @[other]);
+    state.track.metadata = @{};
+    reportPlayer();
+    for (UIImageView *cover in covers) HARNESS_CHECK(coverSides(cover, YES, NO));
+    state.track.metadata = @{@"album_uri":album};
+    reportPlayer();
+    HARNESS_CHECK(coverSides(mini, NO, NO));
+    SGImageFramingClear(SGImageFramingAlbum, @[album]);
+    for (UIImageView *cover in covers) HARNESS_CHECK(coverSides(cover, YES, NO));
+    [scene removeFromSuperview];
+}
+
 static void checkLocalLyrics(void) {
     state = [HarnessState new];
     state.position = 30;
@@ -570,7 +689,7 @@ static void checkLocalLyrics(void) {
         return [t.fireDate timeIntervalSinceDate:before] >= 30 && [t.fireDate timeIntervalSinceDate:after] <= 30;
     }]];
     HARNESS_CHECK([boundaryTimers containsObject:timer]);
-    [observer playerStateDidReport:SGPlayerState()];
+    reportPlayer();
     HARNESS_CHECK(timer.valid && [viewer valueForKey:@"timer"] == timer);
     before = NSDate.date;
     state.playbackSpeed = 2;
@@ -582,20 +701,20 @@ static void checkLocalLyrics(void) {
                   [timer.fireDate timeIntervalSinceDate:after] <= 15);
     state.position = 61;
     state.playbackSpeed = 1;
-    [observer playerStateDidReport:SGPlayerState()];
+    reportPlayer();
     HARNESS_CHECK(!timer.valid && lineIn(viewer.view, @"First").alpha == 1);
     timer = [viewer valueForKey:@"timer"];
     state.position = 72;
-    [observer playerStateDidReport:SGPlayerState()];
+    reportPlayer();
     HARNESS_CHECK(!timer.valid && lineIn(viewer.view, @"First").alpha == 1);
     state.position = 83;
-    [observer playerStateDidReport:SGPlayerState()];
+    reportPlayer();
     HARNESS_CHECK(lineIn(viewer.view, @"First").alpha == 1 && [[viewer valueForKey:@"timer"] isValid]);
     state.position = 85;
-    [observer playerStateDidReport:SGPlayerState()];
+    reportPlayer();
     HARNESS_CHECK(lineIn(viewer.view, @"Next").alpha == 1 && lineIn(viewer.view, @"First").alpha < 1);
     state.position = 61;
-    [observer playerStateDidReport:SGPlayerState()];
+    reportPlayer();
     timer = [viewer valueForKey:@"timer"];
     HARNESS_CHECK(timer.valid);
     [viewer viewDidDisappear:NO];
@@ -615,6 +734,7 @@ void CheckNativeUI(UIWindow *window, void (^done)(void)) {
     checkTabLabels();
     checkAlbum(window);
     checkRecycledCard(window);
+    checkPlayingCovers(window);
     checkLocalLyrics();
     checkOverlays(window);
     checkAppearance();

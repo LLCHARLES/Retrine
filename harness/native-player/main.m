@@ -68,7 +68,9 @@ __attribute__((objc_runtime_name("SGCustomVideo")))
 @interface _TtC20NowPlaying_ModesImpl23InformationElementsUnit : UIViewController @end
 @implementation _TtC20NowPlaying_ModesImpl23InformationElementsUnit @end
 
-@interface _TtC28NowPlaying_ContentLayersImpl16CoverArtCellImpl : UIView @end
+@interface _TtC28NowPlaying_ContentLayersImpl16CoverArtCellImpl : UIView
+@property(nonatomic, strong) SPTPlayerTrack *currentTrack;
+@end
 @implementation _TtC28NowPlaying_ContentLayersImpl16CoverArtCellImpl @end
 @interface _TtC35CreativeWorkCommons_CoverArtTiltKit16CoverArtTiltView : UIView
 @property (nonatomic) BOOL inspected;

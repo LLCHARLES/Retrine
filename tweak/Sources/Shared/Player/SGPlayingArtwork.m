@@ -134,12 +134,6 @@ static void display(SGRDisplayedArtwork *next) {
     [NSNotificationCenter.defaultCenter postNotificationName:SGPlayingArtworkDidChange object:nil];
     currentChanged();
 }
-UIImage *SGPlayingArtworkStill(UIImage *original, NSString *album, BOOL storedCover) {
-    if (!original || !SGImageFramingHas(SGImageFramingAlbum, album)) return original;
-    if (storedCover && [SGAlbumCoverPeekRecord(album)[@"kind"] isEqual:@"photo"]) return original;
-    CGFloat side = original.size.width * original.scale;
-    return SGImageFramingRender(original, SGImageFramingGet(SGImageFramingAlbum, album), CGSizeMake(side, side));
-}
 static void publish(UIImage *image, NSString *key, SGArtworkQuality quality, SGArtworkAvailability availability) {
     if (![wanted.source isEqual:key]) return;
     if ((displayed.album == wanted.album || [displayed.album isEqual:wanted.album]) && currentSongArtwork() &&

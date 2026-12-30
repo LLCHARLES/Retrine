@@ -10,6 +10,7 @@
 
 // Whether the view belongs to one of the player's artwork cells, rather than an album header.
 BOOL SGInPlayerCover(UIView *view);
+void SGNativeBindPlayingCover(UIView *owner, UIView *artwork);
 
 // Parts of the player to hide, one switch each (PlayerDeclutter.x). An unset switch is off.
 #define SGHideShuffle @"spotifyglass.hide.shuffle"

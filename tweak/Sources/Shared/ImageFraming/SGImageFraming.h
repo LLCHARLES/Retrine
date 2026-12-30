@@ -13,6 +13,7 @@ NSDictionary *SGImageFramingExport(NSDictionary *map);
 BOOL SGImageFramingRestore(NSUserDefaults *store, NSDictionary *map);
 void SGImageFramingSetAlbumWriter(BOOL (*writer)(NSString *, SGImageFraming));
 BOOL SGImageFramingHas(SGImageFramingKind kind, NSString *uri);
+BOOL SGImageFramingHasAlbums(void);
 SGImageFraming SGImageFramingGet(SGImageFramingKind kind, NSString *uri);
 BOOL SGImageFramingSave(SGImageFramingKind kind, NSString *uri, SGImageFraming framing);
 void SGImageFramingClear(SGImageFramingKind kind, NSArray<NSString *> *uris);

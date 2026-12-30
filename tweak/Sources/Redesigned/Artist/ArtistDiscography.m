@@ -428,6 +428,7 @@ typedef NS_ENUM(NSUInteger, DiscAction) { DiscQueue, DiscPlaylist, DiscLike };
     __weak UICollectionView *_nativeList;
     __weak UIViewController *_controller;
     UIActivityIndicatorView *_loading;
+    BOOL _extendingFallback;
     NSTimer *_rowWait;
     UICollectionView *_fullList;
     CGFloat _nativeCoverSide;
@@ -506,6 +507,11 @@ static UIView *releaseChips(UIViewController *controller) {
     [view fitList:list chips:releaseChips(controller)];
 }
 
+- (void)didMoveToSuperview {
+    [super didMoveToSuperview];
+    if (!self.superview && _nativeList) SGRArtistSetReleasesCovered(_nativeList, NO);
+}
+
 + (void)layoutReleases:(UICollectionView *)list controller:(UIViewController *)controller {
     SGRArtistDiscography *view = objc_getAssociatedObject(controller, &releasesKey);
     NSString *artist = list ? originArtist(SGRArtistReleasesOrigin(controller), NULL) : nil;
@@ -547,9 +553,12 @@ static UIView *releaseChips(UIViewController *controller) {
     NSSet *required = albums.set;
     // A failed catalog can be retried with just the active pill's rows.
     NSSet *unfiltered = samePage && view.required ? view->_unfilteredRows : required;
+    // When the native fallback paginates, leave its scroll anchor and fitted rows
+    // intact until the larger catalog actually succeeds.
+    BOOL extendingFallback = samePage && view.required && !view->_records && !view->_load &&
+        [view.required isSubsetOfSet:required];
     if (view && (!samePage ||
                  (view.required && !view->_load && required.count && ![view.required isEqual:required] && ![required isSubsetOfSet:view.albums]))) {
-        if (view.superview) view->_nativeList.hidden = NO;
         [view removeFromSuperview];
         [view invalidate];
         objc_setAssociatedObject(controller, &releasesKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -560,7 +569,6 @@ static UIView *releaseChips(UIViewController *controller) {
     if (!required.count && !awaitingRows && !(view && view->_load)) {
         if (view.superview) {
             [view stopLoading];
-            list.hidden = NO;
             [view removeFromSuperview];
             if (view.selection) [view endSelection];
         }
@@ -570,6 +578,7 @@ static UIView *releaseChips(UIViewController *controller) {
         view = [[self alloc] initWithFrame:CGRectZero];
         view->_controller = controller;
         view->_nativeList = list;
+        view->_extendingFallback = extendingFallback;
         view->_artist = [artist copy];
         objc_setAssociatedObject(controller, &releasesKey, view, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         if (awaitingRows) {
@@ -600,14 +609,13 @@ static UIView *releaseChips(UIViewController *controller) {
             disc->_records = records;
             if (!records) {
                 [disc stopLoading];
-                if (disc.superview) disc->_nativeList.hidden = NO;
                 [disc removeFromSuperview];
             }
             [disc->_controller.viewIfLoaded setNeedsLayout];
         }];
     }
     if (!view->_records) {
-        if (SGRedesignedUI() && (awaitingRows || view->_load)) {
+        if (SGRedesignedUI() && (awaitingRows || (view->_load && !view->_extendingFallback))) {
             [view fitList:list chips:chips];
             if (!view->_loading) {
                 view->_loading = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
@@ -653,7 +661,7 @@ static UIView *releaseChips(UIViewController *controller) {
 }
 - (void)fitList:(UICollectionView *)list chips:(UIView *)chips {
     if (self.superview != list.superview) [list.superview insertSubview:self aboveSubview:list];
-    if (!list.hidden) list.hidden = YES;
+    SGRArtistSetReleasesCovered(list, YES);
     self.backgroundColor = list.backgroundColor ?: UIColor.clearColor;
     self.semanticContentAttribute = list.semanticContentAttribute;
     UIEdgeInsets insets = list.adjustedContentInset;

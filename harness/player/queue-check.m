@@ -7,7 +7,9 @@ static NSURL *SGFixtureStill;
 void SGFixtureTag(UIImage *, NSString *);
 #else
 #import "../album-covers/automatic-stills.h"
+NSDictionary *SGAlbumCoverPeekRecord(NSString *uri) { return SGAlbumCoverStillURL(uri) ? @{@"kind":@"photo"} : nil; }
 #endif
+#import "../album-covers/framing-fixture.h"
 #import "Core/SGCore.h"
 #import "Shared/AlbumQueue/AlbumQueueNotice.h"
 #import "Shared/Player/PlayerState.h"
@@ -291,7 +293,11 @@ NSURL *SGRPlayerTrackCoverURL(SPTPlayerTrack *track, NSString *album, BOOL small
     NSURL *chosen = SGAlbumCoverStillURL(album);
     if (chosen) return chosen;
     if ([SGURIString(track.URI) isEqual:@"spotify:track:snapshot-art"] && !track.metadata[@"image_url"]) return nil;
-    if (!track.trackTitle.length || [track.trackTitle isEqual:@"Current"] || [SGURIString(track.URI) isEqual:@"spotify:track:without-art"]) return nil;
+    if ([track.trackTitle isEqual:@"Current"]) {
+        NSString *url = track.metadata[@"image_url"];
+        return url ? [NSURL URLWithString:url] : nil;
+    }
+    if (!track.trackTitle.length || [SGURIString(track.URI) isEqual:@"spotify:track:without-art"]) return nil;
     return [[NSURL fileURLWithPath:@"/fixture"] URLByAppendingPathComponent:track.trackTitle];
 }
 NSProgress *SGRLoadTrackCover(NSURL *url, void (^done)(UIImage *image)) {
@@ -2259,7 +2265,7 @@ static void checkRowSwipes(void) {
 }
 
 static void prepareQueue(void) {
-    fetchedCover = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(8, 8)] imageWithActions:^(UIGraphicsImageRendererContext *context) {}];
+    fetchedCover = splitCover();
     player = [QueuePlayer new];
     player.currentQueue = [QueueSnapshot new];
     player.currentQueue.track = song(@"current", @"Current");
@@ -2468,6 +2474,21 @@ static void run(void) {
     QueueTrack *original = player.currentQueue.nextTracks.firstObject;
     NSArray *savedNext = player.currentQueue.nextTracks;
     SGFixtureAlbum = @"spotify:album:0000000000000000000003";
+    NSURL *shared = SGRPlayerTrackCoverURL(original, nil, YES);
+    [state.track setValue:@{@"image_url":shared.absoluteString, @"album_uri":SGFixtureAlbum} forKey:@"metadata"];
+    HARNESS_CHECK(SGImageFramingSave(SGImageFramingAlbum, SGFixtureAlbum, (SGImageFraming){0.25,0.5,2}));
+    check(coverSides([[UIImageView alloc] initWithImage:shown(row(1,0))], YES, YES) && shown(row(2,0)) == fetchedCover,
+          @"Now Playing crops the left half without changing another album sharing its cached image");
+    [original setValue:@{@"album_uri":SGFixtureAlbum} forKey:@"metadata"];
+    report(@"100");
+    HARNESS_CHECK(SGImageFramingSave(SGImageFramingAlbum, SGFixtureAlbum, (SGImageFraming){0.75,0.5,2}));
+    check(coverSides([[UIImageView alloc] initWithImage:shown(row(1,0))], NO, NO) &&
+          coverSides([[UIImageView alloc] initWithImage:shown(row(2,0))], NO, NO),
+          @"editing the crop updates Now Playing and the upcoming song with the same album");
+    SGImageFramingClear(SGImageFramingAlbum, @[SGFixtureAlbum]);
+    check(shown(row(1,0)) == fetchedCover && shown(row(2,0)) == fetchedCover, @"reset restores both original thumbnails");
+    [state.track setValue:@{} forKey:@"metadata"];
+    [original setValue:@{} forKey:@"metadata"];
     SGFixtureStill = [NSURL fileURLWithPath:@"/queue.still.jpg"];
     [state setValue:savedNext forKey:@"future"];
     [state setValue:player.currentQueue.prevTracks forKey:@"reverse"];

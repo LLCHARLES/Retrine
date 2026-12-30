@@ -1,4 +1,6 @@
 #import "PlayerState.h"
+#import "Shared/AnimatedArtwork/SGAlbumCovers.h"
+#import "Shared/ImageFraming/SGImageFraming.h"
 
 typedef NS_ENUM(NSInteger, SGArtworkQuality) {
     SGArtworkQualityLow, SGArtworkQualityHigh, SGArtworkQualityExact,
@@ -10,7 +12,12 @@ extern NSNotificationName const SGCurrentArtworkDidChange;
 UIImage *SGCurrentArtwork(void);
 UIImage *SGDisplayedArtwork(NSString **trackURI, NSString **identity);
 NSString *SGPlayingArtworkSource(SPTPlayerTrack *track, NSURL **url);
-UIImage *SGPlayingArtworkStill(UIImage *original, NSString *album, BOOL storedCover);
+static inline UIImage *SGPlayingArtworkStill(UIImage *original, NSString *album, BOOL storedCover) {
+    if (!original || !SGImageFramingHas(SGImageFramingAlbum, album)) return original;
+    if (storedCover && [SGAlbumCoverPeekRecord(album)[@"kind"] isEqual:@"photo"]) return original;
+    CGFloat side = original.size.width * original.scale;
+    return SGImageFramingRender(original, SGImageFramingGet(SGImageFramingAlbum, album), CGSizeMake(side, side));
+}
 void SGEnablePlayingArtwork(BOOL enabled);
 void SGInstallPlayingArtworkHosts(BOOL (^active)(void), void (^bind)(NSString *, NSString *, NSSet *),
                                   void (^resume)(BOOL));

@@ -79,6 +79,10 @@ BOOL SGImageFramingHas(SGImageFramingKind kind, NSString *uri) {
     NSString *key = uri ? keyFor(kind, uri) : nil;
     return key && validFrame(frames()[key]);
 }
+BOOL SGImageFramingHasAlbums(void) {
+    for (NSString *key in frames()) if ([key hasPrefix:@"album/"]) return YES;
+    return NO;
+}
 SGImageFraming SGImageFramingGet(SGImageFramingKind kind, NSString *uri) {
     NSString *key = uri ? keyFor(kind, uri) : nil;
     NSDictionary *row = key ? frames()[key] : nil;

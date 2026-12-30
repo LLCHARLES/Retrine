@@ -8,3 +8,8 @@ UIImageView *SGNativeCoverImage(UIView *root);
 UIImage *SGNativeArtwork(UIView *cell, BOOL *missing);
 UIView *SGNativeCoverTilt(UIView *cell);
 void SGNativeForgetCover(UIView *cell);
+
+@protocol SGNativeCoverObserver <NSObject>
+- (void)coverChildrenChangedRemoving:(UIView *)child;
+@end
+void SGNativeObserveCoverHolder(UIView *holder, id<SGNativeCoverObserver> observer);

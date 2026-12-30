@@ -5,6 +5,7 @@
 // The ConnectStateView under the title ("playing on ...") sits in InformationContainer and stays.
 #import "Core/SGCore.h"
 #import "Shared/Player/SGBarProgress.h"
+#import "Native/Player/NowPlaying.h"
 #import "NowPlayingBar.h"
 
 static BOOL insideClass(UIView *view, NSString *marker) {
@@ -27,6 +28,8 @@ static void hideConnectButton(UIView *bar) {
 - (void)viewDidLayoutSubviews {
     %orig;
     UIView *bar = ((UIViewController *)self).view;
+    static char cardKey;
+    SGNativeBindPlayingCover(bar, SGFindIdentifier(bar, @"SPTNowPlayingBar", &cardKey));
     static __weak UIView *hiddenLine;
     if (SGBarInSheet(bar)) {
         if ([hiddenLine isDescendantOfView:bar]) SGHideBarLine(&hiddenLine, nil);
@@ -59,7 +62,6 @@ static void hideConnectButton(UIView *bar) {
     if (tooltip) {
         %init(ListeningBanner, SGNativeTooltip = tooltip);
     }
-    if (!SGHidden(SGHideBarConnect) && !SGHidden(SGHideBarProgress)) return;
     %init;
     SGRequireClasses(@[@"_TtC18NowPlaying_BarImpl27NowPlayingBarViewController"]);
 }

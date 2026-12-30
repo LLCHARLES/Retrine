@@ -19,7 +19,7 @@
 #import "Shared/Player/PlayerVoice.h"
 #import "Shared/LyricsPiP/LyricsPiPOverlay.h"
 #import "Shared/Player/DJQueue.h"
-#import "Shared/AnimatedArtwork/SGAlbumCovers.h"
+#import "Shared/Player/SGPlayingArtwork.h"
 #import "Shared/AutoMix/AutoMix.h"
 #import "Shared/AutoMix/AutoMixPreview.h"
 #import "Shared/AlbumQueue/AlbumQueueNotice.h"
@@ -450,6 +450,7 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
     NSUInteger _returnGeneration;
 
     NSDictionary<NSIndexPath *, SGRQueueArtwork *> *_descriptors;
+    BOOL _hasAlbumFrames;
     // Share pixels by source and size, never by the URI of the song that requested them.
     NSCache<NSArray *, UIImage *> *_covers;
     NSMutableDictionary<NSArray *, SGRQueueCoverRequest *> *_coming;
@@ -580,6 +581,8 @@ typedef NS_ENUM(NSUInteger, SGRQueueDragFinish) {
     _covers.countLimit = kMaxRows + kHistoryRows + 1;
     _covers.totalCostLimit = 5 * 1024 * 1024; // One complete queue of 48 pt RGBA thumbnails at 3x.
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(coversChanged:) name:SGAlbumCoverChanged object:nil];
+    _hasAlbumFrames = SGImageFramingHasAlbums();
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(coversChanged:) name:SGImageFramingDidChange object:nil];
     _coming = [NSMutableDictionary dictionary];
     self.tableView.accessibilityIdentifier = @"retrine.queue";
     SPTPlayerState *state = SGPlayerState();

@@ -129,8 +129,8 @@ NSString *SGLaunchAnimationStyleSymbol(SGLaunchAnimationStyle style) {
     }
 }
 
-BOOL SGLaunchAnimationShouldPlayForLaunch(SGLaunchAnimationStyle style, BOOL reduceMotion, BOOL stockMode) {
-    if (stockMode || reduceMotion) return NO;
+BOOL SGLaunchAnimationShouldPlayForLaunch(SGLaunchAnimationStyle style, BOOL reduceMotion) {
+    if (reduceMotion) return NO;
     return SGLaunchAnimationSanitizeStyle(style) != SGLaunchAnimationStyleNone;
 }
 
@@ -846,7 +846,7 @@ UIView *SGLaunchAnimationPresentOnWindow(UIWindow *window,
         return nil;
     }
     BOOL reduceMotion = UIAccessibilityIsReduceMotionEnabled();
-    if (!isPreview && !SGLaunchAnimationShouldPlayForLaunch(style, reduceMotion, SGHidden(SGKeyStock))) {
+    if (!isPreview && !SGLaunchAnimationShouldPlayForLaunch(style, reduceMotion)) {
         if (completion) completion();
         return nil;
     }

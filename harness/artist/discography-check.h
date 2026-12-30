@@ -1852,10 +1852,15 @@ static void verifyLateReleases(UINavigationController *navigation, dispatch_bloc
     HarnessWhen(@"Show all appears before the snapshot", ^BOOL { return list.window != nil; }, ^{
         [page.view layoutIfNeeded];
         HARNESS_CHECK(list.hidden == SGRedesignedUI());
+        if (SGRedesignedUI()) SGRArtistSetReleaseHidden(kHiddenArtist, kAlbumShawn, @"Shawn", nil, YES);
         populateReleases(page, list, YES);
-        HarnessWhen(@"catalog without late album returned", ^BOOL { return lateAlbumOmitted && !batchActive; }, ^{
+        HarnessWhen(@"incomplete catalog returns filtered native sections", ^BOOL {
+            return lateAlbumOmitted && !batchActive && !list.hidden &&
+                (!SGRedesignedUI() || fittedRows(list, @[@0, @0, @48, @72, @72]));
+        }, ^{
             [page.view layoutIfNeeded];
             HARNESS_CHECK(lateAlbumReachable(list));
+            if (SGRedesignedUI()) SGRArtistSetReleaseHidden(kHiddenArtist, kAlbumShawn, nil, nil, NO);
             releaseSnapshot(page, list, @[@"Albums", kAlbumShawn]);
             HarnessWhen(@"Albums pill recovers after incomplete catalog", ^BOOL { return list.hidden && projectedReleases(page).window; }, ^{
                 checkAlbumsSelection(projectedReleases(page));
@@ -1924,11 +1929,24 @@ static void verifyGuestCompilations(UINavigationController *navigation, BOOL lat
     NSString *guest = @"spotify:album:000000000000000000002q";
     NSString *soundtrack = @"spotify:album:000000000000000000002r";
     NSArray *catalog = @[@"Albums", kAlbumShawn, @"Compilations", guest, soundtrack];
+    BOOL crowded = SGRedesignedUI() && !lateChip;
+    void (^crowdedSnapshot)(void) = ^{
+        NSMutableArray *rows = [NSMutableArray arrayWithObject:@"Compilations"];
+        for (NSUInteger i = 0; i < 300; i++) [rows addObject:guest];
+        [rows addObject:soundtrack];
+        releaseSnapshot(page, native, rows);
+        [native layoutIfNeeded];
+        if (!native.hidden || native.contentSize.height <= native.bounds.size.height)
+            HARNESS_FAIL(@"Covered Compilations reached pagination: %.1fpt for %lu rows",
+                         native.contentSize.height, (unsigned long)rows.count);
+    };
     suspendNext = YES;
     releaseSnapshot(page, native, catalog);
     HarnessWhen(@"Compilations tapped before toolbar", ^BOOL { return suspendedDetails != nil; }, ^{
+        if (crowded) SGRArtistSetReleaseHidden(kHiddenArtist, guest, @"Guest Compilation", nil, YES);
         chip.accessibilityTraits = UIAccessibilityTraitSelected;
-        releaseSnapshot(page, native, lateChip ? @[@"Compilations", guest, soundtrack] : @[@"Compilations", guest]);
+        if (crowded) crowdedSnapshot();
+        else releaseSnapshot(page, native, lateChip ? @[@"Compilations", guest, soundtrack] : @[@"Compilations", guest]);
         HARNESS_CHECK(native.hidden == SGRedesignedUI());
         dispatch_block_t resume = suspendedDetails;
         suspendedDetails = nil;
@@ -1937,6 +1955,13 @@ static void verifyGuestCompilations(UINavigationController *navigation, BOOL lat
     HarnessWhen(@"guest compilations survive toolbar mount", ^BOOL { return native.hidden && projectedReleases(page).window; }, ^{
         guestCompilationsOnly = NO;
         UICollectionView *list = projectedReleases(page);
+        if (crowded) {
+            HARNESS_CHECK(list.numberOfSections == 1 && [list numberOfItemsInSection:0] == 1 &&
+                [fullRelease(list, 0, 0).accessibilityLabel isEqual:@"Soundtrack"]);
+            SGRArtistSetReleaseHidden(kHiddenArtist, soundtrack, @"Soundtrack", nil, YES);
+            HARNESS_CHECK(native.hidden && list.window && list.numberOfSections == 0);
+            SGRArtistSetReleasesHidden(kHiddenArtist, @{guest:@"", soundtrack:@""}, nil, NO);
+        }
         if (lateChip) {
             chip.hidden = NO;
             [chip setNeedsLayout];
@@ -1956,9 +1981,15 @@ static void verifyGuestCompilations(UINavigationController *navigation, BOOL lat
             HARNESS_CHECK([fullRelease(list, 1, 0).accessibilityValue isEqual:@"Compilation • 2020"]);
         });
         releaseSnapshot(page, native, catalog);
+        if (crowded) SGRArtistSetReleaseHidden(kHiddenArtist, guest, @"Guest Compilation", nil, YES);
         chip.accessibilityTraits = UIAccessibilityTraitSelected;
         [chip setNeedsLayout];
         [chip layoutIfNeeded];
+        if (crowded) {
+            crowdedSnapshot();
+            HARNESS_CHECK(list.numberOfSections == 1 && [list numberOfItemsInSection:0] == 1);
+            SGRArtistSetReleaseHidden(kHiddenArtist, guest, nil, nil, NO);
+        }
         HARNESS_CHECK(list.numberOfSections == 1 && [list numberOfItemsInSection:0] == 2 &&
             [fullRelease(list, 0, 0).accessibilityLabel isEqual:@"Soundtrack"]);
         HARNESS_CHECK(native.hidden && CGRectGetMinY(list.superview.frame) >= CGRectGetMaxY(strip.frame));

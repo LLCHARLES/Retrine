@@ -1,6 +1,7 @@
 #import "ArtistDiscography.h"
 
 BOOL SGRArtistHasPopularToggle(UICollectionView *list);
+void SGRArtistSetReleasesCovered(UICollectionView *list, BOOL covered);
 
 @interface SGRArtistDiscography (SGRReleasesPass)
 + (void)snapshotChanged:(UIViewController *)controller;

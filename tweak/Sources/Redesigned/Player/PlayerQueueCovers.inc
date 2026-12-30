@@ -18,7 +18,7 @@ static UIImage *coverPlaceholder(void) {
     if (_reordering || _finishingDrop) return;
     NSMutableDictionary *reported = [NSMutableDictionary dictionary];
     NSCountedSet *rowKeys = [NSCountedSet set];
-    if (SGAlbumCoverHasStills()) {
+    if (SGAlbumCoverHasStills() || _hasAlbumFrames) {
         NSArray *tracks = [SGPlayerUpcomingTracks(state, NSUIntegerMax) arrayByAddingObjectsFromArray:queueTracks(statePast(state), NSUIntegerMax, YES)];
         if (state.track) tracks = [tracks arrayByAddingObject:state.track];
         NSCountedSet *counts = [NSCountedSet set];
@@ -195,6 +195,9 @@ static UIImageView *guideImage(UIView *view, UILayoutGuide *guide) {
         objc_setAssociatedObject(cell, &kCellArtwork, descriptor, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         image = [self coverOf:descriptor forCell:cell];
     }
+    // Rows can share a source URL without sharing an album or its framing.
+    if (image && _hasAlbumFrames)
+        image = SGPlayingArtworkStill(image, descriptor.album, [descriptor.sourceSize.firstObject isEqual:SGAlbumCoverStillURL(descriptor.album).absoluteString]);
     image = image ?: coverPlaceholder();
     if (content.image != image) {
         content.image = image;
@@ -211,6 +214,9 @@ static UIImageView *guideImage(UIView *view, UILayoutGuide *guide) {
 
 - (void)coversChanged:(NSNotification *)note {
     if ([note.userInfo[SGAlbumCoverChangeKindKey] isEqual:SGAlbumCoverChangeKeys]) return;
+    BOOL framing = [note.name isEqual:SGImageFramingDidChange];
+    if (framing) _hasAlbumFrames = SGImageFramingHasAlbums();
     if (![self queueIsVisible]) { _signature = nil; _needsSync = YES; return; }
-    [self reconcileArtwork:SGPlayerState() repaint:YES];
+    [self reconcileArtwork:SGPlayerState() repaint:!framing];
+    if (framing && !_reordering && !_finishingDrop) [self repaintVisibleArtwork];
 }

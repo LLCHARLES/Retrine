@@ -121,12 +121,11 @@ static void checkPreferencesAndShuffle(void) {
     }
 
     // Launch policy checks.
-    HARNESS_CHECK(!SGLaunchAnimationShouldPlayForLaunch(SGLaunchAnimationStyleNone, NO, NO));
-    HARNESS_CHECK(!SGLaunchAnimationShouldPlayForLaunch(SGLaunchAnimationStyleGlass, YES, NO));
-    HARNESS_CHECK(!SGLaunchAnimationShouldPlayForLaunch(SGLaunchAnimationStyleGlass, NO, YES));
+    HARNESS_CHECK(!SGLaunchAnimationShouldPlayForLaunch(SGLaunchAnimationStyleNone, NO));
+    HARNESS_CHECK(!SGLaunchAnimationShouldPlayForLaunch(SGLaunchAnimationStyleGlass, YES));
     for (NSNumber *entry in SGLaunchAnimationAllStyles()) {
         SGLaunchAnimationStyle s = (SGLaunchAnimationStyle)entry.integerValue;
-        HARNESS_CHECK(SGLaunchAnimationShouldPlayForLaunch(s, NO, NO) == (s != SGLaunchAnimationStyleNone));
+        HARNESS_CHECK(SGLaunchAnimationShouldPlayForLaunch(s, NO) == (s != SGLaunchAnimationStyleNone));
     }
 
     // Deterministic Shuffle coverage of all 6 animated styles (never Shuffle or None).
@@ -400,8 +399,10 @@ static void checkReduceMotionAndReplacement(UIWindow *window, dispatch_block_t d
             noneSkipped = YES;
         });
         HARNESS_CHECK(noneLaunch == nil && noneSkipped && !launch.logo.hidden);
+        resetPrefs();
         SGSetEnabled(SGKeyStock, YES);
-        HARNESS_CHECK(!SGLaunchAnimationPresentOnWindow(window, SGLaunchAnimationStyleGlass, NO, nil, nil));
+        HARNESS_CHECK(SGLaunchAnimationCurrentStyle() == SGLaunchAnimationStyleNone);
+        HARNESS_CHECK(!SGLaunchAnimationPresentOnWindow(window, SGLaunchAnimationCurrentStyle(), NO, nil, nil));
         HARNESS_CHECK(!launch.logo.hidden);
         resetPrefs();
 
@@ -601,7 +602,9 @@ int main(int argc, char **argv) {
     @autoreleasepool {
         harnessMotion = allowMotion;
         resetPrefs();
+        SGSetEnabled(SGKeyStock, YES);
         SGSetLaunchAnimationStyle(SGLaunchAnimationStyleGlass);
+        HARNESS_CHECK(SGHidden(SGKeyStock));
         return UIApplicationMain(argc, argv, nil, nil);
     }
 }

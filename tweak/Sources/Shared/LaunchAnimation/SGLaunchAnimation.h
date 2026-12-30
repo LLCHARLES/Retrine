@@ -33,7 +33,7 @@ NSString *SGLaunchAnimationStyleDetail(SGLaunchAnimationStyle style);
 NSString *SGLaunchAnimationStyleSymbol(SGLaunchAnimationStyle style);
 
 // Policy & presentation.
-BOOL SGLaunchAnimationShouldPlayForLaunch(SGLaunchAnimationStyle style, BOOL reduceMotion, BOOL stockMode);
+BOOL SGLaunchAnimationShouldPlayForLaunch(SGLaunchAnimationStyle style, BOOL reduceMotion);
 BOOL SGLaunchAnimationTriggerColdLaunchIfNeeded(UIWindow *window);
 
 // Presents an overlay on `window` and returns it, or nil if skipped (e.g. None or Reduce Motion on launch).
