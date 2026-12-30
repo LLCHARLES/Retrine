@@ -108,6 +108,64 @@ static BOOL fixtureMode(void) { return runningRedesign; }
 #undef SGRPlayerVolumeOn
 BOOL SGRPlayerVolumeOn(void) { return YES; }
 
+static int routeTaps;
+static __weak id routeSender;
+
+NS_ROOT_CLASS
+@interface RootRouteTarget { Class isa; }
+@end
+@implementation RootRouteTarget
+- (BOOL)respondsToSelector:(SEL)selector { return class_respondsToSelector(object_getClass(self), selector); }
+- (void)openRoute { routeTaps++; }
+- (void)openRoute:(id)sender { routeTaps++; routeSender = sender; }
+@end
+
+@interface RouteTarget : NSObject
+@end
+@implementation RouteTarget
+- (void)openRoute { routeTaps++; }
+- (void)openRoute:(id)sender { routeTaps++; routeSender = sender; }
+- (void)scalarRoute:(NSInteger)value { routeTaps++; }
+- (BOOL)routeAvailable { routeTaps++; return YES; }
+- (void)route:(id)sender event:(id)event { routeTaps++; }
+@end
+
+static void checkRouteTaps(void) {
+    Class root = objc_getClass("RootRouteTarget");
+    // Give ARC and UIKit weak references normal ownership without inheriting NSObject's introspection.
+    for (NSString *name in @[@"retain", @"release", @"autorelease", @"dealloc", @"allowsWeakReference", @"retainWeakReference",
+                             @"_isDeallocating", @"_tryRetain"]) {
+        SEL selector = NSSelectorFromString(name);
+        Method method = class_getInstanceMethod(NSObject.class, selector);
+        HARNESS_CHECK(method && class_addMethod(root, selector, method_getImplementation(method), method_getTypeEncoding(method)));
+    }
+    id swiftLike = class_createInstance(root, 0);
+    RouteTarget *ordinary = [RouteTarget new];
+    UIView *saved = sg_connect;
+    UIControl *holder = [UIControl new];
+    __block int fallback = 0;
+    [holder addAction:[UIAction actionWithHandler:^(UIAction *action) { fallback++; }] forControlEvents:UIControlEventTouchUpInside];
+    sg_connect = holder;
+    for (id target in @[swiftLike, ordinary]) {
+        for (NSString *name in @[@"openRoute", @"openRoute:"]) {
+            UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:target action:NSSelectorFromString(name)];
+            [holder addGestureRecognizer:tap];
+            routeTaps = 0;
+            routeSender = nil;
+            SGRPlayerOpenConnect();
+            HARNESS_CHECK(routeTaps == 1 && routeSender == ([name hasSuffix:@":"] ? tap : nil) && !fallback);
+            [holder removeGestureRecognizer:tap];
+        }
+    }
+    routeTaps = 0;
+    for (NSString *name in @[@"scalarRoute:", @"routeAvailable", @"route:event:"]) {
+        [holder addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:ordinary action:NSSelectorFromString(name)]];
+    }
+    SGRPlayerOpenConnect();
+    HARNESS_CHECK(!routeTaps && fallback == 1);
+    sg_connect = saved;
+}
+
 static char kRouteImageObserverKey;
 static void checkSpeakerToggle(SGRGlyphView *footer, NSString *enabled, NSString *disabled) {
     SGRGlyphView *landscape = [[SGRGlyphView alloc] initWithSymbol:@"speaker.fill" pointSize:18 weight:UIImageSymbolWeightRegular];
@@ -1382,6 +1440,7 @@ static void productChecks(UIWindow *window, UIView *footer, FixtureService *serv
 
 static void runChecks(UIWindow *window) {
     @autoreleasepool {
+        checkRouteTaps();
         dragChecks();
         drain();
         replies = [NSMutableArray array];

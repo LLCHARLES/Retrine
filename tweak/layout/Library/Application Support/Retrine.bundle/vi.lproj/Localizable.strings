@@ -309,6 +309,11 @@
 "folderphoto.remove" = "Xóa ảnh";
 "folderphoto.replace" = "Thay ảnh";
 "folderphoto.title" = "Ảnh thư mục";
+"framing.adjust" = "Điều chỉnh vị trí và cắt ảnh…";
+"framing.failed" = "Không thể lưu ảnh đã cắt.";
+"framing.fit" = "Vừa khung";
+"framing.hint" = "Kéo để di chuyển. Chụm hoặc mở hai ngón tay để thu phóng. Chạm hai lần để phóng to hoặc đặt lại.";
+"framing.zoom" = "Thu phóng";
 "home.welcome.afternoon" = "Chào buổi chiều";
 "home.welcome.back" = "Chào mừng trở lại";
 "home.welcome.evening" = "Chào buổi tối";

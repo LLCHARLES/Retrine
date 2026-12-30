@@ -6,6 +6,8 @@
 
 BOOL SGRedesignedUI(void) { return NO; }
 NSString *SGAlbumCoverImageKey(id value) { return nil; }
+NSString *SGAlbumCoverUniqueAlbum(NSString *key) { return nil; }
+NSDictionary *SGAlbumCoverPeekRecord(NSString *uri) { return nil; }
 NSString *SGAlbumCoverStillToken(NSString *uri) { return nil; }
 NSURL *SGAlbumCoverStillURL(NSString *uri) { return nil; }
 void SGAlbumCoverListRequested(void) { HARNESS_FAIL(@"Native album lookup"); }

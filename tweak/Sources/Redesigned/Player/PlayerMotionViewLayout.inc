@@ -16,6 +16,31 @@ static void easeOut(CAGradientLayer *gradient, CGFloat from, CGFloat to) {
     gradient.locations = stops;
 }
 
+- (void)framingChanged:(NSNotification *)note {
+    if (note.object && ![note.object isEqual:_framingAlbum]) return;
+    _framedSize = CGSizeZero;
+    [self setNeedsLayout];
+}
+- (void)setFramingAlbum:(NSString *)album {
+    _framingAlbum = album.copy;
+    [self framingChanged:nil];
+}
+- (void)placeVideo {
+    CGSize size = _still.bounds.size;
+    if (!_framingPoster || CGRectIsEmpty(_still.bounds) || !SGImageFramingHas(SGImageFramingAlbum, _framingAlbum)) {
+        _clip.frame = _still.bounds;
+        if (_framingPoster) _still.contents = (__bridge id)_framingPoster.CGImage;
+        return;
+    }
+    SGImageFraming framing = SGImageFramingGet(SGImageFramingAlbum, _framingAlbum);
+    SGImageFramingPlace(_clip, _framingPoster.size, size, framing);
+    if (!CGSizeEqualToSize(size, _framedSize)) {
+        _framedSize = size;
+        CGFloat scale = _framingPoster.size.width / size.width;
+        UIImage *still = SGImageFramingRender(_framingPoster, framing, CGSizeMake(_framingPoster.size.width, round(size.height * scale)));
+        _still.contents = (__bridge id)still.CGImage;
+    }
+}
 - (void)layOutFullWidth:(CGRect)bounds {
     CGFloat height = MAX(1, bounds.size.height), screen = _screenHeight > 0 ? _screenHeight : height;
     _picture.frame = bounds;
@@ -44,7 +69,7 @@ static void easeOut(CAGradientLayer *gradient, CGFloat from, CGFloat to) {
         [CATransaction setDisableActions:YES];
         _picture.frame = bounds;
         _still.frame = bounds;
-        _clip.frame = _still.bounds;
+        [self placeVideo];
         [CATransaction commit];
         return;
     }
@@ -61,7 +86,7 @@ static void easeOut(CAGradientLayer *gradient, CGFloat from, CGFloat to) {
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     _still.frame = CGRectMake(0, 0, width, height);
-    _clip.frame = _still.bounds;
+    [self placeVideo];
     _clipMask.frame = _still.bounds;
     _clipMask.locations = @[@0, @(from), @1];
     _foot.frame = CGRectMake(0, seam, width, MAX(0, total - seam));

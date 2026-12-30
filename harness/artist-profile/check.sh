@@ -35,6 +35,7 @@ xcrun clang -target "$TARGET" -isysroot "$SDK" -iframework "$SDK/System/iOSSuppo
     -framework CoreImage -framework CoreVideo -framework CoreMedia -framework ImageIO -framework UniformTypeIdentifiers -framework PhotosUI \
     main.m auth.m native.m movie.m "$OUT/header.o" "$OUT/SGArtistFollow.m" "$OUT/SGAccountScope.m" "$SRC/Core/SGLog.m" "$SRC/Core/SGImageContext.m" "$SRC/Core/SGViewTree.m" \
     "$SRC/Shared/ArtistProfile/SGArtistIdentity.m" "$SRC/Shared/ArtistProfile/SGArtistProfileStore.m" \
+    "$SRC/Shared/ImageFraming/SGImageFraming.m" "$SRC/Shared/ImageFraming/SGImageFramingEditor.m" \
     playback.m "$SRC/Shared/ArtistProfile/SGArtistProfileMenu.m" avatars.m "$OUT/list.m" "$OUT/SGArtistStats.m" "$SRC/Shared/ArtistProfile/SGArtistAvatar.m" \
     "$SRC/Shared/AnimatedArtwork/SGCoverMedia.m" "$SRC/Native/Declutter/Declutter.m" "$OUT/CellSizing.m" \
     "$SRC/Redesigned/Artist/ArtistArtwork.m" "$SRC/Redesigned/Kit/SGRHeaderClip.m" \

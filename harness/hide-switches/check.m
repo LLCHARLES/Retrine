@@ -9,6 +9,8 @@
 #import "Native/Album/Album.h"
 #import "Native/Artist/Artist.h"
 #import "Shared/ArtistProfile/SGArtistProfileClip.h"
+#import "../shared/native-album-fixture.h"
+#import "../shared/no-album-page.h"
 
 #define CHECK(cond) do { if (!(cond)) { fprintf(stderr, "FAILED line %d: %s\n", __LINE__, #cond); exit(1); } } while (0)
 
@@ -20,7 +22,7 @@ BOOL SGAlbumDownloadMoves(UIView *more, UIView *download) { return NO; }
 BOOL SGArtistFollowing(UIView *page, NSString *identity, BOOL *following, dispatch_block_t changed) { return NO; }
 NSString *SGArtistIdentity(UIView *view) { return nil; }
 NSString *SGArtistFollowSymbol(BOOL heart, BOOL following) { return @"heart"; }
-void SGArtistProfileBind(UIView *header, UIView *area, UIView *host, UIView *exclude, dispatch_block_t refresh) {}
+void SGArtistProfileBind(UIView *header, UIView *area, UIView *host, UIView *exclude, UIImageView *photo, dispatch_block_t refresh) {}
 NSInteger SGAccentRGB(void) { return 0x1ED760; }
 UIColor *SGColorRGB(NSInteger rgb) { return UIColor.greenColor; }
 @implementation SGArtistProfile

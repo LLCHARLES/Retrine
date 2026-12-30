@@ -5,6 +5,7 @@
 #import "../download-mock.h"
 #import "Core/SGPrefs.h"
 #import "Shared/ArtistProfile/SGArtistProfileStore.h"
+#import "Shared/ImageFraming/SGImageFraming.h"
 #import "Redesigned/Kit/SGRHeaderInfo.h"
 #import "Redesigned/Kit/SGRWide.h"
 #import "Redesigned/Kit/SGRActionRow.h"
@@ -937,6 +938,13 @@ static void buildLikedSongs(UIViewController *page, UIScrollView *list, CGFloat 
             [layout setNeedsLayout];
             [layout layoutIfNeeded];
             HARNESS_CHECK(SGRPlaylistArtistPhoto(header, layout) == custom);
+            NSString *uri = @"spotify:artist:1Xyo4u8uXC1ZmMpatF05PJ";
+            HARNESS_CHECK(SGImageFramingSave(SGImageFramingArtist, uri, (SGImageFraming){0.25,0.5,2}));
+            UIImage *framed = SGRPlaylistArtistPhoto(header, layout);
+            HARNESS_CHECK(framed && framed != custom && SGRPlaylistArtistPhoto(header, layout) == framed);
+            HARNESS_CHECK(SGImageFramingSave(SGImageFramingArtist, uri, (SGImageFraming){0.75,0.5,2}));
+            HARNESS_CHECK(SGRPlaylistArtistPhoto(header, layout) != framed);
+            SGImageFramingClear(SGImageFramingArtist, @[uri]);
             artist.URI = @"spotify:user:_:collection:artist:7n2wHs1TKAczGzO7Dd2rGr";
             HARNESS_CHECK(SGRPlaylistArtistPhoto(header, layout) != custom);
             artist.URI = @"spotify:user:_:collection:artist:1Xyo4u8uXC1ZmMpatF05PJ";

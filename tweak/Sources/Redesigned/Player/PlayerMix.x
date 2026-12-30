@@ -1,6 +1,8 @@
 #import "Shared/AutoMix/SGTransitionCommands.h"
 #import "Shared/SGMediaClock.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
+#import "Shared/ImageFraming/SGImageFraming.h"
+#import "Shared/Player/SGPlayingArtwork.h"
 #import <stdatomic.h>
 // PlayerMix.h says what this is for.
 //
@@ -541,6 +543,7 @@ static BOOL landscapeOwnsPlayer(void) {
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(resigned) name:UIApplicationDidEnterBackgroundNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(activated) name:UIApplicationDidBecomeActiveNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(coversChanged:) name:SGAlbumCoverChanged object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(coversChanged:) name:SGImageFramingDidChange object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(visibilityChanged) name:SGRPlayerVisibilityDidChangeNotification object:nil];
     return self;
 }
@@ -669,12 +672,16 @@ static BOOL landscapeOwnsPlayer(void) {
     if (!sg_artworkOn || !_plan.timesKnown || _plan.kind != SGTransitionKindCrossfade || [self isInactive]) return;
     SPTPlayerTrack *incoming = nil;
     if (_occurrence == _watchOccurrence && SGRMixTrackIs(state.track, _plan.fromURI, _plan.fromUID)) {
-        _fromAlbum = SGTrackAlbumURI(state.track) ?: _fromAlbum;
+        NSString *album = SGTrackAlbumURI(state.track);
+        if (album && ![album isEqual:_fromAlbum]) _fromSource = nil;
+        _fromAlbum = album ?: _fromAlbum;
         _fromNativeURL = SGRPlayerNativeCoverURL(state.track, NO) ?: _fromNativeURL;
         incoming = SGPlayerUpcomingTracks(state, 1).firstObject;
     } else incoming = state.track;
     if (SGRMixTrackIs(incoming, _plan.toURI, _plan.toUID)) {
-        _toAlbum = SGTrackAlbumURI(incoming) ?: _toAlbum;
+        NSString *album = SGTrackAlbumURI(incoming);
+        if (album && ![album isEqual:_toAlbum]) _toSource = nil;
+        _toAlbum = album ?: _toAlbum;
         _toNativeURL = SGRPlayerNativeCoverURL(incoming, NO) ?: _toNativeURL;
     }
     [self loadImagesForAlbums:nil];
@@ -683,6 +690,10 @@ static BOOL landscapeOwnsPlayer(void) {
 - (void)coversChanged:(NSNotification *)note {
     if (!_plan || [note.userInfo[SGAlbumCoverChangeKindKey] isEqual:SGAlbumCoverChangeKeys]) return;
     NSArray *albums = note.object ? @[note.object] : note.userInfo[SGAlbumCoverChangedURIsKey];
+    if ([note.name isEqual:SGImageFramingDidChange]) {
+        if ([albums containsObject:_fromAlbum]) _fromSource = nil;
+        if ([albums containsObject:_toAlbum]) _toSource = nil;
+    }
     if (albums.count) [self loadImagesForAlbums:albums];
 }
 
@@ -693,8 +704,9 @@ static BOOL landscapeOwnsPlayer(void) {
     }
     SGTransitionFacts *plan = _plan;
     BOOL from = !albums || [albums containsObject:_fromAlbum], to = !albums || [albums containsObject:_toAlbum];
-    NSURL *fromURL = from ? (SGAlbumCoverStillURL(_fromAlbum) ?: _fromNativeURL) : nil;
-    NSURL *toURL = to ? (SGAlbumCoverStillURL(_toAlbum) ?: _toNativeURL) : nil;
+    NSURL *fromStill = from ? SGAlbumCoverStillURL(_fromAlbum) : nil;
+    NSURL *toStill = to ? SGAlbumCoverStillURL(_toAlbum) : nil;
+    NSURL *fromURL = fromStill ?: _fromNativeURL, *toURL = toStill ?: _toNativeURL;
     if (from && !(_fromSource == fromURL || [_fromSource isEqual:fromURL])) {
         ++_fromLoadToken;
         _fromSource = fromURL;
@@ -715,6 +727,7 @@ static BOOL landscapeOwnsPlayer(void) {
                 self->_fromLoad = nil;
                 self->_fromLoaded = YES;
                 if (!image) { [self endInto:MixReleased]; return; }
+                image = SGPlayingArtworkStill(image, self->_fromAlbum, fromStill != nil);
                 [self->_view setOutgoingImage:image];
                 if (self->_phase == MixOwningA) SGRPlayerUpdateArtwork(self->_lease, sg_playURI, sg_playUID ?: plan.fromUID, image);
             });
@@ -738,6 +751,7 @@ static BOOL landscapeOwnsPlayer(void) {
             }
             self->_toLoad = nil;
             self->_toLoaded = YES;
+            image = SGPlayingArtworkStill(image, self->_toAlbum, toStill != nil);
             self->_toImage = image;
             if (self->_motion.poster) return;
             if (!image && self->_lease) { [self endInto:MixReleased]; return; }

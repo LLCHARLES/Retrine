@@ -185,7 +185,7 @@ static BOOL loadAheadStored(void) {
                     ^(NSURL *file, NSString *source) {
         SGMotionFollower *follower = weakSelf;
         if (!follower || generation != follower->_aheadGeneration) return;
-        if (follower->_foundAhead) follower->_foundAhead(track, file);
+        if (follower->_foundAhead) follower->_foundAhead(track, file, source);
         if (follower->_fetchedAhead) follower->_fetchedAhead(uri, file);
         SGLog(@"motion: the next track's clip fetched ahead: %@", file ? source : @"none");
     });

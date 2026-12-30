@@ -9,5 +9,6 @@ SDK=$(xcrun --sdk macosx --show-sdk-path)
 xcrun clang -target "$(uname -m)-apple-ios17.0-macabi" -isysroot "$SDK" \
     -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" -fobjc-arc -Wall -Werror -I "$SRC" \
     check.m "$SRC/Redesigned/Album/AlbumCoverMenu.m" "$SRC/Core/SGPrefs.m" \
+    "$SRC/Shared/ImageFraming/SGImageFraming.m" "$SRC/Shared/ImageFraming/SGImageFramingEditor.m" -framework QuartzCore \
     -framework UIKit -framework CoreGraphics -framework PhotosUI -framework UniformTypeIdentifiers -o "$OUT/album-cover-menu-check"
 "$OUT/album-cover-menu-check"

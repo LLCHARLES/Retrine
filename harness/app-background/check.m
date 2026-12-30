@@ -8,6 +8,10 @@
 #import "Core/SGBackdrop.h"
 #import "Redesigned/Kit/SGRBarTitle.h"
 #import "../album-covers/automatic-stills.h"
+NSDictionary *SGAlbumCoverPeekRecord(NSString *uri) { return nil; }
+#import "../shared/no-album-framing.h"
+#import "../shared/no-album-page.h"
+UIViewController *SGTopController(void) { return nil; }
 #import "../harness-wait.h"
 #import <sys/stat.h>
 

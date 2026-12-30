@@ -1640,7 +1640,7 @@ static BOOL noIcons(UIMenuElement *item) {
         UIView *art = [[UIView alloc] initWithFrame:CGRectMake(0, 120, 180, 180)];
         [self.view addSubview:art];
         dispatch_block_t open = ^{
-            check(SGRAlbumCoverShowMenu(art, CGPointMake(90, 90), @"spotify:album:0000000000000000000001", @"Artist", @"Album"), @"cover tap accepted");
+            check(SGRAlbumCoverShowMenu(art, CGPointMake(90, 90), @"spotify:album:0000000000000000000001", @"Artist", @"Album", nil), @"cover tap accepted");
         };
         open();
         HarnessWhen(@"first cover menu", ^BOOL { return menuShows(@"Automatic"); }, ^{

@@ -126,7 +126,7 @@ SGMotionTicket *SGMotionRequestAlbumSongClip(NSString *uri, NSURL *canvas, NSStr
 @property (nonatomic, copy) BOOL (^allowFetchAhead)(void);
 @property (nonatomic, copy) void (^prepareAhead)(SPTPlayerTrack *track);
 // Queue-aware consumers get only the current generation's answer (nil file means a confirmed miss).
-@property (nonatomic, copy) void (^foundAhead)(SPTPlayerTrack *track, NSURL *file);
+@property (nonatomic, copy) void (^foundAhead)(SPTPlayerTrack *track, NSURL *file, NSString *source);
 - (instancetype)initWithBegin:(BOOL (^)(NSString *uri, SPTPlayerState *state))begin
                         found:(void (^)(NSString *uri, NSURL *file))found;
 // The track is walked again from the player's last state: a setting it depends on changed.

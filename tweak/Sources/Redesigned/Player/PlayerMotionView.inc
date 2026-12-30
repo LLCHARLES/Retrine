@@ -1,4 +1,5 @@
 @interface SGRPlayerMotionView : UIView <SGPlayerStateObserver>
+@property (nonatomic, copy) NSString *framingAlbum;
 @property (nonatomic, readonly) BOOL canStartFile;
 @property (nonatomic, readonly) BOOL inkMoving;
 #if SG_CLOVER
@@ -38,6 +39,8 @@
     SGRPlayerMotionRecovery _recovery;
     UIView *_picture;   // the clip over its foot, faded in as one
     CALayer *_still;    // the poster, with the video drawn over it
+    UIImage *_framingPoster;
+    CGSize _framedSize;
     AVPlayerLayer *_clip;
     CAGradientLayer *_clipMask, *_seamMask;
     CAReplicatorLayer *_soft;
@@ -169,6 +172,7 @@ static CAReplicatorLayer *softCopy(void) {
     // frame and where the looper starts, is the contents of the layer the video draws in: there is a
     // picture from the first frame, and the video covers it exactly.
     _still = [CALayer layer];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(framingChanged:) name:SGImageFramingDidChange object:nil];
     _still.contentsGravity = kCAGravityResizeAspectFill;
     _still.masksToBounds = YES;
     _clip = [AVPlayerLayer layer];

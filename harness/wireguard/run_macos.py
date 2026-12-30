@@ -259,7 +259,7 @@ def main():
                 "fixture.invalid": {"NSExceptionAllowsInsecureHTTPLoads": True},
             }},
         }))
-        sh(["xcrun", "--sdk", "macosx", "clang", "-dynamiclib", "-Wl,-u,_SGWGEngineV3,-exported_symbol,_SGWGEngineV3",
+        sh(["xcrun", "--sdk", "macosx", "clang", "-dynamiclib", "-Wl,-u,_SGWGEngineV4,-exported_symbol,_SGWGEngineV4",
             str(tmp / "libsgwg-macos.a"), "-framework", "CoreFoundation", "-framework", "Security",
             "-lresolv", "-o", str(tmp / "libsgwg.dylib")])
         sh(["xcrun", "--sdk", "macosx", "clang", "-fobjc-arc", "-fmodules", "-DSGWG_TESTING", "-mmacosx-version-min=14.0", "-Wall",

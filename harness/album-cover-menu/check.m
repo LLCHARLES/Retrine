@@ -28,6 +28,10 @@ const CGFloat SGRRadiusThumb = 6;
 static NSMutableDictionary<NSString *, NSDictionary *> *sg_choices;
 static NSMutableSet<NSString *> *sg_unreadable;
 static NSMutableArray<NSString *> *sg_calls;
+void SGAlbumFramingEdit(UIViewController *owner, NSString *uri, UIImage *cover) {
+    HARNESS_CHECK(owner == SGTopController());
+    [sg_calls addObject:uri];
+}
 void SGROpenAlbumStudio(UIViewController *owner, NSString *uri, NSString *title, NSString *artist, SGArtworkKind kind) {
     HARNESS_CHECK(kind == SGArtworkAll && owner == SGTopController());
     [sg_calls addObjectsFromArray:@[uri, title, artist]];
@@ -163,7 +167,7 @@ static void expectCalls(NSArray<NSString *> *expected) {
     [sg_calls removeAllObjects];
 }
 
-static NSArray *kChoices(void) { return @[@"Automatic", @"Other editions…", @"Choose from Photos…", @"Cover & Logo Studio"]; }
+static NSArray *kChoices(void) { return @[@"Automatic", @"Other editions…", @"Choose from Photos…", @"Adjust position & crop…", @"Cover & Logo Studio"]; }
 
 static PHPickerResult *photoResult(NSString *type) {
     NSItemProvider *provider = [[NSItemProvider alloc] initWithItem:[NSData dataWithBytes:"x" length:1] typeIdentifier:type];
@@ -184,12 +188,14 @@ int main(void) {
         setLowData(NO);
 
         // No album URI, or something else than one: no menu.
-        HARNESS_CHECK(!SGRAlbumCoverMenu(nil, @"Artist", @"Album"));
-        HARNESS_CHECK(!SGRAlbumCoverMenu(@"spotify:playlist:0000000000000000000001", @"Artist", @"Album"));
-        HARNESS_CHECK(!SGRAlbumCoverShowMenu([UIView new], CGPointZero, nil, @"Artist", @"Album"));
+        HARNESS_CHECK(!SGRAlbumCoverMenu(nil, @"Artist", @"Album", nil));
+        HARNESS_CHECK(!SGRAlbumCoverMenu(@"spotify:playlist:0000000000000000000001", @"Artist", @"Album", nil));
+        HARNESS_CHECK(!SGRAlbumCoverShowMenu([UIView new], CGPointZero, nil, @"Artist", @"Album", nil));
 
         // Nothing chosen: Automatic checked, no Remove.
-        UIMenu *none = SGRAlbumCoverMenu(kAlbumA, @"Artist A", @"Album A");
+        UIMenu *none = SGRAlbumCoverMenu(kAlbumA, @"Artist A", @"Album A", [UIImage systemImageNamed:@"photo"]);
+        pick(none, @"Adjust position & crop…");
+        expectCalls(@[kAlbumA]);
         HARNESS_CHECK([titles(none) isEqualToArray:kChoices()]);
         HARNESS_CHECK([checked(none) isEqualToArray:@[@"Automatic"]]);
         pick(none, @"Automatic");
@@ -197,14 +203,16 @@ int main(void) {
 
         // A choice of each kind: its item checked, Automatic not, and Remove my choice after them.
         sg_choices[kAlbumA] = @{@"kind": @"photo", @"revision": @"R"};
-        UIMenu *photo = SGRAlbumCoverMenu(kAlbumA, @"Artist A", @"Album A");
+        UIMenu *photo = SGRAlbumCoverMenu(kAlbumA, @"Artist A", @"Album A", nil);
+        pick(photo, @"Adjust position & crop…");
+        expectCalls(@[kAlbumA]);
         HARNESS_CHECK([titles(photo) isEqualToArray:[kChoices() arrayByAddingObject:@"Remove my choice"]]);
         HARNESS_CHECK([checked(photo) isEqualToArray:@[@"Choose from Photos…"]]);
         HARNESS_CHECK(item(photo, @"Remove my choice").attributes & UIMenuElementAttributesDestructive);
 
         // An unreadable choice is no Automatic: nothing checked and no Remove, and Automatic asks for the removal.
         [sg_unreadable addObject:kAlbumB];
-        UIMenu *unreadable = SGRAlbumCoverMenu(kAlbumB, @"Artist B", @"Album B");
+        UIMenu *unreadable = SGRAlbumCoverMenu(kAlbumB, @"Artist B", @"Album B", nil);
         HARNESS_CHECK([titles(unreadable) isEqualToArray:kChoices()]);
         HARNESS_CHECK(checked(unreadable).count == 0);
         pick(unreadable, @"Automatic");
@@ -214,9 +222,9 @@ int main(void) {
         // The menu A opened with an edition chosen, then B's made and A's choice gone before A's items are picked:
         // every one of them still acts on A, with A's names.
         sg_choices[kAlbumA] = @{@"kind": @"edition", @"storefront": @"us", @"id": @"1"};
-        UIMenu *menuA = SGRAlbumCoverMenu(kAlbumA, @"Artist A", @"Album A");
+        UIMenu *menuA = SGRAlbumCoverMenu(kAlbumA, @"Artist A", @"Album A", nil);
         HARNESS_CHECK([checked(menuA) isEqualToArray:@[@"Other editions…"]]);
-        UIMenu *menuB = SGRAlbumCoverMenu(kAlbumB, @"Artist B", @"Album B");
+        UIMenu *menuB = SGRAlbumCoverMenu(kAlbumB, @"Artist B", @"Album B", nil);
         HARNESS_CHECK([titles(menuB) isEqualToArray:kChoices()]);
         [sg_choices removeAllObjects];
         pick(menuA, @"Cover & Logo Studio");

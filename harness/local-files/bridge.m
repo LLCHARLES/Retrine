@@ -3,6 +3,7 @@
 #import <MediaPlayer/MediaPlayer.h>
 #import <objc/runtime.h>
 #import "../album-covers/automatic-stills.h"
+NSDictionary *SGAlbumCoverPeekRecord(NSString *uri) { return [uri isEqual:SGFixtureAlbum] ? @{@"kind":@"photo"} : nil; }
 #import "../harness-wait.h"
 #import "Core/SGCore.h"
 #import "Shared/LocalFiles/LocalFiles.h"

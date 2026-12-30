@@ -40,6 +40,7 @@ hero() {
     if [ -f "$src/Redesigned/Kit/SGRCoverRead.m" ]; then cover="$src/Redesigned/Kit/SGRCoverRead.m"; fi
     look=""
     if [ -f "$src/Shared/ArtistProfile/SGArtistAIBadge.m" ]; then look="$src/Shared/ArtistProfile/SGArtistAIBadge.m"; fi
+    if [ -f "$src/Shared/ImageFraming/SGImageFraming.m" ]; then look="$look $src/Shared/ImageFraming/SGImageFraming.m"; fi
     for f in ArtistPhotoShape ArtistLogoEffect ArtistLogoEffectHost; do
         if [ -f "$src/Redesigned/Artist/$f.m" ]; then look="$look $src/Redesigned/Artist/$f.m"; fi
     done

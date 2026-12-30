@@ -1,6 +1,7 @@
 #import "Core/SGCore.h"
 #import "Shared/LocalFiles/LocalFiles.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
+#import "Shared/ImageFraming/SGImageFraming.h"
 #import "SGPlayingArtwork.h"
 #import "PlayerVoice.h"
 #include <stdatomic.h>
@@ -26,7 +27,7 @@ typedef NS_ENUM(NSInteger, SGArtworkAvailability) {
 @property(nonatomic, copy) NSString *track, *album, *source, *revision, *identity;
 @property(nonatomic) SGArtworkQuality quality;
 @property(nonatomic) SGArtworkAvailability availability;
-@property(nonatomic, strong) UIImage *image;
+@property(nonatomic, strong) UIImage *image, *original;
 @end
 @implementation SGRDisplayedArtwork
 @end
@@ -133,19 +134,26 @@ static void display(SGRDisplayedArtwork *next) {
     [NSNotificationCenter.defaultCenter postNotificationName:SGPlayingArtworkDidChange object:nil];
     currentChanged();
 }
+UIImage *SGPlayingArtworkStill(UIImage *original, NSString *album, BOOL storedCover) {
+    if (!original || !SGImageFramingHas(SGImageFramingAlbum, album)) return original;
+    if (storedCover && [SGAlbumCoverPeekRecord(album)[@"kind"] isEqual:@"photo"]) return original;
+    CGFloat side = original.size.width * original.scale;
+    return SGImageFramingRender(original, SGImageFramingGet(SGImageFramingAlbum, album), CGSizeMake(side, side));
+}
 static void publish(UIImage *image, NSString *key, SGArtworkQuality quality, SGArtworkAvailability availability) {
     if (![wanted.source isEqual:key]) return;
-    if (currentSongArtwork() &&
-        (quality < displayed.quality || (quality == displayed.quality && image == displayed.image))) return;
+    if ((displayed.album == wanted.album || [displayed.album isEqual:wanted.album]) && currentSongArtwork() &&
+        (quality < displayed.quality || (quality == displayed.quality && (image == displayed.original || image == displayed.image)))) return;
     SGRDisplayedArtwork *next = [SGRDisplayedArtwork new];
     next.track = wanted.track;
     next.album = wanted.album;
     next.source = key;
     next.revision = wanted.revision;
-    next.image = image;
+    next.original = image;
+    next.image = SGPlayingArtworkStill(image, next.album, next.revision != nil);
     next.quality = quality;
     next.availability = availability;
-    next.identity = quality == SGArtworkQualityExact ? [key stringByAppendingString:@"#exact"] : NSUUID.UUID.UUIDString;
+    next.identity = quality == SGArtworkQualityExact && next.image == image ? [key stringByAppendingString:@"#exact"] : NSUUID.UUID.UUIDString;
     display(next);
 }
 
@@ -281,7 +289,7 @@ static void followPlayer(BOOL force) {
     if (!loaded && previous != currentSongArtwork()) currentChanged();
     if (!SGPlayingArtworkActive()) return;
     if ([key isEqual:displayed.source] && displayed.quality == SGArtworkQualityExact) {
-        publish(displayed.image, key, SGArtworkQualityExact, SGArtworkDelivered);
+        publish(displayed.original, key, SGArtworkQualityExact, SGArtworkDelivered);
         return;
     }
     if (url) fetchPicture(key, url, 0);
@@ -352,6 +360,14 @@ void SGResumePlayingArtwork(void) {
 
 static void observeChanges(void) {
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    [center addObserverForName:SGImageFramingDidChange object:nil queue:nil usingBlock:^(NSNotification *note) {
+        if (!displayed.original || (note.object && ![note.object isEqual:displayed.album])) return;
+        UIImage *before = displayed.image;
+        displayed.image = SGPlayingArtworkStill(displayed.original, displayed.album, displayed.revision != nil);
+        if (before == displayed.image) return;
+        displayed.identity = NSUUID.UUID.UUIDString;
+        display(displayed);
+    }];
     [center addObserverForName:SGPlayerVoiceDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         if (!follower) return;
         SGRefreshPlayingArtwork();

@@ -181,8 +181,8 @@ void SGRDesignMotion(CALayer *motion, CALayer *host, NSString *uri) {
             [motion.superlayer addSublayer:frame];
             [frame addSublayer:motion];
         }
-        frame.frame = motion.bounds;
-        CGSize size = motion.bounds.size;
+        frame.frame = host.bounds;
+        CGSize size = host.bounds.size;
         CGFloat dx = (0.5 - d.x) * size.width * d.scale, dy = (0.5 - d.y) * size.height * d.scale;
         frame.sublayerTransform = CATransform3DScale(CATransform3DMakeTranslation(dx, dy, 0), d.scale, d.scale, 1);
         if (frame.effect != d.effect) {

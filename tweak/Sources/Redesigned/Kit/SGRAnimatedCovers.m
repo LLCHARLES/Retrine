@@ -6,6 +6,8 @@
 #import "Core/SGUIMode.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
+#import "Shared/AnimatedArtwork/SGArtworkSources.h"
+#import "Shared/ImageFraming/SGImageFraming.h"
 #import "Shared/SpotifyMetadata/SGSpotifyAlbumIdentity.h"
 #import <AVFoundation/AVFoundation.h>
 
@@ -111,6 +113,7 @@ static void observeScrollEnd(void) {
     NSSet *_keys;
     NSURL *_resolved;
     NSString *_resolvedTrack, *_resolvedAlbum, *_resolvedSource;
+    BOOL _playingCanvas;
 }
 + (instancetype)shared {
     static SGRAnimatedCovers *arbiter;
@@ -129,7 +132,7 @@ static void observeScrollEnd(void) {
     if (_enabled) _sources = SGMotionSourceOrder();
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     for (NSString *name in @[SGRExtraCoverPreferencesChanged, SGOptimizedModeDidChange, NSUserDefaultsDidChangeNotification,
-            SGAlbumCoverChanged, SGAlbumCoverPosterDidAppear, SGMotionLocalAvailabilityChanged, UIApplicationWillResignActiveNotification,
+            SGAlbumCoverChanged, SGImageFramingDidChange, SGAlbumCoverPosterDidAppear, SGMotionLocalAvailabilityChanged, UIApplicationWillResignActiveNotification,
             UIApplicationDidEnterBackgroundNotification, UIApplicationDidBecomeActiveNotification,
             NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification,
             UIAccessibilityReduceMotionStatusDidChangeNotification, UIAccessibilityVideoAutoplayStatusDidChangeNotification,
@@ -142,6 +145,10 @@ static void observeScrollEnd(void) {
 }
 - (void)notification:(NSNotification *)note {
     NSString *name = note.name;
+    if ([name isEqual:SGImageFramingDidChange]) {
+        if (_layer && (!note.object || [note.object isEqual:_slot.album])) [self place];
+        return;
+    }
     if ([name isEqual:SGAlbumCoverPosterDidAppear]) {
         if (_layer && note.object == _slot.parent) [_slot.parent.layer addSublayer:_layer];
         if (_enabled && note.object == _barImage) [self bindBar];
@@ -334,8 +341,20 @@ static void observeScrollEnd(void) {
 }
 - (void)place {
     [CATransaction begin]; [CATransaction setDisableActions:YES];
-    _layer.frame = _slot.frame;
-    _layer.cornerRadius = _slot.radius;
+    CGSize size = _player.currentItem.presentationSize;
+    if (!_playingCanvas && size.width > 0 && size.height > 0 && SGImageFramingHas(SGImageFramingAlbum, _slot.album)) {
+        CGRect draw = SGImageFramingRect(size, _slot.frame.size, SGImageFramingGet(SGImageFramingAlbum, _slot.album));
+        _layer.frame = CGRectOffset(draw, _slot.frame.origin.x, _slot.frame.origin.y);
+        CAShapeLayer *clip = (CAShapeLayer *)_layer.mask ?: [CAShapeLayer layer];
+        clip.path = [UIBezierPath bezierPathWithRoundedRect:(CGRect){CGPointMake(-draw.origin.x, -draw.origin.y), _slot.frame.size}
+                                               cornerRadius:_slot.radius].CGPath;
+        _layer.cornerRadius = 0;
+        _layer.mask = clip;
+    } else {
+        _layer.frame = _slot.frame;
+        _layer.cornerRadius = _slot.radius;
+        _layer.mask = nil;
+    }
     _layer.cornerCurve = (_slot.bar ? _barShape : _slot.parent).layer.cornerCurve;
     [CATransaction commit];
 }
@@ -383,6 +402,7 @@ static void observeScrollEnd(void) {
     NSUInteger generation = _generation;
     NSURL *resolved = winner.bar && _resolved && [_track isEqual:_resolvedTrack] && [winner.album isEqual:_resolvedAlbum] &&
         [_sources containsObject:_resolvedSource] ? _resolved : nil;
+    BOOL canvas = resolved && [_resolvedSource isEqual:SGArtworkCanvas];
     _pending = SGAlbumCoverPeek(winner.album, resolved, ^(SGLocalCoverResult result, NSURL *file) {
         if (self->_generation != generation) return;
         self->_pending = nil;
@@ -393,6 +413,7 @@ static void observeScrollEnd(void) {
         [self dispose];
         if (self->_retiring) return;
         self->_slot = winner; self->_revision = revision;
+        self->_playingCanvas = canvas && [resolved isEqual:SGMotionHandoffAddress(file)];
         [self prepare:file];
     });
 }
@@ -426,6 +447,7 @@ static void observeScrollEnd(void) {
         [self revoke]; [self changed]; return;
     }
     if (_layer.readyForDisplay) {
+        [self place];
         [CATransaction begin];
         [CATransaction setDisableActions:YES];
         _layer.hidden = NO;

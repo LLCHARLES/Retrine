@@ -28,6 +28,7 @@ NSString *SGRArtistRowTitle(UIView *row);
 @end
 
 @interface SGRArtistMotionView : UIView
+@property (nonatomic, copy) NSString *framingURI;
 @property (nonatomic, copy) dispatch_block_t posterChanged;
 @property (nonatomic, readonly) UIImage *visiblePoster;
 - (void)showFile:(NSURL *)file;

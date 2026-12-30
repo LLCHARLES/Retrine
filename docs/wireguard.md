@@ -226,7 +226,14 @@ failures. Temporary document copies are removed. No automatic enable follows
 import. The parser rejects scripts, unknown/duplicate fields, invalid keys,
 multiple peers, missing default routes/DNS and profiles over 64 KiB.
 
-The loopback listener uses random per-launch authentication, at most 32 clients
+The loopback port and random credentials stay fixed for the launch, including
+for sessions configured before suspension. XNU can silently discard a socket
+without waking `Accept`. Rebind, offline transitions and readiness checks on
+traffic demand detect `SO_ISDEFUNCT`; only a defunct reservation is replaced.
+The engine stays unavailable and retries on the same port with its existing
+backoff (100 ms to one minute). A healthy rebind leaves the accept queue alone.
+
+The loopback listener allows at most 32 clients
 awaiting authentication, a three-second auth deadline and immediate excess
 rejection. After authentication, destination names are resolved through tunnel
 DNS; **every** candidate must be public unicast under the engine policy before

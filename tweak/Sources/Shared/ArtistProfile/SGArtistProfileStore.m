@@ -1,4 +1,5 @@
 #import "SGArtistProfileStore.h"
+#import "Shared/ImageFraming/SGImageFraming.h"
 #import "Core/SGDataRoot.h"
 #import "Core/SGLog.h"
 #import "Shared/AnimatedArtwork/SGCoverMedia.h"
@@ -229,6 +230,7 @@ static NSCache<NSURL *, UIImage *> *posters;
 }
 
 - (BOOL)commit:(NSDictionary *)updated artist:(NSString *)uri {
+    NSArray *changed = uri ? @[uri] : choices.allKeys;
     NSData *data = [NSPropertyListSerialization dataWithPropertyList:@{@"version":@1, @"choices":updated}
         format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
     @synchronized (SGAccountScope.class) {
@@ -243,6 +245,7 @@ static NSCache<NSURL *, UIImage *> *posters;
     }
     SGAccountScope *scope = account;
     dispatch_async(dispatch_get_main_queue(), ^{
+        SGImageFramingClearArtists(scope.key, changed);
         if (scope == SGAccountScope.current)
             [NSNotificationCenter.defaultCenter postNotificationName:SGArtistProfileDidChange object:scope
                 userInfo:uri ? @{@"artist":uri} : nil];

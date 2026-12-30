@@ -1,4 +1,5 @@
 #import "SGAlbumCovers.h"
+#import "Shared/ImageFraming/SGImageFraming.h"
 #import "Shared/ArtistProfile/SGArtistAvatar.h"
 #import "Core/SGUIMode.h"
 #import <objc/runtime.h>
@@ -60,6 +61,7 @@ static NSMutableDictionary<NSString *, NSMutableArray *> *pending;
 @property(nonatomic) NSUInteger generation;
 @property(nonatomic) BOOL explicitHost;
 @property(nonatomic, strong) UIImageView *overlay;
+@property(nonatomic, weak) UIImage *source;
 @property(nonatomic, copy) void (^changed)(UIImage *);
 @end
 @implementation SGCoverBinding
@@ -125,6 +127,7 @@ static SGCoverBinding *bindingFor(UIImageView *host) {
 static void withdraw(SGCoverBinding *binding) {
     binding.generation++;
     binding.revision = nil;
+    binding.source = nil;
     if (!binding.overlay) return;
     [binding.overlay removeFromSuperview];
     binding.overlay = nil;
@@ -169,6 +172,8 @@ static void refresh(UIImageView *host) {
         return;
     }
     if (!host.window || !(binding.explicitHost ? binding.owner != nil : candidate)) {
+        if (binding.explicitHost && !SGRedesignedUI())
+            [SGImageFramingOverlay applyTo:host image:nil kind:SGImageFramingAlbum uri:nil];
         if (binding.revision) withdraw(binding);
         [hosts removeObject:host];
         return;
@@ -177,6 +182,16 @@ static void refresh(UIImageView *host) {
     [hosts addObject:host];
     NSURL *file = binding.explicitHost ? SGAlbumCoverStillURL(binding.album) : snapshot[key];
     NSString *revision = file.lastPathComponent;
+    NSString *album = binding.explicitHost ? binding.album : file ? SGAlbumCoverUniqueAlbum(key) : SGImageFramingAlbumForDigest(key);
+    UIImage *source = !file && host.image && SGImageFramingHas(SGImageFramingAlbum, album) ? host.image : nil;
+    if (binding.explicitHost && !SGRedesignedUI()) {
+        [SGImageFramingOverlay applyTo:host image:source kind:SGImageFramingAlbum uri:album];
+        source = nil;
+    }
+    if (source) {
+        if (source != binding.source) withdraw(binding);
+        revision = album;
+    }
     if (binding.revision == revision || [revision isEqual:binding.revision]) {
         if (binding.overlay && binding.overlay.superview != host) {
             [host addSubview:binding.overlay];
@@ -187,10 +202,11 @@ static void refresh(UIImageView *host) {
     }
     withdraw(binding);
     binding.revision = revision;
-    if (!file) return;
+    binding.source = source;
+    if (!file && !source) return;
     NSUInteger generation = binding.generation;
     __weak UIImageView *weakHost = host;
-    pixels(file, ^(UIImage *image) {
+    void (^present)(UIImage *) = ^(UIImage *image) {
         UIImageView *target = weakHost;
         if (!target.window || binding.generation != generation || ![binding.revision isEqual:revision]) return;
         if (!image) { binding.revision = nil; return; }
@@ -206,10 +222,18 @@ static void refresh(UIImageView *host) {
         placeOverlay(target, binding);
         [NSNotificationCenter.defaultCenter postNotificationName:SGAlbumCoverPosterDidAppear object:target];
         if (binding.changed) binding.changed(image);
-    });
+    };
+    if (source) {
+        CGFloat side = MIN(source.size.width * source.scale, 1280);
+        present(SGImageFramingRender(source, SGImageFramingGet(SGImageFramingAlbum, album), CGSizeMake(side, side)));
+    } else if (SGImageFramingHas(SGImageFramingAlbum, album) && [SGAlbumCoverPeekRecord(album)[@"kind"] isEqual:@"edition"]) {
+        pixels(file, ^(UIImage *image) {
+            present(SGImageFramingRender(image, SGImageFramingGet(SGImageFramingAlbum, album), image.size));
+        });
+    } else pixels(file, present);
 }
 void SGAlbumCoverBindHost(UIImageView *host, NSString *owner, NSString *album) {
-    if (!host || !SGRedesignedUI()) return;
+    if (!host) return;
     SGCoverBinding *binding = bindingFor(host);
     if (!binding.explicitHost || !(owner == binding.owner || [owner isEqual:binding.owner]) ||
         !(album == binding.album || [album isEqual:binding.album])) withdraw(binding);
@@ -226,7 +250,6 @@ static void refreshHosts(void) {
     for (UIImageView *host in hosts.allObjects) refresh(host);
 }
 void SGListCoverPublish(NSDictionary<NSString *, NSURL *> *byKey) {
-    if (!SGRedesignedUI()) return;
     snapshot = byKey;
     refreshHosts();
 }
@@ -246,7 +269,7 @@ void SGListCoverPublish(NSDictionary<NSString *, NSURL *> *byKey) {
             ![delegate isKindOfClass:NSClassFromString(@"_TtC31Spotlight_ItemProviderSwiftImpl28SPTSpotlightItemsImageLoader")] &&
             ![delegate isKindOfClass:NSClassFromString(@"SPTBMWLoggedInSession")]) {
             tag(original, key);
-            SGAlbumCoverListRequested();
+            if (SGRedesignedUI()) SGAlbumCoverListRequested();
         }
     }
     %orig;
@@ -256,6 +279,7 @@ void SGListCoverPublish(NSDictionary<NSString *, NSURL *> *byKey) {
 %hook UIImageView
 - (void)setImage:(UIImage *)image {
     %orig;
+    [SGImageFramingOverlay stockImageChanged:self];
     if (updateArtist && (image || objc_getAssociatedObject(self, &portraitHost))) {
         if (NSThread.isMainThread) artistImageChanged(self);
         else dispatch_async(dispatch_get_main_queue(), ^{ artistImageChanged(self); });
@@ -283,10 +307,20 @@ void SGListCoverPublish(NSDictionary<NSString *, NSURL *> *byKey) {
 
 %ctor {
     %init;
-    if (!SGRedesignedUI()) return;
     hosts = [NSHashTable weakObjectsHashTable];
     decoded = [NSCache new]; decoded.totalCostLimit = 32 * 1024 * 1024;
     pending = [NSMutableDictionary dictionary];
+    [NSNotificationCenter.defaultCenter addObserverForName:SGImageFramingDidChange object:nil queue:nil
+        usingBlock:^(NSNotification *note) {
+            for (UIImageView *host in hosts.allObjects) {
+                SGCoverBinding *binding = objc_getAssociatedObject(host, &kBinding);
+                NSString *key = SGAlbumCoverDigest(host.image);
+                NSString *uri = binding.explicitHost ? binding.album : snapshot[key] ? SGAlbumCoverUniqueAlbum(key) : SGImageFramingAlbumForDigest(key);
+                if (note.object && ![uri isEqual:note.object] && ![binding.revision isEqual:note.object]) continue;
+                if (binding.source || (uri && [SGAlbumCoverPeekRecord(uri)[@"kind"] isEqual:@"edition"])) withdraw(binding);
+                refresh(host);
+            }
+        }];
     [NSNotificationCenter.defaultCenter addObserverForName:UISceneDidActivateNotification object:nil queue:nil
         usingBlock:^(NSNotification *note) { dispatch_async(dispatch_get_main_queue(), ^{ refreshHosts(); }); }];
 }

@@ -10,6 +10,7 @@ extern NSNotificationName const SGCurrentArtworkDidChange;
 UIImage *SGCurrentArtwork(void);
 UIImage *SGDisplayedArtwork(NSString **trackURI, NSString **identity);
 NSString *SGPlayingArtworkSource(SPTPlayerTrack *track, NSURL **url);
+UIImage *SGPlayingArtworkStill(UIImage *original, NSString *album, BOOL storedCover);
 void SGEnablePlayingArtwork(BOOL enabled);
 void SGInstallPlayingArtworkHosts(BOOL (^active)(void), void (^bind)(NSString *, NSString *, NSSet *),
                                   void (^resume)(BOOL));

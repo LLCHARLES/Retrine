@@ -17,6 +17,7 @@ cc -Wl,-dead_strip -DSG_VERSION=\"fixture\" "$HERE/check.m" "$OUT/artist.o" \
     "$SRC/Redesigned/ArtworkStudio/SGRArtworkManager.m" \
     "$SRC/Shared/ArtworkManager/SGArtworkItems.m" "$SRC/Shared/ArtworkManager/SGFolderCovers.m" \
     "$SRC/Shared/AnimatedArtwork/SGArtistLogoMedia.m" "$SRC/Shared/AnimatedArtwork/SGAlbumCovers.m" \
+    "$SRC/Shared/ImageFraming/SGImageFraming.m" -framework QuartzCore \
     "$SRC/Shared/AnimatedArtwork/SGCoverMedia.m" "$SRC/Shared/AnimatedArtwork/SGMotionTicket.m" \
     "$SRC/Shared/AnimatedArtwork/SGMotionClip.m" "$SRC/Shared/AdBlock/Protobuf.m" \
     -framework UIKit -framework Foundation -framework CoreGraphics -framework ImageIO -framework Vision \

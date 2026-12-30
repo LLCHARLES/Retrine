@@ -16,6 +16,7 @@ xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fo
     -I"$SRC" -I"$SRC/Redesigned/Playlist" -I"$SRC/Redesigned/Kit" -I"$OUT" -isysroot "$SDK" -Wno-deprecated-declarations \
     "$HERE/creator-check.m" "$HERE/stubs.m" \
     -I"$HERE/include" "$HERE/cover-stubs.m" "$OUT/gen/PlaylistLiked.m" "$OUT/gen/LikedCovers.m" \
+    "$SRC/Shared/ImageFraming/SGImageFraming.m" \
     "$SRC"/Redesigned/Library/SGRLikedArtwork.m "$SRC"/Redesigned/Kit/SGRDrawnCover.m \
     "$SRC"/Redesigned/Playlist/PlaylistCover.m "$SRC"/Redesigned/Kit/SGRHeaderClip.m \
     "$SRC"/Shared/AnimatedArtwork/SGCoverMedia.m "$SRC"/Shared/AnimatedArtwork/SGMotionClip.m "$SRC"/Shared/AdBlock/Protobuf.m \

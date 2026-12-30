@@ -73,6 +73,8 @@
 }
 
 - (void)stagePoster:(UIImage *)poster {
+    _framingPoster = poster;
+    _framedSize = CGSizeZero;
     CGFloat aspect = poster.size.height / poster.size.width;
     if (!_inCover && aspect <= kSquareAspect) aspect = kStillLeastAspect;
     [self takePicture:poster aspect:aspect];

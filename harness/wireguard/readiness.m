@@ -387,13 +387,13 @@ char *SGWGInspect(char *text) {
     if (getenv("SGWG_TEST_IMPORT_PROFILE") && !strcmp(text, "working")) return strdup("{\"ok\":true}");
     unexpected(); return NULL;
 }
-enum SGWGStartResult SGWGStart(char *text, char *user, char *pass, int fd) {
+enum SGWGStartResult SGWGStart(char *text, char *user, char *pass, int fd, uintptr_t duplicateListener) {
     if (!getenv("SGWG_TEST_DELAY_ADMISSION")) unexpected();
     struct sockaddr_in address;
     socklen_t size = sizeof(address);
     CHECK(getsockname(fd, (struct sockaddr *)&address, &size) == 0);
     if (sessionPort > 0) CHECK(ntohs(address.sin_port) == sessionPort);
-    CHECK(fd != gListenerFD);
+    CHECK(fd != gListenerFD && duplicateListener);
     unsigned attempt = ++starts;
     if (getenv("SGWG_TEST_OFFLINE_PAUSE")) {
         CHECK(!ProxyAdmitted());

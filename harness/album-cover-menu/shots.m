@@ -3,6 +3,7 @@
 #import <objc/message.h>
 #import <PhotosUI/PhotosUI.h>
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
+#import "../shared/no-album-framing.h"
 #import "Redesigned/Album/Album.h"
 #import "../harness-wait.h"
 #import "Redesigned/ArtworkStudio/SGRArtworkStudio.h"
@@ -144,11 +145,11 @@ static void shoot(SGRShotsPage *page) {
     UIView *art = page.art;
     if ([sg_state hasPrefix:@"menu-"]) {
         HARNESS_CHECK(SGRAlbumCoverShowMenu(art, CGPointMake(CGRectGetMidX(art.bounds), CGRectGetMidY(art.bounds) * 0.8), kAlbum,
-                                            @"Artist A", @"Album A"));
+                                            @"Artist A", @"Album A", [UIImage systemImageNamed:@"photo"]));
         HarnessWhen(@"the menu", ^BOOL { return menuShown(); }, ^{ capture(); });
         return;
     }
-    UIMenu *menu = SGRAlbumCoverMenu(kAlbum, @"Artist A", @"Album A");
+    UIMenu *menu = SGRAlbumCoverMenu(kAlbum, @"Artist A", @"Album A", nil);
     if ([sg_state isEqualToString:@"progress"]) {
         pick(menu, @"Choose from Photos…");
         HarnessWhen(@"the picker", ^BOOL { return settled(PHPickerViewController.class); }, ^{

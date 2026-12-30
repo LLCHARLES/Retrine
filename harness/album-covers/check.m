@@ -1,5 +1,6 @@
 #import "../harness-wait.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
+#import "Shared/ImageFraming/SGImageFraming.h"
 #import "Shared/AnimatedArtwork/SGCoverMedia.h"
 #import "Shared/AnimatedArtwork/SGMotionTicket.h"
 #import "Shared/SpotifyMetadata/SGSpotifyMetadata.h"
@@ -180,6 +181,7 @@ SGMotionTicket *SGMotionExactEdition(NSString *store, NSString *identifier, CGFl
     return [SGMotionTicket new];
 }
 int fixtureRename(const char *from, const char *to) {
+    if ([boundary isEqual:@"fail-frame-commit"]) { errno = ENOSPC; return -1; }
     interruptAt(@"manifest-pending");
     int status = rename(from, to);
     if (!status) interruptAt(@"manifest-published");
@@ -359,6 +361,11 @@ static void lists(BOOL all) {
         for (UIImageView *child in host.subviews) if ([child isKindOfClass:UIImageView.class]) return child.image;
         return host.image;
     };
+    HARNESS_CHECK(SGImageFramingSave(SGImageFramingAlbum, uri, (SGImageFraming){0.25,0.5,2}));
+    SGImageFramingBindAlbum(uri, SGAlbumCoverDigest(first));
+    HARNESS_CHECK(shown(a) != first && a.image == first && shown(owned) == first);
+    SGImageFramingClear(SGImageFramingAlbum, @[uri]);
+    HARNESS_CHECK(shown(a) == first);
     SGAlbumCoverObserveMetadata(uri, @{@"image_small_url":url});
     SGAlbumCoverObserveMetadata(otherAlbum, @{@"image_large_url":url});
     HARNESS_CHECK(!metadataReply && a.image == first && b.image == large);
@@ -543,6 +550,33 @@ int main(int argc, char **argv) {
                 measured = YES;
             });
             waitFor(^BOOL { return measured; });
+        } else if ([mode isEqual:@"frame"]) {
+            chooseMedia(YES);
+            NSData *original = [NSData dataWithContentsOfURL:SGAlbumCoverPinImport(uri)];
+            NSString *token = SGAlbumCoverStillToken(uri);
+            boundary = @"fail-frame-commit";
+            HARNESS_CHECK(!SGImageFramingSave(SGImageFramingAlbum, uri, (SGImageFraming){0.5,0.5,2}));
+            HARNESS_CHECK(!SGImageFramingHas(SGImageFramingAlbum, uri) && [token isEqual:SGAlbumCoverStillToken(uri)]);
+            boundary = nil;
+            for (NSNumber *scale in @[@2, @1]) {
+                NSString *before = SGAlbumCoverStillToken(uri);
+                HARNESS_CHECK(SGImageFramingSave(SGImageFramingAlbum, uri, (SGImageFraming){0.5,0.5,scale.doubleValue}));
+                HARNESS_AWAIT(![before isEqual:SGAlbumCoverStillToken(uri)]);
+                UIImage *still = [UIImage imageWithContentsOfFile:SGAlbumCoverStillURL(uri).path];
+                HARNESS_CHECK(CGSizeEqualToSize(still.size, CGSizeMake(640,640)));
+                HARNESS_CHECK([original isEqual:[NSData dataWithContentsOfURL:SGAlbumCoverPinImport(uri)]]);
+            }
+            NSString *before = SGAlbumCoverStillToken(uri);
+            NSDictionary *backup = @{@"album/spotify:album:0000000000000000000001":@{@"x":@0.5,@"y":@0.5,@"scale":@0.5}};
+            HARNESS_CHECK(SGImageFramingRestore(NSUserDefaults.standardUserDefaults, backup));
+            HARNESS_AWAIT(![before isEqual:SGAlbumCoverStillToken(uri)]);
+            HARNESS_CHECK([original isEqual:[NSData dataWithContentsOfURL:SGAlbumCoverPinImport(uri)]]);
+            [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyImageFraming];
+        } else if ([mode isEqual:@"reconcile-frame"]) {
+            [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyImageFraming];
+            NSString *before = SGAlbumCoverStillToken(uri);
+            HARNESS_AWAIT(![before isEqual:SGAlbumCoverStillToken(uri)]);
+            HARNESS_CHECK(!SGImageFramingHas(SGImageFramingAlbum, uri));
         } else if ([mode isEqual:@"unique"] || [mode isEqual:@"ambiguous"]) {
             __block BOOL recovered = NO;
             dispatch_async(dispatch_get_main_queue(), ^{ recovered = YES; });

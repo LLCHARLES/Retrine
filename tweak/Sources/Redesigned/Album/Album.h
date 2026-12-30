@@ -104,8 +104,8 @@ NSString *SGRAlbumCoverURI(UIView *hero);
 // from Photos…, and Remove my choice while there is one); nil when that is no album URI. Its items, and the sheet and
 // picker they open, keep the three values given. SGRAlbumCoverShowMenu shows it from `point` in `host`; NO when
 // there is none to show.
-UIMenu *SGRAlbumCoverMenu(NSString *albumURI, NSString *artist, NSString *album);
-BOOL SGRAlbumCoverShowMenu(UIView *host, CGPoint point, NSString *albumURI, NSString *artist, NSString *album);
+UIMenu *SGRAlbumCoverMenu(NSString *albumURI, NSString *artist, NSString *album, UIImage *cover);
+BOOL SGRAlbumCoverShowMenu(UIView *host, CGPoint point, NSString *albumURI, NSString *artist, NSString *album, UIImage *cover);
 void SGRAlbumMotionHeader(UIView *page, UIView *hero, NSString *albumKey, NSString *releaseID);
 void SGRAlbumResetMotionEvidence(UIView *page);
 BOOL SGRAlbumMotionRowsAllowed(UIView *page);

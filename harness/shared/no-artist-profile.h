@@ -16,6 +16,10 @@ NSString *SGArtistIdentity(UIView *header) { return nil; }
 + (void)controller:(UIViewController *)owner visible:(BOOL)visible {}
 @end
 __weak UIView *HarnessArtistGestureHost;
-void SGArtistProfileBind(UIView *header, UIView *area, UIView *host, UIView *exclude, dispatch_block_t refresh) {
+void SGArtistProfileBind(UIView *header, UIView *area, UIView *host, UIView *exclude,
+#if __has_include("Shared/ImageFraming/SGImageFraming.h")
+                         UIImageView *photo,
+#endif
+                         dispatch_block_t refresh) {
     HarnessArtistGestureHost = host;
 }

@@ -377,6 +377,16 @@
 
 "following.hide" = "Hide from Following";
 
+"framing.adjust" = "Adjust position & crop…";
+
+"framing.failed" = "Couldn’t save this crop.";
+
+"framing.fit" = "Fit";
+
+"framing.hint" = "Drag to move. Pinch to zoom. Double-tap to zoom or reset.";
+
+"framing.zoom" = "Zoom";
+
 "home.welcome.afternoon" = "Good afternoon";
 "home.welcome.back" = "Welcome back";
 "home.welcome.evening" = "Good evening";

@@ -334,6 +334,11 @@
 "folderphoto.remove" = "移除照片";
 "folderphoto.replace" = "更换照片";
 "folderphoto.title" = "文件夹照片";
+"framing.adjust" = "调整位置与裁剪…";
+"framing.failed" = "无法保存裁剪结果。";
+"framing.fit" = "适应";
+"framing.hint" = "拖动以移动图片，双指捏合或张开以缩放。轻点两下可放大或重置。";
+"framing.zoom" = "缩放";
 "home.welcome.afternoon" = "下午好";
 "home.welcome.back" = "欢迎回来";
 "home.welcome.evening" = "晚上好";

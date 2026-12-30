@@ -6,6 +6,7 @@
 #import "Redesigned/Library/SGRLikedArtwork.h"
 #import "Shared/ContextMenu/SGMenuPageURI.h"
 #import "Shared/ArtistProfile/SGArtistProfileStore.h"
+#import "Shared/ImageFraming/SGImageFraming.h"
 #import "Shared/SpotifyMetadata/SGSpotifyAlbumIdentity.h"
 #import "Playlist.h"
 #import <substrate.h>
@@ -184,13 +185,38 @@ static void readPhoto(NSString *artist) {
     });
 }
 
+@interface SGRLikedPortrait : NSObject
+@property (nonatomic, weak) UIImage *source;
+@property (nonatomic) SGImageFraming framing;
+@property (nonatomic, strong) UIImage *image;
+@end
+@implementation SGRLikedPortrait
+@end
+
 UIImage *SGRPlaylistArtistPhoto(UIView *root, UIView *layout) {
     NSString *artist = artistIDOf(root);
     if (!artist) return likedArtwork(layout);
     if (!sArtistLayouts) sArtistLayouts = [NSHashTable weakObjectsHashTable];
     [sArtistLayouts addObject:layout];
-    UIImage *poster = [SGArtistProfile forArtist:[@"spotify:artist:" stringByAppendingString:artist]].poster;
-    if (poster) return poster;
+    NSString *uri = [@"spotify:artist:" stringByAppendingString:artist];
+    UIImage *poster = [SGArtistProfile forArtist:uri].poster ?: [sPhotos objectForKey:artist];
+    if (poster) {
+        static char portraitKey;
+        SGRLikedPortrait *cached = objc_getAssociatedObject(layout, &portraitKey);
+        if (!SGImageFramingHas(SGImageFramingArtist, uri)) {
+            if (cached) objc_setAssociatedObject(layout, &portraitKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            return poster;
+        }
+        SGImageFraming f = SGImageFramingGet(SGImageFramingArtist, uri);
+        if (cached.source == poster && cached.framing.x == f.x && cached.framing.y == f.y && cached.framing.scale == f.scale)
+            return cached.image;
+        cached = [SGRLikedPortrait new];
+        cached.source = poster;
+        cached.framing = f;
+        cached.image = SGImageFramingRender(poster, f, CGSizeMake(640,640));
+        objc_setAssociatedObject(layout, &portraitKey, cached, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        return cached.image;
+    }
     waitForPicture(layout);
     if (!sPhotos) {
         sPhotos = [NSCache new];
@@ -198,8 +224,6 @@ UIImage *SGRPlaylistArtistPhoto(UIView *root, UIView *layout) {
         sPhotosAsked = [NSMutableSet set];
         sPhotosFailed = [NSMutableDictionary dictionary];
     }
-    UIImage *photo = [sPhotos objectForKey:artist];
-    if (photo) return photo;
     NSDate *failed = sPhotosFailed[artist];
     if (![sPhotosAsked containsObject:artist] && (!failed || -failed.timeIntervalSinceNow > kRetrySeconds)) readPhoto(artist);
     return failed ? likedArtwork(layout) : nil;
@@ -416,7 +440,7 @@ void SGRPlaylistArtistSettle(UIScrollView *list, UIView *root) {
         %init;
     }
     SGRequireClasses(@[@"SPTFreeTierPlaylistEncoreBaseHeaderControllerImplementation"]);
-    for (NSString *name in @[SGArtistProfileDidChange, SGAccountDidChange])
+    for (NSString *name in @[SGArtistProfileDidChange, SGAccountDidChange, SGImageFramingDidChange])
         [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
             for (UIView *layout in sArtistLayouts.allObjects) [layout setNeedsLayout];
         }];

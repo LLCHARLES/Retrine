@@ -10,12 +10,16 @@ static inline void reportEngineState(uintptr_t callback, int state) {
 static inline int isAdmitted(uintptr_t callback) {
 	return callback && ((int (*)(void))callback)();
 }
+static inline int duplicateListener(uintptr_t callback) {
+	return ((int (*)(void))callback)();
+}
 */
 import "C"
 
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"os"
 	"strings"
@@ -79,21 +83,43 @@ func SGWGInspect(text *C.char) *C.char {
 
 type reservedSocket struct {
 	file     *os.File
+	renew    func() int
 	listener net.Listener
+}
+
+func (s *reservedSocket) Close() error { return s.file.Close() }
+
+func (s *reservedSocket) defunct() bool {
+	return C.SGWGSocketDefunct(C.int(s.file.Fd())) != 0
 }
 
 // Called once after bootstrap, then only by the single repair worker.
 func (s *reservedSocket) listen() (net.Listener, error) {
+	if s.defunct() {
+		fd := s.renew()
+		if fd < 0 {
+			return nil, errListenerTemporary
+		}
+		s.file.Close()
+		s.file = os.NewFile(uintptr(fd), "local-proxy")
+		s.listener = nil
+	}
 	fd := int(s.file.Fd())
 	if s.listener == nil {
 		// The ObjC reservation shares this socket: closing a dup cannot
 		// undo listen. Allocate the Go descriptor before enabling the port.
 		l, err := net.FileListener(s.file)
 		if err != nil {
+			if s.defunct() {
+				return nil, errListenerTemporary
+			}
 			return nil, err
 		}
 		if err := syscall.Listen(fd, maxUnauthenticatedClients); err != nil {
 			l.Close()
+			if s.defunct() {
+				return nil, errListenerTemporary
+			}
 			return nil, err
 		}
 		s.listener = l
@@ -132,18 +158,24 @@ func drainBacklog(fd int, accept func(int) (int, syscall.Sockaddr, error)) error
 }
 
 //export SGWGStart
-func SGWGStart(text, user, pass *C.char, listenerFD C.int) C.enum_SGWGStartResult {
-	file := os.NewFile(uintptr(listenerFD), "local-proxy")
-	return startBridge(file, func() (*Engine, error) {
+func SGWGStart(text, user, pass *C.char, listenerFD C.int, duplicate C.uintptr_t) C.enum_SGWGStartResult {
+	reservation := &reservedSocket{
+		file:  os.NewFile(uintptr(listenerFD), "local-proxy"),
+		renew: func() int { return int(C.duplicateListener(duplicate)) },
+	}
+	return startBridge(reservation, func() (*Engine, error) {
+		if duplicate == 0 {
+			return nil, errListen
+		}
 		p, err := ParseProfile(C.GoString(text))
 		if err != nil {
 			return nil, err
 		}
-		reservation := &reservedSocket{file: file}
 		return StartEngine(p, C.GoString(user), C.GoString(pass), EngineOptions{
-			Listen:       reservation.listen,
-			Admitted:     func() bool { return C.isAdmitted(C.uintptr_t(admissionCallback.Load())) != 0 },
-			StateChanged: func(state int) { C.reportEngineState(C.uintptr_t(stateCallback.Load()), C.int(state)) },
+			Listen:          reservation.listen,
+			ListenerDefunct: reservation.defunct,
+			Admitted:        func() bool { return C.isAdmitted(C.uintptr_t(admissionCallback.Load())) != 0 },
+			StateChanged:    func(state int) { C.reportEngineState(C.uintptr_t(stateCallback.Load()), C.int(state)) },
 		})
 	})
 }
@@ -154,7 +186,7 @@ func finishTransitionLocked() {
 	stopRequested = false
 }
 
-func startBridge(file *os.File, bootstrap func() (*Engine, error)) C.enum_SGWGStartResult {
+func startBridge(file io.Closer, bootstrap func() (*Engine, error)) C.enum_SGWGStartResult {
 	bridgeMu.Lock()
 	if current != nil || transition != nil {
 		bridgeMu.Unlock()

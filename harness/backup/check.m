@@ -828,6 +828,19 @@ static void checkCoverBackups(NSUserDefaults *store, NSString *suite) {
     NSDictionary *mixed = @{SGRKeyFullBleedCovers:@NO, SGRKeyAlbumFullCover:@YES};
     HARNESS_CHECK(([exportSettings(mixed) isEqual:@{SGRKeyAlbumFullCover:@YES, SGRKeyPlaylistFullCover:@NO}]));
     [store removePersistentDomainForName:suite];
+
+    NSDictionary *map = @{@"album/spotify:album:0000000000000000000001":@{@"x":@0.75, @"y":@0.5, @"scale":@2}};
+    NSDictionary *settings = @{SGKeyImageFraming:map};
+    NSData *json = [NSJSONSerialization dataWithJSONObject:exportSettings(settings) options:0 error:nil];
+    __block BOOL notified = NO;
+    id token = [NSNotificationCenter.defaultCenter addObserverForName:SGImageFramingDidChange object:nil queue:nil
+        usingBlock:^(NSNotification *note) { notified = YES; }];
+    HARNESS_CHECK(!importSettings([NSJSONSerialization JSONObjectWithData:json options:0 error:nil], store, @{}));
+    HARNESS_CHECK(notified && [[store dictionaryForKey:SGKeyImageFraming] isEqual:map]);
+    [NSNotificationCenter.defaultCenter removeObserver:token];
+    HARNESS_CHECK(!importSettings(@{}, store, settings));
+    HARNESS_CHECK([[store dictionaryForKey:SGKeyImageFraming] isEqual:map]);
+    [store removePersistentDomainForName:suite];
 }
 
 static void checkTrackColors(void) {

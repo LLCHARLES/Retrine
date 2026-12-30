@@ -182,15 +182,107 @@ static IMP scalarDelivery;
 - (CGRect)rectForHeaderInSection:(NSInteger)section { return CGRectMake(0, 0, 390, section ? 48 : 0); }
 @end
 
+@interface SPTFreeTierPlaylistEncoreHeaderViewController : UIViewController
+@property(nonatomic, strong) UIScrollView *parentScrollView;
+@property(nonatomic) CGFloat accessoryHeight;
+@property(nonatomic, strong) NSNumber *finalAccessoryHeight;
+@end
+
 __attribute__((objc_runtime_name("_TtC35ListUXPlatform_FreeTierPlaylistImpl17FTPViewController")))
 @interface PlaylistController : UIViewController <UIScrollViewDelegate>
 @property(nonatomic, strong) SPTFreeTierPlaylistEncoreBaseHeaderControllerImplementation *headerController;
+- (void)attachHeader:(SPTFreeTierPlaylistEncoreHeaderViewController *)header;
 @end
-@implementation PlaylistController
-- (void)scrollViewWillEndDragging:(UIScrollView *)scroll withVelocity:(CGPoint)velocity targetContentOffset:(inout CGPoint *)target {
-    if (target->y < -506) target->y = target->y <= -573 ? -640 : -506;
+
+@interface RefreshList : UIScrollView
+@property(nonatomic) BOOL held, gliding;
+@property(nonatomic) CGFloat headerInset;
+@end
+@implementation RefreshList
+- (BOOL)isTracking { return self.held; }
+- (BOOL)isDecelerating { return self.gliding; }
+- (UIEdgeInsets)contentInset { return UIEdgeInsetsMake(self.headerInset, 0, 0, 0); }
+- (UIEdgeInsets)adjustedContentInset { return self.contentInset; }
+@end
+
+static void checkHeaderRefresh(void) {
+    PlaylistController *page = [PlaylistController new];
+    RefreshList *list = [[RefreshList alloc] initWithFrame:CGRectMake(0, 0, 375, 812)];
+    list.traitOverrides.displayScale = 3;
+    list.contentSize = CGSizeMake(375, 20000);
+    SPTFreeTierPlaylistEncoreHeaderViewController *header = [SPTFreeTierPlaylistEncoreHeaderViewController new];
+    header.parentScrollView = list;
+    [page attachHeader:header];
+    // The observed saves → no saves → saves refresh had two different resting positions.
+    list.headerInset = 640;
+    [page viewWillLayoutSubviews];
+    HARNESS_CHECK(list.contentOffset.y == -506);
+    enum { Idle = 1, Tracking = 2, Gliding = 4, Moving = Tracking | Gliding, AllMotion = Idle | Moving };
+    const struct Refresh {
+        CGFloat earlier, start, inForce, firstResult, offset, newRest, expected;
+        unsigned motion;
+    } cases[] = {
+        {-506, -506, -416, -416, -416, -506, -506, AllMotion},
+        {-506, -640, -416, -416, -550, -506, -506, Idle},
+        {-506, -675, -416, -416, -580, -506, -506, Idle},
+        {-506, -450, -416, -450, -450, -506, -450, Idle},
+        {-506, -450, -416, -450, -440, -506, -440, AllMotion},
+        {-506, -450, -416, -450, -470, -506, -470, AllMotion},
+        {-506, -450, -416, -450, -506, -506, -506, AllMotion},
+        {-506, -450, -416, -450, -520, -506, -506, AllMotion},
+        {-506, -450, -416, -450, -416, -506, -506, Idle},
+        {-506, -416, -416, -416, -416, -506, -416, Moving},
+        {-506, -306, -416, -306, -306, -506, -306, AllMotion},
+        {-506,  960, -416,  960,  960, -506,  960, AllMotion},
+        {-506,  960, -416,  960, -416, -506, -506, Idle},
+        {-506,  960, -416,  960, -450, -506, -506, Idle},
+        {-416,  960, -506,  960, -450, -416, -450, AllMotion},
+        {-416,  960, -506,  960, -506, -416, -416, AllMotion},
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        const struct Refresh c = cases[i];
+        for (unsigned motion = Idle; motion <= Gliding; motion <<= 1) {
+            if (!(c.motion & motion)) continue;
+            list.held = list.gliding = NO;
+            list.contentOffset = CGPointMake(0, c.earlier);
+            list.headerInset = header.accessoryHeight - c.earlier;
+            [page viewWillLayoutSubviews];
+            list.held = motion == Tracking;
+            list.gliding = motion == Gliding;
+            // Repeat without resetting the page; only the second cycle has an intervening layout.
+            for (int cycle = 0; cycle < 2; cycle++) {
+                list.contentOffset = CGPointMake(0, c.start);
+                list.headerInset = header.accessoryHeight - c.inForce;
+                [page viewWillLayoutSubviews];
+                HARNESS_CHECK(list.contentOffset.y == c.firstResult);
+                list.contentOffset = CGPointMake(0, c.offset);
+                if (cycle) [page viewWillLayoutSubviews];
+                list.headerInset = header.accessoryHeight - c.newRest;
+                [page viewWillLayoutSubviews];
+                HARNESS_CHECK(list.contentOffset.y == c.expected);
+            }
+        }
+    }
+    list.held = list.gliding = NO;
+    list.headerInset = 640;
+    list.contentOffset = CGPointMake(0, -506);
+    header.accessoryHeight = 0;
+    [page viewWillLayoutSubviews];
+    HARNESS_CHECK(list.contentOffset.y == -640);
+    header.accessoryHeight = 134;
+    [page viewWillLayoutSubviews];
+    HARNESS_CHECK(list.contentOffset.y == -506);
+    // The inset moved the old rest first; FTP measures the accessory again in layout.
+    list.headerInset = 550;
+    list.contentOffset = CGPointMake(0, -416);
+    header.accessoryHeight = 110;
+    header.finalAccessoryHeight = @130;
+    [page viewWillLayoutSubviews];
+    HARNESS_CHECK(list.contentOffset.y == -420);
+    list.headerInset = 640;
+    [page viewWillLayoutSubviews];
+    HARNESS_CHECK(list.contentOffset.y == -510);
 }
-@end
 
 static void checkFindRelease(UIView *page, dispatch_block_t done) {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
@@ -971,6 +1063,7 @@ static void checkGlass(UIView *host) {
         exit(0);
     }
 #endif
+    checkHeaderRefresh();
     checkNestedToolbar(self.view, enabled);
     if (!enabled) {
         PlaylistController *controller = [PlaylistController new];

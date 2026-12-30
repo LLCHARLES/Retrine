@@ -426,6 +426,11 @@
 "folderphoto.remove" = "Odebrat fotku";
 "folderphoto.replace" = "Nahradit fotku";
 "folderphoto.title" = "Fotka složky";
+"framing.adjust" = "Upravit polohu a ořez…";
+"framing.failed" = "Ořez se nepodařilo uložit.";
+"framing.fit" = "Přizpůsobit";
+"framing.hint" = "Tažením obrázek posunete, dvěma prsty změníte přiblížení. Dvojím klepnutím obrázek přiblížíte nebo obnovíte původní zobrazení.";
+"framing.zoom" = "Přiblížení";
 "home.welcome.afternoon" = "Dobré odpoledne";
 "home.welcome.back" = "Vítej zpátky";
 "home.welcome.evening" = "Dobrý večer";

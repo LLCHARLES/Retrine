@@ -377,6 +377,12 @@
 
 "following.hide" = "Aus „Folge ich“ ausblenden";
 
+"framing.adjust" = "Position und Ausschnitt anpassen…";
+"framing.failed" = "Der Ausschnitt konnte nicht gespeichert werden.";
+"framing.fit" = "Einpassen";
+"framing.hint" = "Zum Verschieben ziehen, zum Zoomen zwei Finger bewegen. Doppeltippen zum Vergrößern oder Zurücksetzen.";
+"framing.zoom" = "Zoom";
+
 "home.welcome.afternoon" = "Guten Tag";
 "home.welcome.back" = "Willkommen zurück";
 "home.welcome.evening" = "Guten Abend";

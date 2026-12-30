@@ -357,6 +357,12 @@
 
 "folderphoto.title" = "資料夾照片";
 
+"framing.adjust" = "調整位置與裁切…";
+"framing.failed" = "無法儲存裁切結果。";
+"framing.fit" = "符合框架";
+"framing.hint" = "拖移來移動圖片，雙指捏合或張開來縮放。點兩下可放大或重設。";
+"framing.zoom" = "縮放";
+
 "home.welcome.afternoon" = "下午好";
 "home.welcome.back" = "歡迎回來";
 "home.welcome.evening" = "晚上好";

@@ -108,7 +108,8 @@ void checkPhotoHold(UIView *page, UIView *area, UIView *hit, UIScrollView *scrol
     presenter = [SheetPresenter new];
     hold.state = UIGestureRecognizerStateBegan;
     HARNESS_AWAIT(presenter.sheet);
-    HARNESS_CHECK(presenter.sheet.preferredStyle == UIAlertControllerStyleActionSheet && presenter.sheet.actions.count == 4);
+    HARNESS_CHECK(presenter.sheet.preferredStyle == UIAlertControllerStyleActionSheet && presenter.sheet.actions.count == 5);
+    HARNESS_CHECK([presenter.sheet.actions[2].title isEqual:@"Adjust position & crop…"]);
     hold.state = UIGestureRecognizerStateEnded;
     presenter = nil;
 }
@@ -167,13 +168,13 @@ static void redesignHold(UIView *rootView) {
     [info addSubview:play];
     UIView *tabs = [[UIView alloc] initWithFrame:CGRectMake(0, 480, 390, 44)];
     [stack addSubview:tabs];
-    SGArtistProfileBind(header, hero, page, info, ^{});
+    SGArtistProfileBind(header, hero, page, info, nil, ^{});
     HARNESS_CHECK(![stack isDescendantOfView:overlay]);
     rejectPhotoHold(page, hero, logo);
     rejectPhotoHold(page, hero, play);
     rejectPhotoHold(page, hero, tabs);
     checkPhotoHold(page, hero, stack, content);
-    SGArtistProfileBind(header, nil, nil, nil, nil);
+    SGArtistProfileBind(header, nil, nil, nil, nil, nil);
     [page removeFromSuperview];
     puts("PASS Redesign stack hits open edit sheet; logo, controls, tabs and scroll pan preserved");
 }
@@ -424,16 +425,16 @@ static void menuActions(UIView *header, UIView *more, BOOL checkPicker) {
         footer = (UIControl *)table.tableFooterView;
         HARNESS_CHECK([footer isKindOfClass:UIControl.class]);
         [footer sendActionsForControlEvents:UIControlEventTouchUpInside];
-        HARNESS_CHECK(!menu.presented && presenter.sheet.actions.count == 4);
+        HARNESS_CHECK(!menu.presented && presenter.sheet.actions.count == 5);
         presenter.sheet = nil;
         [footer sendActionsForControlEvents:UIControlEventTouchUpInside];
-        HARNESS_CHECK(presenter.sheet.actions.count == 4);
+        HARNESS_CHECK(presenter.sheet.actions.count == 5);
         presenter.sheet = nil;
         table.tableFooterView = nil;
     }
     HARNESS_CHECK(!released);
     [footer sendActionsForControlEvents:UIControlEventTouchUpInside];
-    HARNESS_CHECK(presenter.sheet.actions.count == 4);
+    HARNESS_CHECK(presenter.sheet.actions.count == 5);
     if (checkPicker) pickerChecks(footer);
     presenter = nil;
     puts("PASS footer presentation from presented, dismissed and released menus");
@@ -446,7 +447,7 @@ static void replaceHeader(ProfileHeader *header, SGArtistProfile *video) {
     [hero addSubview:hero->_picture];
     [parent addSubview:hero];
     [hero updateAppleArtwork:header name:@"Artist"];
-    SGArtistProfileBind(header, hero, parent, nil, ^{});
+    SGArtistProfileBind(header, hero, parent, nil, nil, ^{});
     HARNESS_CHECK(hero.accessibilityCustomActions.count == 1);
     ProfileHeader *next = [[ProfileHeader alloc] initWithFrame:header.bounds];
     [next selectArtist:uri];
@@ -455,7 +456,7 @@ static void replaceHeader(ProfileHeader *header, SGArtistProfile *video) {
     more.accessibilityIdentifier = @"Components.UI.ContextMenuButton-0123456789abcdefghijkl";
     [next addSubview:more];
     [hero updateAppleArtwork:next name:@"Artist"];
-    SGArtistProfileBind(next, hero, parent, nil, ^{});
+    SGArtistProfileBind(next, hero, parent, nil, nil, ^{});
     detachProfile(header);
     [header removeFromSuperview];
     HARNESS_CHECK(hero->_picture.image == video.poster && hero->_localClip.profile == video);
@@ -593,9 +594,9 @@ static void runChecks(UIWindow *window) {
         HARNESS_CHECK(CFEqual(CGColorSpaceGetName(CGImageGetColorSpace(photo.poster.CGImage)), kCGColorSpaceSRGB));
         NSURL *folder = [[SGDataRoot(NSApplicationSupportDirectory) URLByAppendingPathComponent:@"ArtistProfiles"] URLByAppendingPathComponent:SGAccountScope.current.key];
         files(folder);
-        SGArtistProfileBind(header, header, page.view, nil, ^{});
+        SGArtistProfileBind(header, header, page.view, nil, nil, ^{});
         menuActions(header, more, YES);
-        SGArtistProfileBind(header, nil, nil, nil, nil);
+        SGArtistProfileBind(header, nil, nil, nil, nil, nil);
         auth = authenticate(@"fixture-A");
         photo = [SGArtistProfile forArtist:uri];
         NSURL *orphan = [folder URLByAppendingPathComponent:@"00000000-0000-4000-A000-000000000000.mp4"];
@@ -611,10 +612,13 @@ static void runChecks(UIWindow *window) {
         nativeProfile(nativePage, photo.poster);
         page.spt_pageURI = [NSURL URLWithString:uri];
         SGArtistProfileEdit *conflicted = begin();
+        HARNESS_CHECK(SGImageFramingSave(SGImageFramingArtist, uri, (SGImageFraming){0.25,0.5,2}));
+        HARNESS_CHECK([SGImageFramingArtists() containsObject:uri]);
         HARNESS_AWAIT(liked.subviews.count);
         directory = login(@"fixture-B");
         HARNESS_CHECK(!liked.subviews.count);
         HARNESS_CHECK(!SGAccountScope.current && !begin() && ![SGArtistProfile forArtist:uri] && ![conflicted remove]);
+        HARNESS_CHECK(!SGImageFramingArtists().count && !SGImageFramingSave(SGImageFramingArtist, uri, (SGImageFraming){0.5,0.5,3}));
         [auth canonicalUsername];
         HARNESS_CHECK(!SGAccountScope.current);
         [auth logout];
@@ -625,6 +629,12 @@ static void runChecks(UIWindow *window) {
         for (UIView *child in page.view.subviews) if (child != header) [child removeFromSuperview];
         auth = authenticate(@"fixture-B");
         HARNESS_CHECK(SGAccountScope.current && ![SGArtistProfile forArtist:uri]);
+        HARNESS_CHECK(!SGImageFramingHas(SGImageFramingArtist, uri) && !SGImageFramingArtists().count);
+        HARNESS_CHECK([begin() importFile:image type:UTTypeJPEG]);
+        HARNESS_CHECK(SGImageFramingSave(SGImageFramingArtist, uri, (SGImageFraming){0.75,0.5,3}));
+        HARNESS_CHECK([begin() remove]);
+        __block BOOL removalDelivered = NO;
+        dispatch_async(dispatch_get_main_queue(), ^{ removalDelivered = YES; });
         SGArtistProfileEdit *stale = begin();
         HARNESS_CHECK([NSFileManager.defaultManager createFileAtPath:orphan.path contents:NSData.data attributes:@{NSFilePosixPermissions:@0600}]);
         [auth logout];
@@ -634,6 +644,9 @@ static void runChecks(UIWindow *window) {
         HARNESS_CHECK([NSFileManager.defaultManager isReadableFileAtPath:image.path]);
         HARNESS_CHECK(![stale importFile:image type:UTTypeJPEG]);
         HARNESS_CHECK([SGArtistProfile forArtist:uri] && access(orphan.fileSystemRepresentation, F_OK));
+        HARNESS_AWAIT(removalDelivered);
+        HARNESS_CHECK(SGImageFramingGet(SGImageFramingArtist, uri).scale == 2);
+        SGImageFramingClear(SGImageFramingArtist, @[uri]);
         redesign(header, [SGArtistProfile forArtist:uri].poster);
         [directory invalidate];
         [auth canonicalUsername];

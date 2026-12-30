@@ -286,7 +286,7 @@ static CGImageRef displayImage(CGImageRef raw, AVPlayerItem *item) CF_RETURNS_RE
         if (raw) { still = displayImage(raw, _replica); CGImageRelease(raw); }
     }
     if (pixel) CVPixelBufferRelease(pixel);
-    if (still && _alignTop && (_videoSize.width <= 0 || _videoSize.height <= 0)) {
+    if (still && (_videoSize.width <= 0 || _videoSize.height <= 0)) {
         _videoSize = CGSizeMake(CGImageGetWidth(still), CGImageGetHeight(still));
     }
     _layer.contents = (__bridge id)still;
@@ -315,10 +315,9 @@ static CGImageRef displayImage(CGImageRef raw, AVPlayerItem *item) CF_RETURNS_RE
     BOOL entrance = !_layer.contents;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    if (_alignTop) {
-        [self refreshVideoSize];
-        [self layoutMedia];
-    }
+    CGSize previous = _videoSize;
+    [self refreshVideoSize];
+    [self layoutMedia];
     _video.opacity = _layer.opacity = 1;
     // Leave the saved image *under* the video. The compositor can take
     // another transaction to install the AV surface after readiness; never
@@ -326,7 +325,7 @@ static CGImageRef displayImage(CGImageRef raw, AVPlayerItem *item) CF_RETURNS_RE
     _savedTime = kCMTimeInvalid;
     _restoreFailed = NO;
     _recoveredRestore = NO;
-    if (entrance) _appearance(YES, YES);
+    if (entrance || !CGSizeEqualToSize(previous, _videoSize)) _appearance(YES, entrance);
     [CATransaction commit];
     [self syncPlayback];
 }
@@ -357,7 +356,7 @@ static CGImageRef displayImage(CGImageRef raw, AVPlayerItem *item) CF_RETURNS_RE
 - (void)attachVideo {
     _video = [AVPlayerLayer playerLayerWithPlayer:_player];
     _video.videoGravity = AVLayerVideoGravityResizeAspectFill;
-    if (_alignTop) [self refreshVideoSize];
+    [self refreshVideoSize];
     [self layoutMedia];
     _video.opacity = 0;
     [_layer addSublayer:_video];

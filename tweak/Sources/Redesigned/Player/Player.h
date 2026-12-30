@@ -539,9 +539,6 @@ void SGRPlayerInkVolumeRow(UIView *row, UIColor *ink, UIColor *empty, UIColor *g
 UIColor *SGRPlayerLitColor(void);
 UIButton *SGRPlayerMenuIn(UIView *host, dispatch_block_t turnBack);
 void SGRPlayerOpenConnect(void);
-// Own layer: mark the Connect sheet the landscape button is about to open, so it is presented
-// in the landscape window and the player stays sideways (PlayerLandscape.x).
-void SGRPlayerExpectConnect(void);
 NSString *SGRPlayerRouteName(void);
 BOOL SGRPlayerPlaysElsewhere(void);   // on another Connect device
 extern NSNotificationName const SGRPlayerRouteDidChangeNotification;

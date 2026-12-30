@@ -4,6 +4,7 @@
 #import "Core/SGCore.h"
 #import "Shared/AnimatedArtwork/SGArtistLogoMedia.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
+#import "Shared/ImageFraming/SGImageFramingEditor.h"
 #import "Redesigned/ArtworkStudio/SGRArtworkStudio.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/Kit/SGRLogoMotion.h"
@@ -249,7 +250,7 @@ static const NSInteger kThumbTag = 1, kNameTag = 2;
     UIButton *_effect;
     UIButton *_shader;
     SGArtworkDesign _design;
-    UIImageView *_coverPreview;
+    SGImageFramingCanvas *_coverPreview;
     NSData *_albumPNG;
     BOOL _editingCover;
     UISwitch *_trim, *_removeBackground;
@@ -582,8 +583,17 @@ static const NSInteger kThumbTag = 1, kNameTag = 2;
 - (void)editor {
     [self page:_editingCover ? SGL(@"studio.edit_cover", @"Edit Cover") : editTitle()];
     if (_editingCover) {
-        _coverPreview = [UIImageView new];
-        _coverPreview.contentMode = UIViewContentModeScaleAspectFit;
+        _coverPreview = [SGImageFramingCanvas new];
+        _coverPreview.image = _image;
+        __weak typeof(self) weak = self;
+        _coverPreview.changed = ^(SGImageFraming f) {
+            typeof(self) sheet = weak;
+            if (!sheet) return;
+            sheet->_scale.value = f.scale;
+            sheet->_x.value = f.x;
+            sheet->_y.value = f.y;
+            [sheet adjust];
+        };
         [_coverPreview.heightAnchor constraintEqualToConstant:212].active = YES;
         [_stack addArrangedSubview:_coverPreview];
     } else {
@@ -796,7 +806,8 @@ static const NSInteger kThumbTag = 1, kNameTag = 2;
     BOOL cut = _draft.removeBackground && _foreground;
     _design = SGArtworkClamp((SGArtworkDesign){_x.value, _y.value, _draft.scale, _design.effect});
     if (_editingCover) {
-        _coverPreview.image = SGArtworkRender(_image, _design, 480, YES);
+        _coverPreview.framing = (SGImageFraming){_design.x, _design.y, _design.scale};
+        _coverPreview.designedPreview = SGArtworkRender(_image, _design, 480, YES);
         return;
     }
     CGRect ink = cut ? _foregroundInk : _ink;

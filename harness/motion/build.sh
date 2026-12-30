@@ -39,6 +39,7 @@ xcrun -sdk macosx clang -target $(uname -m)-apple-ios17.0-macabi \
     ../../tweak/Sources/Shared/AnimatedArtwork/SGCatalogStore.m ../../tweak/Sources/Core/SGFolderLimit.m \
     ../../tweak/Sources/Shared/AnimatedArtwork/SGMotionClip.m ../../tweak/Sources/Shared/AdBlock/Protobuf.m \
     ../../tweak/Sources/Shared/AnimatedArtwork/SGAlbumCovers.m ../../tweak/Sources/Shared/AnimatedArtwork/SGCoverMedia.m \
+    ../../tweak/Sources/Shared/ImageFraming/SGImageFraming.m -framework QuartzCore \
     -framework ImageIO -framework UniformTypeIdentifiers -o "$OUT/state-check"
 MOTION_FIXTURE="$OUT/store-video.mp4" "$OUT/state-check"
 relaunch=$(mktemp -d)

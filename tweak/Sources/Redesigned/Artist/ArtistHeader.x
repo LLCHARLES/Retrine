@@ -34,6 +34,7 @@
 #import "Shared/ArtistProfile/SGArtistIdentity.h"
 #import "Shared/ArtistProfile/SGArtistProfileClip.h"
 #import "Shared/ArtistProfile/SGArtistProfileMenu.h"
+#import "Shared/ImageFraming/SGImageFraming.h"
 static char kBoundHeroKey;
 #ifndef SG_ARTIST_HEADER_ARTWORK_TEST
 #import "Shared/ArtistProfile/SGArtistAIBadge.h"
@@ -578,6 +579,9 @@ static BOOL adaptivePhotoOn(void) {
         media = _shape.bounds;
     }
     _picture.frame = media;
+    NSString *uri = SGArtistIdentity(_profileHeader);
+    [SGImageFramingOverlay applyTo:_picture image:_localClip ? nil : _picture.image kind:SGImageFramingArtist uri:uri];
+    _motion.framingURI = uri;
     _motion.frame = media;
     [_veil artDidLayOut];
     [CATransaction commit];
@@ -622,6 +626,7 @@ static BOOL adaptivePhotoOn(void) {
         [_picture.layer addAnimation:fade forKey:@"contents"];
     }
     _picture.image = image;
+    [self setNeedsLayout];
     [self sgr_updateArtworkColor];
 }
 
@@ -666,7 +671,7 @@ static BOOL adaptivePhotoOn(void) {
     if (cell && (!page || SGRArtistPageOf(cell) != page)) return;
     UIView *previous = _profileHeader;
     if (previous && previous != header && objc_getAssociatedObject(previous, &kBoundHeroKey) == self) {
-        SGArtistProfileBind(previous, nil, nil, nil, nil);
+        SGArtistProfileBind(previous, nil, nil, nil, nil, nil);
         objc_setAssociatedObject(previous, &kBoundHeroKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (header && previous != header) objc_setAssociatedObject(header, &kBoundHeroKey, self, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -1205,9 +1210,12 @@ static void applyHeader(UIView *header, BOOL full) {
     // PCFF forwards hits to the content stack. Its scrolling overlay is a sibling, not a touch ancestor.
     __weak UIView *weakHeader = header;
     [hero updateAppleArtwork:header name:name];
-    SGArtistProfileBind(header, hero, page, info, ^{
+    SGArtistProfileBind(header, hero, page, info, hero.picture, ^{
         UIView *live = weakHeader;
-        if (live) applyHeader(live, YES);
+        if (live) {
+            applyHeader(live, YES);
+            [objc_getAssociatedObject(live, &kBoundHeroKey) setNeedsLayout];
+        }
     });
     hero.accessibilityElementsHidden = !hero.isAccessibilityElement;
     hero.accessibilityLabel = name;

@@ -29,6 +29,7 @@ xcrun clang -target "$(uname -m)-apple-ios17.0-macabi" -isysroot "$SDK" -fobjc-a
     "$SRC/Shared/AppBackground/SGAppBackgroundView.m" "$SRC/Shared/AppBackground/SGAppBackgroundStore.m" \
     "$SRC/Core/SGVisualMode.m" \
     "$SRC/Shared/AppBackground/SGAppBackgroundPhoto.m" "$SRC/Shared/Player/SGPlayingArtwork.m" "$SRC/Shared/Player/PlayerVoice.m" \
+    "$SRC/Shared/ImageFraming/SGImageFraming.m" \
     "$SRC/Core/SGViewTree.m" "$SRC/Core/SGLog.m" "$SRC/Core/SGTopController.m" \
     -framework UIKit -framework QuartzCore -framework CoreGraphics -framework ImageIO \
     -framework Foundation -framework UniformTypeIdentifiers -o "$APP/Contents/MacOS/Background"

@@ -64,7 +64,8 @@ static BOOL gPauseRequested;     // protected by gReadinessLock
 static BOOL gOfflineStartDeferred; // protected by gReadinessLock
 static BOOL gSessionGuards;
 static int gPort = -1;            // fixed before session hooks are installed
-static int gListenerFD = -1;      // process-lifetime reservation once published
+static os_unfair_lock gListenerLock = OS_UNFAIR_LOCK_INIT; // leaf: reservation and its duplicates
+static atomic_int gListenerFD = -1; // unlocked presence checks; use the lock for descriptor operations
 static BOOL gPortPublished;       // serialized with definitive refusal
 static char gUser[33], gPass[33]; // per-launch random proxy credentials
 static dispatch_queue_t gQueue;
@@ -163,11 +164,27 @@ static NSString *FailureReasonLabel(SGWGFailureReason reason) {
 SGWGState SGWGCurrentState(void) { return (SGWGState)atomic_load(&gState); }
 OSStatus SGWGFailedCredentialStatus(void) { return (OSStatus)atomic_load(&gCredentialStatus); }
 BOOL SGWGActiveThisLaunch(void) { return gActive; }
+static void RebindEngine(void);
+
+// Background demand can precede both a foreground notification and a path change.
+static BOOL ListenerHealthy(atomic_bool *health) {
+    if (!atomic_load_explicit(health, memory_order_acquire)) return NO;
+    if (!gHandedOff) return YES;
+    os_unfair_lock_lock(&gListenerLock);
+    BOOL defunct = SGWGSocketDefunct(gListenerFD);
+    BOOL wake = defunct && atomic_exchange(health, false);
+    os_unfair_lock_unlock(&gListenerLock);
+    if (wake) dispatch_async(gQueue, ^{
+        if (gHandedOff && !gBlockAll) RebindEngine();
+    });
+    return !defunct && atomic_load_explicit(health, memory_order_acquire);
+}
+
 BOOL SGWGReady(void) {
-    return atomic_load_explicit(&gReady, memory_order_acquire) && atomic_load(&gEngineReady);
+    return ListenerHealthy(&gReady) && atomic_load(&gEngineReady);
 }
 static BOOL SGWGHealthy(void) {
-    return SGWGReady() || atomic_load_explicit(&gHealthyPaused, memory_order_acquire);
+    return SGWGReady() || ListenerHealthy(&gHealthyPaused);
 }
 BOOL SGWGGuardsInstalled(void) { return atomic_load(&gGuardsReady); }
 
@@ -1132,7 +1149,7 @@ static const struct SGWGAPI *EngineAPI(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
 #ifdef SGWG_TEST_STATIC_ENGINE
-        const struct SGWGAPI *candidate = &SGWGEngineV3;
+        const struct SGWGAPI *candidate = &SGWGEngineV4;
 #else
         NSString *path = nil;
         SGWGEngineLoadStatus probe = ProbeEngineLoadEnvironment(&path);
@@ -1153,7 +1170,7 @@ static const struct SGWGAPI *EngineAPI(void) {
             gEngineLoadError = @"WireGuard engine unavailable";
             return;
         }
-        const struct SGWGAPI *candidate = dlsym(lib, "SGWGEngineV3");
+        const struct SGWGAPI *candidate = dlsym(lib, "SGWGEngineV4");
 #endif
         if (ValidEngineAPI(candidate)) {
             api = candidate;
@@ -1364,20 +1381,51 @@ static void EngineChanged(int state) {
     });
 }
 
-// Never leave a reusable port in a configuration retained by Foundation.
-// If even listen/accept is defunct, the bound descriptor still stays owned.
-static void SinkListener(int fd) {
+static BOOL ReserveListener(void) {
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) return NO;
+    struct sockaddr_in addr = {0};
+    addr.sin_len = sizeof(addr);
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (gPort > 0) addr.sin_port = htons(gPort);
+    socklen_t len = sizeof(addr);
+    if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) ||
+        (gPort < 0 && getsockname(fd, (struct sockaddr *)&addr, &len))) {
+        close(fd);
+        return NO;
+    }
+    if (gListenerFD >= 0) close(gListenerFD);
+    gListenerFD = fd;
+    if (gPort < 0) gPort = ntohs(addr.sin_port);
+    return YES;
+}
+
+static int DuplicateListener(void) {
+    os_unfair_lock_lock(&gListenerLock);
+    int fd = -1;
+    if (!gBlockAll && (!SGWGSocketDefunct(gListenerFD) || ReserveListener())) fd = dup(gListenerFD);
+    os_unfair_lock_unlock(&gListenerLock);
+    return fd;
+}
+
+// Definitive refusal freezes the reservation; no more replacements can follow.
+static void SinkListener(void) {
     static dispatch_source_t sink;
-    if (sink || listen(fd, SOMAXCONN) || fcntl(fd, F_SETFL, O_NONBLOCK) < 0) return;
+    if (sink || (SGWGSocketDefunct(gListenerFD) && !ReserveListener())) return;
+    int fd = gListenerFD;
+    if (listen(fd, SOMAXCONN) || fcntl(fd, F_SETFL, O_NONBLOCK) < 0) return;
     dispatch_queue_t queue = dispatch_queue_create("retrine.wireguard.refuse", DISPATCH_QUEUE_SERIAL);
     sink = dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, fd, 0, queue);
     dispatch_source_set_event_handler(sink, ^{
         int client = accept(fd, NULL, NULL);
+        int error = errno;
         if (client >= 0) close(client);
-        else if (errno == EMFILE || errno == ENFILE || errno == ENOBUFS || errno == ENOMEM) {
+        else if (SGWGSocketDefunct(fd)) dispatch_source_cancel(sink);
+        else if (error == EMFILE || error == ENFILE || error == ENOBUFS || error == ENOMEM) {
             dispatch_suspend(sink);
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), queue, ^{ dispatch_resume(sink); });
-        } else if (errno != EAGAIN && errno != EINTR && errno != ECONNABORTED) {
+        } else if (error != EAGAIN && error != EINTR && error != ECONNABORTED) {
             dispatch_source_cancel(sink);
         }
     });
@@ -1405,11 +1453,13 @@ static void RefuseListener(void) {
         dispatch_async(gQueue, ^{ UpdateRecoveryTimer(); });
     }
     if (stop) dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ EngineAPI()->stop(); });
-    if (published) SinkListener(gListenerFD);
+    os_unfair_lock_lock(&gListenerLock);
+    if (published) SinkListener();
     else if (gListenerFD >= 0) {
         close(gListenerFD);
         gListenerFD = -1;
     }
+    os_unfair_lock_unlock(&gListenerLock);
 }
 
 static int ProxyAdmitted(void) { return SGWGReady(); }
@@ -1439,6 +1489,14 @@ static BOOL PrepareStart(void) {
 }
 
 static void RetryBootstrap(void);
+
+static void RebindEngine(void) {
+    const struct SGWGAPI *api = EngineAPI();
+    if (api) {
+        api->rebind();
+        atomic_fetch_add(&gRebinds, 1);
+    }
+}
 
 static void FinishStart(enum SGWGStartResult result) {
     BOOL profileChanged = gProfileChangedDuringStart;
@@ -1474,11 +1532,7 @@ static void FinishStart(enum SGWGStartResult result) {
             const struct SGWGAPI *api = EngineAPI();
             if (api) api->setPaused(1);
         } else if (resumedDuringStart) {
-            const struct SGWGAPI *api = EngineAPI();
-            if (api) {
-                api->rebind();
-                atomic_fetch_add(&gRebinds, 1);
-            }
+            RebindEngine();
         }
         SGWGRefreshReadiness();
     } else if (profileChanged || (resumedDuringStart && result == SGWGStartNetworkUnavailable)) {
@@ -1567,9 +1621,9 @@ static void StartEngine(void) {
         SGWGRefreshReadiness();
         return;
     }
-    int fd = dup(gListenerFD);
+    int fd = DuplicateListener();
     if (fd < 0) {
-        FinishStart(errno == EMFILE || errno == ENFILE ? SGWGStartResourceUnavailable : SGWGStartRefused);
+        FinishStart(SGWGStartResourceUnavailable);
         return;
     }
     gStarting = YES;
@@ -1579,7 +1633,7 @@ static void StartEngine(void) {
         enum SGWGStartResult result = SGWGStartRefused;
         if (api) {
             api->setCallback((uintptr_t)EngineChanged, (uintptr_t)ProxyAdmitted);
-            result = api->start((char *)profile.UTF8String, gUser, gPass, fd);
+            result = api->start((char *)profile.UTF8String, gUser, gPass, fd, (uintptr_t)DuplicateListener);
         } else close(fd);
         dispatch_async(gQueue, ^{ FinishStart(result); });
     });
@@ -1602,11 +1656,7 @@ void SGWGRequestRebind(NSString *reason) {
         } else if (gRetryStart) {
             RetryBootstrap();
         } else if (gHandedOff && SGWGAdmissionReady()) {
-            const struct SGWGAPI *api = EngineAPI();
-            if (api) {
-                api->rebind();
-                atomic_fetch_add(&gRebinds, 1);
-            }
+            RebindEngine();
         }
     });
 }
@@ -1632,24 +1682,6 @@ NSURLSession *SGWGTunnelSession(id<NSURLSessionDelegate> delegate) {
     c.URLCache = nil;
     c.requestCachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
     return SGWGTunnelSessionWithConfiguration(c, delegate);
-}
-
-static BOOL ReserveListener(void) {
-    int fd = socket(AF_INET, SOCK_STREAM, 0);
-    if (fd < 0) return NO;
-    struct sockaddr_in addr = {0};
-    addr.sin_len = sizeof(addr);
-    addr.sin_family = AF_INET;
-    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    socklen_t len = sizeof(addr);
-    if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) ||
-        getsockname(fd, (struct sockaddr *)&addr, &len)) {
-        close(fd);
-        return NO;
-    }
-    gListenerFD = fd;
-    gPort = ntohs(addr.sin_port);
-    return YES;
 }
 
 static void RandomHex(char out[33]) {

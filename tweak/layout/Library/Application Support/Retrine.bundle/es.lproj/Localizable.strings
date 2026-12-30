@@ -334,6 +334,11 @@
 "folderphoto.remove" = "Eliminar foto";
 "folderphoto.replace" = "Reemplazar foto";
 "folderphoto.title" = "Foto de la carpeta";
+"framing.adjust" = "Ajustar posición y recorte…";
+"framing.failed" = "No se pudo guardar el recorte.";
+"framing.fit" = "Ajustar";
+"framing.hint" = "Arrastra para mover y pellizca para cambiar el zoom. Toca dos veces para ampliar o restablecer.";
+"framing.zoom" = "Zoom";
 "home.welcome.afternoon" = "Buenas tardes";
 "home.welcome.back" = "Bienvenido de nuevo";
 "home.welcome.evening" = "Buenas noches";

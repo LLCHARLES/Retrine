@@ -434,6 +434,11 @@
 "folderphoto.remove" = "Видалити фото";
 "folderphoto.replace" = "Замінити фото";
 "folderphoto.title" = "Фото папки";
+"framing.adjust" = "Змінити положення й обрізати…";
+"framing.failed" = "Не вдалося зберегти обрізане зображення.";
+"framing.fit" = "Умістити";
+"framing.hint" = "Перетягуйте, щоб перемістити. Зводьте й розводьте пальці, щоб змінити масштаб. Торкніться двічі, щоб збільшити або скинути налаштування.";
+"framing.zoom" = "Масштаб";
 "home.welcome.afternoon" = "Добрий день";
 "home.welcome.back" = "З поверненням";
 "home.welcome.evening" = "Добрий вечір";

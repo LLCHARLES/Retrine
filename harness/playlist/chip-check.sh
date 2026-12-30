@@ -8,11 +8,13 @@ trap 'rm -rf "$OUT"' EXIT
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Redesigned/Playlist/PlaylistSortChip.x" > "$OUT/sort.m"
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Redesigned/Playlist/PlaylistChipsGlass.x" > "$OUT/glass.m"
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Redesigned/Playlist/PlaylistRecommendations.x" > "$OUT/recommendations.m"
+"${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Shared/Playlist/PlaylistSnap.x" > "$OUT/snap.m"
 SDK=$(xcrun --sdk macosx --show-sdk-path)
 TARGET="$(uname -m)-apple-ios17.0-macabi"
 xcrun swiftc -target "$TARGET" -sdk "$SDK" -Fsystem "$SDK/System/iOSSupport/System/Library/Frameworks" \
     -parse-as-library -whole-module-optimization -emit-object "$SRC/Redesigned/Playlist/PlaylistRecommendations.swift" \
-    "$HERE/Recommendations.swift" -o "$OUT/sections.o"
+    "$SRC/Shared/AlbumQueue/AlbumPage.swift" "$SRC/Shared/Playlist/PlaylistSnap.swift" \
+    "$HERE/PlaylistController.swift" "$HERE/Recommendations.swift" -o "$OUT/sections.o"
 APP="$OUT/PlaylistChip.app"
 mkdir -p "$APP/Contents/MacOS"
 cat > "$APP/Contents/Info.plist" <<'PLIST'
@@ -35,7 +37,7 @@ HARNESS_BUILD_DIR="$OUT/detail" sh "$HERE/rows-check.sh" chips
 for legacy in 0 1; do
     xcrun clang -DLEGACY_LIST=$legacy @"$OUT/detail/chips.rsp" \
         "$HERE/../catalyst-start.c" "$HERE/../scene.m" "$HERE/chip-check.m" \
-        "$OUT/chips.m" "$OUT/sort.m" "$OUT/glass.m" "$OUT/recommendations.m" "$OUT/sections.o" \
+        "$OUT/chips.m" "$OUT/sort.m" "$OUT/glass.m" "$OUT/recommendations.m" "$OUT/snap.m" "$OUT/sections.o" \
         -L"$SDK/usr/lib/swift" -L"$SDK/System/iOSSupport/usr/lib/swift" \
         -o "$APP/Contents/MacOS/playlist-chip"
     codesign -f -s - "$APP" >/dev/null 2>&1

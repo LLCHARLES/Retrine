@@ -1,4 +1,5 @@
 #import "SGArtistProfileClip.h"
+#import "Shared/ImageFraming/SGImageFraming.h"
 #import "SGArtistIdentity.h"
 #import "Core/SGViewTree.h"
 #import <AVFoundation/AVFoundation.h>
@@ -40,7 +41,7 @@ static void watchLayers(NSHashTable<CALayer *> *observed, NSHashTable<CALayer *>
     self.contentMode = UIViewContentModeScaleAspectFill;
     self.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _scrolls = NSHashTable.weakObjectsHashTable;
-    for (NSString *name in @[SGSceneActivityDidChangeNotification, NSProcessInfoPowerStateDidChangeNotification,
+    for (NSString *name in @[SGImageFramingDidChange, SGSceneActivityDidChangeNotification, NSProcessInfoPowerStateDidChangeNotification,
          NSProcessInfoThermalStateDidChangeNotification, UIAccessibilityReduceMotionStatusDidChangeNotification,
          UIAccessibilityVideoAutoplayStatusDidChangeNotification])
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refresh) name:name object:nil];
@@ -179,6 +180,8 @@ static void watchLayers(NSHashTable<CALayer *> *observed, NSHashTable<CALayer *>
         dispatch_async(dispatch_get_main_queue(), ^{ [self refresh]; });
         return;
     }
+    NSString *uri = SGArtistIdentity(_header);
+    [SGImageFramingOverlay applyTo:self image:self.image kind:SGImageFramingArtist uri:uri];
     if (!_profile.video) return;
     NSProcessInfo *info = NSProcessInfo.processInfo;
     if (![self visible] || UIAccessibilityIsReduceMotionEnabled() || !UIAccessibilityIsVideoAutoplayEnabled() ||
@@ -193,13 +196,11 @@ static void watchLayers(NSHashTable<CALayer *> *observed, NSHashTable<CALayer *>
         _player.preventsDisplaySleepDuringVideoPlayback = NO;
         _looper = [AVPlayerLooper playerLooperWithPlayer:_player templateItem:[AVPlayerItem playerItemWithURL:_profile.video]];
         _video = [AVPlayerLayer playerLayerWithPlayer:_player];
+        _video.zPosition = 1;
         _video.videoGravity = AVLayerVideoGravityResizeAspectFill;
         [self.layer addSublayer:_video];
         [_player play];
     }
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    _video.frame = self.bounds;
-    [CATransaction commit];
+    SGImageFramingPlace(_video, _profile.poster.size, self.bounds.size, SGImageFramingGet(SGImageFramingArtist, uri));
 }
 @end

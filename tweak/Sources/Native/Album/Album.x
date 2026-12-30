@@ -11,12 +11,17 @@
 // page right after the last section, so it counts as a heading of its own and stays.
 // More by, Merch and You might also like have confirmed Korean headings too.
 #import "Core/SGCore.h"
+#import "Settings/SGPageStyle.h"
 #import "Album.h"
 #import "Native/Declutter/Declutter.h"
 #import "Native/Appearance/NativePreferences.h"
 #import "Native/Appearance/HeaderBackdrop.h"
 #import "Shared/AppBackground/SGAppBackground.h"
 #import "Shared/AlbumQueue/AlbumQueue.h"
+#import "Shared/AlbumQueue/AlbumPage.h"
+#import "Shared/ImageFraming/SGAlbumFraming.h"
+#import "Shared/ImageFraming/SGImageFramingEditor.h"
+#import "Shared/AnimatedArtwork/SGAlbumCovers.h"
 
 static UIView *albumPageOf(UIView *view) {
     for (UIView *v = view.superview; v; v = v.superview) {
@@ -91,14 +96,53 @@ static void refreshDownload(UIView *page) {
 
 static char kBackdropKey, kSourceKey, kArtworkKey;
 
+@interface SGNativeAlbumCrop : NSObject <UIGestureRecognizerDelegate>
+@property (nonatomic, weak) UIImageView *image;
+@property (nonatomic, weak) UIView *area;
+@end
+@implementation SGNativeAlbumCrop
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gesture shouldReceiveTouch:(UITouch *)touch {
+    if (!_area.window || _area.hidden || !CGRectContainsPoint(_area.bounds, [touch locationInView:_area])) return NO;
+    for (UIView *v = touch.view; v && v != gesture.view; v = v.superview)
+        if ([v isKindOfClass:UIControl.class]) return NO;
+    return YES;
+}
+- (BOOL)edit:(UIAccessibilityCustomAction *)action {
+    NSString *uri = SGAlbumPageURI(albumPageOf(_image));
+    if (!uri || !_image.image) return NO;
+    SGAlbumFramingEdit(SGTopController(), uri, _image.image);
+    return YES;
+}
+- (void)hold:(UILongPressGestureRecognizer *)gesture {
+    if (gesture.state == UIGestureRecognizerStateBegan) [self edit:nil];
+}
+@end
+
 static void applyBackdrop(UIView *page) {
-    if (!SGFlag(SGKeyAlbumBackdrop, NO)) return;
-    __block UIImage *image = nil;
-    SGFirstView(SGFindIdentifier(page, @"CreativeWorkPlatform.Components.UI.ArtWorkElement.WithCoverArt", &kArtworkKey), ^BOOL(UIView *v) {
-        if ([v isKindOfClass:UIImageView.class]) image = ((UIImageView *)v).image;
-        return image != nil;
+    UIView *area = SGFindIdentifier(page, @"CreativeWorkPlatform.Components.UI.ArtWorkElement.WithCoverArt", &kArtworkKey);
+    UIImageView *host = (id)SGFirstView(area, ^BOOL(UIView *v) {
+        return [v isKindOfClass:UIImageView.class] && ![v conformsToProtocol:@protocol(SGAlbumCoverPresentation)];
     });
-    if (!image) return;
+    if (!host) return;
+    NSString *uri = SGAlbumPageURI(page);
+    SGAlbumCoverBindHost(host, uri, uri);
+    static char cropKey;
+    SGNativeAlbumCrop *crop = objc_getAssociatedObject(area, &cropKey);
+    if (uri && !crop) {
+        crop = [SGNativeAlbumCrop new];
+        crop.area = area;
+        objc_setAssociatedObject(area, &cropKey, crop, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        UILongPressGestureRecognizer *hold = [[UILongPressGestureRecognizer alloc] initWithTarget:crop action:@selector(hold:)];
+        hold.cancelsTouchesInView = NO;
+        hold.delegate = crop;
+        [page addGestureRecognizer:hold];
+        UIAccessibilityCustomAction *action = [[UIAccessibilityCustomAction alloc] initWithName:SGImageFramingTitle() target:crop selector:@selector(edit:)];
+        area.isAccessibilityElement = YES;
+        area.accessibilityCustomActions = [(area.accessibilityCustomActions ?: @[]) arrayByAddingObject:action];
+    }
+    crop.image = host;
+    UIImage *image = host.image;
+    if (!image || !SGFlag(SGKeyAlbumBackdrop, NO)) return;
     for (UIView *header in page.subviews) {
         if (SGBackgroundLayer(header.layer)) continue;
         if (SGClassNamed(header.class, @"HeaderView")) SGNativeHeaderBackdrop(header, image, &kBackdropKey, &kSourceKey);
@@ -119,7 +163,7 @@ static void applyBackdrop(UIView *page) {
 %hook UIImageView
 - (void)setImage:(UIImage *)image {
     %orig;
-    if (!image || self.bounds.size.width < 200 || !SGFlag(SGKeyAlbumBackdrop, NO)) return;
+    if (!image || self.bounds.size.width < 200 || [self conformsToProtocol:@protocol(SGAlbumCoverPresentation)]) return;
     UIView *page = albumPageOf(self);
     if (page) applyBackdrop(page);
 }

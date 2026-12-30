@@ -8,6 +8,8 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
+#import "Shared/ImageFraming/SGImageFramingEditor.h"
+#import "Shared/ImageFraming/SGAlbumFraming.h"
 #import "Redesigned/ArtworkStudio/SGRArtworkStudio.h"
 #import "Shared/SpotifyMetadata/SGSpotifyAlbumIdentity.h"
 #import "Album.h"
@@ -467,7 +469,7 @@ static void pickPhoto(NSString *uri) {
 
 #pragma mark - the menu
 
-UIMenu *SGRAlbumCoverMenu(NSString *albumURI, NSString *artist, NSString *album) {
+UIMenu *SGRAlbumCoverMenu(NSString *albumURI, NSString *artist, NSString *album, UIImage *cover) {
     if (!SGSpotifyValidURI(albumURI, @"album")) return nil;
     NSString *uri = [albumURI copy], *artistName = [artist copy], *albumName = [album copy];
     NSError *error = nil;
@@ -495,8 +497,13 @@ UIMenu *SGRAlbumCoverMenu(NSString *albumURI, NSString *artist, NSString *album)
         image:[UIImage systemImageNamed:@"slider.horizontal.3"] identifier:nil handler:^(UIAction *action) {
         SGROpenAlbumStudio(SGTopController(), uri, albumName, artistName, SGArtworkAll);
     }];
+    UIAction *adjust = [UIAction actionWithTitle:SGImageFramingTitle() image:[UIImage systemImageNamed:@"crop"]
+        identifier:nil handler:^(UIAction *action) {
+            SGAlbumFramingEdit(SGTopController(), uri, cover);
+        }];
+    if (error || (!choice && !cover)) adjust.attributes = UIMenuElementAttributesDisabled;
     NSMutableArray<UIMenuElement *> *sections = [NSMutableArray arrayWithObject:
-        [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[automaticItem, editions, photos, studio]]];
+        [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[automaticItem, editions, photos, adjust, studio]]];
     if (choice) {
         UIAction *remove = [UIAction actionWithTitle:SGL(@"settings.album.cover_choice.remove", @"Remove my choice")
                                                image:[UIImage systemImageNamed:@"arrow.uturn.backward"] identifier:nil handler:^(UIAction *action) {
@@ -528,8 +535,8 @@ UIMenu *SGRAlbumCoverMenu(NSString *albumURI, NSString *artist, NSString *album)
 }
 @end
 
-BOOL SGRAlbumCoverShowMenu(UIView *host, CGPoint point, NSString *albumURI, NSString *artist, NSString *album) {
-    UIMenu *menu = SGRAlbumCoverMenu(albumURI, artist, album);
+BOOL SGRAlbumCoverShowMenu(UIView *host, CGPoint point, NSString *albumURI, NSString *artist, NSString *album, UIImage *cover) {
+    UIMenu *menu = SGRAlbumCoverMenu(albumURI, artist, album, cover);
     if (!menu || !host.window) return NO;
     static char anchorKey;
     SGRCoverMenuAnchor *anchor = objc_getAssociatedObject(host, &anchorKey);

@@ -366,6 +366,11 @@
 "folderphoto.remove" = "Usuń zdjęcie";
 "folderphoto.replace" = "Zastąp zdjęcie";
 "folderphoto.title" = "Zdjęcie folderu";
+"framing.adjust" = "Dostosuj położenie i kadr…";
+"framing.failed" = "Nie udało się zapisać kadru.";
+"framing.fit" = "Dopasuj";
+"framing.hint" = "Przeciągnij, aby przesunąć. Zbliż lub rozsuń dwa palce, aby zmienić powiększenie. Stuknij dwukrotnie, aby powiększyć lub przywrócić widok.";
+"framing.zoom" = "Powiększenie";
 "home.welcome.afternoon" = "Dzień dobry";
 "home.welcome.back" = "Witaj ponownie";
 "home.welcome.evening" = "Dobry wieczór";

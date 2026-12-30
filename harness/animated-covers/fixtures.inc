@@ -127,7 +127,8 @@ extern NSString *const fixtureDigest;
 NSURL *fixtureAddress(BOOL);
 static dispatch_block_t heldRead;
 static NSURL *clip(void) { return [NSBundle.mainBundle URLForResource:@"cover" withExtension:@"mp4"]; }
-NSArray *SGMotionSourceOrder(void) { return @[@"track"]; }
+#import "Shared/ImageFraming/SGImageFraming.h"
+NSArray *SGMotionSourceOrder(void) { return @[SGArtworkCanvas]; }
 NSString *fixtureUnique(NSString *key) {
     matches++;
     return SGAlbumCoverUniqueAlbum(key);
@@ -722,7 +723,8 @@ static void checkRowsAndBar(void) {
     __attribute__((objc_precise_lifetime)) AVPlayer *heldPlayer;
     @autoreleasepool { heldPlayer = video(top).player; }
     HARNESS_CHECK(heldPlayer);
-    [arbiter resolved:handoff source:@"track" track:@"one" album:albumB];
+    HARNESS_CHECK(SGImageFramingSave(SGImageFramingAlbum, albumB, (SGImageFraming){0.5,0.5,2}));
+    [arbiter resolved:handoff source:SGArtworkCanvas track:@"one" album:albumB];
     handoff = nil;
     HARNESS_AWAIT(!video(top));
     turn();
@@ -730,6 +732,8 @@ static void checkRowsAndBar(void) {
     HARNESS_CHECK(allocatedGraphs == 1);
     heldPlayer = nil;
     HARNESS_AWAIT(video(bar).readyForDisplay);
+    HARNESS_CHECK(CGRectEqualToRect(video(bar).frame, bar.bounds));
+    SGImageFramingClear(SGImageFramingAlbum, @[albumB]);
     setting(NO);
     before = reads; turn(); HARNESS_CHECK(!video(bar) && reads == before);
     setting(YES);

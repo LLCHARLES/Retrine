@@ -428,6 +428,11 @@
 "folderphoto.remove" = "Rimuovi foto";
 "folderphoto.replace" = "Sostituisci foto";
 "folderphoto.title" = "Foto cartella";
+"framing.adjust" = "Regola posizione e ritaglio…";
+"framing.failed" = "Impossibile salvare il ritaglio.";
+"framing.fit" = "Adatta";
+"framing.hint" = "Trascina per spostare e usa due dita per regolare lo zoom. Tocca due volte per ingrandire o ripristinare.";
+"framing.zoom" = "Zoom";
 "home.welcome.afternoon" = "Buon pomeriggio";
 "home.welcome.back" = "Bentornato";
 "home.welcome.evening" = "Buonasera";

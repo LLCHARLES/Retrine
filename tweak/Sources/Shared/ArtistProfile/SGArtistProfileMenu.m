@@ -1,4 +1,5 @@
 #import "SGArtistProfileMenu.h"
+#import "Shared/ImageFraming/SGImageFramingEditor.h"
 #import "SGArtistProfileStore.h"
 #import "SGArtistIdentity.h"
 #import "Core/SGCore.h"
@@ -29,6 +30,7 @@ static UIViewController *artistPickerPresenter(void) {
 @property (nonatomic, strong) SGAccountScope *account;
 @property (nonatomic, copy) NSString *uri;
 @property (nonatomic, weak) UIView *header;
+@property (nonatomic, weak) UIImageView *photo;
 @end
 
 @implementation SGArtistPicker
@@ -135,7 +137,20 @@ static UIViewController *artistPickerPresenter(void) {
         handler:^(UIAlertAction *action) { [self pick:YES]; }]];
     [sheet addAction:[UIAlertAction actionWithTitle:SGL(@"settings.artist.logo.files", @"Choose from Files") style:UIAlertActionStyleDefault
         handler:^(UIAlertAction *action) { [self pick:NO]; }]];
-    if ([SGArtistProfile forArtist:_uri]) {
+    SGArtistProfile *profile = [SGArtistProfile forArtist:_uri];
+    UIImage *source = profile.poster ?: _photo.image;
+    if (source) {
+        [sheet addAction:[UIAlertAction actionWithTitle:SGImageFramingTitle() style:UIAlertActionStyleDefault
+            handler:^(UIAlertAction *action) {
+                if (![self current]) return;
+                SGImageFramingEditor *editor = [[SGImageFramingEditor alloc] initWithImage:source kind:SGImageFramingArtist uri:self.uri];
+                CGSize size = self.photo.bounds.size;
+                if (size.width && size.height) editor.canvas.headerAspect = size.width / size.height;
+                editor.canSave = ^BOOL{ return [self current] && profile == [SGArtistProfile forArtist:self.uri]; };
+                [editor presentFrom:artistPickerPresenter()];
+            }]];
+    }
+    if (profile) {
         [sheet addAction:[UIAlertAction actionWithTitle:SGL(@"common.remove", @"Remove") style:UIAlertActionStyleDestructive
             handler:^(UIAlertAction *action) {
                 SGArtistProfileEdit *edit = [self begin];
@@ -153,6 +168,7 @@ static UIViewController *artistPickerPresenter(void) {
 
 @interface SGArtistProfileBinding : NSObject <UIGestureRecognizerDelegate>
 @property (nonatomic, weak) UIView *header, *area, *exclude;
+@property (nonatomic, weak) UIImageView *photo;
 @property (nonatomic, copy) dispatch_block_t refresh;
 @property (nonatomic, strong) UILongPressGestureRecognizer *press;
 @property (nonatomic, strong) UIAccessibilityCustomAction *action;
@@ -161,7 +177,7 @@ static UIViewController *artistPickerPresenter(void) {
 
 @implementation SGArtistProfileBinding
 - (void)changed:(NSNotification *)notification {
-    NSString *uri = notification.userInfo[@"artist"];
+    NSString *uri = [notification.name isEqual:SGImageFramingDidChange] ? notification.object : notification.userInfo[@"artist"];
     if (!uri || [uri isEqual:SGArtistIdentity(_header)]) _refresh();
 }
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gesture shouldReceiveTouch:(UITouch *)touch {
@@ -183,6 +199,7 @@ static UIViewController *artistPickerPresenter(void) {
 - (SGArtistPicker *)picker {
     SGArtistPicker *picker = [SGArtistPicker new];
     picker.header = _header;
+    picker.photo = _photo;
     picker.uri = SGArtistIdentity(_header);
     picker.account = SGAccountScope.current;
     return picker.uri && picker.account ? picker : nil;
@@ -206,7 +223,7 @@ static UIViewController *artistPickerPresenter(void) {
 - (void)dealloc { [self detach]; }
 @end
 
-void SGArtistProfileBind(UIView *header, UIView *area, UIView *host, UIView *exclude, dispatch_block_t refresh) {
+void SGArtistProfileBind(UIView *header, UIView *area, UIView *host, UIView *exclude, UIImageView *photo, dispatch_block_t refresh) {
     SGArtistProfileBinding *binding = objc_getAssociatedObject(header, &bindingKey);
     if (!refresh) {
         objc_setAssociatedObject(header, &bindingKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -219,11 +236,12 @@ void SGArtistProfileBind(UIView *header, UIView *area, UIView *host, UIView *exc
         binding.press.cancelsTouchesInView = NO;
         binding.press.delegate = binding;
         binding.action = [[UIAccessibilityCustomAction alloc] initWithName:editTitle() target:binding selector:@selector(edit:)];
-        for (NSString *name in @[SGAccountDidChange, SGArtistProfileDidChange])
+        for (NSString *name in @[SGAccountDidChange, SGArtistProfileDidChange, SGImageFramingDidChange])
             [NSNotificationCenter.defaultCenter addObserver:binding selector:@selector(changed:) name:name object:nil];
         objc_setAssociatedObject(header, &bindingKey, binding, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     binding.refresh = refresh;
+    binding.photo = photo;
     binding.exclude = exclude;
     BOOL enabled = area && host && header.window && SGAccountScope.current && SGArtistIdentity(header);
     if (!enabled || binding.area != area || binding.press.view != host) {

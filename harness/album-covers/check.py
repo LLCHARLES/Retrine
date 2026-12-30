@@ -53,6 +53,7 @@ def main(out):
         "CFBundlePackageType": "APPL",
     }))
     run(*cc, Path(__file__).with_name("check.m"), out/"store.o", out/"hook.o", out/"media.o", art/"SGMotionClip.m", out/"local.o",
+        src/"Shared/ImageFraming/SGImageFraming.m",
         out/"fields.o", "-L", swift/"lib/swift/maccatalyst", "-L", sdk + "/usr/lib/swift",
         art/"SGMotionTicket.m", src/"Shared/Player/SGLastTrack.m", src/"Shared/AdBlock/Protobuf.m",
         src/"Redesigned/Kit/SGRPlayingBarsView.m", "-framework", "QuartzCore", "-framework", "UIKit", "-framework", "Foundation",
@@ -87,6 +88,7 @@ def main(out):
             reference = quadrants(source)
             require(quadrants(result) == reference and len(set(reference)) == 3, "rotated quadrants")
     run(exe, home, "lease", image)
+    run(exe, out/"frame", "frame", image)
     run(exe, out/"peek-import", "peek-import", movie)
     run(exe, out/"cancel-frame", "cancel-frame", movie)
     run(exe, out/"peek-still", "peek-still", image)
@@ -116,6 +118,15 @@ def main(out):
 
     def current(base):
         return plistlib.loads((base/"choices.plist").read_bytes()).get(key, {}).get("revision")
+
+    framed = out/"frame"/"Covers"
+    cropped = current(framed)
+    master = (framed/(cropped+".mp4")).read_bytes()
+    run(exe, framed.parent, "reconcile-frame", image)
+    repaired = current(framed)
+    require(repaired != cropped and (framed/(repaired+".mp4")).read_bytes() == master, "stale frame recovery")
+    require(plistlib.loads((framed/"choices.plist").read_bytes())[key] == {"kind":"photo", "revision":repaired},
+            "reframing changed photo manifest format")
 
     original = current(folder)
     if plistlib.loads((folder/"choices.plist").read_bytes())[key] != {"kind":"photo", "revision":original}:

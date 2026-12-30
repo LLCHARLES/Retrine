@@ -37,6 +37,7 @@
 #import "Core/SGPrefs.h"
 #import "Core/SGOptionalWork.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
+#import "Shared/ImageFraming/SGImageFraming.h"
 #import "../harness-fail.h"
 #import "../harness-wait.h"
 #define COVER_TRANSITION_ONLY
@@ -920,12 +921,23 @@ static void movingArtwork(SPTPlayerTrack *a, SPTPlayerTrack *b, SPTPlayerTrack *
         report(b, 2, 16, @[], NO, kPlaylist);
         SGRHarnessSetTransition(nil);
     });
+    void (^checkFramedStill)(void) = ^{
+        CALayer *still = [second valueForKey:@"_still"];
+        HARNESS_CHECK(still.contents);
+        UIImage *image = [UIImage imageWithCGImage:(__bridge CGImageRef)still.contents];
+        CGFloat edge[3], inside[3];
+        imageColorAt(image, CGPointMake(30,150), edge);
+        imageColorAt(image, CGPointMake(90,150), inside);
+        HARNESS_CHECK(edge[1] > 0.2 && edge[1] < 0.8 && inside[1] > 0.9);
+    };
     stepOnFrame(^{
         expect(@"late switch starts the same B in place", fieldViews().firstObject == second && playerOf(second) && !mixLink);
+        HARNESS_CHECK(SGImageFramingSave(SGImageFramingAlbum, SGTrackAlbumURI(b), (SGImageFraming){0.5,0.5,0.5}));
         begin(tall, nil, YES);
     });
     readyField();
     stepOnFrame(^{
+        checkFramedStill();
         report(a, 15, 16, @[b], NO, kPlaylist);
         report(b, 1, 16, @[], NO, kPlaylist);
         setOption(SGKeyAutoMixArtwork, NO);
@@ -934,6 +946,8 @@ static void movingArtwork(SPTPlayerTrack *a, SPTPlayerTrack *b, SPTPlayerTrack *
         expect(@"confirmed miss and cancellation after switch finish to the still", fieldViews().firstObject == second &&
                !first.superview && !playerOf(second) && ![[second valueForKey:@"_scrim"] isHidden] &&
                pictureOf(second).alpha == 1 && covered() && SGRPlayerCoverList().layer.mask == mask && !mixLink);
+        checkFramedStill();
+        SGImageFramingClear(SGImageFramingAlbum, @[SGTrackAlbumURI(b)]);
         setOption(SGKeyAutoMixArtwork, YES);
         begin(tall, square, YES);
     });

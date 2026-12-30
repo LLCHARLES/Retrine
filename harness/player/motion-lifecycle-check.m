@@ -104,6 +104,7 @@ static const CGFloat kSquareAspect = 1.05;
 static const NSTimeInterval SGRCrossfade = 0.35;
 
 @interface SGRPlayerMotionView : UIView
+@property (nonatomic, copy) NSString *framingAlbum;
 @property (nonatomic) BOOL canStartFile;
 - (void)startFile:(NSURL *)file;
 @property (nonatomic) BOOL inCover, fullWidth;
@@ -166,10 +167,16 @@ static BOOL holdIncoming, liveFades;
 static NSString *harnessPlayingURI;
 static BOOL beginTrack(NSString *track);
 
+@interface MixAlbumTrack : NSObject
+@property (nonatomic, copy) NSDictionary *metadata;
+@end
+@implementation MixAlbumTrack
+@end
+
 @interface FollowerDouble : NSObject
 @property (nonatomic, copy) NSString *foundSource;
 @property (nonatomic, copy) void (^prepareAhead)(SPTPlayerTrack *);
-@property (nonatomic, copy) void (^foundAhead)(SPTPlayerTrack *, NSURL *);
+@property (nonatomic, copy) void (^foundAhead)(SPTPlayerTrack *, NSURL *, NSString *);
 @property (nonatomic) int restarts;
 @property (nonatomic) BOOL walks;
 @property (nonatomic) BOOL lookup;
@@ -852,9 +859,12 @@ static void landscapeConsumers(void) {
     UIImage *poster = nil;
     HARNESS_CHECK(SGRPlayerMotionClip(&poster) == fileB && poster == tallPoster && !sg_motion && !sg_coverClip);
     harnessMixArtwork = YES;
-    SPTPlayerTrack *next = (id)[NSObject new];
+    MixAlbumTrack *albumTrack = [MixAlbumTrack new];
+    NSString *album = @"spotify:album:0000000000000000000002";
+    albumTrack.metadata = @{@"album_uri":album};
+    SPTPlayerTrack *next = (id)albumTrack;
     sg_follower.prepareAhead(next);
-    sg_follower.foundAhead(next, fileA);
+    sg_follower.foundAhead(next, fileA, SGArtworkCanvas);
     HARNESS_CHECK(posterReads == 1 && !mixNotified);
     int walks = sg_follower.restarts;
     holdPoster = YES;
@@ -867,6 +877,13 @@ static void landscapeConsumers(void) {
     pendingPoster(nextPoster);
     HARNESS_CHECK(mixNotified && sg_ahead.track == next && sg_ahead.file == fileA && sg_ahead.poster == nextPoster);
     pendingPoster = nil;
+    SGRPlayerMotionView *incoming = [SGRPlayerMotionView new];
+    [sg_ahead stageIn:incoming cover:nil];
+    HARNESS_CHECK(!incoming.framingAlbum && incoming.poster == nextPoster);
+    holdPoster = NO;
+    sg_follower.foundAhead(next, fileB, SGArtworkApple);
+    [sg_ahead stageIn:incoming cover:nil];
+    HARNESS_CHECK([incoming.framingAlbum isEqual:album]);
     sg_follower.prepareAhead(nil);
     holdPoster = harnessMixArtwork = mixNotified = NO;
 

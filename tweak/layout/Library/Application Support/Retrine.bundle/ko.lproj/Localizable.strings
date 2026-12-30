@@ -73,6 +73,11 @@
 "folderphoto.remove" = "사진 제거";
 "folderphoto.replace" = "사진 바꾸기";
 "folderphoto.title" = "폴더 사진";
+"framing.adjust" = "위치 조정 및 자르기…";
+"framing.failed" = "자른 이미지를 저장하지 못했어요.";
+"framing.fit" = "맞추기";
+"framing.hint" = "드래그해서 옮기고 두 손가락으로 확대하거나 축소하세요. 두 번 탭하면 확대되거나 원래대로 돌아갑니다.";
+"framing.zoom" = "확대/축소";
 "home.welcome.afternoon" = "좋은 오후입니다";
 "home.welcome.back" = "다시 오신 것을 환영합니다";
 "home.welcome.evening" = "좋은 저녁입니다";

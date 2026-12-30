@@ -43,7 +43,7 @@
 #import "Player.h"
 #import "Diagnostics/SGPlayerLayout.h"
 #import "Redesigned/Theme/PlayerSkin.h"
-#import "Shared/Navigation/TabItems.h"
+#import "PlayerTap.h"
 #import "Shared/SpotifyControls/SGControlActivation.h"
 #import "PlayerQueue.h"
 #import "PlayerPan.h"
@@ -460,43 +460,6 @@ BOOL SGRPlayerPlaysElsewhere(void) {
 }
 
 // Spotify's Connect holder listens to a tap recognizer; its nested control ignores activation.
-static BOOL fireTapRecognizers(UIView *view) {
-    Ivar targetsIvar = class_getInstanceVariable(UIGestureRecognizer.class, "_targets");
-    if (!targetsIvar || *ivar_getTypeEncoding(targetsIvar) != '@') return NO;
-    for (UITapGestureRecognizer *recognizer in view.gestureRecognizers) {
-        if (![recognizer isKindOfClass:UITapGestureRecognizer.class] || !recognizer.enabled ||
-            recognizer.numberOfTapsRequired != 1 || recognizer.numberOfTouchesRequired != 1) continue;
-        id pairs = object_getIvar(recognizer, targetsIvar);
-        if (![pairs isKindOfClass:NSArray.class]) continue;
-        for (id pair in pairs) {
-            Ivar targetIvar = class_getInstanceVariable([pair class], "_target");
-            Ivar actionIvar = class_getInstanceVariable([pair class], "_action");
-            if (!targetIvar || !actionIvar || *ivar_getTypeEncoding(targetIvar) != '@' ||
-                strcmp(ivar_getTypeEncoding(actionIvar), @encode(SEL)) || !SGIvarFitsWord(pair, actionIvar)) continue;
-            id target = object_getIvar(pair, targetIvar);
-            SEL action;
-            memcpy(&action, (char *)(__bridge void *)pair + ivar_getOffset(actionIvar), sizeof(action));
-            if (!target || !action) continue;
-            // Own layer: the extracted pair can name a Swift object that answers respondsToSelector: yet
-            // doesNotRecognizeSelector: on the call (landscape AirPlay crash, SIGABRT in OpenConnect), and
-            // @try cannot catch a Swift fatalError. So no message is sent to the target to check it: the
-            // runtime is asked for the method itself, and only a real IMP (not the forwarding trampoline)
-            // is called, with the target held strongly across the call.
-            id held = target;
-            Method method = class_getInstanceMethod(object_getClass(held), action);
-            IMP imp = method ? method_getImplementation(method) : NULL;
-            if (!imp || imp == (IMP)_objc_msgForward) continue;
-            NSMethodSignature *signature = [NSMethodSignature signatureWithObjCTypes:method_getTypeEncoding(method)];
-            if (signature.numberOfArguments == 2) ((void (*)(id, SEL))imp)(held, action);
-            else if (signature.numberOfArguments == 3 && *[signature getArgumentTypeAtIndex:2] == '@')
-                ((void (*)(id, SEL, id))imp)(held, action, recognizer);
-            else continue;
-            return YES;
-        }
-    }
-    return NO;
-}
-
 void SGRPlayerOpenConnect(void) {
     if (!fireTapRecognizers(sg_connect)) SGRActivate(sg_connect);
 }

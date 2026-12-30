@@ -68,7 +68,7 @@ hold = one(r"^void SGRPlayerHoldField\(void\) \{\n.*?^\}\n", field, "SGRPlayerHo
 (out / "field.inc").write_text((region + "\n" + "\n".join(hooks) + "\n" + configure + hold).replace(STATE, "harnessAppState"))
 
 parts = []
-parts.append(one(r"^@interface SGRMixAnswer : NSObject\n.*?^@implementation SGRMixAnswer\n@end\n", motion, "mix answer"))
+parts.append(one(r"^@interface SGRMixAnswer : NSObject\n.*?^@implementation SGRMixAnswer\n.*?^@end\n", motion, "mix answer"))
 parts.append(one(r"^static SGRMixAnswer \*sg_ahead;$", motion, "upcoming answer"))
 parts.append(one(r"^static NSMapTable \*sg_videos;.*?^BOOL SGRPlayerNativeVideoShowing\(void\) \{\n.*?^\}\n",
                  motion, "native video visibility"))
@@ -108,8 +108,8 @@ for pattern, what in (
         (r"^void SGRPlayerMotionFollowCover\(void\) \{\n.*?^\}\n", "SGRPlayerMotionFollowCover"),
         (r"^static BOOL showStill\(void\) \{\n.*?^\}\n", "showStill"),
         (r"^static void clipFailed\(NSString \*track\) \{\n.*?^\}\n", "clipFailed"),
-        (r"^static void showInCover\(NSString \*track, NSURL \*file, UIImage \*poster\) \{\n.*?^\}\n", "showInCover"),
-        (r"^static void showFieldClip\(NSString \*track, NSURL \*file, UIImage \*poster\) \{\n.*?^\}\n", "showFieldClip"),
+        (r"^static void showInCover\(NSString \*track, NSURL \*file, UIImage \*poster, BOOL canvas\) \{\n.*?^\}\n", "showInCover"),
+        (r"^static void showFieldClip\(NSString \*track, NSURL \*file, UIImage \*poster, BOOL canvas\) \{\n.*?^\}\n", "showFieldClip"),
         (r"^static void show\(NSString \*track, NSURL \*file\) \{\n.*?^\}\n", "show"),
         (r"^void SGRPlayerStillChanged\(void\) \{\n.*?^\}\n", "still mode switch"),
         (r"^static void prepareMixAnswer\(void\) \{\n.*?^\}\n", "prepareMixAnswer"),

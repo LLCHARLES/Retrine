@@ -105,6 +105,7 @@ def build(out, host=False):
         root / "harness/animated-covers/compositor.m",
         root / "harness/scene.m",
         art / "SGAlbumCovers.m", art / "SGLocalCover.m", art / "SGCoverMedia.m", art / "SGMotionClip.m", out / "store.o",
+        src / "Shared/ImageFraming/SGImageFraming.m",
         "-framework", "ImageIO", "-framework", "IOKit", "-framework", "UniformTypeIdentifiers",
         "-L", swift / ("lib/swift/maccatalyst" if host else "lib/swift/iphonesimulator"), "-L", sdk + "/usr/lib/swift",
         "-DEXTRA_COVERS_FIXTURE", "-Wl,-dead_strip", "-O1", generated, root / "harness/player/queue-check.m",

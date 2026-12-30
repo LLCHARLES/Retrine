@@ -11,6 +11,7 @@
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/LockScreenLyrics/SGLyricsClip.h"
 #import "Shared/ArtworkManager/SGArtworkStudio.h"
+#import "Shared/ImageFraming/SGImageFraming.h"
 #import "Shared/AppBackground/SGAppBackgroundStore.h"
 #import "Shared/AppBackground/SGParticles.h"
 #import "Shared/AudioEffects/AudioEffects.h"
@@ -186,6 +187,7 @@ static NSDictionary *exportSettings(NSDictionary *stored) {
     NSMutableDictionary *settings = [NSMutableDictionary dictionary];
     [migratedChoices(stored) enumerateKeysAndObjectsUsingBlock:^(NSString *key, id value, BOOL *stop) {
         if ([key isEqual:SGKeyDSPUserPresets]) settings[key] = SGDSPBackupPresets(value, NO);
+        else if ([key isEqual:SGKeyImageFraming]) settings[key] = SGImageFramingExport(value);
         else if (importable(key, value, registered, nil) && [NSJSONSerialization isValidJSONObject:@[value]]) settings[key] = value;
     }];
     return settings;
@@ -491,6 +493,7 @@ static BOOL validParticleRange(id value, SGParticleRange range) {
 
 static BOOL importable(NSString *key, id value, NSDictionary *registered, NSDictionary *catalog) {
     if (!isSetting(key)) return NO;
+    if ([key isEqual:SGKeyImageFraming]) return SGImageFramingValid(value);
     if ([key hasPrefix:@"retrine.sing.stage."] || [key hasPrefix:@"spotifyglass.sing.stage."] || [key hasPrefix:SGKeyStage]) {
         if ([key isEqual:SGKeyStage] || [key isEqual:SGKeyStageHead] || [key isEqual:SGKeyStageBands])
             return [value isEqual:@0] || [value isEqual:@1];
@@ -807,6 +810,7 @@ static NSDictionary *fromSpotiExport(NSDictionary *settings) {
 
 // Older files without per-item customizations should not erase them.
 static BOOL keptWhenMissing(NSString *key) {
+    if ([key isEqual:SGKeyImageFraming]) return YES;
     if ([key isEqual:SGRKeyArtistReleaseOverrides] || stagePresetKey(key)) return YES;
     return [key isEqual:SGKeyArtworkDesigns] || [key isEqual:SGKeyLyricsPins] ||
         [key isEqual:SGKeyLyricsAlsongPins] || [key isEqual:SGKeySpeedPitchSongs];
@@ -867,7 +871,9 @@ static NSError *importSettings(NSDictionary *settings, NSUserDefaults *store, NS
         id value = settings[key];
         BOOL fits = [key isEqual:SGKeyLyricsPins] || [key isEqual:SGKeyLyricsAlsongPins] ? pinsFit :
             (coversFit || ![covers containsObject:key]) && importable(key, value, registered, catalog);
-        if (fits) [store setObject:value forKey:key];
+        if (fits && [key isEqual:SGKeyImageFraming]) {
+            if (!SGImageFramingRestore(store, value)) skipped++;
+        } else if (fits) [store setObject:value forKey:key];
         else skipped++;
     }
     if (![store boolForKey:SGKeyRedesign]) [store removeObjectForKey:SGKeyRedesignUntested];

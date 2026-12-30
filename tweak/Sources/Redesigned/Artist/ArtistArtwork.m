@@ -8,6 +8,7 @@
 #import "Redesigned/Kit/SGRHeaderClip.h"
 #import "Redesigned/Player/Player.h"
 #import "ArtistArtwork.h"
+#import "Shared/ImageFraming/SGImageFraming.h"
 #import "Artist.h"
 
 void SGRArtistCollectTitles(UIView *root, NSMutableArray<NSString *> *releases, NSMutableArray<NSString *> *tracks) {
@@ -165,6 +166,10 @@ static char kScrollContext;
     [NSNotificationCenter.defaultCenter removeObserver:self];
 }
 - (UIImage *)visiblePoster { return _shown ? _poster : nil; }
+- (void)setFramingURI:(NSString *)uri {
+    _framingURI = uri.copy;
+    [self setNeedsLayout];
+}
 - (void)showFile:(NSURL *)file {
     if ([_clip.file isEqual:file]) { [self updatePlayback]; return; }
     [_clip invalidate];
@@ -200,6 +205,7 @@ static char kScrollContext;
         SGRArtistMotionView *view = weakSelf;
         if (!view || !clip || view->_clip != clip || !poster) return;
         view->_poster = poster;
+        [view setNeedsLayout];
         if (view->_shown && view.posterChanged) view.posterChanged();
         else [clip showOpeningFrame:poster];
     };
@@ -246,7 +252,10 @@ static char kScrollContext;
     [super layoutSubviews];
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    [_clip setFrame:self.bounds];
+    CGRect frame = self.bounds;
+    if (_poster && SGImageFramingHas(SGImageFramingArtist, _framingURI))
+        frame = SGImageFramingRect(_poster.size, frame.size, SGImageFramingGet(SGImageFramingArtist, _framingURI));
+    [_clip setFrame:frame];
     [CATransaction commit];
     [self updatePlayback];
 }

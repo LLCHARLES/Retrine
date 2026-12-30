@@ -21,6 +21,7 @@
 #import "Shared/ArtistProfile/SGArtistIdentity.h"
 #import "Shared/ArtistProfile/SGArtistProfileClip.h"
 #import "Shared/ArtistProfile/SGArtistProfileMenu.h"
+#import "Shared/ImageFraming/SGImageFraming.h"
 
 static UIView *artistPageOf(UIView *view) {
     for (UIView *v = view.superview; v; v = v.superview) {
@@ -326,8 +327,8 @@ static void applyProfile(UIView *header) {
     UIView *artwork = SGFindIdentifier(header, @"Components.Header.UI.ArtworkImage", &kArtworkKey);
     static char holderKey, imageKey;
     UIView *holder = SGFindIdentifier(artwork, @"Components.Header.UI.ArtworkImage.ImageView", &holderKey);
-    UIView *stock = SGFindRemembered(holder, &imageKey, ^BOOL(UIView *view) {
-        return SGClassNamed(view.class, @"EncoreImageView") && view.superview == holder;
+    UIImageView *stock = (id)SGFindRemembered(holder, &imageKey, ^BOOL(UIView *view) {
+        return [view isKindOfClass:UIImageView.class] && SGClassNamed(view.class, @"EncoreImageView") && view.superview == holder;
     });
     SGArtistProfileClip *local = objc_getAssociatedObject(header, &profileKey);
     SGArtistProfile *profile = stock && header.window && page ?
@@ -348,7 +349,8 @@ static void applyProfile(UIView *header) {
         [local show:profile header:header collapsed:CGRectIsEmpty(clip.bounds)];
     }
     __weak UIView *weakHeader = header;
-    SGArtistProfileBind(header, artwork, page, nil, ^{
+    [SGImageFramingOverlay watchStockArtist:stock uri:!profile && header.window && page ? SGArtistIdentity(header) : nil];
+    SGArtistProfileBind(header, artwork, page, nil, stock, ^{
         UIView *live = weakHeader;
         if (live) applyProfile(live);
     });

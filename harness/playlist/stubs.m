@@ -5,6 +5,14 @@
 
 NSNotificationName const SGArtistProfileDidChange = @"SGArtistProfileDidChange";
 NSNotificationName const SGAccountDidChange = @"SGAccountDidChange";
+@implementation SGAccountScope
++ (instancetype)current {
+    static SGAccountScope *scope;
+    if (!scope) scope = [SGAccountScope new];
+    return scope;
+}
+- (NSString *)key { return @"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"; }
+@end
 static SGArtistProfile *fixtureProfile;
 @interface SGArtistProfile ()
 @property (nonatomic, strong, readwrite) UIImage *poster;

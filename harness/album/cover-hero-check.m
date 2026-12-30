@@ -26,6 +26,7 @@
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #if !SGR_COVER_BASELINE
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
+#import "Shared/ImageFraming/SGImageFraming.h"
 #endif
 #import "cover-seams.h"
 #import "Redesigned/Kit/SGRField.h"
@@ -89,6 +90,7 @@ static void pinHeroDisplayScale(Class heroClass) {
 - (void)playMotionForArtist:(NSString *)artist album:(NSString *)album;
 - (void)showMotion:(NSURL *)file;
 - (void)sgr_installMotion:(NSURL *)file background:(UIColor *)background;
+- (void)sgr_installStill:(UIImage *)image background:(UIColor *)background;
 - (void)sgr_dropMotion;
 - (void)setBesideFrame:(CGRect)frame;
 - (void)setSquare:(CGRect)square;
@@ -1634,6 +1636,44 @@ static void checkMotionAlign(void) {
         HARNESS_FAIL(@"lifting hold did not reveal/play recovery (videoOpacity=%g layerOpacity=%g rate=%g)",
                      heldVideo.opacity, held.layer.opacity, heldPlayer.rate);
     [held invalidate];
+
+    Page framed = makePage(solidDarkCover());
+    __attribute__((objc_precise_lifetime)) UIViewController *owner = [UIViewController new];
+    owner.restorationIdentifier = fixtureURI;
+    owner.view = framed.page;
+    framed.hero.frame = CGRectMake(0, 0, 360, 360);
+    [framed.hero setValue:@360 forKey:@"restHeight"];
+    [framed.hero setValue:fixtureURI forKey:@"motionURI"];
+    [framed.hero setValue:fixtureURI forKey:@"pictureAlbum"];
+    HARNESS_CHECK(SGImageFramingSave(SGImageFramingAlbum, fixtureURI, (SGImageFraming){0.5,1,1}));
+    [framed.hero layoutIfNeeded];
+    fieldOf(framed).awaitingArtwork = NO;
+    [framed.hero showMotion:tall];
+    SGRHeaderClip *late = [framed.hero valueForKey:@"clip"];
+    HARNESS_CHECK(!late.alignTop && !late.layer.contents);
+    [late updateVisible:YES active:YES mayPlay:YES];
+    HARNESS_AWAIT(late.layer.opacity == 1 && ((AVPlayerLayer *)[late valueForKey:@"video"]).readyForDisplay);
+    HARNESS_CHECK(CGSizeEqualToSize(late.videoSize, CGSizeMake(96,128)));
+    HARNESS_CHECK(fabs([[framed.hero valueForKey:@"motionAspect"] doubleValue] - 4.0/3) < 0.001);
+    HARNESS_CHECK(CGRectEqualToRect(late.layer.frame, CGRectMake(0,-120,360,480)));
+    [framed.hero sgr_dropMotion];
+
+    UIGraphicsImageRendererFormat *format = UIGraphicsImageRendererFormat.defaultFormat;
+    format.scale = 1;
+    UIImage *editorial = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(96,128) format:format]
+        imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+            [UIColor.redColor setFill]; UIRectFill(CGRectMake(0,0,96,64));
+            [UIColor.blueColor setFill]; UIRectFill(CGRectMake(0,64,96,64));
+        }];
+    [framed.hero sgr_installStill:editorial background:UIColor.blackColor];
+    CALayer *apple = [framed.hero valueForKey:@"tallStill"];
+    CGImageRef lower = (__bridge CGImageRef)apple.contents;
+    HARNESS_CHECK(lower && CGImageGetHeight(lower) == 96);
+    NSData *low = pixelsOfImage(lower);
+    HARNESS_CHECK(SGImageFramingSave(SGImageFramingAlbum, fixtureURI, (SGImageFraming){0.5,0,1}));
+    NSData *high = pixelsOfImage((__bridge CGImageRef)apple.contents);
+    HARNESS_CHECK(rowDifference(low, high, 96, 48) > 200);
+    SGImageFramingClear(SGImageFramingAlbum, @[fixtureURI]);
 
     NSLog(@"[harness] PASS album animated cover top-aligned framing (live, frozen, resized, rotated, default centered, held recovery)");
 }

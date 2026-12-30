@@ -5,6 +5,7 @@
 #import "Shared/AlbumQueue/AlbumQueue.h"
 #import "Shared/AdBlock/AdBlock.h"
 #import "Native/Album/Album.h"
+#import "../shared/native-album-fixture.h"
 
 static BOOL still, solid;
 static NSDictionary *prefs;

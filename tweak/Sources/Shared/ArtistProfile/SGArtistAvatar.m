@@ -1,4 +1,5 @@
 #import "SGArtistAvatar.h"
+#import "Shared/ImageFraming/SGImageFraming.h"
 #import "SGArtistProfileStore.h"
 #import "Core/SGViewTree.h"
 #import "Shared/SpotifyMetadata/SGScopedHeaders.h"
@@ -26,8 +27,8 @@ static NSSet *portraitKeys(NSData *data, NSString *uri) {
             SGTrackFields(SGTrackMessage(fields, 17), 1, 2)];
         for (SGPBField *image in images) {
             NSData *file = SGPBFirst(SGPBParse(image.payload), 1).payload;
-            NSString *key = file.length == 20 ? SGArtistPortraitKey(hexString(file)) : nil;
-            if (key) [keys addObject:key];
+            NSString *identifier = file.length == 20 ? hexString(file) : nil;
+            if (SGArtistPortraitKey(identifier)) [keys addObject:identifier];
         }
         return YES;
     });
@@ -52,6 +53,7 @@ static NSMutableSet<NSString *> *loading;
 static NSCache<NSString *, UIImage *> *cache;
 static dispatch_block_t cancel;
 static NSArray<NSString *> *choices;
+static NSSet<NSString *> *custom;
 static NSTimeInterval retrySeconds;
 static dispatch_block_t retry;
 static BOOL renewed;
@@ -72,8 +74,15 @@ static void load(NSString *uri) {
     [loading addObject:uri];
     NSUInteger version = generation;
     SGAccountScope *scope = account;
-    dispatch_async(worker, ^{
-        UIImage *image = [SGArtistProfile avatarForArtist:uri account:scope];
+    BOOL local = [custom containsObject:uri];
+    NSString *portrait = portraits[uri].anyObject;
+    if (!local && !portrait) {
+        [loading removeObject:uri];
+        return;
+    }
+    void (^publishImage)(UIImage *) = ^(UIImage *image) {
+        if (image && SGImageFramingHas(SGImageFramingArtist, uri))
+            image = SGImageFramingRender(image, SGImageFramingGet(SGImageFramingArtist, uri), CGSizeMake(640,640));
         dispatch_async(dispatch_get_main_queue(), ^{
             if (version != generation || scope != SGAccountScope.current) return;
             [loading removeObject:uri];
@@ -84,7 +93,14 @@ static void load(NSString *uri) {
                 if ([selectedArtist(binding) isEqual:uri]) refresh(host, binding, image);
             }
         });
-    });
+    };
+    if (local) dispatch_async(worker, ^{ publishImage([SGArtistProfile avatarForArtist:uri account:scope]); });
+    else {
+        NSURL *url = [NSURL URLWithString:[@"https://i.scdn.co/image/" stringByAppendingString:portrait]];
+        [[NSURLSession.sharedSession dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+            publishImage(data ? [UIImage imageWithData:data] : nil);
+        }] resume];
+    }
 }
 
 static CGRect avatarFrame(UIView *host, BOOL stats) {
@@ -194,8 +210,11 @@ void SGBindStatsArtist(UICollectionViewCell *cell, NSString *uri) {
 static void publish(NSArray<NSString *> *uris) {
     [artists removeAllObjects];
     for (NSString *artist in uris) {
-        for (NSString *key in portraits[artist])
+        for (NSString *identifier in portraits[artist]) {
+            NSString *key = SGArtistPortraitKey(identifier);
+            if ([artists[key] isEqual:artist]) continue;
             artists[key] = artists[key] ? @"" : artist;
+        }
     }
     refreshAll();
 }
@@ -259,13 +278,18 @@ static void reload(void) {
     [loading removeAllObjects];
     refreshAll();
     if (!scope) return;
+    NSArray *framed = SGImageFramingArtists();
     dispatch_async(worker, ^{
-        NSArray *uris = [SGArtistProfile artistsForAccount:scope];
+        NSArray *local = [SGArtistProfile artistsForAccount:scope] ?: @[];
+        NSMutableOrderedSet *all = [NSMutableOrderedSet orderedSetWithArray:local];
+        [all addObjectsFromArray:framed];
+        NSArray *uris = all.array;
         dispatch_async(dispatch_get_main_queue(), ^{
             if (version != generation || scope != SGAccountScope.current) return;
             NSMutableSet *removed = [NSMutableSet setWithArray:portraits.allKeys];
             [removed minusSet:[NSSet setWithArray:uris]];
             [portraits removeObjectsForKeys:removed.allObjects];
+            custom = [NSSet setWithArray:local];
             choices = uris;
             refreshAll();
             resolve(0, NO);
@@ -290,9 +314,11 @@ static void reload(void) {
             if (cancel) renewed = YES;
             else resolve(0, NO);
         }];
-    for (NSString *name in @[SGAccountDidChange, SGArtistProfileDidChange]) {
+    for (NSString *name in @[SGAccountDidChange, SGArtistProfileDidChange, SGImageFramingDidChange]) {
         [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil
-            usingBlock:^(NSNotification *note) { reload(); }];
+            usingBlock:^(NSNotification *note) {
+                if (![note.name isEqual:SGImageFramingDidChange] || !note.object || SGSpotifyValidURI(note.object, @"artist")) reload();
+            }];
     }
 }
 @end

@@ -1,5 +1,6 @@
 #import "SGAlbumCovers.h"
 #import "SGCoverMedia.h"
+#import "Shared/ImageFraming/SGImageFraming.h"
 #import "Core/SGPrefs.h"
 #import "Shared/SpotifyMetadata/SGSpotifyMetadata.h"
 #import "SGMotionCatalog.h"
@@ -10,6 +11,7 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <objc/runtime.h>
 #import <sys/stat.h>
+#import <sys/xattr.h>
 #import <unistd.h>
 #import <stdatomic.h>
 
@@ -128,6 +130,8 @@ void SGAlbumCoverListRequested(void) {
             if (upgrades.count) atomic_store(&pendingListUpgrade, true);
         });
 }
+static void reconcilePhoto(NSString *uri);
+static BOOL writePhoto(NSString *uri, SGImageFraming framing);
 static BOOL load(NSError **error) {
     if (choices) return YES;
     NSFileManager *fm = NSFileManager.defaultManager;
@@ -174,6 +178,7 @@ static BOOL load(NSError **error) {
     publish();
     for (NSString *uri in snapshot) {
         generations[uri] = @(++sequence);
+        reconcilePhoto(uri);
         if (!stills[uri] || ![snapshot[uri][@"spotifyImages"] count]) [upgrades addObject:uri];
     }
     atomic_store(&nextRetryUptime, 0);
@@ -183,6 +188,10 @@ static BOOL load(NSError **error) {
 }
 
 __attribute__((constructor)) static void recoverCovers(void) {
+    SGImageFramingSetAlbumWriter(writePhoto);
+    [NSNotificationCenter.defaultCenter addObserverForName:SGImageFramingDidChange object:nil queue:nil usingBlock:^(NSNotification *note) {
+        if (!note.object) for (NSString *uri in note.userInfo[@"uris"]) reconcilePhoto(uri);
+    }];
     [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         dispatch_async(dispatch_get_main_queue(), ^{
             NSArray *failed = retryAfter.allKeys;
@@ -274,6 +283,7 @@ static BOOL commit(NSDictionary *next, NSArray *changed, NSString *kind, BOOL al
         retire(previous[key][@"stillRevision"]);
     }
     publish();
+    if ([kind isEqual:@"choice"]) SGImageFramingClear(SGImageFramingAlbum, changed);
     [NSNotificationCenter.defaultCenter postNotificationName:SGAlbumCoverChanged object:all ? nil : changed.firstObject
         userInfo:@{SGAlbumCoverChangeKindKey:kind, SGAlbumCoverChangedURIsKey:changed}];
     return YES;
@@ -300,6 +310,59 @@ NSDictionary *SGAlbumCoverPeekRecord(NSString *uri) {
 NSURL *SGAlbumCoverPinImport(NSString *uri) {
     NSString *rev = choices[uri][@"revision"];
     return rev ? pin(part(rev, masterSuffix), rev) : nil;
+}
+
+// The stamp travels with the immutable JPEG, including across a restart between manifest and preferences.
+static const char *frameAttribute = "app.retrine.cover.frame.v1";
+static BOOL sameFrame(SGImageFraming a, SGImageFraming b) {
+    return a.x == b.x && a.y == b.y && a.scale == b.scale;
+}
+static BOOL matchesStill(NSString *uri, SGImageFraming f) {
+    SGImageFraming stamp;
+    NSURL *still = stills[uri];
+    if (!still) return sameFrame(f, SGImageFramingDefault);
+    ssize_t n = getxattr(still.fileSystemRepresentation, frameAttribute, &stamp, sizeof stamp, 0, XATTR_NOFOLLOW);
+    if (n < 0 && errno == ENOATTR) return sameFrame(f, SGImageFramingDefault);
+    return n == sizeof stamp && sameFrame(stamp, f);
+}
+static NSData *framedJPEG(NSURL *master, SGImageFraming f) {
+    NSData *source = SGCoverProfileStill(nil, master, nil);
+    UIImage *image = source ? [UIImage imageWithData:source] : nil;
+    CGSize size = CGSizeMake(SGCoverStillMaxPixels, SGCoverStillMaxPixels);
+    return image ? UIImageJPEGRepresentation(SGImageFramingRender(image, f, size), 0.95) : nil;
+}
+static BOOL commitPhoto(NSString *uri, NSURL *master, SGImageFraming f, NSData *jpeg) {
+    if (!jpeg.length) return NO;
+    NSString *revision = NSUUID.UUID.UUIDString;
+    NSURL *still = part(revision, stillSuffix);
+    NSMutableDictionary *next = choices.mutableCopy, *row = [choices[uri] mutableCopy];
+    row[@"revision"] = revision;
+    next[uri] = row;
+    BOOL ok = [jpeg writeToURL:still options:NSDataWritingWithoutOverwriting error:nil] &&
+        !setxattr(still.fileSystemRepresentation, frameAttribute, &f, sizeof f, 0, XATTR_NOFOLLOW) &&
+        [NSFileManager.defaultManager linkItemAtURL:master toURL:part(revision, masterSuffix) error:nil] &&
+        commit(next, @[uri], SGAlbumCoverChangeStill, NO, nil);
+    if (!ok) retire(revision);
+    return ok;
+}
+static BOOL writePhoto(NSString *uri, SGImageFraming f) {
+    if (!load(nil)) return NO;
+    if (![choices[uri][@"kind"] isEqual:@"photo"] || matchesStill(uri, f)) return YES;
+    NSURL *master = SGAlbumCoverPinImport(uri);
+    return commitPhoto(uri, master, f, framedJPEG(master, f));
+}
+static void reconcilePhoto(NSString *uri) {
+    if (![choices[uri][@"kind"] isEqual:@"photo"]) return;
+    SGImageFraming f = SGImageFramingGet(SGImageFramingAlbum, uri);
+    if (matchesStill(uri, f)) return;
+    NSURL *master = SGAlbumCoverPinImport(uri);
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSData *jpeg = framedJPEG(master, f);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (![master isEqual:SGAlbumCoverPinImport(uri)] || !sameFrame(f, SGImageFramingGet(SGImageFramingAlbum, uri))) return;
+            if (!commitPhoto(uri, master, f, jpeg)) NSLog(@"[Retrine] could not reconcile the cover still");
+        });
+    });
 }
 
 NSArray<NSString *> *SGAlbumCoverURIs(NSError **error) {
@@ -420,6 +483,7 @@ void SGAlbumCoverObserveMetadata(NSString *uri, NSDictionary *metadata) {
     if (!SGSpotifyValidURI(uri, @"album")) return;
     NSArray *keys = SGAlbumCoverMetadataKeys(metadata);
     if (!keys.count) return;
+    if (!choices[uri]) SGImageFramingBindAlbum(uri, keys.firstObject);
     if (!observed) { observed = [NSCache new]; observed.countLimit = 256; }
     [observed setObject:merge([observed objectForKey:uri], keys) forKey:uri];
     addKeys(uri, keys);

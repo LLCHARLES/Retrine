@@ -64,6 +64,7 @@ type Engine struct {
 	listener      net.Listener
 	anchor        io.Closer
 	rearm         func() (net.Listener, error)
+	isDefunct     func() bool
 	clients       map[net.Conn]struct{}
 	deadListener  net.Listener
 	wantBind      bool
@@ -113,9 +114,10 @@ const (
 type EngineOptions struct {
 	// Activate the reserved socket only after bootstrap succeeds. Until then
 	// the OS refuses queued traffic rather than holding clients across retries.
-	Listen      func() (net.Listener, error)
-	Admitted    func() bool
-	DialTimeout time.Duration
+	Listen          func() (net.Listener, error)
+	ListenerDefunct func() bool
+	Admitted        func() bool
+	DialTimeout     time.Duration
 	// SGWGEngineEvent from the shared bridge header. No traffic details.
 	StateChanged func(int)
 	// Resolve resolves a hostname Endpoint. It is the one lookup that cannot go
@@ -187,7 +189,7 @@ func StartEngine(p *Profile, user, pass string, opt EngineOptions) (*Engine, err
 	e := &Engine{
 		dev: dev, stack: stack, user: []byte(user), pass: []byte(pass),
 		dnsServers: append([]netip.Addr(nil), p.DNS...), hasV4: hasV4, hasV6: hasV6,
-		listener: listener, rearm: opt.Listen, clients: map[net.Conn]struct{}{},
+		listener: listener, rearm: opt.Listen, isDefunct: opt.ListenerDefunct, clients: map[net.Conn]struct{}{},
 		dialTimeout: opt.DialTimeout, started: time.Now(), endpointResolvedLocally: local,
 		pendingAuth:  make(chan struct{}, maxUnauthenticatedClients),
 		stateChanged: opt.StateChanged, admitted: opt.Admitted,
@@ -414,7 +416,7 @@ func (e *Engine) acceptLoop(l net.Listener) {
 func (e *Engine) listenerFailed(l net.Listener) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.listener != l || e.stopped.Load() {
+	if e.listener != l || e.deadListener != nil || e.stopped.Load() {
 		return
 	}
 	e.deadListener = l
@@ -429,10 +431,9 @@ func (e *Engine) Rebind() error {
 	if e.stopped.Load() {
 		return net.ErrClosed
 	}
-	if e.wantPaused {
-		return nil
+	if !e.wantPaused {
+		e.wantBind = true
 	}
-	e.wantBind = true
 	e.startRepairLocked()
 	return nil
 }
@@ -509,6 +510,12 @@ func (e *Engine) repair(ctx context.Context, done chan struct{}) {
 		if e.repairWake == nil {
 			e.repairWake = make(chan struct{})
 			listenDelay, listenAt = quick, time.Time{}
+			// Darwin can discard the port without ever waking Accept.
+			if e.isDefunct != nil && e.isDefunct() {
+				e.deadListener = e.listener
+				e.setUnavailable(listenerUnavailable, true)
+				e.wantBind = !e.wantPaused
+			}
 		}
 		now := time.Now()
 		wantPaused := e.wantPaused
@@ -613,12 +620,14 @@ func (e *Engine) repair(ctx context.Context, done chan struct{}) {
 			if err == nil {
 				listenDelay, listenAt = quick, time.Time{}
 				e.mu.Lock()
-				if replacement != dead {
-					dead.Close()
-				}
 				if e.stopped.Load() {
-					replacement.Close()
+					if replacement != dead {
+						replacement.Close()
+					}
 				} else {
+					if replacement != dead {
+						dead.Close()
+					}
 					e.listener, e.deadListener = replacement, nil
 					e.relistens.Add(1)
 					e.setUnavailable(listenerUnavailable, false)
@@ -649,7 +658,7 @@ func isResourceExhaustion(err error) bool {
 }
 
 func retryableListenerError(err error) bool {
-	return isResourceExhaustion(err) ||
+	return err == errListenerTemporary || isResourceExhaustion(err) ||
 		errors.Is(err, syscall.EINTR) || errors.Is(err, syscall.ECONNABORTED)
 }
 

@@ -1,5 +1,7 @@
 #import "../harness-fail.h"
 #import "../shared/no-artist-profile.h"
+#import "../shared/native-album-fixture.h"
+#import "../shared/no-album-page.h"
 #import <objc/runtime.h>
 #import "Core/SGViewTree.h"
 #import "Core/SGPrefs.h"
