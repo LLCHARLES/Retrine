@@ -43,8 +43,8 @@
     _art.frame = CGRectMake(rtl ? width - SGRSideMargin - side : SGRSideMargin, SGRGrid, side, side);
     _art.layer.cornerRadius = SGRRadiusThumb;
     CGFloat indent = side + 1.5 * SGRGrid;
-    CGFloat x = SGRSideMargin + (rtl ? 0 : indent);
-    CGFloat textWidth = MAX(0, width - 2 * SGRSideMargin - indent);
+    CGFloat x = SGRSideMargin + (rtl ? _trailingInset : indent);
+    CGFloat textWidth = MAX(0, width - 2 * SGRSideMargin - indent - _trailingInset);
     CGFloat detailHeight = ceil([_detail sizeThatFits:CGSizeMake(textWidth, CGFLOAT_MAX)].height);
     CGFloat y = (self.bounds.size.height - _title.bounds.size.height - detailHeight) / 2;
     _title.frame = CGRectMake(x, y, textWidth, _title.bounds.size.height);

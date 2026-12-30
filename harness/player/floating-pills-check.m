@@ -125,6 +125,9 @@ SPTPlayerState *SGPlayerState(void) {
 }
 NSString *SGURIString(id uri) { return [uri isKindOfClass:NSString.class] ? uri : nil; }
 BOOL SGRPlayerPageOpen(void) { return sg_pageOpen; }
+NSNotificationName const SGRPlayerVisibilityDidChangeNotification = @"harness.visibility";
+static UIWindow *coveredWindow;
+BOOL SGRPlayerLandscapeCovers(UIWindow *window) { return window && window == coveredWindow; }
 BOOL SGRPlayerOverlayFaded(UIView *view) { return sg_overlayFadedView && view == sg_overlayFadedView; }
 BOOL SGRPlayerTwoColumns(void) { return sg_twoColumns; }
 BOOL SGRPlayerMotionShowing(void) { return NO; }
@@ -1045,8 +1048,8 @@ static void runChecks(void) {
     UIView *queueCoverSheet = [[UIView alloc] initWithFrame:window.bounds];
     [window addSubview:queueCoverSheet];
     [NSNotificationCenter.defaultCenter postNotificationName:SGRQueueSheetPlacedNotification object:queueCoverSheet];
+    UIView *lyricLineView = nil;
     if (wantLyricLine) {
-        UIView *lyricLineView = nil;
         for (UIView *sub in npv.view.subviews) {
             if ([NSStringFromClass(sub.class) isEqualToString:@"SGRLyricLineView"]) { lyricLineView = sub; break; }
         }
@@ -1070,6 +1073,15 @@ static void runChecks(void) {
     // Clear queue sheet coverage.
     [queueCoverSheet removeFromSuperview];
     [NSNotificationCenter.defaultCenter postNotificationName:SGRQueueSheetPlacedNotification object:queueCoverSheet];
+    if (wantLyricLine) {
+        check([[lyricLineView valueForKey:@"running"] boolValue], @"queue dismissal restores the portrait lyric clock");
+        coveredWindow = window;
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerVisibilityDidChangeNotification object:nil];
+        check(![[lyricLineView valueForKey:@"running"] boolValue], @"opaque landscape window stops the portrait lyric clock");
+        coveredWindow = nil;
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerVisibilityDidChangeNotification object:nil];
+        check([[lyricLineView valueForKey:@"running"] boolValue], @"portrait reveal resumes the lyric clock without layout");
+    }
 
     // Covering / disappearing the player MUST release the floating watch and leave a newly arriving
     // hooked Primary switch unmasked even after an intervening host viewDidLayoutSubviews,

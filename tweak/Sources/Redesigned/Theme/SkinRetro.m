@@ -94,6 +94,7 @@ static const CGFloat kVolumeShare = 0.6;
     BOOL opened = showing && !self.showing;
     [super setShowing:showing];
     if (!opened) return;
+    [_vis setNeedsLayout];
     for (UIView *view in self.subviews) if ([view isKindOfClass:SGRSlidingLabel.class]) [(SGRSlidingLabel *)view scrollAgain];
 }
 

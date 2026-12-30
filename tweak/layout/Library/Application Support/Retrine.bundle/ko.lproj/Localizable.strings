@@ -1016,6 +1016,8 @@
 "settings.album.hide.related_videos.title" = "관련 뮤직비디오";
 "settings.album.hide.you_might_like.title" = "추천 음악";
 "settings.album.hide_track_artists.title" = "중복되는 트랙 아티스트";
+"settings.album.neutral_playing_track.subtitle" = "강조 색상과 재생 막대 없이 재생 중인 곡의 행을 은은하게 표시합니다";
+"settings.album.neutral_playing_track.title" = "재생 중인 곡 중립 표시";
 "settings.album.notes.off" = "끔";
 "settings.album.notes.open" = "전체 앨범 소개 읽기";
 "settings.album.notes.title" = "앨범 소개";
@@ -1050,10 +1052,13 @@
 "settings.album.queue.songs_format" = "노래 %lu곡";
 "settings.album.title" = "앨범";
 "album.search" = "곡 제목 또는 아티스트";
+"album.search.downloaded" = "다운로드됨";
 "album.search.like" = "좋아요한 곡에 추가";
 "album.search.menu_failed" = "곡 옵션을 열 수 없어요. 앨범에서 곡 옆의 ⋯을 눌러 보세요.";
 "album.search.order" = "트랙 순서";
+"album.search.saved" = "내 라이브러리에 저장됨";
 "settings.album.search" = "아래로 당겨 곡 검색";
+"settings.album.search_badges" = "검색 결과에 다운로드 및 저장 배지 표시";
 "settings.album.search_button" = "검색 버튼 표시";
 "settings.album.search_hint" = "앨범이나 EP 맨 위에서 아래로 당기면 곡 제목이나 피처링을 포함한 참여 아티스트 이름으로 검색할 수 있어요.";
 "settings.album.tracks.header" = "트랙";
@@ -1179,6 +1184,7 @@
 "settings.artist.disc.mixtape" = "믹스테이프";
 "settings.artist.disc.mixtapes" = "믹스테이프";
 "settings.artist.disc.partial" = "일부 곡과 협업 작품만 검색했어요.";
+"settings.artist.disc.reorder" = "순서 변경";
 "settings.artist.disc.reset" = "릴리스 정보 초기화";
 "settings.artist.disc.reset_order" = "아티스트 릴리스 순서 초기화";
 "settings.artist.disc.select_releases" = "릴리스 선택";
@@ -1255,6 +1261,8 @@
 "settings.artist.releases.compact" = "항상 작게";
 "settings.artist.releases.details" = "릴리스 아래 표시할 정보";
 "settings.artist.releases.both" = "발매일과 유형";
+"settings.artist.releases.scope" = "전체 디스코그래피와 수록 앨범 목록에만 적용돼요. 아티스트 프로필 미리보기에는 발매일이 그대로 표시돼요.";
+"settings.artist.releases.type_year" = "유형 • 발매 연도";
 "settings.artist.releases.latest" = "최신 릴리스";
 "settings.artist.logo.choose" = "로고 선택";
 "settings.artist.logo.edit" = "로고 편집";
@@ -5602,14 +5610,14 @@ Premium, 광고 및 개인정보 페이지에서 포팅된 기능: 광고 숨기
 "sponsorblock.vote_unknown_note" = "투표가 도착했는지 알 수 없습니다.";
 
 "settings.mod.update.show_betas" = "베타 보기";
-"update.ota.consent" = "로컬 설치에는 신뢰할 수 있는 루트 인증서가 필요합니다. 프로필을 저장하면 로컬 HTTPS용 인증서가 이 기기에 생성됩니다. 전체 신뢰는 기기 전체에 영향을 미칩니다. 이 변경 사항을 이해한 경우에만 계속하세요. 설정을 건너뛰려면 대신 서명된 IPA를 공유하세요.";
-"update.ota.guide" = "파일에 저장한 다음 거기서 프로필을 여세요. 설정 → 일반 → VPN 및 기기 관리에서 “%@”만 설치하세요. 일반 → 정보 → 인증서 신뢰 설정에서 해당 이름에 대한 전체 신뢰를 활성화하세요. 여기로 돌아와 신뢰 상태를 확인하세요. 더 이상 필요하지 않으면 프로필을 제거하세요.";
-"update.ota.install" = "신뢰 확인 및 설치 요청";
+"update.ota.certificate" = "설치용 인증서를 다운로드하거나 확인할 수 없습니다. 인터넷 연결을 확인하고 다시 시도하거나 서명된 IPA를 공유하세요.";
+"update.ota.checking" = "로컬 설치를 위한 연결을 확인하고 있습니다…";
+"update.ota.install" = "이 기기에 설치";
 "update.ota.ready" = "IPA 서명이 완료되었습니다. 이 기기의 임시 HTTPS 서버를 통해 설치를 요청하거나 파일을 공유하세요.";
 "update.ota.requested" = "요청을 보냈지만 아직 확인되지 않았습니다. 전송 중에는 이 화면을 열어 두세요. 홈 화면에서 설치를 확인하세요. 완료를 누르면 로컬 공유가 중지됩니다.";
-"update.ota.setup" = "신뢰 프로필 저장";
 "update.ota.share" = "서명된 IPA 공유";
 "update.ota.unavailable" = "로컬 설치를 사용할 수 없거나 요청이 만료되었습니다. 다시 시도하기 전에 홈 화면을 확인하거나 서명된 IPA를 공유하세요.";
+"update.ota.unreachable" = "이 기기에서 local.retrine.app에 안전하게 연결할 수 없습니다. 다른 네트워크를 사용하거나 DNS 필터를 확인하세요. 서명된 IPA를 공유할 수도 있습니다.";
 "updater.add" = "인증서 추가";
 "updater.adhoc" = "Ad Hoc";
 "updater.beta" = "베타";

@@ -17,6 +17,7 @@
 #import "NowPlayingBar.h"
 #import "Redesigned/Navbar/BarTint.h"
 #import "Redesigned/Player/Player.h"
+#import "Redesigned/Theme/AppLook.h"
 
 // The panes to copy: glass views and UIKit's tab bar platters, whose glass is not a UIVisualEffectView.
 // The source itself may be hidden: Spotify renders the closed bar and hides it again before handing
@@ -24,6 +25,8 @@
 static void collectPanes(UIView *view, NSMutableArray<UIView *> *panes) {
     for (UIView *sub in view.subviews) {
         if (sub.hidden || sub.alpha < 0.01) continue;
+        // Custom platters draw their own plate, which is already in the snapshot.
+        if (SGClassIs(sub.class, @"SGRLegacyPlatterView") && !SGBelowiOS26()) continue;
         if (SGIsGlassSurface(sub) || (!SGBelowiOS26() && SGClassEndsWith(sub.class, @"PlatterView"))) {
             [panes addObject:sub];
             continue;
@@ -33,6 +36,8 @@ static void collectPanes(UIView *view, NSMutableArray<UIView *> *panes) {
 }
 
 UIView *SGRCopyBarGlass(UIView *pane) {
+    UIVisualEffectView *plated = SGRLookCarryPlate(pane);
+    if (plated) return plated;
     if ([pane conformsToProtocol:@protocol(SGAdaptiveGlass)]) {
         UIView *copy = SGNewLegacyPane();
         if ([pane isKindOfClass:SGLegacyGlassView.class] && [copy isKindOfClass:SGLegacyGlassView.class]) {
@@ -69,6 +74,14 @@ UIView *SGRCopyBarGlass(UIView *pane) {
     glass.clipsToBounds = pane.clipsToBounds;
     SGRCopyBarFilm(pane, glass);
     return glass;
+}
+
+// The plates and tint in the pane round themselves, so they have to follow the pane's outline as that grows.
+void SGRShapeBarGlass(UIView *copy, CGFloat radius, BOOL capsule) {
+    SGShapeGlass(copy, radius, capsule);
+    SGRLookShapePlate(copy, radius);
+    UIView *film = objc_getAssociatedObject(copy, SGRBarFilmKey());
+    if (film) SGRPlaceBarFilm(copy, SGCurrentVisualMode() ? nil : objc_getAssociatedObject(film, SGRBarFilmKey()), radius, NO);
 }
 
 static char kAnimatorAttachments;

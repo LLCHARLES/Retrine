@@ -84,6 +84,10 @@ static char kAddKey, kShuffleKey, kRepeatKey, kCloseKey, kTitleKey, kArtistKey;
 static UIWindow *sg_window;
 static __weak UIWindow *sg_opaqueWindow;
 
+BOOL SGRPlayerLandscapeOwns(UIWindow *window) {
+    return sg_window && window && sg_window.windowScene == window.windowScene && window.windowLevel < sg_window.windowLevel;
+}
+
 BOOL SGRPlayerLandscapeCovers(UIWindow *window) {
     return sg_opaqueWindow && window && sg_opaqueWindow.windowScene == window.windowScene && window.windowLevel < sg_opaqueWindow.windowLevel;
 }
@@ -97,6 +101,14 @@ static void didReveal(UIWindow *window) {
 static BOOL sg_shut;
 static CFTimeInterval sg_connectBy;
 void SGRPlayerExpectConnect(void) { sg_connectBy = CACurrentMediaTime() + 2; }
+
+static void finishReveal(UIWindow *window, BOOL finished) {
+    if (finished) didReveal(window);
+    else if (window && window == sg_window && window != sg_opaqueWindow) {
+        sg_shut = YES;
+        SGRPlayerShowLandscape(NO);
+    }
+}
 static BOOL sg_manual, sg_waitingForTilt, sg_generatingOrientation, sg_active;
 static void syncOrientationWatch(void);
 // Spotify's player (NowPlayingViewController) once laid out in a window, until it goes: the screen goes up in its
@@ -237,6 +249,7 @@ static id<SPTPlayer> player(void) {
 @interface SGRLandscapeLyricsController : UIViewController <SGPlayerStateObserver, UIGestureRecognizerDelegate>
 - (BOOL)queueShown;
 - (SGRArtworkField *)lyricsField;
+- (BOOL)coverUsesClip;
 @end
 
 @implementation SGRLandscapeLyricsController {
@@ -544,6 +557,10 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     return _lines ? _field : nil;
 }
 
+- (BOOL)coverUsesClip {
+    return _cover && !_cover.suppressesClip;
+}
+
 - (void)syncBackground:(SPTPlayerState *)state {
     BOOL lyrics = SGRConfigureLyricsField(_field);
     SGRPlayerBackgroundKind kind = lyrics ? SGRPlayerBackgroundStill : SGRPlayerRenderedBackground();
@@ -559,7 +576,12 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
         _field.backdropCovered = _backdrop != nil;
     }
     _cover.hidden = [self noArtwork] || (lyrics && _cinema && !_sides.two);
-    _cover.suppressesClip = lyrics || _cover.hidden;
+    BOOL suppress = lyrics || _cover.hidden;
+    if (_cover.suppressesClip != suppress) {
+        _cover.suppressesClip = suppress;
+        if (sg_opaqueWindow && self == sg_opaqueWindow.rootViewController)
+            [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerVisibilityDidChangeNotification object:nil];
+    }
     if (lyrics) return;
     BOOL withoutClip = SGRPlayerTrackHasNoClip();
     SGRPlayerConfigureField(_field, withoutClip);
@@ -686,7 +708,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
         _line.hidden = hidden;
         [self.view setNeedsLayout];
     }
-    _line.held = hidden || !_visible || _alone || ![self restHostActive];
+    _line.held = hidden || !_visible || _alone || _mixerOpen || ![self restHostActive];
 }
 
 - (void)updateBar {
@@ -982,7 +1004,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     [coordinator animateAlongsideTransition:^(id<UIViewControllerTransitionCoordinatorContext> context) {
         window.alpha = 1;
     } completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
-        if (!context.isCancelled) didReveal(window);
+        finishReveal(window, !context.isCancelled);
     }];
 }
 
@@ -1170,8 +1192,12 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
 
 #pragma mark - progress
 
+- (BOOL)progressShown {
+    return !_closing && !_scrubber.hidden && (!_mixerOpen || _scrubber.superview != _controls);
+}
+
 - (void)showProgress {
-    if (_closing || _scrubber.hidden) return;
+    if (![self progressShown]) return;
     SPTPlayerState *state = SGPlayerVoice() ? nil : SGPlayerState();
     [_scrubber showPosition:state.isPaused ? state.positionAsOfTimestamp : state.position duration:state.duration];
 }
@@ -1184,7 +1210,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
 // Only while the bar is there to be seen and the song moves it.
 - (void)runProgress {
     [self showProgress];
-    BOOL run = !_alone && !_scrubber.hidden && _visible && self.view.window && !SGPlayerState().isPaused && [self restHostActive];
+    BOOL run = !_alone && [self progressShown] && _visible && self.view.window && !SGPlayerState().isPaused && [self restHostActive];
     if (run == (_progress != nil)) return;
     [self stopProgress];
     if (!run) return;
@@ -1359,6 +1385,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
 // The lyrics or the controls on the column, as the portrait player has them open or not: one crossfade, the title and
 // its buttons moving to their row in it.
 - (void)showLyrics {
+    if (_closing) return;
     BOOL lines = !SGPlayerVoice() && (SGRPlayerLyricsOpen() ? !SGRPlayerLyricsNone() :
         !_skipFirst && _lyricsFirst && SGRPlayerLyricsAvailable() && SGKaraokeLinesForTrack(SGKaraokePlayingTrack()).count);
     if (lines == _lines) return;
@@ -1372,6 +1399,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     [self updateBar];
     if (lines) {
         if (!_lyrics) [self makeLyrics];
+        _lyrics.renderingSuspended = _mixerOpen;
         // Out of the window while they are away, so their display link stops with them.
         [view insertSubview:stage aboveSubview:_controls];
         // In its place before it fades in, or it would grow into it.
@@ -1380,7 +1408,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     [self runProgress];
     [self showModes];
     void (^change)(void) = ^{
-        stage.alpha = lines && !_queueMode ? 1 : 0;
+        stage.alpha = lines && !_queueMode && !self->_mixerOpen ? 1 : 0;
         [self showButtons:YES];
         [view setNeedsLayout];
         [view layoutIfNeeded];
@@ -1479,9 +1507,12 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
 }
 
 - (void)setMixerOpen:(BOOL)open {
-    if (open == _mixerOpen) return;
+    if (_closing || open == _mixerOpen) return;
     if (open && _queueMode) [self showQueue:NO];   // own layer: queue and mixer share the right column
     _mixerOpen = open;
+    if (_lines) _lyrics.renderingSuspended = open;
+    [self updateLine];
+    [self runProgress];
     [self updateMixerButton];
     if (open) {
         if (!_mixerHost) {
@@ -1672,7 +1703,7 @@ static void answerForOrientations(void) {
 // A landscape window still clear when no turn is coming to fade it in.
 static void reveal(UIWindow *window) {
     if (window && window == sg_window && window.alpha < 1)
-        SGRAnimate(SGRMotionFade, ^{ window.alpha = 1; }, ^(BOOL finished) { if (finished) didReveal(window); });
+        SGRAnimate(SGRMotionFade, ^{ window.alpha = 1; }, ^(BOOL finished) { finishReveal(window, finished); });
 }
 
 // Over an app on its side the screen comes up in front of a picture of it: Spotify's window turns upright for its player at
@@ -1684,7 +1715,7 @@ static void riseOverApp(UIWindow *window, UIWindowScene *scene) {
     screen.alpha = 0;
     SGRAnimate(SGRMotionFade, ^{ screen.alpha = 1; }, ^(BOOL finished) {
         [picture removeFromSuperview];
-        didReveal(window);
+        finishReveal(window, finished);
     });
 }
 
@@ -1718,6 +1749,10 @@ BOOL SGRPlayerLandscapeQueueShown(void) {
 
 SGRArtworkField *SGRLandscapeLyricsField(void) {
     return [shownScreen() lyricsField];
+}
+
+BOOL SGRLandscapeCoverUsesClip(void) {
+    return [shownScreen() coverUsesClip];
 }
 
 void SGRPlayerLandscapeLinesChanged(void) {
@@ -1772,13 +1807,17 @@ void SGRPlayerShowLandscape(BOOL show) {
         if (!nativeTurn) answerForOrientations();
         SGRLandscapeWindow *overlay = [[SGRLandscapeWindow alloc] initWithWindowScene:scene];
         overlay.lyricsPiPWindow = player;
+        overlay.windowLevel = UIWindowLevelNormal + 1;
         sg_window = overlay;
-        sg_window.windowLevel = UIWindowLevelNormal + 1;
         // The window is the mod's own, so what it presents (Sing's alerts, a line's meanings) is dark too.
         sg_window.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
         sg_window.alpha = 0;
         sg_window.rootViewController = [SGRLandscapeLyricsController new];
-        [sg_window makeKeyAndVisible];
+        [overlay.rootViewController loadViewIfNeeded];
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerVisibilityDidChangeNotification object:nil];
+        if (overlay != sg_window) return;
+        [overlay makeKeyAndVisible];
+        if (overlay != sg_window) return;
         if (nativeTurn) {
             reveal(sg_window);
             return;

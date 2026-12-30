@@ -2878,14 +2878,14 @@ static BOOL noIcons(UIMenuElement *item) {
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
     if (is(@"normalize")) {
         NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
-        NSArray *all = @[@"save", @"hide", @"chapters", @"spotify", @"sound", @"audioEffects", @"songCard", @"trackReleases", @"blockSong",
+        NSArray *all = @[@"spotify.id:36", @"spotify.id:38", @"save", @"hide", @"chapters", @"spotify", @"sound", @"audioEffects", @"songCard", @"trackReleases", @"blockSong",
                          @"lyricsPiP", @"queue", @"lyricsSearch", @"lyricsStyle", @"customVideo", @"background", @"lyricsSource", @"trackColors", SGRMenuLyricsSwitch];
         for (id corrupt in @[@"not a dictionary", @{@"main": @1, @"more": @{}}]) {
             [defaults setObject:corrupt forKey:SGRKeyPlayerMenuLayout];
             check([SGRMenuLayoutForKey(SGRKeyPlayerMenuLayout) isEqual:@{@"main":all, @"more":@[], @"hidden":@[]}], @"malformed layout restores default order");
         }
         [defaults setObject:@{@"main":@[@"queue", @17, @"invalid", @"queue"], @"more":@[@"queue", @"sound", @"sound", @{}]} forKey:SGRKeyPlayerMenuLayout];
-        check([SGRMenuLayoutForKey(SGRKeyPlayerMenuLayout) isEqual:@{@"main":@[@"queue", @"save", @"hide", @"chapters", @"spotify", @"audioEffects", @"songCard", @"trackReleases", @"blockSong",
+        check([SGRMenuLayoutForKey(SGRKeyPlayerMenuLayout) isEqual:@{@"main":@[@"spotify.id:36", @"spotify.id:38", @"queue", @"save", @"hide", @"chapters", @"spotify", @"audioEffects", @"songCard", @"trackReleases", @"blockSong",
              @"lyricsPiP", @"lyricsSearch", @"lyricsStyle", @"customVideo", @"background", @"lyricsSource", @"trackColors", SGRMenuLyricsSwitch], @"more":@[@"sound"], @"hidden":@[]}], @"main wins duplicates and missing known items return in default order");
         exit(0);
     }

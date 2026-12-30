@@ -514,8 +514,8 @@ void SGRShowGlass(UIView *shape, BOOL shown) {
         glass.effectHidden = !shown;
         if (shown) [glass themeChanged:nil];
         else {
-            glass.effect = nil;
             glass.contentView.backgroundColor = UIColor.clearColor;
+            glass.effect = nil;
         }
         return;
     }

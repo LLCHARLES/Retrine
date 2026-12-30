@@ -442,18 +442,22 @@ static NSUInteger playlistHeaderPrefsMask(void) {
         dispatch_async(dispatch_get_main_queue(), ^{ [self sgr_refreshMotion]; });
         return;
     }
-    if (!_clip) return;
+    if (!_clip && !_discOn) return;
     UIWindow *window = self.window;
     BOOL active = window && !_inactive && UIApplication.sharedApplication.applicationState == UIApplicationStateActive &&
         !SGRSceneBackgrounded(window);
-    BOOL inView = SGRViewInViewport(_surface, SGRSettledPlayerRect(window));
+    CGRect covered = SGRSettledPlayerRect(window);
+    BOOL inView = SGRViewInViewport(_surface, covered);
     if (_list && !_pageStyle && ![_info.superview isKindOfClass:SGRWidePane.class]) {
         CGFloat rest = SGRPlaylistRestingOffset(_list);
         CGFloat travel = _list.contentOffset.y - (isfinite(rest) ? rest : -_list.adjustedContentInset.top);
         if (travel >= self.bounds.size.height) inView = NO;
     }
     BOOL visible = !SGRCoverViewerCovers(self) && [_page visibleInViewport:inView];
-    BOOL play = SGMotionHeaderMayPlay(visible, active, SGRReduceMotion(),
+    BOOL reduced = SGRReduceMotion();
+    if (_discOn) _disc.tilt = active && visible && !reduced && SGRViewInViewport(_disc, covered);
+    if (!_clip) return;
+    BOOL play = SGMotionHeaderMayPlay(visible, active, reduced,
         SGRMotionHeldForPowerOrHeat(), UIAccessibilityIsVideoAutoplayEnabled());
     // A paused graph still owns a decoder. Keep only its frozen backing until eligible again.
     [_clip updateVisible:play active:active mayPlay:play];
@@ -474,6 +478,25 @@ static NSUInteger playlistHeaderPrefsMask(void) {
     if ([_playlistURI isEqual:note.object]) [self sgr_loadClip];
 }
 
+- (void)sgr_watchMotion {
+    __weak SGRPlaylistHero *weakHero = self;
+    if (!_scrolls) {
+        _scrolls = NSHashTable.weakObjectsHashTable;
+        SGRObserveVisibility(_surface, ^{ [weakHero sgr_hierarchyChanged]; });
+    }
+    if (_page) return;
+    _page = [[SGRHeaderPage alloc] initWithRefresh:^{ [weakHero sgr_refreshMotion]; }];
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    for (NSNotificationName name in @[UIApplicationDidBecomeActiveNotification, UIApplicationWillResignActiveNotification,
+                                      UIApplicationDidEnterBackgroundNotification])
+        [center addObserver:self selector:@selector(sgr_appChanged:) name:name object:nil];
+    for (NSNotificationName name in @[SGRPlayerVisibilityDidChangeNotification, SGRCoverViewerChanged, UIApplicationDidReceiveMemoryWarningNotification,
+            NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification,
+            UIAccessibilityReduceMotionStatusDidChangeNotification, UIAccessibilityVideoAutoplayStatusDidChangeNotification])
+        [center addObserver:self selector:@selector(sgr_refreshMotion) name:name object:nil];
+    SGRObserveSceneChanges(self, @selector(sgr_refreshMotion));
+}
+
 - (void)sgr_loadClip {
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
@@ -483,19 +506,6 @@ static NSUInteger playlistHeaderPrefsMask(void) {
     NSURL *file = SGRPlaylistCoverFile(_playlistURI);
     if (file) {
         __weak SGRPlaylistHero *weakHero = self;
-        if (!_page) {
-            _page = [[SGRHeaderPage alloc] initWithRefresh:^{ [weakHero sgr_refreshMotion]; }];
-            _scrolls = NSHashTable.weakObjectsHashTable;
-            NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
-            for (NSNotificationName name in @[UIApplicationDidBecomeActiveNotification, UIApplicationWillResignActiveNotification,
-                                              UIApplicationDidEnterBackgroundNotification])
-                [center addObserver:self selector:@selector(sgr_appChanged:) name:name object:nil];
-            for (NSNotificationName name in @[SGRPlayerVisibilityDidChangeNotification, SGRCoverViewerChanged, UIApplicationDidReceiveMemoryWarningNotification,
-                    NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification,
-                    UIAccessibilityReduceMotionStatusDidChangeNotification, UIAccessibilityVideoAutoplayStatusDidChangeNotification])
-                [center addObserver:self selector:@selector(sgr_refreshMotion) name:name object:nil];
-            SGRObserveSceneChanges(self, @selector(sgr_refreshMotion));
-        }
         _clip = [[SGRHeaderClip alloc] initWithFile:file appearance:^(BOOL shown, BOOL entrance) {
             SGRPlaylistHero *hero = weakHero;
             if (hero && !shown) [hero->_clip showOpeningFrame:hero->_poster];
@@ -517,10 +527,6 @@ static NSUInteger playlistHeaderPrefsMask(void) {
                 [hero sgr_publishCoverIfNeeded];
             });
         }
-        SGRObserveVisibility(_surface, ^{ [weakHero sgr_hierarchyChanged]; });
-    } else {
-        SGRObserveVisibility(_surface, nil);
-        SGRBindViewportScrolls(nil, _scrolls, self, &_scrolls);
     }
     [self sgr_updatePresentation];
     _needsField = YES;
@@ -606,10 +612,17 @@ static NSUInteger playlistHeaderPrefsMask(void) {
     BOOL wasDisc = _discOn;
     _discLook = SGInt(SGRKeyPlaylistDisc, SGRPlaylistDiscOff);
     _discOn = !_noDisc && _discLook && (_container || _drawn) && !_pageStyle && CGRectIsEmpty(_besideFrame) && !displaysMotion;
+    if (_clip || _discOn) [self sgr_watchMotion];
+    else if (_scrolls) {
+        SGRObserveVisibility(_surface, nil);
+        SGRBindViewportScrolls(nil, _scrolls, self, &_scrolls);
+        _scrolls = nil;
+    }
     if (_discOn && !_disc) {
         _disc = [SGRDiscView new];
         [self insertSubview:_disc belowSubview:_surface];
     }
+    if (wasDisc && !_discOn) _disc.tilt = NO;
     _disc.covered = !_discOn;
     BOOL wasSquare = _squareOnly;
     _squareOnly = _requestedCard && !_discOn && !displaysMotion;
@@ -697,7 +710,6 @@ static NSUInteger playlistHeaderPrefsMask(void) {
     if (_discOn) {
         _disc.artwork = [self sgr_displayedCover];
         _disc.print = _discLook == SGRPlaylistVinyl ? SGRDiscVinyl : SGRDiscSilver;
-        _disc.tilt = !SGRReduceMotion();
         CGFloat top = self.window.safeAreaInsets.top + SGRGlassCircleSize + SGRGrid;
         SGRHeaderPlacement placement = [_info stackedPlacementForSize:_info.bounds.size pinnedTop:_info.pinnedTop];
         CGFloat bottom = [_info convertPoint:CGPointMake(0, placement.titleTop) toView:self].y - SGRGrid;
@@ -737,7 +749,7 @@ static NSUInteger playlistHeaderPrefsMask(void) {
                       SGRThemeForPage(@"detail").canvas ?: _fieldColor, _scrim.hidden ? 0 : SGRHeroTitleShade);
     [_veil artDidLayOut];
     [CATransaction commit];
-    if (_clip) [self sgr_hierarchyChanged];
+    if (_clip || _discOn) [self sgr_hierarchyChanged];
 }
 
 - (void)takeImage:(UIImage *)image {

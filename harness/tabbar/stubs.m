@@ -117,7 +117,12 @@ void SGRRadioDiscover(NSString *country, void (^receive)(NSArray<SGRStation *> *
     if (sgHarnessDiscoveredStation) stations = [stations arrayByAddingObject:sgHarnessDiscoveredStation];
     dispatch_async(dispatch_get_main_queue(), ^{ receive(stations); });
 }
-void SGRRadioDownload(NSURL *url, void (^receive)(NSData *)) { HARNESS_FAIL(@"unexpected radio network access"); }
+void (^sgHarnessRadioLogo)(NSData *);
+void SGRRadioDownload(NSURL *url, void (^receive)(NSData *)) {
+    if (![url.absoluteString isEqual:@"https://radio.example.org/logo.png"] || sgHarnessRadioLogo)
+        HARNESS_FAIL(@"unexpected radio network access");
+    sgHarnessRadioLogo = [receive copy];
+}
 NSNotificationName const SGRPlayerVisibilityDidChangeNotification = @"SGRPlayerVisibilityDidChange";
 static BOOL sgHarnessCovered;
 void SGHarnessSetCovered(BOOL covered) {
@@ -139,7 +144,7 @@ void SGHarnessSetSquareLook(BOOL square) {
     sgHarnessLook.square = square;
 }
 SGRLook *SGRLookNow(void) { return sgHarnessLook; }
-void SGRLookDressTabBar(UITabBar *bar, UIView *platter, UITabBarItem *chosen) {}
+void SGRLookDressTabBar(UITabBar *bar, UIView *platter, NSArray<UIView *> *buttons) {}
 void SGRLookDressCard(UIView *glass, UIView *bar, CGFloat radius) {}
 UIFont *SGRLookFont(UIFont *font) { return font; }
 static char visibilityKey;
@@ -208,6 +213,7 @@ NSString *SGURIString(id uri) { return [uri description]; }
 @end
 @implementation SGStoredField
 + (NSString *)stringField:(NSString *)name on:(id)value { return nil; }
++ (id)barItemAt:(NSIndexPath *)path source:(id)source { return nil; }
 @end
 // The player the card's next button skips on (NowPlayingBar.x): none here, so a tap on it does nothing.
 id SGPlayer(void) { return nil; }

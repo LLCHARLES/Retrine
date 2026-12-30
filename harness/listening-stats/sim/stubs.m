@@ -120,5 +120,3 @@ void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {
 NSString *SGURIString(id uri) {
     return [uri isKindOfClass:NSURL.class] ? [uri absoluteString] : [uri isKindOfClass:NSString.class] ? uri : nil;
 }
-
-NSLocale *SGLanguageLocale(void) { return [NSLocale localeWithLocaleIdentifier:@"en_US"]; }

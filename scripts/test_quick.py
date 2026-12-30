@@ -13,6 +13,7 @@ class QuickBuild(unittest.TestCase):
         self.root = Path(tmp.name)
         self.app = "out/quick/Payload/Spotify.app/"
         self.write(self.app + "Retrine.bundle/flags.plist")
+        self.write(self.app + "RetrineLaunch.storyboardc/Info.plist")
         ref = self.write("out/quick/.from", str(self.root / "out/moved.ipa"))
         os.utime(ref, (1, 1))
         self.write("bin/gmake", "#!/bin/sh\nexit 23\n").chmod(0o755)

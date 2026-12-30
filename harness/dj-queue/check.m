@@ -25,9 +25,9 @@ static DJHarnessApp *djApp;
 #undef CACurrentMediaTime
 #import "Shared/Player/DJArtworkIdentity.h"
 
-static BOOL requestMode, redesigned;
+static BOOL requestMode, redesigned, hidePick;
 static NSUInteger notices, muteToken, activeMute;
-BOOL SGEnabled(NSString *key) { return YES; }
+BOOL SGEnabled(NSString *key) { return !hidePick || ![key isEqual:SGKeyDJQueuePickButton]; }
 NSInteger SGInt(NSString *key, NSInteger fallback) { return requestMode ? 1 : fallback; }
 BOOL SGRedesignedUI(void) { return redesigned; }
 SGPaneKind SGGlassPaneKind(void) { return SGPaneSystem; }
@@ -1836,6 +1836,16 @@ static void editChecks(void) {
     }
 }
 
+@interface DJEditProbe : UIView
+@property(nonatomic) BOOL forbidLookup;
+@end
+@implementation DJEditProbe
+- (NSString *)accessibilityIdentifier {
+    HARNESS_CHECK(!self.forbidLookup);
+    return super.accessibilityIdentifier;
+}
+@end
+
 static void lockedPickChecks(void) {
     djApp = [DJHarnessApp new];
     for (int look = 0; look < 2; look++) {
@@ -1846,13 +1856,19 @@ static void lockedPickChecks(void) {
         _TtC14Queue_ViewImpl19QueueViewController *controller = [_TtC14Queue_ViewImpl19QueueViewController new];
         UIView *page = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 420, 150)];
         controller.view = page;
-        UIView *edit = [[UIView alloc] initWithFrame:CGRectMake(360, 45, 52, 32)];
+        DJEditProbe *edit = [[DJEditProbe alloc] initWithFrame:CGRectMake(360, 45, 52, 32)];
         edit.accessibilityIdentifier = @"queue-edit-button";
         [page addSubview:edit];
         [controller viewDidAppear:NO];
         [controller viewDidLayoutSubviews];
         UIButton *button = (id)page.subviews.lastObject;
         HARNESS_CHECK(button.enabled && button.alpha == 1 && !sButtonNeedsDraw);
+
+        hidePick = edit.forbidLookup = YES;
+        [controller viewDidLayoutSubviews];
+        HARNESS_CHECK(!button.alpha && !button.userInteractionEnabled);
+        hidePick = edit.forbidLookup = NO;
+        [controller viewDidLayoutSubviews];
 
         NSUInteger before = source.prompts;
         [button sendActionsForControlEvents:UIControlEventTouchUpInside];
@@ -1883,7 +1899,9 @@ static void lockedPickChecks(void) {
         send(snapshot(@"spotify:album:outside"));
         HARNESS_CHECK(!sDJActive && button.alpha == 1 && button.userInteractionEnabled && sButtonNeedsDraw);
         djApp.applicationState = UIApplicationStateActive;
+        edit.forbidLookup = YES;
         [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
+        edit.forbidLookup = NO;
         HARNESS_CHECK(!button.alpha && !button.userInteractionEnabled && !sButtonNeedsDraw);
         [controller viewDidDisappear:NO];
     }

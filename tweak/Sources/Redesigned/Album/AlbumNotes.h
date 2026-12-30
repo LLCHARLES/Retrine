@@ -38,5 +38,8 @@ void SGRAlbumNotesChanged(UIView *page);
 
 @interface SGRAlbumNoteView : UIControl
 @property (nonatomic, copy) NSDictionary *notes;
+// Under Play: closer to the controls and, at the ordinary text sizes, cut to two lines ending in More, the whole note a
+// tap away. NO under the tracks, where the summary shows whole.
+@property (nonatomic) BOOL compactUnderPlay;
 - (CGFloat)heightForWidth:(CGFloat)width;
 @end

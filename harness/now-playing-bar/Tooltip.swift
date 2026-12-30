@@ -12,6 +12,23 @@ final class HarnessInformation: NSObject {
     static func item(id: String, title: String, subtitle: String) -> Any {
         Item(id: id, title: title, subtitle: subtitle)
     }
+
+    @MainActor @objc(bindPlaylistIn:id:title:subtitle:)
+    static func bindPlaylist(in list: UICollectionView, id: String?, title: String, subtitle: String) -> NSObject {
+        guard let id else { return bind(0, in: list) }
+        return bind(Item(id: id, title: title, subtitle: subtitle), in: list)
+    }
+
+    @MainActor private static func bind<T: Hashable & Sendable>(_ item: T, in list: UICollectionView) -> NSObject {
+        let source = UICollectionViewDiffableDataSource<Int, T>(collectionView: list) { view, path, _ in
+            view.dequeueReusableCell(withReuseIdentifier: "information", for: path)
+        }
+        var snapshot = NSDiffableDataSourceSnapshot<Int, T>()
+        snapshot.appendSections([0])
+        snapshot.appendItems([item])
+        source.apply(snapshot, animatingDifferences: false)
+        return source
+    }
 }
 
 private struct ElementView: View {

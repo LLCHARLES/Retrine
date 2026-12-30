@@ -9,3 +9,7 @@ static SGModRow *SGAlbumSearchRow(void) {
 static SGModRow *SGAlbumSearchButtonRow(void) {
     return SGOptionRow(SGL(@"settings.album.search_button", @"Show search button"), nil, SGKeyAlbumSearchButton);
 }
+
+static SGModRow *SGAlbumSearchBadgesRow(void) {
+    return SGOptionRow(SGL(@"settings.album.search_badges", @"Show downloaded and saved badges in search"), nil, SGKeyAlbumSearchBadges);
+}

@@ -293,6 +293,7 @@ static void afterFrames(void (^block)(void)) {
 @property (nonatomic) CGFloat lastTop;
 @property (nonatomic) BOOL descended, reversed;
 @end
+static UIColor *cardGlyphInk;
 @implementation CompactChecks
 - (NSUInteger)observeLinksDuring:(dispatch_block_t)operation {
     Method factory = class_getClassMethod(CADisplayLink.class, @selector(displayLinkWithTarget:selector:));
@@ -331,6 +332,7 @@ static void afterFrames(void (^block)(void)) {
         pane.frame = card.bounds;
         [root insertSubview:pane belowSubview:card];
         sg_pane = pane;
+        if (sg_look) SGRLookPlateCard(pane, 24);
         if (!opening && !interactive) {
             card.traitOverrides.displayScale = 1;
             pane.contentView.backgroundColor = UIColor.blackColor;
@@ -355,6 +357,14 @@ static void afterFrames(void (^block)(void)) {
         title.backgroundColor = UIColor.whiteColor;
         title.userInteractionEnabled = NO;
         [card addSubview:title];
+        if (cardGlyphInk) {
+            // Spotify's white glyph, inked by a filter on its layer in the settled bar (SGRLookInkGlyph).
+            UIView *glyph = [[UIView alloc] initWithFrame:CGRectMake(300,18,20,20)];
+            glyph.accessibilityIdentifier = SGRLookPlayGlyph;
+            glyph.backgroundColor = UIColor.whiteColor;
+            objc_setAssociatedObject(glyph, SGRLookInkKey(), cardGlyphInk, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            [card addSubview:glyph];
+        }
     } else {
         if (inlineCard) card.transform = CGAffineTransformMakeTranslation(0,64);
         static char key;
@@ -460,7 +470,7 @@ static void afterFrames(void (^block)(void)) {
         }
     }
     context.interactive = interactive;
-    if (!opening && !interactive && self.cropCheck && !sg_reduced && !self.regular) {
+    if (!opening && !interactive && self.cropCheck && self.variant != 4 && !sg_reduced && !self.regular) {
         UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
         format.scale = 1;
         UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithBounds:container.bounds format:format];
@@ -538,9 +548,50 @@ static void afterFrames(void (^block)(void)) {
     return nil;
 }
 - (UIView *)landingControls {
-    for (UIView *view in self.context.containerView.subviews)
-        if (SGIsGlassSurface(view.subviews.firstObject) && view.subviews.count > 1) return view.subviews[1];
+    UIView *face = self.face;
+    for (UIView *view in self.context.containerView.subviews) {
+        if (view == face || view.subviews.count < 2) continue;
+        if (SGIsGlassSurface(view.subviews.firstObject)) return view.subviews[1];
+        if (view.clipsToBounds && [view.subviews.firstObject isKindOfClass:UIImageView.class]) return view.subviews.firstObject;
+    }
     return nil;
+}
+- (UIView *)closingGlass {
+    UIView *glass = nil;
+    for (UIView *view in self.context.containerView.subviews) {
+        HARNESS_CHECK(!SGIsGlassSurface(view.subviews.firstObject));
+        if (!SGIsGlassSurface(view)) continue;
+        HARNESS_CHECK(!glass);
+        glass = view;
+    }
+    return glass;
+}
+// The field is white and everything under it renders black here, so its red is how much of the face is left.
+- (int)faceAt:(CGPoint)point {
+    uint8_t rgba[4] = {};
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGContextRef ctx = CGBitmapContextCreate(rgba,1,1,8,4,space,kCGBitmapByteOrder32Big|(CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(space);
+    CGContextTranslateCTM(ctx,-floor(point.x),-floor(point.y));
+    [self.context.containerView.layer.presentationLayer renderInContext:ctx];
+    CGContextRelease(ctx);
+    return rgba[0];
+}
+- (void)checkGlassUnderFace {
+    UIView *glass = self.closingGlass;
+    HARNESS_CHECK(glass && CGRectEqualToRect([self drawn:glass], [self drawn:self.face]));
+    // UIKit gives a glass pane an outer layer, which is the one that takes its place among the container's.
+    CALayer *container = self.context.containerView.layer, *outer = glass.layer;
+    for (;; outer = outer.superlayer) {
+        CALayer *shown = outer.presentationLayer;
+        HARNESS_CHECK(shown && !shown.hidden && shown.opacity == 1 && !shown.mask);
+        if (outer.superlayer == container) break;
+    }
+    NSArray *layers = container.sublayers;
+    HARNESS_CHECK([layers indexOfObjectIdenticalTo:self.cardShadow.superlayer] < [layers indexOfObjectIdenticalTo:outer]);
+    NSArray *order = self.context.containerView.subviews;
+    HARNESS_CHECK([order indexOfObjectIdenticalTo:self.closingGlass] < [order indexOfObjectIdenticalTo:self.landingControls.superview] &&
+                  [order indexOfObjectIdenticalTo:self.landingControls.superview] < [order indexOfObjectIdenticalTo:self.face]);
 }
 - (UIView *)face {
     for (UIView *v in self.context.containerView.subviews.reverseObjectEnumerator) {
@@ -657,25 +708,244 @@ static void afterFrames(void (^block)(void)) {
         HARNESS_CHECK(!activeMorphs.count);
         HARNESS_CHECK(!self.context.from.view.layer.mask && !sg_coverHeld && !self.flyer && !transitionLinks.count);
         HARNESS_CHECK(CATransform3DIsIdentity(self.context.from.view.layer.sublayerTransform));
+        if (SGRedesignAvailable()) HARNESS_CHECK(!self.closingGlass && !self.face && !self.landingControls);
         next();
     });
 }
 - (void)landingFocus {
+    cardGlyphInk = SGColorRGB(0x0068B7);
     [self fixtureInteractive:YES opening:NO];
-    [self drag:.94 velocity:1];
-    HarnessWhen(@"landing content emerges under the fading sheet", ^BOOL {
-        return fabs(self.face.layer.bounds.size.height - 66.666368) < .15;
+    cardGlyphInk = nil;
+    [self drag:.6 velocity:1];
+    HarnessWhen(@"landing content comes in over the glass", ^BOOL {
+        return fabs(self.face.layer.bounds.size.height - 358.592) < .15;
     }, ^{
         UIView *controls = self.landingControls;
-        nearValue([[controls.layer valueForKeyPath:@"filters.sgrMorphArrival.inputRadius"] doubleValue], 3.3721, @"mini blur");
-        HARNESS_CHECK(fabs(controls.transform.a - .971899) < .001);
+        // The flattened controls, one pixel a point: the glyph in its ink, the title beside it still white.
+        UIGraphicsImageRendererFormat *flat = [UIGraphicsImageRendererFormat new];
+        flat.scale = 1;
+        flat.preferredRange = UIGraphicsImageRendererFormatRangeStandard;
+        UIImageView *picture = [[UIImageView alloc] initWithImage:[[[UIGraphicsImageRenderer alloc] initWithSize:controls.bounds.size format:flat]
+            imageWithActions:^(UIGraphicsImageRendererContext *ctx) { [((UIImageView *)controls).image drawInRect:controls.bounds]; }]];
+        checkCoverPixel(picture.layer, CGPointMake(310,28), 0,0x68,0xB7, @"inked play glyph in the landing");
+        checkCoverPixel(picture.layer, CGPointMake(120,26), 255,255,255, @"title in the landing");
+        nearValue([[controls.layer valueForKeyPath:@"filters.sgrMorphArrival.inputRadius"] doubleValue], 3.6082, @"mini blur");
+        HARNESS_CHECK(fabs(controls.transform.a - .969931) < .001);
+        HARNESS_CHECK(fabs(controls.superview.alpha - .3986) < .002);
+        nearValue(CGRectGetMaxY([self drawn:controls.superview]), CGRectGetMaxY([self drawn:self.face]), @"controls ride the card's edge");
         [self drag:1 velocity:1];
         HarnessWhen(@"landing fully focused", ^BOOL {
             return self.face.layer.bounds.size.height == 56 && controls.layer.filters.count == 0;
         }, ^{
-            HARNESS_CHECK(CGAffineTransformIsIdentity(controls.transform));
+            HARNESS_CHECK(CGAffineTransformIsIdentity(controls.transform) && controls.superview.alpha == 1);
             [self.transition->animator stopAnimation:YES];
-            HARNESS_CHECK(!self.cardShadow && !self.landingControls);
+            HARNESS_CHECK(!self.cardShadow && !self.landingControls && !self.closingGlass);
+            [self recede];
+        });
+    });
+}
+- (void)recede {
+    [self fixtureInteractive:YES opening:NO];
+    liveField.backgroundColor = UIColor.whiteColor;
+    [self recedeStep:0 before:255 partial:0];
+}
+- (void)recedeStep:(NSInteger)step before:(int)before partial:(NSInteger)partial {
+    static const CGFloat positions[] = {.1, .2, .3, .35, .4, .5};
+    [self drag:positions[step] velocity:1];
+    afterFrames(^{
+        [self checkGlassUnderFace];
+        CGRect face = [self drawn:self.face];
+        // Lower right, away from the cover and above the arriving controls.
+        int far = [self faceAt:CGPointMake(CGRectGetMaxX(face) - 14, CGRectGetMinY(face) + .8 * face.size.height)];
+        if (far > before || before - far > 150)
+            HARNESS_FAIL(@"face at %.2f went from %d to %d away from the cover", positions[step], before, far);
+        NSInteger seen = partial + (far > 20 && far < 235);
+        if (step + 1 < sizeof(positions) / sizeof(*positions)) {
+            [self recedeStep:step + 1 before:far partial:seen];
+            return;
+        }
+        if (seen < 2) HARNESS_FAIL(@"the face left the far side in one step");
+        // Halfway the cover spans x=23.7…207.3 around y=505.5 on a card at x=4…386, y=348.5…798.5.
+        int beside = [self faceAt:CGPointMake(14,505)], away = [self faceAt:CGPointMake(370,700)], corner = [self faceAt:CGPointMake(370,360)];
+        if (beside < 200 || away > 20 || corner > 20)
+            HARNESS_FAIL(@"halfway face: %d beside the cover, %d low, %d at the top corner", beside, away, corner);
+        [self drag:0 velocity:-1];
+        HarnessWhen(@"the finger brings the player back", ^BOOL {
+            // UIKit presents a paused animator's start some 2e-7 pt off.
+            return fabs([self drawn:self.face].size.height - 844) < .001;
+        }, ^{
+            HARNESS_CHECK(self.face.alpha == 1 && [self faceAt:CGPointMake(370,100)] == 255 && [self faceAt:CGPointMake(370,780)] == 255);
+            [self drag:.5 velocity:1];
+            UIView *player = self.context.from.view;
+            NSArray *children = self.face.subviews.lastObject.subviews;
+            afterFrames(^{
+                HARNESS_CHECK(self.face.layer.mask);
+                [self release:YES then:^{
+                    HARNESS_CHECK(player.alpha == 1 && !player.layer.mask && !player.layer.filters.count && liveField.superview == player);
+                    for (UIView *child in children) HARNESS_CHECK(child.superview == player && !child.hidden && !child.layer.mask);
+                    afterFrames(^{
+                        if ([self faceAt:CGPointMake(370,700)] < 250) HARNESS_FAIL(@"cancelled close left the player see-through");
+                        [self settle];
+                    });
+                }];
+            });
+        });
+    });
+}
+- (CGFloat)cardTop { return CGRectGetMinY([self drawn:self.face]); }
+- (void)dipThen:(dispatch_block_t)next {
+    self.context.interactive = YES;
+    [self drag:.5 velocity:1];
+    HarnessWhen(@"held card halfway without a dip", ^BOOL { return fabs(self.cardTop - 348.5) < .01; }, ^{
+        self.context.interactive = NO;
+        afterFrames(^{
+            nearValue(self.cardTop, 348.5, @"card stays put as it is let go");
+            self.transition->animator.fractionComplete = .98;
+            afterFrames(^{
+                CGFloat dip = self.cardTop - 697;
+                if (dip < 1 || dip > 8) HARNESS_FAIL(@"released card settles %.2f pt past the bar", dip);
+                next();
+            });
+        });
+    });
+}
+// Two frames on either side of a change of hands, with the animator standing still.
+- (void)keepsPlace:(NSString *)what through:(dispatch_block_t)change {
+    SEL sel = self.observedTick;
+    void (*tick)(id,SEL,id) = (void (*)(id,SEL,id))[self.observedTarget methodForSelector:sel];
+    NSArray<UIView *> *moving = @[self.face, self.closingGlass, self.landingControls.superview, self.flyer];
+    tick(self.observedTarget, sel, self.observedLink);
+    NSMutableArray<NSNumber *> *before = [NSMutableArray array];
+    for (UIView *view in moving) [before addObject:@(CGRectGetMinY(view.frame))];
+    CGFloat shadow = CGRectGetMinY(CGPathGetBoundingBox(self.cardShadow.shadowPath));
+    change();
+    tick(self.observedTarget, sel, self.observedLink);
+    [moving enumerateObjectsUsingBlock:^(UIView *view, NSUInteger i, BOOL *stop) {
+        CGFloat jump = CGRectGetMinY(view.frame) - before[i].doubleValue;
+        if (fabs(jump) > .5) HARNESS_FAIL(@"%@: %@ jumped %.2f pt", what, view.class, jump);
+    }];
+    CGFloat jump = CGRectGetMinY(CGPathGetBoundingBox(self.cardShadow.shadowPath)) - shadow;
+    if (fabs(jump) > .5) HARNESS_FAIL(@"%@: shadow jumped %.2f pt", what, jump);
+}
+- (void)settle {
+    [self fixtureInteractive:YES opening:NO];
+    [self drag:.98 velocity:1];
+    afterFrames(^{
+        // 98% down the card is 1.09 pt above the bar.
+        nearValue(self.cardTop, 695.907, @"no dip under the finger");
+        [self dipThen:^{
+            CGFloat inset = CGRectGetMidY([self drawn:self.flyer]) - self.cardTop;
+            if (fabs(inset - 28) > 1) HARNESS_FAIL(@"cover sits %.2f pt into the settling card", inset);
+            [self keepsPlace:@"regrab" through:^{ self.context.interactive = YES; }];
+            [self keepsPlace:@"release after a regrab" through:^{ self.context.interactive = NO; }];
+            [self keepsPlace:@"second regrab" through:^{ self.context.interactive = YES; }];
+            HarnessWhen(@"held card loses the dip", ^BOOL { return fabs(self.cardTop - 695.907) < .15; }, ^{
+                [self dipThen:^{
+                    [self keepsPlace:@"reversal" through:^{ self.context.cancelled = YES; }];
+                    self.transition->animator.fractionComplete = 0;
+                    HarnessWhen(@"reversed card back at full height", ^BOOL { return fabs([self drawn:self.face].size.height - 844) < .001; }, ^{
+                        nearValue(self.cardTop, 0, @"cancelled close ends without the dip");
+                        self.context.cancelled = NO;
+                        [self dipThen:^{
+                            self.transition->animator.fractionComplete = 1;
+                            afterFrames(^{
+                                nearValue(self.cardTop, 697, @"settle ends at the bar");
+                                [self.transition->animator stopAnimation:YES];
+                                [self landRegrabbed];
+                            });
+                        }];
+                    });
+                }];
+            });
+        }];
+    });
+}
+- (void)checkLanded:(NSString *)what {
+    for (UIView *view in @[self.face, self.closingGlass, self.landingControls.superview]) {
+        CGRect frame = view.frame;
+        if (fabs(frame.origin.x - 8) > .01 || fabs(frame.origin.y - 697) > .01 || fabs(frame.size.width - 374) > .01 || fabs(frame.size.height - 56) > .01)
+            HARNESS_FAIL(@"%@: %@ at %@", what, view.class, NSStringFromCGRect(frame));
+    }
+    CGRect cover = self.flyer.frame;
+    if (fabs(cover.origin.x - 16) > .01 || fabs(cover.origin.y - 705) > .01 || fabs(cover.size.width - 40) > .01)
+        HARNESS_FAIL(@"%@: cover at %@", what, NSStringFromCGRect(cover));
+}
+// Taken inside the dip, pulled the rest of the way down and let go before the dip could have faded with time.
+- (void)landRegrabbed {
+    [self fixtureInteractive:YES opening:NO];
+    [self dipThen:^{
+        [self keepsPlace:@"regrab before landing" through:^{ self.context.interactive = YES; }];
+        [self drag:1 velocity:1];
+        SEL tick = self.observedTick;
+        ((void (*)(id,SEL,id))[self.observedTarget methodForSelector:tick])(self.observedTarget, tick, self.observedLink);
+        [self checkLanded:@"held at the bar"];
+        HarnessWhen(@"player drawn at the bar", ^BOOL { return [self drawn:self.context.from.view].origin.y > 696.99; }, ^{
+            [self keepsPlace:@"release at the bar" through:^{ self.context.interactive = NO; }];
+            [self checkLanded:@"let go at the bar"];
+            [self.transition releaseCancelling:NO];
+            HarnessWhen(@"regrabbed close completes", ^BOOL { return self.context.completed; }, ^{ [self coverlessTap:0]; });
+        });
+    }];
+}
+// No cover flies and the player stays in its own overlay: both faces recede to the bar's thumbnail.
+- (void)coverlessTap:(NSInteger)step {
+    // Just inside the card's left edge at 1.6, 4 and 4.9, where the white overlay shows at its own opacity.
+    static const struct { CGFloat fraction, x; int white; } at[] = {{.2, 2, 204}, {.5, 6, 128}, {.6, 7, 99}};
+    if (!step) {
+        self.variant = 4;
+        [self fixtureInteractive:NO opening:NO];
+        liveField.backgroundColor = UIColor.whiteColor;
+        [self.transition->animator pauseAnimation];
+    }
+    UIViewPropertyAnimator *running = self.transition->animator;
+    running.fractionComplete = at[step].fraction;
+    UIView *player = self.context.from.view;
+    HarnessWhen(@"coverless tap stands still", ^BOOL {
+        CALayer *shown = player.layer.presentationLayer;
+        return shown && fabs(shown.opacity - (1 - at[step].fraction)) < .001;
+    }, ^{
+        afterFrames(^{
+            UIView *glass = self.closingGlass;
+            CGRect card = CGPathGetBoundingBox(self.cardShadow.presentationLayer.shadowPath), pane = [self drawn:glass];
+            HARNESS_CHECK(glass && !glass.hidden);
+            nearValue(pane.origin.y, card.origin.y, @"coverless glass top");
+            nearValue(pane.size.height, card.size.height, @"coverless glass height");
+            nearValue(pane.size.width, card.size.width, @"coverless glass width");
+            int near = [self faceAt:CGPointMake(at[step].x,740)], far = [self faceAt:CGPointMake(370,CGRectGetMinY(card) + 40)];
+            if (abs(near - at[step].white) > 12) HARNESS_FAIL(@"coverless face at %.2f: %d at the card's edge by the thumbnail", at[step].fraction, near);
+            if (step && far > 12) HARNESS_FAIL(@"coverless face at %.2f: %d away from the thumbnail", at[step].fraction, far);
+            if (step + 1 < sizeof(at) / sizeof(*at)) {
+                [self coverlessTap:step + 1];
+                return;
+            }
+            [running stopAnimation:YES];
+            HARNESS_CHECK(!player.layer.mask && !glass.superview && CATransform3DIsIdentity(player.layer.sublayerTransform));
+            self.variant = 0;
+            [self lookPlate];
+        });
+    });
+}
+// The bar's yellow plate has 24 pt corners; halfway the card's are 39.5 pt on 382x450.
+- (void)lookPlate {
+    sg_look = YES;
+    [self fixtureInteractive:YES opening:NO];
+    sg_look = NO;
+    [self drag:.5 velocity:1];
+    HarnessWhen(@"plated card halfway", ^BOOL { return fabs([self drawn:self.face].size.height - 450) < .15; }, ^{
+        CALayer *plate = ((UIVisualEffectView *)self.closingGlass).contentView.layer;
+        checkCoverPixel(plate, CGPointMake(8,8), 0,0,0, @"plate corner grown with the card");
+        checkCoverPixel(plate, CGPointMake(373,441), 0,0,0, @"plate's far corner grown with the card");
+        checkCoverPixel(plate, CGPointMake(14,14), 255,255,0, @"plate inside its corner");
+        checkCoverPixel(plate, CGPointMake(367,435), 255,255,0, @"plate inside its far corner");
+        checkCoverPixel(plate, CGPointMake(190,225), 255,255,0, @"plate across the card");
+        [self drag:1 velocity:1];
+        HarnessWhen(@"plated card at the bar", ^BOOL { return self.face.layer.bounds.size.height == 56; }, ^{
+            for (CALayer *layer in @[plate, ((UIVisualEffectView *)sg_pane).contentView.layer]) {
+                checkCoverPixel(layer, CGPointMake(4,4), 0,0,0, @"landed plate corner");
+                checkCoverPixel(layer, CGPointMake(10,10), 255,255,0, @"landed plate inside its corner");
+                checkCoverPixel(layer, CGPointMake(190,28), 255,255,0, @"landed plate");
+            }
+            [self.transition->animator stopAnimation:YES];
             [self nearEnd:.99];
         });
     });

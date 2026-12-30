@@ -55,6 +55,7 @@ APP="$(ls -d "$CACHE"/Payload/*.app | head -1)"
 # The flag catalog is read out of the Spotify IPA by the full build; an app built before it carried the
 # table in the dylib, which this build no longer has.
 [ -f "$APP/Retrine.bundle/flags.plist" ] || { echo "the cached app has no flag catalog: run make install once" >&2; exit 1; }
+[ -f "$APP/RetrineLaunch.storyboardc/Info.plist" ] || { echo "the cached app has no Retrine launch screen: run make install once" >&2; exit 1; }
 
 cached_pixie=0
 [ ! -f "$APP/Frameworks/SpotifyAudioProbe.dylib" ] || cached_pixie=1

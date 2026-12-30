@@ -5,10 +5,14 @@
 #import "Core/SGUIMode.h"
 #import "Redesigned/Kit/SGRModeFinish.h"
 #import "Redesigned/Player/Player.h"
+#import "Redesigned/Theme/AppLook.h"
 
 BOOL SGRedesignedUI(void) { return !getenv("NATIVE"); }
 BOOL SGNativeUI(void) { return !SGRedesignedUI(); }
 NSBundle *SGResourceBundle(void) { return [NSBundle bundleWithPath:@(getenv("MODES_BUNDLE"))]; }
+UIColor *SGColorRGB(NSInteger rgb) {
+    return [UIColor colorWithRed:(rgb >> 16 & 255) / 255.0 green:(rgb >> 8 & 255) / 255.0 blue:(rgb & 255) / 255.0 alpha:1];
+}
 
 @interface LaunchDefaults : NSUserDefaults
 @property(nonatomic, strong) NSMutableDictionary *values;
@@ -128,6 +132,84 @@ static void checkModes(void) {
     }
 }
 
+static double linear(double c) { return c > .04045 ? pow((c + .055) / 1.055, 2.4) : c / 12.92; }
+static double brightness(double r, double g, double b) { return .2126 * linear(r) + .7152 * linear(g) + .0722 * linear(b) + .05; }
+
+// The lowest contrast of `ink` with any pixel of `area`, the surface laid over white and over black content. The bitmap
+// is one pixel a point on every machine.
+static double contrast(UIColor *ink, CALayer *surface, CGFloat opacity, CGRect area) {
+    size_t w = surface.bounds.size.width, h = surface.bounds.size.height;
+    NSMutableData *pixels = [NSMutableData dataWithLength:w * h * 4];
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef ctx = CGBitmapContextCreate(pixels.mutableBytes, w, h, 8, w * 4, space, kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+    CGColorSpaceRelease(space);
+    CGContextTranslateCTM(ctx, 0, h);
+    CGContextScaleCTM(ctx, 1, -1);
+    [surface renderInContext:ctx];
+    CGContextRelease(ctx);
+    CGFloat r, g, b;
+    HARNESS_CHECK([ink getRed:&r green:&g blue:&b alpha:NULL]);
+    double text = brightness(r, g, b), worst = INFINITY;
+    const uint8_t *bytes = pixels.bytes;
+    for (size_t y = CGRectGetMinY(area); y < CGRectGetMaxY(area); y++) for (size_t x = CGRectGetMinX(area); x < CGRectGetMaxX(area); x++) {
+        const uint8_t *p = bytes + (y * w + x) * 4;
+        HARNESS_CHECK(p[3] == 255);
+        for (int behind = 0; behind < 2; behind++) {
+            double c[3];
+            for (int i = 0; i < 3; i++) c[i] = p[i] / 255.0 * opacity + behind * (1 - opacity);
+            double ground = brightness(c[0], c[1], c[2]);
+            worst = MIN(worst, MAX(ground, text) / MIN(ground, text));
+        }
+    }
+    return worst;
+}
+
+static void checkInk(NSString *what, double least, UIColor *ink, CALayer *surface, CGFloat opacity, CGRect area) {
+    double ratio = contrast(ink, surface, opacity, area);
+    if (ratio < least) HARNESS_FAIL(@"%@: %.2f:1, wanted %.1f:1", what, ratio, least);
+}
+
+// Where the 56 pt card and the 48 pt minimized one write; play stands just before skip.
+static const CGRect kTitle = {{56, 11}, {190, 18}}, kArtists = {{56, 29}, {190, 16}}, kPlay = {{256, 17}, {24, 22}}, kSkip = {{300, 20}, {40, 16}};
+static const CGRect kInlineTitle = {{48, 14}, {120, 20}}, kInlinePlay = {{160, 13}, {24, 22}}, kInlineSkip = {{190, 16}, {40, 16}};
+
+static CALayer *plate(SGVisualMode mode, CGSize size) {
+    CALayer *layer = SGRModePlateFor(mode, SGRModeBar);
+    layer.frame = (CGRect){CGPointZero, size};
+    layer.cornerRadius = SGRModeSurfaceRadiusFor(mode, SGRModeBar, size.height);
+    return layer;
+}
+
+static void checkMiniPlayerInk(void) {
+    const CGSize card = {360, 56}, row = {240, 48};
+    for (SGVisualMode mode = SGModeAeroDay; mode < SGModeCount; mode++) {
+        NSString *name = SGModePhotoKey(mode);
+        CGFloat film = SGModeCinema(mode) ? SGRCinemaBarOpacity() : 1;
+        CALayer *full = plate(mode, card), *minimized = plate(mode, row);
+        // Spotify draws its play glyph white, and it stays white where the bar has no ink for it.
+        UIColor *play = SGRModeBarPlayInk(mode) ?: UIColor.whiteColor;
+        checkInk([name stringByAppendingString:@" title"], 4.5, SGRModeBarInk(mode, NO), full, film, kTitle);
+        checkInk([name stringByAppendingString:@" artists"], 4.5, SGRModeBarInk(mode, YES), full, film, kArtists);
+        checkInk([name stringByAppendingString:@" minimized title"], 4.5, SGRModeBarInk(mode, NO), minimized, film, kInlineTitle);
+        checkInk([name stringByAppendingString:@" skip"], 3, SGRModeBarSkipInk(mode), full, film, kSkip);
+        checkInk([name stringByAppendingString:@" minimized skip"], 3, SGRModeBarSkipInk(mode), minimized, film, kInlineSkip);
+        checkInk([name stringByAppendingString:@" play"], 3, play, full, film, kPlay);
+        checkInk([name stringByAppendingString:@" minimized play"], 3, play, minimized, film, kInlinePlay);
+    }
+    // An app look's plate stands on the card in every mode.
+    for (SGRLookKind kind = SGRLookGlossyDay; kind <= SGRLookBubbles; kind++) {
+        SGRLook *look = SGRLookOfKind(kind);
+        CGFloat radius = look.square ? 2 : 28;
+        CALayer *surface = [CALayer layer];
+        surface.frame = (CGRect){CGPointZero, card};
+        surface.contents = (__bridge id)look.plate(card, radius).CGImage;
+        NSString *name = [NSString stringWithFormat:@"look %ld", (long)kind];
+        checkInk([name stringByAppendingString:@" title"], 4.5, look.barInk, surface, 1, kTitle);
+        checkInk([name stringByAppendingString:@" artists"], 4.5, look.barDim, surface, 1, kArtists);
+        checkInk([name stringByAppendingString:@" skip"], 3, look.barInk, surface, 1, kSkip);
+    }
+}
+
 static void checkWash(void) {
     SGSetInt(SGRedesignedUI() ? SGRKeyAccent : SGKeyAccent, 0x336699);
     UICollectionView *list = [[UICollectionView alloc] initWithFrame:CGRectMake(0, 0, 320, 640)
@@ -194,6 +276,7 @@ static void checkPowerAndBlur(void) {
 int main(void) {
     @autoreleasepool {
         checkModes();
+        checkMiniPlayerInk();
         if (SGRedesignedUI()) checkLyrics();
         checkWash();
         if (!getenv("MODE_INDEX")) checkPowerAndBlur();

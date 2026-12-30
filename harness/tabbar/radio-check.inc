@@ -1,3 +1,5 @@
+#import "Redesigned/Radio/RadioArtwork.h"
+
 static UIControl *radioControl(UIView *view, NSString *title) {
     [view layoutIfNeeded];
     NSString *stationPrefix = [title stringByAppendingString:@", "];
@@ -399,6 +401,52 @@ static void checkRadio(UIViewController *owner) {
     });
 }
 
+static void checkRadioLogo(NSURL *url, NSData *png, BOOL thumbnailFirst, BOOL concurrent, dispatch_block_t done) {
+    extern void (^sgHarnessRadioLogo)(NSData *);
+    SGRStation *station = [[SGRStation alloc] initWithID:@"logo" name:@"Logo" country:@"FR" region:@"Paris"
+        language:@"fr" genre:SGRRadioIndie mood:SGRRadioChill streams:@[[NSURL URLWithString:@"https://radio.example.org/"]]
+        artwork:url];
+    __block UIImage *thumbnail, *full;
+    void (^request)(BOOL) = ^(BOOL small) {
+        SGRRadioArtwork(station, small, ^(UIImage *image) {
+            if (small) thumbnail = image;
+            else full = image;
+        });
+    };
+    request(thumbnailFirst);
+    if (concurrent) request(!thumbnailFirst);
+    HARNESS_CHECK(sgHarnessRadioLogo);
+    sgHarnessRadioLogo(png);
+    HarnessWhen(@"first station logo decoded", ^BOOL {
+        return thumbnailFirst ? thumbnail.size.height == 96 : full.size.height == 512;
+    }, ^{
+        if (!concurrent) request(!thumbnailFirst);
+        HarnessWhen(@"shared station logo in both sizes", ^BOOL {
+            return thumbnail.size.height == 96 && full.size.height == 512;
+        }, ^{
+            HARNESS_CHECK(thumbnail.size.width == 192 && full.size.width == 1024);
+            sgHarnessRadioLogo = nil;
+            done();
+        });
+    });
+}
+
 static void runRadio(UIWindow *window) {
-    withNowPlayingCard(window, ^(UIViewController *owner) { checkRadio(owner); });
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
+    format.scale = 1;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(1024, 512) format:format];
+    NSData *png = [renderer PNGDataWithActions:^(UIGraphicsImageRendererContext *context) {
+        [UIColor.redColor setFill];
+        [context fillRect:CGRectMake(0, 0, 1024, 512)];
+    }];
+    // Distinct URL bases give each case a cold cache against the one fixture endpoint.
+    NSURL *base = [NSURL URLWithString:@"https://radio.example.org/"];
+    checkRadioLogo([base URLByAppendingPathComponent:@"logo.png"], png, YES, YES, ^{
+        checkRadioLogo([NSURL URLWithString:@"logo.png" relativeToURL:base], png, YES, NO, ^{
+            NSURL *folder = [base URLByAppendingPathComponent:@"stations" isDirectory:YES];
+            checkRadioLogo([NSURL URLWithString:@"/logo.png" relativeToURL:folder], png, NO, NO, ^{
+                withNowPlayingCard(window, ^(UIViewController *owner) { checkRadio(owner); });
+            });
+        });
+    });
 }

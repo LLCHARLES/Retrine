@@ -3,6 +3,7 @@
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
 #import "SGRBridges.h"
+#import "SGRMotionBudget.h"
 #import "SGRMovingCover.h"
 #import "SGRRestingCovers.h"
 #import "SGRRestyle.h"
@@ -33,7 +34,7 @@ static char kOffset, kPicture;
     NSMapTable<UIView *, SGRRestingReader *> *_views;
     NSHashTable<UIScrollView *> *_scrolls;
     nw_path_monitor_t _monitor;
-    BOOL _wifi, _waiting, _lost;
+    BOOL _wifi, _waiting, _lost, _watchingPower, _held;
     SGMotionTicket *_ticket;
     CFTimeInterval _moved;
     NSUInteger _shown;
@@ -58,11 +59,9 @@ static char kOffset, kPicture;
     [center addObserver:self selector:@selector(moved) name:UITextViewTextDidChangeNotification object:nil];
     [center addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil
                    usingBlock:^(NSNotification *note) {
-        dispatch_async(dispatch_get_main_queue(), ^{
-            if (![self enabled]) [self stop];
-            else [self rested];
-        });
+        dispatch_async(dispatch_get_main_queue(), ^{ [self updatePolicy]; });
     }];
+    [self updatePolicy];
     SGRObservePlayerTransition(self, ^(id rest) { [(SGRRest *)rest moved]; });
     _monitor = nw_path_monitor_create();
     nw_path_monitor_set_queue(_monitor, dispatch_get_main_queue());
@@ -78,6 +77,29 @@ static char kOffset, kPicture;
 
 - (BOOL)enabled {
     return SGFlag(SGRKeyRestingCovers, NO) && SGMotionAppleMusicOn();
+}
+
+- (void)updatePolicy {
+    BOOL enabled = [self enabled];
+    if (_watchingPower != enabled) {
+        _watchingPower = enabled;
+        NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+        for (NSString *name in @[NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification]) {
+            if (enabled) [center addObserver:self selector:@selector(powerChanged) name:name object:nil];
+            else [center removeObserver:self name:name object:nil];
+        }
+    }
+    _held = !enabled || SGRMotionHeldForPowerOrHeat();
+    if (_held) [self stop];
+    else [self rested];
+}
+
+- (void)powerChanged {
+    if (!NSThread.isMainThread) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self powerChanged]; });
+        return;
+    }
+    if (_watchingPower && _held != SGRMotionHeldForPowerOrHeat()) [self updatePolicy];
 }
 
 - (void)setWifi:(BOOL)wifi {
@@ -154,7 +176,8 @@ static char kOffset, kPicture;
     SGRMovingCover *cover = _cover;
     if (cover && note.object == cover) {
         SGRObserveImageForKey((id)cover.superview, &kPicture, nil);
-        if (!cover.ranOut && (cover.window || _movesOnNextPage) && cover.played > 0 && cover.played < kSeenSeconds) {
+        if (!cover.ranOut && (cover.window || _movesOnNextPage) && cover.played < kSeenSeconds &&
+            (cover.played > 0 || SGRMotionHeldForPowerOrHeat())) {
             [_done removeObject:_link];
             if (_shown) _shown--;
         }
@@ -165,7 +188,7 @@ static char kOffset, kPicture;
 }
 
 - (void)rested {
-    if (_waiting || _ticket || !_wifi || _shown >= kCoversPerRest || ![self enabled]) return;
+    if (_held || _waiting || _ticket || !_wifi || _shown >= kCoversPerRest || ![self enabled]) return;
     _waiting = YES;
     [self lookAfter:kRestSeconds];
 }
@@ -199,7 +222,7 @@ static char kOffset, kPicture;
 }
 
 - (void)look {
-    if (_ticket || SGRMovingCover.playing || !_wifi || _shown >= kCoversPerRest || ![self enabled]) return;
+    if (_held || _ticket || SGRMovingCover.playing || !_wifi || _shown >= kCoversPerRest || ![self enabled]) return;
     NSMutableArray<SGRRestingCover *> *covers = [NSMutableArray array];
     NSHashTable *scrolls = [NSHashTable weakObjectsHashTable];
     for (UIView *view in _views.keyEnumerator.allObjects) {

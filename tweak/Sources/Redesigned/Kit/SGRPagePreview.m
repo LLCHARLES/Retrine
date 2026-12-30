@@ -704,6 +704,7 @@ static const CGFloat kTrackTitle = 8, kTrackArtist = 6, kTrackGlyph = 14, kTrack
 static const CGFloat kTrackTitleShare = 0.42, kTrackArtistShare = 0.26;   // of the room for the text
 // The trailing word's white, a little under the numbers' full white, legible on a tinted field.
 static const CGFloat kTrackWordAlpha = 0.85;
+static const CGFloat kTrackBandAlpha = 0.08, kTrackBandAlphaContrast = 0.14;
 
 @interface SGRPreviewTracks ()
 @property (nonatomic, weak) UIView *part;
@@ -731,17 +732,23 @@ SGRPreviewTracks *SGRPreviewAddTracks(SGRPagePreview *card, NSUInteger count, BO
         line.backgroundColor = SGRHairline();
         [rows addObject:@[lead, SGRPreviewBar(SGRPrimary()), SGRPreviewBar(SGRSecondary()), word, SGRPreviewSymbol(@"ellipsis", SGRTertiary()), line]];
     }
+    UIView *band = [UIView new];
+    band.accessibilityIdentifier = @"retrine.preview.tracks.playingBand";
     UIView *part = [card addPartWithLayout:^CGFloat(UIView *view, CGFloat width, CGFloat unit) {
         SGRPreviewTracks *owner = tracks;
+        BOOL neutral = owner.neutralPlaying;
         CGFloat row = kTrackRow * unit, art = kTrackArt * unit, textX = SGRPagePreviewMargin + art + kTrackTextGap * unit;
         CGFloat glyph = kTrackGlyph * unit, hairline = 1 / UIScreen.mainScreen.scale, room = width - textX;
+        band.frame = CGRectMake(0, 0, width, row);
+        band.backgroundColor = [SGRPrimary() colorWithAlphaComponent:SGRIncreaseContrast() ? kTrackBandAlphaContrast : kTrackBandAlpha];
+        band.alpha = neutral;
         [rows enumerateObjectsUsingBlock:^(NSArray<UIView *> *views, NSUInteger i, BOOL *stop) {
             CGFloat y = i * row, middle = y + row / 2;
             views[0].frame = CGRectMake(SGRPagePreviewMargin, middle - art / 2, art, art);
             views[0].layer.cornerRadius = kTrackArtRadius * unit;
             if ([views[0] isKindOfClass:UILabel.class]) ((UILabel *)views[0]).font = SGRPreviewFont(kTrackNumber, UIFontWeightRegular, unit);
-            // The playing track's title is in the accent color, as Spotify's green is.
-            views[1].backgroundColor = i == 0 ? SGRAccent() : SGRPrimary();
+            // The playing track's title is in the accent color, as Spotify's green is, unless the band marks it.
+            views[1].backgroundColor = i == 0 && !neutral ? SGRAccent() : SGRPrimary();
             CGFloat titleY = owner.showsArtists ? middle - (kTrackTitle + kTrackLineGap) * unit : middle - kTrackTitle * unit / 2;
             views[1].frame = CGRectMake(textX, titleY, room * kTrackTitleShare, kTrackTitle * unit);
             views[2].frame = CGRectMake(textX, middle + kTrackLineGap * unit, room * kTrackArtistShare, kTrackArtist * unit);
@@ -756,10 +763,11 @@ SGRPreviewTracks *SGRPreviewAddTracks(SGRPagePreview *card, NSUInteger count, BO
             word.frame = CGRectMake(wordX, y, CGRectGetMinX(views[4].frame) - kTrackTextGap * unit - wordX, row);
             word.alpha = owner.trailing != nil;
             views[5].frame = CGRectMake(textX, y + row - hairline, room, hairline);
-            views[5].alpha = i + 1 < rows.count;
+            views[5].alpha = i + 1 < rows.count && !(i == 0 && neutral);
         }];
         return rows.count * row;
     }];
+    [part addSubview:band];
     for (NSArray<UIView *> *views in rows) for (UIView *view in views) [part addSubview:view];
     tracks.part = part;
     return tracks;

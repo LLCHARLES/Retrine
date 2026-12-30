@@ -106,7 +106,7 @@ static UIView *surfaceIn(UIView *tile, UIView *fill) {
         objc_setAssociatedObject(surface, &kPaneKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         SGRHomeCinemaPanel(tile, surface, SGRHomeTileRadius, nil);
     } else {
-        if (SGRHomeShortcutGlass()) glaze(tile, surface);
+        if (SGRHomeShortcutGlass() && !SGRLookNow()) glaze(tile, surface);
         if (SGRHomeCinema()) SGRHomeCinemaClear(tile);
     }
     return surface;

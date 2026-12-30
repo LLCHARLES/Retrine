@@ -7,6 +7,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Lyrics/SGRKaraokeView.h"
 #import "Redesigned/Player/Player.h"
+#import "Redesigned/Player/SGRSpectrum.h"
 #import "Redesigned/Player/PlayerLyricLine.h"
 #import "Redesigned/Lyrics/SGRKaraokeInternal.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
@@ -224,9 +225,13 @@ NSString *SGRSaveSymbol(BOOL saved) {
 #import "Redesigned/Theme/PlayerSkin.h"
 BOOL SGRFilterHitTest(UIView *view, UIView *(^filter)(UIView *hit, CGPoint point)) { return NO; }
 BOOL SGPlayerPlaybackIsLocal(void) { return YES; }
-void SGRNeedSpectrumReader(BOOL need) {}
-BOOL SGRSpectrumRead(float *bins, NSUInteger count) { return NO; }
-BOOL SGRSpectrumReadWave(float *samples, NSUInteger count) { return NO; }
+NSInteger skinReaders;
+void SGRNeedSpectrumReader(BOOL need) { skinReaders += need ? 1 : -1; }
+uint64_t SGRSpectrumRead(float *bins) {
+    for (int i = 0; i < SGRSpectrumBands; i++) bins[i] = SGRSpectrumFloor;
+    return 0;
+}
+void SGRSpectrumReadWave(float *samples) { memset(samples, 0, SGRSpectrumWave * sizeof(float)); }
 void SGRPlayerSkinFollowStyle(void) {}
 NSInteger SGRPlayerStylePicked(void) { return SGInt(SGRKeyPlayerStyle, 0); }
 SGSingState SGSingCurrentState(void) { return 0; }

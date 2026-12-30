@@ -6,6 +6,7 @@ mkdir -p build
 S=../../tweak/Sources
 # The mixing of the voice, as it is in SpeedPitchRender.inc, for talk.m.
 sed -n '/^#pragma mark - the render thread: a voice over the music/,/^\/\/ On every started output/p' $S/Shared/Player/SpeedPitchRender.inc > build/voice.inc
+sed -n '/^enum { kRecent = /p; /^typedef void (\^SetDone)/p; /^static SGDJSource \*drawSource(/,/^}/p; /^static void nextSet(.* {$/,/^}/p' $S/Shared/VitrineDJ/VitrineDJ.x > build/nextSet.inc
 # Use the shared wire formats without the Keychain, settings pages or network transports.
 sed -n '/^NSArray.*\*SGLyricsIndexedRowsIn(/,/^}/p' $S/Shared/LyricsTranslation/AIServices.m > build/provider.inc
 sed -n '/^static NSString \*unreadable(/,/^}/p; /^NSArray.*\*SGClaudeReplyIn(/,/^}/p; /^NSURLRequest \*SGClaudeRequest(/,/^}/p' $S/Shared/LyricsTranslation/ClaudeTranslate.m >> build/provider.inc

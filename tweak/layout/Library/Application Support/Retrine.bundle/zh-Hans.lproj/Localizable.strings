@@ -995,6 +995,8 @@
 "settings.album.hide.related_videos.title" = "相关音乐视频";
 "settings.album.hide.you_might_like.title" = "你可能也喜欢";
 "settings.album.hide_track_artists.title" = "重复的曲目艺人";
+"settings.album.neutral_playing_track.subtitle" = "突出显示正在播放的歌曲所在行，不使用强调色和播放指示条";
+"settings.album.neutral_playing_track.title" = "中性显示正在播放的歌曲";
 "settings.album.notes.off" = "关";
 "settings.album.notes.open" = "阅读完整专辑说明";
 "settings.album.notes.title" = "专辑说明";
@@ -1029,10 +1031,13 @@
 "settings.album.title" = "专辑";
 "settings.album.track_numbers" = "曲目编号";
 "album.search" = "歌曲名或艺人";
+"album.search.downloaded" = "已下载";
 "album.search.like" = "添加到已点赞的歌曲";
 "album.search.menu_failed" = "无法打开歌曲选项。请在专辑中轻点歌曲旁的 ⋯。";
 "album.search.order" = "曲目顺序";
+"album.search.saved" = "已保存到音乐库";
 "settings.album.search" = "下拉搜索歌曲";
+"settings.album.search_badges" = "在搜索结果中显示下载和收藏标记";
 "settings.album.search_button" = "显示搜索按钮";
 "settings.album.search_hint" = "在专辑或 EP 顶部下拉，即可按歌曲名或艺人名搜索，也能搜到合作艺人。";
 "settings.album.tracks.header" = "曲目";
@@ -1213,6 +1218,7 @@
 "settings.artist.disc.mixtape" = "混音带";
 "settings.artist.disc.mixtapes" = "混音带";
 "settings.artist.disc.partial" = "仅搜索了部分歌曲和合作作品。";
+"settings.artist.disc.reorder" = "调整顺序";
 "settings.artist.disc.reset" = "重置发行信息";
 "settings.artist.disc.reset_order" = "重置该艺人的作品顺序";
 "settings.artist.disc.select_releases" = "选择发行作品";
@@ -1325,6 +1331,8 @@
 "settings.artist.releases.compact" = "紧凑";
 "settings.artist.releases.details" = "发行信息";
 "settings.artist.releases.both" = "日期和类型";
+"settings.artist.releases.scope" = "仅适用于完整唱片目录和“出现在”列表。艺人主页预览仍显示发行日期。";
+"settings.artist.releases.type_year" = "类型 • 年份";
 "settings.artist.releases.latest" = "最新发行";
 "settings.artist.share_in_header.title" = "页头中的分享按钮";
 "settings.artist.spotify_own.header" = "Spotify 自带";
@@ -5675,14 +5683,14 @@
 "sponsorblock.vote_unknown_note" = "无法确定投票是否已送达。";
 
 "settings.mod.update.show_betas" = "显示测试版";
-"update.ota.consent" = "本地安装需要受信任的根证书。保存描述文件会在本设备上创建用于本地 HTTPS 的证书。完全信任会影响整个设备。请仅在理解此更改时继续。如需跳过设置，请改为分享已签名的 IPA。";
-"update.ota.guide" = "保存到“文件”，然后在其中打开描述文件。在设置 → 通用 → VPN 与设备管理中，仅安装“%@”。在通用 → 关于本机 → 证书信任设置中，为该名称启用完全信任。返回此处并检查信任状态。不再需要时请移除该描述文件。";
-"update.ota.install" = "检查信任并请求安装";
+"update.ota.certificate" = "无法下载或验证安装证书。请检查互联网连接后重试，或分享已签名的 IPA。";
+"update.ota.checking" = "正在检查本地安装所需的连接…";
+"update.ota.install" = "在此设备上安装";
 "update.ota.ready" = "IPA 已签名。可通过本设备上的临时 HTTPS 服务器请求安装，或分享该文件。";
 "update.ota.requested" = "请求已发送，尚未确认。传输期间请保持此页面打开。请在主屏幕查看安装进度。“完成”会停止本地分享。";
-"update.ota.setup" = "保存信任描述文件";
 "update.ota.share" = "分享已签名 IPA";
 "update.ota.unavailable" = "本地安装不可用或请求已过期。重试前请先检查主屏幕，或分享已签名的 IPA。";
+"update.ota.unreachable" = "无法在此设备上与 local.retrine.app 建立安全连接。请尝试其他网络或检查 DNS 过滤设置。你也可以分享已签名的 IPA。";
 "updater.add" = "添加证书";
 "updater.adhoc" = "Ad Hoc";
 "updater.beta" = "测试版";

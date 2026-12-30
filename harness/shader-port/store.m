@@ -559,6 +559,91 @@ static void checkRoots(void) {
     NSLog(@"Shader and font precedence passed across six roots; broken override and concurrent reload passed");
 }
 
+static void checkGalleryCapabilities(void) {
+    NSURL *file = [root URLByAppendingPathComponent:@"CloverShaders/Player/cap-probe.json"];
+    NSString *identifier = @"workshop:cap-probe";
+    SGPortShader *(^load)(NSString *, NSString *) = ^SGPortShader *(NSString *name, NSString *feature) {
+        NSString *msl = [@"vertex x demoVertex() fragment y demoFragment() " stringByAppendingString:feature];
+        NSDictionary *manifest = @{@"uses":@[@"hdr"], @"tags":@[@"ocean"]};
+        NSDictionary *package = @{@"shader":@{@"id":@"cap-probe", @"name":name, @"msl":msl, @"manifest":manifest}};
+        HARNESS_CHECK([[NSJSONSerialization dataWithJSONObject:package options:0 error:nil] writeToURL:file atomically:YES]);
+        SGShaderPortReloadLibrary();
+        HARNESS_AWAIT(!SGShaderPortLibraryLoading());
+        SGPortShader *shader = SGShaderPortPick(SGShaderPortSpotPlayer);
+        HARNESS_CHECK([shader.name isEqual:name]);
+        return shader;
+    };
+    dispatch_semaphore_t started = dispatch_semaphore_create(0), resume = dispatch_semaphore_create(0);
+    __block atomic_bool requested = false;
+    __block atomic_uint probeReads = 0, laterReads = 0;
+    Method getter = class_getInstanceMethod(SGPortShader.class, @selector(source));
+    IMP original = method_getImplementation(getter);
+    IMP probe = imp_implementationWithBlock(^NSString *(SGPortShader *shader) {
+        if ([shader.identifier isEqual:identifier] || [shader.identifier isEqual:@"Same"]) {
+            HARNESS_CHECK(atomic_load(&requested) && !NSThread.isMainThread);
+            if ([shader.identifier isEqual:identifier]) {
+                HARNESS_CHECK(atomic_fetch_add(&probeReads, 1) == 0);
+                dispatch_semaphore_signal(started);
+                HARNESS_CHECK(!dispatch_semaphore_wait(resume, dispatch_time(DISPATCH_TIME_NOW, HarnessWaitSeconds * NSEC_PER_SEC)));
+            } else HARNESS_CHECK(atomic_fetch_add(&laterReads, 1) == 0);
+        }
+        return ((id (*)(id, SEL))original)(shader, @selector(source));
+    });
+    method_setImplementation(getter, probe);
+    @try {
+        SGShaderPortSetPick(SGShaderPortSpotPlayer, identifier);
+        SGPortShader *first = load(@"First", @"tiltX");
+        SGCloverPicker *picker = (SGCloverPicker *)SGShaderPortSections()[1].rows.firstObject.page();
+        picker.activeFilter = SGPortGalleryFilterHDR;
+        picker.searchText = @"ocean";
+        [picker loadViewIfNeeded];
+        HARNESS_CHECK([picker.displayedShaders containsObject:first]);
+        atomic_store(&requested, true);
+        [picker viewDidAppear:NO];
+        HARNESS_AWAIT(!dispatch_semaphore_wait(started, DISPATCH_TIME_NOW));
+        picker.searchText = @"audio";
+        [picker reloadGallery];
+        HARNESS_CHECK(![picker.displayedShaders containsObject:first]);
+        SGPortShader *second = load(@"Second", @"demoSoundTexture");
+        atomic_store(&probeReads, 0);
+        dispatch_semaphore_signal(resume);
+        HARNESS_AWAIT(!dispatch_semaphore_wait(started, DISPATCH_TIME_NOW));
+        NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+        [center postNotificationName:UIApplicationDidEnterBackgroundNotification object:nil];
+        atomic_store(&requested, false);
+        dispatch_semaphore_signal(resume);
+        HARNESS_AWAIT([SGPortShaderCapabilities(second) containsObject:SGPortGalleryFilterAudio]);
+        HARNESS_CHECK(atomic_load(&laterReads) == 0);
+        HARNESS_CHECK(![SGPortShaderCapabilities(first) containsObject:SGPortGalleryFilterTilt]);
+        atomic_store(&requested, true);
+        [center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
+        HARNESS_AWAIT(atomic_load(&laterReads) == 1 && [picker.displayedShaders containsObject:second]);
+        HARNESS_CHECK(atomic_load(&probeReads) == 1);
+        HARNESS_CHECK([SGPortGalleryFilterShaders(@[second], SGPortGalleryFilterAudio, nil, nil) containsObject:second]);
+
+        [center postNotificationName:UISceneWillDeactivateNotification object:nil];
+        atomic_store(&requested, false);
+        atomic_store(&probeReads, 0);
+        atomic_store(&laterReads, 0);
+        SGPortShader *replacement = load(@"Replacement", @"demoSoundTexture");
+        HARNESS_CHECK(![picker.displayedShaders containsObject:replacement]);
+        atomic_store(&requested, true);
+        [center postNotificationName:UISceneDidActivateNotification object:nil];
+        HARNESS_AWAIT(!dispatch_semaphore_wait(started, DISPATCH_TIME_NOW));
+        [picker viewWillDisappear:NO];
+        [picker viewDidAppear:NO];
+        dispatch_semaphore_signal(resume);
+        HARNESS_AWAIT([picker.displayedShaders containsObject:replacement]);
+        HARNESS_CHECK(atomic_load(&probeReads) == 1 && atomic_load(&laterReads) == 1);
+        [picker viewWillDisappear:NO];
+    } @finally {
+        method_setImplementation(getter, original);
+        imp_removeBlock(probe);
+        SGShaderPortSetPick(SGShaderPortSpotPlayer, nil);
+        HARNESS_CHECK([NSFileManager.defaultManager removeItemAtURL:file error:nil]);
+    }
+}
+
 static void checkCardImport(void) {
     NSURL *file = [root URLByAppendingPathComponent:@"Card.json"];
     NSMutableDictionary *style = [@{@"id":@"sample", @"engine":@1, @"css":@"body{color:white;}"} mutableCopy];
@@ -1203,7 +1288,6 @@ static void checkM7BenchmarkAndGallery(void) {
     HARNESS_CHECK(SGPortGalleryFilterShaders(playerShaders, SGPortGalleryFilterFavorites, nil, nil).count >= 1);
     HARNESS_CHECK(SGPortGalleryFilterShaders(playerShaders, SGPortGalleryFilterRecent, nil, nil).count >= 1);
     HARNESS_CHECK(SGPortGalleryFilterShaders(playerShaders, SGPortGalleryFilterBuiltIn, nil, nil).count >= 1);
-    HARNESS_CHECK(SGPortGalleryFilterShaders(playerShaders, SGPortGalleryFilterAudio, nil, nil).count >= 1);
     HARNESS_CHECK(SGPortGalleryFilterShaders(playerShaders, SGPortGalleryFilterAll, cid, nil).count == 1);
     HARNESS_CHECK(SGPortGalleryFilterShaders(playerShaders, SGPortGalleryFilterAll, nil, @"prism").count >= 1);
     HARNESS_CHECK(SGPortGalleryFilterShaders(playerShaders, SGPortGalleryFilterAll, nil, @"zz_nonexistent_zz").count == 0);
@@ -1259,7 +1343,7 @@ static void checkM7BenchmarkAndGallery(void) {
     [picker revealRowTitled:@"Off" identifier:nil];
     [picker viewWillAppear:NO];
     [picker viewDidAppear:NO];
-    [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+    HARNESS_AWAIT(SGPortGalleryFilterShaders(playerShaders, SGPortGalleryFilterAudio, nil, nil).count >= 1);
     [picker revealRowTitled:@"Prism (built-in)" identifier:@"builtin:prism"];
     checkGalleryPreviews(picker);
     [picker.view removeFromSuperview];
@@ -1415,6 +1499,7 @@ int main(int argc, char **argv) { @autoreleasepool {
         checkFilmBars();
         checkCinemaShadersAndLoops();
         checkRoots();
+        checkGalleryCapabilities();
         checkCardImport();
         checkRailImport();
         checkInputs();

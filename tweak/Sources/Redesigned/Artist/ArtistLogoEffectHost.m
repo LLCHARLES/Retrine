@@ -27,7 +27,6 @@ static char kHostKey, kScrollContext;
 
 @implementation SGRLogoEffectHost {
     __weak UIView *_room;
-    NSHashTable<UIView *> *_overlays;
     __weak UIViewController *_cover;
     NSString *_visibility;
     __weak UIImageView *_picture;
@@ -43,19 +42,16 @@ static char kHostKey, kScrollContext;
     _view.alpha = 0;
     _view.moves = YES;
     _scrolls = [NSHashTable weakObjectsHashTable];
-    _overlays = [NSHashTable weakObjectsHashTable];
     __weak SGRLogoEffectHost *weakSelf = self;
     _view.drawn = ^{ [weakSelf standIn]; };
     _page = [[SGRHeaderPage alloc] initWithRefresh:^{ [weakSelf look]; }];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(look) name:SGRPlayerVisibilityDidChangeNotification object:nil];
-    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(look) name:SGRControllersDidMoveNotification object:nil];
     SGRObserveSceneChanges(self, @selector(look));
     return self;
 }
 
 - (void)dealloc {
     [NSNotificationCenter.defaultCenter removeObserver:self];
-    for (UIView *overlay in _overlays) SGRObserveVisibilityForKey(overlay, &_overlays, nil);
     SGRBindViewportScrolls(nil, _scrolls, self, &kScrollContext);
 }
 
@@ -141,28 +137,7 @@ static char kHostKey, kScrollContext;
     BOOL visible = [_page visibleInViewport:!CGRectIsEmpty(rect) && !player];
     UIResponder *owner = room;
     while (owner && ![owner isKindOfClass:UIViewController.class]) owner = owner.nextResponder;
-    UIViewController *cover = nil;
-    NSMutableArray *stale = _overlays.count ? _overlays.allObjects.mutableCopy : nil;
-    for (UIViewController *vc = ((UIViewController *)owner).presentedViewController; vc; vc = vc.presentedViewController) {
-        UIView *overlay = vc.viewIfLoaded;
-        if (!overlay || vc.isBeingDismissed) continue;
-        if ([_overlays containsObject:overlay]) [stale removeObjectIdenticalTo:overlay];
-        else {
-            [_overlays addObject:overlay];
-            __weak SGRLogoEffectHost *weakSelf = self;
-            SGRObserveVisibilityForKey(overlay, &_overlays, ^{ [weakSelf look]; });
-        }
-        CGRect presented = SGRVisibleRectInWindow(overlay);
-        if (CGRectIsEmpty(presented) || [room isDescendantOfView:overlay]) continue;
-        // A sheet dims the whole page and on Catalyst may have its own window.
-        BOOL sheet = vc.modalPresentationStyle == UIModalPresentationPageSheet ||
-            vc.modalPresentationStyle == UIModalPresentationFormSheet || vc.sheetPresentationController != nil;
-        if (sheet || CGRectIntersectsRect(rect, [overlay.window convertRect:presented toWindow:room.window])) cover = vc;
-    }
-    for (UIView *overlay in stale) {
-        SGRObserveVisibilityForKey(overlay, &_overlays, nil);
-        [_overlays removeObject:overlay];
-    }
+    UIViewController *cover = [_page presentationOver:room inRect:rect];
     SGRHeaderInfo *info = _info;
     NSString *reason = nil;
     if (!room.window) reason = @"no window";

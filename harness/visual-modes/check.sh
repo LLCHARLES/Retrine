@@ -13,6 +13,7 @@ xcrun clang -target "$(uname -m)-apple-ios17.0-macabi" -isysroot "$sdk" -fobjc-a
     -iframework "$sdk/System/iOSSupport/System/Library/Frameworks" -I"$src" -I"$out" \
     "$here/check.m" "$out/native.m" "$src/Core/SGViewTree.m" \
     "$src/Core/SGPageWash.m" "$src/Core/SGAccentWash.m" "$src/Redesigned/Kit/SGRModeCover.m" \
+    "$src/Redesigned/Theme/AppLook.m" "$src/Redesigned/Theme/LookTextures.m" "$src/Redesigned/Theme/SkinTextures.m" \
     -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore -Wl,-dead_strip -o "$out/visual-modes"
 export CFFIXED_USER_HOME="$out"
 export MODES_BUNDLE="$src/../layout/Library/Application Support/Retrine.bundle"

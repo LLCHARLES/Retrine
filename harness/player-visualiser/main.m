@@ -346,15 +346,17 @@ static NSString *shownWords(UIView *view) {
     return nil;
 }
 
-static NSUInteger drawsOf(UIView *view, FakeLink *link, NSUInteger ticks, BOOL sound) {
+static void feedSignal(void) {
     float samples[4096];
-    if (sound) {
-        HARNESS_CHECK(outputReader);
-        for (NSUInteger i = 0; i < 4096; i++) samples[i] = sin(2 * M_PI * 440 * i / 48000);
-    }
+    HARNESS_CHECK(outputReader);
+    for (NSUInteger i = 0; i < 4096; i++) samples[i] = sin(2 * M_PI * 440 * i / 48000);
+    outputReader(samples, 4096, 48000);
+}
+
+static NSUInteger drawsOf(UIView *view, FakeLink *link, NSUInteger ticks, BOOL sound) {
     NSUInteger before = hillDraws;
     for (NSUInteger i = 0; i < ticks; i++) {
-        if (sound) outputReader(samples, 4096, 48000);
+        if (sound) feedSignal();
         link.timestamp += link.duration;
         [(id<Probe>)view tick:link];
     }
@@ -492,6 +494,27 @@ int main(void) {
         [view layoutIfNeeded];
         HARNESS_CHECK(CGPathGetBoundingBox(front.path).size.width == 320 && drawsOf(view, clock, 2, NO) == 0);
         CGFloat flat = CGPathGetBoundingBox(front.path).size.height;
+        NSArray *synced = gLines;
+        [probe setBlurred:YES animated:NO];
+        HARNESS_CHECK(![view valueForKey:@"_link"] && [[view valueForKey:@"_wakeTimer"] isValid]);
+        [probe setBlurred:NO animated:NO];
+        HARNESS_CHECK([view valueForKey:@"_link"] && [shownWords(view) isEqual:@"hold me close"]);
+        keep(nil);
+        HARNESS_CHECK(![view valueForKey:@"_link"] && [[view valueForKey:@"_wakeTimer"] isValid]);
+        [view setValue:@YES forKey:@"sample"];
+        HARNESS_CHECK([view valueForKey:@"_link"]);
+        [view setValue:@NO forKey:@"sample"];
+        gPositionMs = -1;
+        keep(synced);
+        HARNESS_CHECK([view valueForKey:@"_link"] && !shownWords(view));
+        keep(@[line(@"plain words", 0, 0, SGKaraokeTimingNone)]);
+        NSTimer *wake = [view valueForKey:@"_wakeTimer"];
+        HARNESS_CHECK(![view valueForKey:@"_link"] && wake.valid && outputReader);
+        feedSignal();
+        [wake fire];
+        HARNESS_CHECK(!wake.valid && [view valueForKey:@"_link"]);
+        gPositionMs = 1000;
+        keep(synced);
         HARNESS_CHECK(drawsOf(view, clock, 1, YES) == 1 && CGPathGetBoundingBox(front.path).size.height > flat);
         // The hills draw 60 times a second normally, 30 behind the player's lyrics and 15 with Reduce Motion.
         HARNESS_CHECK(drawsOf(view, clock, 120, YES) == 60);

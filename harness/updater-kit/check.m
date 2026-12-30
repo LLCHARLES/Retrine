@@ -104,6 +104,10 @@ int main(int argc, char **argv) {
             if (SGUpdaterIPAVersion(path([name stringByAppendingString:@".ipa"]), progress)) HARNESS_FAIL(@"accepted %@", name);
         }
         NSString *bundle = @"com.spotify.client";
+        fixture = path(@"pre-launch");
+        pins = metadata(fixture);
+        HARNESS_CHECK(SGUpdaterStage(version, nil, nil, bundle, NO, NO, work(@"legacy-clone"), progress));
+        HARNESS_CHECK(SGUpdaterStage(version, path(@"local.ipa"), @"9.1.90", bundle, NO, NO, work(@"legacy-local"), progress));
         fixture = path(@"valid");
         NSDictionary *valid = metadata(fixture);
         pins = valid;

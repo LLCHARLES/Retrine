@@ -25,6 +25,13 @@ final class SGRLibraryItem: NSObject {
         return SGStoredField.child(info, "uri") as? URL
     }
 
+    @objc(pageZoomURIIn:)
+    static func pageZoomURI(in cell: UIView) -> URL? {
+        guard let entity = entity(in: cell),
+              let info = SGStoredField.child(entity, "entityInfo") else { return nil }
+        return SGStoredField.child(info, "uri") as? URL
+    }
+
     @objc(folderURIIn:)
     static func folderURI(in cell: UIView) -> String? {
         guard let entity = entity(in: cell),

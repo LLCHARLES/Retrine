@@ -463,8 +463,9 @@ static char pageKey, selectionKey, markKey, titleKey, listKey;
 - (void)addToQueue {
     UIWindow *window = self.page.viewIfLoaded.window;
     SGLikedMarks *choices = self.choices;
-    SGQueueTracksWithConfirmation(self.selected.array, window, ^{
-        if (self.choices == choices) [self cancel];
+    SGQueueTracksWithConfirmation(self.selected.array, window, ^BOOL(BOOL queued) {
+        if (queued && self.choices == choices) [self cancel];
+        return YES;
     });
 }
 

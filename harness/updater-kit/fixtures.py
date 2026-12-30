@@ -44,6 +44,7 @@ def image(kind, marker, loads=(), encrypted=False):
 def ipa(case, info):
     with zipfile.ZipFile(root / (case + ".ipa"), "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr(payload + "Info.plist", plistlib.dumps(info))
+        z.writestr(payload + "LaunchScreen.storyboardc/Info.plist", b"original")
         z.writestr(payload + "Spotify", image(2, b"original section", encrypted=case == "encrypted"))
         z.writestr(payload + shared, image(6, b"shared", encrypted=case == "shared-encrypted"))
         z.writestr(payload + "PlugIns/Other.appex/Other", b"unsupported")
@@ -86,14 +87,15 @@ def invalid_kit(case, original):
 def create():
     info = {"CFBundleIdentifier": "com.spotify.client", "CFBundleVersion": "1234",
             "CFBundleShortVersionString": "9.1.90", "CFBundleExecutable": "Spotify",
-            "CFBundlePackageType": "APPL", "HostKey": "preserved",
+            "CFBundlePackageType": "APPL", "HostKey": "preserved", "UILaunchStoryboardName": "LaunchScreen",
             "CFBundleURLTypes": [{"CFBundleURLName": "spotify", "CFBundleURLSchemes": ["spotify", "spotify-action"]}]}
     for case in ("local", "encrypted", "shared-encrypted", "link", "escape", "collision", "crc"):
         ipa(case, info)
     ipa("other", dict(info, CFBundleIdentifier="com.example.another"))
-    write(installed / "Info.plist", plistlib.dumps(dict(info, RetrineWireGuardTarget={"version": "9.1.90"},
+    write(installed / "Info.plist", plistlib.dumps(dict(info, UILaunchStoryboardName="RetrineLaunch", RetrineWireGuardTarget={"version": "9.1.90"},
           CFBundleURLTypes=info["CFBundleURLTypes"] + [{"CFBundleURLSchemes": ["retrine"]}], NSSupportsLiveActivities=True)))
     write(installed / "Spotify", image(2, b"installed section", (lib, groups)))
+    write(installed / "RetrineLaunch.storyboardc/Info.plist", b"installed")
     write(installed / shared, image(6, b"shared"))
     for name in (lib, groups, "Frameworks/libsgwg.dylib", "PlugIns/Unsupported.appex/Old", "Retrine.bundle/stale"):
         write(installed / name, b"old")
@@ -127,6 +129,9 @@ def create():
     shaders = hashlib.sha256(b"test\0" + b"100644\0" + hashlib.sha256(b"shader").hexdigest().encode() + b"\n")
     metadata = {"compiled_inputs_sha256": "1" * 64, "retrine_version": "1.2.3-beta.2",
                 "clover_shaders_sha256": shaders.hexdigest()}
+    (root / "pre-launch").mkdir()
+    prebuilt_kit.pack(kit, root / "pre-launch" / archive, metadata)
+    write(kit / "RetrineLaunch.storyboardc/Info.plist", b"launch")
     prebuilt_kit.pack(kit, path, metadata)
     (root / "replacement").mkdir()
     write(kit / "tweak/wireguard/Retrine.bundle/en.lproj/Localizable.strings", b"replacement")
@@ -140,11 +145,16 @@ def create():
 
 
 def verify():
+    for case, expected in (("legacy-clone", b"installed"), ("legacy-local", b"original")):
+        app = root / case / payload
+        name = plistlib.loads((app / "Info.plist").read_bytes())["UILaunchStoryboardName"]
+        assert (app / (name + ".storyboardc") / "Info.plist").read_bytes() == expected
     with zipfile.ZipFile(root / "clone/Retrine.ipa") as z:
         assert z.testzip() is None
         assert all(name.startswith(payload) for name in z.namelist())
         assert z.read(payload + "Spotify") == (installed / "Spotify").read_bytes()
         assert z.read(payload + "Info.plist") == (installed / "Info.plist").read_bytes()
+        assert z.read(payload + "RetrineLaunch.storyboardc/Info.plist") == b"launch"
         assert z.read(payload + "_CodeSignature/CodeResources") == b"signed"
         assert z.read(payload + lib).endswith(b"wireguard")
         assert z.read(payload + "Frameworks/libsgwg.dylib").endswith(b"wg")
@@ -172,6 +182,7 @@ def verify():
     assert not (local / "PlugIns").exists()
     info = plistlib.loads((local / "Info.plist").read_bytes())
     assert info["CFBundleIdentifier"] == "app.example.player" and info["HostKey"] == "preserved"
+    assert (local / (info["UILaunchStoryboardName"] + ".storyboardc") / "Info.plist").read_bytes() == b"launch"
     assert info["CFBundleURLTypes"] == [{"CFBundleURLName": "spotify", "CFBundleURLSchemes": ["spotify", "spotify-action"]},
                                        {"CFBundleURLName": "retrine", "CFBundleURLSchemes": ["retrine"]}]
     assert "NSSupportsLiveActivities" not in info

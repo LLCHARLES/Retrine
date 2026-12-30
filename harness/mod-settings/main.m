@@ -46,6 +46,7 @@ SGFlagCatalog SGGetFlagCatalog(void) {
 #import "Redesigned/Kit/SGRLayout.h"
 #import "Redesigned/Kit/SGRAccent.h"
 #import "Redesigned/Home/Home.h"
+#import "Redesigned/Search/SearchKeyboard.h"
 #import "Redesigned/Home/SGRPageAmbient.h"
 #import "Redesigned/Kit/SGRGlass.h"
 #import "Shared/AutoMix/AutoMix.h"
@@ -545,6 +546,72 @@ static const char *const kDrawerClass = "_TtC23SideDrawer_ListPageImplP33_EC2684
 static const char *const kSettingsClass = "_TtC21Settings_PlatformImpl26SettingsListViewController";
 static const char *const kDrawerController = "_TtC23SideDrawer_ListPageImpl18ListViewController";
 
+@interface HarnessBrowsePage : UIViewController
+@end
+@implementation HarnessBrowsePage
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    SGRSearchBrowseDidAppear(self);
+}
+- (void)viewWillDisappear:(BOOL)animated {
+    [super viewWillDisappear:animated];
+    SGRSearchBrowseWillDisappear(self);
+}
+@end
+
+static void checkSearchReturn(UIWindow *window) {
+    NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
+    id saved = [store objectForKey:SGRKeySearchOpensKeyboard];
+    SGSetEnabled(SGRKeySearchOpensKeyboard, YES);
+    UIViewController *original = window.rootViewController;
+    UIViewController *browse = [NSClassFromString(@"_TtC21Browse_BrowsePageImpl24BrowsePageViewController") new];
+    UIButton *field = [[UIButton alloc] initWithFrame:CGRectMake(20, 150, 250, 48)];
+    field.accessibilityIdentifier = @"SearchHeaderFind.SearchBar";
+    __block NSUInteger openings = 0;
+    [field addAction:[UIAction actionWithHandler:^(UIAction *action) {
+        openings++;
+    }] forControlEvents:UIControlEventPrimaryActionTriggered];
+    [browse.view addSubview:field];
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:browse];
+    window.rootViewController = nav;
+    HARNESS_AWAIT(openings == 1);
+    for (NSString *route in @[@"direct", @"cancel", @"settings"]) {
+        NSUInteger before = openings;
+        if ([route isEqual:@"settings"])
+            [nav pushViewController:[NSClassFromString(@(kSettingsClass)) new] animated:NO];
+        SGOpenModSettings(nav.topViewController.view);
+        HARNESS_AWAIT([nav.topViewController.title isEqual:@"Retrine"] && nav.topViewController.viewIfLoaded.window && !nav.transitionCoordinator);
+        if ([route isEqual:@"cancel"]) {
+            // Cancelling an interactive Back makes Browse disappear again.
+            [browse viewWillDisappear:YES];
+            [nav.topViewController viewDidAppear:YES];
+        }
+        [nav popToRootViewControllerAnimated:NO];
+        HARNESS_AWAIT(openings == before + 1);
+    }
+    browse = [browse.class new];
+    [browse.view addSubview:field];
+    SGRResetSearchVisit(window);
+    window.rootViewController = browse;
+    HARNESS_AWAIT(openings == 5);
+    for (NSNumber *nested in @[@NO, @YES]) {
+        SGOpenModSettings(browse.view);
+        HARNESS_AWAIT(browse.presentedViewController.viewIfLoaded.window && !browse.presentedViewController.transitionCoordinator);
+        if (nested.boolValue) {
+            UINavigationController *sheet = (id)browse.presentedViewController;
+            SGModPage *child = [[SGModPage alloc] initWithTitle:@"Subsection" intro:nil sections:@[] footer:nil];
+            SGShowPage(sheet.topViewController, child);
+            HARNESS_AWAIT(sheet.topViewController == child && child.viewIfLoaded.window && !sheet.transitionCoordinator);
+            HARNESS_CHECK(openings == 6);
+        }
+        [browse dismissViewControllerAnimated:NO completion:nil];
+        HARNESS_AWAIT(openings == (nested.boolValue ? 7 : 6));
+    }
+    window.rootViewController = original;
+    [store setObject:saved forKey:SGRKeySearchOpensKeyboard];
+    SGPrefsChanged();
+}
+
 __attribute__((constructor(101))) static void harnessClasses(void) {
     if (![NSProcessInfo.processInfo.arguments containsObject:@"rows"]) return;
     BOOL redesign = [NSProcessInfo.processInfo.arguments containsObject:@"redesign"];
@@ -553,6 +620,7 @@ __attribute__((constructor(101))) static void harnessClasses(void) {
     objc_registerClassPair(objc_allocateClassPair(UIViewController.class, kDrawerController, 0));
     objc_registerClassPair(objc_allocateClassPair(UICollectionView.class, kDrawerClass, 0));
     objc_registerClassPair(objc_allocateClassPair(UIViewController.class, kSettingsClass, 0));
+    objc_registerClassPair(objc_allocateClassPair(HarnessBrowsePage.class, "_TtC21Browse_BrowsePageImpl24BrowsePageViewController", 0));
 }
 
 static void checkFlagSummary(void) {
@@ -1305,6 +1373,7 @@ static void addBars(UIWindow *window) {
         [side.view removeFromSuperview];
         if (redesigned) checkVisualRestart();
         checkFlagSummary();
+        if (redesigned) checkSearchReturn(self.window);
         fprintf(stderr, "[harness] rows PASS: restored 17, preserved 42, reattached 73/129, drawer 56\n");
         if ([NSProcessInfo.processInfo.arguments.lastObject isEqual:@"rows"]) exit(0);
     } else if ([verb isEqualToString:@"styles"]) {

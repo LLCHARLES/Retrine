@@ -26,11 +26,12 @@ static UIImage *cover(SGRStation *station, CGFloat side) {
     }];
 }
 
-static UIImage *decode(NSData *data) {
+static UIImage *decode(NSData *data, CGFloat side) {
     CGImageSourceRef source = data.length ? CGImageSourceCreateWithData((__bridge CFDataRef)data, NULL) : NULL;
     if (!source) return nil;
     NSDictionary *options = @{(id)kCGImageSourceCreateThumbnailFromImageAlways:@YES,
-        (id)kCGImageSourceThumbnailMaxPixelSize:@(coverPixels), (id)kCGImageSourceCreateThumbnailWithTransform:@YES};
+        (id)kCGImageSourceThumbnailMaxPixelSize:@(side), (id)kCGImageSourceCreateThumbnailWithTransform:@YES,
+        (id)kCGImageSourceShouldCacheImmediately:@YES};
     CGImageRef image = CGImageSourceCreateThumbnailAtIndex(source, 0, (__bridge CFDictionaryRef)options);
     CFRelease(source);
     if (!image) return nil;
@@ -39,9 +40,32 @@ static UIImage *decode(NSData *data) {
     return result;
 }
 
+@interface SGRRadioLogoRequest : NSObject
+@property (nonatomic, strong) NSData *data;
+@property (nonatomic, strong) NSMutableDictionary<NSNumber *, NSMutableArray *> *callbacks;
+@end
+@implementation SGRRadioLogoRequest
+@end
+
+static NSCache *cache;
+static NSMutableDictionary<NSURL *, SGRRadioLogoRequest *> *pending;
+
+static void prepareLogo(NSURL *url, SGRRadioLogoRequest *request, NSNumber *size) {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        UIImage *image = decode(request.data, size.doubleValue);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            NSArray *callbacks = request.callbacks[size];
+            [request.callbacks removeObjectForKey:size];
+            if (!request.callbacks.count) [pending removeObjectForKey:url];
+            if (!image) return;
+            [cache setObject:request.data forKey:url cost:request.data.length];
+            [cache setObject:image forKey:@[url, size] cost:image.size.width * image.size.height * 4];
+            for (void (^callback)(UIImage *) in callbacks) callback(image);
+        });
+    });
+}
+
 void SGRRadioArtwork(SGRStation *station, BOOL thumbnail, void (^display)(UIImage *)) {
-    static NSCache *cache;
-    static NSMutableDictionary<NSURL *, NSMutableArray *> *pending;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         cache = [NSCache new];
@@ -49,9 +73,10 @@ void SGRRadioArtwork(SGRStation *station, BOOL thumbnail, void (^display)(UIImag
         pending = [NSMutableDictionary dictionary];
     });
     NSURL *url = station.artworkURL;
-    UIImage *logo = url ? [cache objectForKey:url] : nil;
-    if (logo) { display(logo); return; }
     CGFloat side = thumbnail ? 192 : coverPixels;
+    NSNumber *size = @(side);
+    UIImage *logo = url ? [cache objectForKey:@[url, size]] : nil;
+    if (logo) { display(logo); return; }
     NSString *key = [NSString stringWithFormat:@"%@-%@-%g", station.stationID, station.symbol, side];
     UIImage *fallback = [cache objectForKey:key];
     if (!fallback) {
@@ -60,16 +85,28 @@ void SGRRadioArtwork(SGRStation *station, BOOL thumbnail, void (^display)(UIImag
     }
     display(fallback);
     if (!url) return;
-    if (pending[url]) { [pending[url] addObject:display]; return; }
-    pending[url] = [NSMutableArray arrayWithObject:[display copy]];
+    SGRRadioLogoRequest *request = pending[url];
+    if (request) {
+        if (request.callbacks[size]) [request.callbacks[size] addObject:[display copy]];
+        else {
+            request.callbacks[size] = [NSMutableArray arrayWithObject:[display copy]];
+            if (request.data) prepareLogo(url, request, size);
+        }
+        return;
+    }
+    request = [SGRRadioLogoRequest new];
+    request.callbacks = [NSMutableDictionary dictionaryWithObject:[NSMutableArray arrayWithObject:[display copy]] forKey:size];
+    pending[url] = request;
+    request.data = [cache objectForKey:url];
+    if (request.data) {
+        prepareLogo(url, request, size);
+        return;
+    }
     SGRRadioDownload(url, ^(NSData *data) {
-        UIImage *image = decode(data);
         dispatch_async(dispatch_get_main_queue(), ^{
-            NSArray *callbacks = pending[url];
-            [pending removeObjectForKey:url];
-            if (!image) return;
-            [cache setObject:image forKey:url cost:image.size.width * image.size.height * 4];
-            for (void (^callback)(UIImage *) in callbacks) callback(image);
+            if (!data.length) { [pending removeObjectForKey:url]; return; }
+            request.data = data;
+            for (NSNumber *requested in request.callbacks) prepareLogo(url, request, requested);
         });
     });
 }

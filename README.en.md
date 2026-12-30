@@ -206,6 +206,12 @@ The downloaded file is validated first, so an HTML login page or a truncated dow
 
 Install Theos in `~/theos` and Xcode with an iPhoneOS 26+ SDK (select it with `xcode-select`). Using an SDK in `~/theos/sdks` alone requires `PIXIE=0` and omits the Live Activity and Open in Retrine extensions.
 
+The compiled launch screen is included for builds without Xcode. After editing `plist/RetrineLaunch.storyboard`, regenerate it with Xcode:
+
+```sh
+xcrun ibtool --target-device iphone --target-device ipad --minimum-deployment-target 16.1 --compile plist/RetrineLaunch.storyboardc plist/RetrineLaunch.storyboard
+```
+
 ```sh
 brew install make ldid zsign libimobiledevice
 uv tool install "cyan @ git+https://github.com/asdfzxcvbn/pyzule-rw"
@@ -299,6 +305,8 @@ Supported builds and limitations: [docs/pixie.md](docs/pixie.md)
 **Mod Settings → Mod → Updates** checks this repository’s [GitHub Releases](https://github.com/oneulddu/Retrine/releases) and displays the changelog of every newer release. When a new release ships, an update sheet appears a few seconds after Spotify opens, once per release. Betas are checked only while **Include betas** is on (enabled by default on beta builds).
 
 Releases do not attach an IPA. To update, sync your fork (**Sync fork**) and re-run the workflow, or pull the latest source and run `make release` on your Mac.
+
+When you choose to install a signed IPA in the app, Retrine downloads a public TLS certificate bundle from `https://retrine.app/api/v1/loopback-tls.json` as needed and caches it in Keychain. No trust profile is required. The manifest and IPA stay on your device: `local.retrine.app` must resolve to `127.0.0.1`. If your network blocks that DNS answer, try another network or share the signed IPA instead.
 
 ### Quick troubleshooting
 

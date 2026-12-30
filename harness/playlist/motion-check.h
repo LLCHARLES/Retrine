@@ -2,6 +2,7 @@
 #import "Playlist.h"
 #import "PlaylistCover.h"
 #import "Redesigned/Kit/SGRHeaderClip.h"
+#import "Redesigned/Kit/SGRDiscView.h"
 #import "Redesigned/Kit/SGRHeroVeil.h"
 #import "Redesigned/Kit/SGRMotionPolicy.h"
 #import "Redesigned/Kit/SGRPalette.h"
@@ -324,11 +325,55 @@ static void checkFrozen(SGRHeaderClip *clip) {
     HARNESS_CHECK(!clip.layer.sublayers.count && clip.layer.contents && clip.layer.opacity == 1);
 }
 
+static void checkDiscTilt(SGRPlaylistHero *hero, UIView *container, BOOL card) {
+    NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
+    id prior = [prefs objectForKey:SGRKeyPlaylistDisc], mode = [prefs objectForKey:SGRKeyMotionMode];
+    SGSetInt(SGRKeyPlaylistDisc, SGRPlaylistVinyl);
+    [hero bindContainer:container requestedCard:card playlistURI:motionURI];
+    [hero layoutIfNeeded];
+    SGRDiscView *disc = (id)veilFind(hero, @"SGRDiscView");
+    HARNESS_CHECK(disc.tilt && !disc.hidden);
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    Method thermal = class_getInstanceMethod(NSProcessInfo.processInfo.class, @selector(thermalState));
+    __block NSProcessInfoThermalState heat = NSProcessInfoThermalStateSerious;
+    IMP readHeat = imp_implementationWithBlock(^NSProcessInfoThermalState(id info) { return heat; });
+    IMP original = method_setImplementation(thermal, readHeat);
+    [center postNotificationName:NSProcessInfoThermalStateDidChangeNotification object:nil];
+    HARNESS_CHECK(!disc.tilt);
+    heat = NSProcessInfoThermalStateFair;
+    [center postNotificationName:NSProcessInfoThermalStateDidChangeNotification object:nil];
+    HARNESS_CHECK(disc.tilt);
+    method_setImplementation(thermal, original);
+    imp_removeBlock(readHeat);
+    Method power = class_getInstanceMethod(NSProcessInfo.processInfo.class, @selector(isLowPowerModeEnabled));
+    IMP lowPower = imp_implementationWithBlock(^BOOL(id info) { return YES; });
+    IMP previousPower = method_setImplementation(power, lowPower);
+    [center postNotificationName:NSProcessInfoPowerStateDidChangeNotification object:nil];
+    HARNESS_CHECK(!disc.tilt);
+    method_setImplementation(power, previousPower);
+    imp_removeBlock(lowPower);
+    [center postNotificationName:NSProcessInfoPowerStateDidChangeNotification object:nil];
+    HARNESS_CHECK(disc.tilt);
+    hero.hidden = YES;
+    HARNESS_CHECK(!disc.tilt);
+    hero.hidden = NO;
+    HARNESS_CHECK(disc.tilt);
+    SGSetInt(SGRKeyMotionMode, SGRMotionReduced);
+    [center postNotificationName:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil];
+    HARNESS_CHECK(!disc.tilt);
+    [prefs setObject:mode forKey:SGRKeyMotionMode];
+    [prefs setObject:prior forKey:SGRKeyPlaylistDisc];
+    SGPrefsChanged();
+    [hero bindContainer:container requestedCard:card playlistURI:motionURI];
+    [hero layoutIfNeeded];
+}
+
 static void checkMotion(UIViewController *owner, UIView *plane, UIView *layout, UIView *container, SGRHeaderInfo *info, UIView *find,
                         UIScrollView *list, void (^state)(NSString *), dispatch_block_t finish) {
     SGRPlaylistHero *hero = (id)veilFind(plane, @"SGRPlaylistHero");
     HARNESS_CHECK(hero && hero.accessibilityCustomActions.count && ![hero valueForKey:@"clip"]);
     BOOL card = !SGRPageFullCover(SGRKeyPlaylistFullCover);
+    checkDiscTilt(hero, container, card);
     CALayer *mask = nil;
     if (card) {
         mask = [CALayer layer];

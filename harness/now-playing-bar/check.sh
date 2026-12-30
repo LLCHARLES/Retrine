@@ -44,7 +44,8 @@ else
     set -- "$HERE/../catalyst-start.c"
 fi
 xcrun swiftc -target "$TARGET" -sdk "$SDK" $SWIFT_FRAMEWORKS -parse-as-library -emit-object -wmo -module-name BarTooltip \
-    "$SRC/Shared/Connect/ListeningTooltip.swift" "$SRC/Shared/AlbumQueue/AlbumPage.swift" "$HERE/Tooltip.swift" -o "$OUT/tooltip.o"
+    "$SRC/Shared/Connect/ListeningTooltip.swift" "$SRC/Shared/AlbumQueue/AlbumPage.swift" \
+    "$SRC/Redesigned/NowPlayingBar/BarInformation.swift" "$HERE/Tooltip.swift" -o "$OUT/tooltip.o"
 xcrun clang -target "$TARGET" -fobjc-arc -g -O0 -DSG_MEDIA_CLOCK=SGBarFixtureClock -isysroot "$SDK" $FRAMEWORKS \
     -I"$SRC" -I"$SRC/Redesigned/NowPlayingBar" -I"$OUT" -Wall -Werror -Wno-unused-parameter -Wno-unused-function -Wno-deprecated-declarations \
     -I"$SRC/Shared/Haptics" -I"$SRC/Shared/Player" "$OUT/ControlHaptics.gen.m" "$OUT/PlayerEvents.gen.m" \

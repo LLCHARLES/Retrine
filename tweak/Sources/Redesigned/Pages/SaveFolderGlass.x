@@ -26,12 +26,15 @@ static Class resolveClass(const char *mangled, NSString *demangled) {
     SGLog(@"redesign saved in: hooks containerVC=%d container=%d main=%d table=%d cell=%d legacy=%d",
           containerVC != Nil, containerView != Nil, mainView != Nil, tableView != Nil, cellClass != Nil, legacy);
 
-    SGRPassController(containerVC, ^(UIViewController *c) {
-        if (c.viewIfLoaded) SGRSavedInStyleContainer(c.viewIfLoaded);
-    });
-    SGRPassView(containerView, ^(UIView *v) {
-        SGRSavedInStyleContainer(v);
-    });
+    if (containerView) {
+        SGRPassView(containerView, ^(UIView *v) {
+            SGRSavedInStyleContainer(v);
+        });
+    } else {
+        SGRPassController(containerVC, ^(UIViewController *c) {
+            if (c.viewIfLoaded) SGRSavedInStyleContainer(c.viewIfLoaded);
+        });
+    }
     SGRPassView(mainView, ^(UIView *v) {
         SGRSavedInStyleSheet(v);
     });

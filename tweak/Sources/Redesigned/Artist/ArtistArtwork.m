@@ -231,10 +231,11 @@ static char kScrollContext;
     UIApplicationState state = UIApplication.sharedApplication.applicationState;
     BOOL background = _background || state == UIApplicationStateBackground || SGRSceneBackgrounded(self.window);
     BOOL front = !background && !_resigning && state == UIApplicationStateActive;
-    BOOL visible = !background &&
-                   [_clipPage visibleInViewport:SGRViewInViewport(self, SGRSettledPlayerRect(self.window))];
-    BOOL may = SGMotionHeaderMayPlay(visible, front,
-        SGRReduceMotion(), SGRMotionHeldForPowerOrHeat(), UIAccessibilityIsVideoAutoplayEnabled());
+    CGRect rect = SGRVisibleRectInWindow(self);
+    BOOL visible = !background && [_clipPage visibleInViewport:!CGRectIsEmpty(rect) &&
+        !CGRectContainsRect(SGRSettledPlayerRect(self.window), rect)];
+    BOOL may = SGMotionHeaderMayPlay(visible, front, SGRReduceMotion(), SGRMotionHeldForPowerOrHeat(),
+        UIAccessibilityIsVideoAutoplayEnabled()) && ![_clipPage presentationOver:self inRect:rect];
     [_clip updateVisible:visible active:front mayPlay:may];
 }
 - (void)motionHierarchyChanged {

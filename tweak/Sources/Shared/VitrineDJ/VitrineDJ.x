@@ -861,6 +861,8 @@ static SGDJSource *drawSource(NSArray<SGDJSource *> *sources, NSDictionary<NSStr
 }
 
 static void nextSet(NSUInteger failures, SetDone done) {
+    // Forgetting recent songs twice cannot restore hidden or removed tracks.
+    static NSUInteger resetPick;
     if (failures >= kGiveUpAfter) { done(nil, nil); return; }
     NSDictionary *kept = SGDJOwn(), *taste = weights();
     SGDJSource *source = sRequest;
@@ -869,7 +871,8 @@ static void nextSet(NSUInteger failures, SetDone done) {
         if (!source && !sGoesOn) {
             // Asked for again while all of its songs were played lately: they play again. Another kind would pass for what was asked for.
             NSArray<SGDJSource *> *spent = [sSources filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"kind == %@ AND spent == YES", sKind]];
-            if (!spent.count) { sKind = nil; done(nil, nil); return; }
+            if (!spent.count || resetPick == sPicks) { sKind = nil; done(nil, nil); return; }
+            resetPick = sPicks;
             NSMutableOrderedSet *recent = [NSMutableOrderedSet orderedSetWithArray:kept[@"recent"] ?: @[]];
             for (SGDJSource *one in spent) {
                 [recent minusSet:[NSSet setWithArray:one.tracks ?: @[]]];
@@ -877,13 +880,15 @@ static void nextSet(NSUInteger failures, SetDone done) {
             }
             remember(recent.array);
             source = SGDJNextSource(spent, sSet, sLast, taste, chance);
+            if (!source) { sKind = nil; done(nil, nil); return; }
         }
         if (!source) sKind = nil;
     }
     if (!source && (source = sGrows)) source.chance = source.rivals = 1;
     if (!source) source = drawSource(sSources, taste);
-    if (!source && [[sSources valueForKey:@"spent"] containsObject:@YES]) {
+    if (!source && resetPick != sPicks && [[sSources valueForKey:@"spent"] containsObject:@YES]) {
         // Every song of every source was played lately: start over.
+        resetPick = sPicks;
         remember(@[]);
         for (SGDJSource *spent in sSources) spent.spent = NO;
         source = drawSource(sSources, taste);

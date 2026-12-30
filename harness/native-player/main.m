@@ -218,6 +218,30 @@ static void checkCreditsCard(void) {
     check(@"9.2.2 credits card collapses", fitted.height == 0, NSStringFromCGSize(fitted));
 }
 
+// Spotify's "Live events near you" card lives in OnTour_ (OnTour_ModelKit / OnTour_CardElementImpl)
+// with Components.UI.OnTourEventCard accessibility identifiers rather than LiveEvents_.
+static void checkOnTourLiveEventsCard(void) {
+    UICollectionViewLayoutAttributes *proposed = [UICollectionViewLayoutAttributes
+        layoutAttributesForCellWithIndexPath:[NSIndexPath indexPathForItem:0 inSection:0]];
+    proposed.size = CGSizeMake(358, 320);
+
+    UICollectionViewCell *elementCell = [[_TtC12Element_List18CollectionViewCell alloc] initWithFrame:CGRectMake(0, 0, 358, 320)];
+    UIView *elementPage = [mockClass("_TtGC13Element_UIKit11ElementViewO20NowPlaying_ScrollAPI20NowPlayingScrollDataP_P__") new];
+    [elementPage addSubview:[mockClass("_TtGC13Element_UIKit11ElementViewV15OnTour_ModelKit15OnTourCardModelP_P__") new]];
+    [elementCell.contentView addSubview:elementPage];
+    CGSize elementFitted = [elementCell preferredLayoutAttributesFittingAttributes:proposed].size;
+    check(@"OnTour element live events card collapses", elementFitted.height == 0, NSStringFromCGSize(elementFitted));
+
+    UICollectionViewCell *identifierCell = [[_TtC12Element_List18CollectionViewCell alloc] initWithFrame:CGRectMake(0, 0, 358, 320)];
+    UIView *identifierPage = [mockClass("_TtGC13Element_UIKit11ElementViewO20NowPlaying_ScrollAPI20NowPlayingScrollDataP_P__") new];
+    UIView *card = [UIView new];
+    card.accessibilityIdentifier = @"Components.UI.OnTourEventCard";
+    [identifierPage addSubview:card];
+    [identifierCell.contentView addSubview:identifierPage];
+    CGSize identifierFitted = [identifierCell preferredLayoutAttributesFittingAttributes:proposed].size;
+    check(@"OnTour identifier live events card collapses", identifierFitted.height == 0, NSStringFromCGSize(identifierFitted));
+}
+
 static void checkCollapsingCells(void) {
     UICollectionViewCell *home = [_TtC12Element_List18CollectionViewCell new];
     UIView *page = [mockClass("Home_EvoPageImplHarness") new];
@@ -780,6 +804,7 @@ static void runFooterChecks(UIWindow *window) {
         if ([arguments containsObject:@"all-cards"]) {
             checkCardHeader();
             checkCreditsCard();
+            checkOnTourLiveEventsCard();
             checkCardRange(self.window);
         }
         runCoverChecks(self.window);

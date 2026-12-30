@@ -41,6 +41,8 @@ NSURL *artistHarnessRoute;
 BOOL SGOpenSpotifyURI(NSURL *uri) { artistHarnessRoute = uri; return YES; }
 NSArray *artistHarnessQueue;
 NSArray *artistHarnessLiked;
+NSString *artistHarnessNotice;
+BOOL artistHarnessExpectLoadFailure;
 BOOL SGAddLikedTracks(NSArray<NSURL *> *tracks, void (^done)(BOOL)) {
     artistHarnessLiked = tracks;
     done(YES);
@@ -53,7 +55,11 @@ void SGQueueTrackURIs(NSArray *uris, void (^done)(BOOL)) {
 void SGShowQueueConfirmation(UIWindow *window, NSString *detail) {}
 @implementation SGGlassNotice
 + (void)showIn:(UIWindow *)window title:(NSString *)title detail:(NSString *)detail symbol:(NSString *)symbol {
-    if ([title isEqual:@"Added to Liked Songs"] && artistHarnessLiked.count) return;
+    if (([title isEqual:@"Added to Liked Songs"] && artistHarnessLiked.count) ||
+        (artistHarnessExpectLoadFailure && [title isEqual:@"Spotify could not load the complete track list. Try again."])) {
+        artistHarnessNotice = title;
+        return;
+    }
     [NSException raise:@"Unexpected artist notice" format:@"%@", title];
 }
 @end

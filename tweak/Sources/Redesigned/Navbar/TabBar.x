@@ -579,7 +579,6 @@ static void syncBarSoon(UIView *stockBar, dispatch_block_t then) {
             NSArray<UIView *> *buttons = index != NSNotFound ? tabButtons(self) : nil;
             SGRPlaceCinemaLight(self, sub, index < buttons.count ? buttons[index] : nil);
         }
-        SGRLookDressTabBar(self, sub, self.selectedItem ?: self.shown);
     }
     speakTaps(self);
     noteGlassRow();
@@ -1448,7 +1447,7 @@ static void syncBar(UIView *stockBar, SGRTabItemPass *pass) {
 
     NSMutableArray<UIView *> *main = [NSMutableArray array], *apart = [NSMutableArray array];
     for (UIView *source in sources) [(SGRTabIsApart(source) ? apart : main) addObject:source];
-    if (bar.legacy) SGRLimitDetachedPresentation(main, apart);
+    if (SGBelowiOS26()) SGRLimitDetachedPresentation(main, apart);
     UIView *trailing = SGRTabBarMinimized() ? trailingTab(sources, apart, pass) : nil;
     if (!main.count) {
         main = [sources mutableCopy];
@@ -1731,6 +1730,7 @@ static void applyMotionFrame(UIView *view, NSValue *frame) {
 }
 
 static SGRBarState barState(UIView *host, NSArray<UIView *> *rowGlyphs, CGRect travelling) {
+    BOOL look = SGRLookNow() != nil;
     SGRBarState state = {
         [NSMapTable mapTableWithKeyOptions:NSPointerFunctionsWeakMemory | NSPointerFunctionsObjectPointerPersonality valueOptions:NSPointerFunctionsStrongMemory],
         [NSMutableDictionary dictionary],
@@ -1738,8 +1738,11 @@ static SGRBarState barState(UIView *host, NSArray<UIView *> *rowGlyphs, CGRect t
         [NSMapTable mapTableWithKeyOptions:NSPointerFunctionsWeakMemory | NSPointerFunctionsObjectPointerPersonality valueOptions:NSPointerFunctionsStrongMemory],
     };
     SGForEachView(host, ^(UIView *v) {
+        if (look && !isShownIn(v, host)) return;
         CALayer *shownLayer = v.layer.presentationLayer;
         [state.frames setObject:@[motionFrame(v, v.layer), motionFrame(v, shownLayer ?: v.layer), @(isMoving(v))] forKey:v];
+        // AppLook's visible plate and ink persist. Its masked input buttons must not produce snapshots.
+        if (look) return;
         // A button not drawn (on a hidden bar, or the circle's while its tab goes back into the row) is no glyph to
         // take over from, and no picture to fade.
         if (!v.window || v == host || !isTabButton(v) || !isShownIn(v, host)) return;
@@ -1763,6 +1766,7 @@ static SGRBarState barState(UIView *host, NSArray<UIView *> *rowGlyphs, CGRect t
 
 // Moves the host's views from `before` to where they are now, with `along` (the card) in the same spring.
 static void moveFrom(UIView *host, SGRBarState before, void (^along)(void), void (^completion)(BOOL)) {
+    BOOL look = SGRLookNow() != nil;
     NSMutableArray<UIView *> *moved = [NSMutableArray array], *faded = [NSMutableArray array];
     NSMutableArray<NSValue *> *starts = [NSMutableArray array], *targets = [NSMutableArray array];
     NSMutableSet<NSString *> *taken = [NSMutableSet set];
@@ -1782,7 +1786,7 @@ static void moveFrom(UIView *host, SGRBarState before, void (^along)(void), void
         // stood. Of the others, those whose superview was there before: a tab button fades in where it is going; the
         // rest (the selection's bubble) are there at once, or the selected tab's glyph, drawn under the bubble, went
         // with it.
-        if ([v isKindOfClass:UITabBar.class]) return;
+        if (look || [v isKindOfClass:UITabBar.class]) return;
         NSString *key = isShownIn(v, host) ? buttonKey(v, host) : nil;
         NSValue *was = key ? before.glyphs[key] : nil;
         if (was) {
@@ -2029,6 +2033,13 @@ static void setMinimized(BOOL minimized, BOOL animated) {
         if (apartBar) [host bringSubviewToFront:apartBar];
     };
     animated &= host.window != nil;
+    if (animated && bar.legacy && SGRLookNow()) {
+        SGRBarState before = barState(host, nil, CGRectNull);
+        sg_keepApart = NO;
+        [UIView performWithoutAnimation:^{ syncBar(stockBar, nil); }];
+        if (change == sg_barChange) moveFrom(host, before, ^{ SGRNowPlayingBarFollowTabBar(); }, settle);
+        return;
+    }
     if (bar.legacy) {
         CALayer *pane = bar.legacy.subviews.firstObject.layer;
         CALayer *shown = pane.presentationLayer ?: pane;

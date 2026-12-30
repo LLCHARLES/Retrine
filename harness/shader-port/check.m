@@ -203,6 +203,44 @@ static void checkState(NSString *path) {
     NSLog(@"Stateful WGSL red: %d -> %d", initial, next);
 }
 
+static void checkTextOnly(SGPortRenderer *words, NSData *overlay) {
+    MTLTextureDescriptor *desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
+        width:160 height:224 mipmapped:NO];
+    desc.storageMode = MTLStorageModeShared;
+    desc.usage = MTLTextureUsageRenderTarget;
+    id<MTLTexture> target = [words.device newTextureWithDescriptor:desc];
+    SGPortFrame frame = {.size={160,224}, .scale=1, .time=.5, .lyricTextOnly=YES};
+    SEL selector = @selector(renderCommandEncoderWithDescriptor:);
+    Method method = class_getInstanceMethod(object_getClass([[words.device newCommandQueue] commandBuffer]), selector);
+    IMP original = method_getImplementation(method);
+    __block NSUInteger passes = 0;
+    IMP countPass = imp_implementationWithBlock(^id(id buffer, MTLRenderPassDescriptor *pass) {
+        if (pass.colorAttachments[0].texture == target) passes++;
+        return ((id (*)(id, SEL, id))original)(buffer, selector, pass);
+    });
+    method_setImplementation(method, countPass);
+    @try {
+        NSMutableData *pixels = [NSMutableData dataWithLength:overlay.length];
+        for (NSNumber *width in @[@80, @0]) {
+            words.stagePixels = CGRectMake(0,0,width.doubleValue,224);
+            passes = 0;
+            id<MTLCommandBuffer> cmd = [words draw:frame into:target opaque:NO];
+            CHECK(cmd && passes == 1);
+            [cmd commit];
+            [cmd waitUntilCompleted];
+            CHECK(cmd.status == MTLCommandBufferStatusCompleted);
+            [target getBytes:pixels.mutableBytes bytesPerRow:640 fromRegion:MTLRegionMake2D(0,0,160,224) mipmapLevel:0];
+            NSMutableData *expected = overlay.mutableCopy;
+            for (NSUInteger row = 0; row < 224; row++)
+                [expected resetBytesInRange:NSMakeRange(row * 640 + width.unsignedIntegerValue * 4, (160 - width.unsignedIntegerValue) * 4)];
+            CHECK([pixels isEqual:expected]);
+        }
+    } @finally {
+        method_setImplementation(method, original);
+        imp_removeBlock(countPass);
+    }
+}
+
 static void checkLineOverlay(SGPortShader *player, SGPortShader *line) {
     CHECK(player.drawsBackground && line.linePass && !line.drawsBackground);
     SGPortRenderer *field = [[SGPortRenderer alloc] initWithShader:player];
@@ -216,6 +254,7 @@ static void checkLineOverlay(SGPortShader *player, SGPortShader *line) {
     for (int y = 78; y < 78+32; y++) for (int x = 17; x < 17+122; x++)
         if (pixels[(y*160+x)*4+3] == 255) ink = YES;
     CHECK(pixels[3] == 0 && ink);
+    checkTextOnly(words, overlay);
     CHECK(((const uint8_t *)beneath.bytes)[3] && ![before isEqual:beneath] && ![beneath isEqual:after]);
     line.source = [line.source stringByReplacingOccurrencesOfString:@"uint i [[vertex_id]]"
         withString:@"texture2d<float> cloverSoundTexture [[texture(3)]], uint i [[vertex_id]]"];

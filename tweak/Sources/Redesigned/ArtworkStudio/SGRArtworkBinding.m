@@ -154,9 +154,14 @@ UIImage *SGRDesignCover(UIImageView *view, NSString *uri, UIImage *source) {
 }
 @end
 
-void SGRDesignMotion(CALayer *motion, NSString *uri) {
+void SGRDesignMotion(CALayer *motion, CALayer *host, NSString *uri) {
     if (!motion) return;
     SGRDesignedFrame *frame = [motion.superlayer isKindOfClass:SGRDesignedFrame.class] ? (id)motion.superlayer : nil;
+    CALayer *placed = frame ?: motion;
+    if (placed.superlayer != host) {
+        if (host) [host addSublayer:placed];
+        else [placed removeFromSuperlayer];
+    }
     SGArtworkDesign d = SGArtworkReadDesign(SGArtworkRecord(SGArtworkCover, uri));
     BOOL original = d.x == 0.5 && d.y == 0.5 && d.scale == 1 && d.effect == SGArtworkOriginal;
     if (original && !frame) return;
@@ -165,7 +170,8 @@ void SGRDesignMotion(CALayer *motion, NSString *uri) {
     if (frame.effect == SGArtworkMonochrome && d.effect != SGArtworkMonochrome) [frame stopMonochrome:motion];
     if (original) {
         [frame.wash removeFromSuperlayer];
-        [frame.superlayer addSublayer:motion];
+        if (host) [host addSublayer:motion];
+        else [motion removeFromSuperlayer];
         [frame removeFromSuperlayer];
     } else {
         if (!frame) {

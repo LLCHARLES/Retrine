@@ -2,6 +2,7 @@
 #import <objc/runtime.h>
 #import <objc/message.h>
 #define SGLog(...) ((void)0)
+static Class SGFindClass(NSString *name) { return NSClassFromString(name); }
 static void SGRequireClasses(NSArray *names) {
     for (NSString *name in names) {
         if (!NSClassFromString(name)) { NSLog(@"FAIL required absent optional class"); exit(1); }

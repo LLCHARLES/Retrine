@@ -26,9 +26,11 @@
 
 "album.queue.unconfirmed" = "Spotify не підтвердив, що альбом у черзі. Перевірте чергу, перш ніж пробувати знову.";
 "album.search" = "Назва треку або виконавець";
+"album.search.downloaded" = "Завантажено";
 "album.search.like" = "Додати до улюблених пісень";
 "album.search.menu_failed" = "Не вдається відкрити параметри треку. Спробуйте ⋯ біля треку в альбомі.";
 "album.search.order" = "Порядок треків";
+"album.search.saved" = "Збережено в медіатеці";
 
 "bulk.all_saved" = "Усі пісні вже мають збережений переклад цією мовою.";
 
@@ -741,6 +743,8 @@
 "settings.album.hide.related_videos.title" = "Схожі музичні відео";
 "settings.album.hide.you_might_like.title" = "Вам також може сподобатися";
 "settings.album.hide_track_artists.title" = "Повторювані виконавці треків";
+"settings.album.neutral_playing_track.subtitle" = "Виділяє рядок пісні, що грає, без акцентного кольору та індикатора відтворення";
+"settings.album.neutral_playing_track.title" = "Нейтральний трек, що грає";
 "settings.album.notes.off" = "Вимкнено";
 "settings.album.notes.open" = "Читати повну нотатку про альбом";
 "settings.album.notes.title" = "Нотатки про альбом";
@@ -765,6 +769,7 @@
 "settings.album.resting_covers.subtitle" = "По одній, коли ви зупиняєте гортання або введення, лише через Wi-Fi";
 "settings.album.resting_covers.title" = "Анімовані обкладинки на Головній і в Пошуку";
 "settings.album.search" = "Потягніть вниз, щоб шукати треки";
+"settings.album.search_badges" = "Позначати завантажені й збережені треки в пошуку";
 "settings.album.search_button" = "Показувати кнопку пошуку";
 "settings.album.search_hint" = "Потягніть вниз угорі альбому або EP, щоб шукати за назвою треку чи виконавцем, включно із запрошеними.";
 "settings.album.title" = "Альбоми";
@@ -1028,6 +1033,7 @@
 "settings.artist.disc.mixtape" = "Мікстейп";
 "settings.artist.disc.mixtapes" = "Мікстейпи";
 "settings.artist.disc.partial" = "Пошук виконано лише серед частини треків і спільних робіт.";
+"settings.artist.disc.reorder" = "Змінити порядок";
 "settings.artist.disc.reset" = "Скинути дані релізу";
 "settings.artist.disc.reset_order" = "Скинути порядок релізів виконавця";
 "settings.artist.disc.select_releases" = "Вибрати релізи";
@@ -1149,6 +1155,8 @@
 "settings.artist.releases.compact" = "Компактний";
 "settings.artist.releases.details" = "Відомості про реліз";
 "settings.artist.releases.both" = "Дата й тип";
+"settings.artist.releases.scope" = "Лише для повної дискографії та розділу «З'являється в». У профілі виконавця й надалі видно дату релізу.";
+"settings.artist.releases.type_year" = "Тип • Рік";
 "settings.artist.releases.latest" = "Нові релізи";
 "settings.artist.share_in_header.title" = "Кнопка поширення в заголовку";
 "settings.artist.spotify_own.header" = "Власне від Spotify";
@@ -5646,14 +5654,14 @@ Copyright (c) GD Studio (у README рік не вказано)
 "sponsorblock.vote_unknown_note" = "Невідомо, чи надійшов голос.";
 
 "settings.mod.update.show_betas" = "Показувати бета-версії";
-"update.ota.consent" = "Для локального встановлення потрібен довірений кореневий сертифікат. Збереження профілю створює на цьому пристрої сертифікат для локального HTTPS. Повна довіра впливає на весь пристрій. Продовжуйте лише якщо розумієте цю зміну. Щоб пропустити налаштування, поділіться підписаним IPA.";
-"update.ota.guide" = "Збережіть у Файли та відкрийте профіль там. У Параметри → Загальні → VPN і керування пристроєм установіть лише «%@». У Загальні → Про пристрій → Довіра сертифікатам увімкніть повну довіру для цього імені. Поверніться сюди й перевірте довіру. Видаліть профіль, коли він більше не потрібен.";
-"update.ota.install" = "Перевірити довіру та запросити встановлення";
+"update.ota.certificate" = "Не вдалося завантажити або перевірити сертифікат для встановлення. Перевірте підключення до інтернету й повторіть спробу або поділіться підписаним IPA.";
+"update.ota.checking" = "Перевірка з’єднання для локального встановлення…";
+"update.ota.install" = "Установити на цьому пристрої";
 "update.ota.ready" = "IPA підписано. Запросіть встановлення через тимчасовий HTTPS-сервер на цьому пристрої або поділіться файлом.";
 "update.ota.requested" = "Запит надіслано, не підтверджено. Тримайте цей екран відкритим під час передавання. Перевірте встановлення на початковому екрані. «Готово» зупиняє локальний обмін.";
-"update.ota.setup" = "Зберегти профіль довіри";
 "update.ota.share" = "Поділитися підписаним IPA";
 "update.ota.unavailable" = "Локальне встановлення недоступне або запит минув. Перевірте початковий екран перед повтором або поділіться підписаним IPA.";
+"update.ota.unreachable" = "Не вдалося встановити захищене з’єднання з local.retrine.app на цьому пристрої. Спробуйте іншу мережу або перевірте фільтри DNS. Ви також можете поділитися підписаним IPA.";
 "updater.add" = "Додати сертифікат";
 "updater.adhoc" = "Ad Hoc";
 "updater.beta" = "Бета";

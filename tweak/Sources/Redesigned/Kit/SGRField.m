@@ -31,6 +31,7 @@ static const UIEdgeInsets kPageBleed = {600, 0, 600, 0};
 @property (nonatomic, copy) NSArray<CALayer *> *painted;
 @property (nonatomic, strong) UIColor *color, *applied;
 @property (nonatomic, strong) id filter;
+@property (nonatomic) BOOL neutral, neutralPlaying;
 @end
 
 static char kTrackInk;
@@ -63,6 +64,13 @@ static char kTrackInk;
 }
 - (void)paint {
     if (SGRBindThemeTrackTitle && _title.window) SGRBindThemeTrackTitle(_title);
+    if (_neutral) {
+        if (!_neutralPlaying) { [self clear]; return; }
+        UIColor *page = SGRThemeEnabled() ? SGRThemeForPage(@"detail").primary : nil;
+        SGSetPlayingInk(_title, page ?: SGRPrimary());
+        [self clearLayers];
+        return;
+    }
     if (!_title || !SGEnabled(SGRKeyPlayingTrackInPageColour)) { [self clear]; return; }
     UIColor *accent = SGRThemeEnabled() ? SGRThemeForPage(@"detail").accent : nil;
     BOOL playing = _signal.count != 0;
@@ -129,8 +137,8 @@ void SGRFieldForgetTrack(UIView *cell) {
     if (ink) objc_setAssociatedObject(cell, &kTrackInk, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
-void SGRFieldStyleTrack(UIView *cell, UILabel *title, UIView *indicator, UIView *bars, UIView *row, UIColor *fieldColor) {
-    if (!title) { SGRFieldForgetTrack(cell); return; }
+static SGRTrackInk *trackInk(UIView *cell, UILabel *title, UIView *indicator, UIView *row) {
+    if (!title) { SGRFieldForgetTrack(cell); return nil; }
     SGRTrackInk *ink = objc_getAssociatedObject(cell, &kTrackInk);
     NSMutableArray *signal = nil;
     if (indicator) {
@@ -155,8 +163,22 @@ void SGRFieldStyleTrack(UIView *cell, UILabel *title, UIView *indicator, UIView 
         [NSNotificationCenter.defaultCenter addObserver:ink selector:@selector(trackColourChanged:) name:SGRPlayingTrackInPageColourDidChangeNotification object:nil];
         objc_setAssociatedObject(cell, &kTrackInk, ink, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
+    return ink;
+}
+
+void SGRFieldStyleTrack(UIView *cell, UILabel *title, UIView *indicator, UIView *bars, UIView *row, UIColor *fieldColor) {
+    SGRTrackInk *ink = trackInk(cell, title, indicator, row);
+    ink.neutral = NO;
     ink.bars = bars;
     ink.color = fieldColor;
+    [ink paint];
+}
+
+void SGRFieldStyleNeutralTrack(UIView *cell, UILabel *title, UIView *indicator, UIView *row, BOOL playing) {
+    SGRTrackInk *ink = trackInk(cell, title, indicator, row);
+    ink.neutral = YES;
+    ink.neutralPlaying = playing;
+    ink.bars = nil;
     [ink paint];
 }
 

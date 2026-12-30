@@ -190,15 +190,11 @@ static void setUpMemory(void) {
     sg_tokenWaiting = [NSMutableArray array];
 }
 
-static void setUp(void) {
-    if (sg_albumAnswers) return;
-    NSURL *file = albumAnswersFile();
-    if (!file) return;
+static void installAnswers(NSDictionary *stored) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         setUpMemory();
         sg_albumAnswers = [NSMutableDictionary dictionary];
-        NSDictionary *stored = sg_answersCleared ? nil : [NSDictionary dictionaryWithContentsOfURL:file];
         NSDictionary *legacyPrefixes = @{@"album\n8\n":@"album\n9\n", @"album\nsong11\n":@"album\nsong12\n",
                                          @"album\nrecording\n":@"album\nrecording3\n", @"album\nrecording2\n":@"album\nrecording3\n"};
         for (NSString *key in stored) {
@@ -220,6 +216,26 @@ static void setUp(void) {
             NSString *url = sg_albumAnswers[key][@"url"];
             keepValue(key, sg_albumAnswers[key][@"records"] ?: (url.length ? [NSURL URLWithString:url] : (id)@NO));
         }
+    });
+}
+
+static void setUp(void) {
+    if (sg_albumAnswers) return;
+    NSURL *file = albumAnswersFile();
+    if (file) installAnswers(sg_answersCleared ? nil : [NSDictionary dictionaryWithContentsOfURL:file]);
+}
+
+void SGMotionWarmAlbumAnswers(dispatch_block_t ready) {
+    if (sg_albumAnswers) return;
+    dispatch_async(albumQueue(), ^{
+        NSURL *file = albumAnswersFile();
+        if (!file) return;
+        NSDictionary *stored = [NSDictionary dictionaryWithContentsOfURL:file];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (sg_albumAnswers || sg_answersCleared) return;
+            installAnswers(stored);
+            ready();
+        });
     });
 }
 
@@ -717,6 +733,33 @@ static id cachedTitle(NSString *storefront, NSString *k, NSString *b, NSNumber *
     return nil;
 }
 
+static NSString *songTitleKey(NSString *storefront, NSString *artistKey, NSString *albumKey, NSString *songKey) {
+    NSString *songPart = [NSString stringWithFormat:@"%@\n%@\n%@", artistKey, albumKey, songKey];
+    NSString *key = [NSString stringWithFormat:@"album\nsong12\n%@\n%@", storefront, songPart];
+    if ([storefront isEqualToString:@"us"] && (!sg_kept[key] || sg_kept[key] == NSNull.null)) {
+        for (NSString *prefix in @[@"album\nsong10\n", @"album\nsong9\n", @"album\nsong8\n", @"album\nsong7\n", @"album\nsong4\n"]) {
+            NSString *older = [prefix stringByAppendingString:songPart];
+            if ([sg_kept[older] isKindOfClass:NSURL.class]) return older;
+        }
+    }
+    return key;
+}
+
+// Opening is a memory read, not an invitation to load the catalog or start a search.
+NSURL *SGMotionLoadedSongAddress(NSString *uri, NSDictionary *edition, NSString *artist, NSString *album, NSString *song, CGFloat pixels) {
+    if (edition) return cachedAddress(editionKey(edition[@"storefront"], edition[@"id"], pixels));
+    NSURL *verified = verifiedClip(uri);
+    if (verified || !sg_kept || !artist.length || !album.length) return verified;
+    NSString *store = deviceStorefront(), *a = coverKey(artist), *b = coverKey(album), *s = coverKey(song);
+    NSString *base = releaseTitleKey(store, a, b);
+    BOOL needsSong = s.length && ![sg_kept[base] isKindOfClass:NSURL.class];
+    NSString *key = needsSong ? songTitleKey(store, a, b, s) : base;
+    id answer = sg_kept[key];
+    if (![answer isKindOfClass:NSURL.class] && !albumRating(uri))
+        answer = cachedTitle(store, key, base, albumFact(uri, @"tracks") ?: @0, needsSong, uri);
+    return [answer isKindOfClass:NSURL.class] ? answer : nil;
+}
+
 static SGMotionTicket *requestCover(NSString *artist, NSString *album, NSString *song, NSString *albumURI, NSString *trackURI, BOOL titleOnly, NSNumber *year, BOOL persistAnswer, CGFloat pixels, void (^done)(NSURL *, BOOL identified)) {
     SGMotionTicket *ticket = [SGMotionTicket new];
     NSString *artistKey = coverKey(artist), *albumKey = coverKey(album), *songKey = coverKey(song);
@@ -732,17 +775,7 @@ static SGMotionTicket *requestCover(NSString *artist, NSString *album, NSString 
     BOOL needsSong = songKey.length && ![sg_kept[base] isKindOfClass:NSURL.class];
     // Older song-level misses could also mean the track identified a release without video, so only the clips
     // kept under the older key are still read.
-    NSString *key = base;
-    if (needsSong) {
-        NSString *songPart = [NSString stringWithFormat:@"%@\n%@\n%@", artistKey, albumKey, songKey];
-        key = [NSString stringWithFormat:@"album\nsong12\n%@\n%@", storefront, songPart];
-        if ([storefront isEqualToString:@"us"] && (!sg_kept[key] || sg_kept[key] == NSNull.null)) {
-            for (NSString *prefix in @[@"album\nsong10\n", @"album\nsong9\n", @"album\nsong8\n", @"album\nsong7\n", @"album\nsong4\n"]) {
-                NSString *older = [prefix stringByAppendingString:songPart];
-                if ([sg_kept[older] isKindOfClass:NSURL.class]) { key = older; break; }
-            }
-        }
-    }
+    NSString *key = needsSong ? songTitleKey(storefront, artistKey, albumKey, songKey) : base;
     NSUInteger generation = sg_generation;
     // The remote file is what is kept: the store may drop its local copy later in the launch.
     void (^deliver)(id, BOOL) = ^(id remote, BOOL verified) {

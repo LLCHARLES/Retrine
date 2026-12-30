@@ -25,6 +25,7 @@
 #import "Shared/AutoMix/AutoMixPreview.h"
 #import "Shared/LocalFiles/LocalFiles.h"
 #import "Player.h"
+#import "PlayerLandscape.h"
 #import "PlayerMix.h"
 
 static BOOL sg_progressOn, sg_queueOn, sg_artworkOn;
@@ -470,7 +471,7 @@ static BOOL seen(UIView *view) {
 }
 
 static BOOL surfaceHeld(UIView *view) {
-    return !sg_artworkOn || !seen(view) || SGRReduceMotion() || SGRPlayerIsTransitioning() || SGRPlayerPageOpen()
+    return !sg_artworkOn || SGRPlayerLandscapeOwns(view.window) || !seen(view) || SGRReduceMotion() || SGRPlayerIsTransitioning() || SGRPlayerPageOpen()
         || SGRPlayerMorphHoldsCover() || mixIsInactive() || wideLayout(view.traitCollection);
 }
 
@@ -499,6 +500,10 @@ typedef NS_ENUM(NSUInteger, SGRMixPhase) {
 
 static BOOL mixIsInactive(void) {
     return sg_mixStage.isInactive || !SGRArtworkAppIsActive();
+}
+
+static BOOL landscapeOwnsPlayer(void) {
+    return SGRPlayerLandscapeOwns(SGRPlayerField().window ?: SGRPlayerSpotifyView().window);
 }
 
 @implementation SGRMixStage {
@@ -541,7 +546,7 @@ static BOOL mixIsInactive(void) {
 }
 
 - (BOOL)isInactive {
-    return _inactive || !SGRArtworkAppIsActive();
+    return _inactive || !SGRArtworkAppIsActive() || landscapeOwnsPlayer();
 }
 
 - (void)cancelPendingLoads {
@@ -577,6 +582,14 @@ static BOOL mixIsInactive(void) {
             [self endInto:MixReleased];
         }
     }
+    if (landscapeOwnsPlayer()) {
+        [self cancelPendingLoads];
+        if (_phase == MixWatching) [self endInto:MixWatching];
+        else [self interruptArtwork];
+        return;
+    }
+    if (sg_slidersDirty) layOutSliders();
+    if (_phase == MixWatching || _interrupted) [self readTracks:sg_acceptedState];
     [self wake];
 }
 
@@ -653,7 +666,7 @@ static BOOL mixIsInactive(void) {
 }
 
 - (void)readTracks:(SPTPlayerState *)state {
-    if (!sg_artworkOn || !_plan.timesKnown || _plan.kind != SGTransitionKindCrossfade) return;
+    if (!sg_artworkOn || !_plan.timesKnown || _plan.kind != SGTransitionKindCrossfade || [self isInactive]) return;
     SPTPlayerTrack *incoming = nil;
     if (_occurrence == _watchOccurrence && SGRMixTrackIs(state.track, _plan.fromURI, _plan.fromUID)) {
         _fromAlbum = SGTrackAlbumURI(state.track) ?: _fromAlbum;

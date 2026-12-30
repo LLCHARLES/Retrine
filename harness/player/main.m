@@ -1244,6 +1244,7 @@ static void loadLyrics(void) {
     if ([scenario() isEqual:@"lyric-line-ownership"])
         texts = @[@"Short", @"A longer phrase that cannot possibly fit onto one row of the available width"];
     if ([scenario() hasPrefix:@"lyric-line-chip"]) texts = @[@"Now I don't want you calling me baby now"];
+    if ([scenario() hasPrefix:@"lyric-line-bar"]) texts = @[@"ea"];
     if ([scenario() isEqual:@"lyric-line-chip-live"] || [scenario() hasPrefix:@"lyric-line-bar"])
         texts = [texts arrayByAddingObject:@"Second verse"];
     BOOL longFirst = [scenario() isEqual:@"lyric-line-long"];
@@ -1774,6 +1775,7 @@ static void checkPreviewFade(UIView *host, UIView *tilt, UIImageView *bitmap) {
     UIView *durationView = box(bottom, UIView.class, CGRectMake(0, 64, W, 40), nil);
     BOOL barLine = [scenario() hasPrefix:@"lyric-line-bar"];
     if (barLine) {
+        self.window.traitOverrides.displayScale = 3;
         // PlayerFooter normally places the rail 37 pt below the artist's last line.
         infoView.frame = CGRectOffset(infoView.frame, 0, -16);
         box(durationView, UISlider.class, CGRectMake(24, 0, W - 48, 22), @"SPTNowPlayingSliderV2");
@@ -2623,10 +2625,32 @@ static void checkPreviewFade(UIView *host, UIView *tilt, UIImageView *bitmap) {
                 HARNESS_CHECK(CGRectGetMinY(slot) > CGRectGetMaxY([host convertRect:artist.bounds fromView:artist]));
                 HARNESS_CHECK(CGRectGetMaxY(slot) <= CGRectGetMidY(rail) - 8 && CGRectGetMinX(slot) == row.origin.x);
                 HARNESS_CHECK(CGRectIsNull(SGRPlayerVisibleClipLineIn(host)) == ![scenario() hasSuffix:@"-clip"]);
-                HARNESS_CHECK([words.attributedText attribute:NSShadowAttributeName atIndex:0 effectiveRange:nil]);
+                NSShadow *shadow = [words.attributedText attribute:NSShadowAttributeName atIndex:0 effectiveRange:nil];
+                HARNESS_CHECK(shadow);
+                NSAttributedString *filled = [[NSAttributedString alloc] initWithString:@"ea" attributes:@{
+                    NSFontAttributeName:words.font, NSForegroundColorAttributeName:UIColor.whiteColor, NSShadowAttributeName:shadow
+                }];
+                UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
+                format.scale = self.window.traitCollection.displayScale;
+                UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:words.bounds.size format:format];
+                NSData *(^glyphs)(NSAttributedString *) = ^NSData *(NSAttributedString *text) {
+                    return [renderer PNGDataWithActions:^(UIGraphicsImageRendererContext *ctx) {
+                        [text drawAtPoint:CGPointZero];
+                    }];
+                };
+                HARNESS_CHECK([glyphs(words.attributedText) isEqual:glyphs(filled)]);
                 HARNESS_CHECK([line pointInside:CGPointMake(6, 8) withEvent:nil]);
                 HARNESS_CHECK(![line pointInside:[line convertPoint:CGPointMake(36, 1) fromView:durationView] withEvent:nil]);
                 HARNESS_CHECK([[(NSTimer *)[line valueForKey:@"timer"] fireDate] timeIntervalSinceNow] > 50);
+                if ([scenario() isEqual:@"lyric-line-bar-clip"]) {
+                    tilt.hidden = YES;
+                    HARNESS_CHECK(!SGRPlayerShowingCover());
+                    SGRSetPlayerLineSmall(YES);
+                    HARNESS_CHECK(line.alpha == 1 && words.text.length && CGRectGetMaxY(line.frame) < CGRectGetMinY(row));
+                    SGRSetPlayerLineCompact();
+                    HARNESS_CHECK(line.alpha == 1 && CGRectEqualToRect(line.frame, slot));
+                    tilt.hidden = NO;
+                }
                 NSArray *sheet = SGKaraokeLinesForTrack(SGKaraokePlayingTrack());
                 SGRHarnessPlayFrom(60200);
                 [(id<SGPlayerStateObserver>)line playerStateDidChange:SGPlayerState()];
@@ -3524,7 +3548,16 @@ static void logLandscape(NSString *step, BOOL wantAlone) {
         @[PLAYER_GATE(SGRPlayerLyricsOpen() && !HarnessLyricsMoving() &&
                       [[landscapeScreen() valueForKeyPath:@"lyrics.extrasBox"] window] &&
                       ![[landscapeScreen() valueForKeyPath:@"lyrics.extrasBox"] isHidden]), ^{
-            checkMicFade([landscapeScreen() valueForKey:@"lyrics"]);
+            UIViewController *screen = landscapeScreen();
+            SGRKaraokeView *lyrics = [screen valueForKey:@"lyrics"];
+            checkMicFade(lyrics);
+            HARNESS_CHECK([lyrics valueForKey:@"link"]);
+            [screen setValue:@YES forKey:@"mixerOpen"];
+            HARNESS_CHECK(![lyrics valueForKey:@"link"] && ![[lyrics valueForKey:@"holdingAwake"] boolValue]);
+            SGKaraokeLine *next = SGKaraokeLinesForTrack(SGKaraokePlayingTrack())[1];
+            SGRHarnessPlayFrom(next.start + 100);
+            [screen setValue:@NO forKey:@"mixerOpen"];
+            HARNESS_CHECK([lyrics valueForKey:@"link"] && [[lyrics valueForKey:@"focus"] integerValue] == 1);
             SGLyricsMeaning *meaning = [SGLyricsMeaning new];
             meaning.author = SGLyricsMeaningByArtist;
             meaning.body = @"A line of the harness's song, explained at the length Genius explains one, so the card has a body to show and to wrap.";
@@ -5426,7 +5459,23 @@ static void installSettingsWorkProbes(void) {
                 [defaults setObject:saved forKey:parent.key];
                 SGPrefsChanged();
             }
-            NSIndexPath *linePath = pathOf(rowTitled(@"Lyrics Line"));
+            SGModRow *line = rowTitled(@"Lyrics Line");
+            SGModRow *full = rowTitled(@"Full-screen single-line lyric");
+            HARNESS_CHECK(line.key && full.storeSwitch && full.readSwitch && !SGRPlayerLyricLineOn());
+            id savedFull = [defaults objectForKey:SGRKeyPlayerLyricLineFullScreen];
+            full.storeSwitch(YES);
+            HARNESS_CHECK(full.readSwitch() && SGRPlayerLyricLineFullScreenOn() && !stored(line.key));
+            full.storeSwitch(NO);
+            SGSetEnabled(line.key, YES);
+            if (line.changed) line.changed(YES);
+            HARNESS_CHECK(full.readSwitch() && stored(line.key));
+            full.storeSwitch(NO);
+            HARNESS_CHECK(!full.readSwitch() && [[defaults objectForKey:SGRKeyPlayerLyricLineFullScreen] isEqual:@NO]);
+            SGSetEnabled(line.key, NO);
+            if (line.changed) line.changed(NO);
+            [defaults setObject:savedFull forKey:SGRKeyPlayerLyricLineFullScreen];
+            SGPrefsChanged();
+            NSIndexPath *linePath = pathOf(line);
             SGModRow *size = rowTitled(@"Lyrics line size");
             HARNESS_CHECK([size.waitsOn isEqual:SGRKeyPlayerLyricLine]);
             HARNESS_CHECK(size && linePath && [pathOf(size) isEqual:[NSIndexPath indexPathForRow:linePath.row + 1 inSection:linePath.section]]);

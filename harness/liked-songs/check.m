@@ -1762,6 +1762,7 @@ static void checkPull(UIWindowScene *scene) {
     expect(!pull(90), @"disabled");
     pullEnabled = YES;
     expect(!pull(40), @"short pull");
+    [NSUserDefaults.standardUserDefaults setBool:YES forKey:SGKeyAlbumSearchBadges];
     UISearchTextField *field = pull(75);
     expect(field != nil, @"inline field exists");
     expect(field.isFirstResponder, @"past threshold opens and focuses");
@@ -1778,6 +1779,9 @@ static void checkPull(UIWindowScene *scene) {
         type(term);
         expect([first() isEqual:@"Zéro"], term);
     }
+    UITableViewCell *likedCell = [table.dataSource tableView:table cellForRowAtIndexPath:row(0)];
+    expect(!likedCell.accessoryView && !likedCell.accessibilityValue.length, @"release badges do not appear in Liked Songs");
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyAlbumSearchBadges];
     [field setMarkedText:@"ㅎ" selectedRange:NSMakeRange(1, 0)];
     NSString *composing = field.text;
     [field sendActionsForControlEvents:UIControlEventEditingChanged];

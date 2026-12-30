@@ -40,7 +40,7 @@ static inline const void *SGRThemeFillKey(void) { return sel_registerName("sgr_t
 static inline void SGRThemeGlass(UIVisualEffectView *view, SGRThemePalette *theme) {
     BOOL solid = UIAccessibilityIsReduceTransparencyEnabled();
     view.overrideUserInterfaceStyle = theme.style;
+    view.contentView.backgroundColor = solid ? theme.glass : [theme.glass colorWithAlphaComponent:SGRThemeGlassOpacity];
     view.effect = solid ? nil : [UIBlurEffect effectWithStyle:theme.style == UIUserInterfaceStyleLight
         ? UIBlurEffectStyleSystemThinMaterialLight : UIBlurEffectStyleSystemThinMaterialDark];
-    view.contentView.backgroundColor = solid ? theme.glass : [theme.glass colorWithAlphaComponent:SGRThemeGlassOpacity];
 }

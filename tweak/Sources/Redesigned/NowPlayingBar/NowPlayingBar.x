@@ -73,11 +73,35 @@ static __weak UIView *sg_card;
 static __weak UIView *sg_cardGlass;
 static CGFloat sg_glassRadius;
 
+static UIView *cardPane(UIView *host) {
+    UIView *pane = objc_getAssociatedObject(host, &kGlassKey);
+    if (SGRLookNow() || SGRUsesCustomTabSurface()) {
+        // The plate is the material, including while the bar is moving.
+        if (!pane) {
+            pane = [UIVisualEffectView new];
+            pane.userInteractionEnabled = NO;
+            pane.layer.zPosition = -1;
+            objc_setAssociatedObject(host, &kGlassKey, pane, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        if (pane.superview != host) [host insertSubview:pane atIndex:0];
+        return pane;
+    }
+    BOOL made = pane != nil;
+    pane = SGGlassFor(host, &kGlassKey);
+    if (!made && [pane isKindOfClass:UIVisualEffectView.class] && !SGBelowiOS26()) ((UIVisualEffectView *)pane).effect = SGRGlassEffect();
+    return pane;
+}
+
 static void refreshMiniTint(void) {
     UIView *pane = sg_cardGlass;
     if (!pane) return;
     UIUserInterfaceStyle style = SGRBarStyle();
     if (pane.overrideUserInterfaceStyle != style) pane.overrideUserInterfaceStyle = style;
+    if (SGRLookNow()) return;
+    if (SGRUsesCustomTabSurface()) {
+        SGRPlaceBarFilm(pane, nil, sg_glassRadius, NO);
+        return;
+    }
     if (SGBelowiOS26() && [pane isKindOfClass:UIVisualEffectView.class] && ![pane conformsToProtocol:@protocol(SGAdaptiveGlass)]) {
         UIView *content = ((UIVisualEffectView *)pane).contentView;
         // Round the shade itself; clipping the native effect would cut off its shadow.
@@ -799,8 +823,14 @@ static __weak UIView *sg_nextButton, *sg_previousButton, *sg_playButton;
 static const CGFloat kNextGlyphSize = 15;
 static NSString *const kPreviousId = @"retrine.nowplayingbar.previous";
 
+// An app look's plate covers a visual mode's on the card, so its ink goes first.
+static UIColor *cardInk(void) {
+    return SGRLookNow().barInk ?: SGRBarTextInk(NO);
+}
+
 static UIColor *skipButtonInk(void) {
-    return SGAeroMode() ? SGColorRGB(SGCurrentVisualMode() == SGModeAeroDay ? 0x0068B7 : 0x55CCFF) : SGRBarTextInk(NO);
+    SGVisualMode mode = SGCurrentVisualMode();
+    return mode && !SGRLookNow() ? SGRModeBarSkipInk(mode) : cardInk();
 }
 
 static CGFloat barButtonScale(void) {
@@ -1051,7 +1081,7 @@ static __weak SGRBarCapsuleButton *sg_shuffle, *sg_repeat;
 static SGRBarCapsuleButton *capsuleButton(NSString *symbol, NSString *title, NSString *identifier, void (^tap)(UIView *button)) {
     SGRBarCapsuleButton *button = [SGRBarCapsuleButton buttonWithType:UIButtonTypeSystem];
     button.symbol = symbol;
-    button.tintColor = SGRBarTextInk(NO);
+    button.tintColor = cardInk();
     button.accessibilityIdentifier = identifier;
     button.accessibilityLabel = title;
     button.showsLargeContentViewer = YES;
@@ -1377,11 +1407,14 @@ static void showPlayerOptions(void) {
     // Shuffle and repeat sit directly on the dark housing, outside the selection key.
     SGVisualMode mode = SGCurrentVisualMode();
     UIColor *lit = SGRThemeEnabled() ? SGRBarSelectedInk() : SGRAccentColor() ?: SGColorRGB(SGRAccentRGB());
-    if (mode && !SGModeCinema(mode) && SGRThemeEnabled())
-        lit = mode == SGModeLunaXP ? SGColorRGB(0xC1FF88) : SGRThemeForPage(nil).accent;
+    if (mode && SGRThemeEnabled()) {
+        SGRLook *look = SGRLookNow();
+        if (look) lit = look.progress ?: SGRThemeForPage(@"player").accent;
+        else if (!SGModeCinema(mode)) lit = mode == SGModeLunaXP ? SGColorRGB(0xC1FF88) : SGRThemeForPage(nil).accent;
+    }
     BOOL playable = state.track != nil;
     NSString *on = SGL(@"common.on", @"On"), *off = SGL(@"common.off", @"Off");
-    UIColor *shuffleTint = shuffling ? lit : SGRBarTextInk(NO), *repeatTint = track || context ? lit : SGRBarTextInk(NO);
+    UIColor *shuffleTint = shuffling ? lit : cardInk(), *repeatTint = track || context ? lit : cardInk();
     if (![shuffle.tintColor isEqual:shuffleTint]) shuffle.tintColor = shuffleTint;
     if (![repeat.tintColor isEqual:repeatTint]) repeat.tintColor = repeatTint;
     repeat.symbol = track ? kRepeatOneSymbol : kRepeatSymbol;
@@ -1474,8 +1507,8 @@ static void placeCapsuleButtons(UIView *bar, SGRBarButtons layout, BOOL capsule)
     BOOL placed = NO;
     for (SGRBarCapsuleButton *button in buttons) {
         applyBarButtonScale(button);
-        if (button != sg_shuffle && button != sg_repeat && ![button.tintColor isEqual:SGRBarTextInk(NO)])
-            button.tintColor = SGRBarTextInk(NO);
+        if (button != sg_shuffle && button != sg_repeat && ![button.tintColor isEqual:cardInk()])
+            button.tintColor = cardInk();
         if (at >= row.arrangedSubviews.count || row.arrangedSubviews[at] != button) {
             [UIView performWithoutAnimation:^{ [row insertArrangedSubview:button atIndex:at]; }];
             placed = YES;
@@ -1780,6 +1813,8 @@ static void updateBarPresence(void) {
     if (!SGRNowPlayingBarPresentIn(window)) window = nil;
     // These are siblings of Spotify's child, so hiding or removing it doesn't hide them.
     UIView *glass = objc_getAssociatedObject(host, &kGlassKey);
+    // Returning from the DJ sheet can reparent the same bar without another layout.
+    if (window && glass && !glass.superview && !SGBarInSheet(host)) glass = sg_cardGlass = cardPane(host);
     UIView *strip = objc_getAssociatedObject(host, &kStripGlassKey);
     UIView *dim = objc_getAssociatedObject(host, &kDimKey);
     glass.hidden = strip.hidden = dim.hidden = !window;
@@ -1973,7 +2008,7 @@ static UIColor *artistsInk(void) {
     self.userInteractionEnabled = NO;
     self.accessibilityElementsHidden = YES;
     _title = [SGMarqueeLabel playerLabel];
-    _title.textColor = SGRLookNow().barInk ?: SGRBarTextInk(NO);
+    _title.textColor = cardInk();
     _wrappedTitle = [UILabel new];
     _wrappedTitle.textColor = _title.textColor;
     _wrappedTitle.numberOfLines = 2;
@@ -2345,6 +2380,7 @@ static void layoutBarText(SGRBarText *text, CGRect frame) {
 
 @interface SGStoredField : NSObject
 + (NSString *)stringField:(NSString *)name on:(id)value;
++ (id)barItemAt:(NSIndexPath *)path source:(id)source;
 @end
 
 static BOOL matchesCredits(NSString *artists, NSString *primary) {
@@ -2353,24 +2389,23 @@ static BOOL matchesCredits(NSString *artists, NSString *primary) {
         [artists hasPrefix:[primary stringByAppendingString:@" & "]]);
 }
 
-static NSString *pageOwner(UIView *page, NSString *line, NSString *shown, BOOL currentOnly, BOOL *requiresOwner) {
+static id pageItem(UIView *page, BOOL *unbound) {
     if (![page isKindOfClass:UICollectionViewCell.class]) return nil;
     UIView *parent = page.superview;
     while (parent && ![parent isKindOfClass:UICollectionView.class]) parent = parent.superview;
     UICollectionView *pager = (id)parent;
     id source = pager.dataSource;
-    if (![source respondsToSelector:@selector(itemIdentifierForIndexPath:)]) return nil;
-    if (requiresOwner) *requiresOwner = YES;
-    if (!line.length) return nil;
     NSIndexPath *path = [pager indexPathForCell:(id)page];
-    id item = path ? [source itemIdentifierForIndexPath:path] : nil;
+    if (!path) {
+        if (unbound) *unbound = pager != nil;
+        return nil;
+    }
+    return [source respondsToSelector:@selector(itemIdentifierForIndexPath:)] ?
+        [source itemIdentifierForIndexPath:path] : [SGStoredField barItemAt:path source:source];
+}
+
+static NSString *pageOwner(id item, BOOL currentOnly) {
     if (!item) return nil;
-    NSString *title = [SGStoredField stringField:@"title" on:item];
-    if (!title.length || (![line isEqual:title] && ![line hasPrefix:[title stringByAppendingString:kBullet]])) return nil;
-    // Compare both native lines before translation, lead-only formatting or hiding artists.
-    NSString *artists = line.length > title.length ? [line substringFromIndex:title.length + kBullet.length] : shown;
-    NSString *subtitle = [SGStoredField stringField:@"subtitle" on:item];
-    if (!subtitle || (subtitle.length ? !matchesCredits(artists, subtitle) : artists.length != 0)) return nil;
     NSString *identifier = [SGStoredField stringField:@"id" on:item];
     if (currentOnly && ![identifier hasPrefix:@"current:"]) return nil;
     for (NSString *prefix in @[@"current:", @"next:", @"previous:"])
@@ -2379,8 +2414,24 @@ static NSString *pageOwner(UIView *page, NSString *line, NSString *shown, BOOL c
     return nil;
 }
 
+// Compare native lines before translation, lead-only formatting or hiding artists.
+static BOOL pageTextMatches(NSString *line, NSString *shown, NSString *title, NSString *subtitle, SPTPlayerTrack *arriving) {
+    if (!title.length || !subtitle || (![line isEqual:title] && ![line hasPrefix:[title stringByAppendingString:kBullet]])) return NO;
+    NSString *artists = line.length > title.length ? [line substringFromIndex:title.length + kBullet.length] : shown;
+    if (artists.length && subtitle.length) return matchesCredits(artists, subtitle);
+    if (!artists.length && !subtitle.length) return YES;
+    return matchesCredits(artists.length ? artists : subtitle, arriving.artistName);
+}
+
+static NSString *currentPageOwner(UIView *page, NSString *line, NSString *shown) {
+    id item = pageItem(page, NULL);
+    NSString *owner = pageOwner(item, YES);
+    return owner && pageTextMatches(line, shown, [SGStoredField stringField:@"title" on:item],
+                                   [SGStoredField stringField:@"subtitle" on:item], nil) ? owner : nil;
+}
+
 static BOOL pageMatchesTrack(UIView *page, SPTPlayerTrack *track) {
-    NSString *owner = pageOwner(page, track.trackTitle, track.artistName, YES, NULL);
+    NSString *owner = currentPageOwner(page, track.trackTitle, track.artistName);
     return [owner isEqual:SGURIString(track.URI)];
 }
 
@@ -2456,7 +2507,7 @@ static void placeText(UIView *page) {
     BOOL needsTrack = sg_showTitles || mode == SGRBarArtistsMain;
     SPTPlayerTrack *current = foreground && [page isKindOfClass:UICollectionViewCell.class] ? SGPlayerState().track : nil;
     BOOL pendingCredits = current && [line isEqual:current.trackTitle] && !matchesCredits(shown, current.artistName)
-        && !pageOwner(page, line, shown, YES, NULL);
+        && !currentPageOwner(page, line, shown);
     BOOL incomplete = current && (!line.length || pendingCredits) && pageMatchesTrack(page, current);
     NSString *known = !incomplete && foreground && line.length ? knownTitleOf(line, needsTrack ? shown : nil, needsTrack ? &track : NULL) : nil;
     if (incomplete) {
@@ -2535,7 +2586,8 @@ static void placeText(UIView *page) {
 
 static SGRBarText *textAtPage(UIScrollView *pager, CGFloat pageX) {
     return (id)SGFirstView(pager, ^BOOL(UIView *view) {
-        return [view isKindOfClass:SGRBarText.class] && CGRectContainsPoint([view convertRect:view.bounds toView:pager],
+        // UICollectionView can keep a hidden reuse cell ahead of the live cell at the same frame.
+        return [view isKindOfClass:SGRBarText.class] && inSight(view, pager) && CGRectContainsPoint([view convertRect:view.bounds toView:pager],
             CGPointMake(pageX + pager.bounds.size.width / 2, CGRectGetMidY(pager.bounds)));
     });
 }
@@ -2581,9 +2633,17 @@ SGRBarLabels SGRBarTrackLabels(SPTPlayerTrack *track) {
 static BOOL showsTrack(SGRBarText *source, SPTPlayerTrack *track, BOOL allowMissingCredits) {
     if (!source.title.text.length) return NO;
     // A diffable snapshot can finish binding the cell after its last marquee layout.
-    BOOL requiresOwner = NO;
-    NSString *owner = pageOwner(source.page, source.nativeLine, source.nativeArtist, NO, &requiresOwner);
-    if (requiresOwner) return [owner isEqual:SGURIString(track.URI)];
+    BOOL unbound = NO;
+    id item = pageItem(source.page, &unbound);
+    if (unbound) return NO;
+    NSString *owner = pageOwner(item, NO);
+    if (owner) {
+        if (![owner isEqual:SGURIString(track.URI)]) return NO;
+        NSString *title = [SGStoredField stringField:@"title" on:item];
+        NSString *subtitle = [SGStoredField stringField:@"subtitle" on:item];
+        if (title.length && subtitle)
+            return pageTextMatches(source.nativeLine, source.nativeArtist, title, subtitle, allowMissingCredits ? track : nil);
+    }
     SGRBarLabels expected = SGRBarTrackLabels(track);
     if (![source.title.text isEqual:expected.title]) return NO;
     NSString *artists = source.artists.text;
@@ -2729,9 +2789,8 @@ static void positionBar(UIViewController *container, UIView *bar) {
     applyBarButtonScale(layout.play);
     sg_playButton = [layout.play isKindOfClass:UIControl.class] && layout.play.transform.a < 1 ? layout.play : nil;
     if (SGCurrentVisualMode()) {
-        layout.buttons.tintColor = SGRBarTextInk(NO);
-        layout.play.tintColor = SGRModeMiniInk(SGCurrentVisualMode());
-        SGRModeControl(layout.play, SGRModeMiniPlay, 36);
+        // Spotify's play glyph is a white picture and takes no tint: SGRLookDressCard inks it.
+        layout.buttons.tintColor = cardInk();
     } else if (SGRThemeStyle && SGRBarStyle() == UIUserInterfaceStyleLight)
         SGRThemePlayerButton(layout.play, SGRBarTextInk(NO));
     else if (capsule) layout.play.tintColor = SGRBarTextInk(NO);
@@ -2777,6 +2836,8 @@ static void restoreSheetProgress(UIView *bar) {
 }
 
 static void styleNowPlayingBar(UIViewController *container) {
+    // A second bar can lay out before it has a sheet ancestor. Keep the current visibility observer until attachment.
+    if (sg_container && container != sg_container && !container.viewIfLoaded.window) return;
     if (container.isViewLoaded && SGBarInSheet(container.view)) {
         restoreSheetProgress(container.view);
         UIView *pane = objc_getAssociatedObject(container.view, &kGlassKey);
@@ -2878,9 +2939,7 @@ static void styleNowPlayingBar(UIViewController *container) {
     }
     [sg_swipe followPager:binding.pager artwork:sg_cardArtwork];
 
-    BOOL made = objc_getAssociatedObject(container.view, &kGlassKey) != nil;
-    UIView *glass = SGGlassFor(container.view, &kGlassKey);
-    if (!made && [glass isKindOfClass:UIVisualEffectView.class] && !SGBelowiOS26()) ((UIVisualEffectView *)glass).effect = SGRGlassEffect();
+    UIView *glass = cardPane(container.view);
     sg_cardGlass = glass;
     moveGlass(glass, frame, card, duration ?: line.hidden ? nil : line);
     placeListeningBanner();
@@ -3038,7 +3097,7 @@ static SGRBarOptionsWatcher *sg_optionsWatcher;
     }];
     [NSNotificationCenter.defaultCenter addObserverForName:SGPageThemeDidChange object:nil queue:nil usingBlock:^(NSNotification *note) {
         for (SGRBarText *text in sg_barTexts.allObjects) {
-            text.title.textColor = SGRLookNow().barInk ?: SGRBarTextInk(NO);
+            text.title.textColor = cardInk();
             text.wrappedTitle.textColor = text.title.textColor;
             text.artists.textColor = artistsInk();
         }

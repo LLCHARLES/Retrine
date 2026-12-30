@@ -32,6 +32,7 @@
 #import "Shared/ContextMenu/MenuLayout.h"
 #import "Shared/Fonts/Fonts.h"
 #import "App/SGFontPreview.h"
+#import "App/Appearance/Studio.h"
 
 extern void (^harnessCover)(UIImage *);
 
@@ -216,12 +217,64 @@ static SGModRow *thumbed(SGModRow *row) {
     return row;
 }
 
+@interface StudioApplication : UIApplication
+@end
+@implementation StudioApplication
+- (NSString *)alternateIconName { return @"SGIcon_Retrine_Twilight"; }
+@end
+
 @interface AppDelegate : UIResponder <UIApplicationDelegate>
 @property (nonatomic, strong) UIWindow *window;
 @property (nonatomic, strong) UINavigationController *nav;
 @end
 
 @implementation AppDelegate
+
+- (void)checkStudio:(CGSize)size regular:(BOOL)regular scrolledAway:(BOOL)away {
+    self.window.traitOverrides.horizontalSizeClass = regular ? UIUserInterfaceSizeClassRegular : UIUserInterfaceSizeClassCompact;
+    self.window.traitOverrides.verticalSizeClass = UIUserInterfaceSizeClassRegular;
+    [self.window updateTraitsIfNeeded];
+    self.window.frame = (CGRect){CGPointZero, size};
+    [self.window layoutIfNeeded];
+    UITableView *table = self.table;
+    [table layoutIfNeeded];
+    HARNESS_CHECK(CGSizeEqualToSize(table.bounds.size, size));
+    UIView *header = table.tableHeaderView;
+    CGFloat margin = table.layoutMargins.left;
+    if (regular) HARNESS_CHECK(size.width - 2 * margin == 672);
+    UIView *preview = header.subviews.firstObject;
+    HARNESS_CHECK(CGRectGetMinX(preview.frame) == margin && CGRectGetMaxX(preview.frame) == size.width - margin);
+    NSUInteger strips = 0;
+    for (UIView *view in header.subviews) {
+        if (![view isKindOfClass:UIScrollView.class]) {
+            HARNESS_CHECK(CGRectGetMinX(view.frame) >= margin && CGRectGetMaxX(view.frame) <= size.width - margin);
+            continue;
+        }
+        UIScrollView *strip = (UIScrollView *)view;
+        CGFloat edge = regular ? margin : 0;
+        HARNESS_CHECK(strip.clipsToBounds && CGRectGetMinX(strip.frame) == edge && CGRectGetMaxX(strip.frame) == size.width - edge);
+        UIView *first = nil, *last = nil;
+        for (UIView *item in strip.subviews) {
+            if (![item isKindOfClass:UIControl.class] || item.hidden) continue;
+            if (!first || CGRectGetMinX(item.frame) < CGRectGetMinX(first.frame)) first = item;
+            if (!last || CGRectGetMaxX(item.frame) > CGRectGetMaxX(last.frame)) last = item;
+        }
+        CGFloat start = margin - (!regular && strips == 1 ? 11 : 0);
+        HARNESS_CHECK(last.accessibilityTraits & UIAccessibilityTraitSelected);
+        CGPoint offset = strip.contentOffset;
+        HARNESS_CHECK(offset.x >= 0 && offset.x <= strip.contentSize.width - strip.bounds.size.width);
+        if (away) HARNESS_CHECK(offset.x == 0);
+        else HARNESS_CHECK(CGRectContainsRect(strip.bounds, last.frame));
+        strip.contentOffset = CGPointZero;
+        HARNESS_CHECK(first && CGRectGetMinX([first convertRect:first.bounds toView:table]) == start);
+        HARNESS_CHECK(strip.scrollEnabled && strip.contentSize.width > strip.bounds.size.width);
+        strip.contentOffset = CGPointMake(strip.contentSize.width - strip.bounds.size.width, 0);
+        HARNESS_CHECK(CGRectGetMaxX([last convertRect:last.bounds toView:table]) == size.width - start);
+        strip.contentOffset = offset;
+        strips++;
+    }
+    HARNESS_CHECK(strips == 2);
+}
 
 - (void)checkAppearance:(BOOL)native {
     extern NSUInteger legacyBackdrops;
@@ -266,7 +319,7 @@ static SGModRow *thumbed(SGModRow *row) {
     NSIndexPath *colors = [NSIndexPath indexPathForRow:[SGRMenuLayoutForKey(SGRKeyPlayerMenuLayout)[@"main"] indexOfObject:SGMenuTrackColors] inSection:0];
     NSIndexPath *more = [NSIndexPath indexPathForRow:0 inSection:1];
     NSIndexPath *hidden = [NSIndexPath indexPathForRow:0 inSection:2];
-    NSIndexPath *spotify = [NSIndexPath indexPathForRow:3 inSection:0];
+    NSIndexPath *spotify = [NSIndexPath indexPathForRow:[SGRMenuLayoutForKey(SGRKeyPlayerMenuLayout)[@"main"] indexOfObject:@"spotify"] inSection:0];
     HARNESS_CHECK([[table.delegate tableView:table targetIndexPathForMoveFromRowAtIndexPath:spotify
                          toProposedIndexPath:hidden] isEqual:spotify]);
     NSIndexPath *background = [NSIndexPath indexPathForRow:colors.row - 2 inSection:0];
@@ -327,7 +380,7 @@ static SGModRow *thumbed(SGModRow *row) {
     NSIndexPath *hidden = [NSIndexPath indexPathForRow:0 inSection:2];
     showMenuRow(table, moreFirst, ^{
         UITableViewCell *cell = [table cellForRowAtIndexPath:moreFirst];
-        HARNESS_CHECK([((UIListContentConfiguration *)cell.contentConfiguration).text isEqual:@"Hide song"]);
+        HARNESS_CHECK([((UIListContentConfiguration *)cell.contentConfiguration).text isEqual:@"Go to Artist"]);
         [table.delegate tableView:table didSelectRowAtIndexPath:moreFirst];
         HARNESS_CHECK([editor.value() isEqual:@"1 hidden"]);
         whenMenuRowVisible(table, hidden, ^{
@@ -346,6 +399,9 @@ static SGModRow *thumbed(SGModRow *row) {
 // Exercise the production look-specific sections and the shared font controls.
 - (UIViewController *)appearancePage {
     NSArray *sections = SGFlag(SGKeyRedesign, NO) ? SGRAppearanceSections() : SGNativeAppearanceSections();
+    NSArray *args = NSProcessInfo.processInfo.arguments;
+    if ([args containsObject:@"studio"] || [args containsObject:@"studio-check"])
+        return SGStudioAppearancePage(sections, nil, nil);
     return [[SGTrackColorPage alloc] initWithTitle:@"Appearance" intro:nil
         sections:[sections arrayByAddingObject:SGAppFontSection([SGFontPreview new])] footer:nil];
 }
@@ -459,6 +515,24 @@ static SGModRow *thumbed(SGModRow *row) {
         : [args containsObject:@"looks"] ? [self looksPage] : [args containsObject:@"pictures"] ? [self picturePage] : [self appearancePage]];
     self.window.rootViewController = self.nav;
     [self.window makeKeyAndVisible];
+    if ([args containsObject:@"studio"]) return YES;
+    if ([args containsObject:@"studio-check"]) {
+        HarnessWhen(@"Studio mounted", ^BOOL { return self.table.window.windowScene && self.table.tableHeaderView.window; }, ^{
+            BOOL redesign = [args containsObject:@"redesign"];
+            HARNESS_CHECK(SGRedesignedUI() == redesign && SGRedesignedUIStored() == redesign);
+            [self checkStudio:CGSizeMake(1194, 834) regular:YES scrolledAway:NO];
+            [self checkStudio:CGSizeMake(834, 1194) regular:YES scrolledAway:NO];
+            [self checkStudio:CGSizeMake(390, 844) regular:NO scrolledAway:NO];
+            [self checkStudio:CGSizeMake(1194, 834) regular:YES scrolledAway:NO];
+            for (UIView *view in self.table.tableHeaderView.subviews)
+                if ([view isKindOfClass:UIScrollView.class]) ((UIScrollView *)view).contentOffset = CGPointZero;
+            [self checkStudio:CGSizeMake(390, 844) regular:NO scrolledAway:YES];
+            [self checkStudio:CGSizeMake(834, 1194) regular:YES scrolledAway:YES];
+            puts("PASS Appearance column and strip scrolling across rotation and resize");
+            exit(0);
+        });
+        return YES;
+    }
     if ([args containsObject:@"font-preview"]) {
         HarnessWhen(@"Appearance", ^BOOL { return self.table.window && self.table.numberOfSections; }, ^{
             [self checkFontPreview];
@@ -784,6 +858,7 @@ static SGModRow *thumbed(SGModRow *row) {
 
 int main(int argc, char *argv[]) {
     @autoreleasepool {
-        return UIApplicationMain(argc, argv, nil, NSStringFromClass(AppDelegate.class));
+        NSString *principal = [NSProcessInfo.processInfo.arguments containsObject:@"studio-check"] ? NSStringFromClass(StudioApplication.class) : nil;
+        return UIApplicationMain(argc, argv, principal, NSStringFromClass(AppDelegate.class));
     }
 }

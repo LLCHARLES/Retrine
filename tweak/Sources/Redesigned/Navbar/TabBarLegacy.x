@@ -93,14 +93,21 @@
 }
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
-    if (SGRUsesCustomTabSurface()) {
+    if (SGRUsesCustomTabSurface() && !SGRLookNow()) {
         _surface = [SGRModeTabSurface new];
         _surface.userInteractionEnabled = NO;
         [self addSubview:_surface];
     }
-    _lens = [SGRLegacyLens new];
     _white = [UIView new]; [self addSubview:_white];
     [self addGestureRecognizer:[[SGRLegacyTabDrag alloc] initWithTarget:self action:@selector(drag:)]];
+    __weak typeof(self) weak = self;
+    _background = [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidEnterBackgroundNotification object:nil queue:nil
+        usingBlock:^(NSNotification *note) { [weak stop]; }];
+    if (SGRLookNow()) {
+        _white.layer.mask = [CALayer layer];
+        return self;
+    }
+    _lens = [SGRLegacyLens new];
     [self addSubview:_lens];
     _accent = [UIView new];
     UIView *clip = [UIView new];
@@ -113,9 +120,6 @@
     _lens.selectedInk = _accent;
     _accent.userInteractionEnabled = NO;
     _accent.accessibilityElementsHidden = YES;
-    __weak typeof(self) weak = self;
-    _background = [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidEnterBackgroundNotification object:nil queue:nil
-        usingBlock:^(NSNotification *note) { [weak stop]; }];
     return self;
 }
 - (void)dealloc { [NSNotificationCenter.defaultCenter removeObserver:_background]; }
@@ -144,6 +148,10 @@
     return item;
 }
 - (void)placeLens:(BOOL)animate {
+    if (!_lens) {
+        SGRLookDressTabBar(_bar, self, _white.subviews);
+        return;
+    }
     NSUInteger count = _bar.items.count;
     NSUInteger selected = [_bar.items indexOfObject:_bar.selectedItem];
     if (!count || (!_tracking && selected >= count)) { [_lens place:CGRectZero raised:NO animate:NO]; return; }
@@ -335,7 +343,7 @@
     if (_surface) {
         _surface.frame = self.bounds;
         _surface.layer.cornerRadius = SGRModeSurfaceRadius(SGRModeTabs, MIN(width, self.bounds.size.height));
-    } else {
+    } else if (_lens) {
         static char key;
         UIView *pane = SGRGlassCapsuleInside(self,&key,self.bounds.size,NO);
         if (SGRReduceTransparency()) pane.backgroundColor = [UIColor colorWithWhite:.16 alpha:1];
@@ -343,7 +351,7 @@
         SGRTintTabPane(pane, NO);
     }
     _accent.superview.frame = self.bounds;
-    for (UIView *group in @[_white,_accent]) {
+    for (UIView *group in _accent ? @[_white,_accent] : @[_white]) {
         UIColor *color = group == _accent && (SGCurrentVisualMode() || SGHidden(SGRKeyNavbarLensAccent)) ? bar.tintColor :
                          SGCurrentVisualMode() ? SGRTabIdleInk() : SGRBarTextInk(NO);
         group.frame = self.bounds;
@@ -382,6 +390,5 @@
         }
     }
     [self placeLens:YES];
-    SGRLookDressTabBar(bar, self, bar.selectedItem);
 }
 @end

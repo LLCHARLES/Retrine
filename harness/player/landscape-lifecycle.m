@@ -28,6 +28,7 @@ extern NSURL *SGTitleHarnessClip;
 - (void)rest;
 - (void)wake;
 - (void)showButtons:(BOOL)shown;
+- (void)setMixerOpen:(BOOL)open;
 @end
 
 static NSInteger subscriptions = 1; // An independent UIKit client stays subscribed.
@@ -338,6 +339,12 @@ static void checkLyricHit(UIWindowScene *scene) {
     UIView *line = [screen valueForKey:@"_line"];
     SGRPlayerScrubber *bar = [screen valueForKey:@"_scrubber"];
     SGRGlyphButton *button = [screen valueForKey:@"_lyricsButton"];
+    NSTimer *progress = [screen valueForKey:@"_progress"];
+    HARNESS_CHECK(progress.valid && [line.accessibilityLabel isEqual:@"Verse"]);
+    [screen setMixerOpen:YES];
+    HARNESS_CHECK(!progress.valid && !line.accessibilityLabel);
+    [screen setMixerOpen:NO];
+    HARNESS_CHECK([[screen valueForKey:@"_progress"] isValid]);
     for (int pass = 0; pass < 2; pass++) {
         [view layoutIfNeeded];
         HARNESS_CHECK([line.accessibilityLabel isEqual:@"Verse"] && !bar.hidden);
@@ -409,6 +416,17 @@ static void checkDetails(UIWindowScene *scene) {
     NSTimer *wall = [screen valueForKey:@"_clockTimer"], *tick = [screen valueForKey:@"_progress"];
     UILabel *elapsed = [progress valueForKey:@"_played"], *remaining = [progress valueForKey:@"_left"];
     HARNESS_CHECK(!clock.hidden && clock.text.length && wall.valid && tick.valid && !progress.hidden && [elapsed.text isEqual:@"0:30"]);
+    [screen setMixerOpen:YES];
+    HARNESS_CHECK(tick.valid && !stage.alpha);
+    SGTitleHarnessMissingLines = YES;
+    SGRPlayerLandscapeLinesChanged();
+    HARNESS_CHECK(!tick.valid);
+    SGTitleHarnessMissingLines = NO;
+    SGRPlayerLandscapeLinesChanged();
+    tick = [screen valueForKey:@"_progress"];
+    HARNESS_CHECK(tick.valid && !stage.alpha && [[screen valueForKeyPath:@"lyrics.renderingSuspended"] boolValue]);
+    [screen setMixerOpen:NO];
+    HARNESS_CHECK(stage.alpha && ![[screen valueForKeyPath:@"lyrics.renderingSuspended"] boolValue]);
     clock.text = nil;
     [wall fire];
     HARNESS_CHECK(clock.text.length);

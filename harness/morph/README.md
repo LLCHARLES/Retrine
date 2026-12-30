@@ -19,6 +19,10 @@ checks for a second, offset thumbnail and an obscured title at landing,
 records UIKit's continuation arguments, and hit-tests the player
 or mini at completion. Cases include 99% and 100% release, same-turn reverse, re-grab and either
 second decision, and stopping without finishing with the transition owner still alive.
+A close is also sampled over several held positions: the face must leave the side away from the cover
+gradually, over one glass pane of the sheet's shape, stay beside the cover halfway, and come back whole.
+A released card may dip a few points past the bar and ends on it; taking it back or reversing it inside the dip
+must not move it at that instant. A look's plate must follow the moving card's corners down to the bar's own.
 
 Both interactive and automatic opens keep the bar-to-player morph. An interactive opening follower
 is interrupted by a different close owner, with and without reparenting the player. Late callbacks

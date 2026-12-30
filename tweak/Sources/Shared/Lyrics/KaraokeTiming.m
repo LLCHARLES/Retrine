@@ -282,47 +282,32 @@ void SGKaraokeRestoreSpaces(NSArray<SGKaraokePiece *> *pieces, NSString *origina
 
 SGKaraokeLine *SGKaraokePieceLine(NSArray<SGKaraokePiece *> *pieces, NSInteger start, NSInteger end) {
     NSMutableArray<SGKaraokeWord *> *words = [NSMutableArray array];
-    SGKaraokeWord *open = nil;   // the word the next piece runs on into
-    SGKaraokePiece *before = nil;   // the first piece of that word
-    NSMutableString *openText = nil;
-    BOOL spaced = YES;           // a space has gone by, so the next word is not joined to the last
-    for (SGKaraokePiece *piece in pieces) {
-        if (piece.spaceBefore) {
-            open.text = openText;
-            open = nil;
-            before = nil;
-            openText = nil;
-            spaced = YES;
+    BOOL spaced = YES;
+    for (NSUInteger i = 0; i < pieces.count; i++) {
+        SGKaraokePiece *first = pieces[i];
+        if (!first.text.length) { spaced = YES; continue; }
+        SGKaraokeWord *word = [SGKaraokeWord new];
+        word.start = first.start;
+        word.end = first.end;
+        word.joined = !spaced && !first.spaceBefore;
+        NSUInteger from = i;
+        NSMutableString *text = nil;
+        // Unspaced scripts sweep one syllable at a time.
+        if (!SGKaraokeUnspacedScript(first.text)) {
+            while (!pieces[i].spaceAfter && i + 1 < pieces.count) {
+                SGKaraokePiece *next = pieces[i + 1];
+                if (next.spaceBefore || !next.text.length || SGKaraokeUnspacedScript(next.text)) break;
+                if (!text) text = [first.text mutableCopy];
+                [text appendString:next.text];
+                word.end = MAX(word.end, next.end);
+                i++;
+            }
         }
-        // A source times a Chinese or Japanese syllable a piece at a time and never spaces them, so
-        // running them together would light a line up whole instead of sweeping it.
-        BOOL unspaced = SGKaraokeUnspacedScript(piece.text);
-        if (piece.text.length && open && !unspaced) {
-            open.pieces = [open.pieces ?: @[before] arrayByAddingObject:piece];
-            [openText appendString:piece.text];
-            open.end = MAX(open.end, piece.end);
-        } else if (piece.text.length) {
-            open.text = openText;
-            SGKaraokeWord *word = [SGKaraokeWord new];
-            if (unspaced) word.text = piece.text;
-            word.start = piece.start;
-            word.end = piece.end;
-            word.joined = !spaced;
-            [words addObject:word];
-            open = unspaced ? nil : word;
-            before = piece;
-            openText = unspaced ? nil : [piece.text mutableCopy];
-            spaced = NO;
-        }
-        if (!piece.text.length || piece.spaceAfter) {
-            open.text = openText;
-            open = nil;
-            before = nil;
-            openText = nil;
-            spaced = YES;
-        }
+        word.text = text ?: first.text;
+        if (i > from) word.pieces = [pieces subarrayWithRange:NSMakeRange(from, i - from + 1)];
+        [words addObject:word];
+        spaced = pieces[i].spaceAfter;
     }
-    open.text = openText;
     if (!words.count) return nil;
     SGKaraokeLine *line = [SGKaraokeLine new];
     line.words = words;

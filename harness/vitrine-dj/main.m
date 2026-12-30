@@ -19,6 +19,7 @@ void DJPickerChecks(void);
 #import "Shared/VitrineDJ/SGDJSets.h"
 #import "Shared/VitrineDJ/SGDJTaste.h"
 #import "Shared/SpotifyMetadata/SGSpotifyMetadata.h"
+#import "../harness-fail.h"
 
 NSString *SGL(NSString *key, NSString *english) { return english; }
 
@@ -35,6 +36,53 @@ static SGDJSource *source(NSString *uri, SGDJKind kind) {
     SGDJSource *s = [SGDJSource source:uri kind:kind];
     s.tracks = songs(uri, 20);
     return s;
+}
+
+static NSArray<SGDJSource *> *sSources;
+static SGDJSource *sRequest, *sGrows;
+static NSNumber *sKind;
+static BOOL sGoesOn;
+static NSUInteger sSet, sPicks;
+static NSString *sLast;
+static NSArray *fixtureRecent;
+static NSSet *fixtureHidden;
+static double (^const chance)(void) = ^{ return 0.0; };
+static NSDictionary *weights(void) { return @{}; }
+static void remember(NSArray *recent) {
+    if ([fixtureRecent isEqual:recent]) HARNESS_FAIL(@"DJ retried the same exhausted sources without freeing a song");
+    fixtureRecent = recent;
+}
+static void setFrom(SGDJSource *, NSUInteger, void (^)(NSArray<NSString *> *, SGDJSource *));
+#define SGDJOwn() @{@"recent":fixtureRecent}
+#include "build/nextSet.inc"
+#undef SGDJOwn
+
+static void setFrom(SGDJSource *source, NSUInteger failures, SetDone done) {
+    NSSet *out = [fixtureHidden setByAddingObjectsFromArray:fixtureRecent];
+    NSArray *picked = SGDJPickSongs(source, out, SGDJSetMost, chance);
+    if (picked.count) { done(picked, source); return; }
+    source.spent = YES;
+    nextSet(failures, done);
+}
+
+static void exhaustedSources(BOOL requested, BOOL playable) {
+    SGDJSource *small = source(@"small", SGDJKindFamiliar), *other = source(@"other", SGDJKindFamiliar);
+    small.tracks = songs(@"small", 2);
+    other.tracks = songs(@"other", 3);
+    sSources = requested ? @[small, other, source(@"hits", SGDJKindPopular)] : @[small, other];
+    sKind = requested ? @(SGDJKindFamiliar) : nil;
+    fixtureRecent = @[other.tracks[0], @"unrelated"];
+    fixtureHidden = playable ? NSSet.set : [NSSet setWithObject:other.tracks[1]];
+    ++sPicks;
+    __block BOOL completed = NO;
+    nextSet(0, ^(NSArray *picked, SGDJSource *from) {
+        HARNESS_CHECK(!completed);
+        completed = YES;
+        if (playable) HARNESS_CHECK(from == other && [picked isEqual:other.tracks]);
+        else HARNESS_CHECK(!picked && !from);
+    });
+    HARNESS_CHECK(completed);
+    HARNESS_CHECK(([fixtureRecent isEqual:requested ? @[@"unrelated"] : @[]]));
 }
 
 // A mix Spotify lists for everyone, `known` of its `count` songs by the artist "liked".
@@ -230,6 +278,10 @@ int main(int argc, const char **argv) {
             return 0;
         }
         DJPickerChecks();
+        exhaustedSources(YES, NO);
+        exhaustedSources(NO, NO);
+        exhaustedSources(YES, YES);
+        exhaustedSources(NO, YES);
         double (^first)(void) = ^{ return 0.0; };
         double (^last)(void) = ^{ return 0.999999; };
 

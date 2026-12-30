@@ -7,6 +7,7 @@
 // printed. Exits non-zero on the first wrong answer.
 #import <UIKit/UIKit.h>
 #import <zlib.h>
+#import <time.h>
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Core/SGPrefs.h"
 #import <Security/Security.h>
@@ -1257,19 +1258,40 @@ static void checkLRCTiming(void) {
     CHECK(SGLyricsLRCResult(@"[offset:250ms]\n[00:01]Hi").karaokeLines.firstObject.start == 1000);
 }
 
+static void checkCreditRoles(void) {
+    for (NSString *token in @[@"music ", @"制作", @"词曲", @"vocal & "]) {
+        NSString *repeat = [@"" stringByPaddingToLength:64 * token.length withString:token startingAtIndex:0];
+        for (NSString *sung in @[repeat, [repeat stringByAppendingString:@"again: here"]]) {
+            NSRange kept = SGLyricsSungRange(@[sung], @"", @"");
+            CHECK(kept.location == 0 && kept.length == 1);
+        }
+    }
+    NSRange kept = SGLyricsSungRange(@[@"总监制、制作人员 / 作词作曲：林", @"制作人声制作 (Mixing Engineer): Lee",
+        @"Music & Lyrics by: Sam", @"I can hear you", @"Backing Vocals, Drums and Bass: Jo"], @"", @"");
+    CHECK(kept.location == 3 && kept.length == 1);
+    kept = SGLyricsSungRange(@[@"Vocals: I can hear you", @"You can hear me"], @"", @"");
+    CHECK(kept.location == 0 && kept.length == 2);
+}
+
 static void checkMalformedTiming(void) {
     // The unpacked 100k-piece sheet is below KuGou's 1 MiB input bound.
+    uint64_t baseline = 0;
     for (NSNumber *size in @[@25000, @100000]) {
         NSUInteger count = size.unsignedIntegerValue;
         NSMutableString *krc = [NSMutableString stringWithString:@"[0,1]"];
         for (NSUInteger i = 0; i < count; i++) [krc appendString:@"<0,1,0>a"];
         NSString *content = packed(krc, @"krc1");
-        NSTimeInterval began = NSProcessInfo.processInfo.systemUptime;
+        uint64_t began = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID);
         NSArray<SGKaraokeLine *> *joined = SGKuGouLines(content);
-        NSTimeInterval elapsed = NSProcessInfo.processInfo.systemUptime - began;
+        uint64_t cpuNs = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - began;
+        NSTimeInterval elapsed = cpuNs / (double)NSEC_PER_SEC;
         CHECK(joined.count == 1 && joined[0].words.count == 1);
         CHECK([joined[0].words[0].text isEqual:[@"" stringByPaddingToLength:count withString:@"a" startingAtIndex:0]]);
+        CHECK(joined[0].words[0].pieces.count == count);
         printf("KRC scaling: %lu pieces, %.3fs, %.3fus/piece\n", (unsigned long)count, elapsed, elapsed * 1e6 / count);
+        // Four times the input: allow triple the CPU per piece, below quadratic growth.
+        if (baseline) CHECK(cpuNs < baseline * 12);
+        else baseline = cpuNs;
     }
     for (id rows in @[NSNull.null, @"not rows", @{}, @[]]) {
         NSData *json = [NSJSONSerialization dataWithJSONObject:@{@"lyrics": @{@"syncType": @"LINE_SYNCED", @"lines": rows}} options:0 error:nil];
@@ -1748,6 +1770,7 @@ int main(int argc, char **argv) {
         checkAlsong();
         checkTimingNames();
         checkLRCTiming();
+        checkCreditRoles();
         checkMalformedTiming();
         checkTTMLVariants();
         checkTTMLRoles();
@@ -1815,6 +1838,9 @@ int main(int argc, char **argv) {
         CHECK(lines.count == 3);
         CHECK([SGKaraokeLineText(lines[0]) isEqualToString:@"Hello world"] && lines[0].words.count == 2);
         CHECK(lines[0].words[0].start == 1000 && lines[0].words[0].end == 1800 && lines[0].words[1].start == 1800);
+        NSArray<SGKaraokePiece *> *pieces = lines[0].words[0].pieces;
+        CHECK(![pieces isKindOfClass:NSMutableArray.class] && [[pieces valueForKey:@"text"] isEqual:(@[@"Hel", @"lo"])]);
+        CHECK(pieces[0].end == 1500 && pieces[1].start == 1500 && !lines[0].words[1].pieces);
         CHECK(lines[0].start == 1000 && lines[0].end == 3000 && lines[0].timing == SGKaraokeTimingWords);
         CHECK(lines[1].words.count == 3 && [SGKaraokeLineText(lines[1]) isEqualToString:@"你好啊"]);
         CHECK(lines[1].words[1].joined && lines[1].words[2].start == 4800 && lines[1].words[2].end == 4801);

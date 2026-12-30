@@ -37,7 +37,8 @@ UIView *SGRRadioMiniPlayer(UIView *existing) { return nil; }
 CGRect SGRSettledPlayerRect(UIWindow *window) { return CGRectNull; }
 BOOL SGRPlayerLandscapeCovers(UIWindow *window) { return NO; }
 @class SGRLook;
-SGRLook *SGRLookNow(void) { return nil; }
+SGRLook *sg_harnessLook;
+SGRLook *SGRLookNow(void) { return sg_harnessLook; }
 void SGRLookDressCard(UIView *glass, UIView *bar, CGFloat radius) {}
 void SGRBarMotionStop(void) {}
 UIFont *SGRLookFont(UIFont *font) { return font; }

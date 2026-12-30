@@ -259,7 +259,7 @@ static void styleGlassPane(UIView *pane) {
     _surface.accessibilityElementsHidden = YES;
     [self addSubview:_surface];
 
-    if (SGRHomeShortcutGlass()) {
+    if (SGRHomeShortcutGlass() && !SGRLookNow()) {
         _glassPane = SGRGlassPane();
         if (_glassPane) {
             _glassPane.userInteractionEnabled = NO;

@@ -983,10 +983,12 @@ static int elementAt(const simd_float4 *rects, float x, float y) {
         [encoder setFragmentTexture:_background atIndex:0];
         [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
     }
-    if (backdrop || textOnly) {
+    if (backdrop) {
         [encoder endEncoding];
         encoder = beginPass(cmd,target,NO);
         if (!encoder) return NO;
+    }
+    if (backdrop || textOnly) {
         // Fragment [[position]] must stay in the same full-screen coordinates
         // as the line map. Clip the words without shifting their viewport.
         CGRect clip = CGRectIntersection(CGRectIntegral(_stagePixels),CGRectMake(0,0,target.width,target.height));

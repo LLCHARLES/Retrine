@@ -424,6 +424,101 @@ static void checkReduceMotionAndReplacement(UIWindow *window, dispatch_block_t d
     });
 }
 
+static void checkColdTimeline(UIWindow *window, SGLaunchAnimationStyle style, dispatch_block_t done) {
+    if (style > SGLaunchAnimationStyleDrops) {
+        done();
+        return;
+    }
+    __block NSUInteger completions = 0;
+    UIView *overlay = SGLaunchAnimationPresentOnWindow(window, style, NO, nil, ^{
+        HARNESS_CHECK(++completions == 1);
+    });
+    HARNESS_CHECK(overlay.superview == window);
+    // Commit in a different clock domain from setup, then hold the first
+    // frame. A wall-clock beginTime would skip or postpone the motion.
+    CALayer *clock = overlay.layer;
+    const CFTimeInterval epoch = 100;
+    clock.speed = 0;
+    clock.timeOffset = epoch;
+    [CATransaction flush];
+
+    dispatch_block_t sample = ^{
+        HARNESS_CHECK(overlay.superview == window && !completions);
+        HARNESS_CHECK(clock.presentationLayer.opacity > 0.99);
+        HARNESS_CHECK(overlay.subviews.count >= 2);
+        CALayer *cover = overlay.subviews.lastObject.layer;
+        clock.timeOffset = epoch + 0.15;
+        [CATransaction flush];
+        CALayer *handoff = cover.presentationLayer;
+        HARNESS_CHECK(handoff && !handoff.hidden && handoff.opacity > 0.99);
+        HARNESS_CHECK(CGRectContainsRect(handoff.frame, overlay.bounds) && handoff.backgroundColor);
+        CGFloat red, green, blue, alpha;
+        UIColor *color = [UIColor colorWithCGColor:handoff.backgroundColor];
+        HARNESS_CHECK([color getRed:&red green:&green blue:&blue alpha:&alpha]);
+        HARNESS_CHECK(alpha > 0.99 && red < 0.1 && green < 0.1 && blue < 0.1);
+        UIView *stage = overlay.subviews[overlay.subviews.count - 2];
+        BOOL nested = style == SGLaunchAnimationStyleWaves || style == SGLaunchAnimationStyleDrops;
+        CALayer *subject = nested ? stage.subviews.firstObject.layer : stage.layer;
+        HARNESS_CHECK(subject != nil);
+        clock.timeOffset = epoch + 0.30 + 0.10;
+        [CATransaction flush];
+        CALayer *revealed = cover.presentationLayer;
+        HARNESS_CHECK(!revealed || revealed.hidden || !revealed.backgroundColor ||
+                      revealed.opacity * CGColorGetAlpha(revealed.backgroundColor) < 0.01);
+        CATransform3D early = subject.presentationLayer.transform;
+        if (nested) {
+            CALayer *ring = stage.layer.sublayers.firstObject;
+            HARNESS_CHECK(ring.presentationLayer.opacity > 0.4);
+            HARNESS_CHECK(stage.layer.sublayers.count > 1);
+            if (style == SGLaunchAnimationStyleDrops)
+                HARNESS_CHECK(stage.layer.sublayers[1].presentationLayer.opacity < 0.01);
+        }
+        // Advance past the handoff and both phase boundaries in one main
+        // thread turn. No UIKit completion can schedule the exit for us.
+        static const double midFade[] = {0, 0.54, 0.48, 0.58, 0.59, 0.59, 0.63};
+        static const double midScale[] = {0, 1.17, 1.15, 1.10, 1.06, 0.825, 1.09};
+        clock.timeOffset = epoch + 0.30 + midFade[style];
+        [CATransaction flush];
+        CALayer *visible = subject.presentationLayer;
+        CGFloat scale = hypot(visible.transform.m11, visible.transform.m12);
+        CGFloat opacity = clock.presentationLayer.opacity;
+        if (fabs(opacity - 0.5) > 0.01 || fabs(scale - midScale[style]) > 0.01)
+            HARNESS_FAIL(@"%@ mid-fade: opacity %.3f scale %.3f", SGLaunchAnimationStyleName(style), opacity, scale);
+        if (style == SGLaunchAnimationStyleVinyl) {
+            HARNESS_CHECK(fabs(visible.position.y - CGRectGetMidY(overlay.bounds) + 14) < 0.1);
+            CGFloat initialAngle = atan2(early.m12, early.m11);
+            CGFloat laterAngle = atan2(visible.transform.m12, visible.transform.m11);
+            HARNESS_CHECK(initialAngle > 1.3 && initialAngle < 1.7);
+            HARNESS_CHECK(laterAngle > 0.4 && laterAngle < 0.9);
+        }
+        if (style == SGLaunchAnimationStyleDrops) {
+            HARNESS_CHECK(stage.subviews.count > 1);
+            CGPoint drop = stage.subviews[1].layer.presentationLayer.position;
+            HARNESS_CHECK(fabs(hypot(drop.x - 120, drop.y - 120) - 100) < 0.1);
+        }
+        clock.beginTime = [clock.superlayer convertTime:CACurrentMediaTime() fromLayer:nil];
+        clock.speed = 1;
+        HarnessWhen(@"cold timeline completed", ^BOOL {
+            return completions == 1 && !overlay.superview;
+        }, ^{
+            checkColdTimeline(window, style + 1, done);
+        });
+    };
+    if (style == SGLaunchAnimationStyleGlass) {
+        // Let the app clock pass the entire splash plus the former watchdog
+        // margin while the overlay's visible timeline has not yet advanced.
+        CFTimeInterval watchdogDeadline = CACurrentMediaTime() + 0.30 + 0.75 + 0.35;
+        HarnessWhen(@"app clock beyond watchdog", ^BOOL {
+            return CACurrentMediaTime() > watchdogDeadline;
+        }, ^{
+            HARNESS_CHECK([clock convertTime:CACurrentMediaTime() fromLayer:nil] == epoch);
+            sample();
+        });
+    } else {
+        sample();
+    }
+}
+
 static void runChecks(UIWindow *window, LaunchFixture *late) {
     // Cold-launch observer was armed with Glass before UIApplicationMain.
     // Wait until cold-launch overlay finishes and cleans up, then verify no replay on reactivation.
@@ -447,11 +542,13 @@ static void runChecks(UIWindow *window, LaunchFixture *late) {
         checkArtworkCache(window, ^{
             checkReduceMotionAndReplacement(window, ^{
                 checkAllStylesPresentation(window, SGLaunchAnimationAllStyles(), 0, ^{
-                    checkSettingsUI(window, ^{
-                        resetPrefs();
-                        SGLaunchArtworkClearCache();
-                        puts("launch-animation: prefs, shuffle, cache, 8 styles, reduce-motion and settings passed");
-                        exit(0);
+                    checkColdTimeline(window, SGLaunchAnimationStyleGlass, ^{
+                        checkSettingsUI(window, ^{
+                            resetPrefs();
+                            SGLaunchArtworkClearCache();
+                            puts("launch-animation: prefs, shuffle, cache, 8 styles, reduce-motion and settings passed");
+                            exit(0);
+                        });
                     });
                 });
             });

@@ -22,6 +22,7 @@
 // Every hook installs only while Redesigned UI is on (SGRedesignedUI).
 // Threading: main thread only.
 #import <UIKit/UIKit.h>
+#import "Core/SGPrefs.h"
 #import "Redesigned/Kit/SGRLayout.h"
 #import "Redesigned/Home/HomeRules.h"
 
@@ -92,9 +93,14 @@ static inline NSInteger SGRHomeStoredTopPicksStyle(void) {
 
 #define SGRHomeCustomShortcutsChanged @"SGRHomeCustomShortcutsChanged"
 
-static inline BOOL SGRHomeHasCustomSectionOrder(void) {
+static inline BOOL SGRHomeStoredCustomSectionOrder(void) {
     NSArray *order = [NSUserDefaults.standardUserDefaults arrayForKey:SGRKeyHomeSectionOrder];
     return [order isKindOfClass:NSArray.class] && order.count > 0;
+}
+
+static inline BOOL SGRHomeHasCustomSectionOrder(void) {
+    static SGPrefsAnswer kept;
+    return SGPrefsAnswered(&kept, SGRHomeStoredCustomSectionOrder);
 }
 
 static inline NSInteger SGRHomeClampShortcutRowsInline(NSInteger rows) {

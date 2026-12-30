@@ -85,6 +85,10 @@
     [self measurePoster:poster];
 }
 
+- (BOOL)canStartFile {
+    return !_stopped && !_file;
+}
+
 - (void)startFile:(NSURL *)file {
     _file = file;
     SGRPlayerMotionRecoveryBegin(&_recovery);

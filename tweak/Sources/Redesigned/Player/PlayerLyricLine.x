@@ -406,14 +406,14 @@ static void placeCoverLine(UIView *host, SGRLyricLineView *line) {
     [line setRightToLeft:rtl];
     if (line.aboveBar) {
         if (wants) room = compactSlot(host, stack, title, slot, line);
-    } else if (clear && stack && host.bounds.size.height > host.bounds.size.width) {
+    } else if ((clear || clip) && stack && host.bounds.size.height > host.bounds.size.width) {
         CGRect unshrunk = CGRectMake(art.center.x - art.bounds.size.width / 2, art.center.y - art.bounds.size.height / 2,
                                      art.bounds.size.width, art.bounds.size.height);
         CGFloat top = clip ? host.safeAreaInsets.top : CGRectGetMaxY([host convertRect:unshrunk fromView:tilt]);
         CGFloat bottom = CGRectGetMinY(anchor);
         // Artwork and chip detection use the player's content margins, not the title's live inset.
         CGRect content = CGRectInset(host.bounds, 3 * SGRGrid, 0);
-        CGRect normal = SGRPlayerNormalCover(host, tilt, content.size.width);
+        CGRect normal = clear ? SGRPlayerNormalCover(host, tilt, content.size.width) : CGRectNull;
         // The floating unit can be the first row *inside* the stack. Search independently
         // of the reserved cover's bottom, including on the pass that first finds the switch.
         CGFloat searchTop = !clip && wants && !CGRectIsNull(normal) ? normal.origin.y : top;

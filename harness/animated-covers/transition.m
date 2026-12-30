@@ -41,6 +41,7 @@
 CGRect SGRPlayerCoverFrameIn(UIView *host) { return CGRectMake(20,80,260,260); }
 UIColor *SGRPlayerOpeningColor(void) { return UIColor.blackColor; }
 UIView *SGRPlayerOpeningStill(UIImage *image, CGRect bounds) { return nil; }
+NSNotificationName const SGRPlayerMotionDidChangeNotification = @"fixture.motion";
 BOOL SGRPlayerWantsStill(void) { return NO; }
 void SGRPlayerOpeningCoverChanged(UIView *overlay, BOOL opening) {}
 CGRect SGRPlayerOpeningCoverIn(UIView *host) { return CGRectNull; }
@@ -57,6 +58,7 @@ void SGRPlayerFieldMorphChanged(id morph, BOOL active) {}
 BOOL SGRPlayerBackdropShowing(void) { return NO; }
 CALayer *SGRPlayerMorphBackdrop(UIView *container, CGFloat *feather) { return nil; }
 UIImage *SGCurrentArtwork(void) { return [UIImage systemImageNamed:@"square.fill"]; }
+UIImage *SGRPlayerOpeningArtwork(void) { return SGCurrentArtwork(); }
 NSNotificationName const SGCurrentArtworkDidChange = @"fixture.picture";
 
 void CoverFixtureAwaitRelease(void);

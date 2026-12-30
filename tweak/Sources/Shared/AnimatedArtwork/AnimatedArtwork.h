@@ -55,6 +55,7 @@ BOOL SGMotionAppleMusicOn(void);
 // The track's Canvas video as its metadata names it (canvas.url, of a canvas.type that is a video, under either
 // name), or nil.
 NSURL *SGMotionCanvasIn(NSDictionary *metadata);
+NSURL *SGMotionKnownCanvas(NSString *uri, NSDictionary *metadata);
 // The first clip the order finds for the track `uri`, as a local file, or nil, and the key of the source it
 // came from. `canvas` is the track's Canvas video, nil when its metadata names none, and then Spotify's
 // Canvas service is asked for it. Main queue.
@@ -172,6 +173,8 @@ void SGMotionCacheClear(void (^done)(BOOL complete));
 void SGMotionPoster(NSURL *file, void (^done)(UIImage *poster));
 // Main queue. Inline on memory hit. Never wait for video decoding; a miss warms the next opening.
 void SGMotionOpeningPoster(NSURL *file, void (^done)(UIImage *poster));
+// Main queue, memory only. An opening frame does not lease the movie for playback.
+UIImage *SGMotionLoadedPoster(NSURL *address);
 
 // Settings: what the lock screen shows and the lyrics' style; below iOS 26 the one row
 // SGLockScreenArtworkNeedsRow, which says the setting needs iOS 26 and, tapped, why.

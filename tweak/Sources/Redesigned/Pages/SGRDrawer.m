@@ -12,7 +12,7 @@
 #import "Shared/AppBackground/SGAppBackgroundStore.h"
 #import "Shared/AppBackground/SGBackgroundContrast.h"
 
-static char wellKey, washKey, pageKey, leadingKey;
+static char wellKey, washKey, pageKey, leadingKey, highlightKey;
 static CGFloat wellSide(void) { return SGRGlassCircleSize - SGRGrid; }
 
 static NSInteger drawerRGB(UIColor *color) {
@@ -206,6 +206,23 @@ static UIView *rowIcon(UIView *host) {
     });
 }
 
+// Encore.Box springs this shape's opacity and transform over the well. Leave control tracking intact.
+static void updateHighlight(UIView *host, UIView *row) {
+    CALayer *previous = objc_getAssociatedObject(host, &highlightKey);
+    CALayer *highlight = nil;
+    for (CALayer *layer in row.layer.sublayers) {
+        if ([layer isKindOfClass:CAShapeLayer.class] && [layer.name isEqual:@"com.spotify.encore.animationLayer"]) {
+            highlight = layer;
+            break;
+        }
+    }
+    if (previous == highlight) return;
+    previous.hidden = NO;
+    if (highlight.hidden) highlight = nil;
+    highlight.hidden = YES;
+    objc_setAssociatedObject(host, &highlightKey, highlight, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
 static void layoutRow(UICollectionViewCell *cell, UIView *icon, SGRThemePalette *theme, BOOL refreshAccent) {
     UIView *host = cell.contentView;
     CGRect frame = icon ? SGFrameIn(icon, host) : CGRectZero;
@@ -218,8 +235,13 @@ static void layoutRow(UICollectionViewCell *cell, UIView *icon, SGRThemePalette 
         center.y >= radius && center.y + radius <= host.bounds.size.height &&
         !CGRectIsEmpty(frame) && MAX(frame.size.width, frame.size.height) <= wellSide() &&
         !SGClassNamed(cell.class, @"AddAccountCell") && !SGClassNamed(cell.class, @"ListeningActivity");
-    for (UIView *v = icon; leading && v != host; v = v.superview)
-        if (v.layer.cornerRadius > 0 || [v isKindOfClass:UIScrollView.class] || SGClassNamed(v.class, @"Facepile")) leading = NO;
+    UIView *row = nil;
+    for (UIView *v = icon; leading && v != host; v = v.superview) {
+        if ([v isKindOfClass:SGClassOnce(objc_lookUpClass("_TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow"))]) row = v;
+        if ((v.layer.cornerRadius > 0 && v.bounds.size.width < host.bounds.size.width - 2 * SGRSideMargin) ||
+            [v isKindOfClass:UIScrollView.class] || SGClassNamed(v.class, @"Facepile")) leading = NO;
+    }
+    updateHighlight(host, leading ? row : nil);
     UIView *previous = objc_getAssociatedObject(host, &leadingKey);
     UIView *current = leading && theme ? icon : nil;
     if (previous != current) {

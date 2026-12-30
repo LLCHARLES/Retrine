@@ -6,6 +6,7 @@
 #import "Redesigned/Kit/SGRAccent.h"
 #import "Redesigned/Kit/SGRAccentSwatches.h"
 #import "TabBarInk.h"
+#import "Redesigned/Theme/AppLook.h"
 #import "Redesigned/Theme/SGRTheme.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/Kit/SGRModeFinish.h"
@@ -24,7 +25,7 @@ static inline BOOL SGRUsesCustomTabSurface(void) {
 }
 
 static inline BOOL SGRUsesLegacyPlatter(void) {
-    return SGBelowiOS26() || SGRUsesCustomTabSurface();
+    return SGBelowiOS26() || SGRUsesCustomTabSurface() || SGRLookNow();
 }
 
 typedef NS_ENUM(NSInteger, SGRMiniTintMode) {
@@ -169,9 +170,7 @@ static inline UIColor *SGRBarSelectedInk(void) {
 }
 
 static inline UIColor *SGRBarTextInk(BOOL secondary) {
-    if (secondary && SGModeCinema(SGCurrentVisualMode())) return SGColorRGB(0xE0E4EA);
-    if (SGCurrentVisualMode() == SGModeTokyoStereo) return SGColorRGB(secondary ? 0xC1D1CD : 0x93FFDC);
-    if (SGCurrentVisualMode() == SGModeAeroDay) return SGColorRGB(secondary ? 0x294862 : 0x082947);
+    if (SGCurrentVisualMode()) return SGRModeBarInk(SGCurrentVisualMode(), secondary);
     if (!SGRThemeEnabled() || SGRBarStyle() == UIUserInterfaceStyleLight) return secondary ? SGRSecondary() : SGRPrimary();
     return secondary ? [UIColor colorWithWhite:0.90 alpha:1] : UIColor.whiteColor;
 }

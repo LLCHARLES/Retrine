@@ -7,7 +7,8 @@
 #import "SGREditorial.h"
 #import "AlbumSpotifyCounts.h"
 
-static const CGFloat kSide = 20, kVertical = 12;
+static const CGFloat kSide = 20, kVertical = 12, kCompactTop = 4;
+static const NSInteger kCompactLines = 2;
 static char kNotesKey, kFooterNoteKey;
 char SGRAlbumNotesCollectionOwnerKey;
 
@@ -18,30 +19,90 @@ SGRAlbumNotesPlace SGRAlbumNotesWhere(void) {
 
 @implementation SGRAlbumNoteView {
     UILabel *_label;
+    UILabel *_ruler;   // measures a cut without touching what is shown
+    CGFloat _fittedWidth, _shownWidth;
+    NSAttributedString *_fitted;
+    BOOL _cut;
 }
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     _label = [UILabel new];
     _label.numberOfLines = 0;
     [self addSubview:_label];
+    _ruler = [UILabel new];
     self.isAccessibilityElement = YES;
     [self addTarget:self action:@selector(openNote) forControlEvents:UIControlEventTouchUpInside];
     return self;
 }
-- (void)updateText {
-    NSString *summary = _notes[@"short"], *full = _notes[@"standard"];
-    BOOL more = full.length && ![full isEqual:summary];
+- (BOOL)hasFullNote {
+    NSString *full = _notes[@"standard"];
+    return full.length && ![full isEqual:_notes[@"short"]];
+}
+- (CGSize)sizeOf:(NSAttributedString *)text lines:(NSInteger)lines width:(CGFloat)width {
+    _ruler.numberOfLines = lines;
+    _ruler.attributedText = text;
+    return [_ruler sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)];
+}
+// UILabel's own line breaks, in whatever script: cut to the lines allowed, the text is no shorter.
+- (BOOL)fitsCompact:(NSAttributedString *)text width:(CGFloat)width {
+    return [self sizeOf:text lines:0 width:width].height - [self sizeOf:text lines:kCompactLines width:width].height < 1;
+}
+// What shows in text `width` wide; _cut says whether it is less than the summary.
+- (NSAttributedString *)previewForTextWidth:(CGFloat)width {
+    if (_fitted && _fittedWidth == width) return _fitted;
+    NSString *summary = _notes[@"short"];
+    BOOL more = [self hasFullNote];
     UIFont *font = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline compatibleWithTraitCollection:self.traitCollection];
-    _label.attributedText = SGREditorialPreview(summary, font, more, NO);
+    _fittedWidth = width;
+    _cut = NO;
+    _fitted = SGREditorialPreview(summary, font, more, NO);
+    if (!_compactUnderPlay || width <= 0 ||
+        UIContentSizeCategoryIsAccessibilityCategory(self.traitCollection.preferredContentSizeCategory) ||
+        [self fitsCompact:_fitted width:width]) return _fitted;
+    // Paragraph breaks would spend the two lines on white space.
+    NSCharacterSet *spaces = NSCharacterSet.whitespaceAndNewlineCharacterSet;
+    NSArray<NSString *> *words = [[summary componentsSeparatedByCharactersInSet:spaces]
+        filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"length > 0"]];
+    NSString *line = [words componentsJoinedByString:@" "];
+    _fitted = SGREditorialPreview(line, font, more, NO);
+    if ([self fitsCompact:_fitted width:width]) return _fitted;
+    _cut = YES;
+    NSAttributedString *(^cutAt)(NSUInteger) = ^NSAttributedString *(NSUInteger end) {
+        if (end < line.length) end = [line rangeOfComposedCharacterSequenceAtIndex:end].location;
+        while (end && [spaces characterIsMember:[line characterAtIndex:end - 1]]) end--;
+        return SGREditorialPreview([[line substringToIndex:end] stringByAppendingString:@"…"], font, YES, NO);
+    };
+    NSUInteger fits = 0, limit = line.length;
+    while (fits < limit) {
+        NSUInteger middle = fits + (limit - fits + 1) / 2;
+        if ([self fitsCompact:cutAt(middle) width:width]) fits = middle;
+        else limit = middle - 1;
+    }
+    _fitted = cutAt(fits);
+    return _fitted;
+}
+- (void)showPreview:(CGFloat)width {
+    _shownWidth = width;
+    _label.attributedText = [self previewForTextWidth:MAX(0, width - 2 * kSide)];
+    BOOL more = _cut || [self hasFullNote];
     self.userInteractionEnabled = more;
-    self.accessibilityLabel = summary;
+    self.accessibilityLabel = _notes[@"short"];
     self.accessibilityTraits = more ? UIAccessibilityTraitButton : UIAccessibilityTraitStaticText;
     self.accessibilityHint = more ? SGL(@"settings.album.notes.open", @"Read the full album note") : nil;
+}
+- (void)updateText {
+    _fitted = nil;
+    [self showPreview:self.bounds.size.width];
     [self invalidateIntrinsicContentSize];
     [self setNeedsLayout];
 }
 - (void)setNotes:(NSDictionary *)notes {
     _notes = [notes copy];
+    [self updateText];
+}
+- (void)setCompactUnderPlay:(BOOL)compact {
+    if (_compactUnderPlay == compact) return;
+    _compactUnderPlay = compact;
     [self updateText];
 }
 - (void)traitCollectionDidChange:(UITraitCollection *)previous {
@@ -50,20 +111,30 @@ SGRAlbumNotesPlace SGRAlbumNotesWhere(void) {
                    previous.accessibilityContrast != self.traitCollection.accessibilityContrast))
         [self updateText];
 }
+- (UIEdgeInsets)textInsets {
+    return UIEdgeInsetsMake(_compactUnderPlay ? kCompactTop : kVertical, kSide, kVertical, kSide);
+}
 - (CGFloat)heightForWidth:(CGFloat)width {
     if (!_notes || width <= 2 * kSide) return 0;
-    return ceil([_label sizeThatFits:CGSizeMake(width - 2 * kSide, CGFLOAT_MAX)].height) + 2 * kVertical;
+    UIEdgeInsets insets = [self textInsets];
+    CGFloat room = width - insets.left - insets.right;
+    return ceil([self sizeOf:[self previewForTextWidth:room] lines:0 width:room].height) + insets.top + insets.bottom;
 }
 - (CGSize)intrinsicContentSize {
     return CGSizeMake(UIViewNoIntrinsicMetric, [self heightForWidth:self.superview.bounds.size.width]);
 }
 - (void)layoutSubviews {
     [super layoutSubviews];
-    _label.frame = CGRectInset(self.bounds, kSide, kVertical);
+    if (_compactUnderPlay && _notes && _shownWidth != self.bounds.size.width) {
+        [self showPreview:self.bounds.size.width];
+        [self invalidateIntrinsicContentSize];
+    }
+    _label.frame = UIEdgeInsetsInsetRect(self.bounds, [self textInsets]);
 }
 - (void)openNote {
-    if (!self.userInteractionEnabled || ![_notes[@"standard"] length]) return;
-    SGRPresentEditorial(SGL(@"settings.album.notes.title", @"Album notes"), _notes[@"standard"]);
+    NSString *full = _notes[@"standard"], *note = full.length ? full : _notes[@"short"];
+    if (!self.userInteractionEnabled || !note.length) return;
+    SGRPresentEditorial(SGL(@"settings.album.notes.title", @"Album notes"), note);
 }
 @end
 
@@ -133,6 +204,7 @@ static void placeUnderPlay(UIView *header, SGRAlbumNotesState *state) {
             [stack insertArrangedSubview:note atIndex:index + 1];
             noteDiagnostic(state, @"header-attached", @"display: Under Play attached after header");
         }
+        note.compactUnderPlay = YES;
         [note invalidateIntrinsicContentSize];
         return;
     }
@@ -645,6 +717,7 @@ CGFloat SGRAlbumNotesFooterHeight(UICollectionViewCell *cell, CGFloat width) {
         objc_setAssociatedObject(cell, &kFooterNoteKey, note, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (!note) return 0;
+    note.compactUnderPlay = NO;
     if (note.superview != cell) {
         noteDiagnostic(state, @"footer-attached", @"display: Under tracks attached to Album.Copyright");
         [cell addSubview:note];

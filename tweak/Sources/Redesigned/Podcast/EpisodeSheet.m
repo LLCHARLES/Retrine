@@ -218,7 +218,7 @@ typedef NS_ENUM(NSUInteger, SGREpisodeSheetPhase) {
     _clock = nil;
 }
 
-- (BOOL)sync {
+- (void)sync {
     UIWindow *window = self.viewIfLoaded.window;
     UIScene *scene = window.windowScene;
     if (_phase == SGREpisodeSheetDisappeared || (!window && _phase != SGREpisodeSheetPreparing) ||
@@ -227,18 +227,28 @@ typedef NS_ENUM(NSUInteger, SGREpisodeSheetPhase) {
         UIApplication.sharedApplication.applicationState != UIApplicationStateActive ||
         (scene && (_pausedScene == scene || scene.activationState != UISceneActivationStateForegroundActive))) {
         [self stopClock];
-        return NO;
+        return;
     }
     SPTPlayerState *state = _episode.live;
     if (!state) {
         [self stopClock];
         self.view.hidden = YES;
         [self.navigationController dismissViewControllerAnimated:NO completion:nil];
-        return NO;
+        return;
     }
-    [self updateSpeed:SGPlayerNativePlaybackSpeed(state)];
-    SGREpisodeCue *cue = [SGREpisodeTimeline activeIn:self.cues position:state.position];
-    if (_active == cue) return YES;
+    double rate = SGPlayerNativePlaybackSpeed(state);
+    [self updateSpeed:rate];
+    NSArray *cues = self.cues;
+    if (_phase != SGREpisodeSheetVisible || !cues.count || state.isPaused || !state.isPlaying ||
+        state.isLoading || ([state respondsToSelector:@selector(isBuffering)] && state.isBuffering) || !(rate > 0)) {
+        [self stopClock];
+    } else if (!_clock) {
+        // Position advances between player reports. Keep the highlight within a quarter second of playback.
+        __weak SGREpisodeSheet *weak = self;
+        _clock = [NSTimer scheduledTimerWithTimeInterval:0.25 repeats:YES block:^(NSTimer *timer) { [weak sync]; }];
+    }
+    SGREpisodeCue *cue = [SGREpisodeTimeline activeIn:cues position:state.position];
+    if (_active == cue) return;
     _active = cue;
     for (NSIndexPath *path in _list.indexPathsForVisibleRows)
         [self style:[_list cellForRowAtIndexPath:path] cue:_results[path.row]];
@@ -246,19 +256,14 @@ typedef NS_ENUM(NSUInteger, SGREpisodeSheetPhase) {
         NSUInteger row = [_results indexOfObjectIdenticalTo:cue];
         [_list scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:row inSection:0] atScrollPosition:UITableViewScrollPositionMiddle animated:NO];
     }
-    return YES;
 }
 
-- (void)playerStateDidChange:(SPTPlayerState *)state {
+- (void)playerStateDidReport:(SPTPlayerState *)state {
     if (self.viewIfLoaded.window) [self sync];
 }
 
-- (void)startClock {
-    [self stopClock];
-    if (![self sync]) return;
-    // Position advances between player reports. Keep the highlight within a quarter second of playback.
-    __weak SGREpisodeSheet *weak = self;
-    _clock = [NSTimer scheduledTimerWithTimeInterval:0.25 repeats:YES block:^(NSTimer *timer) { [weak sync]; }];
+- (void)playerStateDidChange:(SPTPlayerState *)state {
+    // Every publication, including position-only seeks, was handled in playerStateDidReport:.
 }
 
 - (void)activityChanged:(NSNotification *)notification {
@@ -271,7 +276,7 @@ typedef NS_ENUM(NSUInteger, SGREpisodeSheetPhase) {
     } else {
         _appPaused = !active;
     }
-    if (active && _phase == SGREpisodeSheetVisible) [self startClock];
+    if (active && _phase == SGREpisodeSheetVisible) [self sync];
     else [self stopClock];
 }
 
@@ -279,7 +284,8 @@ typedef NS_ENUM(NSUInteger, SGREpisodeSheetPhase) {
     [super viewDidAppear:animated];
     _phase = SGREpisodeSheetVisible;
     _active = nil;
-    [self startClock];
+    [self stopClock];
+    [self sync];
 }
 
 - (void)viewDidDisappear:(BOOL)animated {

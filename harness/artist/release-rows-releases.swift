@@ -9,6 +9,7 @@ public enum ReleasesPageItem {
     case titleRow(TitleRowItem)
     case releaseRow(ReleaseRowItem)
     case releaseRowWithAlbumV4(ReleaseRowWithAlbumV4Item)
+    case errorRow
 }
 
 struct ElementContentConfiguration<Props>: UIContentConfiguration {
@@ -75,7 +76,9 @@ public final class SGRReleasesPageFixture: NSObject {
         var items = [Int: Entry]()
         for (i, album) in albums.enumerated() {
             let props: ReleasesPageItem
-            if album.hasPrefix("spotify:"), let url = URL(string: album) {
+            if album == "Fixture.Error" {
+                props = .errorRow
+            } else if album.hasPrefix("spotify:"), let url = URL(string: album) {
                 props = .releaseRow(.init(id: album, uri: url))
             } else {
                 props = .titleRow(.init(id: album, title: album))

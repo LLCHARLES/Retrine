@@ -293,6 +293,18 @@ static void exerciseMotion(UINavigationController *nav, BOOL artist) {
     postMotion(UIAccessibilityReduceMotionStatusDidChangeNotification);
     awaitPlaying(h);
     AVPlayer *outgoing = graph(h);
+    if (artist) {
+        UIViewController *sheet = [UIViewController new];
+        sheet.modalPresentationStyle = UIModalPresentationPageSheet;
+        sheet.sheetPresentationController.detents = @[UISheetPresentationControllerDetent.mediumDetent];
+        sheet.view.traitOverrides.displayScale = 2;
+        [owner presentViewController:sheet animated:NO completion:nil];
+        untilMotion(@"artist held under sheet", ^BOOL { return sheet.view.window && !outgoing.rate; });
+        HARNESS_CHECK(graph(h) == outgoing && surface(h).opacity == 1);
+        [sheet dismissViewControllerAnimated:NO completion:nil];
+        untilMotion(@"artist resumed after sheet", ^BOOL { return !owner.presentedViewController && outgoing.rate > 0; });
+        HARNESS_CHECK(graph(h) == outgoing);
+    }
     pop.driver = [UIPercentDrivenInteractiveTransition new];
     [nav popViewControllerAnimated:YES];
     untilMotion(@"playing outgoing animation installed", ^BOOL{ return pop.outgoing != nil; });

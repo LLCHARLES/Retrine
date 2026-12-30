@@ -12,14 +12,19 @@ static void layoutSection(UICollectionViewCell *cell) {
     [cell layoutIfNeeded];
 }
 
+@interface _TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow : UIView @end
+@implementation _TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow @end
+
 @interface LikedFixtureList : UICollectionView
 @property (nonatomic) BOOL scanned;
+@property (nonatomic, weak) UICollectionViewCell *liked;
 @property (nonatomic, strong) UICollectionViewCell *popular;
 @end
 @implementation LikedFixtureList
 - (NSArray<UICollectionViewCell *> *)visibleCells {
     self.scanned = YES;
-    return self.popular ? @[self.popular] : @[];
+    if (!self.liked) return @[];
+    return self.popular ? @[self.liked, self.popular] : @[self.liked];
 }
 @end
 
@@ -28,10 +33,19 @@ static UICollectionViewCell *earlyLikedRow(UIView *page) {
                                                collectionViewLayout:[UICollectionViewFlowLayout new]];
     [page addSubview:list];
     UICollectionViewCell *cell = (id)box(list, _TtC12Element_List18CollectionViewCell.class, list.bounds, nil);
-    UIView *row = box(cell.contentView, UIView.class, cell.bounds, @"Components.UI.LikedSongs.Row");
-    box(row, UIButton.class, CGRectMake(12, 8, 48, 48), @"artist-avatar");
-    label(row, row.bounds, @"12 liked songs", 15, UIColor.whiteColor, nil);
+    list.liked = cell;
+    UIView *row = box(cell.contentView, UIView.class, CGRectZero, @"Components.UI.LikedSongs.Row");
+    UIView *content = box(row, UIView.class, CGRectZero, nil);
+    row.backgroundColor = content.backgroundColor = UIColor.blackColor;
+    UIView *avatar = box(content, UIButton.class, CGRectMake(12, 8, 48, 48), @"artist-avatar");
+    UIView *disc = box(avatar, UIView.class, CGRectMake(28, 28, 26, 26.125), nil);
+    disc.backgroundColor = UIColor.blackColor;
+    box(disc, UIImageView.class, CGRectMake(4, 4, 16, 16), nil);
+    label(content, cell.bounds, @"12 liked songs", 15, UIColor.whiteColor, nil);
     layoutSection(cell);
+    HARNESS_CHECK(!row.layer.shadowOpacity && !content.layer.shadowOpacity && !avatar.layer.shadowOpacity);
+    HARNESS_CHECK(disc.layer.shadowOpacity > 0 && [disc.backgroundColor isEqual:UIColor.clearColor]);
+    row.frame = content.frame = cell.bounds;
     HARNESS_CHECK(!SGRArtistLikedLabelForPage(page));
     HARNESS_CHECK([row.subviews.firstObject isKindOfClass:UIVisualEffectView.class]);
     return cell;
@@ -54,6 +68,17 @@ static void verifyLikedRow(UICollectionViewCell *cell, UIView *page, UIView *hea
     UIView *avatar = SGRFindByIdentifier(row, @"artist-avatar", NULL);
     UIView *card = row.subviews.firstObject;
     HARNESS_CHECK([card isKindOfClass:UIVisualEffectView.class] && CGRectContainsRect(card.frame, CGRectInset(avatar.frame, -4, -4)));
+    UIView *more = SGRFindByIdentifier(header, @"Components.UI.ContextMenuButton*", NULL);
+    NSString *identifier = more.accessibilityIdentifier;
+    more.accessibilityIdentifier = @"Components.UI.ContextMenuButton-1Xyo4u8uXC1ZmMpatF05PJ";
+    [header setNeedsLayout];
+    [header layoutIfNeeded];
+    HARNESS_CHECK(!SGRArtistPageArtist(page, NULL) && !SGRArtistLikedLabelForPage(page));
+    HARNESS_CHECK(card.superview == row && CGRectEqualToRect(card.frame, CGRectMake(4, 2, 312, 60)));
+    more.accessibilityIdentifier = identifier;
+    [header setNeedsLayout];
+    [header layoutIfNeeded];
+    HARNESS_CHECK(card.superview == row && SGRArtistLikedRowForPage(page) == row);
     extern NSURL *artistHarnessRoute;
     NSURL *savedRoute = artistHarnessRoute;
     [page bringSubviewToFront:list];
@@ -84,11 +109,26 @@ static void verifyLikedRow(UICollectionViewCell *cell, UIView *page, UIView *hea
     }
     [action removeFromSuperview];
     artistHarnessRoute = savedRoute;
+    [cell prepareForReuse];
+    HARNESS_CHECK(!card.superview && cell.contentView.subviews.count == 1);
+    [cell layoutIfNeeded];
+    HARNESS_CHECK([row.subviews.firstObject isKindOfClass:UIVisualEffectView.class]);
+    UIView *content = avatar.superview;
+    [row removeFromSuperview];
+    row = box(cell.contentView, _TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow.class,
+              cell.bounds, @"Components.UI.LikedSongs.Row");
+    [row addSubview:content];
+    [row setNeedsLayout];
+    [row layoutIfNeeded];
+    HARNESS_CHECK(SGRArtistLikedRowForPage(page) == row && [row.subviews.firstObject isKindOfClass:UIVisualEffectView.class]);
+    [row.subviews.firstObject removeFromSuperview];
+    HARNESS_AWAIT([row.subviews.firstObject isKindOfClass:UIVisualEffectView.class]);
     list.scanned = NO;
     SGSetInt(SGRKeyArtistLikedStyle, SGRArtistLikedStyleCovers);
     SGSetEnabled(SGRKeyArtistHideLikedPill, YES);
     layoutSection(cell);
     HARNESS_CHECK(!list.scanned);
+    HARNESS_CHECK(row.subviews.count == 1 && cell.contentView.subviews.count == 1);
     SGSetEnabled(SGRKeyArtistHideLikedPill, NO);
     UICollectionViewLayoutAttributes *fit = [UICollectionViewLayoutAttributes layoutAttributesForCellWithIndexPath:discPath(0)];
     fit.frame = cell.bounds;
@@ -103,8 +143,7 @@ static void verifyLikedRow(UICollectionViewCell *cell, UIView *page, UIView *hea
     SGSetInt(SGRKeyArtistLikedStyle, SGRArtistLikedStyleHeader);
     layoutSection(cell);
     HARNESS_CHECK(!list.scanned && !SGRArtistLikedForPage(page).covers.count);
-    UIView *more = SGRFindByIdentifier(header, @"Components.UI.ContextMenuButton*", NULL);
-    NSString *identifier = more.accessibilityIdentifier;
+    HARNESS_CHECK(row.subviews.count == 1 && cell.contentView.subviews.count == 1);
     NSURL *original = root.fixtureURI;
     root.fixtureURI = [NSURL URLWithString:@"spotify:artist:1Xyo4u8uXC1ZmMpatF05PJ"];
     more.accessibilityIdentifier = @"Components.UI.ContextMenuButton-1Xyo4u8uXC1ZmMpatF05PJ";
@@ -148,8 +187,6 @@ static UIColor *checkCardInk(UIView *card, UILabel *label, BOOL solid, CGFloat m
     return [UIColor colorWithCGColor:(__bridge CGColorRef)film.colors.firstObject];
 }
 
-@interface _TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow : UIView @end
-@implementation _TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow @end
 @interface FixtureSwipeView : UIView @end
 @implementation FixtureSwipeView @end
 @interface _TtCOOOE11Home_ECMKitO19LegacyUI_ECMCoreKit10Components18SectionHeadingHome2UI7Private28NoIntrinsicContentSizeButton : UIButton @end

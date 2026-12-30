@@ -250,6 +250,8 @@ WATCH=(-w)
 [ -n "$KEEP_WATCH" ] && WATCH=()
 cyan -i "$IN" -o "$APP" -f "${FILES[@]}" -l "$OVERLAY" ${BUNDLE_ID:+-b "$BUNDLE_ID"} ${NAME:+-n "$NAME"} ${ICON:+-k "$ICON"} ${WATCH[@]+"${WATCH[@]}"} -s -u --overwrite
 
+cp -R "$ROOT/plist/RetrineLaunch.storyboardc" "$APP/"
+
 if [ "$WIREGUARD" = 1 ]; then
   if [ -n "$PREBUILT" ]; then
     cp "$PREBUILT/wireguard/libsgwg.dylib" "$APP/Frameworks/"
@@ -309,6 +311,7 @@ if [[ -n "$OUT" && "$OUT" != *.app ]]; then
   PACKAGE=(--package-only --output "$OUT")
   [ "$WIREGUARD" = 1 ] && PACKAGE+=(--check-packaged-host)
   python3 -B "$ROOT/NativeDownloads/tools/build_retrine_9190.py" "$APP" "${PACKAGE[@]}"
+  python3 -B "$ROOT/scripts/validate-ipa.py" "$OUT" --launch-screen
 else
   if [ "$WIREGUARD" = 1 ]; then
     python3 -B "$ROOT/scripts/spotify-transport-scan.py" "$APP" --check-packaged-host

@@ -18,9 +18,11 @@
 "album.queue.unconfirmed" = "Spotify 未確認專輯已加入播放佇列。請先檢視播放佇列再重試。";
 
 "album.search" = "歌曲名或藝人";
+"album.search.downloaded" = "已下載";
 "album.search.like" = "新增至已按讚的歌曲";
 "album.search.menu_failed" = "無法開啟歌曲選項。請在專輯中輕點歌曲旁的 ⋯。";
 "album.search.order" = "曲目順序";
+"album.search.saved" = "已儲存至音樂庫";
 
 "bulk.all_saved" = "所有歌曲都已儲存該語言的譯文。";
 
@@ -790,6 +792,8 @@
 "settings.album.hide_track_artists.title" = "重複曲目的藝人";
 "settings.album.logo_effect.subtitle" = "使用為藝人選擇的標誌效果。";
 "settings.album.logo_effect.title" = "專輯標誌效果";
+"settings.album.neutral_playing_track.subtitle" = "突顯正在播放的歌曲所在列，不使用強調色和播放指示條";
+"settings.album.neutral_playing_track.title" = "中性顯示正在播放的歌曲";
 "settings.album.notes.off" = "關閉";
 "settings.album.notes.open" = "閱讀完整專輯說明";
 "settings.album.notes.title" = "專輯簡介";
@@ -814,6 +818,7 @@
 "settings.album.resting_covers.subtitle" = "停止捲動或輸入後逐個播放，僅限 Wi-Fi";
 "settings.album.resting_covers.title" = "首頁和搜尋中的動態封面";
 "settings.album.search" = "下拉搜尋歌曲";
+"settings.album.search_badges" = "在搜尋結果中顯示下載和收藏標記";
 "settings.album.search_button" = "顯示搜尋按鈕";
 "settings.album.search_hint" = "在專輯或 EP 頂部下拉，即可按歌曲名或藝人名搜尋，也能搜到合作藝人。";
 "settings.album.title" = "專輯";
@@ -1004,6 +1009,7 @@
 "settings.artist.disc.mixtape" = "混音帶";
 "settings.artist.disc.mixtapes" = "混音帶";
 "settings.artist.disc.partial" = "僅搜尋了部分歌曲和合作作品。";
+"settings.artist.disc.reorder" = "調整順序";
 "settings.artist.disc.reset" = "重設發行資訊";
 "settings.artist.disc.reset_order" = "重設該藝人的作品順序";
 "settings.artist.disc.select_releases" = "選擇發行作品";
@@ -1128,7 +1134,9 @@
 "settings.artist.releases.header" = "發行作品";
 "settings.artist.releases.latest" = "最新發行";
 "settings.artist.releases.layout" = "發行作品清單版面配置";
+"settings.artist.releases.scope" = "僅套用於完整唱片目錄和「參與作品」清單。藝人頁面的預覽仍會顯示發行日期。";
 "settings.artist.releases.selecting" = "僅在選擇時使用緊湊版面配置";
+"settings.artist.releases.type_year" = "類型 • 年份";
 "settings.artist.share_in_header.title" = "標題列中的分享按鈕";
 "settings.artist.spotify_own.header" = "Spotify 內建";
 "settings.artist.title" = "藝人";
@@ -6033,14 +6041,14 @@
 
 "trackcolors.title" = "歌曲標題顏色";
 
-"update.ota.consent" = "本機安裝需要受信任的根憑證。儲存描述檔案會在本裝置上建立用於本機 HTTPS 的憑證。完全信任會影響整個裝置。請僅在理解此更改時繼續。如需略過設定，請改為分享已簽章的 IPA。";
-"update.ota.guide" = "儲存到「檔案」，然後在其中開啟描述檔案。在設定 → 通用 → VPN 與裝置管理中，僅安裝「%@」。在通用 → 關於本機 → 憑證信任設定中，為該名稱啟用完全信任。返回此處並檢查信任狀態。不再需要時請移除該描述檔案。";
-"update.ota.install" = "檢查信任並請求安裝";
+"update.ota.certificate" = "無法下載或驗證安裝憑證。請檢查網際網路連線後再試一次，或分享已簽章的 IPA。";
+"update.ota.checking" = "正在檢查本機安裝所需的連線…";
+"update.ota.install" = "在此裝置上安裝";
 "update.ota.ready" = "IPA 已簽章。可透過本裝置上的暫時 HTTPS 伺服器請求安裝，或分享該檔案。";
 "update.ota.requested" = "請求已傳送，尚未確認。傳輸期間請保持此頁面開啟。請在主畫面檢視安裝進度。「完成」會停止本機分享。";
-"update.ota.setup" = "儲存信任描述檔案";
 "update.ota.share" = "分享已簽章 IPA";
 "update.ota.unavailable" = "本機安裝無法使用或請求已過期。重試前請先檢查主畫面，或分享已簽章的 IPA。";
+"update.ota.unreachable" = "無法在此裝置上與 local.retrine.app 建立安全連線。請嘗試其他網路或檢查 DNS 過濾設定。你也可以分享已簽章的 IPA。";
 
 "updater.add" = "新增憑證";
 

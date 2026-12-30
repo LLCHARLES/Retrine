@@ -1,4 +1,4 @@
-<p align="right"><a href="faq.md">한국어</a> · <b>English</b></p>
+<p align="right"><a href="faq.md">한국어</a> · <b>English</b> · <a href="faq.cs.md">Čeština</a></p>
 
 # Retrine FAQ & Troubleshooting
 

@@ -226,6 +226,28 @@ static inline UIColor *SGRModeMiniInk(SGVisualMode mode) {
     return SGRModePlayInk(mode);
 }
 
+// Text on the bar's own plate, whatever the mode's page palette is: Luna XP has light pages and blue bars.
+static inline UIColor *SGRModeBarInk(SGVisualMode mode, BOOL secondary) {
+    if (secondary && SGModeCinema(mode)) return SGColorRGB(0xE0E4EA);
+    switch (mode) {
+        case SGModeTokyoStereo: return SGColorRGB(secondary ? 0xC1D1CD : 0x93FFDC);
+        case SGModeAeroDay: return SGColorRGB(secondary ? 0x294862 : 0x082947);
+        case SGModeLunaXP: return secondary ? SGColorRGB(0xD6E8FF) : UIColor.whiteColor;
+        default: return secondary ? [UIColor colorWithWhite:0.90 alpha:1] : UIColor.whiteColor;
+    }
+}
+
+static inline UIColor *SGRModeBarSkipInk(SGVisualMode mode) {
+    if (mode == SGModeAeroDay) return SGColorRGB(0x0068B7);
+    if (mode == SGModeAeroNight) return SGColorRGB(0x55CCFF);
+    return SGRModeBarInk(mode, NO);
+}
+
+// nil leaves Spotify's play glyph as it is, white: only Aero Day's bar is too light for that.
+static inline UIColor *SGRModeBarPlayInk(SGVisualMode mode) {
+    return mode == SGModeAeroDay ? SGRModeBarSkipInk(mode) : nil;
+}
+
 static inline CAGradientLayer *SGRModePlateFor(SGVisualMode mode, SGRModeSurface role) {
     CAGradientLayer *plate = [CAGradientLayer layer];
     SGRModeGradientFor(mode, plate, role);

@@ -22,6 +22,7 @@
 #import "Native/Album/Album.h"
 #import "Native/Artist/Artist.h"
 #import "Redesigned/Home/Home.h"
+#import "Redesigned/Search/SearchKeyboard.h"
 #import "Redesigned/Kit/SGRAccent.h"
 #import "Redesigned/Pages/SGRDrawer.h"
 #import "Settings/SGPageTheme.h"
@@ -226,7 +227,26 @@ static NSArray *canonicalPlace(NSArray *place) {
 @end
 #endif
 
+// Browse can remain visible behind a sheet. Observe the entire stack, not its current page.
+@interface SGSearchSheetReturn : UIView
+@property (nonatomic, weak) UINavigationController *sheet;
+@property (nonatomic, weak) UIViewController *browse;
+@end
+@implementation SGSearchSheetReturn
+- (void)didMoveToWindow {
+    [super didMoveToWindow];
+    if (self.window) return;
+    // UIKit finishes clearing the presentation after detaching its view.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIViewController *browse = self.browse;
+        if (browse && !self.window && !self.sheet.presentingViewController)
+            SGRRequestSearch(browse.viewIfLoaded.window, browse, nil);
+    });
+}
+@end
+
 @interface SGRootSettingsPage : SGModPage
+@property (nonatomic, weak) UIViewController *searchOrigin;
 @end
 @implementation SGRootSettingsPage {
     NSNumber *_flagOverrideCount;
@@ -235,6 +255,12 @@ static NSArray *canonicalPlace(NSArray *place) {
     // Flag editors and backup/reset live on child pages. Refresh before the root ticks its rows.
     _flagOverrideCount = nil;
     [super viewWillAppear:animated];
+}
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    UIViewController *browse = self.searchOrigin;
+    if (!browse) return;
+    SGRSearchModSettingsDidAppear(browse, self.view.window);
 }
 - (NSString *)flagOverrideSummary {
     if (!_flagOverrideCount) {
@@ -252,7 +278,7 @@ static NSArray *canonicalPlace(NSArray *place) {
 - (BOOL)previewStays { return NO; }
 @end
 
-static UIViewController *modSettingsPage(void) {
+static SGRootSettingsPage *modSettingsPage(void) {
     // Opening the page is the only thing that asks; the cache keeps it to once every six hours.
     SGCheckForUpdate(NO);
     NSMutableArray<SGModSection *> *sections = [NSMutableArray array];
@@ -619,6 +645,26 @@ static UIViewController *settingsListIn(UIViewController *page, Class kind) {
     return nil;
 }
 
+static void showModSettings(UIViewController *owner) {
+    SGRootSettingsPage *page = modSettingsPage();
+    if (SGRedesignedUI()) {
+        UINavigationController *nav = owner.navigationController;
+        UIViewController *source = nav.topViewController ?: owner;
+        NSArray<UIViewController *> *stack = nav.viewControllers;
+        if (stack.count > 1 && settingsListIn(source, NSClassFromString(@"_TtC21Settings_PlatformImpl26SettingsListViewController")))
+            source = stack[stack.count - 2];
+        page.searchOrigin = settingsListIn(source, NSClassFromString(@"_TtC21Browse_BrowsePageImpl24BrowsePageViewController"));
+    }
+    SGShowPage(owner, page);
+    UINavigationController *sheet = page.navigationController;
+    if (page.searchOrigin && sheet && sheet != owner.navigationController) {
+        SGSearchSheetReturn *observer = [SGSearchSheetReturn new];
+        observer.browse = page.searchOrigin;
+        observer.sheet = sheet;
+        [sheet.view addSubview:observer];
+    }
+}
+
 // The drawer is presented over the app, so its row closes it first and pushes onto the stack it
 // was covering, the way the drawer's own rows open their pages.
 - (void)open {
@@ -628,12 +674,12 @@ static UIViewController *settingsListIn(UIViewController *page, Class kind) {
     }
     UIViewController *presenting = self.drawer ? owner.presentingViewController : nil;
     if (!presenting) {
-        SGShowPage(owner, modSettingsPage());
+        showModSettings(owner);
         return;
     }
     [presenting dismissViewControllerAnimated:YES completion:^{
         UINavigationController *nav = (UINavigationController *)settingsListIn(presenting, UINavigationController.class);
-        SGShowPage(nav.topViewController ?: presenting, modSettingsPage());
+        showModSettings(nav.topViewController ?: presenting);
     }];
 }
 
@@ -648,7 +694,7 @@ void SGOpenModSettings(UIView *source) {
     UINavigationController *nav = nil;
     for (UIViewController *page = owner; page && !nav; page = page.parentViewController)
         nav = (UINavigationController *)settingsListIn(page, UINavigationController.class);
-    SGShowPage(nav.topViewController ?: SGTopController(), modSettingsPage());
+    showModSettings(nav.topViewController ?: SGTopController());
 }
 
 // At the end of the settings list, or above the first row of the drawer's, with the inset for it

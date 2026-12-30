@@ -97,9 +97,10 @@ UIFont *SGRLookFont(UIFont *font) {
 @end
 
 void SGRLookInkGlyph(UIView *view, UIColor *ink) {
-    static char kInkKey;
-    if (!view || objc_getAssociatedObject(view, &kInkKey) == ink) return;
-    objc_setAssociatedObject(view, &kInkKey, ink, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (!view) return;
+    UIColor *inked = objc_getAssociatedObject(view, SGRLookInkKey());
+    if (inked == ink || [inked isEqual:ink]) return;
+    objc_setAssociatedObject(view, SGRLookInkKey(), ink, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     CAFilter *filter = ink ? [NSClassFromString(@"CAFilter") filterWithType:@"multiplyColor"] : nil;
     [filter setValue:(id)ink.CGColor forKey:@"inputColor"];
     view.layer.filters = filter ? @[filter] : nil;

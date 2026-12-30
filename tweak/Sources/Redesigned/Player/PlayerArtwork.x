@@ -1051,6 +1051,7 @@ CGFloat SGRPlayerCoverRadius(void) {
 }
 
 CGFloat SGRPlayerCoverRadiusFor(CGFloat displayedSide, BOOL thumbnail) {
+    if (!thumbnail && !SGRPlayerCoverRadius()) return 0;
     CGFloat scale = thumbnail ? 1 : SGRPlayerCoverScale();
     SGVisualMode mode = SGCurrentVisualMode();
     if (mode && displayedSide > 0 && (thumbnail || !sg_cdEnabled))
@@ -1501,7 +1502,7 @@ static void shadeCover(CALayer *layer, CGFloat scale, const SGRCoverSpring *spri
 
 static void shapeCover(UIView *cover, SGRShadowPlate *plate) {
     CGFloat radius = SGRPlayerCoverRadius();
-    if (SGCurrentVisualMode() && !cdIn(cover.superview)) {
+    if (radius && SGCurrentVisualMode() && !cdIn(cover.superview)) {
         SGRModeFinishCover(cover);
         radius = cover.layer.cornerRadius;
     } else if (SGCurrentVisualMode()) SGRModeRemoveReflection(cover);
@@ -1972,7 +1973,8 @@ static void retirePlaceholderTilt(UIView *tilt) {
     if (sg_coverKeptHidden) [UIView performWithoutAnimation:^{ concealMorphTilt(tilt); }];
     // Spotify owns the placeholder's transform and gestures through the switch to video.
     if (placeholder) {
-        cover.layer.cornerRadius = !sg_cdEnabled && SGCurrentVisualMode() ? SGRModeCoverRadius(cover.bounds.size.width) : SGRPlayerCoverRadius();
+        CGFloat radius = SGRPlayerCoverRadius();
+        cover.layer.cornerRadius = radius && !sg_cdEnabled && SGCurrentVisualMode() ? SGRModeCoverRadius(cover.bounds.size.width) : radius;
         saved.appliedSize = cover.bounds.size;
         saved.appliedCenter = cover.center;
         saved.resized = side > 0;

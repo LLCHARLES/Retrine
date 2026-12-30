@@ -84,6 +84,7 @@ UIColor *SGRAccent(void) {
     return [UIColor colorWithRed:(SGSpotifyGreen >> 16) / 255.0 green:((SGSpotifyGreen >> 8) & 255) / 255.0
                             blue:(SGSpotifyGreen & 255) / 255.0 alpha:1];
 }
+UIColor *SGRPrimary(void) { return UIColor.whiteColor; }
 UIColor *SGRNeutralField(void) { return UIColor.blackColor; }
 BOOL SGRReduceMotion(void) { return YES; }
 void SGRAnimate(SGRMotion motion, void (^animations)(void), void (^completion)(BOOL)) {

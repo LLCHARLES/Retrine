@@ -118,6 +118,7 @@ CGRect SGRLegacyNowPlayingTouchRect(UIView *host);
 UIView *SGRInlineGlassSource(CGFloat *shift);
 void SGRRestoreInlineGlass(void);
 UIView *SGRCopyBarGlass(UIView *pane);
+void SGRShapeBarGlass(UIView *copy, CGFloat radius, BOOL capsule);
 void SGRDropTabStandIn(UIView *snapshot);
 void SGRRetireBarStandIn(UIView *snapshot);
 void SGRSyncCompactStandIns(id transition, BOOL morph, BOOL inlineGlass);

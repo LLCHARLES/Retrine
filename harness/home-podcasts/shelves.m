@@ -249,6 +249,21 @@ static void checkScrolledOrder(UICollectionView *list, dispatch_block_t refresh)
     CGRect viewport = CGRectMake(0, 225, 400, 246);
     NSArray<UICollectionViewLayoutAttributes *> *visible = [layout layoutAttributesForElementsInRect:viewport];
     HARNESS_CHECK(visible.count == 1 && [visible.firstObject.indexPath isEqual:middle] && visible.firstObject.frame.origin.y == 248);
+    Method readOrder = class_getInstanceMethod(prefs.class, @selector(arrayForKey:));
+    IMP original = method_getImplementation(readOrder);
+    IMP watch = imp_implementationWithBlock(^NSArray *(NSUserDefaults *defaults, NSString *key) {
+        HARNESS_CHECK(![key isEqual:SGRKeyHomeSectionOrder]);
+        return ((NSArray *(*)(id, SEL, NSString *))original)(defaults, @selector(arrayForKey:), key);
+    });
+    method_setImplementation(readOrder, watch);
+    @try {
+        HARNESS_CHECK([layout layoutAttributesForItemAtIndexPath:middle].frame.origin.y == 248);
+        HARNESS_CHECK([layout layoutAttributesForElementsInRect:viewport].count == 1);
+        HARNESS_CHECK(layout.collectionViewContentSize.height == 1344);
+    } @finally {
+        method_setImplementation(readOrder, original);
+        imp_removeBlock(watch);
+    }
 
     UICollectionViewLayoutAttributes *item = [UICollectionViewLayoutAttributes layoutAttributesForCellWithIndexPath:middle];
     UICollectionViewLayoutAttributes *label = [UICollectionViewLayoutAttributes layoutAttributesForSupplementaryViewOfKind:@"heading" withIndexPath:middle];
@@ -267,6 +282,7 @@ static void checkScrolledOrder(UICollectionView *list, dispatch_block_t refresh)
     }
     HARNESS_CHECK(categories.count == 3);
     [prefs removeObjectForKey:SGRKeyHomeSectionOrder];
+    HARNESS_CHECK(!SGRHomeHasCustomSectionOrder());
     [NSNotificationCenter.defaultCenter postNotificationName:SGRHomeShelvesChanged object:nil];
     NSLog(@"[harness] PASS bound scroll refit, reordered viewport, element identities and strip removal");
 }

@@ -1,6 +1,7 @@
 #import "Core/SGViewTree.h"
 
 @interface SGRLibraryItem : NSObject
++ (NSURL *)pageZoomURIIn:(UIView *)cell;
 + (NSURL *)stockPlaylistIn:(UIView *)cell artwork:(UIView *)art grid:(BOOL)grid;
 + (NSString *)folderURIIn:(UIView *)cell;
 @end

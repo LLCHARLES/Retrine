@@ -293,6 +293,9 @@ static void adjustBackdrop(UITableView *table, UIView *preview, UIView *root, UI
             if ([v isKindOfClass:UISlider.class]) slider = (id)v;
         });
         HARNESS_CHECK(slider && slider.value == [bounded[i] floatValue]);
+        slider.value += slider.value == slider.maximumValue ? -0.2 : 0.2;
+        [slider sendActionsForControlEvents:UIControlEventValueChanged];
+        HARNESS_CHECK([[NSUserDefaults.standardUserDefaults objectForKey:keys[i]] isEqual:bad[i]]);
         slider.value = [changes[i] floatValue];
         [slider sendActionsForControlEvents:UIControlEventValueChanged];
     }

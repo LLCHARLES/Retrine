@@ -144,4 +144,8 @@ SGRArtworkField *SGRPageFieldOn(UIView *view, const void *key);
 #define SGRPlayingTrackInPageColourDidChangeNotification @"spotifyglass.redesign.playingTrackInPageColourDidChange"
 
 void SGRFieldStyleTrack(UIView *cell, UILabel *title, UIView *indicator, UIView *bars, UIView *row, UIColor *fieldColor);
+// The neutral album row (Album/AlbumRows.x): while `playing`, the title in the page's primary color whatever
+// SGRKeyPlayingTrackInPageColour says, and the indicator in its own; otherwise both as Spotify has them. The next
+// SGRFieldStyleTrack or SGRFieldForgetTrack takes the cell back.
+void SGRFieldStyleNeutralTrack(UIView *cell, UILabel *title, UIView *indicator, UIView *row, BOOL playing);
 void SGRFieldForgetTrack(UIView *cell);

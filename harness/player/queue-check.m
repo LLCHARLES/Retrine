@@ -2359,6 +2359,16 @@ static void run(void) {
     }
     CGFloat sample = bar.presentationLayer.bounds.size.height;
     until(@"bar height changes with the clock", ^BOOL { return fabs(bar.presentationLayer.bounds.size.height - sample) > 1; });
+    for (NSString *name in @[NSProcessInfoThermalStateDidChangeNotification, NSProcessInfoPowerStateDidChangeNotification]) {
+        reduceMotion = YES;
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
+            [NSNotificationCenter.defaultCenter postNotificationName:name object:nil];
+        });
+        until(@"raw power hold stops bars without optimized-mode notification", ^BOOL { return !bar.animationKeys.count; });
+        reduceMotion = NO;
+        [NSNotificationCenter.defaultCenter postNotificationName:name object:nil];
+        until(@"raw power recovery resumes bars", ^BOOL { return bar.animationKeys.count > 0; });
+    }
     currentCell.transform = CGAffineTransformMakeTranslation(0, -CGRectGetHeight(window.bounds) * 2);
     HARNESS_CHECK(!bar.animationKeys.count);
     currentCell.transform = CGAffineTransformIdentity;

@@ -502,44 +502,64 @@ static dispatch_queue_t drawingQueue(void) {
     [self restart];
 }
 
-- (void)layoutSubviews {
-    [super layoutSubviews];
-    if (CGSizeEqualToSize(_sized, self.bounds.size)) return;
-    _sized = self.bounds.size;
+- (void)setHidden:(BOOL)hidden {
+    if (hidden == self.hidden) return;
+    [super setHidden:hidden];
     [self restart];
 }
 
-// Another kind or size starts from nothing, with a still frame for a song that is paused.
 - (void)restart {
     _canvas = nil;
     _drawing = NO;
-    [self render:24];
+    if (!self.hidden) [self setNeedsLayout];
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    if (!CGSizeEqualToSize(_sized, self.bounds.size)) {
+        _sized = self.bounds.size;
+        _canvas = nil;
+        _drawing = NO;
+    }
+    if (!_canvas) [self render];
+}
+
+- (void)didMoveToWindow {
+    [super didMoveToWindow];
+    if (self.window) SGViewFlushPendingRefresh(self, &_canvas);
+}
+
+- (BOOL)echoes {
+    return _kind == SGRVisVortex || _kind == SGRVisWater || _kind == SGRVisBurst;
 }
 
 // The size a frame is drawn at. The soft ones are drawn small and scaled up; lines and bars at the screen's sharpness.
 - (CGSize)pictureSize {
     CGSize size = self.bounds.size;
     if (size.width <= 0 || size.height <= 0) return CGSizeZero;
-    BOOL soft = _kind == SGRVisVortex || _kind == SGRVisWater || _kind == SGRVisBurst;
-    CGFloat width = _kind == SGRVisWater ? 220 : soft ? 340 : size.width * MIN(2, self.traitCollection.displayScale);
+    CGFloat width = _kind == SGRVisWater ? 220 : self.echoes ? 340 : size.width * MIN(2, self.traitCollection.displayScale);
     return CGSizeMake(round(width), round(width * size.height / size.width));
 }
 
-// `warm` frames in one go, each on the one before, for a picture that already has its trails.
-- (void)render:(int)warm {
+- (void)render {
+    if (self.hidden || self.superview.hidden || _drawing) return;
+    if (!SGViewForegroundActive(self)) {
+        SGViewDeferRefresh(self, &_canvas, ^(UIView *view) { [view setNeedsLayout]; });
+        return;
+    }
     CGSize size = [self pictureSize];
-    // iOS turns away GPU work from the background.
-    if (size.width < 1 || size.height < 1 || _drawing || UIApplication.sharedApplication.applicationState == UIApplicationStateBackground) return;
+    if (size.width < 1 || size.height < 1) return;
     _drawing = YES;
     CAMetalLayer *layer = (CAMetalLayer *)self.layer;
     layer.drawableSize = size;
+    int frames = !_canvas && self.echoes ? 24 : 1;
     if (!_canvas) _canvas = [[SGRVisCanvas alloc] initWithSize:size];
     SGRVisCanvas *canvas = _canvas;
     SGRSound sound = _sound;
     SGRVisKind kind = _kind;
     __weak SGRSkinVis *weakSelf = self;
     dispatch_async(drawingQueue(), ^{
-        [canvas draw:kind sound:sound frames:MAX(1, warm) into:layer done:^{
+        [canvas draw:kind sound:sound frames:frames into:layer done:^{
             dispatch_async(dispatch_get_main_queue(), ^{
                 SGRSkinVis *view = weakSelf;
                 if (view && view->_canvas == canvas) view->_drawing = NO;
@@ -594,6 +614,6 @@ static dispatch_queue_t drawingQueue(void) {
         _idle = idle;
         link.preferredFrameRateRange = idle ? kIdleFrames : kFrames;
     }
-    if (!idle) [self render:1];
+    if (!idle) [self render];
 }
 @end

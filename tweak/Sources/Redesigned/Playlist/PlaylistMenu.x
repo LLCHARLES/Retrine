@@ -129,14 +129,6 @@ static void pillsIn(UIView *toolbar, UIView **sort, UIView **mix, UIView **edit)
 
 static UIView *curationIn(UIView *page);
 
-static void SGRPlaylistSortPlaced(UIView *page) {
-    Class rowClass = SGRPlaylistSortRowClass();
-    if (!rowClass) return;
-    SGForEachView(page, ^(UIView *view) {
-        if ([view isMemberOfClass:rowClass]) [view setNeedsLayout];
-    });
-}
-
 @interface SGRPlaylistSortBinding : NSObject
 @property(nonatomic, weak) UIView *button;
 @end
@@ -153,7 +145,6 @@ void SGRPlaylistTakeSort(UIView *page, UIView *button) {
         binding.button = button;
     } else binding = nil;
     objc_setAssociatedObject(page, &kSortKey, binding, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    SGRPlaylistSortPlaced(page);
 }
 
 static UIView *headerSort(UIView *page) {
@@ -164,10 +155,6 @@ static UIView *headerSort(UIView *page) {
         return nil;
     }
     return button;
-}
-
-BOOL SGRPlaylistHeaderHasSort(UIView *page) {
-    return headerSort(page) != nil;
 }
 
 static UIView *currentSort(UIView *page, UIView *pill) {

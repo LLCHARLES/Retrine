@@ -30,6 +30,7 @@ NSString *SGURIString(id uri) { return [uri isKindOfClass:NSURL.class] ? [uri ab
 @interface TestSnapshot : NSObject
 @property id URI;
 @property double position, duration, playbackSpeed;
+@property BOOL isPlaying, isPaused, isLoading, isBuffering;
 @end
 @implementation TestSnapshot
 - (id)track { return self; }
@@ -345,6 +346,21 @@ static void checkClock(UIViewController *sheet, UITableView *list) {
     [sheet viewDidAppear:NO];
     NSTimer *second = sheetClock(sheet);
     HARNESS_CHECK(!first.valid && second.valid);
+    snapshot.isPaused = YES;
+    publish();
+    HARNESS_CHECK(!second.valid && !sheetClock(sheet));
+    snapshot.position = 0;
+    [(id<SGPlayerStateObserver>)sheet playerStateDidReport:SGPlayerState()];
+    HARNESS_CHECK((cellAt(list, 0).accessibilityTraits & UIAccessibilityTraitSelected) && !sheetClock(sheet));
+    snapshot.isPaused = NO;
+    snapshot.isLoading = YES;
+    publish();
+    HARNESS_CHECK(!sheetClock(sheet));
+    snapshot.isLoading = NO;
+    snapshot.position = 14.5;
+    publish();
+    second = sheetClock(sheet);
+    HARNESS_CHECK(second.valid && (cellAt(list, 1).accessibilityTraits & UIAccessibilityTraitSelected));
 
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     UIApplication *app = UIApplication.sharedApplication;
@@ -403,12 +419,8 @@ static void checkClock(UIViewController *sheet, UITableView *list) {
 }
 @end
 
-static void checkClockRelease(UIView *host, Class sheetClass) {
-    UIViewController *sheet = [sheetClass new];
-    [sheet setValue:SGREpisode.current forKey:@"episode"];
+static void checkClockRelease(UIViewController *sheet) {
     __weak UIViewController *released = sheet;
-    [host addSubview:sheet.view];
-    [sheet viewDidAppear:NO];
     NSTimer *timer = sheetClock(sheet);
     HARNESS_CHECK(timer.valid);
     SheetRelease *release = [SheetRelease new];
@@ -477,6 +489,9 @@ static void checkSheet(PodcastPage *owner) {
     snapshot.playbackSpeed = 0;
     publish();
     HARNESS_CHECK([speed.currentTitle isEqual:@"1.75×"] && speed.enabled && !player.requested);
+    HARNESS_CHECK(!sheetClock(sheet));
+    snapshot.playbackSpeed = 1;
+    publish();
     NSTimer *playing = sheetClock(sheet);
     HARNESS_CHECK(playing.valid);
     snapshot.URI = music;
@@ -505,7 +520,18 @@ static void checkSheet(PodcastPage *owner) {
     HARNESS_CHECK([player.requested isEqual:@0.75]);
     UITableView *empty = kind(owner.sheet.topViewController.view, UITableView.class);
     HARNESS_CHECK([((UILabel *)empty.backgroundView).text isEqual:@"No transcript is available for this episode."]);
-    checkClockRelease(owner.view, sheet.class);
+    [owner.view addSubview:owner.sheet.view];
+    [owner.sheet.topViewController viewDidAppear:NO];
+    HARNESS_CHECK(!sheetClock(owner.sheet.topViewController));
+    [owner.sheet.view removeFromSuperview];
+    owner.sheet = nil;
+    missing = NO;
+    UIViewController *playingSheet = [sheet.class new];
+    [playingSheet setValue:SGREpisode.current forKey:@"episode"];
+    [owner.view addSubview:playingSheet.view];
+    [playingSheet viewDidAppear:NO];
+    HARNESS_CHECK(!sheetClock(playingSheet));
+    dispatch_async(dispatch_get_main_queue(), ^{ checkClockRelease(playingSheet); });
 }
 
 @interface PodcastScene : UIResponder <UIWindowSceneDelegate>
@@ -529,6 +555,7 @@ static void checkSheet(PodcastPage *owner) {
     snapshot.URI = [NSURL URLWithString:episode];
     snapshot.duration = 120;
     snapshot.playbackSpeed = 1;
+    snapshot.isPlaying = YES;
     pages(owner);
     collapsedShow(owner);
     transport();

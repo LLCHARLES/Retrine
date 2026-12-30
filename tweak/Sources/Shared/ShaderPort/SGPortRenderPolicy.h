@@ -27,9 +27,13 @@ static inline BOOL SGPortUpdateRenderState(SGPortRenderState *state, UIWindow *w
     return YES;
 }
 
-static inline BOOL SGPortRenderAllowed(SGPortRenderState state, UIWindow *window) {
+static inline BOOL SGPortForegroundActive(SGPortRenderState state, UIWindow *window) {
     return !state.inactive && !state.sceneInactive && UIApplication.sharedApplication.applicationState == UIApplicationStateActive &&
-        (!window.windowScene || window.windowScene.activationState == UISceneActivationStateForegroundActive) && !SGCloverPaused();
+        (!window.windowScene || window.windowScene.activationState == UISceneActivationStateForegroundActive);
+}
+
+static inline BOOL SGPortRenderAllowed(SGPortRenderState state, UIWindow *window) {
+    return SGPortForegroundActive(state, window) && !SGCloverPaused();
 }
 
 static inline BOOL SGPortVisible(UIView *view) {

@@ -8,6 +8,7 @@
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/AnimatedArtwork/SGFanart.h"
 #import "Shared/ArtistProfile/SGArtistAIBadge.h"
+#import "Shared/ArtistProfile/SGReleaseSettings.inc"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/Kit/SGRPagePreview.h"
 #import "Redesigned/Kit/SGRActionRow.h"
@@ -509,13 +510,8 @@ UIViewController *SGRArtistSettingsPage(void) {
         @[SGL(@"settings.appearance.motion.standard", @"Standard"),
           SGL(@"settings.artist.releases.selecting", @"Compact when selecting"),
           SGL(@"settings.artist.releases.compact", @"Compact")], SGRReleaseCompactSelecting);
-    SGModRow *details = SGChoiceRow(SGL(@"settings.artist.releases.details", @"Release details"), nil, SGRKeyReleaseDetails,
-        @[SGL(@"settings.artist.disc.date", @"Release date"),
-          SGL(@"settings.artist.disc.type", @"Release type"),
-          SGL(@"settings.artist.releases.both", @"Date and type")], SGRReleaseDate);
-    layout.chosen = details.chosen = ^(NSInteger index) {
-        [NSNotificationCenter.defaultCenter postNotificationName:SGRReleasePresentationDidChange object:nil];
-    };
+    SGModRow *details = SGReleaseDetailsRow();
+    layout.chosen = details.chosen;
     SGModRow *onlyReleases = SGAppliesAtOnce(SGOptionRow(SGL(@"settings.artist.releases.only.title", @"Hide non-releases in Following"),
         SGL(@"settings.artist.releases.only.subtitle", @"Skip podcasts, promotions, compilations and releases hidden on artist pages."), SGRKeyFollowingHideNonReleases));
     onlyReleases.changed = ^(BOOL on) {
@@ -538,7 +534,7 @@ UIViewController *SGRArtistSettingsPage(void) {
         SGPopularSettings(),
         SGSection(SGL(@"settings.visibility.on_page", @"On the page"), hide),
         SGNotedSection(SGL(@"settings.artist.releases.header", @"Releases"), @[
-            SGAppliesAtOnce(layout), SGAppliesAtOnce(details),
+            SGAppliesAtOnce(layout), details,
             SGAppliesAtOnce(SGOptionRow(SGL(@"settings.artist.releases.featured.title", @"Include featured releases"),
                 SGL(@"settings.artist.releases.featured.subtitle", @"Show guest appearances in Latest releases on artist pages and in Home › Following."), SGRKeyFeaturedReleases)),
             onlyReleases, hiddenReleases],

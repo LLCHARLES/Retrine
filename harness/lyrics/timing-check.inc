@@ -37,7 +37,10 @@ static void timingChecks(UIWindow *window) {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     id creditSetting = [defaults objectForKey:SGKeyLyricsCredit];
     [defaults setBool:YES forKey:SGKeyLyricsCredit];
+    id savedLook = [defaults objectForKey:SGRKeyLyricsLook];
+    [defaults setObject:@{@"blur": @1} forKey:SGRKeyLyricsLook];
     SGScriptedLyrics *view = [[SGScriptedLyrics alloc] initWithFrame:CGRectMake(0, 0, 560, 1200)];
+    [defaults setObject:savedLook forKey:SGRKeyLyricsLook];
     [defaults setObject:creditSetting forKey:SGKeyLyricsCredit];
     view.traitOverrides.displayScale = 2;
     view.frameTime = 100;
@@ -122,6 +125,8 @@ static void timingChecks(UIWindow *window) {
     __block NSProcessInfoThermalState thermal = NSProcessInfoThermalStateNominal;
     IMP originalPower = method_setImplementation(power, imp_implementationWithBlock(^BOOL(id receiver) { return lowPower; }));
     IMP originalHeat = method_setImplementation(heat, imp_implementationWithBlock(^NSProcessInfoThermalState(id receiver) { return thermal; }));
+    [NSNotificationCenter.defaultCenter postNotificationName:SGOptimizedModeDidChange object:nil];
+    check(!row(3).layer.filters && !row(3).layer.shouldRasterize, @"low power sheds the waiting row's blur");
     double rapid = wave(1000, 1, 1, 0.15);
     check(SGOptimizedModeActive() && rapid > 0 && rapid <= 0.151, @"Low Power Mode keeps the cascade inside a 150 ms line");
     lowPower = NO;
@@ -130,6 +135,10 @@ static void timingChecks(UIWindow *window) {
     check(SGOptimizedModeActive() && overlap > 0.5 && overlap <= 0.801,
           @"under serious heat an overlapping entrance does not shorten the lead's 800 ms focus");
     thermal = NSProcessInfoThermalStateFair;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGOptimizedModeDidChange object:nil];
+    check([[row(3).layer valueForKeyPath:@"filters.gaussianBlur.inputRadius"] doubleValue] == 2 &&
+          row(3).layer.shouldRasterize && ![row(3).layer animationForKey:@"blur"] && !row(2).layer.filters,
+          @"recovery restores the current distance blur without another tick or blur animation");
     double late = wave(2100, 2, 3, 0.075);
     check(late <= 0.076, @"late 2x focus uses only the remaining 75 ms, including the final row delay");
     double slow = wave(2350, 0.5, 4, 0.4);
@@ -185,7 +194,6 @@ static void timingChecks(UIWindow *window) {
     [CATransaction flush];
     CAAnimation *tap = motionFor(row(1).layer, @"position");
     check(tap && tap.duration / tap.speed > 0.3, @"an explicit tap keeps its glide across several fast lines");
-    id savedLook = [defaults objectForKey:SGRKeyLyricsLook];
     SGRLyricsLook look = SGRLyricsLookNow();
     look.lineTrail = 2;
     UIView *old = row(3);

@@ -19,9 +19,11 @@
 "album.queue.unconfirmed" = "Spotify hat nicht bestätigt, dass das Album eingereiht wurde. Prüfe die Warteschlange, bevor du es erneut versuchst.";
 
 "album.search" = "Titel oder Künstler";
+"album.search.downloaded" = "Heruntergeladen";
 "album.search.like" = "Zu Lieblingssongs hinzufügen";
 "album.search.menu_failed" = "Titeloptionen können nicht geöffnet werden. Versuch es über ⋯ neben dem Titel im Album.";
 "album.search.order" = "Titelreihenfolge";
+"album.search.saved" = "In deiner Bibliothek gespeichert";
 
 "artist.ai.badge" = "KI";
 "artist.ai.mark" = "Als KI-Künstler markieren";
@@ -999,6 +1001,8 @@
 "settings.album.hide_track_artists.title" = "Wiederholte Titelkünstler";
 "settings.album.logo_effect.subtitle" = "Verwendet den für Künstler gewählten Logo-Effekt.";
 "settings.album.logo_effect.title" = "Logo-Effekt auf Album-Logos";
+"settings.album.neutral_playing_track.subtitle" = "Hebt die Zeile des laufenden Songs ohne Akzentfarbe und Wiedergabeanzeige hervor";
+"settings.album.neutral_playing_track.title" = "Neutraler laufender Titel";
 "settings.album.notes.off" = "Aus";
 "settings.album.notes.open" = "Vollständige Albumnotiz lesen";
 "settings.album.notes.title" = "Albumnotizen";
@@ -1023,6 +1027,7 @@
 "settings.album.resting_covers.subtitle" = "Eins nach dem anderen, wenn du nicht mehr scrollst oder tippst, nur im WLAN";
 "settings.album.resting_covers.title" = "Animierte Cover auf Startseite und Suche";
 "settings.album.search" = "Zum Suchen von Titeln nach unten ziehen";
+"settings.album.search_badges" = "Downloads und gespeicherte Titel in der Suche markieren";
 "settings.album.search_button" = "Suchbutton anzeigen";
 "settings.album.search_hint" = "Ziehe oben auf einem Album oder einer EP nach unten, um nach Titel oder Künstler (inkl. Gastkünstlern) zu suchen.";
 "settings.album.title" = "Alben";
@@ -1216,6 +1221,7 @@
 "settings.artist.disc.mixtape" = "Mixtape";
 "settings.artist.disc.mixtapes" = "Mixtapes";
 "settings.artist.disc.partial" = "Nur einige Songs und Kollaborationen wurden durchsucht.";
+"settings.artist.disc.reorder" = "Neu anordnen";
 "settings.artist.disc.reset" = "Veröffentlichungsdetails zurücksetzen";
 "settings.artist.disc.reset_order" = "Veröffentlichungsreihenfolge zurücksetzen";
 "settings.artist.disc.select_releases" = "Veröffentlichungen auswählen";
@@ -1354,7 +1360,9 @@
 "settings.artist.releases.layout" = "Layout der Veröffentlichungsliste";
 "settings.artist.releases.only.subtitle" = "Podcasts, Werbung, Compilations und auf Künstlerseiten ausgeblendete Veröffentlichungen überspringen.";
 "settings.artist.releases.only.title" = "Nicht-Veröffentlichungen in „Folge ich“ ausblenden";
+"settings.artist.releases.scope" = "Nur für die vollständige Diskografie und „Erscheint auf“. In der Vorschau im Künstlerprofil bleibt das Veröffentlichungsdatum sichtbar.";
 "settings.artist.releases.selecting" = "Kompakt bei Auswahl";
+"settings.artist.releases.type_year" = "Typ • Jahr";
 "settings.artist.share_in_header.title" = "Teilen-Button in der Kopfzeile";
 "settings.artist.spotify_own.header" = "Spotifys eigene";
 "settings.artist.title" = "Künstler";
@@ -6427,14 +6435,14 @@
 
 "trackcolors.title" = "Farbe des Songtitels";
 
-"update.ota.consent" = "Die lokale Installation benötigt ein vertrauenswürdiges Stammzertifikat. Das Speichern eines Profils erstellt ein Zertifikat auf diesem Gerät für lokales HTTPS. Volles Vertrauen betrifft das gesamte Gerät. Fahre nur fort, wenn du diese Änderung verstehst. Um die Einrichtung zu überspringen, teile stattdessen die signierte IPA.";
-"update.ota.guide" = "In „Dateien“ sichern und das Profil dort öffnen. Unter Einstellungen → Allgemein → VPN und Geräteverwaltung nur „%@“ installieren. Unter Allgemein → Info → Zertifikatsvertrauenseinstellungen volles Vertrauen für diesen Namen aktivieren. Kehre hierher zurück und prüfe das Vertrauen. Entferne das Profil, wenn es nicht mehr benötigt wird.";
-"update.ota.install" = "Vertrauen prüfen und Installation anfordern";
+"update.ota.certificate" = "Das Installationszertifikat konnte nicht geladen oder überprüft werden. Prüfe deine Internetverbindung und versuche es erneut oder teile die signierte IPA.";
+"update.ota.checking" = "Verbindung für die lokale Installation wird geprüft…";
+"update.ota.install" = "Auf diesem Gerät installieren";
 "update.ota.ready" = "Deine IPA ist signiert. Fordere die Installation über einen temporären HTTPS-Server auf diesem Gerät an oder teile die Datei.";
 "update.ota.requested" = "Anfrage gesendet, nicht bestätigt. Lasse diesen Bildschirm während der Übertragung geöffnet. Prüfe den Home-Bildschirm auf die Installation. „Fertig“ beendet die lokale Freigabe.";
-"update.ota.setup" = "Vertrauensprofil sichern";
 "update.ota.share" = "Signierte IPA teilen";
 "update.ota.unavailable" = "Die lokale Installation ist nicht verfügbar oder die Anfrage ist abgelaufen. Prüfe vor einem neuen Versuch den Home-Bildschirm oder teile die signierte IPA.";
+"update.ota.unreachable" = "Auf diesem Gerät konnte keine sichere Verbindung zu local.retrine.app hergestellt werden. Versuche es in einem anderen Netzwerk oder prüfe deine DNS-Filter. Du kannst auch die signierte IPA teilen.";
 
 "updater.add" = "Zertifikat hinzufügen";
 

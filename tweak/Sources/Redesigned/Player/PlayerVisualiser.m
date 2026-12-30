@@ -757,6 +757,7 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
     _asked = NO;
     _lineIndex = kLineUnread;
     [self readLine];
+    if (readsLyrics(_style)) [self updateMotion];
 }
 
 #pragma mark - showing
@@ -907,9 +908,9 @@ static UIColor *lit(UIColor *color, CGFloat luminance, CGFloat saturationFloor) 
     BOOL sampleTicking = _sample && readsLyrics(_style);
     // Reattaching the reader resets the idle clock before deciding whether to draw.
     [self setReading:may && playing];
-    // The lyric styles keep their clock while the song plays even through a quiet passage, since the next line
-    // must come in then; the other styles may stop once the hills have settled.
-    BOOL moving = sampleTicking || (readsLyrics(_style) && playing) || (playing && !_idle) || !self.settled;
+    // A timed line can start during silence, even before the first audible word.
+    BOOL timedWords = readsLyrics(_style) && _linesTimed && !self.blurred;
+    BOOL moving = sampleTicking || (playing && (timedWords || !_idle)) || !self.settled;
     [self setMoving:may && moving];
     BOOL waiting = may && playing && _idle && !moving;
     if (waiting && !_wakeTimer) {

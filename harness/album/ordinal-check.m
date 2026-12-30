@@ -5,6 +5,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRPlayingBarsView.h"
 #import "Redesigned/Kit/SGRCoverRead.h"
+#import "Redesigned/Theme/SGRTheme.h"
 #import "Album.h"
 #import "AlbumSpotifyCounts.h"
 #import "../shared/bars-player.h"
@@ -40,9 +41,20 @@ NSNotificationName const SGRPlayerVisibilityDidChangeNotification = @"FixturePla
 const CGFloat SGRSideMargin = 16, SGRRadiusArtwork = 12, SGRRadiusCover = 8;
 BOOL SGRedesignedUI(void) { return YES; }
 BOOL SGRReduceMotion(void) { return NO; }
-BOOL SGRIncreaseContrast(void) { return NO; }
+static BOOL increasedContrast;
+BOOL SGRIncreaseContrast(void) { return increasedContrast; }
 UIColor *SGRAccent(void) { return UIColor.greenColor; }
+// The base theme's primary, and the detail page's palette, which can be of the other polarity.
+static UIColor *basePrimary;
+@interface DetailPalette : NSObject
+@property (nonatomic, strong) UIColor *primary;
+@property (nonatomic) UIUserInterfaceStyle style;
+@end
+@implementation DetailPalette @end
+static DetailPalette *detailPalette;
+UIColor *SGRPrimary(void) { return basePrimary ?: UIColor.whiteColor; }
 UIColor *SGRSecondary(void) { return UIColor.lightGrayColor; }
+SGRThemePalette *SGRThemeForPage(NSString *page) { return [page isEqual:@"detail"] ? (id)detailPalette : nil; }
 UIColor *SGRHairline(void) { return UIColor.grayColor; }
 CGRect SGRSettledPlayerRect(UIWindow *window) { return CGRectNull; }
 UIFont *SGCategoryCappedFont(UIFontTextStyle style, UIFontWeight weight, UIContentSizeCategory largest) {
@@ -53,6 +65,7 @@ UIFont *SGMonospacedDigitsFont(UIFont *font) { return [UIFont monospacedDigitSys
 UIColor *SGRAlbumFieldColor(UIView *view) { return nil; }
 UIColor *SGRAlbumResolvedColor(UIView *view) { return nil; }
 void SGRFieldStyleTrack(UIView *cell, UILabel *title, UIView *indicator, UIView *bars, UIView *row, UIColor *color) {}
+void SGRFieldStyleNeutralTrack(UIView *cell, UILabel *title, UIView *indicator, UIView *row, BOOL playing) {}
 void SGRFieldForgetTrack(UIView *cell) {}
 SGRLab SGRLabFromRGB(CGFloat red, CGFloat green, CGFloat blue) { return (SGRLab){0}; }
 void SGRLabToRGB(SGRLab lab, CGFloat *red, CGFloat *green, CGFloat *blue) { *red = *green = *blue = 0; }
@@ -87,13 +100,15 @@ static __weak CALayer *watchRow, *watchCell;
 @end
 
 @interface _TtC12Element_List18CollectionViewCell : UICollectionViewCell
-@property (nonatomic) CGFloat releaseHeight;
+@property (nonatomic) CGFloat nativeHeight;
+@property (nonatomic) NSUInteger nativeFits;
 @end
 @implementation _TtC12Element_List18CollectionViewCell
 - (UICollectionViewLayoutAttributes *)preferredLayoutAttributesFittingAttributes:(UICollectionViewLayoutAttributes *)attrs {
-    if (![self.reuseIdentifier isEqual:@"release"]) return [super preferredLayoutAttributesFittingAttributes:attrs];
+    self.nativeFits++;
+    if (!self.nativeHeight) return [super preferredLayoutAttributesFittingAttributes:attrs];
     UICollectionViewLayoutAttributes *next = [attrs copy];
-    next.size = CGSizeMake(attrs.size.width, self.releaseHeight);
+    next.size = CGSizeMake(attrs.size.width, self.nativeHeight);
     return next;
 }
 - (void)layoutSubviews {
@@ -179,9 +194,19 @@ static UIView *trackRow(UICollectionViewCell *cell) {
     return child(pad, _TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow.class, pad.bounds, @"Components.UI.RetrievalRowElementUI_Loaded");
 }
 
+@interface MeasuredTitle : UILabel
+@property (nonatomic) NSUInteger measurements;
+@end
+@implementation MeasuredTitle
+- (void)drawTextInRect:(CGRect)rect {
+    if (CGBitmapContextGetAlphaInfo(UIGraphicsGetCurrentContext()) == kCGImageAlphaOnly) self.measurements++;
+    [super drawTextInRect:rect];
+}
+@end
+
 static UILabel *intrinsicLabel(UIView *container, CGFloat inset, NSString *identifier, NSString *text, CGFloat pointSize) {
     UIView *owner = child(container, SPTEncoreLabel.class, container.bounds, identifier);
-    UILabel *label = child(owner, UILabel.class, owner.bounds, nil);
+    UILabel *label = child(owner, identifier ? UILabel.class : MeasuredTitle.class, owner.bounds, nil);
     label.text = text;
     label.font = [UIFont systemFontOfSize:pointSize];
     // Encore's wrapper takes its height from the inner label, not the allocated row height.
@@ -207,7 +232,7 @@ static UILabel *intrinsicLabel(UIView *container, CGFloat inset, NSString *ident
 - (NSInteger)collectionView:(UICollectionView *)list numberOfItemsInSection:(NSInteger)section { return 400; }
 - (UICollectionViewCell *)collectionView:(UICollectionView *)list cellForItemAtIndexPath:(NSIndexPath *)path {
     _TtC12Element_List18CollectionViewCell *cell = [list dequeueReusableCellWithReuseIdentifier:@"release" forIndexPath:path];
-    cell.releaseHeight = self.singleShortRow ? (path.item ? 90 : 60) : self.rowHeights[path.item % self.rowHeights.count].doubleValue;
+    cell.nativeHeight = self.singleShortRow ? (path.item ? 90 : 60) : self.rowHeights[path.item % self.rowHeights.count].doubleValue;
     return cell;
 }
 - (UICollectionViewLayoutAttributes *)layoutAttributesForItemAtIndexPath:(NSIndexPath *)path {
@@ -260,7 +285,7 @@ static void checkReleaseScroll(UIView *host, CGFloat scale) {
     _TtC12Element_List18CollectionViewCell *cell = (id)[list cellForItemAtIndexPath:visible];
     UICollectionViewLayoutAttributes *old = [spec layoutAttributesForItemAtIndexPath:visible];
     HARNESS_CHECK(old.size.height == 90);
-    cell.releaseHeight = 120;
+    cell.nativeHeight = 120;
     [cell preferredLayoutAttributesFittingAttributes:old];
     // Resetting row zero to its estimate adds exactly the 30pt requested by the visible cell.
     [spec invalidateLayout];
@@ -376,6 +401,12 @@ static void checkCrowded(UIView *page) {
                (unsigned long)rowPasses, (unsigned long)titlePasses, cell.bounds.size.height);
         if (!lateCount) first = geometry(list);
         else HARNESS_CHECK([geometry(list) isEqual:first]);
+        NSUInteger measured = ((MeasuredTitle *)title).measurements;
+        HARNESS_CHECK(measured > 0);
+        layout(cell);
+        [row setNeedsLayout];
+        [row layoutIfNeeded];
+        HARNESS_CHECK(passes == 1 && !cell.layer.needsLayout && ((MeasuredTitle *)title).measurements == measured);
     }
     __block UICollectionView *current = list;
     NSArray *sizes = @[@13, @17, @13];
@@ -406,6 +437,42 @@ static void checkCrowded(UIView *page) {
         puts("PASS intrinsic album wrapping and late counts");
         exit(0);
     });
+}
+
+static void checkSettledSizing(UIView *host) {
+    UIView *page = child(host, _TtC32CreativeWorkPlatform_TemplateKit28CreativeWorkTemplateListView.class,
+                         CGRectMake(0, 0, 390, 300), @"CreativeWorkPlatform.CreativeWorkTemplateView");
+    UICollectionView *list = openingList(page.bounds, 64);
+    __attribute__((objc_precise_lifetime)) AlbumSource *source = [AlbumSource new];
+    source.configure = ^(UICollectionViewCell *cell) {
+        ((_TtC12Element_List18CollectionViewCell *)cell).nativeHeight = 64;
+        UIView *row = trackRow(cell);
+        row.translatesAutoresizingMaskIntoConstraints = NO;
+        [NSLayoutConstraint activateConstraints:@[
+            [row.leadingAnchor constraintEqualToAnchor:row.superview.leadingAnchor],
+            [row.trailingAnchor constraintEqualToAnchor:row.superview.trailingAnchor],
+            [row.topAnchor constraintEqualToAnchor:row.superview.topAnchor],
+            [row.bottomAnchor constraintEqualToAnchor:row.superview.bottomAnchor],
+        ]];
+        UIView *box = child(row, _TtCC36CreativeWorkPlatform_RetrievalRowKit21RetrievalRowElementUI9TitleView.class,
+                            CGRectMake(16, 8, 310, 22), nil);
+        UILabel *title = child(box, UILabel.class, box.bounds, nil);
+        title.text = @"Second";
+    };
+    list.dataSource = source;
+    [page addSubview:list];
+    [list layoutIfNeeded];
+    NSIndexPath *path = [NSIndexPath indexPathForItem:0 inSection:0];
+    _TtC12Element_List18CollectionViewCell *cell = (id)[list cellForItemAtIndexPath:path];
+    UICollectionViewLayoutAttributes *attrs = [list layoutAttributesForItemAtIndexPath:path];
+    layout(cell);
+    HARNESS_CHECK([cell preferredLayoutAttributesFittingAttributes:attrs].size.height == 64);
+    NSUInteger fits = cell.nativeFits;
+    HARNESS_CHECK(fits > 0 && [cell preferredLayoutAttributesFittingAttributes:attrs].size.height == 64 && cell.nativeFits == fits);
+    [cell setNeedsLayout];
+    [cell preferredLayoutAttributesFittingAttributes:attrs];
+    HARNESS_CHECK(cell.nativeFits > fits);
+    [page removeFromSuperview];
 }
 
 static void checkOpening(UIView *page, dispatch_block_t finished) {
@@ -491,6 +558,23 @@ static void checkWrappedGap(UILabel *title, UIImageView *badge, BOOL rtl) {
     if (fabs(gap - 4) > 1 / scale) HARNESS_FAIL(@"wrapped title RTL=%d has %.2fpt after the first line", rtl, gap);
 }
 
+static CALayer *bandIn(UIView *cell) {
+    for (CALayer *layer in cell.layer.sublayers) if (layer.zPosition == -1) return layer;
+    return nil;
+}
+static CALayer *dotIn(UIView *row) {
+    for (CALayer *layer in row.layer.sublayers) if (CGSizeEqualToSize(layer.bounds.size, CGSizeMake(5, 5))) return layer;
+    return nil;
+}
+static CALayer *hairlineIn(UIView *row) {
+    for (CALayer *layer in row.layer.sublayers) if (layer.zPosition == 1 && layer.bounds.size.height == .5) return layer;
+    return nil;
+}
+static void setNeutral(BOOL on) {
+    SGSetEnabled(SGRKeyAlbumNeutralPlayingTrack, on);
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRAlbumNeutralPlayingTrackDidChangeNotification object:nil];
+}
+
 static void check(UIView *page) {
     BOOL numbers = SGFlag(SGRKeyAlbumTrackNumbers, NO), bars = SGRPlayingBarsEnabled();
     NSCollectionLayoutSize *size = [NSCollectionLayoutSize sizeWithWidthDimension:[NSCollectionLayoutDimension fractionalWidthDimension:1]
@@ -511,7 +595,7 @@ static void check(UIView *page) {
     UIView *pad = child(slot, HorizontallyPaddedElementUI.class, slot.bounds, nil);
     UIView *row = child(pad, _TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow.class, pad.bounds, @"Components.UI.RetrievalRowElementUI_Loaded");
     UIView *box = child(row, _TtCC36CreativeWorkPlatform_RetrievalRowKit21RetrievalRowElementUI9TitleView.class, CGRectMake(16, 8, 310, 22), nil);
-    UILabel *title = child(box, UILabel.class, box.bounds, nil);
+    MeasuredTitle *title = child(box, MeasuredTitle.class, box.bounds, nil);
     title.text = @"First";
     UIView *line = child(row, _TtCC36CreativeWorkPlatform_RetrievalRowKit21RetrievalRowElementUI12SubtitleView.class, CGRectMake(16, 34, 310, 20), nil);
     UILabel *artist = child(line, UILabel.class, CGRectMake(16, 0, 294, 20), @"RetrievalRowElementUI.Subtitle.Label");
@@ -543,12 +627,39 @@ static void check(UIView *page) {
     [line layoutIfNeeded];
     [cell layoutIfNeeded];
     CGRect arrow = [download convertRect:download.bounds toView:row];
-    HARNESS_CHECK(CGSizeEqualToSize(arrow.size, CGSizeMake(16, 16)) && CGSizeEqualToSize(picture.bounds.size, CGSizeMake(12, 12)));
+    HARNESS_CHECK(fabs(arrow.size.width / arrow.size.height - 13.0 / 16) < .001 && fabs(arrow.size.width - 16) < .001 &&
+                  CGSizeEqualToSize(picture.bounds.size, CGSizeMake(12, 12)));
     HARNESS_CHECK(CGRectGetMidX(arrow) == 318 && CGRectGetMidY(arrow) == 32);
     HARNESS_CHECK(count.superview && count.numberOfLines == 1 && CGRectGetMaxX(count.frame) <= CGRectGetMinX(arrow) - 4);
+    UIImageView *wrapper = child(download, UIImageView.class, download.bounds, nil);
+    UIImageView *progress = child(wrapper, UIImageView.class, CGRectMake(0, 3, 10, 10), nil);
+    UIImageView *disk = child(wrapper, UIImageView.class, CGRectMake(0, 1.5, 13, 13), nil);
+    UIImage *circle = [UIImage systemImageNamed:@"arrow.down.circle.fill"];
+    progress.hidden = YES;
+    progress.image = disk.image = circle;
+    layout(cell);
+    void (^checkDisk)(UIImageView *) = ^(UIImageView *image) {
+        [cell layoutIfNeeded];
+        CGRect frame = [image convertRect:image.bounds toView:row];
+        HARNESS_CHECK(fabs(frame.size.width - 16) < .001 && fabs(frame.size.height - 16) < .001 &&
+                      fabs(CGRectGetMidX(frame) - 318) < .001 && fabs(CGRectGetMidY(frame) - 32) < .001);
+    };
+    checkDisk(disk);
+    disk.hidden = YES;
+    [cell layoutIfNeeded];
+    HARNESS_CHECK(disk.contentMode == UIViewContentModeScaleToFill);
+    progress.hidden = NO;
+    checkDisk(progress);
+    progress.image = nil;
+    [cell layoutIfNeeded];
+    HARNESS_CHECK(progress.contentMode == UIViewContentModeScaleToFill);
+    progress.image = circle;
+    checkDisk(progress);
     [download removeFromSuperview];
     [cell layoutIfNeeded];
     HARNESS_CHECK(CGRectEqualToRect(count.frame, beforeDownload) && CGAffineTransformIsIdentity(download.transform));
+    HARNESS_CHECK(progress.contentMode == UIViewContentModeScaleToFill);
+    [wrapper removeFromSuperview];
 
     UICollectionViewLayoutAttributes *natural = [layoutSpec layoutAttributesForItemAtIndexPath:path];
     HARNESS_CHECK([cell preferredLayoutAttributesFittingAttributes:natural].size.height == 64);
@@ -650,11 +761,27 @@ static void check(UIView *page) {
         title.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
         title.lineBreakStrategy = NSLineBreakStrategyPushOut;
         title.text = @"Sherane a.k.a Master Splinter’s Daughter";
+        void (^remeasure)(void) = ^{
+            NSUInteger before = title.measurements;
+            layout(cell);
+            HARNESS_CHECK(title.measurements == before + 1);
+            layout(cell);
+            HARNESS_CHECK(title.measurements == before + 1);
+        };
         for (int rtl = 0; rtl <= 1; rtl++) {
             title.textAlignment = rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
-            layout(cell);
+            remeasure();
             checkWrappedGap(title, find(row, UIImageView.class), rtl);
         }
+        title.text = @"Sherane a.k.a Master Splinter’s Daughter (Live)";
+        remeasure();
+        title.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
+        remeasure();
+        box.frame = CGRectMake(16, 8, 270, 22);
+        remeasure();
+        title.traitOverrides.displayScale = 3;
+        remeasure();
+        title.traitOverrides.displayScale = 2;
         [cell prepareForReuse];
         box.frame = original;
         title.font = font;
@@ -765,7 +892,125 @@ static void check(UIView *page) {
         HARNESS_CHECK(original.headIndent == 0 && original.firstLineHeadIndent == (rtl ? 16 : 0));
         title.attributedText = nil;
     };
+    void (^checkNeutral)(BOOL) = ^(BOOL rtl) {
+        NSMutableParagraphStyle *style = [NSMutableParagraphStyle new];
+        style.firstLineHeadIndent = 16;
+        style.baseWritingDirection = rtl ? NSWritingDirectionRightToLeft : NSWritingDirectionLeftToRight;
+        style.lineBreakMode = NSLineBreakByTruncatingTail;
+        signal.hidden = NO;
+        SGRFixturePlayingTrack(rtl ? @"spotify:track:0000000000000000000002" : firstURI);
+        artist.text = @"Artist, Guest";
+        NSAttributedString *indented = [[NSAttributedString alloc] initWithString:longSong attributes:@{
+            NSFontAttributeName: title.font, NSParagraphStyleAttributeName: style
+        }];
+        title.attributedText = indented;
+        void (^startsAt)(CGFloat) = ^(CGFloat lead) {
+            CGRect text = [title convertRect:title.bounds toView:row];
+            NSParagraphStyle *applied = [title.attributedText attribute:NSParagraphStyleAttributeName atIndex:0 effectiveRange:NULL];
+            for (NSNumber *indent in @[@(applied.firstLineHeadIndent), @(applied.headIndent)])
+                HARNESS_CHECK((rtl ? 360 - CGRectGetMaxX(text) : CGRectGetMinX(text)) + indent.doubleValue == lead);
+        };
+        void (^plain)(void) = ^{
+            HARNESS_CHECK(!bandIn(cell) && !dotIn(row) && signal.alpha == 1);
+            HARNESS_CHECK(hairlineIn(row) && !hairlineIn(row).hidden);
+        };
+        layout(cell);
+        plain();
+        setNeutral(YES);
+        HARNESS_CHECK(cell.layer.needsLayout);
+        // The indicator, then the player alone, as when Spotify hides its indicator on a pause.
+        for (NSNumber *hidden in @[@NO, @YES]) {
+            signal.hidden = hidden.boolValue;
+            layout(cell);
+            HARNESS_CHECK(CGRectEqualToRect(bandIn(cell).frame, cell.bounds) && hairlineIn(row).hidden);
+            HARNESS_CHECK(signal.alpha < .01 && !find(row, SGRPlayingBarsView.class));
+            HARNESS_CHECK(title.numberOfLines == 0 && title.bounds.size.height > 22);
+            startsAt(numbers ? 36 : 16);
+            if (!numbers) {
+                HARNESS_CHECK(!dotIn(row));
+                continue;
+            }
+            HARNESS_CHECK(number.superview == row && [number.text isEqual:rtl ? @"2" : @"1"] && number.alpha == 1);
+            HARNESS_CHECK([number.textColor isEqual:UIColor.whiteColor]);
+            CGRect dot = dotIn(row).frame;
+            HARNESS_CHECK(CGRectGetMinX(dot) == (rtl ? 349 : 6) && fabs(CGRectGetMidY(dot) - CGRectGetMidY(number.frame)) <= .5);
+        }
+        signal.hidden = NO;
+        for (NSNumber *light in @[@YES, @NO]) for (NSNumber *contrast in @[@NO, @YES]) {
+            increasedContrast = contrast.boolValue;
+            detailPalette = [DetailPalette new];
+            if (light.boolValue) {
+                basePrimary = UIColor.whiteColor;
+                detailPalette.style = UIUserInterfaceStyleLight;
+                detailPalette.primary = [UIColor colorWithRed:0 green:0 blue:contrast.boolValue ? 0 : .1 alpha:1];
+            } else {
+                basePrimary = UIColor.blackColor;
+                detailPalette.style = UIUserInterfaceStyleDark;
+                detailPalette.primary = [UIColor colorWithRed:1 green:1 blue:contrast.boolValue ? 1 : .9 alpha:1];
+            }
+            [NSNotificationCenter.defaultCenter postNotificationName:SGPageThemeDidChange object:nil];
+            HARNESS_CHECK(cell.layer.needsLayout);
+            layout(cell);
+            UIColor *band = light.boolValue ? [detailPalette.primary colorWithAlphaComponent:contrast.boolValue ? .12 : .07]
+                                            : [UIColor colorWithWhite:1 alpha:contrast.boolValue ? .14 : .08];
+            HARNESS_CHECK(CGColorEqualToColor(bandIn(cell).backgroundColor, band.CGColor));
+            if (!numbers) continue;
+            HARNESS_CHECK([number.textColor isEqual:detailPalette.primary]);
+            HARNESS_CHECK(CGColorEqualToColor(dotIn(row).backgroundColor, [detailPalette.primary colorWithAlphaComponent:.85].CGColor));
+        }
+        increasedContrast = NO;
+        basePrimary = nil;
+        detailPalette = nil;
+        [NSNotificationCenter.defaultCenter postNotificationName:SGPageThemeDidChange object:nil];
+
+        // No gutter at these sizes, whatever Track numbers says: no number, so no dot, and the playing title where the rest are.
+        for (NSString *category in @[UIContentSizeCategoryAccessibilityLarge, UIContentSizeCategoryAccessibilityExtraExtraExtraLarge]) {
+            cell.traitOverrides.preferredContentSizeCategory = category;
+            [cell updateTraitsIfNeeded];
+            HARNESS_CHECK([row.traitCollection.preferredContentSizeCategory isEqual:category]);
+            layout(cell);
+            HARNESS_CHECK(bandIn(cell) && !dotIn(row) && !find(row, ordinal) && signal.alpha < .01);
+            startsAt(16);
+            [cell prepareForReuse];
+            SGRFixturePlayingTrack(nil);
+            signal.hidden = YES;
+            title.attributedText = [[NSAttributedString alloc] initWithString:longSong attributes:@{NSFontAttributeName: title.font}];
+            layout(cell);
+            plain();
+            startsAt(16);
+            [cell prepareForReuse];
+            title.attributedText = indented;
+            signal.hidden = NO;
+            SGRFixturePlayingTrack(rtl ? @"spotify:track:0000000000000000000002" : firstURI);
+        }
+        [cell.traitOverrides removeTrait:UITraitPreferredContentSizeCategory.class];
+        [cell updateTraitsIfNeeded];
+        layout(cell);
+        HARNESS_CHECK(bandIn(cell) && (dotIn(row) != nil) == numbers);
+        startsAt(numbers ? 36 : 16);
+
+        setNeutral(NO);
+        layout(cell);
+        plain();
+        HARNESS_CHECK((find(row, SGRPlayingBarsView.class) != nil) == bars);
+        if (numbers) HARNESS_CHECK([number.textColor isEqual:UIColor.lightGrayColor]);
+        setNeutral(YES);
+        layout(cell);
+        HARNESS_CHECK(bandIn(cell));
+        [cell prepareForReuse];
+        plain();
+        NSParagraphStyle *original = [title.attributedText attribute:NSParagraphStyleAttributeName atIndex:0 effectiveRange:NULL];
+        HARNESS_CHECK(original.firstLineHeadIndent == 16 && original.headIndent == 0 && CGRectEqualToRect(title.frame, box.bounds));
+        SGRFixturePlayingTrack(nil);
+        signal.hidden = YES;
+        layout(cell);
+        plain();
+        setNeutral(NO);
+        [cell prepareForReuse];
+        title.attributedText = nil;
+    };
     if (numbers) checkPlaying(NO);
+    checkNeutral(NO);
     title.text = @"Second";
     artist.text = @"Guest";
     menu.accessibilityIdentifier = @"Components.UI.ContextMenuButton-0000000000000000000002";
@@ -790,6 +1035,7 @@ static void check(UIView *page) {
     [cell prepareForReuse];
     HARNESS_CHECK(title.numberOfLines == 1 && artist.numberOfLines == 1 && CGAffineTransformIsIdentity(line.transform));
     if (numbers) checkPlaying(YES);
+    checkNeutral(YES);
     title.text = @"Second";
     artist.text = @"Guest";
     row.frame = CGRectMake(0, 0, 390, 64);
@@ -798,12 +1044,23 @@ static void check(UIView *page) {
     [row layoutIfNeeded];
     [cell layoutIfNeeded];
     HARNESS_CHECK(CGRectGetMaxX([title convertRect:title.bounds toView:row]) == (numbers ? 354 : 374));
-    [track removeFromSuperview];
-    [cell.contentView addSubview:[UIView new]];
+    setNeutral(YES);
     layout(cell);
-    HARNESS_CHECK(!number.superview && CGRectEqualToRect(title.frame, box.bounds) && CGAffineTransformIsIdentity(line.transform));
-    puts("PASS ordinal geometry, credits, compact fit, badge, playback, count, RTL, resize and reuse");
-    exit(0);
+    HARNESS_CHECK(!bandIn(cell));
+    SGRFixturePlayingTrack(@"spotify:track:0000000000000000000002");
+    HarnessWhen(@"the neutral row follows the player", ^BOOL{ return bandIn(cell) != nil; }, ^{
+        SGRFixturePlayingTrack(nil);
+        HarnessWhen(@"the neutral row leaves with its track", ^BOOL{ return !bandIn(cell); }, ^{
+            HARNESS_CHECK(list.dataSource == source);
+            setNeutral(NO);
+            [track removeFromSuperview];
+            [cell.contentView addSubview:[UIView new]];
+            layout(cell);
+            HARNESS_CHECK(!number.superview && CGRectEqualToRect(title.frame, box.bounds) && CGAffineTransformIsIdentity(line.transform));
+            puts("PASS ordinal geometry, credits, compact fit, badge, playback, count, RTL, resize and reuse");
+            exit(0);
+        });
+    });
 }
 
 @interface OrdinalScene : UIResponder <UIWindowSceneDelegate>
@@ -827,6 +1084,7 @@ static void check(UIView *page) {
     } else if (!SGFlag(SGRKeyAlbumTrackNumbers, NO)) dispatch_async(dispatch_get_main_queue(), ^{
         checkReleaseScroll(host.view, 2);
         checkReleaseScroll(host.view, 3);
+        checkSettledSizing(host.view);
         checkOpening(page, ^{ check(page); });
     });
     else [SGRAlbumSpotifyCountsStore() loadTrackIndex:[SGAlbumQueuePage albumURI:host] completion:^(SGRAlbumTrackIndex *index) {
@@ -842,6 +1100,8 @@ int main(int argc, char **argv) {
         HARNESS_FAIL(@"album ordinal layout did not finish");
     });
     @autoreleasepool {
+        // Left on by a launch that failed midway.
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyAlbumNeutralPlayingTrack];
         return UIApplicationMain(argc, argv, nil, NSStringFromClass(OrdinalApp.class));
     }
 }

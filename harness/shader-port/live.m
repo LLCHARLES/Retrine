@@ -717,9 +717,14 @@ static void checkProfiles(void) {
         HARNESS_CHECK(lastClock.preferredFrameRateRange.maximum == [profile[1] floatValue]);
         HARNESS_CHECK(((TestLayer *)view.layer).drawableSize.width == [profile[2] doubleValue]);
     }
+    shader.fps = 20;
+    [view updateMotion];
+    HARNESS_CHECK(sensor.deviceMotionUpdateInterval == 1. / 20);
     Power.processInfo.thermalState = NSProcessInfoThermalStateFair;
     [center postNotificationName:NSProcessInfoThermalStateDidChangeNotification object:nil];
     HARNESS_CHECK(links == 1 && lastClock.preferredFrameRateRange.maximum == 20);
+    HARNESS_CHECK(sensor.deviceMotionUpdateInterval == 1. / 15);
+    shader.fps = 0;
     Power.processInfo.thermalState = NSProcessInfoThermalStateSerious;
     [center postNotificationName:NSProcessInfoThermalStateDidChangeNotification object:nil];
     HARNESS_CHECK(!links && !readers && view.hidden);

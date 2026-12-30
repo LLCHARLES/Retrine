@@ -1,5 +1,4 @@
 #import "SGRPlayingBarsView.h"
-#import "Core/SGPowerMode.h"
 #import "SGRAccent.h"
 #import "SGRTokens.h"
 #import "SGRRestyle.h"
@@ -54,7 +53,7 @@ void SGRWatchBarsRow(UIView *cell, SGRBarsSurface surface) {
         }];
         for (NSString *name in @[UIApplicationDidBecomeActiveNotification, UIApplicationWillResignActiveNotification,
                                  UIApplicationDidEnterBackgroundNotification, UIAccessibilityReduceMotionStatusDidChangeNotification,
-                                 SGOptimizedModeDidChange,
+                                 NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification,
                                  UIWindowDidBecomeKeyNotification, UIWindowDidResignKeyNotification,
                                  UISceneDidActivateNotification, UISceneWillDeactivateNotification, SGRAccentDidChangeNotification,
                                  SGRPlayerVisibilityDidChangeNotification]) {

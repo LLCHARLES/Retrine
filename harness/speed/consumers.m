@@ -378,6 +378,7 @@ BOOL SGSingLoaderPrepareNeural(NSArray<NSURL *> *urls, void (^done)(BOOL loaded)
 void SGSingLoaderRelease(void) {}
 void SGSingLoaderReleaseParts(void) {}
 void SGSingLoaderPurge(NSString *why) {}
+void SGSingLoaderPurgeForHeat(dispatch_block_t recheck) {}
 void SGSingLoaderDropFast(NSString *why) {}
 
 #import "Sing.inc"

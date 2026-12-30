@@ -335,7 +335,6 @@ NSURL *SGUpdaterStage(NSString *version, NSURL *localIPA, NSString *expectedSpot
     NSDictionary *original = [info copy];
     if (!registerRetrine(info, keepExtensions)) return nil;
     info[@"CFBundleIdentifier"] = bundleID;
-    if (![info isEqualToDictionary:original] && !saveInfo(info, app)) return nil;
     BOOL wireguard = exists(child(app, @"Frameworks/libsgwg.dylib"));
     if ((local && wireguard) || wireguard != (info[@"RetrineWireGuardTarget"] != nil)) return nil;
     NSDictionary *manifest = acquire(release, work, kit, progress);
@@ -346,6 +345,15 @@ NSURL *SGUpdaterStage(NSString *version, NSURL *localIPA, NSString *expectedSpot
     progress.localizedAdditionalDescription = SGL(@"updater.stage.shaders", @"The installed shader resources are incompatible with this release.");
     if (progress.cancelled || !installResources(variant, app, installed, info, manifest, local)) return nil;
     progress.localizedAdditionalDescription = SGL(@"updater.stage.overlays", @"Could not apply release overlays or extensions.");
+    NSString *launch = @"RetrineLaunch.storyboardc";
+    if (manifest[@"files"][[launch stringByAppendingPathComponent:@"Info.plist"]]) {
+        if (!move(child(kit, launch), child(app, launch))) return nil;
+        info[@"UILaunchStoryboardName"] = launch.stringByDeletingPathExtension;
+    } else {
+        NSString *name = info[@"UILaunchStoryboardName"];
+        if (!matches(name, @"[^/]+") || !exists(child(app, [name stringByAppendingString:@".storyboardc/Info.plist"]))) return nil;
+    }
+    if (![info isEqualToDictionary:original] && !saveInfo(info, app)) return nil;
     for (NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:child(kit, @"icons").path error:NULL]) {
         if (!matches(name, @"[A-Za-z0-9_-]+@(?:2x(?:~ipad)?|3x)\\.png")) return nil;
         if (exists(child(app, name)) && !move(child(child(kit, @"icons"), name), child(app, name))) return nil;

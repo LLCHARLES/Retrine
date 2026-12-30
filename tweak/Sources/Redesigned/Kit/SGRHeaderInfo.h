@@ -53,6 +53,9 @@ typedef struct { CGFloat titleTop, playTop; } SGRHeaderPlacement;
 @property (nonatomic) BOOL leading;
 @property (nonatomic) BOOL fillsRow;
 @property (nonatomic) BOOL unshuffled;
+// An album's shuffle, Play and add, while no Download stands beside them and the row is centered in the page: a wider
+// Play and wider gaps. A column of its own (leading, beside the cover) and four buttons keep the usual row; NO until set.
+@property (nonatomic) BOOL roomyThreeActions;
 - (void)fadeUnderBarOf:(UIView *)page;
 - (void)sgr_refreshTheme;
 // YES when anything shown changed. nil or empty hides that line.

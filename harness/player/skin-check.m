@@ -1,10 +1,12 @@
 #import "../harness-wait.h"
+#import "../reduce-motion-fixture.h"
 #import "title-notification-stubs.h"
 #import "Redesigned/Theme/SkinStyles.h"
 #import "Redesigned/Theme/SkinTextures.h"
 #import "Shared/Player/SGPlayingArtwork.h"
 #import "Shared/Player/PlayerVoice.h"
 #import <objc/runtime.h>
+#import <QuartzCore/CAMetalLayer.h>
 
 static UIUserInterfaceIdiom skinIdiom = UIUserInterfaceIdiomPhone;
 BOOL SGRPlayerStylesFitDevice(void) { return skinIdiom == UIUserInterfaceIdiomPhone; }
@@ -23,6 +25,7 @@ extern BOOL SGTitleHarnessVideo;
 extern double landscapeSeek;
 extern UIImage *SGTitleHarnessArtwork;
 extern NSString *SGTitleHarnessArtworkOwner;
+extern NSInteger skinReaders;
 
 @interface SGRSkinProgress (Harness)
 - (void)holding:(UILongPressGestureRecognizer *)hold;
@@ -50,6 +53,54 @@ static void publish(UIImage *image) {
     [NSNotificationCenter.defaultCenter postNotificationName:SGCurrentArtworkDidChange object:nil];
 }
 
+static void checkSkinActivity(SGRSkinAmp *amp) {
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    UIWindowScene *scene = amp.window.windowScene;
+    CALayer *crawl = [[amp valueForKey:@"crawl"] layer];
+    Class info = object_getClass(NSProcessInfo.processInfo);
+    Method heat = class_getInstanceMethod(info, @selector(thermalState));
+    Method power = class_getInstanceMethod(info, @selector(isLowPowerModeEnabled));
+    IMP fair = imp_implementationWithBlock(^NSProcessInfoThermalState(id obj) { return NSProcessInfoThermalStateFair; });
+    IMP normal = imp_implementationWithBlock(^BOOL(id obj) { return NO; });
+    IMP oldHeat = method_setImplementation(heat, fair), oldPower = method_setImplementation(power, normal);
+    harnessMotion = allowMotion;
+    @try {
+        SGTitleHarnessState(@"spotify:track:free", @"Free", @"Artist", NO);
+        HARNESS_CHECK(amp.vis.moving && skinReaders == 1 && crawl.speed > 0);
+        NSTimer *clock = [amp valueForKey:@"clock"];
+        HARNESS_CHECK(clock.valid);
+        [center postNotificationName:UISceneWillDeactivateNotification object:scene];
+        HARNESS_CHECK(!amp.vis.moving && !skinReaders && crawl.speed == 0 && !clock.valid);
+        [SGPlayerState() setValue:@41 forKey:@"position"];
+        [center postNotificationName:UISceneDidActivateNotification object:scene];
+        HARNESS_CHECK(amp.vis.moving && skinReaders == 1 && crawl.speed > 0 &&
+                      [amp.elapsed.text isEqual:@"0:41"] && [[amp valueForKey:@"clock"] isValid]);
+        SGTitleHarnessState(@"spotify:track:free", @"Free", @"Artist", YES);
+    } @finally {
+        harnessMotion = useHostMotion;
+        method_setImplementation(heat, oldHeat);
+        method_setImplementation(power, oldPower);
+        imp_removeBlock(fair);
+        imp_removeBlock(normal);
+    }
+}
+
+static void checkPausedVisualization(UIView *host) {
+    SGRSkinVis *vis = [[SGRSkinVis alloc] initWithFrame:CGRectMake(0, 0, 150, 75)];
+    vis.traitOverrides.displayScale = 2;
+    vis.hidden = YES;
+    vis.kind = SGRVisWater;
+    [host addSubview:vis];
+    CAMetalLayer *layer = (id)vis.layer;
+    layer.drawableSize = CGSizeMake(8, 8);
+    [vis layoutIfNeeded];
+    HARNESS_CHECK(CGSizeEqualToSize(layer.drawableSize, CGSizeMake(8, 8)));
+    vis.hidden = NO;
+    [vis layoutIfNeeded];
+    HARNESS_CHECK(!vis.moving && CGSizeEqualToSize(layer.drawableSize, CGSizeMake(220, 110)));
+    [vis removeFromSuperview];
+}
+
 static void checkSkinQueues(UIView *host) {
     UIScrollView *list = [[UIScrollView alloc] initWithFrame:CGRectMake(0, 0, 390, 844)];
     [host addSubview:list];
@@ -70,6 +121,7 @@ static void checkSkinQueues(UIView *host) {
         SGRSkinView *skin = (id)list.subviews.lastObject;
         HARNESS_CHECK([skin isKindOfClass:style] && skin.showing && !skin.hidden && skin.alpha == 1);
         [skin layoutIfNeeded];
+        if (style == SGRSkinAmp.class) checkSkinActivity((id)skin);
         HARNESS_CHECK(CGSizeEqualToSize(skin.bounds.size, list.bounds.size) && !CGRectIsEmpty(skin.title.frame));
         HARNESS_CHECK(!CGRectIsEmpty(skin.queue.frame) && CGRectContainsRect(skin.bounds, skin.queue.frame) &&
                       [skin hitTest:skin.queue.center withEvent:nil] == skin.queue);
@@ -136,6 +188,7 @@ void checkSkins(UIWindowScene *scene) {
     [window makeKeyAndVisible];
     UIView *host = window.rootViewController.view;
     SGTitleHarnessState(@"spotify:track:free", @"Free", @"Artist", YES);
+    checkPausedVisualization(host);
     checkSkinQueues(host);
     UIPanGestureRecognizer *pan = [UIPanGestureRecognizer new];
     [host addGestureRecognizer:pan];

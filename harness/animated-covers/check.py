@@ -72,7 +72,8 @@ def build(out, host=False):
     target = platform.machine() + ("-apple-ios17.0-macabi" if host else "-apple-ios17.0-simulator")
     swift_search = ["-F", sdk + "/System/iOSSupport/System/Library/Frameworks"] if host else []
     subprocess.run(["xcrun", "swiftc", "-target", target, "-sdk", sdk, *swift_search, "-parse-as-library", "-emit-object", "-wmo",
-        src / "Shared/AlbumQueue/AlbumPage.swift", src / "Redesigned/Home/HomeCardAlbum.swift",
+        src / "Shared/AlbumQueue/AlbumPage.swift", src / "Redesigned/NowPlayingBar/BarInformation.swift",
+        src / "Redesigned/Home/HomeCardAlbum.swift",
         root / "harness/animated-covers/HomeCard.swift", "-o", out / "fields.o"], check=True)
     swift = Path(run("xcrun", "--find", "swiftc", capture_output=True, text=True).stdout.strip()).parent.parent
     run("xcrun", "clang", "-target", target, "-isysroot", sdk, *search, "-I", src, "-fobjc-arc",

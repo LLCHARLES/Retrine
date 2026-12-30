@@ -177,7 +177,7 @@ static NSString *rootPage(UIView *view) {
     if (lyricsPreview(view)) return @"";
     UIResponder *owner = view.nextResponder;
     if (![owner isKindOfClass:UIViewController.class]) return nil;
-    if ([owner isKindOfClass:scrollClass()] || [owner isKindOfClass:tapScrollClass()] ||
+    if ([owner isKindOfClass:scrollClass()] || ([owner isKindOfClass:tapScrollClass()] && !SGCurrentVisualMode()) ||
         [owner isKindOfClass:playerBackgroundClass()]) return @"player";
     if ([owner isKindOfClass:searchHeaderClass()] || [owner isKindOfClass:settingsClass()]) return @"";
     return nil;
@@ -818,7 +818,8 @@ static void bindView(UIView *view, SGRThemePalette *theme, BOOL root, UIColor *f
         if (!paint.tint) paint.tint = view.tintColor;
         UIColor *mapped = iconInk(paint.tint, paint, NO);
         if (mapped && ![mapped isEqual:view.tintColor]) view.tintColor = mapped;
-        if (foreground && [view isKindOfClass:UIImageView.class]) {
+        // SGRGlyphView owns its template symbol. Animated replacements bypass setImage:, invalidating snapshots.
+        if (foreground && [view isKindOfClass:UIImageView.class] && ![view isKindOfClass:glyphClass()]) {
             UIImageView *icon = (id)view;
             if (icon.image && icon.image.renderingMode != UIImageRenderingModeAlwaysTemplate) {
                 paint.image = icon.image;
@@ -865,6 +866,11 @@ static void attach(UIView *view);
 
 static void styleView(UIView *view, UIColor *foreground, UIColor *fill) {
     if (!view) return;
+    if (foreground && [view isKindOfClass:glyphClass()] && SGCurrentVisualMode() == SGModeAeroDay) {
+        NSString *button = view.superview.superview.accessibilityIdentifier;
+        if ([button isEqual:SGRPlayerPreviousID] || [button isEqual:SGRPlayerNextID])
+            foreground = SGRModeBarSkipInk(SGModeAeroDay);
+    }
     BOOL outer = painting;
     painting = YES;
     SGRThemePaint *paint = [bindings objectForKey:view];
@@ -1036,7 +1042,11 @@ static void attach(UIView *view) {
     }
     BOOL list = [view isKindOfClass:UICollectionView.class] || [view isKindOfClass:UITableView.class];
     BOOL back = !list && listBackground(view.superview) == view;
-    if ((list || back) && SGRDrawerActivityList(list ? view : view.superview)) return;
+    UIView *collection = list ? view : back ? view.superview : nil;
+    if (collection && SGRDrawerActivityList(collection)) return;
+    // Full-width art and the chosen backdrop share the field below the transparent cover pager.
+    if (SGCurrentVisualMode() && ([collection.accessibilityIdentifier isEqual:@"nowplaying-contentlayer-collectionview"] ||
+        ([view isKindOfClass:fieldClass()] && [view.superview.nextResponder isKindOfClass:playerBackgroundClass()]))) return;
     bindView(view, theme, page != nil, componentInk(view, theme), list || back ? theme.canvas : nil);
     if (list) styleView(listBackground(view), nil, theme.canvas);
 }
@@ -1293,7 +1303,7 @@ static void badgeIdentifierWillChange(UIView *view, NSString *identifier) {
 - (void)setImage:(UIImage *)image {
     if (SGRThemeEnabled() && NSThread.isMainThread && !painting) {
         SGRThemePaint *paint = [bindings objectForKey:self];
-        if (paint.foreground && image != self.image) {
+        if (paint.foreground && image != self.image && ![self isKindOfClass:glyphClass()]) {
             UIImage *icon = templateIcon(image);
             paint.image = icon != image ? image : nil;
             image = icon;

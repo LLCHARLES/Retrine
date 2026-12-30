@@ -47,6 +47,16 @@ UIImage *SGPlaceholderArtwork(UIColor *tint) { return nil; }
 
 #pragma mark - the check
 
+@interface SortGlyph : NSObject @end
+@implementation SortGlyph
+- (NSString *)name { return @"sort"; }
+@end
+
+@interface SPTEncoreIconView : UIView
+@property(nonatomic, strong) SortGlyph *icon;
+@end
+@implementation SPTEncoreIconView @end
+
 // Spotify's ⋯: how often it ran, and the claim a sheet it presented from that call would have read. With sg_presents it
 // presents its context menu sheet, which the system menu takes over as it comes (SGRPinnedMoreTaken).
 static NSUInteger sg_spotifyTaps;
@@ -248,6 +258,22 @@ static void runCheck(UIWindow *window) {
             HARNESS_FAIL(@"the ⋯ in the header info: the taken sheet has rows %@, wanted the playlist's Sort and Mix", rows);
         }
     }
+    UIButton *pill = [UIButton new];
+    pill.accessibilityIdentifier = @"ListPlatform.ToolbarActions.SortButton";
+    pill.accessibilityLabel = @"Pill Sort";
+    SPTEncoreIconView *icon = [SPTEncoreIconView new];
+    icon.icon = [SortGlyph new];
+    [pill addSubview:icon];
+    [curation addSubview:pill];
+    __attribute__((objc_precise_lifetime)) UIButton *replacement = [UIButton new];
+    replacement.accessibilityLabel = @"New Sort";
+    [page addSubview:replacement];
+    SGRPlaylistTakeSort(page, replacement);
+    [sg_sheet viewDidLayoutSubviews];
+    HARNESS_CHECK([sheetRows(sg_sheet, NO).firstObject isEqual:@"New Sort"]);
+    [replacement removeFromSuperview];
+    [sg_sheet viewDidLayoutSubviews];
+    HARNESS_CHECK([sheetRows(sg_sheet, NO).firstObject isEqual:@"Pill Sort"]);
     sg_presents = NO;
     [more sendActionsForControlEvents:UIControlEventTouchUpInside];
     checkFooterLayout();

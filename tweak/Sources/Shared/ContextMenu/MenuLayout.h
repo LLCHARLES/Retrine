@@ -13,6 +13,10 @@
 #define SGKeyNativePlaylistMenuLayout @"spotifyglass.native.playlistMenuLayout"
 #define SGKeyTrackMenuCatalog @"spotifyglass.track.menuCatalog"
 #define SGRSpotifyIDPrefix @"spotify.id:"
+#define SGRAlbumNumber @"36"
+#define SGRArtistNumber @"38"
+#define SGRMenuGoAlbum SGRSpotifyIDPrefix SGRAlbumNumber
+#define SGRMenuGoArtist SGRSpotifyIDPrefix SGRArtistNumber
 #define SGRMenuBulkTranslate @"bulkTranslate"
 #define SGRMenuLyricsSwitch @"retrine.player.lyricsSwitch"
 #define SGMenuTrackColors @"trackColors"

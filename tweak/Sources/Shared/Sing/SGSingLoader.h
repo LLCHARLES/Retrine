@@ -62,6 +62,8 @@ NSArray<NSURL *> *SGSingLoaderURLs(void);
 void SGSingLoaderRelease(void);
 // Both copies dropped at once and any load abandoned, `why` logged when there was something to drop.
 void SGSingLoaderPurge(NSString *why);
+// A heat-abandoned independent preparation can still block a new one until Core ML returns.
+void SGSingLoaderPurgeForHeat(dispatch_block_t recheck);
 // Drop the Neural Engine copy. If its proven run already retired the CPU copy, reload the CPU
 // asynchronously while wanted; otherwise keep the warm CPU fallback.
 void SGSingLoaderDropFast(NSString *why);

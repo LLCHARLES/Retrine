@@ -2,6 +2,7 @@
 #import "Shared/Player/PlayerEvents.h"
 #import "SGRAnimatedCovers.h"
 #import "SGRBridges.h"
+#import "SGRHeaderClip.h"
 #import "SGRMotionBudget.h"
 #import "SGRMovingCover.h"
 #import "SGRRestyle.h"
@@ -62,7 +63,7 @@ static const UIViewAnimationOptions kFade = UIViewAnimationOptionOverrideInherit
     for (NSString *name in @[AVPlayerItemDidPlayToEndTimeNotification, AVPlayerItemFailedToPlayToEndTimeNotification])
         [center addObserver:self selector:@selector(ended:) name:name object:_item];
     for (NSString *name in @[UIApplicationWillResignActiveNotification, UISceneWillDeactivateNotification,
-                             UIWindowDidResignKeyNotification, NSProcessInfoPowerStateDidChangeNotification,
+                             UIWindowDidResignKeyNotification, SGRControllersDidMoveNotification, NSProcessInfoPowerStateDidChangeNotification,
                              NSProcessInfoThermalStateDidChangeNotification, UIAccessibilityReduceMotionStatusDidChangeNotification,
                              UIAccessibilityVideoAutoplayStatusDidChangeNotification, NSUserDefaultsDidChangeNotification])
         [center addObserver:self selector:@selector(checkSoon) name:name object:nil];

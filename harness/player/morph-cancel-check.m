@@ -13,6 +13,8 @@
 static UIImageView *sleeve;
 static const CGFloat SGRRadiusArtwork = 12;
 static NSString *const SGCurrentArtworkDidChange = @"harness.art";
+static NSString *const SGRPlayerMotionDidChangeNotification = @"harness.motion";
+static UIImage *openingPoster;
 static CGFloat SGRPlayerCoverScale(void) { return 0.80; }
 static CGFloat SGRPlayerCoverRadius(void) { return SGRRadiusArtwork; }
 static CGFloat SGRPlayerCoverRadiusFor(CGFloat side, BOOL thumbnail) { return thumbnail ? 8 : SGRPlayerCoverRadius() * SGRPlayerCoverScale(); }
@@ -65,16 +67,19 @@ static UIView *SGRNowPlayingCardSource(UIView **glass) {
     return barCard;
 }
 #define SGCurrentArtwork() currentArtwork
+static UIImage *SGRPlayerOpeningArtwork(void) { return openingPoster ?: currentArtwork; }
 #define SGRPlayerBackdropShowing() YES
 #define SGRPlayerField() ((CoverOwner *)nil)
 #define SGRInlineGlassSource(shift) nil
 #define SGRCopyBarGlass(glass) [UIView new]
+#define SGRLookDrawCard(card, picture) [(card).layer renderInContext:(picture).CGContext]
 #define SGRExtraCovers() ((CoverOwner *)nil)
 #define SGRSyncCompactStandIns(transition, bar, glass)
 #define SGBelowiOS26() NO
 #define SGRRetireBarStandIn(view) ((void)0)
 #define SGRRestoreInlineGlass() ((void)0)
 #define SGShapeGlass(view, radius, dark)
+#define SGRShapeBarGlass(view, radius, capsule)
 #define SGLog(...) ((void)0)
 static BOOL allowPull = YES;
 BOOL SGEnabled(NSString *key) { return allowPull; }
@@ -287,6 +292,12 @@ int main(void) { @autoreleasepool { @try {
             [flight apply:.75 presentation:nil];
             HARNESS_CHECK([flight fliesSleeve] && sleeve.hidden && thumbnail.hidden);
             HARNESS_CHECK(art.image == replacement && !art.hidden && art.alpha == 1 && art.bounds.size.width > 42);
+            if (!cancel) {
+                openingPoster = [UIImage systemImageNamed:@"play.fill"];
+                [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerMotionDidChangeNotification object:nil];
+                HARNESS_CHECK(art.image == openingPoster && art.alpha == 1 && sleeve.hidden);
+                openingPoster = nil;
+            }
             CGRect early = header.layer.mask.frame;
             HARNESS_CHECK(header.layer.mask && CGRectGetMaxY(early) <= .001 && header.alpha == .75);
             [flight apply:.85 presentation:nil];

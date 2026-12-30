@@ -12,6 +12,12 @@
 static NSURL *root;
 static NSData *video;
 static dispatch_semaphore_t missingRootTrim;
+// Hold the constructor's timer until the fixture is ready, preserving its queue and work.
+static dispatch_block_t fireLaunchTrim;
+void fixtureLaunchAfter(dispatch_time_t when, dispatch_queue_t queue, dispatch_block_t work) {
+    CHECK(!fireLaunchTrim);
+    fireLaunchTrim = ^{ dispatch_async(queue, work); };
+}
 static dispatch_block_t duringTrim;
 static BOOL watch;
 BOOL SGFlag(NSString *key, BOOL fallback) { return fallback; }
@@ -145,6 +151,7 @@ static void checkIdleLaunchTrim(NSURL *folder) {
     }, ^(BOOL ok) { CHECK(!ok); dispatch_async(dispatch_get_main_queue(), ^{ finished = YES; }); });
     waitFor(^BOOL { return started; });
     watch = YES;
+    fireLaunchTrim();
     waitFor(^BOOL { return access(clips.firstObject.fileSystemRepresentation, F_OK) == -1 && errno == ENOENT; });
     dispatch_sync(SGMotionStoreQueue(), ^{});
     watch = NO;
@@ -642,6 +649,7 @@ static void checkCancellation(void) {
 int main(int argc, const char **argv) {
     @autoreleasepool {
         CHECK(argc == 2 || argc == 3);
+        CHECK(fireLaunchTrim);
         root = [NSURL fileURLWithPath:@(argv[1]) isDirectory:YES];
         exchange(@selector(URLsForDirectory:inDomains:), @selector(testURLsForDirectory:inDomains:));
         exchange(@selector(fileExistsAtPath:), @selector(testExists:));
@@ -649,6 +657,7 @@ int main(int argc, const char **argv) {
         exchange(@selector(contentsOfDirectoryAtURL:includingPropertiesForKeys:options:error:), @selector(testContents:includingPropertiesForKeys:options:error:));
         if (strcmp(argv[1], "missing-root") == 0) {
             missingRootTrim = dispatch_semaphore_create(0);
+            fireLaunchTrim();
             CHECK(!dispatch_semaphore_wait(missingRootTrim, dispatch_time(DISPATCH_TIME_NOW, 45 * NSEC_PER_SEC)));
             return 0;
         }
@@ -724,10 +733,15 @@ int main(int argc, const char **argv) {
             __block NSURL *lease;
             SGMotionPeekFile(remote, ^(NSURL *file) { lease = file; });
             waitFor(^BOOL { return lease != nil; });
+            __block UIImage *poster;
+            SGMotionPoster(lease, ^(UIImage *image) { poster = image; });
+            waitFor(^BOOL { return poster != nil; });
+            HARNESS_CHECK(SGMotionLoadedPoster(remote) == poster);
             __block BOOL invalidated = NO;
             SGMotionPeekFile(remote, ^(NSURL *file) { HARNESS_CHECK(!file); invalidated = YES; });
             clear();
             waitFor(^BOOL { return invalidated; });
+            HARNESS_CHECK(!SGMotionLoadedPoster(remote));
             HARNESS_CHECK([[NSData dataWithContentsOfURL:lease] isEqual:video]);
             lease = nil;
         }

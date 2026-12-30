@@ -10,6 +10,8 @@ UIView *SGRRadioMiniPlayer(UIView *existing) { return nil; }
 
 BOOL SGRedesignAvailable(void) { return YES; }
 UIView *SGRCopyBarGlass(UIView *pane) { HARNESS_FAIL(@"unexpected mini-player glass in the 26+ morph"); }
+void SGRShapeBarGlass(UIView *copy, CGFloat radius, BOOL capsule) { HARNESS_FAIL(@"unexpected mini-player glass in the 26+ morph"); }
+void SGRLookDrawCard(UIView *card, UIGraphicsImageRendererContext *picture) { HARNESS_FAIL(@"unexpected mini-player picture in the 26+ morph"); }
 void SGRDropTabStandIn(UIView *snapshot) { snapshot.alpha = 0; }
 void SGRRetireBarStandIn(UIView *snapshot) { HARNESS_FAIL(@"unexpected Legacy stand-in"); }
 void SGRSyncCompactStandIns(id transition, BOOL morph, BOOL inlineGlass) { HARNESS_CHECK(!inlineGlass); }
@@ -45,6 +47,12 @@ void SGPlayerBarMoved(void) {}
 CGRect SGRTabBarInlineSlot(UIView *host, CGFloat height) { return CGRectNull; }
 // The bar styling these serve never runs here: SGRedesignedUI() is NO.
 NSHashTable<UIView *> *sgr_nowPlayingPainted;
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wincomplete-implementation"
+@implementation SGRPalette
++ (UIColor *)playingColour { HARNESS_FAIL(@"unexpected mini-player artwork tint"); }
+@end
+#pragma clang diagnostic pop
 @implementation SGLegacyGlassView
 - (void)setSolidFill:(UIColor *)fill { HARNESS_FAIL(@"unexpected Legacy bar glass"); }
 @end

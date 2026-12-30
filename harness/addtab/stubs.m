@@ -2,7 +2,7 @@
 // the glass bar's refresh, the titles' shrink as TabBar.x has it, and the glyphs TabBar.x
 // reads off Spotify's bar, which are drawn here the way the stand-in Encore views draw them (main.m).
 #import <UIKit/UIKit.h>
-void SGRLookDressTabBar(UITabBar *bar, UIView *platter, UITabBarItem *chosen) {}
+void SGRLookDressTabBar(UITabBar *bar, UIView *platter, NSArray<UIView *> *buttons) {}
 #import "Redesigned/Navbar/Navbar.h"
 #import "Shared/Gestures/TapActions.h"
 #import "Shared/Navigation/StartPage.h"

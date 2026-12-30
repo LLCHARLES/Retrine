@@ -51,6 +51,8 @@ class TransportPreflightTests(unittest.TestCase):
             self.assertIn("the cached app has no flag catalog", result.stderr)
             self.assertNotIn("building tweak", result.stdout)
             (app / "Retrine.bundle/flags.plist").write_bytes(b"")
+            (app / "RetrineLaunch.storyboardc").mkdir()
+            (app / "RetrineLaunch.storyboardc/Info.plist").touch()
             result = quick()
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("recorded WireGuard target is missing", result.stderr)

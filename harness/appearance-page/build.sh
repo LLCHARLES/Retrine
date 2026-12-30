@@ -17,6 +17,7 @@ xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fo
     "$(dirname "$0")/main.m" "$(dirname "$0")/secondary.m" "$(dirname "$0")/../scene.m" "$(dirname "$0")/../fonts/import-io.m" "$(dirname "$0")/stubs.m" \
     "$SRC"/Native/Appearance/AppearanceSettings.m "$SRC"/Redesigned/Kit/SGRAppearanceSettings.m "$SRC/Redesigned/Kit/SGRAccentSwatches.m" "$SRC"/Shared/Fonts/FontImport.m \
     "$SRC/App/SGFontPreview.m" "$SRC/Shared/TrackColors/TrackColors.m" "$SRC/Shared/TrackColors/TrackColorSettings.m" \
+    "$SRC/App/Appearance/Studio.m" "$SRC/Shared/AppIcon/AppIcon.m" "$SRC/Core/SGAccentWash.m" \
     "$SRC"/Native/Appearance/AccentHistory.m "$SRC"/Native/Appearance/AccentSheet.m \
     "$SRC"/Redesigned/Kit/SGRAccentHistory.m "$SRC"/Redesigned/Kit/SGRAccentSheet.m \
     "$SRC"/Shared/ContextMenu/MenuLayout.m "$SRC"/Shared/ContextMenu/MenuSettings.m "$SRC"/Shared/ContextMenu/MenuSection.m \
@@ -38,6 +39,11 @@ cat > "$OUT/AppearancePageHarness.app/Info.plist" <<'PLIST'
 <key>CFBundleVersion</key><string>1</string>
 <key>CFBundleShortVersionString</key><string>1.0</string>
 <key>UIUserInterfaceStyle</key><string>Dark</string>
+<key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
+<key>UISupportedInterfaceOrientations~ipad</key><array>
+    <string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationPortraitUpsideDown</string>
+    <string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string>
+</array>
 <key>UILaunchScreen</key><dict/>
 <key>UIApplicationSceneManifest</key><dict>
   <key>UIApplicationSupportsMultipleScenes</key><false/>
@@ -50,4 +56,14 @@ cat > "$OUT/AppearancePageHarness.app/Info.plist" <<'PLIST'
 </dict>
 </dict></plist>
 PLIST
+PYTHONPATH="$SRC/../../scripts" python3 -B - "$OUT/AppearancePageHarness.app" <<'PY'
+import sys
+from pathlib import Path
+import icon_pack
+
+icons = {name: icon_pack.ROOT / (key + ".png") for key, name in icon_pack.GALLERY_IDS.items()
+         if key.startswith("Retrine")}
+icons["Spotify_Light"] = icon_pack.ROOT / "Spotify_Light.png"
+icon_pack.install(Path(sys.argv[1]), icons, replace=True, home="Retrine")
+PY
 echo "built $OUT/AppearancePageHarness.app"

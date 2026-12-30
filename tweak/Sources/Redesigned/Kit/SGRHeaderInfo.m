@@ -65,7 +65,8 @@ static BOOL accentPlay(void) {
 
 // The text kSide in from the edges; Play at least kPlayWidth wide, the Music app's; the gaps between.
 static const CGFloat kSide = 20, kPlayWidth = 148, kRowSpacing = 16, kRowAbove = 16, kAboutAbove = 14;
-static const CGFloat kCenteredPlayWidth = 160;
+// Shuffle, Play, add and Download; without Download, an album's Play takes some of the room it left (roomyThreeActions).
+static const CGFloat kCenteredPlayWidth = 160, kCenteredThreePlayWidth = 184;
 // The songs under a header stand in a column this wide in the middle of an iPad's page, wider than any phone.
 const CGFloat SGRHeaderColumn = 672;
 static CGFloat insetOf(CGFloat width) { return kSide + MAX(0, round((width - SGRHeaderColumn) / 2)); }
@@ -1414,6 +1415,12 @@ BOOL SGRCoverBesideEligible(UIView *space) {
     [self setNeedsLayout];
 }
 
+- (void)setRoomyThreeActions:(BOOL)roomy {
+    if (_roomyThreeActions == roomy) return;
+    _roomyThreeActions = roomy;
+    [self setNeedsLayout];
+}
+
 - (void)setUnshuffled:(BOOL)unshuffled {
     if (_unshuffled == unshuffled) return;
     _unshuffled = unshuffled;
@@ -1600,7 +1607,6 @@ BOOL SGRCoverBesideEligible(UIView *space) {
     else if (previous) y += kRowAbove;
 
     CGFloat row = [self sgr_rowHeight];
-    CGFloat gap = _roundPlay ? kRoundSpacing : _centerActions && !_beside ? SGRActionSpacing : kRowSpacing;
     NSMutableArray<UIView *> *buttons = [NSMutableArray array];
     BOOL hasDownload = _download && !_download.hidden;
     BOOL kept = !column && !_unshuffled;
@@ -1610,6 +1616,8 @@ BOOL SGRCoverBesideEligible(UIView *space) {
     if (hasDownload) [buttons addObject:_download];
     if (_besideDownload && !_besideDownload.hidden) [buttons addObject:_besideDownload];
     if (_besideMore && !_besideMore.hidden) [buttons addObject:_besideMore];
+    BOOL three = _roomyThreeActions && _centerActions && !column && !hasDownload && buttons.count <= 3;
+    CGFloat gap = _roundPlay ? kRoundSpacing : _centerActions && !_beside && !three ? SGRActionSpacing : kRowSpacing;
     CGFloat others = 0;
     for (UIView *button in buttons) {
         if (button == _play) continue;
@@ -1618,7 +1626,8 @@ BOOL SGRCoverBesideEligible(UIView *space) {
     }
     if (_besideDownload && !_besideDownload.hidden && _besideMore && !_besideMore.hidden) others -= gap;
     CGFloat room = MAX(row, text - others);
-    CGFloat playWidth = MAX(_centerActions ? kCenteredPlayWidth : kPlayWidth, [_play sgr_width]);
+    CGFloat leastPlay = three ? kCenteredThreePlayWidth : _centerActions ? kCenteredPlayWidth : kPlayWidth;
+    CGFloat playWidth = MAX(leastPlay, [_play sgr_width]);
     BOOL roundPlay = _roundPlay || (!_showActions && !_centerActions && !_fillsRow && playWidth > room);
     if (_play.round != roundPlay) _play.round = roundPlay;
     playWidth = roundPlay ? row : _fillsRow ? room : MIN(playWidth, room);

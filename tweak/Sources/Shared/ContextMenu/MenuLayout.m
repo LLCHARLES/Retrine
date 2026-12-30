@@ -9,7 +9,8 @@ static NSString *trim(id value) {
 }
 
 static BOOL reserved(NSString *layoutKey, NSString *identifier) {
-    return [layoutKey isEqual:SGRKeyPlayerMenuLayout] && identifier && [@[@"9", @"11", @"19", @"18", @"7"] containsObject:identifier];
+    return [layoutKey isEqual:SGRKeyPlayerMenuLayout] && identifier &&
+        [@[@"9", @"11", @"19", @"18", @"7", SGRAlbumNumber, SGRArtistNumber] containsObject:identifier];
 }
 
 static BOOL usableID(NSString *identifier) {
@@ -179,7 +180,7 @@ static NSArray *defaultOrder(NSString *layoutKey) {
     if ([layoutKey isEqual:SGRKeyAlbumMenuLayout]) return @[@"spotify", SGRMenuBulkTranslate, SGMenuTrackColors];
     if (!SGMenuHasMore(layoutKey)) return @[@"spotify"];
     if (![layoutKey isEqual:SGRKeyPlayerMenuLayout]) return @[@"spotify", SGRMenuBulkTranslate];
-    return @[@"save", @"hide", @"chapters", @"spotify", @"sound", @"audioEffects", @"songCard", SGMenuTrackReleases, SGMenuBlockSong,
+    return @[SGRMenuGoAlbum, SGRMenuGoArtist, @"save", @"hide", @"chapters", @"spotify", @"sound", @"audioEffects", @"songCard", SGMenuTrackReleases, SGMenuBlockSong,
              @"lyricsPiP", @"queue", @"lyricsSearch", @"lyricsStyle", @"customVideo", @"background", @"lyricsSource", SGMenuTrackColors, SGRMenuLyricsSwitch];
 }
 
@@ -202,6 +203,14 @@ static SGRMenuLayout *savedLayout(NSString *layoutKey) {
             }
         }
         layout[section] = items;
+    }
+    // Before the player editor offered these rows they preceded all movable items.
+    if ([layoutKey isEqual:SGRKeyPlayerMenuLayout]) {
+        for (NSString *key in @[SGRMenuGoArtist, SGRMenuGoAlbum]) {
+            if (![missing containsObject:key]) continue;
+            [layout[@"main"] insertObject:key atIndex:0];
+            [missing removeObject:key];
+        }
     }
     // Older layouts placed Music Video immediately before Background in the same slot.
     if ([missing containsObject:@"customVideo"] && [placed containsObject:@"background"]) {
@@ -251,7 +260,7 @@ static SGRMenuLayout *withCatalog(NSString *layoutKey, SGRMenuLayout *layout, NS
     }
     if (spotifyTitles) for (NSArray *saved in layout.allValues) {
         for (NSString *key in saved) {
-            if (spotifyTitles[key]) continue;
+            if (spotifyTitles[key] || !spotifyKey(layoutKey, key)) continue;
             if ([key hasPrefix:kTitlePrefix]) spotifyTitles[key] = [key substringFromIndex:kTitlePrefix.length];
             if ([key hasPrefix:SGRSpotifyIDPrefix])
                 spotifyTitles[key] = [NSString stringWithFormat:SGL(@"menu.spotify_item_fallback", @"Spotify option (%@)"),

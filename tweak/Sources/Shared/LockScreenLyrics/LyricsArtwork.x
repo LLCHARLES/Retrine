@@ -69,7 +69,6 @@ static NSArray<SGKaraokeLine *> *sg_armedLines;
 static double sg_armedSpeed;
 static NSInteger sg_armedPositionMs, sg_armedDelayMs;
 static CFAbsoluteTime sg_armedAt;
-// Lyrics are picked and the player is not paused: only then does the timer run.
 static BOOL sg_running;
 static void tick(void);
 static void tickPrepared(NSString *preparedID, UIImage *preview);
@@ -716,6 +715,11 @@ static void clearDeferredOrShown(BOOL trackChange, BOOL unconditional, NSString 
 
 static void clear(void) { clearDeferredOrShown(NO, YES, nil); }
 
+static double artworkSpeed(SPTPlayerState *state) {
+    double speed = state.playbackSpeed;
+    return isfinite(speed) && speed > 0 ? speed : 0;
+}
+
 static void recordArtArmed(SPTPlayerState *state, NSString *trackID, NSArray<SGKaraokeLine *> *lines,
                            BOOL timed, NSInteger positionMs, NSInteger delayMs, CFAbsoluteTime sampledAt) {
     sg_armedValid = YES;
@@ -724,8 +728,7 @@ static void recordArtArmed(SPTPlayerState *state, NSString *trackID, NSArray<SGK
     sg_armedLines = lines;
     sg_armedTimed = timed;
     sg_armedPaused = state.isPaused;
-    double speed = state.playbackSpeed;
-    sg_armedSpeed = (isfinite(speed) && speed > 0) ? speed : 1;
+    sg_armedSpeed = artworkSpeed(state);
     sg_armedPositionMs = positionMs;
     sg_armedDelayMs = delayMs;
     sg_armedAt = sampledAt;
@@ -786,10 +789,13 @@ static NSString *readingKey(NSString *tag, NSString *track, NSArray<SGKaraokeLin
     return SGDataSHA256([NSJSONSerialization dataWithJSONObject:identity options:0 error:nil]);
 }
 
+static NSURL *artworkCoverURL(SGShownTrack *shown, NSString *uri) {
+    return shown.current && [shown.uri isEqual:uri] ? SGAlbumCoverStillURL(shown.albumURI) ?: shown.artworkURL : nil;
+}
+
 static BOOL currentCoverRequest(NSUInteger generation, NSString *trackID, SGShownTrack *track) {
     if (generation != sg_coverGeneration || ![trackID isEqual:SGKaraokePlayingTrack()]) return NO;
-    SGShownTrack *now = SGShownTrackNow();
-    return now.current && [now.uri isEqual:track.uri] && [(SGAlbumCoverStillURL(now.albumURI) ?: now.artworkURL) isEqual:sg_coverURL];
+    return [artworkCoverURL(SGShownTrackNow(), track.uri) isEqual:sg_coverURL];
 }
 
 void SGLyricsArtworkSetMotion(NSString *uri, NSURL *file) {
@@ -900,9 +906,9 @@ static NSTimeInterval update(NSString *preparedID, UIImage *preview) {
             clearDeferredOrShown(sg_shownURI && ![uri isEqualToString:sg_shownURI], NO, state.track.trackTitle);
             recordArtArmed(state, trackID, lines, NO, -1, SGKaraokeDelayMs(), CFAbsoluteTimeGetCurrent());
             SGLockMotionShowPlain(YES);
-            if (sg_widgetCoverChanged && SGLockScreenArtwork() == SGLockArtworkMotionLyrics) {
+            if (sg_widgetCoverChanged) {
                 sg_widgetCoverChanged = NO;
-                SGNowPlayingResend(nil, nil);
+                if (SGLockScreenArtwork() == SGLockArtworkMotionLyrics) SGNowPlayingResend(nil, nil);
             }
             return -1;
         }
@@ -967,8 +973,8 @@ static NSTimeInterval update(NSString *preparedID, UIImage *preview) {
         // A non-nil MPNowPlaying image is not evidence of a cover: it may be Spotify's
         // placeholder, or the previous same-title track's image. Load the current URI's
         // metadata through the shared loader instead. Until then the renderer gets nil.
-        SGShownTrack *shown = SGShownTrackNow();
-        NSURL *url = shown.current && [shown.uri isEqual:SGURIString(state.track.URI)] ? SGAlbumCoverStillURL(shown.albumURI) ?: shown.artworkURL : nil;
+        SGShownTrack *shown = style == SGLyricsClipChat ? nil : SGShownTrackNow();
+        NSURL *url = artworkCoverURL(shown, SGURIString(state.track.URI));
         if (style != SGLyricsClipChat && (url || sg_coverURL) && ![url isEqual:sg_coverURL]) {
             sg_coverURL = url;
             // A pending URL does not change a coverless frame. Keep its request blocks
@@ -1062,15 +1068,13 @@ static void stopTicking(void) {
     sg_timer = nil;
 }
 
-// Main thread, as everything the timer touches is. Offers the artwork for now and, while sg_running, arms the
-// timer for the next look; else stops it.
 static void tick(void) {
     tickPrepared(nil, nil);
 }
 
 static void tickPrepared(NSString *preparedID, UIImage *preview) {
     NSTimeInterval wait = update(preparedID, preview);
-    if (!sg_running || wait < 0) {
+    if (!sg_running || !sg_armedSpeed || wait < 0) {
         stopTicking();
         return;
     }
@@ -1086,10 +1090,21 @@ static void tickPrepared(NSString *preparedID, UIImage *preview) {
         });
         dispatch_resume(sg_timer);
     }
-    double speed = SGPlayerState().playbackSpeed;
-    NSTimeInterval seconds = wait / (speed > 0 ? speed : 1);
+    NSTimeInterval seconds = wait / sg_armedSpeed;
     sg_due = CFAbsoluteTimeGetCurrent() + seconds;
     dispatch_source_set_timer(sg_timer, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), DISPATCH_TIME_FOREVER, 10 * NSEC_PER_MSEC);
+}
+
+static BOOL artworkClockUnchanged(SPTPlayerState *state) {
+    NSInteger position = SGKaraokePositionMs();
+    if (state.isPaused) return position == sg_armedPositionMs;
+    if (artworkSpeed(state) != sg_armedSpeed) return NO;
+    if (!sg_armedSpeed) return position == sg_armedPositionMs;
+    CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+    if (sg_timer && now >= sg_due) return NO;
+    if (position < 0 || sg_armedPositionMs < 0) return position < 0 && sg_armedPositionMs < 0;
+    double expected = sg_armedPositionMs + MAX(0, now - sg_armedAt) * 1000.0 * sg_armedSpeed;
+    return fabs(position - expected) < kArtClockDriftMs;
 }
 
 @interface SGLyricsArtwork : NSObject <SGPlayerStateObserver>
@@ -1115,27 +1130,15 @@ static void tickPrepared(NSString *preparedID, UIImage *preview) {
     NSString *uri = SGURIString(state.track.URI);
     NSArray<SGKaraokeLine *> *lines = trackID ? SGKaraokeLinesForTrack(trackID) : nil;
     NSInteger delayMs = SGKaraokeDelayMs();
-    SGShownTrack *shown = SGShownTrackNow();
-    NSURL *url = shown.current && [shown.uri isEqual:uri] ? SGAlbumCoverStillURL(shown.albumURI) ?: shown.artworkURL : nil;
-    BOOL coverChanged = (url || sg_coverURL) && ![url isEqual:sg_coverURL];
-    if (sg_armedValid && !sg_widgetCoverChanged && !coverChanged && paused == sg_armedPaused &&
+    if (sg_armedValid && !sg_widgetCoverChanged && paused == sg_armedPaused &&
         lines == sg_armedLines && delayMs == sg_armedDelayMs &&
         (trackID == sg_armedTrack || [trackID isEqualToString:sg_armedTrack]) &&
         (uri == sg_armedURI || [uri isEqualToString:sg_armedURI])) {
         if (!sg_armedTimed) return;
-        NSInteger position = SGKaraokePositionMs();
-        if (paused) {
-            if (position == sg_armedPositionMs) return;
-        } else {
-            double speed = (isfinite(state.playbackSpeed) && state.playbackSpeed > 0) ? state.playbackSpeed : 1;
-            CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
-            if (speed == sg_armedSpeed && !(sg_timer && now >= sg_due)) {
-                if (position < 0 && sg_armedPositionMs < 0) return;
-                if (position >= 0 && sg_armedPositionMs >= 0) {
-                    double expected = sg_armedPositionMs + MAX(0, now - sg_armedAt) * 1000.0 * sg_armedSpeed;
-                    if (fabs(position - expected) < kArtClockDriftMs) return;
-                }
-            }
+        if (artworkClockUnchanged(state)) {
+            if (SGInt(SGKeyLockScreenLyricsStyle, SGLyricsClipStill) == SGLyricsClipChat) return;
+            NSURL *url = artworkCoverURL(SGShownTrackNow(), uri);
+            if (url == sg_coverURL || [url isEqual:sg_coverURL]) return;
         }
     }
     sg_running = !paused;

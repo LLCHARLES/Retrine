@@ -5,6 +5,7 @@
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import <Metal/Metal.h>
 #import <QuartzCore/QuartzCore.h>
+#import <objc/runtime.h>
 
 NSString *const SGPortGalleryFilterAll       = @"all";
 NSString *const SGPortGalleryFilterFavorites = @"favorites";
@@ -179,24 +180,26 @@ static BOOL shaderIsBuiltIn(SGPortShader *shader) {
     return [shader.identifier hasPrefix:@"builtin:"] || shader.bundledTabEffect || shader.bundledLyricVisualiser;
 }
 
-NSArray<NSString *> *SGPortShaderCapabilities(SGPortShader *shader) {
-    if (!shader) return @[];
+static char capabilityKey;
+
+static NSArray<NSString *> *capabilities(NSDictionary *manifest, NSString *src) {
     NSMutableArray<NSString *> *caps = [NSMutableArray array];
-    NSArray *uses = [shader.manifest[@"uses"] isKindOfClass:NSArray.class] ? shader.manifest[@"uses"] : nil;
-    NSString *src = shader.source ?: @"";
-
-    BOOL audio = [uses containsObject:@"audio"] || [uses containsObject:@"sound"] ||
-        [src containsString:@"cloverSoundTexture"] || [src containsString:@"bass"] || [src containsString:@"beat"];
-    BOOL touch = [uses containsObject:@"touch"] || [src containsString:@"touches"] ||
-        [src containsString:@"touchCount"] || [src containsString:@"pinch"];
-    BOOL tilt = [uses containsObject:@"tilt"] || [src containsString:@"tiltX"] || [src containsString:@"gyro"];
-    BOOL hdr = [uses containsObject:@"hdr"] || [shader.manifest[@"hdr"] isEqual:@YES] || [src containsString:@"headroom"];
-
-    if (audio) [caps addObject:SGPortGalleryFilterAudio];
-    if (touch) [caps addObject:SGPortGalleryFilterTouch];
-    if (tilt)  [caps addObject:SGPortGalleryFilterTilt];
-    if (hdr)   [caps addObject:SGPortGalleryFilterHDR];
+    NSArray *uses = [manifest[@"uses"] isKindOfClass:NSArray.class] ? manifest[@"uses"] : nil;
+    if ([uses containsObject:@"audio"] || [uses containsObject:@"sound"] ||
+        [src containsString:@"cloverSoundTexture"] || [src containsString:@"bass"] || [src containsString:@"beat"])
+        [caps addObject:SGPortGalleryFilterAudio];
+    if ([uses containsObject:@"touch"] || [src containsString:@"touches"] ||
+        [src containsString:@"touchCount"] || [src containsString:@"pinch"])
+        [caps addObject:SGPortGalleryFilterTouch];
+    if ([uses containsObject:@"tilt"] || [src containsString:@"tiltX"] || [src containsString:@"gyro"])
+        [caps addObject:SGPortGalleryFilterTilt];
+    if ([uses containsObject:@"hdr"] || [manifest[@"hdr"] isEqual:@YES] || [src containsString:@"headroom"])
+        [caps addObject:SGPortGalleryFilterHDR];
     return caps;
+}
+
+NSArray<NSString *> *SGPortShaderCapabilities(SGPortShader *shader) {
+    return objc_getAssociatedObject(shader, &capabilityKey) ?: capabilities(shader.manifest, nil);
 }
 
 static NSString *capabilityDisplayName(NSString *cap) {
@@ -418,7 +421,7 @@ static UIImage *imageFromBGRA(const void *bytes, int width, int height) {
 - (void)renderThumbnailForShader:(SGPortShader *)shader time:(float)time completion:(void (^)(UIImage *image))completion {
     if (!shader.identifier.length || shader.problem.length || _generation.cancelled || !_eligible()) return;
     NSArray *key = [self keyForShader:shader];
-    if (shader.lockStyle && !shader.source.length) {
+    if (shader.lockStyle) {
         UIImage *card = [_thumbnails objectForKey:key] ?: renderLockCardThumbnail(shader);
         if (card) [_thumbnails setObject:card forKey:key];
         if (completion) completion(card);
@@ -676,6 +679,8 @@ static UIImage *imageFromBGRA(const void *bytes, int width, int height) {
     NSArray<SGPortShader *> *_displayedShaders;
     NSArray<NSDictionary *> *_chipItems;
     SGPortGalleryPreviewEngine *_previews;
+    NSProgress *_capabilityJob;
+    NSUInteger _capabilityRevision;
     SGPortRenderState _renderState;
     BOOL _appeared;
     CADisplayLink *_liveLink;
@@ -686,6 +691,7 @@ static UIImage *imageFromBGRA(const void *bytes, int width, int height) {
 }
 
 - (void)dealloc {
+    [_capabilityJob cancel];
     [_previews invalidate];
     [_liveLink invalidate];
     [NSNotificationCenter.defaultCenter removeObserver:self];
@@ -958,13 +964,20 @@ static UIImage *imageFromBGRA(const void *bytes, int width, int height) {
     [super viewDidAppear:animated];
     _appeared = YES;
     _renderState.sceneInactive = NO;
-    [self updateLiveAnimationReloadingGrid:YES];
+    [self updateLiveAnimationReloadingGrid:NO];
+    [self reloadGallery];
 }
 
 - (void)viewWillDisappear:(BOOL)animated {
     _appeared = NO;
+    [self stopIndexing];
     [self stopPreviews];
     [super viewWillDisappear:animated];
+}
+
+- (void)stopIndexing {
+    [_capabilityJob cancel];
+    _capabilityJob = nil;
 }
 
 - (void)stopPreviews {
@@ -991,7 +1004,10 @@ static UIImage *imageFromBGRA(const void *bytes, int width, int height) {
         dispatch_async(dispatch_get_main_queue(), ^{ [self renderStateChanged:note]; });
         return;
     }
-    if (!SGPortUpdateRenderState(&_renderState, self.viewIfLoaded.window, note)) return;
+    UIWindow *window = self.viewIfLoaded.window;
+    if (!SGPortUpdateRenderState(&_renderState, window, note)) return;
+    if (!SGPortForegroundActive(_renderState, window)) [self stopIndexing];
+    else if (_appeared && !_capabilityJob) [self reloadGallery];
     if ([note.name isEqual:UIApplicationDidReceiveMemoryWarningNotification]) {
         [self stopPreviews];
         return;
@@ -1033,7 +1049,7 @@ static UIImage *imageFromBGRA(const void *bytes, int width, int height) {
     for (UICollectionViewCell *cell in visible) {
         if ([cell isKindOfClass:SGPortGalleryCardCell.class]) {
             SGPortGalleryCardCell *c = (SGPortGalleryCardCell *)cell;
-            if (c.shader && !c.shader.problem && !(c.shader.lockStyle && !c.shader.source.length)) [cards addObject:c];
+            if (c.shader && !c.shader.problem && !c.shader.lockStyle) [cards addObject:c];
         }
     }
     if (!cards.count) return;
@@ -1071,12 +1087,48 @@ static UIImage *imageFromBGRA(const void *bytes, int width, int height) {
            !self.searchText.length;
 }
 
+- (void)indexCapabilities:(NSArray<SGPortShader *> *)shaders {
+    NSUInteger revision = SGShaderPortImports();
+    if (!_appeared || (_capabilityJob && _capabilityRevision == revision) ||
+        !SGPortForegroundActive(_renderState, self.viewIfLoaded.window) || SGShaderPortLibraryLoading()) return;
+    [_capabilityJob cancel];
+    _capabilityRevision = revision;
+    NSProgress *job = _capabilityJob = [NSProgress discreteProgressWithTotalUnitCount:1];
+    NSMutableArray<SGPortShader *> *missing = [NSMutableArray array];
+    for (SGPortShader *shader in shaders)
+        if (!shader.lockStyle && !objc_getAssociatedObject(shader, &capabilityKey)) [missing addObject:shader];
+    if (!missing.count) return;
+
+    static dispatch_queue_t queue;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        queue = dispatch_queue_create("app.retrine.gallery-capabilities", DISPATCH_QUEUE_SERIAL);
+    });
+    __weak typeof(self) weak = self;
+    dispatch_async(queue, ^{
+        NSMutableArray *results = [NSMutableArray array];
+        for (SGPortShader *shader in missing) @autoreleasepool {
+            if (job.cancelled) break;
+            if (revision != SGShaderPortImports() || SGShaderPortLibraryLoading()) return;
+            [results addObject:objc_getAssociatedObject(shader, &capabilityKey) ?: capabilities(shader.manifest, shader.source)];
+        }
+        // Publish before the next picker checks these same shader objects.
+        dispatch_sync(dispatch_get_main_queue(), ^{
+            if (revision != SGShaderPortImports() || SGShaderPortLibraryLoading()) return;
+            for (NSUInteger i = 0; i < results.count; i++)
+                objc_setAssociatedObject(missing[i], &capabilityKey, results[i], OBJC_ASSOCIATION_COPY);
+            if (!job.cancelled) [weak reloadGallery];
+        });
+    });
+}
+
 - (void)reloadGallery {
     [self rebuildChips];
     NSMutableArray<SGPortShader *> *spotShaders = [NSMutableArray array];
     for (SGPortShader *shader in SGShaderPortLibrary()) {
         if (shader.spot == self.spot) [spotShaders addObject:shader];
     }
+    [self indexCapabilities:spotShaders];
     _displayedShaders = SGPortGalleryFilterShaders(spotShaders, self.activeFilter, self.activeCollectionID, self.searchText);
     if (self.isViewLoaded) {
         [_chipBar reloadData];

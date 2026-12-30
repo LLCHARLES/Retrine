@@ -15,9 +15,11 @@
 "album.queue.timeout" = "Wczytywanie albumu w Spotify trwało zbyt długo. Spróbuj ponownie.";
 "album.queue.unconfirmed" = "Spotify nie potwierdził dodania albumu do kolejki. Sprawdź kolejkę przed ponowną próbą.";
 "album.search" = "Tytuł utworu lub wykonawca";
+"album.search.downloaded" = "Pobrano";
 "album.search.like" = "Dodaj do Polubionych utworów";
 "album.search.menu_failed" = "Nie można otworzyć opcji utworu. Spróbuj użyć ⋯ obok utworu na albumie.";
 "album.search.order" = "Kolejność utworów";
+"album.search.saved" = "Zapisano w bibliotece";
 "bulk.all_saved" = "Wszystkie utwory mają już zapisane tłumaczenie w tym języku.";
 "bulk.auth" = "Tłumacz odmówił dostępu. Sprawdź klucz API lub konto.";
 "bulk.busy" = "Usługa jest nadal zajęta. Spróbuj ponownie później.";
@@ -665,6 +667,8 @@
 "settings.album.hide.related_videos.title" = "Powiązane teledyski";
 "settings.album.hide.you_might_like.title" = "To też może Ci się spodobać";
 "settings.album.hide_track_artists.title" = "Powtórzeni wykonawcy przy utworach";
+"settings.album.neutral_playing_track.subtitle" = "Wyróżnia wiersz odtwarzanego utworu bez koloru akcentu i pasków odtwarzania";
+"settings.album.neutral_playing_track.title" = "Neutralny odtwarzany utwór";
 "settings.album.notes.off" = "Wył.";
 "settings.album.notes.open" = "Przeczytaj pełny opis albumu";
 "settings.album.notes.title" = "Opisy albumów";
@@ -689,6 +693,7 @@
 "settings.album.resting_covers.subtitle" = "Po jednej po zatrzymaniu przewijania lub pisania, tylko przez Wi-Fi";
 "settings.album.resting_covers.title" = "Animowane okładki na ekranie Głównym i w Szukaniu";
 "settings.album.search" = "Pociągnij w dół, aby wyszukać utwory";
+"settings.album.search_badges" = "Oznacz pobrane i zapisane utwory w wynikach wyszukiwania";
 "settings.album.search_button" = "Pokaż przycisk wyszukiwania";
 "settings.album.search_hint" = "Pociągnij w dół na górze albumu lub EP, aby wyszukać po tytule utworu lub wykonawcy, w tym wykonawcach gościnnych.";
 "settings.album.title" = "Albumy";
@@ -951,6 +956,7 @@
 "settings.artist.disc.mixtape" = "Mixtape";
 "settings.artist.disc.mixtapes" = "Mixtape’y";
 "settings.artist.disc.partial" = "Przeszukano tylko część utworów i współprac.";
+"settings.artist.disc.reorder" = "Zmień kolejność";
 "settings.artist.disc.reset" = "Resetuj szczegóły wydania";
 "settings.artist.disc.reset_order" = "Resetuj kolejność wydań wykonawcy";
 "settings.artist.disc.select_releases" = "Wybierz wydania";
@@ -1072,6 +1078,8 @@
 "settings.artist.releases.compact" = "Kompaktowy";
 "settings.artist.releases.details" = "Szczegóły wydania";
 "settings.artist.releases.both" = "Data i typ";
+"settings.artist.releases.scope" = "Tylko w pełnej dyskografii i sekcji „Na albumie”. Podgląd na profilu wykonawcy nadal pokazuje datę wydania.";
+"settings.artist.releases.type_year" = "Typ • Rok";
 "settings.artist.releases.latest" = "Najnowsze wydania";
 "settings.artist.share_in_header.title" = "Przycisk udostępniania w nagłówku";
 "settings.artist.spotify_own.header" = "Elementy Spotify";
@@ -5510,14 +5518,14 @@ Przeniesione z niego na stronę Premium, reklamy i prywatność: Ukryj reklamy (
 "sponsorblock.vote_unknown_note" = "Nie wiadomo, czy głos dotarł.";
 
 "settings.mod.update.show_betas" = "Pokaż wersje beta";
-"update.ota.consent" = "Instalacja lokalna wymaga zaufanego certyfikatu głównego. Zapisanie profilu tworzy na tym urządzeniu certyfikat dla lokalnego HTTPS. Pełne zaufanie dotyczy całego urządzenia. Kontynuuj tylko wtedy, gdy rozumiesz tę zmianę. Aby pominąć konfigurację, udostępnij podpisany plik IPA.";
-"update.ota.guide" = "Zapisz w Plikach, a następnie otwórz tam profil. W Ustawienia → Ogólne → VPN i zarządzanie urządzeniami zainstaluj tylko „%@”. W Ogólne → To urządzenie → Ustawienia zaufania certyfikatów włącz pełne zaufanie dla tej nazwy. Wróć tutaj i sprawdź zaufanie. Usuń profil, gdy nie będzie już potrzebny.";
-"update.ota.install" = "Sprawdź zaufanie i poproś o instalację";
+"update.ota.certificate" = "Nie udało się pobrać lub zweryfikować certyfikatu instalacji. Sprawdź połączenie z internetem i spróbuj ponownie lub udostępnij podpisany plik IPA.";
+"update.ota.checking" = "Sprawdzanie połączenia na potrzeby instalacji lokalnej…";
+"update.ota.install" = "Zainstaluj na tym urządzeniu";
 "update.ota.ready" = "Plik IPA jest podpisany. Poproś o instalację przez tymczasowy serwer HTTPS na tym urządzeniu lub udostępnij plik.";
 "update.ota.requested" = "Żądanie wysłane, niepotwierdzone. Pozostaw ten ekran otwarty podczas przesyłania. Sprawdź ekran główny, aby zobaczyć instalację. Gotowe zatrzymuje udostępnianie lokalne.";
-"update.ota.setup" = "Zapisz profil zaufania";
 "update.ota.share" = "Udostępnij podpisany IPA";
 "update.ota.unavailable" = "Instalacja lokalna jest niedostępna lub żądanie wygasło. Sprawdź ekran główny przed ponowną próbą lub udostępnij podpisany IPA.";
+"update.ota.unreachable" = "Nie udało się nawiązać bezpiecznego połączenia z local.retrine.app na tym urządzeniu. Wypróbuj inną sieć lub sprawdź filtry DNS. Możesz też udostępnić podpisany plik IPA.";
 "updater.add" = "Dodaj certyfikat";
 "updater.adhoc" = "Ad Hoc";
 "updater.beta" = "Beta";

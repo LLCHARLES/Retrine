@@ -575,6 +575,8 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
         _idle = CACurrentMediaTime() >= _activeUntil;
         if (_idle) rate = MIN(rate, railIdleFPS);
     }
+    NSTimeInterval interval = 1. / MIN(_limits.motionHz, rate);
+    if (_tilt && _tilt.deviceMotionUpdateInterval != interval) _tilt.deviceMotionUpdateInterval = interval;
     if (_link && _frameRate == rate) {
         [self updateTilt];
         return;
@@ -589,7 +591,6 @@ static void configureOutput(CAMetalLayer *layer, BOOL extended) {
     }
     _frameRate = rate;
     _link.preferredFrameRateRange = CAFrameRateRangeMake(MIN(rate, 15), rate, rate);
-    _tilt.deviceMotionUpdateInterval = 1. / MIN(_limits.motionHz, rate);
     if (fresh) {
         [_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
         [self startInputs];

@@ -10,6 +10,7 @@ BOOL CoverFixtureHomeEnabled;
 static BOOL appleEnabled;
 static NSString *requested;
 static dispatch_block_t pendingSmall;
+static __weak SGMotionTicket *pendingTicket;
 static BOOL unavailable;
 static void deliverSmall(void) {
     __attribute__((objc_precise_lifetime)) dispatch_block_t delivery = pendingSmall;
@@ -27,6 +28,7 @@ BOOL SGMotionAppleMusicOn(void) { return appleEnabled; }
 SGMotionTicket *SGMotionSmallCover(NSString *artist, NSString *album, void (^done)(NSURL *, BOOL)) {
     HARNESS_CHECK(!pendingSmall && appleEnabled && [artist isEqual:@"Artist"]);
     SGMotionTicket *ticket = [SGMotionTicket new];
+    pendingTicket = ticket;
     requested = album;
     pendingSmall = ^{
         if (!ticket.cancelled) done(unavailable ? nil : clip(), !unavailable);
@@ -82,9 +84,34 @@ static void checkMovingCovers(void) {
     CoverFixtureWifi(YES);
     HARNESS_AWAIT(requested != nil);
     HARNESS_CHECK([requested isEqual:@"Large"]);
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    Class info = object_getClass(NSProcessInfo.processInfo);
+    Method power = class_getInstanceMethod(info, @selector(isLowPowerModeEnabled));
+    IMP low = imp_implementationWithBlock(^BOOL(id obj) { return YES; });
+    IMP original = method_setImplementation(power, low);
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
+        [center postNotificationName:NSProcessInfoPowerStateDidChangeNotification object:nil];
+    });
+    HARNESS_AWAIT(pendingTicket.cancelled);
+    deliverSmall();
+    method_setImplementation(power, original);
+    imp_removeBlock(low);
+    [center postNotificationName:NSProcessInfoPowerStateDidChangeNotification object:nil];
+    HARNESS_AWAIT([requested isEqual:@"Large"]);
     deliverSmall();
     HARNESS_AWAIT(video(large).readyForDisplay && video(large).player.rate > 0);
     HARNESS_CHECK(video(large).player.muted && !video(small));
+    HARNESS_AWAIT(SGRMovingCover.playing.played > 0);
+    Method thermal = class_getInstanceMethod(info, @selector(thermalState));
+    IMP hot = imp_implementationWithBlock(^NSProcessInfoThermalState(id obj) { return NSProcessInfoThermalStateSerious; });
+    original = method_setImplementation(thermal, hot);
+    [center postNotificationName:NSProcessInfoThermalStateDidChangeNotification object:nil];
+    HARNESS_AWAIT(!video(large));
+    method_setImplementation(thermal, original);
+    imp_removeBlock(hot);
+    [center postNotificationName:NSProcessInfoThermalStateDidChangeNotification object:nil];
+    HARNESS_AWAIT([requested isEqual:@"Large"]);
+    deliverSmall();
     HARNESS_AWAIT(SGRMovingCover.playing.played > 0);
     [NSNotificationCenter.defaultCenter postNotificationName:SGPlayerTransitionNotification object:nil];
     HARNESS_AWAIT(requested != nil);
@@ -151,6 +178,17 @@ static void checkMovingCovers(void) {
     }
     appleEnabled = NO;
     setting(NO);
+    SGRMovingCover *once = [SGRMovingCover play:clip() over:image];
+    HARNESS_AWAIT(once.played > 0);
+    UIViewController *sheet = [UIViewController new];
+    sheet.modalPresentationStyle = UIModalPresentationOverFullScreen;
+    sheet.view.traitOverrides.displayScale = 2;
+    [window.rootViewController presentViewController:sheet animated:NO completion:nil];
+    HARNESS_AWAIT(sheet.view.window);
+    [center postNotificationName:SGRControllersDidMoveNotification object:nil];
+    HARNESS_AWAIT(!once.superview);
+    HARNESS_CHECK(!once.ranOut);
+    [sheet dismissViewControllerAnimated:NO completion:nil];
     [card removeFromSuperview];
     puts("PASS Home rest arbitration, clipping, scroll, mini album identity, player and local-only handoff");
 }

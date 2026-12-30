@@ -1161,7 +1161,8 @@ static const NSUInteger kMaxUndoDepth = 50;
     slider.tintColor = SGRAccent();
     slider.accessibilityLabel = title;
     slider.maximumValue = SGRBackdropMaximum(key);
-    slider.value = SGRBackdropValue(key);
+    __block NSInteger applied = SGRBackdropValue(key);
+    slider.value = applied;
     slider.enabled = SGEnabled(SGRKeyNavbarFade);
     NSString *unit = [key isEqual:SGRKeyNavbarRange] ? @" pt" : @"%";
     slider.accessibilityValue = value.text = [NSString stringWithFormat:@"%.0f%@", slider.value, unit];
@@ -1169,6 +1170,8 @@ static const NSUInteger kMaxUndoDepth = 50;
     [slider addAction:[UIAction actionWithHandler:^(UIAction *action) {
         UISlider *sender = action.sender;
         NSInteger number = lroundf(sender.value);
+        if (applied == number) return;
+        applied = number;
         sender.accessibilityValue = value.text = [NSString stringWithFormat:@"%ld%@", (long)number, unit];
         SGSetInt(key, number);
         SGRRefreshBarFade();

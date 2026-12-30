@@ -5,14 +5,15 @@
 //     AppLook.m            the looks
 //     LookPages.x          the backdrop behind Home and Library, their covers and their text
 //     LookBars.m           the tab bar and the now playing bar
+//     LookPlate.m          the now playing card's plate, at rest and while the player closes
 //     LookTextures.m       the drawings
 //     LookPictures.m       the settings row and the small drawing on each card
 //
 // Spotify's and the redesign's own views stay where they are and keep their touches and VoiceOver; a look draws under
 // or over them. Backdrops stand still, so they cost one picture while a page is on screen.
 //
-// Read at launch. With Standard SGRLookNow() is nil, no hook of LookPages.x is installed and nothing here runs. Main
-// thread only.
+// Read at launch. With Standard SGRLookNow() is nil, no hook of LookPages.x is installed and nothing here runs but
+// SGRLookDressCard. Main thread only.
 #import <UIKit/UIKit.h>
 
 #define SGRKeyLook @"spotifyglass.redesign.look"
@@ -77,10 +78,16 @@ SGModRow *SGRLookRow(void);   // the Appearance page's (Kit/SGRAppearanceSetting
 
 #pragma mark - called by the bars and Library's header at the end of their own passes
 
-// Navbar/TabBar.x: `platter` is the pane UIKit draws the tabs on.
-void SGRLookDressTabBar(UITabBar *bar, UIView *platter, UITabBarItem *chosen);
-// NowPlayingBar/NowPlayingBar.x: `glass` is the card's pane.
+// Navbar/TabBarLegacy.x supplies the buttons in item order.
+void SGRLookDressTabBar(UITabBar *bar, UIView *platter, NSArray<UIView *> *buttons);
+// NowPlayingBar/NowPlayingBar.x: `glass` is the card's pane. Without a look it only inks Spotify's white play, device
+// and add glyphs, which take no tint, on Aero Day's light card.
 void SGRLookDressCard(UIView *glass, UIView *bar, CGFloat radius);
+// BarTransition.x: an effectless stand-in for a plated card, nil for an ordinary pane.
+UIVisualEffectView *SGRLookCarryPlate(UIView *glass);
+void SGRLookShapePlate(UIView *copy, CGFloat radius);
+// Player/PlayerMorph.x: the card's content without its glass, its glyphs in the ink they have on screen.
+void SGRLookDrawCard(UIView *card, UIGraphicsImageRendererContext *picture);
 // Library/LibraryHeader.x, once its pill is made (LookPages.x).
 void SGRLookDressHeader(UIView *header);
 // `font` in the look's design, or itself; one already in it stays.

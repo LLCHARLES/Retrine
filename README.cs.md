@@ -30,8 +30,8 @@
   <a href="#přehrávač-a-texty">Přehrávač a texty</a> ·
   <a href="#vlastní-sestavení">Sestavení</a> ·
   <a href="#podepsání-a-id-balíčku">Podepsání</a> ·
-  <a href="docs/user-guide.en.md">Uživatelská příručka</a> ·
-  <a href="docs/faq.en.md">Časté dotazy</a> ·
+  <a href="docs/user-guide.cs.md">Uživatelská příručka</a> ·
+  <a href="docs/faq.cs.md">Časté dotazy</a> ·
   <a href="#aktualizace-a-řešení-potíží">Řešení potíží</a> ·
   <a href="AGENTS.md">Pro vývojáře</a> ·
   <a href="https://discord.gg/mWHvvFhBrz">Discord</a> ·
@@ -62,10 +62,10 @@
 | Oblast | Co Retrine přidává |
 |---|---|
 | **Nový vzhled Liquid Glass** | Na iOS 26 a novějším skleněná lišta panelů, vyhledávací pole a miniaturní přehrávač ve stylu Apple Music, přehlednější Domů, alba a knihovna, rozdělené zobrazení na iPadu a 48 alternativních ikon aplikace. Na iOS 16.1 a novějším navíc úpravy původních obrazovek Spotify. |
-| **Pozadí přehrávače a shadery Metal** | Statické, Barevné, Tekuté (i s plynulým stylem kresleným na GPU), animovaný obal (Canvas a obaly z Apple Music), 7 vizualizérů, které reagují na zvuk nebo text, Čistě černé, Tvoje fotka a vlastní shadery Metal/WGSL díky Cloveru. |
+| **Pozadí přehrávače a shadery Metal** | Statické, Barevné, Tekuté (i s plynulým stylem kresleným na GPU), animovaný cover art (Canvas a cover arty z Apple Music), 7 vizualizérů, které reagují na zvuk nebo text, Čistě černé, Tvoje fotka a vlastní shadery Metal/WGSL díky Cloveru. |
 | **Synchronizované texty, karaoke, překlad a PiP** | 17 zdrojů textů (synchronizace po slovech a řádcích, kde ji zdroj nabízí, a jako záloha Genius bez časování), ukládání offline, ztišení vokálů přímo v zařízení (karaoke), výslovnost (latinka, hangul, japonština), překlad v zařízení i přes AI s kulturními poznámkami a plovoucí text v režimu obraz v obraze. |
-| **Zamykací obrazovka a Živá aktivita** | Na iOS 26 a novějším pohyblivý obal a text na celou obrazovku (6 rozložení a možnost ponechat ve widgetu původní obal), na iOS 17 a novějším Živé aktivity na zamykací obrazovce a v Dynamic Islandu. |
-| **Vlastní obaly, místní knihovna a FLAC** | Jako obal alba si vybereš jinou animovanou edici z Apple Music nebo fotku či video z aplikace Fotky. Importuješ a procházíš místní zvukové soubory, stream ze Spotify nahradíš místními soubory FLAC/ALAC, upravíš si nabídky `⋯` a použiješ rozšíření **Otevřít v Retrine** pro Safari. |
+| **Zamykací obrazovka a Živá aktivita** | Na iOS 26 a novějším pohyblivý cover art a text na celou obrazovku (6 rozložení a možnost ponechat ve widgetu původní cover art), na iOS 17 a novějším Živé aktivity na zamykací obrazovce a v Dynamic Islandu. |
+| **Vlastní cover arty, místní knihovna a FLAC** | Jako cover art alba si vybereš jinou animovanou edici z Apple Music nebo fotku či video z aplikace Fotky. Importuješ a procházíš místní zvukové soubory, stream ze Spotify nahradíš místními soubory FLAC/ALAC, upravíš si nabídky `⋯` a použiješ rozšíření **Otevřít v Retrine** pro Safari. |
 | **Zvukový engine, gesta a haptika** | Grafický ekvalizér, AutoEq, Konvolver, dozvuk, crossfeed, Liveprog (EEL2), rychlost a výška tónu, společné nastavení Automixu a prolínání, zóny pro dvojité klepnutí, gesta hlavou s AirPods a hudební haptika iOS, která funguje i na pozadí. |
 | **Soukromí a průhledné sestavení** | Statistiky poslechu zůstávají v zařízení a klíče API v Klíčence iOS. K tomu blokování telemetrie, odebrání sledovacích parametrů ze sdílených odkazů, skrytí reklam a nabídek Premium, volitelný WireGuard/proxy jen pro aplikaci a experimentální nativní stahování v Pixie. |
 | **8 vestavěných jazyků** | Kompletní překlad aplikace, nastavení i rozšíření pro Safari: Čeština, 한국어, English, Español, Tiếng Việt, Русский, 简体中文 a Українська. |
@@ -83,7 +83,7 @@ Vzhled si vybereš v **Nastavení modu → Nový vzhled**, pak Spotify znovu ote
 
 Nový vzhled vypíná úpravy určené pro původní obrazovky. Oba vzhledy mají společné nastavení reklam a soukromí, zdroje textů, gesta, seznamy blokovaných skladeb a interpretů, vibrace, rychlost a výšku tónu a Živou aktivitu.
 
-Konkrétní volbu najdeš rovnou hledáním v Nastavení modu, nebo si projdi jeho šest částí: **Vzhled a navigace**, **Obrazovky**, **Zvuk a přehrávání**, **Mimo Spotify a zařízení**, **Soukromí, síť a stahování** a **Pokročilé a informace**.
+Konkrétní volbu najdeš rovnou hledáním v Nastavení modu, nebo si projdi jeho šest částí: **Vzhled a navigace**, **Obrazovky**, **Zvuk, přehrávání a vibrace**, **Mimo Spotify a zařízení**, **Soukromí, síť a stahování** a **Další**.
 
 Ze 48 **ikon aplikace** si vybereš v části **Vzhled → Ikona aplikace**. Seznam a postup výroby ikon popisuje [icons/README.md](icons/README.md).
 
@@ -100,15 +100,15 @@ Ze 48 **ikon aplikace** si vybereš v části **Vzhled → Ikona aplikace**. Sez
 
 ## Přehrávač a texty
 
-V novém přehrávači máš obal, text i frontu na jedné obrazovce. Stránka s textem má vždy styl Apple Music a velikost písma, řádkování, rozostření, záři a vlnu upravíš předvolbami a s živým náhledem.
+V novém přehrávači máš cover art, text i frontu na jedné obrazovce. Stránka s textem má vždy styl Apple Music a velikost písma, řádkování, rozostření, záři a vlnu upravíš předvolbami a s živým náhledem.
 
 ### Pozadí přehrávače a shadery Metal
 
 | Pozadí přehrávače | Co uvidíš |
 |---|---|
-| **Statické · Barevné** | Statické drží na místě rozostřený obal. Barevné pomalu pohybuje barvami, které si z obalu vzalo. |
-| **Tekuté** | Obal plyne a při pozastavení se zastaví. Na podporovaných zařízeních si můžeš vybrat styl Plynulé, který kreslí GPU. |
-| **Animované** | Přehrává Canvas skladby ze Spotify nebo animovaný obal alba z Apple Music. Pro skladby bez klipu si vybereš obal na Tekutém pozadí, obal na celou obrazovku, nebo Vizualizér. |
+| **Statické · Barevné** | Statické drží na místě rozostřený cover art. Barevné pomalu pohybuje barvami, které si z cover artu vzalo. |
+| **Tekuté** | Cover art plyne a při pozastavení se zastaví. Na podporovaných zařízeních si můžeš vybrat styl Plynulé, který kreslí GPU. |
+| **Animované** | Přehrává Canvas skladby ze Spotify nebo animovaný cover art alba z Apple Music. Pro skladby bez klipu si vybereš cover art na Tekutém pozadí, cover art na celou obrazovku, nebo Vizualizér. |
 | **Vizualizér** | Kopce, Sloupce, Mlhovina a Halo reagují na zvuk. Text, Plakát a Střih sledují synchronizovaný text. |
 | **Čistě černé · Tvoje fotka** | Čistě černá plocha, nebo tvoje vlastní fotka, ztmavená tak, aby šel text dobře číst. |
 | **Shadery Metal (Clover)** | Kromě výchozí sady se přímo v zařízení zkompilují i importované ZIPy s koncepty WGSL, balíčky JSON z Workshopu a soubory Metal. Efekty přehrávače a textu mají režimy Automaticky, Úspora baterie, Vyvážený a Kvalita a pozastaví se v režimu nízké spotřeby, nebo když je zařízení příliš horké. Na zamykací obrazovku si vybereš šestisekundovou smyčku, nebo kartu se synchronizovaným textem. Vestavěný vzhled kreslí karty jen podle potřeby; u každého souboru si můžeš zapnout původní vzhled přes WebKit. |
@@ -117,9 +117,9 @@ V novém přehrávači máš obal, text i frontu na jedné obrazovce. Stránka s
 
 - **Fronta ve stylu Apple Music.** Na iPhonu má fronta ve výchozím stavu rozložení Spotify. V **Nastavení modu → Přehrávač → Fronta** vyber **Apple Music** a restartuj Spotify. Přímo v přehrávači pak ovládáš náhodné přehrávání, opakování, časovač spánku a AutoMix a skladby přeskládáš tažením za úchyt.
 - **Fronta DJ a paměť přehrávání.** V obou vzhledech zapni **Fronta DJ** a restartuj Spotify. Ve frontě pak uvidíš skladby, které DJ teprve pustí, a můžeš je přeskládat nebo odebrat. **Další DJ set** přeskočí na další část, nebo si řekne o nový mix. **Pamatovat rychlost a výšku tónu** po novém otevření Spotify obnoví poslední hodnoty.
-- **Drobnosti v přehrávači a při procházení.** Se zapnutou volbou **Ikony aplikace Hudba** ukazuje nový přehrávač současné výstupní zařízení a jeho tlačítko může mít barvu zvýraznění. V nastavení vyhledávání zapni **Kódy Spotify** a kód naskenuješ přímo ze záhlaví. V Tvojí knihovně otevřeš klepnutím na `+` nabídku Vytvořit. V pátek má okraj tlačítka vpravo v záhlaví domovské stránky barvu podle New Music Friday (podle banneru, jinak podle obalu karty, a když chybí obojí, je růžový a fialový).
+- **Drobnosti v přehrávači a při procházení.** Se zapnutou volbou **Ikony aplikace Hudba** ukazuje nový přehrávač současné výstupní zařízení a jeho tlačítko může mít barvu zvýraznění. V nastavení vyhledávání zapni **Kódy Spotify** a kód naskenuješ přímo ze záhlaví. V Tvojí knihovně otevřeš klepnutím na `+` nabídku Vytvořit. V pátek má okraj tlačítka vpravo v záhlaví domovské stránky barvu podle New Music Friday (podle banneru, jinak podle cover artu karty, a když chybí obojí, je růžový a fialový).
 - **Nedávno přehrané.** Ve stejném nastavení přehrávače zobrazíš nebo skryješ nedávno přehrané skladby. **Vymazat** ve frontě skryje jen položky, které tam jsou vidět, a historii poslechu v účtu Spotify nechá být.
-- **Rozložení na iPadu.** Na dostatečně široké obrazovce je na výšku i na šířku na jedné straně obal s ovládáním a na druhé text nebo fronta. Miniaturní přehrávač ve tvaru kapsle má vedle obalu, názvu a tlačítka přehrávání i náhodné přehrávání, opakování, text a frontu.
+- **Rozložení na iPadu.** Na dostatečně široké obrazovce je na výšku i na šířku na jedné straně cover art s ovládáním a na druhé text nebo fronta. Miniaturní přehrávač ve tvaru kapsle má vedle cover artu, názvu a tlačítka přehrávání i náhodné přehrávání, opakování, text a frontu.
 
 ### Texty, karaoke, překlad a obraz v obraze
 
@@ -138,15 +138,15 @@ Importované texty (LRC, TTML, XML, TXT), BiniLyrics, [AMLL](https://github.com/
 
 ### Zamykací obrazovka a Živá aktivita
 
-- **Obal na celou zamykací obrazovku (iOS 26 a novější):** Zobrazí Canvas ze Spotify nebo animovaný obal z Apple Music, text na celou obrazovku, nebo obojí najednou. Na výběr je šest rozložení textu (Na střed, Vlevo, Zprávy, Přes obal, Plakát, Vinyl), volba **Ponechat ve widgetu původní obal** a přepínání mezi pohyblivým obalem a textem hvězdičkou ve widgetu.
+- **Cover art na celou zamykací obrazovku (iOS 26 a novější):** Zobrazí Canvas ze Spotify nebo animovaný cover art z Apple Music, text na celou obrazovku, nebo obojí najednou. Na výběr je šest rozložení textu (Na střed, Vlevo, Zprávy, Přes cover art, Plakát, Vinyl), volba **Ponechat ve widgetu původní cover art** a přepínání mezi pohyblivým cover artem a textem hvězdičkou ve widgetu.
 - **Jeden řádek textu na zamykací obrazovce:** Současný řádek textu se na zamykací obrazovce zobrazí i ve starších verzích iOS.
 - **Živá aktivita (iOS 17 a novější):** Na zamykací obrazovce a v Dynamic Islandu ukazuje současný řádek textu, další skladby, nebo ovládání přehrávání, fronty a časovače spánku.
 
-### Vlastní obaly, místní knihovna a společné funkce
+### Vlastní cover arty, místní knihovna a společné funkce
 
 | Funkce | Co s ní můžeš dělat |
 |---|---|
-| **Obaly a nástroje knihovny** | Na stránce alba si vybereš jinou animovanou edici z Apple Music, nebo jako vlastní obal použiješ fotku či video z aplikace Fotky. Nechybí text o albu, počty přehrání, skrývání a řazení položek v nabídkách `⋯` u skladeb, alb a playlistů ani výběr více skladeb najednou v Oblíbených skladbách. |
+| **Cover arty a nástroje knihovny** | Na stránce alba si vybereš jinou animovanou edici z Apple Music, nebo jako vlastní cover art použiješ fotku či video z aplikace Fotky. Nechybí text o albu, počty přehrání, skrývání a řazení položek v nabídkách `⋯` u skladeb, alb a playlistů ani výběr více skladeb najednou v Oblíbených skladbách. |
 | **Místní hudba a bezeztrátový FLAC** | Zvukové soubory importuješ ze Souborů do Místních souborů ve Spotify a procházíš je podle interpretů, alb nebo složek. Vlastní soubory FLAC nebo ALAC vlož do `Soubory › Spotify › Lossless` a u odpovídající skladby se místo streamu ze Spotify přehraje místní soubor. |
 | **Zvukové efekty a přehrávání** | Nastavíš grafický ekvalizér s předvolbami, které jde sdílet, korekce sluchátek AutoEq, Konvolver (IR), dozvuk, crossfeed, Liveprog (skripty EEL2), rychlost a výšku tónu. Automix a prolínání ze Spotify jsou na jedné stránce. |
 | **Gesta a vibrace** | Zóny přehrávače pro dvojité klepnutí, gesta hlavou s AirPods, haptická odezva ovládání a hudební haptika iOS, která funguje i na pozadí. |
@@ -165,7 +165,7 @@ Rozhraní Retrine, Nastavení modu i rozšíření **Otevřít v Retrine** pro S
 | Součást | Podporované verze |
 |---|---|
 | **Spotify** | Dešifrované IPA verzí **9.1.90**, **9.2.0**, **9.2.2**, **9.2.4**, **9.2.6** a **9.2.10** (základ vydání a hlavní cíl pro Pixie). U jiných verzí se IPA při sestavení prověří a Pixie i WireGuard se jí automaticky přizpůsobí. Když některá kontrola neprojde, sestavení se zastaví. Ve verzích mimo seznam se zobrazí upozornění, ale spuštění aplikace to nebrání. |
-| **Nový vzhled a obal na celou zamykací obrazovku** | **iOS 26 a novější** |
+| **Nový vzhled a cover art na celou zamykací obrazovku** | **iOS 26 a novější** |
 | **Vlastní vzhled Spotify** | iOS 16.1 a novější |
 | **Živá aktivita** | iOS 17 a novější |
 | **WireGuard / proxy** | IPA Spotify, která při sestavení projde kontrolou síťového přenosu; směrování přes proxy vyžaduje iOS 17 a novější |
@@ -296,13 +296,15 @@ Podporované verze a omezení: [docs/pixie.md](docs/pixie.md) (anglicky)
 
 ### Aktualizace
 
-**Nastavení modu → Mod → Aktualizace** kontroluje [GitHub Releases](https://github.com/oneulddu/Retrine/releases) tohoto repozitáře a ukazuje seznam změn všech novějších vydání. Když vyjde nové vydání, pár sekund po otevření Spotify se zobrazí okno s aktualizací, pro každé vydání jednou. Beta verze se kontrolují, jen když je zapnuté **Včetně beta verzí** (v beta verzích je zapnuté už ve výchozím stavu).
+**Nastavení modu → O aplikaci → Aktualizace** kontroluje [GitHub Releases](https://github.com/oneulddu/Retrine/releases) tohoto repozitáře a ukazuje seznam změn všech novějších vydání. Když vyjde nové vydání, pár sekund po otevření Spotify se zobrazí okno s aktualizací, pro každé vydání jednou. Beta verze se kontrolují, jen když je zapnuté **Včetně beta verzí** (v beta verzích je zapnuté už ve výchozím stavu).
 
 K vydáním se IPA nepřikládá. Aktualizuješ tak, že synchronizuješ svůj fork (**Sync fork**) a znovu spustíš workflow, nebo si na Macu stáhneš nejnovější zdrojový kód a spustíš `make release`.
 
+Když v aplikaci zvolíš instalaci podepsané IPA, Retrine podle potřeby stáhne veřejný balíček certifikátů TLS z `https://retrine.app/api/v1/loopback-tls.json` a uloží ho do Klíčenky. Profil důvěryhodnosti nepotřebuješ. Manifest i IPA zůstanou na zařízení: DNS musí pro `local.retrine.app` vrátit `127.0.0.1`. Pokud síť tuto odpověď blokuje, zkus jinou síť nebo sdílej podepsanou IPA.
+
 ### Rychlé řešení potíží
 
-Všechny nabídky a výchozí hodnoty popisuje [uživatelská příručka](docs/user-guide.en.md) (anglicky), další odpovědi najdeš v [častých dotazech a řešení potíží](docs/faq.en.md) (anglicky).
+Všechny nabídky a výchozí hodnoty popisuje [uživatelská příručka](docs/user-guide.cs.md), další odpovědi najdeš v [častých dotazech a řešení potíží](docs/faq.cs.md).
 
 | Příznak | Co zkontrolovat |
 |---|---|
@@ -316,7 +318,7 @@ Všechny nabídky a výchozí hodnoty popisuje [uživatelská příručka](docs/
 
 S dotazy, pomocí s nastavením i novinkami o vydáních se připoj ke komunitě na [Discordu](https://discord.gg/mWHvvFhBrz) nebo [Telegramu](https://t.me/RetrineChat).
 
-V [Issues](https://github.com/oneulddu/Retrine/issues/new/choose) založ hlášení podle šablony **Bug report** nebo **Feature request**. Verzi modu a Spotify najdeš v **Nastavení modu → Mod**. Když přiložíš i soubor z volby **Exportovat nastavení** na stejné stránce, chyby závislé na konkrétním nastavení se najdou mnohem snáz.
+V [Issues](https://github.com/oneulddu/Retrine/issues/new/choose) založ hlášení podle šablony **Bug report** nebo **Feature request**. Verzi modu a Spotify najdeš v **Nastavení modu → O aplikaci**. Když přiložíš i soubor z volby **Exportovat nastavení** na stejné stránce, chyby závislé na konkrétním nastavení se najdou mnohem snáz.
 
 ## Pro vývojáře
 

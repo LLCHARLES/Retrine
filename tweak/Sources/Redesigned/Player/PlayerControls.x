@@ -108,6 +108,29 @@ void SGRPlayerPlaceGlyph(UIView *view, UIView *host, CGFloat dy) {
     placeGlyph(view, host, dy, NO);
 }
 
+static const CGFloat kModePlayDiameter = 64;
+
+// The unit can lay out while the content still has zero bounds. Center the plate by the same mask as its glyph.
+static void placeTransportGlyph(UIView *glyph, UIView *content, SGRModeSurface role) {
+    placeGlyph(glyph, content, 0, role == SGRModePlay);
+    if (!SGCurrentVisualMode()) return;
+    static char plateKey;
+    UIView *plate = objc_getAssociatedObject(glyph, &plateKey);
+    if (!plate) {
+        CGFloat diameter = role == SGRModePlay ? kModePlayDiameter : 48;
+        plate = [[UIView alloc] initWithFrame:CGRectMake(0, 0, diameter, diameter)];
+        plate.userInteractionEnabled = NO;
+        plate.autoresizingMask = glyph.autoresizingMask;
+        SGRModeControl(plate, role, diameter);
+        objc_setAssociatedObject(glyph, &plateKey, plate, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (plate.superview != content) {
+        if (role == SGRModePlay) [content insertSubview:plate atIndex:0];
+        else [content insertSubview:plate belowSubview:glyph];
+    }
+    plate.center = glyph.center;
+}
+
 #pragma mark - previous and next
 
 static void skipGlyph(UIView *host, NSString *identifier, const void *findKey, NSString *symbol, SGRPressOptions nudge) {
@@ -123,9 +146,7 @@ static void skipGlyph(UIView *host, NSString *identifier, const void *findKey, N
     SGForEachView(content, ^(UIView *view) {
         if (view != glyph && [view isKindOfClass:icon]) SGRVanish(view);
     });
-    SGRPlayerPlaceGlyph(glyph, content, 0);
-    // The touches are the button's; the platter goes in with the glyph, under it.
-    SGRModeControl(content, SGRModeSkip, 48);
+    placeTransportGlyph(glyph, content, SGRModeSkip);
     SGRPressGlyph(button, glyph, content, kSkipPlatter, SGRPressScale | nudge);
 }
 
@@ -411,9 +432,8 @@ void SGRPlayerPlayGlyphIn(UIView *host) {
     // Inside the button, over the disc it replaces, so it follows the button's own press.
     CGFloat points = SGCurrentVisualMode() ? round(kPlayGlyphSize * 0.68) : kPlayGlyphSize;
     SGRGlyphView *glyph = SGRPlayerGlyphFor(play, &kGlyphKey, symbolFor(SGRPlayerTransportPaused()), points);
-    placeGlyph(glyph, button, 0, YES);
-    SGRModeControl(button, SGRModePlay, 64);
-    SGRPressGlyph(play, glyph, button, SGCurrentVisualMode() ? 64 : kPlayPlatter, SGRPressScale);
+    placeTransportGlyph(glyph, button, SGRModePlay);
+    SGRPressGlyph(play, glyph, button, SGCurrentVisualMode() ? kModePlayDiameter : kPlayPlatter, SGRPressScale);
     sg_playView = play;
     sg_playButton = button;
     sg_playGlyph = glyph;

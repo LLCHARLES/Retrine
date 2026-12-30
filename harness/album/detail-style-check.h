@@ -18,6 +18,28 @@ static void setMaterial(BOOL flat) {
     [NSNotificationCenter.defaultCenter postNotificationName:SGRHeaderButtonsDidChangeNotification object:nil];
 }
 
+// Shuffle, Play and add with no Download, by the x each stands at left to right; right to left is its mirror.
+static void checkThreeActions(SGRHeaderInfo *info, CGFloat shuffleX, CGFloat playX, CGFloat playWidth, CGFloat addX) {
+    UIButton *play = [UIButton new], *shuffle = [UIButton new], *add = [UIButton new];
+    play.accessibilityLabel = @"Play";
+    for (int rtl = 0; rtl <= 1; rtl++) {
+        info.semanticContentAttribute = rtl ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
+        [info showShuffle:shuffle play:play add:add download:nil playColor:UIColor.blackColor];
+        [info setNeedsLayout];
+        [info layoutIfNeeded];
+        NSUInteger found = 0;
+        for (UIView *v in info.subviews) {
+            BOOL capsule = [v isKindOfClass:SGRPlayCapsule.class];
+            if (!capsule && (![v isKindOfClass:SGRMirrorButton.class] || v.hidden)) continue;
+            CGFloat x = capsule ? playX : ((SGRMirrorButton *)v).source == shuffle ? shuffleX : addX, w = capsule ? playWidth : 48;
+            if (rtl) x = info.bounds.size.width - x - w;
+            HARNESS_CHECK(CGRectGetMinX(v.frame) == x && CGSizeEqualToSize(v.bounds.size, CGSizeMake(w, 48)));
+            found++;
+        }
+        HARNESS_CHECK(found == 3);
+    }
+}
+
 static void checkActions(SGRHeaderInfo *info) {
     UIButton *play = [UIButton new], *shuffle = [UIButton new], *add = [UIButton new];
     play.accessibilityLabel = @"Play";

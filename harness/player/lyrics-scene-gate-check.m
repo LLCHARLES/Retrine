@@ -276,6 +276,7 @@ id SGKaraokePlayer(void) { return nil; }
 id SGKaraokeTrackFor(NSString *trackID) { return g_trackURI.length ? [SPTPlayerTrack new] : nil; }
 NSString *SGURIString(id uri) { return [uri isKindOfClass:NSString.class] ? uri : nil; }
 BOOL SGRPlayerPageOpen(void) { return NO; }
+NSNotificationName const SGRPlayerVisibilityDidChangeNotification = @"harness.visibility";
 BOOL SGRPlayerOverlayFaded(UIView *view) { return NO; }
 BOOL SGRPlayerTwoColumns(void) { return NO; }
 BOOL SGRPlayerMotionShowing(void) { return NO; }

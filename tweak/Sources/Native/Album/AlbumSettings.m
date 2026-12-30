@@ -14,6 +14,7 @@ UIViewController *SGAlbumSettingsPage(void) {
         SGSection(SGL(@"settings.album.tracks.header", @"Tracks"), @[
             SGAlbumSearchRow(),
             SGAlbumSearchButtonRow(),
+            SGAlbumSearchBadgesRow(),
             SGNeedsRestart(SGOptionRow(SGL(@"settings.streams.show", @"Show Spotify stream counts"), nil, SGKeyAlbumStreams)),
         ]),
         SGSection(SGL(@"settings.player.buttons.header", @"Buttons"), @[

@@ -30,6 +30,7 @@ printf '\nid FixturePaint(UIView *view) { return [bindings objectForKey:view]; }
 sed -n '/^void SGRSkinDraw(/,/^}/p' "$SRC/Redesigned/Theme/SkinView.m" >> "$OUT/LookPages.m"
 sed -n '/^BOOL SGRPictureIsRound(/,/^}/p' "$SRC/Redesigned/Library/LibraryPinnedRow.x" >> "$OUT/LookPages.m"
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Redesigned/Navbar/SearchField.x" > "$OUT/SearchField.m"
+"${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Redesigned/Navbar/TabBarLegacy.x" > "$OUT/TabBarLegacy.m"
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Redesigned/Search/SearchPage.x" > "$OUT/SearchPage.m"
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Redesigned/Search/SearchResultColor.x" > "$OUT/SearchResultColor.m"
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Redesigned/Home/HomeHeadings.x" > "$OUT/HomeHeadings.m"
@@ -38,11 +39,23 @@ sed -n '/^BOOL SGRPictureIsRound(/,/^}/p' "$SRC/Redesigned/Library/LibraryPinned
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Shared/AppBackground/SGAppBackground.x" > "$OUT/SGAppBackground.m"
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Redesigned/Kit/SGRAccent.x" > "$OUT/SGRAccent.m"
 sed -n -e '/^static void placeGlyph(/,/^}/p' -e '/^void SGRPlayerPlaceGlyph(/,/^}/p' \
+    -e '/^static const CGFloat kModePlayDiameter =/,/^}/p' \
     -e '/^static const CGFloat kBarFillAlpha =/,/^static char kBarKey,/{ /^static char kBarKey,/!p; }' \
     "$SRC/Redesigned/Player/PlayerControls.x" > "$OUT/bar-colors.inc"
+sed -n -e '/^CGFloat SGRPlayerCoverRadius(/,/^}/p' -e '/^CGFloat SGRPlayerCoverRadiusFor(/,/^}/p' \
+    -e '/^static void shapeCover(/,/^}/p' "$SRC/Redesigned/Player/PlayerArtwork.x" >> "$OUT/bar-colors.inc"
 sed -n '/^static const CGFloat kMoreGlyphSize =/,/^}/p' "$SRC/Redesigned/Player/PlayerMenu.m" >> "$OUT/bar-colors.inc"
-sed -n '/^static __weak UIView \*sg_cardGlass;/,/^}/p' "$SRC/Redesigned/NowPlayingBar/NowPlayingBar.x" >> "$OUT/bar-colors.inc"
+sed -n -e '/^static char kGlassKey,/p' -e '/^static __weak UIView \*sg_cardGlass;/,/^}/p' \
+    -e '/^static void refreshMiniTint(/,/^}/p' "$SRC/Redesigned/NowPlayingBar/NowPlayingBar.x" >> "$OUT/bar-colors.inc"
+sed -n -e '/^UIView \*SGRCopyBarGlass(/,/^}/p' -e '/^void SGRShapeBarGlass(/,/^}/p' \
+    "$SRC/Redesigned/NowPlayingBar/BarTransition.x" >> "$OUT/bar-colors.inc"
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Redesigned/Library/LibraryRows.x" > "$OUT/LibraryRows.gen.m"
+{
+    echo '#import "Library.h"'
+    sed -n '/^%hook _TtC28YourLibrary_YourLibraryXImpl15YourLibraryView$/,/^- (void)layoutSubviews/{ /^- (void)layoutSubviews/!p; }' "$SRC/Redesigned/Library/LibraryHeader.x"
+    echo '%end'
+} > "$OUT/LibraryWindow.x"
+"${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$OUT/LibraryWindow.x" > "$OUT/LibraryWindow.m"
 sed -n -e '/^static NSString \*const kSortID =/p' -e '/^static NSString \*const kViewID =/p' -e '/^static NSString \*const kChipsID =/p' \
     -e '/^static NSString \*const kClearChipMarker =/p' \
     -e '/^static UICollectionView \*chipsIn(/,/^}/p' -e '/^static UIView \*liveIn(/,/^}/p' \
@@ -74,7 +87,7 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -O0 -isysroot "$
     "$SRC/Shared/TrackColors/TrackInk.m" "$SRC/Shared/TrackColors/TrackColors.m" \
     "$SRC/Shared/TrackColors/TrackColorSettings.m" \
     "$HERE/../catalyst-start.c" "$SRC/Redesigned/Kit/SGRRefinements.m" "$SRC/Redesigned/Kit/SGRPress.m" \
-    "$OUT/SGRRepaint.m" "$OUT/SGAppBackground.m" -I"$SRC/Shared/AppBackground" \
+    "$OUT/SGRRepaint.m" "$OUT/LibraryWindow.m" "$OUT/SGAppBackground.m" -I"$SRC/Shared/AppBackground" \
     "$SRC/Shared/AppBackground/SGAppBackgroundView.m" "$SRC/Shared/AppBackground/SGAppBackgroundStore.m" \
     "$SRC/Shared/AppBackground/SGAppBackgroundSettings.m" "$SRC/Shared/AppBackground/SGAppBackgroundPhoto.m" \
     "$SRC/Core/SGDataRoot.m" -framework ImageIO -framework PhotosUI \
@@ -97,6 +110,7 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -O0 -isysroot "$
     "$SRC/Core/SGPrefs.m" "$SRC/Core/SGLog.m" "$SRC/Core/SGFlagForce.m" "$SRC/Core/SGTopController.m" "$SRC/Core/SGLocalize.m" \
     "$SRC/Redesigned/Home/HomeCinema.m" \
     "$SRC/Core/SGVisualMode.m" "$SRC/Redesigned/Kit/SGRModeCover.m" "$SRC/Redesigned/Kit/SGRModeThumb.m" \
+    -I"$SRC/Redesigned/Navbar" "$OUT/TabBarLegacy.m" "$SRC/Redesigned/Theme/LookBars.m" "$SRC/Redesigned/Theme/LookPlate.m" \
     "$SRC/Redesigned/Navbar/TabBarLens.m" "$SRC/Core/SGAccentWash.m" "$SRC/Core/SGPageWash.m" \
     "$SRC/Core/SGViewTree.m" "$SRC/Core/SGGlass.m" "$SRC/Core/SGGlassTouch.m" "$HERE/../glass-choices/legacy-renderer.m" \
     "$SRC/Shared/ContextMenu/MenuLayout.m" "$SRC/Shared/AudioEffects/AudioEffectsPresets.m" "$SRC/Shared/AudioEffects/AudioEffectsSettings.m" \
@@ -105,6 +119,7 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -O0 -isysroot "$
     -o "$APP/Contents/MacOS/Theme"
 codesign -f -s - "$APP"
 sh "$HERE/../launch-catalyst.sh" "$APP" 'theme: drawer keeps visual mode' --args drawer-mode
+sh "$HERE/../launch-catalyst.sh" "$APP" 'theme: a look keeps its plate over a visual mode' --args look-over-mode
 sh "$HERE/../launch-catalyst.sh" "$APP" 'theme: PlanLabel-first direct badge and in-place rebind passed' --args plan-first
 sh "$HERE/../launch-catalyst.sh" "$APP" 'theme: Spotify pick plus Light launch uses the clamped accent' --args themed-launch
 sh "$HERE/../launch-catalyst.sh" "$APP" 'theme: retained pages and cell reuse passed' --args navigation

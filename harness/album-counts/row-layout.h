@@ -1,4 +1,13 @@
 // UIKit fixture in the Catalyst album menu harness, with its live Spotify count page.
+@interface AlbumCountChanges : NSObject
+@property (nonatomic) BOOL changed;
+@end
+@implementation AlbumCountChanges
+- (void)observeValueForKeyPath:(NSString *)key ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
+    if (![change[NSKeyValueChangeOldKey] isEqual:change[NSKeyValueChangeNewKey]]) self.changed = YES;
+}
+@end
+
 @interface AlbumTextBox : UIView
 @property (nonatomic, copy) void (^afterLayout)(UIView *);
 @end
@@ -251,6 +260,14 @@ static void checkRowLayout(UIView *page, BOOL rtl) {
     expect(count.textAlignment == (rtl ? NSTextAlignmentLeft : NSTextAlignmentRight) && fitsCount() &&
            title.bounds.size.width > count.bounds.size.width && artist.bounds.size.width > count.bounds.size.width,
            @"two trailing lines fit every digit without taking most of the metadata column");
+    [cell setNeedsLayout];
+    [cell layoutIfNeeded];
+    AlbumCountChanges *changes = [AlbumCountChanges new];
+    [count addObserver:changes forKeyPath:@"numberOfLines" options:NSKeyValueObservingOptionOld | NSKeyValueObservingOptionNew context:NULL];
+    [cell setNeedsLayout];
+    [cell layoutIfNeeded];
+    [count removeObserver:changes forKeyPath:@"numberOfLines"];
+    expect(!changes.changed && count.numberOfLines == 2, @"a settled count does not switch back to one line during layout");
     if (numbered) expect(number && picture.image && badge.alpha == 0 && !CGRectIntersectsRect(picture.frame, count.frame),
                          @"long title moves the badge clear of count");
     for (UILabel *label in @[title, artist]) {
@@ -279,8 +296,19 @@ static void checkRowLayout(UIView *page, BOOL rtl) {
     expect(!count.superview && !picture.superview && !number.superview && CGRectEqualToRect(title.frame, title.superview.bounds)
            && CGRectEqualToRect(artist.frame, artist.superview.bounds) && CGAffineTransformIsIdentity(artist.superview.transform),
            @"reuse restores both text frames and removes decorations");
-    UIView *download = [[UIView alloc] initWithFrame:CGRectMake(rtl ? 64 : 180, 0, 14, 14)];
+    UIView *download = [[UIView alloc] initWithFrame:CGRectMake(rtl ? 64 : 180, 0, 13, 16)];
     download.accessibilityIdentifier = @"Components.UI.DownloadIcon";
+    UIImageView *circle = [[UIImageView alloc] initWithFrame:CGRectMake(0, 1.5, 13, 13)];
+    circle.image = [UIImage systemImageNamed:@"arrow.down.circle.fill"];
+    [download addSubview:circle];
+    UIView *spinner = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 20, 20)];
+    spinner.center = CGPointMake(6.5, 8);
+    spinner.transform = CGAffineTransformMakeScale(.6, .6);
+    spinner.hidden = YES;
+    [download addSubview:spinner];
+    UIImageView *progress = [[UIImageView alloc] initWithFrame:spinner.bounds];
+    progress.image = [UIImage systemImageNamed:@"circle"];
+    [spinner addSubview:progress];
     [artist.superview addSubview:download];
     [cell layoutIfNeeded];
     CGRect arrow = [download convertRect:download.bounds toView:row];
@@ -290,6 +318,14 @@ static void checkRowLayout(UIView *page, BOOL rtl) {
     expect(CGPointEqualToPoint(glyphCenter(), slotOne) && slotOne.x - CGRectGetMidX(menuBox) == pitch &&
            CGRectGetMidX(arrow) - slotOne.x == pitch && CGRectGetMidY(arrow) == slotOne.y,
            @"download, saved glyph and menu share a uniform grid");
+    for (int pass = 0; pass < 2; pass++) {
+        [cell setNeedsLayout];
+        [cell layoutIfNeeded];
+        CGRect disk = [circle convertRect:circle.bounds toView:row];
+        expect(fabs(disk.size.width - 16) < .001 && fabs(disk.size.height - 16) < .001 &&
+               fabs(CGRectGetMidX(disk) - slotOne.x - pitch) < .001 && fabs(CGRectGetMidY(disk) - slotOne.y) < .001,
+               @"nested download stays round and centred through relayout");
+    }
     expect(!saved.clipsToBounds && CGRectEqualToRect(saved.frame, savedFrame) && CGRectEqualToRect(more.frame, menuFrame) &&
            [stack hitTest:[row convertPoint:slotOne toView:stack] withEvent:nil] == saved &&
            [stack hitTest:more.center withEvent:nil] == more, @"both glyphs keep their original distinct tap targets");
@@ -311,6 +347,10 @@ static void checkRowLayout(UIView *page, BOOL rtl) {
            @"unhiding saved returns download to the second column without drift");
     [download removeFromSuperview];
     settleRow();
+    expect(CGAffineTransformIsIdentity(download.transform) && circle.contentMode == UIViewContentModeScaleToFill,
+           @"removing the download restores the live glyph");
+    [circle removeFromSuperview];
+    [spinner removeFromSuperview];
     expect(showsSpotifyCount(row), @"reused row recovers when the download badge leaves");
     expect(count.numberOfLines == 2 && fitsCount(), @"reused saved row fits the full count");
     saved.hidden = YES;

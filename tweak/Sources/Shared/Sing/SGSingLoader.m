@@ -68,6 +68,7 @@ static NSString *namesOf(NSArray<NSURL *> *urls) {
 @property (nonatomic, copy) NSArray<NSURL *> *urls;
 @property (nonatomic) BOOL neural;
 @property (nonatomic, copy) void (^begin)(SGSingLoad *);
+@property (nonatomic, copy) dispatch_block_t recheckAfterHeat;
 @property (nonatomic) CFAbsoluteTime began;
 @property (nonatomic) BOOL finished;
 @property (atomic) BOOL abandoned;   // the load queue checks before warming
@@ -215,7 +216,10 @@ static void runLoad(SGSingLoad *load, double deadline, void (^done)(NSArray<MLMo
                   load.abandoned ? @"; it was abandoned before, so it is let go" : @"");
             if (!load.abandoned) done(models.count == urls.count ? models : nil, error);
             // A turn later, when this block has let go of the copy it holds, which counts against the room.
-            dispatch_async(dispatch_get_main_queue(), ^{ startWaitingCPU(); });
+            dispatch_async(dispatch_get_main_queue(), ^{
+                startWaitingCPU();
+                if (load.recheckAfterHeat) load.recheckAfterHeat();
+            });
         });
     }});
     still(load, 0);
@@ -545,6 +549,11 @@ static void purge(NSString *why, BOOL dropIndependentPrepare) {
 
 void SGSingLoaderPurge(NSString *why) {
     purge(why, YES);
+}
+
+void SGSingLoaderPurgeForHeat(dispatch_block_t recheck) {
+    if (sg_prepareLoad != sg_fastLoad) sg_prepareLoad.recheckAfterHeat = recheck;
+    purge(@"the iPhone is too hot (thermal state serious or above)", YES);
 }
 
 void SGSingLoaderRelease(void) {

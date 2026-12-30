@@ -89,11 +89,6 @@ extern NSString *const SGRCollectionArtistListIdentifier;
 // PlaylistMenu.x. The row of curation pills over the first track (own-playlist/01.txt:33).
 extern NSString *const SGRPlaylistCurationIdentifier;
 BOOL SGRPlaylistClosesCuration(void);
-BOOL SGRPlaylistHeaderHasSort(UIView *page);
-static inline Class SGRPlaylistSortRowClass(void) {
-    return NSClassFromString(@"_TtC21Reprise_ActionsBarKit28ActionsBarChipCollectionView")
-        ?: NSClassFromString(@"Reprise_ActionsBarKit.ActionsBarChipCollectionView");
-}
 UIView *SGRPlaylistSelectHost(UIView *tile);
 BOOL SGRPlaylistSelecting(UIView *chip);
 UIView *SGRPlaylistChipGlass(UIView *chip);

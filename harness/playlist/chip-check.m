@@ -20,6 +20,21 @@ __attribute__((objc_runtime_name("Reprise_ActionsBarKit.ActionsBarView")))
 @interface Toolbar : UIView @end
 @implementation Toolbar @end
 
+@interface PlaylistSortToolbar : UIControl @end
+@implementation PlaylistSortToolbar @end
+
+@interface SortCell : UICollectionViewCell @end
+@implementation SortCell
+- (instancetype)initWithFrame:(CGRect)frame {
+    if ((self = [super initWithFrame:frame])) {
+        [self addSubview:[[PlaylistSortToolbar alloc] initWithFrame:self.bounds]];
+    }
+    return self;
+}
+@end
+
+static const NSInteger sortItem = 4;
+
 #if LEGACY_LIST
 __attribute__((objc_runtime_name("Toolbar_Core.ToolbarChipCollectionView")))
 #else
@@ -29,7 +44,7 @@ __attribute__((objc_runtime_name("Reprise_ActionsBarKit.ActionsBarChipCollection
 @implementation ToolbarRow
 - (NSInteger)collectionView:(UICollectionView *)row numberOfItemsInSection:(NSInteger)section { return 6; }
 - (UICollectionViewCell *)collectionView:(UICollectionView *)row cellForItemAtIndexPath:(NSIndexPath *)path {
-    return [row dequeueReusableCellWithReuseIdentifier:@"chip" forIndexPath:path];
+    return [row dequeueReusableCellWithReuseIdentifier:path.item == sortItem ? @"sort" : @"chip" forIndexPath:path];
 }
 @end
 
@@ -301,13 +316,22 @@ static void checkNestedToolbar(UIView *host, BOOL enabled) {
     ToolbarRow *row = [[ToolbarRow alloc] initWithFrame:toolbar.bounds collectionViewLayout:layout];
     row.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     [row registerClass:UICollectionViewCell.class forCellWithReuseIdentifier:@"chip"];
+    [row registerClass:SortCell.class forCellWithReuseIdentifier:@"sort"];
+    UIButton *headerSort = [UIButton new];
+    headerSort.hidden = YES;
+    [page addSubview:headerSort];
+    SGRPlaylistTakeSort(page, headerSort);
     row.dataSource = row;
     [toolbar addSubview:row];
     [row layoutIfNeeded];
     HARNESS_CHECK(row.contentSize.width - row.bounds.size.width == 200);
     row.contentOffset = CGPointMake(200, 0);
     [row layoutIfNeeded];
+    UICollectionViewCell *sort = [row cellForItemAtIndexPath:[NSIndexPath indexPathForItem:sortItem inSection:0]];
+    HARNESS_CHECK(sort.alpha == 1 && sort.userInteractionEnabled && CGAffineTransformIsIdentity(sort.transform));
+    HARNESS_CHECK([[toolbar hitTest:[row convertPoint:sort.center toView:toolbar] withEvent:nil] isKindOfClass:PlaylistSortToolbar.class]);
     UICollectionViewCell *last = [row cellForItemAtIndexPath:[NSIndexPath indexPathForItem:5 inSection:0]];
+    HARNESS_CHECK(row.bounds.size.width == 320 && row.contentSize.width == 520 && CGAffineTransformIsIdentity(last.transform));
     HARNESS_CHECK(row.contentOffset.x == 200 && last && CGRectContainsRect(toolbar.bounds, [last convertRect:last.bounds toView:toolbar]));
     list.contentOffset = CGPointMake(0, 48);
     HARNESS_CHECK(fabs(row.layer.opacity-(enabled ? 0.5 : 1)) < 0.001 && row.userInteractionEnabled);
@@ -326,6 +350,11 @@ static void checkNestedToolbar(UIView *host, BOOL enabled) {
         [row setNeedsLayout];
         [row layoutIfNeeded];
         HARNESS_CHECK(row.bounds.size.width == 520);
+        toolbar.accessibilityIdentifier = nil;
+        [list addSubview:toolbar];
+        [row setNeedsLayout];
+        [row layoutIfNeeded];
+        HARNESS_CHECK(row.bounds.size.width == 320 && row.contentSize.width - row.bounds.size.width == 200);
     }
 #endif
     [page removeFromSuperview];

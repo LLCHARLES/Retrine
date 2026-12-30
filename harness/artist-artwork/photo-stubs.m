@@ -6,7 +6,6 @@
 #import "../shared/no-artist-profile.h"
 #import "../shared/no-music-spectrum.h"
 #import "Redesigned/Kit/SGRHeaderInfo.h"
-void SGRObserveVisibilityForKey(UIView *view, const void *key, dispatch_block_t changed) {}
 #if __has_include("ArtistLogoBinding.h")
 #import "ArtistLogoBinding.h"
 @implementation SGRArtistLogoBinding

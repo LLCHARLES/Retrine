@@ -9,6 +9,8 @@
 #import "PlayerCoverCD.h"
 #import "Core/SGGlass.h"
 #import "Core/SGPowerMode.h"
+#import "Redesigned/Theme/AppLook.h"
+#import "Redesigned/Theme/LookKit.h"
 
 static __weak UIView *sg_card, *sg_barArt, *sg_cover, *sg_proxy;
 static UIImage *sg_art;
@@ -82,6 +84,8 @@ BOOL SGRPlayerCoverReplaced(void) { return NO; }
 BOOL SGRPlayerSkinShowing(void) { return NO; }
 BOOL SGRPlayerCoverHidden(void) { return sg_stage; }
 UIView *SGRPlayerOpeningStill(UIImage *image, CGRect bounds) { return nil; }
+UIImage *SGRPlayerOpeningArtwork(void) { return sg_art; }
+NSNotificationName const SGRPlayerMotionDidChangeNotification = @"morph.motion";
 BOOL SGRPlayerWantsStill(void) { return sg_stage; }
 void SGRPlayerOpeningCoverChanged(UIView *overlay, BOOL opening) {}
 id SGRPlayerField(void) { return liveField; }
@@ -112,6 +116,15 @@ UIColor *SGColorRGB(NSInteger rgb) {
 BOOL SGRedesignAvailable(void) { return getenv("MORPH_LEGACY") == NULL; }
 UIVisualEffect *SGRGlassEffect(void) { return SGGlassEffect(); }
 static __weak UIView *sg_pane;
+static BOOL sg_look;
+SGRLook *SGRLookNow(void) { return nil; }
+UIView *SGRLookRoom(UIView *view) { return ((UIVisualEffectView *)view).contentView; }
+UIImage *SGRLookPlate(CGSize size, CGFloat radius) {
+    return [[[UIGraphicsImageRenderer alloc] initWithSize:size] imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+        [UIColor.yellowColor setFill];
+        [[UIBezierPath bezierPathWithRoundedRect:(CGRect){CGPointZero, size} cornerRadius:radius] fill];
+    }];
+}
 UIView *SGRNowPlayingCardSource(UIView **glass) {
     *glass = sg_pane;
     return sg_card;

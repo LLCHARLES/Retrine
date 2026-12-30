@@ -935,10 +935,10 @@ static void layoutFolder(UIView *page) {
 }
 
 %hook _TtC28YourLibrary_YourLibraryXImpl15YourLibraryView
-- (void)didMoveToWindow {
+// Leave didMoveToWindow inherited: Logos would capture UIView's implementation before App Background hooks it.
+- (void)willMoveToWindow:(UIWindow *)window {
     %orig;
-    UIView *page = (UIView *)self;
-    if (!page.window) SGRLibraryResetSavedFilterRestore(page);
+    if (!window) SGRLibraryResetSavedFilterRestore((UIView *)self);
 }
 - (void)layoutSubviews {
     %orig;

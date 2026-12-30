@@ -77,6 +77,7 @@ static const CGFloat kCompactDisclosure = 16;
     [self addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tapped)]];
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     [center addObserver:self selector:@selector(queuePlaced:) name:SGRQueueSheetPlacedNotification object:nil];
+    [center addObserver:self selector:@selector(clock) name:SGRPlayerVisibilityDidChangeNotification object:nil];
     [center addObserver:self selector:@selector(sceneActivityChanged:) name:SGSceneActivityDidChangeNotification object:nil];
     // Lyrics kept for the track, or the Lyrics page's Delay changed: the line and its portions are read again.
     [center addObserver:self selector:@selector(linesChanged) name:SGKaraokeLinesKeptNotification object:nil];
@@ -404,7 +405,7 @@ static const CGFloat kCompactDisclosure = 16;
 // Runs while the line is in a window and Spotify is in front; stopped otherwise. Coming back starts it over, which
 // catches up with where the song went while it was away.
 - (void)clock {
-    BOOL run = SGViewForegroundActive(self) && !_covered && !_underQueue;
+    BOOL run = SGViewForegroundActive(self) && !_covered && !_underQueue && !SGRPlayerLandscapeCovers(self.window);
     if (!run) {
         if (!_running) return;
         _running = NO;
@@ -639,14 +640,12 @@ static const CGFloat kCompactDisclosure = 16;
     [self setNeedsLayout];
     NSDictionary *attributes = @{NSFontAttributeName:font};
     if (_aboveBar) {
-        // Draw contrast into the glyphs once per portion, independent of the moving image behind them.
+        // Keep contrast over moving artwork without outlining the small glyph counters.
         NSShadow *shadow = [NSShadow new];
         shadow.shadowColor = [UIColor.blackColor colorWithAlphaComponent:0.95];
         shadow.shadowOffset = CGSizeMake(0, 1);
         shadow.shadowBlurRadius = 2;
-        attributes = @{NSFontAttributeName:font, NSForegroundColorAttributeName:UIColor.whiteColor, NSShadowAttributeName:shadow,
-                       NSStrokeColorAttributeName:[UIColor.blackColor colorWithAlphaComponent:0.6],
-                       NSStrokeWidthAttributeName:@(-2)};
+        attributes = @{NSFontAttributeName:font, NSForegroundColorAttributeName:UIColor.whiteColor, NSShadowAttributeName:shadow};
     }
     NSAttributedString *styled = [[NSAttributedString alloc] initWithString:text attributes:attributes];
     if (!_shown || _refreshAfterQueue || [label.text isEqual:text]) label.attributedText = styled;

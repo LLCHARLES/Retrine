@@ -187,10 +187,12 @@ void SGShownTrackArtwork(SGShownTrack *shown, void (^done)(UIImage *)) {
 
 @interface HarnessInformation : NSObject
 + (id)itemWithID:(NSString *)identifier title:(NSString *)title subtitle:(NSString *)subtitle;
++ (id)bindPlaylistIn:(UICollectionView *)list id:(NSString *)identifier title:(NSString *)title subtitle:(NSString *)subtitle;
 @end
 
 @interface HarnessPage : UICollectionView <UICollectionViewDataSource>
 @property(nonatomic, strong) id item;
+@property(nonatomic, strong) id swiftSource;
 @property(nonatomic, readonly) UICollectionViewCell *page;
 @end
 
@@ -209,13 +211,18 @@ void SGShownTrackArtwork(SGShownTrack *shown, void (^done)(UIImage *)) {
 }
 @end
 
-static HarnessPage *informationPage(UIScrollView *pager, CGFloat x, NSString *identifier, NSString *title,
-                                    NSString *artist, BOOL device) {
+static HarnessPage *informationList(UIScrollView *pager, CGFloat x) {
     UICollectionViewFlowLayout *layout = [UICollectionViewFlowLayout new];
     layout.itemSize = pager.bounds.size;
     HarnessPage *view = [[HarnessPage alloc] initWithFrame:(CGRect){{x, 0}, pager.bounds.size} collectionViewLayout:layout];
     view.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     [view registerClass:UICollectionViewCell.class forCellWithReuseIdentifier:@"information"];
+    return view;
+}
+
+static HarnessPage *informationPage(UIScrollView *pager, CGFloat x, NSString *identifier, NSString *title,
+                                    NSString *artist, BOOL device) {
+    HarnessPage *view = informationList(pager, x);
     view.item = [HarnessInformation itemWithID:identifier title:title subtitle:artist];
     view.dataSource = view;
     [pager addSubview:view];
@@ -570,6 +577,12 @@ static void checkDepth(UIScrollView *pager, UIView *art, UIImageView *native, Ha
     puts("PASS full and minimized delayed and early arrivals, rapid skips and invisible return");
 
     HarnessPage *first = informationPage(pager, 0, @"current:spotify:track:current", @"Current", @"Artist", NO);
+    UICollectionViewCell *retired = [[UICollectionViewCell alloc] initWithFrame:first.page.frame];
+    retired.accessibilityIdentifier = kPageId;
+    [retired.contentView addSubview:makePage(@"Current", nil, NO, @"Artist").subviews.firstObject];
+    [first insertSubview:retired atIndex:0];
+    placeText(retired);
+    retired.hidden = YES;
     [first render:@"우린 그렇게 사랑해서" artist:@"강민경, CHOI JUNG HOON of JANNABI"];
     sg_state.track = next;
     [sg_swipe trackChanged:next visible:YES];
@@ -577,6 +590,7 @@ static void checkDepth(UIScrollView *pager, UIView *art, UIImageView *native, Ha
     native.image = green;
     fixtureTime += .35;
     HARNESS_AWAIT(art.layer.presentationLayer.opacity > 0 && pager.layer.presentationLayer.opacity == 0);
+    HARNESS_CHECK(![first indexPathForCell:retired] && retired.hidden && CGRectEqualToRect(retired.frame, first.page.frame));
     first.item = [HarnessInformation itemWithID:@"current:spotify:track:next" title:@"우린 그렇게 사랑해서"
                                       subtitle:@"강민경"];
     fixtureTime += .05;
@@ -594,7 +608,50 @@ static void checkDepth(UIScrollView *pager, UIView *art, UIImageView *native, Ha
     native.image = red;
     sg_state.track = start;
     [sg_swipe trackChanged:start visible:NO];
-    puts("PASS playlist first track appears when the snapshot binds after the last text layout");
+    puts("PASS playlist first track appears over a hidden reuse cell when the snapshot binds after layout");
+
+    pager.contentOffset = CGPointZero;
+    HarnessPage *(^swiftPage)(NSString *, NSString *, NSString *, NSString *) =
+        ^HarnessPage *(NSString *identifier, NSString *title, NSString *subtitle, NSString *artist) {
+            HarnessPage *view = informationList(pager, 0);
+            view.swiftSource = [HarnessInformation bindPlaylistIn:view id:identifier title:title subtitle:subtitle];
+            [pager addSubview:view];
+            [view layoutIfNeeded];
+            UICollectionViewCell *cell = view.page;
+            HARNESS_CHECK(cell);
+            cell.accessibilityIdentifier = kPageId;
+            [cell.contentView addSubview:makePage(title, nil, NO, artist).subviews.firstObject];
+            placeText(cell);
+            return view;
+        };
+    HarnessPage *unknown = swiftPage(nil, @"Next", @"", @"Artist");
+    HARNESS_CHECK([SGRBarRenderedLabels(pager, next).title isEqual:@"Next"]);
+    [unknown removeFromSuperview];
+    HarnessPage *other = swiftPage(@"previous:spotify:track:current", @"Next", @"Artist", @"Artist");
+    HARNESS_CHECK(!SGRBarRenderedLabels(pager, next).title);
+    [other removeFromSuperview];
+    NSString *nextID = @"current:spotify:track:next";
+    for (NSString *subtitle in @[@"", @"Artist"]) {
+        HarnessPage *pending = swiftPage(nextID, @"Next", subtitle, @"");
+        HARNESS_CHECK([SGRBarRenderedLabels(pager, next).title isEqual:@"Next"]);
+        [pending render:@"Next" artist:@"Artist"];
+        HARNESS_CHECK([SGRBarRenderedLabels(pager, next).artists isEqual:@"Artist"]);
+        [pending render:@"Next" artist:@"Other"];
+        HARNESS_CHECK(!SGRBarRenderedLabels(pager, next).title);
+        [pending removeFromSuperview];
+    }
+    HarnessPage *playlist = swiftPage(nextID, @"skin", @"otuka", @"otuka");
+    sg_state.track = next;
+    [sg_swipe trackChanged:next visible:YES];
+    native.image = green;
+    fixtureTime += .40;
+    finishArrival();
+    [playlist removeFromSuperview];
+    pager.contentOffset = CGPointMake(300, 0);
+    native.image = red;
+    sg_state.track = start;
+    [sg_swipe trackChanged:start visible:NO];
+    puts("PASS Swift diffable playlist title enters even when it differs from the player report");
 
     line.title.text = @"Current";
     line.artists.text = @"Artist";

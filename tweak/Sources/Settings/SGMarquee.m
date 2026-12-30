@@ -91,6 +91,10 @@ static void ensureMarqueeActivityObserver(void) {
     });
 }
 
+static BOOL marqueeStills(void) {
+    return SGLowPowerStills() || SGOptimizedModeFor(NO, NSProcessInfo.processInfo.thermalState);
+}
+
 @implementation SGMarqueeLabel {
     UIView *_strip;
     UILabel *_label, *_copy;
@@ -145,20 +149,21 @@ static void ensureMarqueeActivityObserver(void) {
                                                name:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(scrollAgain)
                                                name:UIApplicationWillEnterForegroundNotification object:nil];
-    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(scrollAgain)
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(motionChanged)
                                                name:SGOptimizedModeDidChange object:nil];
-    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(scrollAgainSoon)
-                                               name:NSProcessInfoPowerStateDidChangeNotification object:nil];
+    for (NSNotificationName name in @[NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification])
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(motionChangedSoon) name:name object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(motionChanged)
                                                name:SGMotionChangedNotification object:nil];
     _endless = endlessMarquee();
-    _stills = SGLowPowerStills();
+    _stills = marqueeStills();
     return self;
 }
 
 // The power state is reported off the main thread.
-- (void)scrollAgainSoon {
-    dispatch_async(dispatch_get_main_queue(), ^{ [self scrollAgain]; });
+- (void)motionChangedSoon {
+    if (NSThread.isMainThread) [self motionChanged];
+    else dispatch_async(dispatch_get_main_queue(), ^{ [self motionChanged]; });
 }
 
 - (void)dealloc {
@@ -201,7 +206,7 @@ static void ensureMarqueeActivityObserver(void) {
 }
 
 - (void)motionChanged {
-    BOOL on = endlessMarquee(), stills = SGLowPowerStills();
+    BOOL on = endlessMarquee(), stills = marqueeStills();
     if (on == _endless && stills == _stills) return;
     _endless = on;
     _stills = stills;
@@ -209,7 +214,7 @@ static void ensureMarqueeActivityObserver(void) {
 }
 
 - (void)scrollAgain {
-    _stills = SGLowPowerStills();
+    _stills = marqueeStills();
     if (_endless) {
         [self setNeedsLayout];
         return;
@@ -313,8 +318,7 @@ static void ensureMarqueeActivityObserver(void) {
         _measuredWidth = ceil([_label sizeThatFits:CGSizeMake(CGFLOAT_MAX, CGFLOAT_MAX)].width);
         _rightToLeft = readsRightToLeft(_label.text);
     }
-    BOOL powerStill = SGLowPowerStills() || SGOptimizedModeFor(NO, NSProcessInfo.processInfo.thermalState);
-    BOOL scrolls = size.width > 0 && _measuredWidth - size.width > 0.5 && !UIAccessibilityIsReduceMotionEnabled() && self.window && !powerStill;
+    BOOL scrolls = size.width > 0 && _measuredWidth - size.width > 0.5 && !UIAccessibilityIsReduceMotionEnabled() && self.window && !marqueeStills();
     NSLineBreakMode breaks = scrolls ? NSLineBreakByClipping : NSLineBreakByTruncatingTail;
     if (_label.lineBreakMode != breaks) _label.lineBreakMode = _copy.lineBreakMode = breaks;
     CGFloat width = scrolls ? _measuredWidth : size.width;

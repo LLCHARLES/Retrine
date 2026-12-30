@@ -4,10 +4,7 @@
 #import "Core/SGCore.h"
 #import "Shared/ArtistProfile/SGArtistFollow.h"
 
-@protocol SGRCollectionState <NSObject>
-+ (id)saved;
-- (NSInteger)rawValue;
-@end
+#import "Shared/SpotifyControls/SGCollectionState.h"
 
 @protocol SGRCollectionStateProvider <NSObject>
 - (id)subscribeCollectionStateForURL:(NSURL *)url completion:(void (^)(id state, NSError *error))completion;
@@ -157,11 +154,7 @@ static id currentProvider(void) {
 static char kWatchKey;
 
 static void subscribe(SGRFollowWatch *watch, id provider) {
-    Class stateClass = NSClassFromString(@"SPTCollectionPlatformState");
-    if (![stateClass respondsToSelector:@selector(saved)]) return;
-    id<SGRCollectionState> saved = [(Class<SGRCollectionState>)stateClass saved];
-    if (![saved respondsToSelector:@selector(rawValue)]) return;
-    NSInteger savedMask = saved.rawValue;
+    NSInteger savedMask = SGCollectionSavedMask();
     if (!savedMask) return;
     __weak SGRFollowWatch *weakWatch = watch;
     NSURL *uri = watch.uri;

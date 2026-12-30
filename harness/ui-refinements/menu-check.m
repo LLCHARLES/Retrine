@@ -12,6 +12,7 @@
 #import "Redesigned/Album/Album.h"
 #import "Redesigned/Album/AlbumSpotifyCounts.h"
 #import "Redesigned/Kit/SGRCoverRead.h"
+#import "Redesigned/Theme/SGRTheme.h"
 #import "../harness-fail.h"
 #import "../sheet-footer.h"
 #import "../album/track-only.h"
@@ -63,7 +64,9 @@ NSUInteger SGRAlbumPlayCount(NSString *album, NSString *title) {
 // The Kit's, for AlbumRows.x: the mock marks a page and a track's content by identifier.
 static NSString *const kPageID = @"harness.albumPage", *const kTrackID = @"harness.trackContent";
 const CGFloat SGRSideMargin = 16;
+UIColor *SGRPrimary(void) { return UIColor.whiteColor; }
 UIColor *SGRSecondary(void) { return [UIColor colorWithWhite:1 alpha:0.65]; }
+SGRThemePalette *SGRThemeForPage(NSString *page) { return nil; }
 UIColor *SGRHairline(void) { return [UIColor colorWithWhite:1 alpha:0.15]; }
 BOOL SGRIsTrackContent(UIView *content) { return [content.accessibilityIdentifier isEqualToString:kTrackID]; }
 void SGRClearCellPaint(UIView *cell) { HARNESS_FAIL(@"unexpected footer in track menu"); }
@@ -97,6 +100,7 @@ UIFont *SGMonospacedDigitsFont(UIFont *font) { return [UIFont monospacedDigitSys
 UIColor *SGRAlbumFieldColor(UIView *view) { return nil; }
 UIColor *SGRAlbumResolvedColor(UIView *view) { return nil; }
 void SGRFieldStyleTrack(UIView *cell, UILabel *title, UIView *indicator, UIView *bars, UIView *row, UIColor *color) {}
+void SGRFieldStyleNeutralTrack(UIView *cell, UILabel *title, UIView *indicator, UIView *row, BOOL playing) {}
 void SGRFieldForgetTrack(UIView *cell) {}
 NSNotificationName const SGRFieldColorDidChangeNotification = @"SGRFieldColorDidChange";
 BOOL SGRIncreaseContrast(void) { return NO; }

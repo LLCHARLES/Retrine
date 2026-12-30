@@ -831,8 +831,8 @@ static void drawNewSegmentButton(UIView *page) {
         return;
     }
     sButtonNeedsDraw = NO;
-    UIView *edit = identified(page,@"queue-edit-button");
-    drawButton(page,edit,sDJActive && SGEnabled(SGKeyDJQueuePickButton) && shown(edit,page) && !queueInEdit(page));
+    UIView *edit = sDJActive && SGEnabled(SGKeyDJQueuePickButton) ? identified(page,@"queue-edit-button") : nil;
+    drawButton(page,edit,shown(edit,page) && !queueInEdit(page));
 }
 static void drawNewSegmentButtonSoon(UIView *page) {
     if (page) dispatch_async(dispatch_get_main_queue(),^{ if (page == sQueuePageView) drawNewSegmentButton(page); });

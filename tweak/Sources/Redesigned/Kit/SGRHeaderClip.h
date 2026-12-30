@@ -20,6 +20,7 @@
 - (instancetype)initWithRefresh:(dispatch_block_t)refresh;
 - (void)bindHeader:(UIView *)header;
 - (BOOL)visibleInViewport:(BOOL)inViewport;
+- (UIViewController *)presentationOver:(UIView *)view inRect:(CGRect)rect;
 @end
 void SGRHeaderPageDidAppear(UIViewController *owner, BOOL appeared);
 void SGRHeaderPageWillDisappear(UIViewController *owner);

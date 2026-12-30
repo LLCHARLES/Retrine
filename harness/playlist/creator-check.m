@@ -424,37 +424,6 @@ static void checkPlaylistEdits(void) {
     if (previous) [defaults setObject:previous forKey:SGRKeyPlaylistEdits];
 }
 
-__attribute__((objc_runtime_name("Reprise_ActionsBarKit.ActionsBarChipCollectionView")))
-@interface FixtureSortChips : UICollectionView @end
-@implementation FixtureSortChips @end
-
-static void checkPlaylistSort(void) {
-    UIView *page = [UIView new], *toolbar = [UIView new], *first = [UIButton new], *second = [UIButton new];
-    toolbar.accessibilityIdentifier = SGRPlaylistCurationIdentifier;
-    [page addSubview:toolbar];
-    [page addSubview:first];
-    [page addSubview:second];
-    UICollectionView *chips = [[FixtureSortChips alloc] initWithFrame:CGRectMake(0, 0, 320, 32)
-                                               collectionViewLayout:[UICollectionViewFlowLayout new]];
-    [toolbar addSubview:chips];
-    [chips layoutIfNeeded];
-    HARNESS_CHECK(!SGRPlaylistHeaderHasSort(page) && !chips.layer.needsLayout);
-    SGRPlaylistTakeSort(page, first);
-    HARNESS_CHECK(SGRPlaylistHeaderHasSort(page) && chips.layer.needsLayout);
-    [chips layoutIfNeeded];
-    SGRPlaylistTakeSort(page, second);
-    [first removeFromSuperview];
-    HARNESS_CHECK(SGRPlaylistHeaderHasSort(page) && chips.layer.needsLayout);
-    [chips layoutIfNeeded];
-    [second removeFromSuperview];
-    HARNESS_CHECK(!SGRPlaylistHeaderHasSort(page) && chips.layer.needsLayout);
-    [page addSubview:second];
-    HARNESS_CHECK(!SGRPlaylistHeaderHasSort(page));
-    SGRPlaylistTakeSort(page, second);
-    SGRPlaylistTakeSort(page, nil);
-    HARNESS_CHECK(!SGRPlaylistHeaderHasSort(page));
-}
-
 static void checkPlaylistCard(void) {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     NSDictionary *arguments = [defaults volatileDomainForName:NSArgumentDomain];
@@ -722,7 +691,6 @@ static void checkPlaylistCard(void) {
 
 void checkPlaylistDetails(void) {
     checkPlaylistEdits();
-    checkPlaylistSort();
     checkCoverChanges();
     checkFindPills();
     if ([NSUserDefaults.standardUserDefaults boolForKey:@"harness.below26"]) return;
@@ -749,6 +717,9 @@ void checkPlaylistDetails(void) {
     showDetails(info, @"Playlist", nil, nil, @"Short", 350);
     HARNESS_CHECK(button.hidden && preview.isAccessibilityElement && [preview.text isEqual:@"Short"]);
     checkActions(info);
+    SGRHeaderInfo *three = [[SGRPlaylistHeaderInfo alloc] initWithFrame:CGRectMake(0, 0, 390, 300)];
+    three.traitOverrides.displayScale = 3;
+    checkThreeActions(three, 55, 115, 160, 287);
     checkShuffle(info, NO);
     setMaterial(YES);
     checkShuffle(info, YES);

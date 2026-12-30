@@ -73,6 +73,7 @@ if [ "$TWEAK" = 1 ]; then
   "$ROOT/scripts/insert-dylib.py" "$APP/Spotify" @rpath/spotifyglass.dylib
   # The Info.plist keys pipeline.sh merges in (UIDesignRequiresCompatibility off among them), the same way.
   python3 -B "$ROOT/scripts/merge-overlay.py" --apply "$ROOT/plist/liquid-glass.plist" "$APP/Info.plist"
+  cp -R "$ROOT/plist/RetrineLaunch.storyboardc" "$APP/"
   "$ROOT/scripts/add-icons.sh" "$APP"
   bash "$ROOT/scripts/sync-bundle.sh" "$APP/Retrine.bundle"
   python3 -B "$ROOT/scripts/extract-flags.py" "$IN" -o "$APP/Retrine.bundle/flags.plist"

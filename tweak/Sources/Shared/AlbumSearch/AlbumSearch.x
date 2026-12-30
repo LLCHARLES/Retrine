@@ -8,7 +8,13 @@
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/TrackPlayback.h"
 #import "Shared/SpotifyMetadata/SGSpotifyAlbumTracks.h"
+#import "Shared/SpotifyControls/SGCollectionState.h"
+#import "Shared/LikedSongs/LikedMarks.h"
+#import "Settings/SGEffectiveAccent.h"
+#import "Settings/SGModPage.h"
+#import "Settings/SGPageStyle.h"
 #import "AlbumSearch.h"
+#import "AlbumBadges.inc"
 
 static id<SGPlaybackCommand> playAlbum(NSString *albumURI, NSArray<NSString *> *uris, NSUInteger index) {
     id<SGContextPlayer> player = SGPlayer();
@@ -215,6 +221,11 @@ static NSArray<UIAction *> *trackActions(SGTrackSearchResults *panel, UIView *pa
 - (void)update {
     if (!self.page.window) return;
     [self installOnList:albumList(self.page)];
+    SGTrackSearchResults *panel = self.panel;
+    if (panel && (panel.albumBadges != nil) != SGFlag(SGKeyAlbumSearchBadges, NO)) {
+        configureBadges(panel);
+        [panel.results reloadData];
+    }
     if (!SGEnabled(SGKeyAlbumPullSearch)) {
         if (self.pull) [self.page removeGestureRecognizer:self.pull];
         self.pull = nil;
@@ -288,6 +299,7 @@ static NSArray<UIAction *> *trackActions(SGTrackSearchResults *panel, UIView *pa
     if (!self.selection) [self installOnList:albumList(page)];
     self.selection.panel = panel;
     panel.selection = self.selection;
+    configureBadges(panel);
     __weak UIView *weakPage = page;
     if (!SGFlag(SGKeyArtistSearchPinned, NO))
         [panel followAlbumOverlay:albumOverlay(page) list:albumList(page)];
@@ -360,8 +372,21 @@ static char searchKey;
 %end
 %end
 
+%group AlbumOffline
+%hook SPTEsperantoCosmosTransport
+- (id)callStream:(NSString *)service method:(NSString *)method payload:(NSData *)payload onResponse:(BOOL (^)(NSData *))next {
+    if ([service isEqual:offlineService]) offlineTransport = (id)self;
+    return %orig;
+}
+%end
+%end
+
 %ctor {
     %init;
+    Method stream = class_getInstanceMethod(NSClassFromString(@"SPTEsperantoCosmosTransport"), @selector(callStream:method:payload:onResponse:));
+    if (stream && method_getNumberOfArguments(stream) == 6 && method_getTypeEncoding(stream)[0] == '@') {
+        %init(AlbumOffline);
+    }
     Class list = SGFileprivateViewClass("_TtC32CreativeWorkPlatform_TemplateKitP33_5F894CA2C02A3F3767683E90D6AA015014CollectionView", UICollectionView.class);
     if (list) %init(AlbumTrackList, SGAlbumTrackList = list);
 }

@@ -98,13 +98,16 @@ static BOOL handOff(NSURL *file, NSURL *remote, uint64_t generation) {
     objc_setAssociatedObject(file, &leaseKey, lease, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     return YES;
 }
-static NSURL *localFor(NSString *key, BOOL cards) {
+static NSString *movieName(NSString *key) {
     NSData *address = [key dataUsingEncoding:NSUTF8StringEncoding];
     unsigned char digest[CC_SHA1_DIGEST_LENGTH];
     CC_SHA1(address.bytes, (CC_LONG)address.length, digest);
     NSMutableString *name = [NSMutableString string];
     for (int i = 0; i < CC_SHA1_DIGEST_LENGTH; i++) [name appendFormat:@"%02x", digest[i]];
-    return [folder(cards) URLByAppendingPathComponent:[name stringByAppendingPathExtension:@"mp4"]];
+    return [name stringByAppendingPathExtension:@"mp4"];
+}
+static NSURL *localFor(NSString *key, BOOL cards) {
+    return [folder(cards) URLByAppendingPathComponent:movieName(key)];
 }
 
 CGFloat SGMotionPixels(void) {
@@ -472,6 +475,16 @@ static NSCache<NSString *, UIImage *> *posters(void) {
     return cache;
 }
 
+// Keep the card namespace separate without resolving the cache directory on the main thread.
+static NSString *posterKey(NSString *path) {
+    return [path.stringByDeletingLastPathComponent.lastPathComponent isEqual:kCards] ? path : path.lastPathComponent;
+}
+
+UIImage *SGMotionLoadedPoster(NSURL *address) {
+    if (!address || sg_clearedGeneration != atomic_load(&sg_clearGeneration)) return nil;
+    return [posters() objectForKey:movieName(address.absoluteString)];
+}
+
 typedef void (^PosterReply)(UIImage *);
 static NSMutableDictionary<NSString *, NSMutableArray<PosterReply> *> *posterJobs; // store queue
 
@@ -480,7 +493,7 @@ static void finishPoster(NSString *name, UIImage *image) {
     [posterJobs removeObjectForKey:name];
     if (image) {
         CGImageRef cg = image.CGImage;
-        [posters() setObject:image forKey:name cost:CGImageGetBytesPerRow(cg) * CGImageGetHeight(cg)];
+        [posters() setObject:image forKey:posterKey(name) cost:CGImageGetBytesPerRow(cg) * CGImageGetHeight(cg)];
     }
     if (replies.count) dispatch_async(dispatch_get_main_queue(), ^{
         for (PosterReply reply in replies) reply(image);
@@ -488,7 +501,7 @@ static void finishPoster(NSString *name, UIImage *image) {
 }
 
 static void forgetPoster(NSString *name) {
-    [posters() removeObjectForKey:name];
+    [posters() removeObjectForKey:posterKey(name)];
     finishPoster(name, nil);
 }
 
@@ -648,7 +661,7 @@ static void readPoster(NSURL *file, BOOL opening, PosterReply done) {
     NSString *name = lease.path;
     uint64_t generation = atomic_load(&sg_clearGeneration);
     if (opening && sg_clearedGeneration == generation) {
-        UIImage *cached = [posters() objectForKey:name];
+        UIImage *cached = [posters() objectForKey:posterKey(name)];
         if (cached) { done(cached); return; }
     }
     PosterReply deliver = ^(UIImage *image) {
@@ -659,7 +672,7 @@ static void readPoster(NSURL *file, BOOL opening, PosterReply done) {
             dispatch_async(dispatch_get_main_queue(), ^{ deliver(nil); });
             return;
         }
-        UIImage *image = [posters() objectForKey:name];
+        UIImage *image = [posters() objectForKey:posterKey(name)];
         if (!image && !posterJobs[name]) {
             NSData *jpeg = [NSData dataWithContentsOfURL:[file URLByAppendingPathExtension:@"jpg"]];
             if (jpeg) image = [[UIImage imageWithData:jpeg] imageByPreparingForDisplay];

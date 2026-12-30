@@ -60,6 +60,11 @@ static NSMutableArray<NSString *> *sg_answerOrder;
 static NSMutableDictionary<NSString *, SGMotionCanvasRequest *> *sg_asking;
 static BOOL sg_waitingForHeaders;
 
+NSURL *SGMotionKnownCanvas(NSString *uri, NSDictionary *metadata) {
+    id answer = uri ? sg_answers[uri] : nil;
+    return SGMotionCanvasIn(metadata) ?: ([answer isKindOfClass:NSString.class] ? [NSURL URLWithString:answer] : nil);
+}
+
 @implementation SGMotionCanvasRequest
 - (void)finish:(NSString *)address status:(NSInteger)status {
     if (sg_asking[self.uri] != self) return;

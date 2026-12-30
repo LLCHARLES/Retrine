@@ -1,5 +1,6 @@
 #import "SGRHeaderClip.h"
 #import "SGRAnimatedCovers.h"
+#import "SGRRestyle.h"
 #import <AVFoundation/AVFoundation.h>
 #import <objc/runtime.h>
 
@@ -16,6 +17,8 @@ static char kSubscribers;
     SGRHeaderSubscribers *_subscribers;
     dispatch_block_t _refresh;
     BOOL _visible;
+    NSHashTable<UIView *> *_overlays;
+    BOOL _covered;
 }
 - (instancetype)initWithRefresh:(dispatch_block_t)refresh {
     if ((self = [super init])) _refresh = [refresh copy];
@@ -48,6 +51,42 @@ static char kSubscribers;
     return _visible = inViewport;
 }
 - (void)refresh { _refresh(); }
+- (void)controllersChanged {
+    if (_covered || _owner.presentedViewController) [self refresh];
+}
+- (UIViewController *)presentationOver:(UIView *)view inRect:(CGRect)rect {
+    if (!_overlays) {
+        _overlays = [NSHashTable weakObjectsHashTable];
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(controllersChanged)
+            name:SGRControllersDidMoveNotification object:nil];
+    }
+    UIViewController *cover = nil;
+    NSMutableArray *stale = _overlays.count ? _overlays.allObjects.mutableCopy : nil;
+    for (UIViewController *vc = _owner.presentedViewController; vc; vc = vc.presentedViewController) {
+        UIView *overlay = vc.viewIfLoaded;
+        if (!overlay || vc.isBeingDismissed) continue;
+        if ([_overlays containsObject:overlay]) [stale removeObjectIdenticalTo:overlay];
+        else {
+            [_overlays addObject:overlay];
+            SGRObserveVisibilityForKey(overlay, &_overlays, _refresh);
+        }
+        CGRect presented = SGRVisibleRectInWindow(overlay);
+        if (CGRectIsEmpty(presented) || [view isDescendantOfView:overlay]) continue;
+        // A sheet dims the whole page and on Catalyst may have its own window.
+        BOOL sheet = vc.modalPresentationStyle == UIModalPresentationPageSheet ||
+            vc.modalPresentationStyle == UIModalPresentationFormSheet || vc.sheetPresentationController != nil;
+        if (sheet || CGRectIntersectsRect(rect, [overlay.window convertRect:presented toWindow:view.window])) cover = vc;
+    }
+    for (UIView *overlay in stale) {
+        SGRObserveVisibilityForKey(overlay, &_overlays, nil);
+        [_overlays removeObject:overlay];
+    }
+    _covered = cover != nil;
+    return cover;
+}
+- (void)dealloc {
+    for (UIView *overlay in _overlays) SGRObserveVisibilityForKey(overlay, &_overlays, nil);
+}
 @end
 
 NSNotificationName const SGRControllersDidMoveNotification = @"SGRControllersDidMove";

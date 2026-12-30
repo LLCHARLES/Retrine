@@ -1414,6 +1414,14 @@ static void albumVeilEdges(UIWindow *window, BOOL square) {
         SGSetEnabled(SGKeyAlbumDownloadMenu, YES);
         [row setNeedsLayout]; [row layoutIfNeeded];
         HARNESS_CHECK(download.hidden);
+        SGRHeaderInfo *header = (id)download.superview;
+        [header layoutIfNeeded];
+        UIView *play = [header valueForKey:@"play"];
+        HARNESS_CHECK(play.bounds.size.width == 184);
+        for (NSString *side in @[@"shuffle", @"trailing"]) {
+            UIView *button = [header valueForKey:side];
+            HARNESS_CHECK(!button.hidden && fabs(fabs(button.center.x - play.center.x) - (92 + 16 + 24)) < .5);
+        }
         HARNESS_CHECK(checkFind(page, ^BOOL(UIView *v) {
             return [v isKindOfClass:SGRMirrorButton.class] && !v.hidden && [v.accessibilityLabel isEqual:@"More options"];
         }));

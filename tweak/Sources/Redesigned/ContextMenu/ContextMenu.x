@@ -73,10 +73,9 @@ static NSString *const kCreateSheetClass = @"_TtC30PlaylistCreation_SheetPageImp
 static const NSTimeInterval kCreateTouchWindow = 2;
 static NSString *const kQuickMenu = @"com.retrine.systemmenu.quick";
 static NSString *const kGoMenu = @"com.retrine.systemmenu.go";
-static NSString *const kAlbumNumber = @"36", *const kArtistNumber = @"38";
 
 static BOOL isGoRow(NSString *identifier) {
-    return [identifier isEqualToString:kAlbumNumber] || [identifier isEqualToString:kArtistNumber];
+    return [identifier isEqualToString:SGRAlbumNumber] || [identifier isEqualToString:SGRArtistNumber];
 }
 
 static BOOL kindGoes(NSString *kind) {
@@ -426,28 +425,49 @@ static void lightRow(SGRMenuSession *session, BOOL lit) {
         if ([layer.name isEqualToString:@"com.spotify.encore.backgroundLayer"] && [layer isKindOfClass:CAShapeLayer.class] &&
             layer.path && layer.fillColor && CGColorGetAlpha(layer.fillColor) > 0) { fill = layer; break; }
     }
-    UIView *card = fill ? row : cardBehind(row);
+    UIView *card = cardBehind(row);
     if ([card.accessibilityIdentifier isEqualToString:SGRUnlitRowIdentifier]) return;
+    if (fill) card = row;
     UIView *host = card ?: row;
     CGRect frame = card ? card.bounds : CGRectInset(row.bounds, kLitInset, 0);
-    // AlbumRows centers the natural-height content in a taller cell and lets wrapped labels overflow it.
+    CAShapeLayer *background = fill;
+    // AlbumRows holds contentView at its natural height; the cell edges, not the inner ListRow, delimit the track.
     for (UIView *cell = row.superview; cell; cell = cell.superview) {
         if (![cell isKindOfClass:UICollectionViewCell.class] && ![cell isKindOfClass:UITableViewCell.class]) continue;
-        CGRect box = [host convertRect:frame toView:cell];
-        __block CGRect text = CGRectNull;
-        SGForEachView(row, ^(UIView *view) {
-            if (![view isKindOfClass:UILabel.class] || !((UILabel *)view).text.length) return;
-            for (UIView *v = view; v != row; v = v.superview) if (!SGRContextMenuShows(v)) return;
-            text = CGRectUnion(text, [view convertRect:view.bounds toView:cell]);
-        });
-        if (!CGRectIsNull(text) && (CGRectGetMinY(text) < CGRectGetMinY(box) || CGRectGetMaxY(text) > CGRectGetMaxY(box))) {
-            CGRect padded = CGRectInset(text, 0, -kLitInset);
-            padded.origin.x = box.origin.x;
-            padded.size.width = box.size.width;
-            host = cell;
-            frame = CGRectIntersection(CGRectUnion(box, padded), cell.bounds);
-            fill = nil;
+        CGRect box = [host convertRect:fill ? CGPathGetPathBoundingBox(fill.path) : frame toView:cell];
+        if (CGRectGetMinY(box) == CGRectGetMinY(cell.bounds) && CGRectGetMaxY(box) == CGRectGetMaxY(cell.bounds)) break;
+        BOOL clipped = cell.clipsToBounds &&
+            (CGRectGetMinY(box) < CGRectGetMinY(cell.bounds) || CGRectGetMaxY(box) > CGRectGetMaxY(cell.bounds));
+        BOOL held = [cell isKindOfClass:UICollectionViewCell.class] &&
+            ((UICollectionViewCell *)cell).contentView.bounds.size.height != cell.bounds.size.height;
+        if (!clipped && !held && !SGFirstView(cell, ^BOOL(UIView *view) {
+            if (![view isKindOfClass:UILabel.class] || !((UILabel *)view).text.length) return NO;
+            CGRect text = [view convertRect:view.bounds toView:cell];
+            for (UIView *v = view; v != cell; v = v.superview) {
+                if (!SGRContextMenuShows(v)) return NO;
+                if (v.clipsToBounds) text = CGRectIntersection(text, [v convertRect:v.bounds toView:cell]);
+            }
+            return CGRectIntersectsRect(text, cell.bounds) &&
+                (CGRectGetMinY(text) < CGRectGetMinY(box) || CGRectGetMaxY(text) > CGRectGetMaxY(box));
+        })) break;
+        box.origin.y = cell.bounds.origin.y;
+        box.size.height = cell.bounds.size.height;
+        frame = CGRectIntersection(box, cell.bounds);
+        host = cell;
+        if (background) {
+            for (UIView *v = row; v != cell; v = v.superview) {
+                if (v.clipsToBounds && !CGRectContainsRect([v convertRect:v.bounds toView:cell], frame)) {
+                    background = nil;
+                    break;
+                }
+            }
+            if (background) {
+                host = row;
+                frame = [cell convertRect:frame toView:row];
+            }
         }
+        card = nil;
+        fill = nil;
         break;
     }
     NSInteger highlight = SGRMenuHighlightNow();
@@ -460,8 +480,8 @@ static void lightRow(SGRMenuSession *session, BOOL lit) {
     light.layer.cornerCurve = kCACornerCurveContinuous;
     light.alpha = 0;
     [host insertSubview:light atIndex:0];
+    if (background) [row.layer insertSublayer:light.layer above:background];
     if (fill) {
-        [row.layer insertSublayer:light.layer above:fill];
         CAShapeLayer *corners = [CAShapeLayer layer];
         corners.path = fill.path;
         light.layer.mask = corners;
@@ -1351,6 +1371,11 @@ static UIMenuElement *withoutIcon(UIMenuElement *item) {
         UIMenu *group = (UIMenu *)element;
         NSMutableArray *kept = [NSMutableArray array];
         for (UIAction *action in group.children) {
+            if (self.items && isGoRow(action.identifier)) {
+                NSString *key = [SGRSpotifyIDPrefix stringByAppendingString:action.identifier];
+                slots[key] = action;
+                if (custom) continue;
+            }
             NSString *slot = !self.items ? nil : [action.identifier isEqual:@"18"] ? @"save" : [action.identifier isEqual:@"7"] ? @"hide" : nil;
             if ([_layout[@"hidden"] containsObject:slot ?: action.identifier]) continue;
             if (custom && !slot && ([_layout[@"main"] containsObject:action.identifier] || [_layout[@"more"] containsObject:action.identifier])) {
@@ -1433,10 +1458,10 @@ static UIMenuElement *withoutIcon(UIMenuElement *item) {
     NSMutableArray *main = [NSMutableArray array];
     UIMenu *quick = self.items && !unavailable ? [self quickRow] : nil;
     if (quick) [main addObject:quick];
-    UIMenu *go = self.items && !unavailable ? [self goGroup] : nil;
-    if (go) [main addObject:go];
+    NSArray *go = self.items && !unavailable ? [self goActionsWithSlots:slots] : nil;
     UIAction *lyrics = self.items && !unavailable ? [self lyricsSwitch] : nil;
     if (defaultLayout) {
+        if (go.count) [main addObject:[UIMenu menuWithTitle:@"" image:nil identifier:kGoMenu options:UIMenuOptionsDisplayInline children:go]];
         NSMutableArray *lead = [NSMutableArray array];
         for (UIAction *item in _leadItems) if (slots[item.identifier] && ![item.identifier isEqual:SGRMenuExitFullScreen]) [lead addObject:item];
         if (lead.count) [main addObject:[UIMenu menuWithTitle:@"" image:nil identifier:kLeadMenu options:UIMenuOptionsDisplayInline children:lead]];
@@ -1444,6 +1469,7 @@ static UIMenuElement *withoutIcon(UIMenuElement *item) {
         if (_modItems.count) [main addObject:inlineGroup(_modItems)];
         if (lyrics) [main addObject:lyrics];
     } else {
+        for (UIAction *action in go) slots[[SGRSpotifyIDPrefix stringByAppendingString:action.identifier]] = action;
         if (lyrics) slots[SGRMenuLyricsSwitch] = lyrics;
         if ([self trackMenu]) {
             UIViewController *sheet = self.sheet;
@@ -1472,7 +1498,7 @@ static UIMenuElement *withoutIcon(UIMenuElement *item) {
         for (NSString *key in _layout[@"more"]) if (slots[key]) [more addObject:slots[key]];
         if (more.count) [main addObject:[UIMenu menuWithTitle:SGL(@"menu.more", @"More")
             image:SGRShowMenuIcons() ? [UIImage systemImageNamed:@"ellipsis.circle"] : nil identifier:kUserMore options:0 children:more]];
-        if (!main.count) [main addObjectsFromArray:rows];
+        if (!main.count && !self.items) [main addObjectsFromArray:rows];
     }
     if (slots[SGRMenuExitFullScreen]) [main insertObject:slots[SGRMenuExitFullScreen] atIndex:0];
     if (!defaultLayout && slots[SGRMenuStyleDevice]) [main addObject:slots[SGRMenuStyleDevice]];
@@ -1638,6 +1664,7 @@ static NSString *menuActionID(NSString *layoutKey, NSString *title, NSString *id
         NSMutableArray<UIMenuElement *> *actions = [NSMutableArray array];
         for (SGRSheetRow *row in group) {
             if (row.quick) continue;
+            if (self.items && isGoRow(row.identifier) && [self rowForQuick:row.identifier]) continue;
             NSString *identifier = [self trackMenu] ? SGRSpotifyMenuKey(self.layoutKey, row.title, row.identifier, counts)
                 : counts ? menuActionID(self.layoutKey, row.title, row.identifier, counts, used) : nil;
             [actions addObject:[self actionFor:row identifier:identifier]];
@@ -1951,12 +1978,13 @@ static BOOL samePlayerGroups(NSArray<NSArray<SGRSheetRow *> *> *before, NSArray<
 
 // Go to Album and Go to Artist, those Spotify's sheet has: once its rows are in, by them; before, by the last sheet of this
 // kind, or by the kind.
-- (UIMenu *)goGroup {
+- (NSArray *)goActionsWithSlots:(NSDictionary *)slots {
     NSDictionary *cached = [self.playerIdentity isEqual:sg_quickPlayer] ? sg_cachedQuick : nil;
     NSArray<NSString *> *seen = sg_goSeen[self.kind ?: @""];
     NSMutableArray<UIMenuElement *> *actions = [NSMutableArray array];
     __weak SGRMenuSession *weakSelf = self;
     void (^add)(NSString *, NSString *, NSString *) = ^(NSString *number, NSString *title, NSString *symbol) {
+        if (slots[[SGRSpotifyIDPrefix stringByAppendingString:number]]) return;
         SGRSheetRow *row = [self rowForQuick:number];
         BOOL has = self->_groups ? row != nil : cached ? cached[number] != nil : seen ? [seen containsObject:number] : kindGoes(self.kind);
         if (!has) return;
@@ -1969,10 +1997,9 @@ static BOOL samePlayerGroups(NSArray<NSArray<SGRSheetRow *> *> *before, NSArray<
         [self applyRow:row ?: cached[number] toAction:action];
         [actions addObject:action];
     };
-    add(kAlbumNumber, SGL(@"player.menu.go_to_album", @"Go to Album"), @"square.stack");
-    add(kArtistNumber, SGL(@"settings.localmusic.go_artist", @"Go to Artist"), @"music.mic");
-    if (!actions.count) return nil;
-    return [UIMenu menuWithTitle:@"" image:nil identifier:kGoMenu options:UIMenuOptionsDisplayInline children:actions];
+    add(SGRAlbumNumber, SGL(@"player.menu.go_to_album", @"Go to Album"), @"square.stack");
+    add(SGRArtistNumber, SGL(@"settings.localmusic.go_artist", @"Go to Artist"), @"music.mic");
+    return actions;
 }
 
 #pragma mark the rows
@@ -2173,8 +2200,8 @@ static BOOL samePlayerGroups(NSArray<NSArray<SGRSheetRow *> *> *before, NSArray<
     sg_cachedQuick = found;
     if (!sg_goSeen) sg_goSeen = [NSMutableDictionary dictionary];
     NSMutableArray<NSString *> *go = [NSMutableArray array];
-    if (found[kAlbumNumber]) [go addObject:kAlbumNumber];
-    if (found[kArtistNumber]) [go addObject:kArtistNumber];
+    if (found[SGRAlbumNumber]) [go addObject:SGRAlbumNumber];
+    if (found[SGRArtistNumber]) [go addObject:SGRArtistNumber];
     sg_goSeen[kind] = go;
     static NSMutableSet<NSString *> *logged;
     if (!logged) logged = [NSMutableSet set];

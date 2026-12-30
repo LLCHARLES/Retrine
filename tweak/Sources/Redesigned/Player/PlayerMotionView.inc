@@ -1,4 +1,5 @@
 @interface SGRPlayerMotionView : UIView <SGPlayerStateObserver>
+@property (nonatomic, readonly) BOOL canStartFile;
 @property (nonatomic, readonly) BOOL inkMoving;
 #if SG_CLOVER
 @property (nonatomic, readonly) AVPlayerItem *shaderItem;

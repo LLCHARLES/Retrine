@@ -2,6 +2,7 @@
 #import "Settings/SGModPage.h"
 #import "Artist.h"
 #import "Shared/ArtistProfile/SGArtistFollow.h"
+#import "Shared/ArtistProfile/SGReleaseSettings.inc"
 #import "Shared/SongStats/PopularSettings.inc"
 
 UIViewController *SGArtistSettingsPage(void) {
@@ -19,6 +20,7 @@ UIViewController *SGArtistSettingsPage(void) {
                              SGL(@"settings.artist.hide.tab_bar.title", @"Hide the tab bar")),
         ]),
         SGPopularSettings(),
+        SGSection(SGL(@"settings.artist.releases.header", @"Releases"), @[SGReleaseDetailsRow()]),
         SGNotedSection(SGL(@"settings.visibility.on_page", @"On the page"), @[
             SGShownRow(SGL(@"settings.artist.hide.liked_songs.title", @"Songs you liked"), nil, SGHideArtistLikedSongs),
             SGShownRow(SGL(@"settings.artist.hide.popular.title", @"Popular"), nil, SGHideArtistPopular),

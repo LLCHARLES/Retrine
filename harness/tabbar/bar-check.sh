@@ -41,6 +41,7 @@ run "PASS all edges" none edges one
 run "PASS all edges" none edges
 run "PASS all edges" split edges
 run "PASS all edges" split2 edges
+run "PASS themed split and reversal" split2 themed
 run "PASS all edges" jam edges
 run "PASS all edges" none edges regular
 run "PASS all edges" none edges rtl

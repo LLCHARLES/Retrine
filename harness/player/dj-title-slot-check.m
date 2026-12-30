@@ -111,6 +111,7 @@ UIView *SGRPlayerConnectGlyphIn(UIView *host, UIView *connect) {
     return g;
 }
 void SGRPlayerCoverConnect(UIView *holder, UIView *glyph) {}
+void SGRPlayerPlaceDeviceName(UIView *row, UIView *glyph, CGFloat spacing) {}
 UIView *SGRPlayerFooterGlyph(SGRGlyphButton *button, NSString *name) {
     button.accessibilityIdentifier = [@"retrine.footer." stringByAppendingString:name];
     return nil;

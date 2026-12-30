@@ -189,7 +189,7 @@ static BOOL number(NSString *text, int base, uint64_t *result) {
     }
     NSInteger code = [status[1] integerValue];
     const NSUInteger maxRedirects = 5;
-    if (_media && [@[@301,@302,@303,@307,@308] containsObject:@(code)] && [fields[@"location"] length] && _redirects < maxRedirects) {
+    if ([@[@301,@302,@303,@307,@308] containsObject:@(code)] && [fields[@"location"] length] && _redirects < maxRedirects) {
         _redirects++;
         nw_connection_cancel(_connection);
         _connection = nil;

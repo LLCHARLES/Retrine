@@ -18,9 +18,11 @@
 "album.queue.unconfirmed" = "Spotify non ha confermato l'aggiunta dell'album alla coda. Controlla la coda prima di riprovare.";
 
 "album.search" = "Titolo del brano o artista";
+"album.search.downloaded" = "Scaricato";
 "album.search.like" = "Aggiungi ai Brani che ti piacciono";
 "album.search.menu_failed" = "Impossibile aprire le opzioni del brano. Prova ⋯ accanto al brano nell'album.";
 "album.search.order" = "Ordine dei brani";
+"album.search.saved" = "Salvato nella tua libreria";
 
 "bulk.all_saved" = "Tutti i brani hanno già una traduzione salvata in questa lingua.";
 
@@ -835,6 +837,8 @@
 "settings.album.hide.related_videos.title" = "Video musicali correlati";
 "settings.album.hide.you_might_like.title" = "Potrebbe piacerti anche";
 "settings.album.hide_track_artists.title" = "Artisti ripetuti nei brani";
+"settings.album.neutral_playing_track.subtitle" = "Evidenzia la riga del brano in riproduzione senza il colore principale né le barre di riproduzione";
+"settings.album.neutral_playing_track.title" = "Brano in riproduzione neutro";
 "settings.album.notes.off" = "No";
 "settings.album.notes.open" = "Leggi la nota completa dell'album";
 "settings.album.notes.title" = "Note dell'album";
@@ -859,6 +863,7 @@
 "settings.album.resting_covers.subtitle" = "Una alla volta quando smetti di scorrere o digitare, solo sotto Wi-Fi";
 "settings.album.resting_covers.title" = "Copertine animate in Home e Cerca";
 "settings.album.search" = "Trascina verso il basso per cercare brani";
+"settings.album.search_badges" = "Indica i brani scaricati e salvati nella ricerca";
 "settings.album.search_button" = "Mostra pulsante di ricerca";
 "settings.album.search_hint" = "Trascina verso il basso in cima a un album o EP per cercare per titolo del brano o artista, inclusi gli artisti ospiti.";
 "settings.album.title" = "Album";
@@ -1126,6 +1131,7 @@
 "settings.artist.disc.mixtape" = "Mixtape";
 "settings.artist.disc.mixtapes" = "Mixtape";
 "settings.artist.disc.partial" = "Sono stati cercati solo alcuni brani e collaborazioni.";
+"settings.artist.disc.reorder" = "Riordina";
 "settings.artist.disc.reset" = "Ripristina dettagli uscita";
 "settings.artist.disc.reset_order" = "Ripristina ordine uscite artista";
 "settings.artist.disc.select_releases" = "Seleziona uscite";
@@ -1247,6 +1253,8 @@
 "settings.artist.releases.compact" = "Compatto";
 "settings.artist.releases.details" = "Dettagli dell’uscita";
 "settings.artist.releases.both" = "Data e tipo";
+"settings.artist.releases.scope" = "Solo per la discografia completa e «Appare in». L’anteprima sul profilo dell’artista mantiene la data di uscita.";
+"settings.artist.releases.type_year" = "Tipo • Anno";
 "settings.artist.releases.latest" = "Ultime uscite";
 "settings.artist.share_in_header.title" = "Pulsante Condividi nell'intestazione";
 "settings.artist.spotify_own.header" = "Di Spotify";
@@ -5979,14 +5987,14 @@
 
 "trackcolors.title" = "Colore titolo brano";
 
-"update.ota.consent" = "L'installazione locale richiede un certificato root attendibile. Il salvataggio di un profilo crea un certificato su questo dispositivo per l'HTTPS locale. L'attendibilità completa influisce sull'intero dispositivo. Continua solo se comprendi questa modifica. Per saltare la configurazione, condividi invece l'IPA firmato.";
-"update.ota.guide" = "Salva su File, poi apri il profilo lì. In Impostazioni → Generali → VPN e gestione dispositivi, installa solo “%@”. In Generali → Info → Impostazioni attendibilità certificati, attiva l'attendibilità completa per quel nome. Torna qui e verifica l'attendibilità. Rimuovi il profilo quando non serve più.";
-"update.ota.install" = "Verifica attendibilità e richiedi installazione";
+"update.ota.certificate" = "Impossibile scaricare o verificare il certificato di installazione. Controlla la connessione a internet e riprova oppure condividi l'IPA firmato.";
+"update.ota.checking" = "Verifica della connessione per l'installazione locale…";
+"update.ota.install" = "Installa su questo dispositivo";
 "update.ota.ready" = "Il tuo IPA è firmato. Richiedi l'installazione tramite un server HTTPS temporaneo su questo dispositivo, oppure condividi il file.";
 "update.ota.requested" = "Richiesta inviata, non confermata. Tieni aperta questa schermata durante il trasferimento. Controlla la schermata Home per l'installazione. Fine interrompe la condivisione locale.";
-"update.ota.setup" = "Salva profilo di attendibilità";
 "update.ota.share" = "Condividi IPA firmato";
 "update.ota.unavailable" = "L'installazione locale non è disponibile o la richiesta è scaduta. Controlla la schermata Home prima di riprovare, oppure condividi l'IPA firmato.";
+"update.ota.unreachable" = "Impossibile stabilire una connessione sicura a local.retrine.app su questo dispositivo. Prova un'altra rete o controlla i filtri DNS. Puoi anche condividere l'IPA firmato.";
 
 "updater.add" = "Aggiungi certificato";
 

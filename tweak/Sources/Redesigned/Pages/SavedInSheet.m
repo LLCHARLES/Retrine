@@ -189,6 +189,7 @@ static void dismissSheetFrom(UIView *view) {
 @property (nonatomic, weak) UIView *lastSurfaceRoot;
 @property (nonatomic, strong) SGRSavedInSelection *selection;
 @property (nonatomic) BOOL stylingList;
+@property (nonatomic, weak) UITableView *observedList;
 @end
 @implementation SGRSavedInTopBar
 - (instancetype)init {
@@ -974,26 +975,20 @@ static void styleSearchPill(UIView *pill, SGRSavedInInk ink, UIUserInterfaceStyl
 }
 
 static void styleSearchBars(UIView *root, SGRSavedInInk ink, UIUserInterfaceStyle style, SGRThemePalette *palette) {
-    if (!root) return;
-    SGForEachView(root, ^(UIView *v) {
-        if (v.hidden || v.alpha < kShownAlpha) return;
-        if ([v.accessibilityIdentifier isEqualToString:kSearchFieldIdentifier]) {
-            styleSearchPill(v, ink, style, palette);
-        } else if ([v isKindOfClass:UISearchBar.class]) {
-            UISearchBar *bar = (UISearchBar *)v;
-            bar.backgroundColor = UIColor.clearColor;
-            bar.barTintColor = UIColor.clearColor;
-            if (!bar.backgroundImage) bar.backgroundImage = [UIImage new];
-            bar.searchBarStyle = UISearchBarStyleMinimal;
-            bar.overrideUserInterfaceStyle = style;
-            styleSearchPill(bar.searchTextField, ink, style, palette);
-        } else if ([v isKindOfClass:UITextField.class]) {
-            for (UIView *p = v.superview; p && p != root; p = p.superview) {
-                if ([p isKindOfClass:UISearchBar.class] || [p.accessibilityIdentifier isEqualToString:kSearchFieldIdentifier]) return;
-            }
-            styleSearchPill(v, ink, style, palette);
-        }
-    });
+    if (!root || root.hidden || root.alpha < kShownAlpha || [root isKindOfClass:UITableViewCell.class]) return;
+    if ([root.accessibilityIdentifier isEqualToString:kSearchFieldIdentifier] || [root isKindOfClass:UITextField.class]) {
+        styleSearchPill(root, ink, style, palette);
+    } else if ([root isKindOfClass:UISearchBar.class]) {
+        UISearchBar *bar = (UISearchBar *)root;
+        bar.backgroundColor = UIColor.clearColor;
+        bar.barTintColor = UIColor.clearColor;
+        if (!bar.backgroundImage) bar.backgroundImage = [UIImage new];
+        bar.searchBarStyle = UISearchBarStyleMinimal;
+        bar.overrideUserInterfaceStyle = style;
+        styleSearchPill(bar.searchTextField, ink, style, palette);
+    } else {
+        for (UIView *child in root.subviews) styleSearchBars(child, ink, style, palette);
+    }
 }
 
 static BOOL sg_hidingDoneHost = NO;
@@ -1015,6 +1010,24 @@ static void keepDoneHostHidden(UIView *doneHost) {
     SGRConcealView(doneHost);
     if (![doneHost.superview isKindOfClass:UIStackView.class] && !doneHost.hidden) doneHost.hidden = YES;
     sg_hidingDoneHost = NO;
+}
+
+static BOOL layoutListFooter(UITableView *list, CGFloat clearance, BOOL embedded) {
+    UIView *footer = list.tableFooterView;
+    if (footer && (![footer isMemberOfClass:UIView.class] || !footer.translatesAutoresizingMaskIntoConstraints ||
+                   footer.subviews.count || footer.gestureRecognizers.count || footer.layer.sublayers.count || footer.layer.contents ||
+                   footer.isAccessibilityElement)) return NO;
+    CGFloat height = CGRectGetHeight(footer.frame);
+    CGFloat pixel = hairlineThickness(list);
+    CGFloat needed = embedded ? clearance : MIN(height, SGRSideMargin);
+    if (round(height / pixel) != round(needed / pixel)) {
+        if (!footer) footer = [UIView new];
+        CGRect frame = footer.frame;
+        frame.size.height = round(needed / pixel) * pixel;
+        footer.frame = frame;
+        list.tableFooterView = footer;
+    }
+    return embedded;
 }
 
 static UIControl *hideDoneButtonView(UIView *sheet, UITableView *list) {
@@ -1041,13 +1054,6 @@ static UIControl *hideDoneButtonView(UIView *sheet, UITableView *list) {
             if (scrollInsets.bottom > 0) {
                 scrollInsets.bottom = 0;
                 list.verticalScrollIndicatorInsets = scrollInsets;
-            }
-            UIView *footer = list.tableFooterView;
-            if (footer.translatesAutoresizingMaskIntoConstraints && !footer.subviews.count && CGRectGetHeight(footer.frame) > SGRSideMargin) {
-                CGRect footerFrame = footer.frame;
-                footerFrame.size.height = SGRSideMargin;
-                footer.frame = footerFrame;
-                list.tableFooterView = footer;
             }
             CGFloat sheetHeight = CGRectGetHeight(sheet.bounds);
             if (list.superview == sheet && doneHost.superview == sheet && list.translatesAutoresizingMaskIntoConstraints &&
@@ -1323,19 +1329,19 @@ static SGRSavedInActionButton *headerProxy(SGRSavedInActionButton *proxy, UIView
     return proxy;
 }
 
+static UIView *siblingSearchIn(UIView *parent, UIView *header, UITableView *list) {
+    for (UIView *child in parent.subviews) {
+        if (child == header || child == list || child.hidden || child.alpha < kShownAlpha) continue;
+        if ([child.accessibilityIdentifier isEqualToString:kSearchFieldIdentifier] ||
+            [child isKindOfClass:UISearchBar.class] || [child isKindOfClass:UITextField.class]) return child;
+        UIView *found = siblingSearchIn(child, header, list);
+        if (found) return found;
+    }
+    return nil;
+}
+
 static UIView *siblingSearchHostIn(UIView *mainView, UIView *header, UITableView *list) {
-    if (!mainView) return nil;
-    UIView *searchView = SGFirstView(mainView, ^BOOL(UIView *v) {
-        if (v == mainView || v.hidden || v.alpha < kShownAlpha) return NO;
-        if (list && (v == list || [v isDescendantOfView:list])) return NO;
-        if (header && (v == header || [v isDescendantOfView:header])) return NO;
-        if (![v.accessibilityIdentifier isEqualToString:kSearchFieldIdentifier] &&
-            ![v isKindOfClass:UISearchBar.class] && ![v isKindOfClass:UITextField.class]) return NO;
-        for (UIView *p = v.superview; p && p != mainView; p = p.superview) {
-            if (p.hidden || p.alpha < kShownAlpha) return NO;
-        }
-        return YES;
-    });
+    UIView *searchView = siblingSearchIn(mainView, header, list);
     if (!searchView) return nil;
     UIView *host = searchView;
     while (host.superview && host.superview != mainView &&
@@ -1363,7 +1369,7 @@ static CGRect headerRestingRectInContainer(UIView *header, UITableView *list, UI
 }
 
 static void layoutActionPair(UIView *activeNew, UIView *activeManage, CGFloat rowY, CGFloat rowH,
-                             CGFloat width, UIView *container, BOOL rtl) {
+                             CGFloat width, UIView *container, BOOL rtl, CGFloat navigationOffset) {
     if (!activeNew && !activeManage) return;
     CGFloat availWidth = MAX(0, width - 2 * SGRSideMargin);
     CGFloat newW = 0, manageW = 0;
@@ -1393,6 +1399,7 @@ static void layoutActionPair(UIView *activeNew, UIView *activeManage, CGFloat ro
         placeActionControl(activeManage, CGRectMake(manageX, rowY, manageW, rowH), container, rtl);
     }
     if (activeNew) {
+        if (activeNew.superview == container) rowY -= navigationOffset;
         placeActionControl(activeNew, CGRectMake(newX, rowY, newW, rowH), container, rtl);
     }
 }
@@ -1465,6 +1472,13 @@ static void positionConstrainedHost(UIView *host, CGFloat deltaY) {
     if (!CGAffineTransformEqualToTransform(host.transform, offset)) host.transform = offset;
 }
 
+// UIKit temporarily centers the navigation view. Its content rests against the container's bottom.
+static CGFloat navigationOffsetY(SGRSavedInTopBar *bar, UIView *mainView) {
+    UIView *navigation = bar.navigation.viewIfLoaded;
+    if (!navigation || !mainView || bar.rootMain != mainView) return 0;
+    return CGRectGetMaxY(navigation.frame) - CGRectGetMaxY(bar.container.bounds);
+}
+
 static void layoutHeaderActions(UIView *container, UIView *mainView, UITableView *list,
                                 SGRSavedInTopBar *bar, SGRSavedInInk ink, BOOL rtl) {
     if (!container || !bar || sg_layingOutActions) return;
@@ -1474,7 +1488,8 @@ static void layoutHeaderActions(UIView *container, UIView *mainView, UITableView
 
     CGFloat topBarBottom = CGRectGetMaxY(bar.doneButton.frame);
     if (topBarBottom <= 0) topBarBottom = kTopBarDefaultY + SGRGlassCircleSize;
-    CGFloat contentMinY = topBarBottom + kActionBarGap;
+    CGFloat navigationOffset = navigationOffsetY(bar, mainView);
+    CGFloat contentMinY = topBarBottom + kActionBarGap + navigationOffset;
 
     UIView *header = mainView ? SGRFindByIdentifier(mainView, kHeaderIdentifier, &kHeaderKey) : nil;
     UIView *headerNew = mainView ? SGRFindByIdentifier(mainView, kHeaderNewPlaylistIdentifier, &kHeaderNewPlaylistKey) : nil;
@@ -1555,8 +1570,10 @@ static void layoutHeaderActions(UIView *container, UIView *mainView, UITableView
         UIView *rowNewBtn = headerNewVisible ? headerNew : topAction;
         UIView *rowManageBtn = manageVisible ? manage : nil;
         CGFloat rowY = CGRectGetMinY(headerRect);
+        // Manage can become visible before the inner stack has grown past its title-only height.
         CGFloat rowH = CGRectGetHeight(headerRect) > 0 ? CGRectGetHeight(headerRect) : kActionMinHeight;
-        layoutActionPair(rowNewBtn, rowManageBtn, rowY, rowH, width, container, rtl);
+        if (bar.navigation) rowH = MAX(kActionMinHeight, rowH);
+        layoutActionPair(rowNewBtn, rowManageBtn, rowY, rowH, width, container, rtl, navigationOffset);
         if (rowNewBtn == topAction) topNewPlaced = YES;
         contentMinY = MAX(contentMinY, MAX(CGRectGetMaxY(headerRect), rowY + rowH));
     }
@@ -1564,7 +1581,7 @@ static void layoutHeaderActions(UIView *container, UIView *mainView, UITableView
     // 2. Standalone top-bar NewPlaylistButton (when not sharing a stationary header row).
     if (topNewVisible && !topNewPlaced) {
         CGFloat rowH = MAX(kActionMinHeight, MIN(kActionMaxHeaderHeight, CGRectGetHeight(bar.topNewPlaylistSource.bounds) ?: kActionCompactHeight));
-        layoutActionPair(topAction, nil, contentMinY, rowH, width, container, rtl);
+        layoutActionPair(topAction, nil, contentMinY, rowH, width, container, rtl, navigationOffset);
         contentMinY += rowH;
     }
 
@@ -1606,7 +1623,11 @@ static void layoutHeaderActions(UIView *container, UIView *mainView, UITableView
         if (!headerInList && stackList && insets.top > SGRSideMargin) insets.top = SGRSideMargin;
         if (bar.doneBottomSource) {
             CGFloat overflow = MAX(0, CGRectGetMaxY(listHost.frame) - CGRectGetMaxY(listHost.superview.bounds));
-            insets.bottom = SGRSideMargin + overflow;
+            // Only the automatic inset survives removal of the Done reservation or a previous footer fallback.
+            BOOL embedded = bar.navigation != nil;
+            CGFloat automatic = embedded ? list.adjustedContentInset.bottom - insets.bottom : 0;
+            CGFloat clearance = MAX(0, SGRSideMargin + overflow - automatic);
+            insets.bottom = layoutListFooter(list, clearance, embedded) ? 0 : clearance;
         }
         if (!UIEdgeInsetsEqualToEdgeInsets(insets, list.contentInset)) list.contentInset = insets;
         // Lay out controls embedded inside a scrolling in-list header using the header's live scrolled frame
@@ -1616,7 +1637,7 @@ static void layoutHeaderActions(UIView *container, UIView *mainView, UITableView
             CGFloat rowY = CGRectGetMinY(liveHeaderRect);
             CGFloat rowH = CGRectGetHeight(liveHeaderRect) > 0 ? CGRectGetHeight(liveHeaderRect) : kActionMinHeight;
             layoutActionPair(headerNewVisible ? headerNew : nil, manageVisible ? manage : nil,
-                             rowY, rowH, width, container, rtl);
+                             rowY, rowH, width, container, rtl, navigationOffset);
         }
         alignInitialListOffset(list, SGRSheetAround(container) ?: container);
     }
@@ -1693,7 +1714,7 @@ static void observeNavigation(SGRSavedInTopBar *bar, UIView *mainView) {
     }
 }
 
-static void layoutTopBar(UIView *container, UIView *mainView, UITableView *list) {
+static void layoutTopBar(UIView *container, UIView *mainView) {
     CGFloat width = CGRectGetWidth(container.bounds);
     if (width <= 0) return;
     SGRSavedInTopBar *bar = topBarFor(container);
@@ -1731,6 +1752,12 @@ static void layoutTopBar(UIView *container, UIView *mainView, UITableView *list)
     }
     bar.closeButton.hidden = NO;
     bar.doneButton.hidden = NO;
+}
+
+static void layoutTopBarFrames(SGRSavedInTopBar *bar, UIView *mainView, UITableView *list) {
+    UIView *container = bar.container;
+    CGFloat width = CGRectGetWidth(container.bounds);
+    BOOL rtl = SGRRightToLeft(container);
 
     CGFloat topBarY = kTopBarDefaultY;
     UIView *ref = bar.cancelSource ?: bar.doneTopSource;
@@ -1740,7 +1767,8 @@ static void layoutTopBar(UIView *container, UIView *mainView, UITableView *list)
     }
     UIView *header = mainView ? SGRFindByIdentifier(mainView, kHeaderIdentifier, &kHeaderKey) : nil;
     if (header && !header.hidden && header.alpha >= kShownAlpha && !CGRectIsEmpty(header.frame)) {
-        CGFloat headerTopInContainer = CGRectGetMinY(headerRestingRectInContainer(header, list, container));
+        CGFloat headerTopInContainer = CGRectGetMinY(headerRestingRectInContainer(header, list, container)) -
+                                       navigationOffsetY(bar, mainView);
         if (headerTopInContainer >= SGRGlassCircleSize + 12 && topBarY + SGRGlassCircleSize > headerTopInContainer - kActionBarGap) {
             topBarY = MAX(8, headerTopInContainer - SGRGlassCircleSize - kActionBarGap);
         }
@@ -1897,15 +1925,27 @@ void SGRSavedInStyleContainer(UIView *container) {
         applyModernSheetSurface(surfaceRoot, style, palette);
     }
 
-    layoutTopBar(container, mainView, mainView ? listIn(mainView) : nil);
+    layoutTopBar(container, mainView);
     SGRSavedInTopBar *bar = objc_getAssociatedObject(container, &kTopBarKey);
     if (bar && bar.lastSurfaceRoot != surfaceRoot) bar.lastSurfaceRoot = surfaceRoot;
     if (bar.closeButton.hidden) {
         sg_stylingContainer = NO;
         return;
     }
-    if (mainView) SGRSavedInStyleSheet(mainView);
-    else if (bar) {
+    UIView *navigation = bar.navigation.viewIfLoaded;
+    if (navigation && mainView && bar.rootMain == mainView &&
+        fabs(CGRectGetHeight(navigation.bounds) - CGRectGetHeight(mainView.bounds)) >= hairlineThickness(mainView)) {
+        // Both container callbacks can precede the main view's resize. Its own layout uses its actual viewport.
+        if (!bar.closeButton.superview || CGRectIsEmpty(bar.closeButton.frame)) {
+            layoutTopBarFrames(bar, nil, nil);
+            bringOwnedTopBarToFront(container, bar, nil);
+            syncTopBarState(bar, mainView, ink, style, palette);
+        }
+        [mainView setNeedsLayout];
+    } else if (mainView) {
+        SGRSavedInStyleSheet(mainView);
+    } else if (bar) {
+        layoutTopBarFrames(bar, nil, nil);
         layoutHeaderActions(container, nil, nil, bar, ink, SGRRightToLeft(container));
         syncTopBarState(bar, nil, ink, style, palette);
     }
@@ -1945,6 +1985,7 @@ void SGRSavedInStyleSheet(UIView *sheet) {
     }
 
     UITableView *list = listIn(sheet);
+    if (hasTopBar && (sg_stylingContainer || bar.navigation)) layoutTopBarFrames(bar, sheet, list);
     clearSheetWashes(sheet, list, CGRectGetWidth(sheet.bounds));
     UIControl *doneBottom = hideDoneButtonView(sheet, list);
     if (hasTopBar) {
@@ -1956,8 +1997,12 @@ void SGRSavedInStyleSheet(UIView *sheet) {
     }
     styleSearchBars(sheet, ink, style, palette);
     UIView *row = SGRFindByIdentifier(sheet, kNewPlaylistRowIdentifier, &kNewRowKey);
-    if (row) styleRow(row, ink, style);
-    if (list) styleList(list, sheet, bar, YES);
+    UIView *owner = row;
+    while (owner && owner != list && ![owner isKindOfClass:UITableViewCell.class]) owner = owner.superview;
+    if (row && ![owner isKindOfClass:UITableViewCell.class]) styleRow(row, ink, style);
+    // The resizing table repaints after rebinding cells. Container refreshes (including theme changes) are synchronous.
+    BOOL tableWillLayout = !sg_stylingContainer && bar.observedList == list && list.layer.needsLayout;
+    if (list && !tableWillLayout) styleList(list, sheet, bar, YES);
     if (SGBelowiOS26()) SGRGlassIdentifiedControls(sheet, @[@"SavedInHeaderAddToPlaylist.back",
                                                             @"Components.Header.UI.Toolbar.ButtonContainer"]);
     syncTopBarState(bar, sheet, ink, style, palette);
@@ -1973,6 +2018,7 @@ void SGRSavedInStyleList(UITableView *list) {
         return;
     }
     if (bar.stylingList || sg_layingOutActions) return;
+    bar.observedList = list;
     styleList(list, bar ? mainViewIn(container) : nil, bar, NO);
 }
 

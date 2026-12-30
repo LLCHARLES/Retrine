@@ -1425,7 +1425,11 @@ static SGModRow *landscapeArtworkRow(void) {
 static SGModRow *fullScreenLyricLineRow(void) {
     SGModRow *row = SGBlockSwitchRow(SGL(@"settings.player.lyric_line.full_screen.title", @"Full-screen single-line lyric"),
         SGL(@"settings.player.lyric_line.full_screen.subtitle", @"Show the current lyric line over full-screen artwork and clips."),
-        ^BOOL { return SGRPlayerLyricLineFullScreenOn(); },
+        ^BOOL {
+            // Show the pending choice, not the player's launch-time value.
+            id value = [NSUserDefaults.standardUserDefaults objectForKey:SGRKeyPlayerLyricLineFullScreen];
+            return value ? [value boolValue] : SGHidden(SGRKeyPlayerLyricLine);
+        },
         ^(BOOL on) { SGRSetPlayerLyricLineFullScreen(on); });
     row.searchIdentifier = SGRKeyPlayerLyricLineFullScreen;
     row.appliesAtOnce = YES;
@@ -1665,6 +1669,16 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
         SGRPlayerCoverStyleChanged();
         [weakPlayerPage.preview setNeedsLayout];
     };
+    SGModRow *lyricLine = SGNeedsRestart(SGOptionRow(SGL(@"settings.player.lyric_line.title", @"Lyrics Line"),
+        SGL(@"settings.player.lyric_line.subtitle", @"Compact shows one line above the progress bar. Larger sizes show lyrics under the cover. Tap the line to open lyrics."),
+        SGRKeyPlayerLyricLine));
+    lyricLine.changed = ^(BOOL on) {
+        NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+        if (on && [[defaults objectForKey:SGRKeyPlayerLyricLineFullScreen] isEqual:@NO]) {
+            [defaults removeObjectForKey:SGRKeyPlayerLyricLineFullScreen];
+            SGPrefsChanged();
+        }
+    };
     SGModRow *size = SGMenuRow(SGL(@"settings.player.lyric_line.size", @"Lyrics line size"), lineSizes,
         ^NSString *{ return lineSizes[SGRPlayerLineCompact() ? 0 : SGRPlayerLineSmall() ? 2 : 1]; },
         ^(NSInteger i) {
@@ -1707,9 +1721,7 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
     [sections addObjectsFromArray:@[
         SGSection(SGL(@"settings.player.controls.header", @"Controls"), controlsRows),
         SGSection(SGL(@"settings.player.player_screen.header", @"Player screen"), @[
-                                      SGWithNew(SGNeedsRestart(SGOptionRow(SGL(@"settings.player.lyric_line.title", @"Lyrics Line"),
-                                                  SGL(@"settings.player.lyric_line.subtitle", @"Compact shows one line above the progress bar. Larger sizes show lyrics under the cover. Tap the line to open lyrics."),
-                                                  SGRKeyPlayerLyricLine)), @"playerLyricLine"),
+                                      SGWithNew(lyricLine, @"playerLyricLine"),
                                       size, progressLine, fullScreenLine, chorusMarks, chorusButton, shrink,
                                       SGSwitchRow(SGL(@"settings.player.skip_animation.title", @"Animate song changes"),
                                                   SGL(@"settings.player.skip_animation.subtitle", @"The title follows your finger when you swipe the cover."), SGRKeyPlayerTrackDepth),

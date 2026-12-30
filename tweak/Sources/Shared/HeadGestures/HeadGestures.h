@@ -62,6 +62,7 @@ void SGHeadGesturesCue(SGHeadCue cue);
 // was not reached yet. Spotify's toast shows only with Spotify in front.
 BOOL SGLikePlayingTrack(void);
 BOOL SGLikeTrackURI(NSString *uri);
+id SGTrackCollectionProvider(void);
 BOOL SGAddLikedTracks(NSArray<NSURL *> *tracks, void (^done)(BOOL added));
 BOOL SGRemoveLikedTracks(NSArray<NSURL *> *tracks, void (^done)(BOOL removed));
 

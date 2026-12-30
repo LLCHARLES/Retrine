@@ -992,15 +992,23 @@ static BOOL needsInstruments(void) {
         instrumentNow(SGKeySingOther) != 1 || (SGSingOn() && (sg_stemMutedMask != 0 || sg_soloStem >= 0));
 }
 
+static BOOL linesShown(void) {
+    return SGSingOn() && CFAbsoluteTimeGetCurrent() - sg_linesReadAt <= kLinesGoneAfter;
+}
+
 static BOOL onlyTheVocals(void) {
-    return !needsInstruments() && (!SGSingOn() || CFAbsoluteTimeGetCurrent() - sg_linesReadAt > kLinesGoneAfter);
+    return !needsInstruments() && !linesShown();
+}
+
+static BOOL apartWithoutLines(void) {
+    return sg_instrumentsShown || needsInstruments() || (stageSource() == SGStageStems && SGStageHead());
 }
 
 // Whether Combined runs Instruments too: a level or a place that only the drums and the bass apart can give, a page with
 // their controls on screen, or a stage that a turned head can start with Spotify in the background, where nothing loads.
 // Otherwise its voice model alone gives the very same sound, as the instruments add up to the song again.
 static BOOL apartNeeded(void) {
-    return SGSingModelURLs().count > 1 && (sg_instrumentsShown || !onlyTheVocals() || (stageSource() == SGStageStems && SGStageHead()));
+    return SGSingModelURLs().count > 1 && (linesShown() || apartWithoutLines());
 }
 
 static BOOL canRest(void) {
@@ -1009,7 +1017,7 @@ static BOOL canRest(void) {
 }
 
 static BOOL restful(void) {
-    return canRest() && (!SGSingOn() || CFAbsoluteTimeGetCurrent() - sg_linesReadAt > kLinesGoneAfter);
+    return canRest() && !linesShown();
 }
 
 #pragma mark - the parts the lyrics name
@@ -1167,8 +1175,8 @@ static void apply(void) {
     updateSongs();
     static BOOL released;
     BOOL unneeded = on && !modelNeeded();
-    if (!on) SGSingLoaderRelease();
-    else if (held) SGSingLoaderPurge(@"the iPhone is too hot (thermal state serious or above)");
+    if (held) SGSingLoaderPurgeForHeat(^{ prepareAhead(); });
+    else if (!on) SGSingLoaderRelease();
     else if (!sg_stopKind && !sg_refused) {
         if (rest) { if (toRest) SGSingLoaderRelease(); }
         else if (unneeded) {
@@ -1222,6 +1230,7 @@ void SGStageShown(BOOL shown) {
 void SGSingInstrumentsShown(BOOL shown) {
     sg_instrumentsShown += shown ? 1 : -1;
     updateRest();
+    reconcileWatch();
 }
 
 BOOL SGSingOn(void) {
@@ -2383,16 +2392,16 @@ static void syncStage(void) {
 static BOOL watchNeeded(void) {
     SPTPlayerState *player = SGPlayerState();
     BOOL playing = player.isPlaying && !player.isPaused;
-    BOOL playback = playing || player.isLoading;
+    BOOL playback = !player.isPaused && (playing || player.isLoading);
     SGSingEngine *engine = atomic_load(&sg_engine);
     return (engine && SGSingCommandRead().at)
         || (sg_interrupted && playing && !player.isLoading && engine)
         || (playing && needsDrain(engine))
         || SGSingLoaderPreparingSeconds() >= 0
         || (SGSingRuns() && (stageSource() == SGStageBands || !SGSingMissing()) &&
-            (playback || sg_elsewhere || SGSingLoaderCurrentState() == SGSingLoaderLoading
-             || SGSingLoaderFastState() == SGSingFastLoading || SGSingLoaderPartsSeconds() >= 0 || partsLate()
-             || (!sg_resting && canRest()) || (sg_apart && !needsInstruments())));
+            (playback || sg_elsewhere || (sg_active && (SGSingLoaderCurrentState() == SGSingLoaderLoading
+             || SGSingLoaderFastState() == SGSingFastLoading || SGSingLoaderPartsSeconds() >= 0))
+             || (!sg_resting && canRest()) || (sg_apart && !apartWithoutLines())));
 }
 
 static void reconcileWatch(void) {

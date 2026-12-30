@@ -831,6 +831,7 @@ static char kScrollContext;
     _pageStyle = style;
     _discVideo = video;
     _discOn = on;
+    SGRDiscView *leaving = nil;
     if (on && !_disc) {
         _disc = [SGRDiscView new];
         _disc.covered = YES;
@@ -846,7 +847,7 @@ static char kScrollContext;
         _shadow.shadowRadius = 10;
         _shadow.shadowOffset = CGSizeMake(0, 4);
     } else if (!on && _disc) {
-        [_disc removeFromSuperview];
+        leaving = _disc;
         _disc = nil;
         [self.layer insertSublayer:_shadow atIndex:0];
         _shadow.shadowOpacity = 0;
@@ -859,6 +860,7 @@ static char kScrollContext;
     _disc.print = print;
     [self sgr_setPicture:_overlayImage ?: _picture.image];
     [self sgr_placeClip];
+    [leaving removeFromSuperview];
     [self sgr_watchViewport];
     [self setNeedsLayout];
 }
@@ -874,11 +876,10 @@ static char kScrollContext;
     CALayer *host = print ? disc.printLayer : _pageStyle ? (_extension ?: _picture).layer : _artwork.layer;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    if (_motion.superlayer != host) [host addSublayer:_motion];
     _motion.hidden = print && !_mayPrint;
     _clip.alignTop = !print;
     [_clip setFrame:host.bounds];
-    if (_choiceTicket) SGRDesignMotion(_motion, _motionURI);
+    SGRDesignMotion(_motion, host, _choiceTicket ? _motionURI : nil);
     [CATransaction commit];
 }
 
@@ -1558,7 +1559,7 @@ NSString *SGRAlbumCoverURI(UIView *hero) {
     if (!_disc) [self sgr_stopWatchingViewport];
     if (_clip) _discClipState = nil;
     _waitingForReveal = NO;
-    SGRDesignMotion(_motion, nil);
+    SGRDesignMotion(_motion, nil, nil);
     [_clip invalidate];
     _clip = nil;
     _motion = nil;
@@ -2441,6 +2442,7 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, UIView *headerItem
     UIView *gear = show ? SGRFindByIdentifier(header, @"SettingsButton", &kSettingsKey) : nil;
     UIView *follow = show ? SGRFindByIdentifier(header, @"Curation.FollowButtonElementKit.FollowButton", &kFollowKey) : nil;
     info.showActions = show;
+    info.roomyThreeActions = albumURI != nil;
     pinned.followsHeaderMaterial = !show;
     BOOL moved = albumURI && SGAlbumDownloadMoves(more, download);
     if (show) [info showShuffle:gear play:follow trailing:bell.hidden ? nil : bell

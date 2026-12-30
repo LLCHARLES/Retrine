@@ -100,6 +100,28 @@ def spotify_version(path):
         return version
 
 
+def check_launch_screen(path):
+    root = "Payload/Spotify.app/"
+    with zipfile.ZipFile(path) as archive:
+        info = plistlib.loads(archive.read(root + "Info.plist"))
+        keys = {key: value for key, value in info.items() if key.startswith("UILaunch")}
+        if keys != {"UILaunchStoryboardName": "RetrineLaunch"}:
+            raise InvalidIPA("Expected only the Retrine launch storyboard for all devices.")
+        folder = root + info["UILaunchStoryboardName"] + ".storyboardc/"
+        board = plistlib.loads(archive.read(folder + "Info.plist"))
+        entry = board["UIStoryboardDesignatedEntryPointIdentifier"]
+        controller = archive.read(folder + board["UIViewControllerIdentifiersToNibNames"][entry] + ".nib")
+        views = [name for name in archive.namelist() if name.startswith(folder)
+                 and "-view-" in name and name.endswith(".nib")]
+        if len(views) != 1 or Path(views[0]).stem.encode() not in controller:
+            raise InvalidIPA("Launch storyboard must load a single root view.")
+        view = archive.read(views[0])
+        # ibtool stores UIColor's RGB channels as individual floats in the compiled view.
+        if (b"UIImage" in view or b"UISubviews" in view or b"UIBackgroundColor" not in view
+                or view.count(struct.pack("<f", 18 / 255)) != 3 or struct.pack("<f", 1.0) not in view):
+            raise InvalidIPA("Launch screen must have only an opaque #121212 background.")
+
+
 def timed_out(signum, frame):
     raise InvalidIPA("IPA validation exceeded the 120 second time limit.")
 
@@ -108,10 +130,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("ipa", type=Path)
     parser.add_argument("--github-output", type=Path)
+    parser.add_argument("--launch-screen", action="store_true", help="Check the packaged Retrine launch screen only")
     args = parser.parse_args()
     signal.signal(signal.SIGALRM, timed_out)
     signal.alarm(CHECK_SECONDS)
     try:
+        if args.launch_screen:
+            try:
+                check_launch_screen(args.ipa)
+            except KeyError:
+                raise InvalidIPA("Missing launch storyboard resource or entry point.") from None
+            return 0
         version = spotify_version(args.ipa)
     except (OSError, ValueError, zipfile.BadZipFile, RuntimeError, ExpatError, NotImplementedError, EOFError, zlib.error) as error:
         # Untrusted member names, response bodies and parser errors may contain secrets.

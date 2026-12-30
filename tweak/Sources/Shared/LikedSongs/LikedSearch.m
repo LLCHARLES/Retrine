@@ -431,12 +431,10 @@ static const CGFloat minimumFieldHeight = 36;
         [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"song"];
     NSString *uri = self.matches[path.row];
     NSArray *parts = self.metadata[uri];
-    if (self.selection.selecting) {
-        cell.accessoryView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 44, 44)];
-        cell.accessoryView.userInteractionEnabled = NO;
-    } else if (self.albumMenu) {
+    UIButton *more = nil;
+    if (!self.selection.selecting && self.albumMenu) {
         __weak typeof(self) weak = self;
-        UIButton *more = [UIButton buttonWithType:UIButtonTypeSystem];
+        more = [UIButton buttonWithType:UIButtonTypeSystem];
         [more setImage:[UIImage systemImageNamed:@"ellipsis"] forState:UIControlStateNormal];
         more.showsMenuAsPrimaryAction = YES;
         more.menu = [UIMenu menuWithChildren:@[[UIDeferredMenuElement elementWithUncachedProvider:^(void (^complete)(NSArray<UIMenuElement *> *)) {
@@ -446,9 +444,16 @@ static const CGFloat minimumFieldHeight = 36;
         }]]];
         more.frame = CGRectMake(0, 0, 44, 44);
         more.tintColor = UIColor.labelColor;
+        more.isAccessibilityElement = YES;
         more.accessibilityLabel = SGL(@"settings.album.hide.more.title", @"More options");
-        cell.accessoryView = more;
-    } else cell.accessoryView = nil;
+    }
+    cell.accessibilityValue = nil;
+    if (self.playAlbumTrack && self.albumBadges) {
+        cell.accessoryView = self.albumBadges(uri, cell, more);
+    } else if (self.selection.selecting) {
+        cell.accessoryView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 44, 44)];
+        cell.accessoryView.userInteractionEnabled = NO;
+    } else cell.accessoryView = more;
     cell.backgroundColor = UIColor.clearColor;
     cell.textLabel.adjustsFontForContentSizeCategory = cell.detailTextLabel.adjustsFontForContentSizeCategory = YES;
     cell.textLabel.numberOfLines = cell.detailTextLabel.numberOfLines = 0;

@@ -23,6 +23,8 @@
 			</array>
 		</dict>
 	</array>
+	<key>UILaunchStoryboardName</key>
+	<string>RetrineLaunch</string>
 	<key>UIDesignRequiresCompatibility</key>
 	<false/>
 	<key>NSSupportsLiveActivities</key>

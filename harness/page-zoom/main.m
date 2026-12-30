@@ -3,9 +3,28 @@
 #import <objc/runtime.h>
 #import "Redesigned/Navigation/PageZoom.h"
 #import "Redesigned/Home/Home.h"
+#import "Redesigned/Library/Library.h"
+#import "Core/SGPowerMode.h"
 #import "../harness-fail.h"
 
 BOOL SGRedesignedUI(void) { return YES; }
+static BOOL optimize;
+BOOL SGEnabled(NSString *key) {
+    return [key isEqual:SGKeyOptimizeLowPower] ? optimize : SGFlag(key, YES);
+}
+
+@interface SGRLibraryItem : NSObject @end
+@implementation SGRLibraryItem
++ (NSURL *)pageZoomURIIn:(UIView *)cell {
+    return cell.accessibilityValue ? [NSURL URLWithString:cell.accessibilityValue] : nil;
+}
+@end
+
+UIScrollView *SGRLibraryListIn(UIView *page) {
+    for (UIView *view in page.subviews)
+        if ([view.accessibilityIdentifier isEqual:SGRLibraryListIdentifier]) return (UIScrollView *)view;
+    return nil;
+}
 static char largeCoverKey;
 UIImageView *SGRHomeLargeCardCover(UIView *card) {
     return objc_getAssociatedObject(card, &largeCoverKey);
@@ -150,8 +169,16 @@ void SGRequireClasses(NSArray *names) {
 - (void)completeTransition:(BOOL)complete {
     HARNESS_CHECK(complete == !self.cancelled);
     HARNESS_CHECK(self.from.view.superview == self.containerView);
-    self.completed();
+    dispatch_block_t completion = self.completed;
+    self.completed = nil;
+    completion();
 }
+@end
+
+@interface PlaylistPage : UIViewController
+@property (nonatomic, strong) NSURL *URI;
+@end
+@implementation PlaylistPage
 @end
 
 @interface SourcePage : UIViewController
@@ -300,12 +327,176 @@ void SGRequireClasses(NSArray *names) {
     HARNESS_CHECK(list.visibleCells.count == 1);
     ((LayoutOnlyView *)context.to.view).sgr_readyForPageZoom = stage != 1;
 }
+- (void)checkLibrary:(NSUInteger)stage {
+    NSArray *uris = @[@"spotify:playlist:list", @"spotify:user:owner:playlist:grid?si=share",
+                      @"spotify:collection:tracks", @"spotify:user:owner:collection", @"spotify:playlist:compact",
+                      @"spotify:playlist:removed", @"spotify:playlist:reused", @"spotify:playlist:changed",
+                      @"spotify:playlist:cancel"];
+    if (stage == uris.count) {
+        fprintf(stderr, "PASS page zoom on: album and library push/pop, playlist and collection readiness, motion policy, interactive fallback, cancellation, reuse and delegate restoration\n");
+        fflush(stderr);
+        exit(0);
+    }
+    NSLog(@"[harness] library zoom %@", uris[stage]);
+    BOOL grid = stage == 1, pin = stage == 2, liked = stage == 3;
+    CGFloat side = grid ? 100 : pin ? 90 : stage == 4 ? 44 : 64;
+    CGFloat radius = grid || pin ? 12 : 6;
+    SPNavigationController *nav = (id)self.testedNavigation;
+    UIViewController *root = nav.topViewController;
+    UIView *container = self.testContainer;
+    root.view.frame = container.bounds;
+    [container addSubview:root.view];
+    ContentList *library = [ContentList new];
+    library.accessibilityIdentifier = SGRLibraryListIdentifier;
+    library.frame = CGRectMake(20, 140, 300, 260);
+    library.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    ((UICollectionViewFlowLayout *)library.collectionViewLayout).itemSize = CGSizeMake(300, 140);
+    [root.view addSubview:library];
+    [library layoutIfNeeded];
+    UICollectionViewCell *cell = library.visibleCells.firstObject;
+    HARNESS_CHECK(cell);
+    cell.accessibilityValue = grid ? @"spotify:playlist:grid" : uris[stage];
+    UIButton *sender = [[UIButton alloc] initWithFrame:CGRectMake(175, 0, 110, 40)];
+    [cell.contentView addSubview:sender];
+    UIView *holder = [[UIView alloc] initWithFrame:CGRectMake(16, 8, side, side)];
+    holder.accessibilityIdentifier = grid ? @"Components.UI.CardLibrary.Artwork" : @"Artwork.Row.Library";
+    holder.clipsToBounds = YES;
+    holder.layer.cornerRadius = radius;
+    holder.backgroundColor = UIColor.purpleColor;
+    if (pin) {
+        cell.contentView.alpha = 0;
+        [cell addSubview:holder];
+    } else [cell.contentView addSubview:holder];
+    UIImage *visible = self.artwork.image;
+    if (liked) {
+        UIImageView *native = [[UIImageView alloc] initWithImage:visible];
+        native.frame = holder.bounds;
+        [holder addSubview:native];
+        visible = [UIImage systemImageNamed:@"heart.fill"];
+    }
+    if (!pin) {
+        UIImageView *cover = [[UIImageView alloc] initWithImage:visible];
+        cover.frame = holder.bounds;
+        [holder addSubview:cover];
+    }
+    PlaylistPage *page = [PlaylistPage new];
+    page.URI = [NSURL URLWithString:uris[stage]];
+    LayoutOnlyView *field = [[LayoutOnlyView alloc] initWithFrame:container.bounds];
+    page.view = field;
+    field.autoresizingMask = UIViewAutoresizingFlexibleHeight;
+    field.alpha = 0.75;
+    ContentList *tracks = [ContentList new];
+    [field addSubview:tracks];
+    [tracks layoutIfNeeded];
+    HARNESS_CHECK(tracks.visibleCells.count == 1);
+    id (^animation)(BOOL) = ^id(BOOL pushing) {
+        return [nav.delegate navigationController:nav animationControllerForOperation:
+            pushing ? UINavigationControllerOperationPush : UINavigationControllerOperationPop
+            fromViewController:pushing ? root : page toViewController:pushing ? page : root];
+    };
+    if (!stage) {
+        harnessMotion = reduceMotion;
+        SGRPageZoomCapture(sender);
+        SGRPageZoomPrepare(nav, page, YES);
+        HARNESS_CHECK(!animation(YES));
+        harnessMotion = allowMotion;
+        NSURL *target = page.URI;
+        page.URI = [NSURL URLWithString:@"spotify:collection:your-episodes"];
+        SGRPageZoomCapture(sender);
+        SGRPageZoomPrepare(nav, page, YES);
+        HARNESS_CHECK(!animation(YES));
+        page.URI = target;
+    }
+    SGRPageZoomCapture(grid ? nil : pin ? cell.contentView : sender);
+    SGRPageZoomPrepare(nav, page, YES);
+    id<UIViewControllerAnimatedTransitioning> push = animation(YES);
+    HARNESS_CHECK(push);
+    if (!stage) {
+        nav.testEdge = [EdgeGesture new];
+        nav.testEdge.reportedState = UIGestureRecognizerStateChanged;
+        HARNESS_CHECK(!animation(NO));
+        nav.testEdge = nil;
+        harnessMotion = reduceMotion;
+        HARNESS_CHECK(!animation(NO));
+        harnessMotion = allowMotion;
+        Method power = class_getInstanceMethod(object_getClass(NSProcessInfo.processInfo), @selector(isLowPowerModeEnabled));
+        IMP low = imp_implementationWithBlock(^BOOL(id unused) { return YES; });
+        IMP original = method_setImplementation(power, low);
+        optimize = YES;
+        HARNESS_CHECK(!animation(NO) && !animation(YES));
+        optimize = NO;
+        method_setImplementation(power, original);
+        imp_removeBlock(low);
+    }
+    PopContext *open = [PopContext new];
+    open.containerView = container;
+    open.from = root;
+    open.to = page;
+    BOOL cancelled = stage == 8;
+    open.cancelled = cancelled;
+    HARNESS_CHECK(!page.navigationController);
+    UIView *title = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 80, 24)];
+    title.alpha = 0.75;
+    page.navigationItem.titleView = title;
+    [nav.navigationBar addSubview:title];
+    dispatch_block_t next = ^{
+        [library removeFromSuperview];
+        [field removeFromSuperview];
+        dispatch_async(dispatch_get_main_queue(), ^{ [self checkLibrary:stage + 1]; });
+    };
+    open.completed = ^{
+        HARNESS_CHECK(!field.veil.superview && !field.fadedOut);
+        HARNESS_CHECK(field.alpha == 0.75 && field.autoresizingMask == UIViewAutoresizingFlexibleHeight);
+        HARNESS_CHECK(CGAffineTransformIsIdentity(field.transform));
+        HARNESS_CHECK(title.alpha == 0.75);
+        [title removeFromSuperview];
+        HARNESS_CHECK(field.superview == (cancelled ? nil : container));
+        if (cancelled) { next(); return; }
+        holder.frame = CGRectMake(42, 20, side, side);
+        if (stage == 4) holder.frame = CGRectMake(42, -100, side, side);
+        if (stage == 5) [cell removeFromSuperview];
+        if (stage == 6) [cell prepareForReuse];
+        if (stage == 7) cell.accessibilityValue = @"spotify:playlist:other";
+        PopContext *close = [PopContext new];
+        close.containerView = container;
+        close.from = page;
+        close.to = root;
+        close.cancelled = liked;
+        close.completed = ^{
+            HARNESS_CHECK(field.alpha == 0.75 && field.autoresizingMask == UIViewAutoresizingFlexibleHeight);
+            HARNESS_CHECK(CGAffineTransformIsIdentity(field.transform) && CGRectEqualToRect(field.frame, container.bounds));
+            HARNESS_CHECK(root.view.superview == (liked ? nil : container));
+            next();
+        };
+        id<UIViewControllerAnimatedTransitioning> pop = animation(NO);
+        HARNESS_CHECK(pop);
+        [pop animateTransition:close];
+        UIView *carrier = field.superview;
+        if (stage >= 4) {
+            HARNESS_CHECK(carrier.alpha == 0 && CGRectEqualToRect(carrier.frame, container.bounds));
+        } else {
+            HARNESS_CHECK(CGRectEqualToRect(carrier.frame, CGRectMake(62, 160, side, side)));
+            HARNESS_CHECK(carrier.layer.cornerRadius == radius && field.transform.a == field.transform.d);
+        }
+    };
+    [push animateTransition:open];
+    HARNESS_CHECK(title.alpha == 0);
+    UIView *carrier = field.superview;
+    HARNESS_CHECK(CGRectEqualToRect(carrier.frame, CGRectMake(36, 148, side, side)));
+    HARNESS_CHECK(carrier.layer.cornerRadius == radius && carrier.clipsToBounds);
+    UIImageView *snapshot = (id)carrier.subviews.lastObject;
+    HARNESS_CHECK([snapshot isKindOfClass:UIImageView.class] && snapshot.image);
+    HARNESS_CHECK(pin ? CGSizeEqualToSize(snapshot.image.size, holder.bounds.size) : snapshot.image == visible);
+    field.veil = [[UIView alloc] initWithFrame:carrier.bounds];
+    [field addSubview:field.veil];
+    field.sgr_readyForPageZoom = YES;
+}
 - (void)checkPop:(NSUInteger)stage {
     NSLog(@"[harness] page zoom pop %lu", (unsigned long)stage);
     if (stage == 5) {
-        fprintf(stderr, "PASS page zoom on: uncapped readiness, destination chrome reveal/restoration/cancel, artwork push, content/cap reveal, interactive fallback, delegate forwarding, rounded cover pop, page restoration/cancel, removal and reuse\n");
-        fflush(stderr);
-        exit(0);
+        [self.view removeFromSuperview];
+        [self checkLibrary:0];
+        return;
     }
     BOOL landscape = stage == 1 || stage == 2;
     BOOL cancelled = stage == 2;

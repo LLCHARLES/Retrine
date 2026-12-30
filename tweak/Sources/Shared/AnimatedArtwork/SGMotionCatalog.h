@@ -4,6 +4,8 @@
 @class SGMotionTicket;
 BOOL SGMotionValidEdition(id storefront, id identifier);
 NSURL *SGMotionCachedAlbumAddress(NSString *albumURI, NSDictionary *edition, CGFloat pixels);
+NSURL *SGMotionLoadedSongAddress(NSString *albumURI, NSDictionary *edition, NSString *artist, NSString *album, NSString *song, CGFloat pixels);
+void SGMotionWarmAlbumAnswers(dispatch_block_t ready);
 SGMotionTicket *SGMotionExactEdition(NSString *storefront, NSString *identifier, CGFloat pixels, void (^done)(NSURL *));
 // Opening hint only: nil for no cached answer, empty for a portrait, otherwise the required clip addresses.
 NSArray<NSURL *> *SGMotionPageArtwork(NSString *uri, NSString *artist, NSString *album, BOOL showsPortrait, CGFloat pixels);

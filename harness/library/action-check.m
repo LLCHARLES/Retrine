@@ -170,6 +170,10 @@ static void checkLikedArtwork(UICollectionViewCell *cell) {
     [list registerClass:UICollectionViewCell.class forCellWithReuseIdentifier:@"binder"];
     list.dataSource = binder;
     [list addSubview:cell];
+    list.itemIndex = 3;
+    HARNESS_CHECK([[SGRLibraryItem pageZoomURIIn:cell].absoluteString isEqual:@"spotify:playlist:0000000000000000000002"]);
+    list.itemIndex = 2;
+    HARNESS_CHECK([[SGRLibraryItem pageZoomURIIn:cell].absoluteString isEqual:@"spotify:playlist:0000000000000000000001"]);
     cell.accessibilityLabel = @"Liked Songs";
     UIView *pin = [[UIView alloc] initWithFrame:CGRectMake(128, 0, 12, 12)];
     pin.accessibilityIdentifier = @"Components.UI.PinIcon";
@@ -466,6 +470,21 @@ static void checkDetails(UICollectionViewCell *cell) {
         }
         HARNESS_CHECK([item.accessibilityLabel isEqual:@"Artist"] && art.layer.cornerRadius == art.bounds.size.width / 2);
         HARNESS_CHECK(metadata.font.pointSize == 13 && [metadata.textColor isEqual:SGRSecondary()]);
+        if (!grid) {
+            NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
+            id layout = [prefs objectForKey:SGRKeyLibraryLayout], under = [prefs objectForKey:SGRKeyLibraryUnderName];
+            [prefs setInteger:SGRLibraryLayoutCompact forKey:SGRKeyLibraryLayout];
+            [prefs setInteger:SGRLibraryUnderNameNothing forKey:SGRKeyLibraryUnderName];
+            [cell layoutSubviews];
+            HARNESS_CHECK(metadata.alpha == 0 && metadata.font.pointSize < 13);
+            // Defaults keep a stored 1 when @YES is written over it.
+            [prefs setObject:@"1" forKey:SGRKeyLibraryLayout];
+            [prefs setObject:@"2" forKey:SGRKeyLibraryUnderName];
+            [cell layoutSubviews];
+            HARNESS_CHECK(metadata.alpha == 1 && metadata.font.pointSize == 13);
+            [prefs setObject:layout forKey:SGRKeyLibraryLayout];
+            [prefs setObject:under forKey:SGRKeyLibraryUnderName];
+        }
         HARNESS_CHECK(pin.image.renderingMode == UIImageRenderingModeAlwaysTemplate && glyph.image.renderingMode == UIImageRenderingModeAlwaysTemplate);
         for (UIView *icon in icons)
             HARNESS_CHECK(icon.frame.size.width == 12 && CGRectGetMidY(icon.frame) == 40 && [icon.tintColor isEqual:UIColor.orangeColor]);
@@ -636,5 +655,9 @@ static void checkDetails(UICollectionViewCell *cell) {
 @end
 
 int main(int argc, char *argv[]) {
-    @autoreleasepool { return UIApplicationMain(argc, argv, nil, nil); }
+    @autoreleasepool {
+        // A run that stopped at a failed check leaves its values in the shared domain.
+        for (NSString *key in @[SGRKeyLibraryLayout, SGRKeyLibraryUnderName]) [NSUserDefaults.standardUserDefaults removeObjectForKey:key];
+        return UIApplicationMain(argc, argv, nil, nil);
+    }
 }

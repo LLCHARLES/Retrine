@@ -19,9 +19,11 @@
 "album.queue.unconfirmed" = "Spotify did not confirm the album was queued. Check the queue before trying again.";
 
 "album.search" = "Track title or artist";
+"album.search.downloaded" = "Downloaded";
 "album.search.like" = "Add to Liked Songs";
 "album.search.menu_failed" = "Can’t open track options. Try ⋯ next to the track on the album.";
 "album.search.order" = "Track order";
+"album.search.saved" = "Saved to Your Library";
 
 "artist.ai.badge" = "AI";
 "artist.ai.mark" = "Mark as AI artist";
@@ -999,6 +1001,8 @@
 "settings.album.hide_track_artists.title" = "Repeated track artists";
 "settings.album.logo_effect.subtitle" = "Uses the logo effect picked for artists.";
 "settings.album.logo_effect.title" = "Logo effect on album logos";
+"settings.album.neutral_playing_track.subtitle" = "Highlights the playing song's row without the accent color or playing bars";
+"settings.album.neutral_playing_track.title" = "Neutral playing track";
 "settings.album.notes.off" = "Off";
 "settings.album.notes.open" = "Read the full album note";
 "settings.album.notes.title" = "Album notes";
@@ -1023,6 +1027,7 @@
 "settings.album.resting_covers.subtitle" = "One at a time when you stop scrolling or typing, only on Wi-Fi";
 "settings.album.resting_covers.title" = "Animated covers on Home and Search";
 "settings.album.search" = "Pull down to search tracks";
+"settings.album.search_badges" = "Show downloaded and saved badges in search";
 "settings.album.search_button" = "Show search button";
 "settings.album.search_hint" = "Pull down at the top of an album or EP to search by track title or artist, including featured artists.";
 "settings.album.title" = "Albums";
@@ -1216,6 +1221,7 @@
 "settings.artist.disc.mixtape" = "Mixtape";
 "settings.artist.disc.mixtapes" = "Mixtapes";
 "settings.artist.disc.partial" = "Only some songs and collaborations were searched.";
+"settings.artist.disc.reorder" = "Reorder";
 "settings.artist.disc.reset" = "Reset release details";
 "settings.artist.disc.reset_order" = "Reset artist’s release order";
 "settings.artist.disc.select_releases" = "Select releases";
@@ -1354,7 +1360,9 @@
 "settings.artist.releases.layout" = "Releases list layout";
 "settings.artist.releases.only.subtitle" = "Skip podcasts, promotions, compilations and releases hidden on artist pages.";
 "settings.artist.releases.only.title" = "Hide non-releases in Following";
+"settings.artist.releases.scope" = "Full discography and Appears on only. Artist previews keep the release date.";
 "settings.artist.releases.selecting" = "Compact when selecting";
+"settings.artist.releases.type_year" = "Type • Year";
 "settings.artist.share_in_header.title" = "Share button in the header";
 "settings.artist.spotify_own.header" = "Spotify's own";
 "settings.artist.title" = "Artists";
@@ -6437,14 +6445,14 @@
 
 "trackcolors.title" = "Song title color";
 
-"update.ota.consent" = "Local installation needs a trusted root certificate. Saving a profile creates a certificate on this device for local HTTPS. Full trust affects the whole device. Only continue if you understand this change. To skip setup, share the signed IPA instead.";
-"update.ota.guide" = "Save to Files, then open the profile there. In Settings → General → VPN & Device Management, install only “%@”. In General → About → Certificate Trust Settings, enable full trust for that name. Return here and check trust. Remove the profile when no longer needed.";
-"update.ota.install" = "Check trust and request installation";
+"update.ota.certificate" = "Could not download or verify the installation certificate. Check your internet connection and try again, or share the signed IPA.";
+"update.ota.checking" = "Checking the local installation connection…";
+"update.ota.install" = "Install on this device";
 "update.ota.ready" = "Your IPA is signed. Request installation through a temporary HTTPS server on this device, or share the file.";
 "update.ota.requested" = "Request sent, not confirmed. Keep this screen open during transfer. Check the Home Screen for installation. Done stops sharing locally.";
-"update.ota.setup" = "Save trust profile";
 "update.ota.share" = "Share signed IPA";
 "update.ota.unavailable" = "Local installation is unavailable or the request expired. Check the Home Screen before retrying, or share the signed IPA.";
+"update.ota.unreachable" = "Could not connect securely to local.retrine.app on this device. Try another network or check your DNS filters, or share the signed IPA.";
 
 "updater.add" = "Add certificate";
 

@@ -7,4 +7,4 @@ void SGROpenAlbumStudio(UIViewController *owner, NSString *uri, NSString *album,
 void SGREditSavedArtistLogo(UIViewController *owner, NSString *uri, NSString *name);
 void SGRBindAlbumLogo(SGRHeaderInfo *info, NSString *uri, NSString *title, NSString *artist);
 UIImage *SGRDesignCover(UIImageView *view, NSString *uri, UIImage *source);
-void SGRDesignMotion(CALayer *motion, NSString *uri);
+void SGRDesignMotion(CALayer *motion, CALayer *host, NSString *uri);

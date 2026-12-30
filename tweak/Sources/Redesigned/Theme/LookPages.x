@@ -223,17 +223,39 @@ static void inkLabel(UILabel *label) {
 
 #pragma mark - glyphs
 
-static char kPlateKey;
+static char kPlateKey, kStaticBackingKey;
 
-// A light plate lets some of the glass through; it goes where the glass has lost its effect (SGRShowGlass).
+// Keep the header's show/hide signal (SGRShowGlass), not its interactive material.
 static CGFloat plateAlpha(UIView *glass) {
-    if ([glass isKindOfClass:UIVisualEffectView.class] && !((UIVisualEffectView *)glass).effect) return 0;
-    return SGRLookNow().square || SGRReduceTransparency() ? 1 : 0.82;
+    if (![glass isKindOfClass:UIVisualEffectView.class]) return 1;
+    UIVisualEffectView *pane = (id)glass;
+    CGColorRef fill = pane.contentView.layer.backgroundColor;
+    return pane.effect || (fill && CGColorGetAlpha(fill) == 1) ? 1 : 0;
+}
+
+static UIVisualEffect *plateEffect(UIVisualEffect *effect) {
+    if (@available(iOS 26.0, *)) {
+        if ([effect isKindOfClass:UIGlassEffect.class])
+            return [UIBlurEffect effectWithStyle:SGRLookNow().light ? UIBlurEffectStyleSystemThinMaterialLight : UIBlurEffectStyleSystemThinMaterialDark];
+    }
+    return effect;
 }
 
 // With Reduce Transparency the redesign's glass is a plain view with a fill (Kit/SGRGlass.m).
 static BOOL isPane(UIView *view) {
     return SGRLookIsGlass(view) || (SGRReduceTransparency() && [view.backgroundColor isEqual:SGRSolidGlassFill()]);
+}
+
+static void quietBacking(UIView *glass) {
+    if ([glass isKindOfClass:SGLegacyGlassView.class]) {
+        SGGlassDetachTouch(glass);
+    } else if ([glass isKindOfClass:UIVisualEffectView.class] && !objc_getAssociatedObject(glass, &kStaticBackingKey)) {
+        objc_setAssociatedObject(glass, &kStaticBackingKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        UIVisualEffectView *pane = (id)glass;
+        UIVisualEffect *effect = pane.effect;
+        UIVisualEffect *backing = plateEffect(effect);
+        if (effect != backing) pane.effect = backing;
+    }
 }
 
 static UIImageView *plateFor(UIView *glass) {
@@ -242,6 +264,7 @@ static UIImageView *plateFor(UIView *glass) {
         plate = [UIImageView new];
         objc_setAssociatedObject(glass, &kPlateKey, plate, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
+    quietBacking(glass);
     return plate;
 }
 
@@ -249,6 +272,7 @@ static UIImageView *plateFor(UIView *glass) {
 static void plateChip(UIView *glass) {
     SGRLook *look = SGRLookNow();
     UIImageView *plate = plateFor(glass);
+    if (!SGRLookIsGlass(glass)) for (UIView *child in glass.subviews) quietBacking(child);
     if (look.square) {
         SGShapeGlass(glass, 0, NO);
         glass.superview.layer.cornerRadius = 0;
@@ -568,6 +592,7 @@ static void plateAddRow(UIView *cell, UIView *thumb) {
         return;
     }
     if (!box) return;
+    for (UIView *child in thumb.subviews) if (SGRIsGlassShape(child)) quietBacking(child);
     if (!plate) {
         plate = [SGRLookAddPlate new];
         plate.backgroundColor = SGRLookNow().addGround;
@@ -632,8 +657,8 @@ static void dressLibraryCell(UIView *cell) {
 // Home's header takes its glass away as it scrolls off (SGRShowGlass): the plate goes with it.
 %hook UIVisualEffectView
 - (void)setEffect:(UIVisualEffect *)effect {
-    %orig;
     UIView *plate = objc_getAssociatedObject(self, &kPlateKey);
+    %orig(objc_getAssociatedObject(self, &kStaticBackingKey) ? plateEffect(effect) : effect);
     if (plate) plate.alpha = plateAlpha((UIView *)self);
 }
 %end

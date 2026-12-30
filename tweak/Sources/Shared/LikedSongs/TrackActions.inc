@@ -9,10 +9,10 @@ static BOOL SGAddTracksToPlaylist(NSArray<NSString *> *tracks) {
     return SGOpenSpotifyURI(components.URL);
 }
 
-static void SGQueueTracksWithConfirmation(NSArray<NSString *> *tracks, UIWindow *window, dispatch_block_t success) {
+static void SGQueueTracksWithConfirmation(NSArray<NSString *> *tracks, UIWindow *window, BOOL (^finished)(BOOL queued)) {
     SGQueueTrackURIs(tracks, ^(BOOL queued) {
+        if (finished && !finished(queued)) return;
         if (queued) {
-            if (success) success();
             SGShowQueueConfirmation(window, nil);
         }
         else [SGGlassNotice showIn:window

@@ -362,8 +362,23 @@ void **mockCheckAltFillAddressor(void) { return &mockCheckAltFill; }
 @interface _TtC34PlaylistCuration_AddToPlaylistImpl12ATPTableView : UITableView
 @property (nonatomic) NSUInteger visibleReads;
 @property (nonatomic) NSUInteger layoutPasses;
+@property (nonatomic) CGFloat automaticBottomInset;
+@property (nonatomic) NSUInteger spacingWrites;
 @end
 @implementation _TtC34PlaylistCuration_AddToPlaylistImpl12ATPTableView
+- (void)setContentInset:(UIEdgeInsets)inset {
+    self.spacingWrites++;
+    [super setContentInset:inset];
+}
+- (void)setTableFooterView:(UIView *)footer {
+    self.spacingWrites++;
+    [super setTableFooterView:footer];
+}
+- (UIEdgeInsets)adjustedContentInset {
+    UIEdgeInsets insets = super.adjustedContentInset;
+    insets.bottom += self.automaticBottomInset;
+    return insets;
+}
 - (NSArray<UITableViewCell *> *)visibleCells {
     self.visibleReads++;
     return super.visibleCells;
@@ -929,7 +944,7 @@ typedef struct {
 
 static NSUInteger sg_cancelTapCount, sg_doneTapCount;
 
-static SGHarnessSheet makeSheetWithSections(UIWindow *window, NSArray<NSArray<NSDictionary *> *> *sections) {
+static SGHarnessSheet buildSheet(UIWindow *window, NSArray<NSArray<NSDictionary *> *> *sections, BOOL attach) {
     SGHarnessSheet sheet = {0};
     sg_cancelTapCount = 0;
     sg_doneTapCount = 0;
@@ -942,7 +957,7 @@ static SGHarnessSheet makeSheetWithSections(UIWindow *window, NSArray<NSArray<NS
     }
 
     UIView *transitionView = [[SGHarnessTransitionView alloc] initWithFrame:root.bounds];
-    [root addSubview:transitionView];
+    if (attach) [root addSubview:transitionView];
 
     UIView *dimmingView = [[UIView alloc] initWithFrame:transitionView.bounds];
     dimmingView.backgroundColor = [UIColor colorWithWhite:0 alpha:0.45];
@@ -1070,6 +1085,10 @@ static SGHarnessSheet makeSheetWithSections(UIWindow *window, NSArray<NSArray<NS
     sheet.cancelTaps = &sg_cancelTapCount;
     sheet.doneTaps = &sg_doneTapCount;
     return sheet;
+}
+
+static SGHarnessSheet makeSheetWithSections(UIWindow *window, NSArray<NSArray<NSDictionary *> *> *sections) {
+    return buildSheet(window, sections, YES);
 }
 
 static SGHarnessSheet makeSheet(UIWindow *window) {
@@ -2326,10 +2345,10 @@ static void checkEmbeddedNavigation(UIWindow *window, CGFloat width) {
     window.frame = CGRectMake(0, 0, width, 844);
     window.rootViewController.view.frame = window.bounds;
     window.traitOverrides.layoutDirection = UITraitEnvironmentLayoutDirectionLeftToRight;
-    SGHarnessSheet sheet = makeSheetWithSections(window, @[@[
+    SGHarnessSheet sheet = buildSheet(window, @[@[
         @{@"kind": @"Playlist", @"title": @"Liked Songs", @"indicator": @"add", @"saved": @YES},
         @{@"kind": @"Playlist", @"title": @"Pop", @"indicator": @"add", @"saved": @NO}
-    ]]);
+    ]], NO);
     _TtC34PlaylistCuration_AddToPlaylistImplP33_9751DD8B2AF413590376B80A8605FDF316ATPContainerView *container = (id)sheet.container;
     _TtC34PlaylistCuration_AddToPlaylistImpl11ATPMainView *main = container.mainView;
     _TtC34PlaylistCuration_AddToPlaylistImpl12ATPTableView *list = (id)sheet.list;
@@ -2363,11 +2382,22 @@ static void checkEmbeddedNavigation(UIWindow *window, CGFloat width) {
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:root];
     nav.navigationBarHidden = YES;
     [sheet.controller addChildViewController:nav];
-    nav.view.frame = container.bounds;
+    nav.view.frame = CGRectOffset(container.bounds, 0, -13);
     nav.view.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [container addSubview:nav.view];
     [nav didMoveToParentViewController:sheet.controller];
     NSString *tag = [NSString stringWithFormat:@"navigation/%.0f", width];
+    [nav.view layoutIfNeeded];
+    [window.rootViewController.view addSubview:sheet.transitionView];
+    CHECK(main.window && [main isDescendantOfView:nav.view] && CGRectGetMinY(nav.view.frame) == -13,
+          @"%@: displaced navigation root not mounted", tag);
+    SGRSavedInStyleContainer(container);
+    for (NSString *identifier in @[@"SGR.SavedIn.CloseButton", @"SGR.SavedIn.DoneButton", @"SGR.SavedIn.TopTitle"]) {
+        UIView *owned = findById(container, identifier);
+        CHECK(owned.window && !owned.hidden && !CGRectIsEmpty(owned.frame),
+              @"%@: missing %@ on displaced first open", tag, identifier);
+    }
+    nav.view.frame = container.bounds;
     __block NSUInteger creates = 0;
     [source addAction:[UIAction actionWithHandler:^(UIAction *action) { creates++; }] forControlEvents:UIControlEventTouchUpInside];
     __block NSUInteger topDoneTaps = 0;
@@ -2382,7 +2412,24 @@ static void checkEmbeddedNavigation(UIWindow *window, CGFloat width) {
         HARNESS_AWAIT(list.visibleCells.count == 2);
         [container layoutIfNeeded];
     };
-    for (NSNumber *height in @[@300, @432, @797, @300]) {
+    void (^checkBottomGap)(NSString *) = ^(NSString *phase) {
+        CGFloat bottom = list.contentSize.height + list.adjustedContentInset.bottom - CGRectGetHeight(list.bounds);
+        CHECK(bottom > 0, @"%@/%@: expected a scrollable translated viewport", tag, phase);
+        list.contentOffset = CGPointMake(0, bottom);
+        [list layoutIfNeeded];
+        UITableViewCell *last = [list cellForRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:0]];
+        CGRect lastFrame = [last convertRect:last.bounds toView:main];
+        CGFloat gap = CGRectGetHeight(main.bounds) - CGRectGetMaxY(lastFrame);
+        CHECK(last && CGRectGetMinY(lastFrame) >= CGRectGetMinY(list.frame) && fabs(gap - 16) < 0.01,
+              @"%@/%@: last row %@ has %.2fpt clearance", tag, phase, NSStringFromCGRect(lastFrame), gap);
+        list.contentOffset = CGPointZero;
+    };
+    resizeSheet(@232);
+    __block BOOL opened = NO;
+    dispatch_async(dispatch_get_main_queue(), ^{ opened = YES; });
+    HARNESS_AWAIT(opened);
+    checkBottomGap(@"native Done reservation");
+    for (NSNumber *height in @[@300, @432, @608.5, @769.5, @797, @342.5, @300]) {
         resizeSheet(height);
         NSUInteger passes = main.layoutPasses + container.layoutPasses + list.layoutPasses;
         [container layoutIfNeeded];
@@ -2414,6 +2461,94 @@ static void checkEmbeddedNavigation(UIWindow *window, CGFloat width) {
     CHECK(*sheet.cancelTaps == 2 && *sheet.doneTaps == 1 && !topDoneTaps,
           @"%@: Done did not fire only native Done", tag);
     if (width == kWidth) {
+        source.hidden = YES;
+        manage.hidden = NO;
+        main.header.translatesAutoresizingMaskIntoConstraints = NO;
+        main.header.frame = CGRectMake(0, 72, width, 62.0 / 3);
+        SGRSavedInStyleSheet(main);
+        CHECK(CGRectGetMinY(list.frame) == 104, @"%@: Manage appeared above stale list top %.2f", tag, CGRectGetMinY(list.frame));
+        main.header.frame = CGRectMake(0, 72, width, 32);
+        SGRSavedInStyleSheet(main);
+        CHECK(CGRectGetMinY(list.frame) == 104, @"%@: list jumped when the action stack caught up", tag);
+        UIView *done = findById(container, @"SGR.SavedIn.DoneButton");
+        UIView *title = findById(container, @"SGR.SavedIn.TopTitle");
+        UIControl *create = (id)findById(container, @"SGR.SavedIn.NewPlaylistButton");
+        CHECK(done && title && create.hidden, @"%@: expected only Manage before the drag", tag);
+        CGRect closeFrame = close.frame, doneFrame = done.frame, titleFrame = title.frame;
+        void (^checkBar)(void) = ^{
+            checkFrame(close.frame, closeFrame, tag);
+            checkFrame(done.frame, doneFrame, tag);
+            checkFrame(title.frame, titleFrame, tag);
+        };
+        main.headerTop = 72;
+        void (^checkPositions)(void) = ^{
+            checkBar();
+            CHECK(!create.hidden && CGRectGetMinY(create.frame) == 66 && CGRectGetMaxY(create.frame) == 98 &&
+                  CGRectGetMinY([main.header convertRect:main.header.bounds toView:nav.view]) == 72 &&
+                  CGRectGetMinY([search convertRect:search.bounds toView:nav.view]) == 98 &&
+                  CGRectGetMinY([list convertRect:list.bounds toView:nav.view]) == 150,
+                  @"%@: displaced header/search/list geometry", tag);
+            NSUInteger before = creates;
+            tapInSheet(sheet, create, tag);
+            CHECK(creates == before + 1, @"%@: New playlist did not forward its tap", tag);
+        };
+        nav.view.frame = CGRectOffset(container.bounds, 0, -227.5);
+        manage.hidden = YES;
+        list.automaticBottomInset = 34;
+        SGRSavedInStyleSheet(main);
+        CHECK(list.contentInset.bottom == 0, @"%@: rewrote the native bottom inset", tag);
+        __block BOOL sampled = NO, finished = NO;
+        [UIView animateWithDuration:0.5 delay:0 options:UIViewAnimationOptionAllowUserInteraction animations:^{
+            source.hidden = NO;
+            search.hidden = NO;
+            SGRSavedInStyleSheet(main);
+            checkPositions();
+            nav.view.frame = CGRectOffset(container.bounds, 0, -13);
+            SGRSavedInStyleContainer(container);
+            checkPositions();
+            dispatch_async(dispatch_get_main_queue(), ^{
+                CHECK(!finished, @"%@: missed displaced frame", tag);
+                SGRSavedInStyleContainer(container);
+                checkPositions();
+                sampled = YES;
+            });
+        } completion:^(BOOL completed) {
+            nav.view.frame = container.bounds;
+            checkPositions();
+            finished = YES;
+        }];
+        HARNESS_AWAIT(sampled && finished);
+        resizeSheet(@250);
+        checkBottomGap(@"expanded search");
+        UIView *footer = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 24)];
+        [footer addSubview:[UIButton buttonWithType:UIButtonTypeSystem]];
+        list.tableFooterView = footer;
+        layOut(sheet);
+        CHECK(list.tableFooterView == footer && list.contentInset.bottom > 0,
+              @"%@: did not preserve the functional footer", tag);
+        list.tableFooterView = nil;
+        search.frame = CGRectMake(0, 98, width, 44);
+        layOut(sheet);
+        checkBottomGap(@"removed footer with smaller overflow");
+        NSUInteger beforeDrag = list.spacingWrites;
+        for (NSNumber *height in @[@256.5, @277, @315.5, @250]) {
+            resizeSheet(height);
+            CHECK(list.spacingWrites == beforeDrag, @"%@: changed trailing spacing at height %@", tag, height);
+        }
+        checkBottomGap(@"repeated drag");
+        resizeSheet(@300);
+        SGHarnessCell *rebound = (id)[list cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]];
+        rebound.title.font = [UIFont systemFontOfSize:10];
+        rebound.title.textColor = UIColor.redColor;
+        [list setNeedsLayout];
+        SGRSavedInStyleSheet(main);
+        [list layoutIfNeeded];
+        CHECK(sameFont(rebound.title.font, 17, UIFontWeightRegular) && [rebound.title.textColor isEqual:expectedPrimary()],
+              @"%@: pending table layout left a stale title", tag);
+        search.hidden = YES;
+        main.headerTop = 0;
+        main.header.translatesAutoresizingMaskIntoConstraints = YES;
+        list.automaticBottomInset = 0;
         for (NSNumber *rtl in @[@YES, @NO]) {
             window.traitOverrides.layoutDirection = rtl.boolValue ? UITraitEnvironmentLayoutDirectionRightToLeft : UITraitEnvironmentLayoutDirectionLeftToRight;
             for (NSNumber *alone in @[@YES, @NO]) {

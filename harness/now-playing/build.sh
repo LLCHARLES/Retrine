@@ -20,7 +20,8 @@ python3 "$(dirname "$0")/extract-repeat.py" "$SRC" "$OUT/gen"
 SDK=$(xcrun --sdk macosx --show-sdk-path)
 mode=${1:-}
 if [ "$mode" = --clover ]; then
-    sed -n -e '/^static BOOL sg_overlayOwnsCover;/,/^}/p' -e '/^static BOOL consumerVisible(void) {/,/^}/p' \
+    sed -n -e '/^static BOOL landscapeNeedsClip(void) {/,/^}/p' \
+        -e '/^static BOOL sg_overlayOwnsCover;/,/^}/p' -e '/^static BOOL consumerVisible(void) {/,/^}/p' \
         "$SRC/Redesigned/Player/PlayerMotion.x" > "$OUT/gen/player-motion-visible.inc"
     set -- -DSG_CLOVER=1 -framework QuartzCore "$SRC/Shared/ShaderPort/SGPortLockOverride.m" \
         -framework Metal -framework CoreMotion -framework CoreVideo -framework AVFoundation -framework CoreMedia \

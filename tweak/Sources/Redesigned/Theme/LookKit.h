@@ -1,6 +1,7 @@
 // What the looks' files share: the look's pictures kept by size, and its type. Private to Theme/. All of it expects a
 // look other than Standard.
 #import <UIKit/UIKit.h>
+#import <objc/runtime.h>
 
 void SGRThemeViewMoved(UIView *view);
 void SGRThemeApplyLook(UILabel *label, UIFont *font, UIColor *ink, NSAttributedString *text);
@@ -10,6 +11,7 @@ UIColor *SGRLookSourceInk(UIColor *color);
 UIImage *SGRLookPlate(CGSize size, CGFloat radius);
 UIImage *SGRLookChosen(CGSize size);
 UIImage *SGRLookOverCover(CGSize size, CGFloat radius);
+void SGRLookPlateCard(UIView *glass, CGFloat radius);   // the now playing card's pane (LookPlate.m)
 // A tab's glyph in the look's ink; one object per glyph and state.
 UIImage *SGRLookGlyph(UIImage *image, BOOL chosen);
 // Where a view of ours goes in one of theirs: a glass view takes subviews only in its contentView, and the system's throws
@@ -22,5 +24,10 @@ BOOL SGRLookIsGlass(UIView *view);   // the system's, or the legacy kind below i
 // Spotify's white glyph in `view` drawn in `ink`, by a filter on its layer: Encore draws its glyphs in white itself. nil
 // takes it off.
 void SGRLookInkGlyph(UIView *view, UIColor *ink);
+static inline const void *SGRLookInkKey(void) { return sel_registerName("sgr_lookInk"); }   // the ink, on the view
+// Spotify's own glyphs on the now playing card.
+#define SGRLookDeviceGlyph @"Components.ConnectButtonOutputSwitcher"
+#define SGRLookAddGlyph @"Components.UI.AddToButton"
+#define SGRLookPlayGlyph @"SPTNowPlayingPlayButton"
 // Whatever `view` draws in `ink` alone, its own color dropped and its transparency kept: for the accent's marks.
 void SGRLookInkFlat(UIView *view, UIColor *ink);

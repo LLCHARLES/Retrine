@@ -2,6 +2,7 @@
 #import <objc/runtime.h>
 #import <objc/message.h>
 #define SGLog(...) ((void)0)
+static Class SGFindClass(NSString *name) { return NSClassFromString(name); }
 #define SGKeyArtistFollowHeart @"spotifyglass.artistFollowHeart"
 static BOOL SGRedesignedUI(void) { return !getenv("NATIVE_HEART"); }
 static BOOL SGFlag(NSString *key, BOOL fallback) { return [key isEqual:SGKeyArtistFollowHeart] && getenv("NATIVE_HEART"); }

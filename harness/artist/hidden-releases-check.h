@@ -567,8 +567,9 @@ static void verifyDroppedRelease(UINavigationController *navigation, UICollectio
             showAll.dataSource = showAllSource;
             [releases.view addSubview:showAll];
             [navigation pushViewController:releases animated:NO];
-            HarnessWhen(@"Show all dropped the hidden release", ^BOOL {
-                return showAll.visibleCells.count == showAllSource.items.count && wonderHeight(showAll, showAllSource.items, 0);
+            HarnessWhen(@"Show all returned to native rows with the hidden release dropped", ^BOOL {
+                return showAll.window && !showAll.hidden && showAll.visibleCells.count == showAllSource.items.count &&
+                    wonderHeight(showAll, showAllSource.items, 0);
             }, ^{
                 expectOnlyWonderDropped(showAll, showAllSource.items, YES);
                 for (NSUInteger i = 0; i < showAllSource.items.count; i++) {

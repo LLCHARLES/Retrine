@@ -13,20 +13,22 @@ static BOOL matches(NSRegularExpression *expression, NSString *text) {
 
 // "作词：…", "编曲 Arranger：…", "Lyrics by: …": known roles alone before the colon, and a name after it. "Me: …" is sung.
 static BOOL isRole(NSString *text) {
+    if (![text containsString:@":"] && ![text containsString:@"："]) return NO;
     static NSRegularExpression *role;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        NSString *han = @"作[词詞]|作曲|填[词詞]|[词詞]曲?|曲|[编編][曲写寫]|(?:音[乐樂]|歌曲|配唱|人[声聲])?(?:制|製)作(?:人|人[员員]|公司|[团團][队隊])?|[监監][制製]|[出发發]品(?:人|方|公司)?|[发發]行(?:人|方|公司)?|"
+        // Commit each role once. Leave 人 to the modifier or 人声制作, and 总监制 to 总 + 监制.
+        NSString *han = @"作[词詞]|作曲|填[词詞]|[词詞]|曲|[编編][曲写寫]|(?:音[乐樂]|歌曲|配唱|人[声聲])?[制製]作(?:人[员員]|公司|[团團][队隊])?|[监監][制製]|[出发發]品(?:方|公司)?|[发發]行(?:方|公司)?|"
             "[录錄]音|混音|母[带帶]|后期|後期|和[声聲聲音]|伴唱|配唱|原唱|演唱|翻唱|歌手|吉他|木吉他|[电電]吉他|[贝貝]斯|[贝貝]司|低音|鼓|[键鍵][盘盤]|[钢鋼]琴|弦[乐樂]|[统統][筹籌]|企[划劃]|策[划劃]|推[广廣]|[营營][销銷]|封面|版[权權](?:公司)?|"
-            "[总總][监監]|(?:制|製)作|작사|작곡|편곡|프로듀서|노래";
+            "[总總][监監](?![制製](?!作))|작사|작곡|편곡|프로듀서|노래";
         // Says more about a role, and is none by itself.
         NSString *more = @"音[乐樂]|[总總]|工程|助理|杜比全景[声聲]|[师師]|室|棚|人|[处處]理|[协協]力";
         NSString *latin = @"(?:lyrics?|words|music|songs?|vocals?|backing|background|harmony|recording|recorded|mix(?:ing|ed)?|master(?:ing|ed)?|executive|co|additional|assistant|dolby|atmos|"
-            "all|production|instruments?|guitars?|bass|drums?|keyboards?|piano|strings|programming|sound|music)\\b[\\s-]*";
+            "all|production|instruments?|guitars?|bass|drums?|keyboards?|piano|strings|programming|sound)\\b[\\s-]*+";
         NSString *made = @"(?:lyric(?:s|ist)?|composer|composed|composition|written|writer|songwriters?|producer|produced|production|arranger|arranged|arrangement|"
-            "engineer(?:ed|s)?|studio|publisher|published|assistan(?:t|ce)|label|op|sp|isrc|mix(?:ing|ed)?|master(?:ing|ed)?|record(?:ing|ed)|vocals?|guitars?|bass|drums?|keyboards?|piano|strings|music|words|vocal)";
-        NSString *english = [NSString stringWithFormat:@"(?:%@)*%@(?:\\s+by)?(?:\\s*(?:/|&|,|and)\\s*(?:%@)*%@(?:\\s+by)?)*", latin, made, latin, made];
-        role = pattern([NSString stringWithFormat:@"^\\s*(?:(?=[^:：]*?(?:%@))(?:(?:%@|%@)[\\s/、&,・]*)+(?:[(（]?%@[)）]?)?|%@)\\s*[:：]\\s*\\S", han, han, more, english, english]);
+            "engineer(?:ed|s)?|studio|publisher|published|assistan(?:t|ce)|label|op|sp|isrc|mix(?:ing|ed)?|master(?:ing|ed)?|record(?:ing|ed)|vocals?|guitars?|bass|drums?|keyboards?|piano|strings|music|words)";
+        NSString *english = [NSString stringWithFormat:@"(?:%@)*%@(?:\\s+by)?(?:\\s*(?:/|&|,|and)\\s*(?:%@)*%@(?:\\s+by)?)*+", latin, made, latin, made];
+        role = pattern([NSString stringWithFormat:@"^\\s*+(?:(?=[^:：]*?(?:%@))(?:(?:%@|%@)[\\s/、&,・]*)++(?:[(（]?%@[)）]?)?|%@)\\s*[:：]\\s*\\S", han, han, more, english, english]);
     });
     return matches(role, text);
 }

@@ -53,6 +53,12 @@ static SGSingSeparator *harnessSeparator(void) { return loaded ?: SGSingLoaderSe
 static AudioStreamBasicDescription clientFormat;
 static unsigned prepareCompletions;
 static BOOL downloading;
+static NSArray<NSURL *> *mockModelURLs(void) {
+    SGSingModelKind kind = SGSingChosenModel();
+    if (kind == SGSingModelCombined) return @[[NSURL fileURLWithPath:@"/mock/separator-ane.mlmodelc"],
+                                              [NSURL fileURLWithPath:@"/mock/separator-stems.mlmodelc"]];
+    return kind == SGSingModelLight ? @[[NSURL fileURLWithPath:@"/mock/separator-light.mlmodelc"]] : nil;
+}
 @protocol HarnessSkip
 - (id)skipToNextTrackWithOptions:(id)options track:(id)track loggingParams:(id)params;
 @end
@@ -83,8 +89,8 @@ static void submit(dispatch_queue_t queue, dispatch_block_t block) {
 #define SGPlayerStageFormat readClientFormat
 #define SGPlayerSpeedAllowed() YES
 #define dispatch_async submit
-#define SGSingModelURL() (SGSingChosenModel() == SGSingModelLight ? [NSURL fileURLWithPath:@"/mock/separator-light.mlmodelc"] : nil)
-#define SGSingModelURLs() (SGSingModelURL() ? @[SGSingModelURL()] : nil)
+#define SGSingModelURL() mockModelURLs().firstObject
+#define SGSingModelURLs() mockModelURLs()
 #define SGSingModelCurrentState() (SGSingModelURL() ? SGSingModelReady : downloading ? SGSingModelDownloading : SGSingModelMissing)
 #define SGSingLoaderSeparator() harnessSeparator()
 #define scheduledTimerWithTimeInterval batteryTimerWithTimeInterval
@@ -360,6 +366,34 @@ static void checkPrepareBeforeEngine(void) {
     until(^BOOL { return SGSingLoaderPreparingSeconds() < 0; }, 3, @"prepare-ahead completion");
     HARNESS_CHECK([published isEqualToString:SGL(@"common.off", @"Off")] && !atomic_load(&sg_engine));
     noTicks();
+    SGSetSingChosenModel(SGSingModelCombined);
+    SGSetSingIgnoresHeat(NO);
+    unsigned beforeHeat = neuralWindows, beforeLoads = neuralLoads;
+    prepareAhead();
+    HARNESS_CHECK(!dispatch_semaphore_wait(loading, dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC)));
+    HarnessThermal(NSProcessInfoThermalStateSerious);
+    until(^BOOL { return SGSingLoaderPreparingSeconds() < 0; }, 2, @"thermal hold during independent preparation");
+    HarnessThermal(NSProcessInfoThermalStateNominal);
+    until(^BOOL { return !sg_hot; }, 2, @"cooling while the abandoned load is held");
+    noTicks();
+    HARNESS_CHECK(SGSingLoaderPreparingSeconds() < 0 && SGSingLoaderOutstanding() == 1);
+    dispatch_semaphore_signal(finish);
+    until(^BOOL { return neuralLoads == beforeLoads + 2; }, 3, @"fresh preparation after the abandoned load returned");
+    HARNESS_CHECK(neuralWindows == beforeHeat && SGSingLoaderPreparingSeconds() >= 0);
+    SGSetSingIgnoresHeat(YES);
+    HarnessThermal(NSProcessInfoThermalStateSerious);
+    until(^BOOL { return sg_hot; }, 2, @"ignored heat during preparation");
+    SGSetSingOn(NO);
+    for (int model = 0; model < 2; ++model) {
+        HARNESS_CHECK(!dispatch_semaphore_wait(loading, dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC)));
+        dispatch_semaphore_signal(finish);
+    }
+    until(^BOOL { return !SGSingLoaderOutstanding(); }, 3, @"both Combined models prepared");
+    HARNESS_CHECK(neuralWindows == beforeHeat + 2 && neuralKept(SGSingModelURLs()));
+    HarnessThermal(NSProcessInfoThermalStateNominal);
+    until(^BOOL { return !sg_hot; }, 2, @"cool after independent preparation");
+    SGSetSingIgnoresHeat(NO);
+    SGSetSingChosenModel(SGSingModelLight);
     for (int adopted = 0; adopted <= 1; ++adopted) {
         [NSUserDefaults.standardUserDefaults removeObjectForKey:kNeuralReadyOn];
         unsigned warms = neuralWindows, completions = prepareCompletions, loads = neuralLoads;
@@ -544,12 +578,33 @@ static void checkWatch(NSSet *listeners) {
     HARNESS_CHECK(lead > 0.05);
     observed = &engine->wake;
     until(^BOOL { return atomic_load(&engine->sleeping); }, 2, @"waiting for the next window");
+    [player setValue:@YES forKey:@"isLoading"];
     atWait(indefinite, ^{ report(YES, 10); });
     noTicks();
+    [player setValue:@NO forKey:@"isLoading"];
     HARNESS_CHECK(SGSingHeldLead() == lead);
     HARNESS_CHECK([listeners isEqual:gestures]);
+    SGSetSingChosenModel(SGSingModelCombined);
+    HARNESS_CHECK(SGStageHead() && sg_apart && !needsInstruments());
+    noTicks();
+    SGSetStageHead(NO);
+    SGSetSingInstrument(SGKeySingDrums, 0.5);
+    HARNESS_CHECK(partsLate());
+    noTicks();
+    SGSetSingInstrument(SGKeySingDrums, 1);
+    SGSingInstrumentsShown(YES);
+    HARNESS_CHECK(sg_apart);
+    noTicks();
+    float vocal, rest;
+    SGSingReadLevels(&vocal, &rest, 1);
+    SGSingInstrumentsShown(NO);
+    nextTick();
+    until(^BOOL { return !sg_apart; }, 2, @"last Combined viewer expired during pause");
+    noTicks();
+    SGSetStageHead(YES);
     atWait(audioWait, ^{ report(NO, 10); });
     nextTick();
+    SGSetSingChosenModel(SGSingModelLight);
     HARNESS_CHECK(SGSingHeldLead() == lead);
     SGSingEngineRender(engine, 1024, l, r, tone, NULL);
     HARNESS_CHECK(mixed(l, r));

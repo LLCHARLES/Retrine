@@ -2,6 +2,7 @@
 
 typedef NS_ENUM(NSUInteger, SGReleaseKind) { SGAlbums = 5, SGSingles, SGCompilations, SGAppearsOn };
 static const NSUInteger SGReleaseShelfLimit = 12;
+static const NSUInteger SGReleaseAlbumLookupLimit = (SGAppearsOn - SGAlbums + 1) * SGReleaseShelfLimit;
 
 @interface SGSpotifyCredit : NSObject
 @property (nonatomic, copy) NSString *uri, *title, *artists;

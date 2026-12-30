@@ -88,6 +88,7 @@ static void originResponse(nw_connection_t connection, NSString *request) {
         type = @"image/png";
         body = @"logo";
     } else if ([path isEqual:@"/downgrade"]) redirect = @"http://radio.example.org/live";
+    else if ([path isEqual:@"/moved-icon"]) redirect = @"https://v6.example.org:8443/icon";
     else if ([path isEqual:@"/local"]) redirect = @"https://local.example.org/live";
     else if ([path isEqual:@"/cycle"]) redirect = @"/cycle";
     else if ([path isEqual:@"/cdn.mp3"]) redirect = @"/live.mp3";
@@ -196,6 +197,9 @@ static void playbackDestinations(void) {
     for (NSString *alias in @[@"private",@"local",@"mapped",@"carrier",@"ula",@"translation",@"six",@"teredo"])
         HARNESS_CHECK(!download([NSString stringWithFormat:@"https://%@.example.org/icon", alias]));
     HARNESS_CHECK([download(@"https://v6.example.org:8443/icon") isEqual:utf8(@"logo")]);
+    HARNESS_CHECK([download(@"https://radio.example.org/moved-icon") isEqual:utf8(@"logo")]);
+    for (NSString *path in @[@"downgrade", @"local", @"cycle"])
+        HARNESS_CHECK(!download([@"https://radio.example.org/" stringByAppendingString:path]));
     HARNESS_CHECK(download(@"https://de1.api.radio-browser.info/json/stations/search?hidebroken=true").length);
     for (NSString *url in @[@"https://carrier.example.org/initial.mp3", @"https://radio.example.org/downgrade",
                 @"https://radio.example.org/local", @"https://radio.example.org/cycle",

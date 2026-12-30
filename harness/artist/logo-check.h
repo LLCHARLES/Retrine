@@ -384,7 +384,36 @@ static void verifyMovingChoice(UIViewController *root, SGRHeaderInfo *info, NSSt
     HARNESS_AWAIT(!root.presentedViewController && !info.titleImageView.image);
     HARNESS_AWAIT(![NSFileManager.defaultManager fileExistsAtPath:saved.path]);
 }
+static void verifyMotionDesign(void) {
+    NSString *uri = @"spotify:album:1234567890123456789012";
+    NSDictionary *saved = SGArtworkDesigns(nil);
+    HARNESS_CHECK(saved);
+    CALayer *picture = [CALayer layer], *disc = [CALayer layer], *motion = [CALayer layer];
+    motion.bounds = CGRectMake(0, 0, 240, 240);
+    SGArtworkDesign design = SGArtworkDefault;
+    design.effect = SGArtworkGlass;
+    HARNESS_CHECK(SGArtworkSave(SGArtworkCover, uri, @"Album", @"Artist", design, nil, nil));
+    SGRDesignMotion(motion, picture, uri);
+    CALayer *frame = motion.superlayer, *wash = motion.sublayers.firstObject;
+    HARNESS_CHECK(frame.superlayer == picture && wash.contents);
+    for (int i = 0; i < 10; ++i) SGRDesignMotion(motion, picture, uri);
+    HARNESS_CHECK(picture.sublayers.count == 1 && motion.superlayer == frame && motion.sublayers.count == 1 && wash.superlayer == motion);
+    SGRDesignMotion(motion, disc, uri);
+    HARNESS_CHECK(!picture.sublayers.count && frame.superlayer == disc && motion.superlayer == frame && wash.superlayer == motion);
+    design.effect = SGArtworkMonochrome;
+    HARNESS_CHECK(SGArtworkSave(SGArtworkCover, uri, @"Album", @"Artist", design, nil, nil));
+    SGRDesignMotion(motion, disc, uri);
+    HARNESS_CHECK(!motion.sublayers.count && motion.delegate == frame);
+    SGRDesignMotion(motion, picture, nil);
+    HARNESS_CHECK(!disc.sublayers.count && !frame.superlayer && motion.superlayer == picture && !motion.delegate);
+    SGRDesignMotion(motion, picture, uri);
+    SGRDesignMotion(motion, nil, nil);
+    HARNESS_CHECK(!picture.sublayers.count && !motion.superlayer && !motion.delegate);
+    HARNESS_CHECK(SGArtworkRestore(saved, nil));
+}
+
 static void verifyLogos(MockArtistPageController *root, UIView *header, UIScrollView *scroll) {
+    verifyMotionDesign();
     SGRHeaderInfo *info = (id)veilFind(root.view, @"SGRHeaderInfo");
     UILabel *title = [info valueForKey:@"title"];
     verifyLogoHero(header,info,scroll);

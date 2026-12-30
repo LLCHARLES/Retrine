@@ -40,6 +40,56 @@
 #import "AlbumSearch.inc"
 #undef UIPanGestureRecognizer
 
+@interface SPTCollectionPlatformState : NSObject
+@property (nonatomic) NSInteger rawValue;
+@end
+@implementation SPTCollectionPlatformState
++ (instancetype)saved {
+    SPTCollectionPlatformState *state = [self new];
+    state.rawValue = 1;
+    return state;
+}
+@end
+
+@interface BadgeSubscription : NSObject
+@property (nonatomic, copy) void (^collection)(id, NSError *);
+@property (nonatomic, copy) BOOL (^offline)(NSData *);
+@property (nonatomic) BOOL acquired;
+@end
+@implementation BadgeSubscription
+- (void)acquire { self.acquired = YES; }
+- (void)cancel { self.collection = nil; self.offline = nil; }
+@end
+
+static NSString *const guestTrack = @"spotify:track:0000000000000000000001";
+static BadgeSubscription *libraryWatch, *downloadWatch;
+static void reportOffline(NSString *uri, NSInteger state) {
+    HARNESS_CHECK(downloadWatch.acquired && downloadWatch.offline);
+    NSData *item = SGPBSerialize(@[SGPBString(1, uri), SGPBVarint(2, state)]);
+    HARNESS_CHECK(downloadWatch.offline(SGPBSerialize(@[SGPBBytes(1, item)])));
+}
+
+@interface SPTEsperantoCosmosTransport : NSObject
+@end
+@implementation SPTEsperantoCosmosTransport
+- (id)callStream:(NSString *)service method:(NSString *)method payload:(NSData *)payload onResponse:(BOOL (^)(NSData *))next {
+    if ([method isEqual:@"SubscribeContexts"]) return nil;
+    HARNESS_CHECK([service isEqual:@"spotify.offline_esperanto.proto.Offline"] && [method isEqual:@"SubscribeItems"]);
+    BadgeSubscription *subscription = [BadgeSubscription new];
+    if ([SGPBText(SGPBFirst(SGPBParse(payload), 1)) isEqual:guestTrack]) downloadWatch = subscription;
+    subscription.offline = next;
+    return subscription;
+}
+- (id)subscribeCollectionStateForURL:(NSURL *)url completion:(void (^)(id, NSError *))completion {
+    BadgeSubscription *subscription = [BadgeSubscription new];
+    if ([url.absoluteString isEqual:guestTrack]) libraryWatch = subscription;
+    subscription.collection = completion;
+    return subscription;
+}
+@end
+static SPTEsperantoCosmosTransport *spotify;
+id SGTrackCollectionProvider(void) { return spotify; }
+
 @implementation SGAlbumQueuePage
 + (NSString *)albumURI:(UIViewController *)controller { return controller.restorationIdentifier; }
 @end
@@ -64,6 +114,8 @@ BOOL SGOpenSpotifyURI(NSURL *url) {
 }
 BOOL SGLikeTrackURI(NSString *uri) {
     liked = uri;
+    if (available && [uri isEqual:guestTrack] && libraryWatch.collection)
+        libraryWatch.collection([SPTCollectionPlatformState saved], nil);
     return available;
 }
 void SGQueueTrackURIs(NSArray *uris, void (^done)(BOOL)) {
@@ -141,8 +193,6 @@ static SGSpotifyMetadataReply albumReply;
 static BOOL failBatch;
 static NSString *holdBatchFor;
 static dispatch_block_t finishBatch;
-static NSString *const guestTrack = @"spotify:track:0000000000000000000001";
-
 dispatch_block_t SGSpotifyMetadataRequest(NSString *path, NSData *body, SGSpotifyMetadataReply reply) {
     if (!body) {
         HARNESS_CHECK([path isEqual:@"/metadata/4/album/00000000000000000000000000000002?market=from_token"]);
@@ -246,7 +296,7 @@ static UIButton *trackOptions(UITableView *table) {
     [table.window layoutIfNeeded];
     [table layoutIfNeeded];
     UITableViewCell *cell = [table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]];
-    UIButton *button = (id)cell.accessoryView;
+    UIButton *button = (id)SGFirstView(cell.accessoryView, ^BOOL(UIView *v) { return [v isKindOfClass:UIButton.class]; });
     HARNESS_CHECK([button isKindOfClass:UIButton.class] && button.currentImage &&
                   [button.accessibilityLabel isEqual:@"More options"] && neutralTint(button));
     HARNESS_CHECK(button.bounds.size.width >= 44 && button.bounds.size.height >= 44);
@@ -400,7 +450,39 @@ static void offscreenOptions(AlbumList *list, UIScrollView *overlay, UISearchTex
     [list layoutIfNeeded];
 }
 
+static UITableViewCell *firstResult(UITableView *table) {
+    [table.window layoutIfNeeded];
+    [table layoutIfNeeded];
+    return [table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]];
+}
+
+static UIImageView *badge(UITableViewCell *cell, NSString *identifier) {
+    return (id)SGFirstView(cell.accessoryView, ^BOOL(UIView *v) {
+        return [v.accessibilityIdentifier isEqual:identifier] && [v isKindOfClass:UIImageView.class];
+    });
+}
+
+static void checkBadges(UITableView *table, BOOL downloaded, BOOL saved, NSString *value) {
+    await(^BOOL{
+        UITableViewCell *cell = firstResult(table);
+        UIImageView *down = badge(cell, @"Retrine.Album.Search.Downloaded");
+        UIImageView *check = badge(cell, @"Retrine.Album.Search.Saved");
+        return down.image && check.image && down.hidden == !downloaded && check.hidden == !saved &&
+               (value ? [cell.accessibilityValue isEqual:value] : !cell.accessibilityValue.length);
+    }, value ?: @"neither status");
+}
+
 static void exerciseActions(UITableView *table) {
+    spotify = [SPTEsperantoCosmosTransport new];
+    [spotify callStream:@"spotify.offline_esperanto.proto.Offline" method:@"SubscribeContexts" payload:nil onResponse:nil];
+    HARNESS_CHECK([firstResult(table).accessoryView isKindOfClass:UIButton.class] && !libraryWatch && !downloadWatch);
+    SGSetEnabled(SGKeyAlbumSearchBadges, YES);
+    checkBadges(table, NO, NO, nil);
+    HARNESS_CHECK(libraryWatch.collection);
+    reportOffline(guestTrack, 3);
+    checkBadges(table, YES, NO, @"Downloaded");
+    reportOffline(guestTrack, 5);
+    checkBadges(table, NO, NO, nil);
     UIButton *button = trackOptions(table);
     NSDictionary *items = menuItems(button);
     HARNESS_CHECK(items[@"More options"]);
@@ -417,12 +499,45 @@ static void exerciseActions(UITableView *table) {
     queued = nil;
     [button sendAction:like];
     HARNESS_CHECK([liked isEqual:guestTrack] && !notice && !played && table.window);
+    checkBadges(table, NO, YES, @"Saved to Your Library");
+    reportOffline(guestTrack, 3);
+    reportOffline(@"spotify:track:0000000000000000000002", 0);
+    checkBadges(table, YES, YES, @"Downloaded, Saved to Your Library");
+    UITableViewCell *cell = firstResult(table);
+    cell.traitOverrides.preferredContentSizeCategory = UIContentSizeCategoryAccessibilityExtraLarge;
+    cell.textLabel.text = [@"Long title " stringByPaddingToLength:150 withString:@"long title " startingAtIndex:0];
+    [cell setNeedsLayout];
+    [cell layoutIfNeeded];
+    UIImageView *down = badge(cell, @"Retrine.Album.Search.Downloaded");
+    UIImageView *check = badge(cell, @"Retrine.Album.Search.Saved");
+    HARNESS_CHECK([down.tintColor isEqual:UIColor.greenColor] && [check.tintColor isEqual:UIColor.greenColor]);
+    HARNESS_CHECK(!CGRectIsEmpty(down.frame) && !CGRectIsEmpty(check.frame) &&
+                  CGRectGetMaxX(down.frame) <= CGRectGetMinX(check.frame) &&
+                  CGRectGetMaxX(check.frame) <= CGRectGetMinX(button.frame));
+    for (UILabel *label in @[cell.textLabel, cell.detailTextLabel]) {
+        CGRect text = [label convertRect:label.bounds toView:cell.accessoryView];
+        HARNESS_CHECK(CGRectGetMaxX(text) <= CGRectGetMinX(down.frame) && label.adjustsFontForContentSizeCategory);
+    }
+    HARNESS_CHECK([button isDescendantOfView:cell.accessoryView] && button.window == table.window);
+    HARNESS_CHECK(CGSizeEqualToSize(button.bounds.size, CGSizeMake(44, 44)));
+    HARNESS_CHECK(button.isAccessibilityElement);
+    for (NSValue *point in @[[NSValue valueWithCGPoint:CGPointMake(1, 1)], [NSValue valueWithCGPoint:CGPointMake(43, 43)]]) {
+        CGPoint hit = [button convertPoint:point.CGPointValue toView:table.window];
+        HARNESS_CHECK([table.window hitTest:hit withEvent:nil] == button);
+    }
+    [cell.traitOverrides removeTrait:[UITraitPreferredContentSizeCategory class]];
     [button sendAction:queue];
     HARNESS_CHECK([queued isEqual:@[guestTrack]] && confirmed && !notice && !played && table.window);
     confirmed = NO;
     [button sendAction:add];
     HARNESS_CHECK([playlist isEqual:@"spotify:add-to-playlist?entities=spotify:track:0000000000000000000001"] && !played);
     HARNESS_CHECK(table.window && table.superview.userInteractionEnabled);
+    SGSetEnabled(SGKeyAlbumSearchBadges, NO);
+    await(^BOOL{
+        UITableViewCell *plain = firstResult(table);
+        return [plain.accessoryView isKindOfClass:UIButton.class] && !plain.accessibilityValue.length &&
+               !libraryWatch.collection && !downloadWatch.offline;
+    }, @"disabling removes status and releases subscriptions");
 }
 
 static BOOL greenAt(UIWindow *window, CGPoint point) {
@@ -503,6 +618,8 @@ static void checkAlbumControls(UIViewController *controller, AlbumList *list, UI
     }, @"artist sort continues after a failed batch and puts unknown credits last");
     HARNESS_CHECK([[table.dataSource tableView:table titleForFooterInSection:0] isEqual:@"Some songs couldn’t be searched."]);
     type(field, @"Zoë");
+    SGSetEnabled(SGKeyAlbumSearchBadges, YES);
+    checkBadges(table, NO, NO, nil);
     [pick sendActionsForControlEvents:UIControlEventTouchUpInside];
     HARNESS_CHECK(!barItem(controller, search) && barItem(controller, cancel));
     [page.window layoutIfNeeded];
@@ -511,7 +628,13 @@ static void checkAlbumControls(UIViewController *controller, AlbumList *list, UI
         return [v isKindOfClass:SGLikedMark.class];
     });
     HARNESS_CHECK([match.uri isEqual:guestTrack]);
+    reportOffline(guestTrack, 3);
+    libraryWatch.collection([SPTCollectionPlatformState saved], nil);
+    checkBadges(table, YES, YES, @"Downloaded, Saved to Your Library");
+    HARNESS_CHECK([match.accessibilityValue isEqual:@"Downloaded, Saved to Your Library"]);
     CGRect circle = [match.indicator convertRect:match.indicator.bounds toView:page.window];
+    UIImageView *saved = badge(firstResult(table), @"Retrine.Album.Search.Saved");
+    HARNESS_CHECK(CGRectGetMaxX([saved convertRect:saved.bounds toView:page.window]) <= CGRectGetMinX(circle));
     CGPoint center = CGPointMake(CGRectGetMidX(circle), CGRectGetMidY(circle));
     await(^BOOL{ return [page.window hitTest:center withEvent:nil] == match; }, @"filtered album selection circle hit target");
     [match sendActionsForControlEvents:UIControlEventTouchUpInside];
@@ -520,6 +643,7 @@ static void checkAlbumControls(UIViewController *controller, AlbumList *list, UI
     HARNESS_CHECK(!match.selected && [barItem(controller, actions).accessibilityLabel isEqual:@"Selected: 0"]);
     [pick sendAction:menuItems(pick)[@"Select All"]];
     HARNESS_CHECK([barItem(controller, actions).accessibilityLabel isEqual:@"Selected: 1"]);
+    SGSetEnabled(SGKeyAlbumSearchBadges, NO);
     list.contentOffset = CGPointMake(0, 180);
     type(field, @"");
     HARNESS_CHECK(field.isFirstResponder && table.hidden && barItem(controller, search));

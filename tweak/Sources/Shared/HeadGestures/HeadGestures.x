@@ -32,6 +32,7 @@
 #import "HeadGestures.h"
 
 @protocol SGCollectionPlatform <NSObject>
+- (id)stateProvider;
 - (void)addURL:(NSURL *)url showUIConfirmation:(BOOL)show completion:(id)completion;
 - (void)addURLs:(NSArray<NSURL *> *)urls showUIConfirmation:(BOOL)show completion:(void (^)(BOOL))completion;
 - (void)removeURLs:(NSArray<NSURL *> *)urls showUIConfirmation:(BOOL)show completion:(void (^)(BOOL))completion;
@@ -184,6 +185,11 @@ SGHeadAction SGHeadGestureAction(SGHeadGesture gesture) {
 void SGSetHeadGestureAction(SGHeadGesture gesture, SGHeadAction action) {
     SGSetInt(gesture == SGHeadGestureDoubleNod ? SGKeyHeadNodAction : SGKeyHeadShakeAction, action);
     SGHeadGesturesSettingsChanged();
+}
+
+id SGTrackCollectionProvider(void) {
+    id<SGCollectionPlatform> platform = sg_platform;
+    return [platform respondsToSelector:@selector(stateProvider)] ? [platform stateProvider] : nil;
 }
 
 BOOL SGAddLikedTracks(NSArray<NSURL *> *tracks, void (^done)(BOOL)) {

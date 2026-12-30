@@ -283,6 +283,23 @@ static void verifyPageInk(UICollectionViewCell *cell, UIView *row, UILabel *titl
         indicator.hidden = YES;
         HARNESS_CHECK(sameInk(blockPixel(render()),picked));
 
+        indicator.hidden = NO;
+        HARNESS_CHECK(blueInk(blockPixel(render())) && indicator.layer.filters.count);
+        SGRFieldStyleNeutralTrack(cell,title,indicator,row,YES);
+        for (NSNumber *coloured in @[@NO,@YES]) {
+            pageInk(coloured.boolValue);
+            image = checkRender(row);
+            HARNESS_CHECK(whiteInk(blockPixel(image)) && !indicator.layer.filters.count);
+            rainbow(image);
+        }
+        SGRFieldStyleNeutralTrack(cell,title,indicator,row,NO);
+        HARNESS_CHECK(sameInk(blockPixel(checkRender(row)),picked));
+        SGRFieldStyleTrack(cell,title,indicator,nil,row,art.resolvedColor);
+        image = checkRender(row);
+        HARNESS_CHECK(blueInk(blockPixel(image)) && blueInk(checkPixel(image,indicator.center)));
+        indicator.hidden = YES;
+        render();
+
         SGSetEnabled(SGRKeyPlayingBars, YES);
         for (NSNumber *inlineStyle in @[@YES,@NO]) {
             SGRMountBars(row,row,CGRectMake(2,20,14,14),0,kCACornerCurveCircular,inlineStyle.boolValue,nil,nil);

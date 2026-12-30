@@ -37,7 +37,8 @@ The preview preference is set before the product's constructors, which snapshot 
 Changing it between checks in one process cannot test both settings: switches require a restart.
 
 `all-cards` also checks header collapse and reuse, Spotify 9.2.2's renamed credits card
-(`CreatorElements_CreditsElementAPI`), and the scroll range of a player with seven
+(`CreatorElements_CreditsElementAPI`), the "Live events near you" OnTour card
+(`OnTour_ModelKit` / `Components.UI.OnTourEventCard`), and the scroll range of a player with seven
 zero-height cells spaced 24 pt apart, before and after a visible footer is added.
 
 What it does not cover: Spotify's real Auto Layout in the cover cell, its open and close transition, and

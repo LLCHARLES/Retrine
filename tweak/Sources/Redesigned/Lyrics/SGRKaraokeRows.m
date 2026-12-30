@@ -1161,35 +1161,50 @@ static void restyleSpring(UIView *view, NSString *key, CGFloat from, CGFloat to)
     return label;
 }
 
-// Eases from wherever the blur is on screen, so a line coming into focus sharpens instead of snapping. The filter is on
-// the line only while it blurs: at a radius of 0 it drew the line offscreen for nothing on every frame, as it did for
-// the lines around what is sung and for every line while the page is browsed. It comes off once a sharpening ends.
+- (BOOL)installBlur:(CGFloat)radius {
+    CAFilter *filter = [NSClassFromString(@"CAFilter") filterWithType:@"gaussianBlur"];
+    if (!filter) return NO;
+    [filter setValue:@(radius) forKey:@"inputRadius"];
+    self.layer.filters = @[filter];
+    return YES;
+}
+
+- (void)cacheBlur {
+    self.layer.rasterizationScale = self.traitCollection.displayScale;
+    self.layer.shouldRasterize = YES;
+}
+
 - (void)refreshPowerMode {
     if (SGOptimizedModeActive()) {
         _blurTurn++;
-        _blur = 0;
         [self.layer removeAnimationForKey:@"blur"];
         self.layer.filters = nil;
         self.layer.shouldRasterize = NO;
+    } else if (_blurs && _blur > 0 && !self.layer.filters) {
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        if ([self installBlur:_blur]) [self cacheBlur];
+        [CATransaction commit];
     }
     [_backing refreshPowerMode];
 }
 
+// Eases from wherever the blur is on screen, so a line coming into focus sharpens instead of snapping. The filter is on
+// the line only while it blurs: at a radius of 0 it drew the line offscreen for nothing on every frame, as it did for
+// the lines around what is sung and for every line while the page is browsed. It comes off once a sharpening ends.
 - (void)setBlur:(CGFloat)blur {
-    if (SGOptimizedModeActive()) return;
     if (blur == _blur) return;
-    id shown = [self.layer.presentationLayer valueForKeyPath:kBlurPath];
-    CGFloat from = [shown isKindOfClass:NSNumber.class] ? [shown doubleValue] : _blur;
+    CGFloat previous = _blur;
     _blur = blur;
-    if (!_blurs) return;
+    if (!_blurs || SGOptimizedModeActive()) return;
+    id shown = [self.layer.presentationLayer valueForKeyPath:kBlurPath];
+    CGFloat from = [shown isKindOfClass:NSNumber.class] ? [shown doubleValue] : previous;
     if (!self.layer.filters) {
-        CAFilter *filter = [NSClassFromString(@"CAFilter") filterWithType:@"gaussianBlur"];
-        if (!filter) return;
         [CATransaction begin];
         [CATransaction setDisableActions:YES];
-        [filter setValue:@(from) forKey:@"inputRadius"];
-        self.layer.filters = @[filter];
+        BOOL installed = [self installBlur:from];
         [CATransaction commit];
+        if (!installed) return;
     }
     NSUInteger turn = ++_blurTurn;
     [CATransaction begin];
@@ -1203,10 +1218,7 @@ static void restyleSpring(UIView *view, NSString *key, CGFloat from, CGFloat to)
         [CATransaction begin];
         [CATransaction setDisableActions:YES];
         if (blur == 0) line.layer.filters = nil;
-        else {
-            line.layer.rasterizationScale = line.traitCollection.displayScale;
-            line.layer.shouldRasterize = YES;
-        }
+        else [line cacheBlur];
         [CATransaction commit];
     }];
     [self.layer setValue:@(blur) forKeyPath:kBlurPath];

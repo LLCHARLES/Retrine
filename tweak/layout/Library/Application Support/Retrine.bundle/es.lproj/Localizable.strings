@@ -995,6 +995,8 @@
 "settings.album.hide.related_videos.title" = "Vídeos musicales relacionados";
 "settings.album.hide.you_might_like.title" = "También te puede gustar";
 "settings.album.hide_track_artists.title" = "Artistas repetidos en pistas";
+"settings.album.neutral_playing_track.subtitle" = "Resalta la fila de la canción en reproducción sin el color de énfasis ni las barras de reproducción";
+"settings.album.neutral_playing_track.title" = "Pista en reproducción neutra";
 "settings.album.notes.off" = "Desactivado";
 "settings.album.notes.open" = "Leer la nota completa del álbum";
 "settings.album.notes.title" = "Notas del álbum";
@@ -1029,10 +1031,13 @@
 "settings.album.title" = "Álbumes";
 "settings.album.track_numbers" = "Números de pista";
 "album.search" = "Título de la canción o artista";
+"album.search.downloaded" = "Descargada";
 "album.search.like" = "Añadir a Canciones que te gustan";
 "album.search.menu_failed" = "No se pueden abrir las opciones. Pulsa ⋯ junto a la canción en el álbum.";
 "album.search.order" = "Orden de las pistas";
+"album.search.saved" = "Guardada en Tu biblioteca";
 "settings.album.search" = "Desliza hacia abajo para buscar canciones";
+"settings.album.search_badges" = "Marcar canciones descargadas y guardadas en la búsqueda";
 "settings.album.search_button" = "Mostrar botón de búsqueda";
 "settings.album.search_hint" = "Desliza hacia abajo al inicio de un álbum o EP para buscar por título o artista, incluidos los artistas invitados.";
 "settings.album.tracks.header" = "Pistas";
@@ -1213,6 +1218,7 @@
 "settings.artist.disc.mixtape" = "Mixtape";
 "settings.artist.disc.mixtapes" = "Mixtapes";
 "settings.artist.disc.partial" = "Solo se buscó en algunas canciones y colaboraciones.";
+"settings.artist.disc.reorder" = "Reordenar";
 "settings.artist.disc.reset" = "Restablecer datos del lanzamiento";
 "settings.artist.disc.reset_order" = "Restablecer el orden de lanzamientos del artista";
 "settings.artist.disc.select_releases" = "Seleccionar lanzamientos";
@@ -1325,6 +1331,8 @@
 "settings.artist.releases.compact" = "Compacto";
 "settings.artist.releases.details" = "Detalles del lanzamiento";
 "settings.artist.releases.both" = "Fecha y tipo";
+"settings.artist.releases.scope" = "Solo para la discografía completa y «Aparece en». La vista previa del perfil del artista conserva la fecha de lanzamiento.";
+"settings.artist.releases.type_year" = "Tipo • Año";
 "settings.artist.releases.latest" = "Últimos lanzamientos";
 "settings.artist.share_in_header.title" = "Botón Compartir en el encabezado";
 "settings.artist.spotify_own.header" = "Propio de Spotify";
@@ -5675,14 +5683,14 @@ Portado de él, en la página Premium, anuncios y privacidad: Ocultar anuncios (
 "sponsorblock.vote_unknown_note" = "No se sabe si el voto ha llegado.";
 
 "settings.mod.update.show_betas" = "Mostrar betas";
-"update.ota.consent" = "La instalación local necesita un certificado raíz de confianza. Guardar un perfil crea un certificado en este dispositivo para HTTPS local. La confianza total afecta a todo el dispositivo. Continúa solo si entiendes este cambio. Para omitir la configuración, comparte el IPA firmado.";
-"update.ota.guide" = "Guárdalo en Archivos y abre el perfil allí. En Ajustes → General → VPN y gestión de dispositivos, instala solo “%@”. En General → Información → Ajustes de confianza de certificados, activa la confianza total para ese nombre. Vuelve aquí y comprueba la confianza. Elimina el perfil cuando ya no lo necesites.";
-"update.ota.install" = "Comprobar confianza y solicitar instalación";
+"update.ota.certificate" = "No se pudo descargar o verificar el certificado de instalación. Comprueba tu conexión a internet y vuelve a intentarlo o comparte el IPA firmado.";
+"update.ota.checking" = "Comprobando la conexión para la instalación local…";
+"update.ota.install" = "Instalar en este dispositivo";
 "update.ota.ready" = "Tu IPA está firmado. Solicita la instalación mediante un servidor HTTPS temporal en este dispositivo o comparte el archivo.";
 "update.ota.requested" = "Solicitud enviada, sin confirmar. Mantén esta pantalla abierta durante la transferencia. Comprueba la pantalla de inicio para ver la instalación. Listo detiene el uso compartido local.";
-"update.ota.setup" = "Guardar perfil de confianza";
 "update.ota.share" = "Compartir IPA firmado";
 "update.ota.unavailable" = "La instalación local no está disponible o la solicitud caducó. Comprueba la pantalla de inicio antes de reintentar o comparte el IPA firmado.";
+"update.ota.unreachable" = "No se pudo establecer una conexión segura con local.retrine.app en este dispositivo. Prueba otra red o revisa los filtros DNS. También puedes compartir el IPA firmado.";
 "updater.add" = "Añadir certificado";
 "updater.adhoc" = "Ad Hoc";
 "updater.beta" = "Beta";

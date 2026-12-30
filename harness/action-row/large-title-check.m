@@ -66,6 +66,9 @@ UIView *SGRFindByIdentifier(UIView *root, NSString *identifier, const void *cach
 @interface Swipe : NSObject
 @property (nonatomic, strong) UIViewController *from, *to;
 @property (nonatomic) BOOL isCancelled;
+@property (nonatomic) BOOL initiallyInteractive;
+@property (nonatomic) BOOL isAnimated;
+@property (nonatomic) BOOL completionOnly;
 @property (nonatomic) BOOL refuses;
 @property (nonatomic) NSUInteger registrations;
 @property (nonatomic, copy) void (^finish)(id);
@@ -78,7 +81,7 @@ UIView *SGRFindByIdentifier(UIView *root, NSString *identifier, const void *cach
     self.registrations++;
     if (self.refuses) return NO;
     self.finish = completion;
-    return YES;
+    return !self.completionOnly;
 }
 @end
 
@@ -165,6 +168,57 @@ static void artistBarTransitions(void) {
         CHECK([artist.navigationItem.standardAppearance.backgroundColor isEqual:UIColor.blackColor] == !pop.isCancelled);
     }
     puts("PASS glass bar appearance ownership during Album to Artist and cancelled/completed Artist to Search");
+
+    artist.view.accessibilityIdentifier = @"creator-page";
+    [nav.view layoutIfNeeded];
+    // Off-window Catalyst bars have no UIKit children. Mount the backdrop like the title controls below.
+    UIView *background = [[NSClassFromString(@"_UIBarBackground") alloc] initWithFrame:nav.navigationBar.bounds];
+    CHECK(background && !background.layer.mask);
+    background.backgroundColor = UIColor.blackColor;
+    [nav.navigationBar insertSubview:background atIndex:0];
+    Swipe *cancelled = [Swipe new], *completed = [Swipe new], *back = [Swipe new];
+    cancelled.initiallyInteractive = completed.initiallyInteractive = YES;
+    cancelled.isCancelled = YES;
+    cancelled.completionOnly = completed.completionOnly = YES;
+    for (Swipe *pop in @[cancelled, completed, back]) {
+        pop.from = artist;
+        pop.to = search;
+        pop.isAnimated = YES;
+        nav.swipe = pop;
+        [search viewWillAppear:YES];
+        CHECK(background.superview == nav.navigationBar && background.layer.mask && !nav.navigationBar.layer.mask && pop.finish);
+        CHECK([artist.navigationItem.standardAppearance.backgroundColor isEqual:UIColor.blackColor]);
+        nav.swipe = nil;
+        pop.finish(pop);
+        CHECK(!background.layer.mask);
+    }
+    Swipe *refused = [Swipe new];
+    refused.isAnimated = YES;
+    refused.from = artist;
+    refused.to = search;
+    refused.refuses = YES;
+    nav.swipe = refused;
+    [search viewWillAppear:YES];
+    CHECK(background.layer.mask && !refused.finish);
+    nav.swipe = nil;
+    [search viewWillAppear:NO];
+    CHECK(!background.layer.mask);
+
+    Swipe *other = [Swipe new];
+    other.isAnimated = YES;
+    other.from = album;
+    other.to = search;
+    nav.swipe = other;
+    [search viewWillAppear:YES];
+    CHECK(!background.layer.mask);
+    nav.swipe = nil;
+    [nav setViewControllers:@[artist, search] animated:NO];
+    other.from = artist;
+    nav.swipe = other;
+    [search viewWillAppear:YES];
+    CHECK(background.superview == nav.navigationBar && !background.layer.mask);
+    nav.swipe = nil;
+    puts("PASS shared backdrop concealed only during animated artist pops");
 }
 
 static void toggle(BOOL show) {

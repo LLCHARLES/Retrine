@@ -5,6 +5,8 @@
 // doubles. A failed check exits 1 with its name.
 #import <UIKit/UIKit.h>
 #import "../reduce-motion-fixture.h"
+#import "Core/SGPowerMode.h"
+#import "Settings/SGMotion.h"
 #import "../harness-fail.h"
 #import "../shared/progress-line.h"
 #import "Shared/Player/PlayerState.h"
@@ -226,6 +228,13 @@ static void expect(NSString *name, UIView *page, NSString *title, NSString *arti
 
 // The text size is the app's (stubs.m) and the window's traits, which is how UIKit tells a view the size changed.
 extern UIContentSizeCategory sg_harnessTextSize;
+extern SGRLook *sg_harnessLook;
+@interface HarnessLook : NSObject
+@property (nonatomic) BOOL square;
+@property (nonatomic) UIColor *barInk, *barDim;
+@end
+@implementation HarnessLook
+@end
 
 static void setTextSize(UIWindow *window, UIContentSizeCategory category) {
     sg_harnessTextSize = category;
@@ -265,6 +274,38 @@ static void checkTextSize(void) {
     }
     if ([small isEqualToString:large]) HARNESS_FAIL(@"same %@ / %@", small, large);
     HARNESS_CHECK([textLook(kept) isEqualToString:small]);
+}
+
+static void checkMarqueeHeat(SGMarqueeLabel *title) {
+    NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
+    id motion = [prefs objectForKey:SGKeyMotionLowPower], optimize = [prefs objectForKey:SGKeyOptimizeLowPower];
+    SGSetEnabled(SGKeyMotionLowPower, YES);
+    SGSetEnabled(SGKeyOptimizeLowPower, YES);
+    Method thermal = class_getInstanceMethod(NSProcessInfo.processInfo.class, @selector(thermalState));
+    Method power = class_getInstanceMethod(NSProcessInfo.processInfo.class, @selector(isLowPowerModeEnabled));
+    __block NSProcessInfoThermalState heat = NSProcessInfoThermalStateNominal;
+    IMP readHeat = imp_implementationWithBlock(^NSProcessInfoThermalState(id info) { return heat; });
+    IMP readPower = imp_implementationWithBlock(^BOOL(id info) { return YES; });
+    IMP oldHeat = method_setImplementation(thermal, readHeat);
+    IMP oldPower = method_setImplementation(power, readPower);
+    CALayer *strip = title.subviews.firstObject.layer;
+    CAAnimation *(^post)(NSProcessInfoThermalState) = ^CAAnimation *(NSProcessInfoThermalState state) {
+        heat = state;
+        [NSNotificationCenter.defaultCenter postNotificationName:NSProcessInfoThermalStateDidChangeNotification object:nil];
+        [title layoutIfNeeded];
+        return [strip animationForKey:@"sg.marquee"];
+    };
+    CFTimeInterval start = post(NSProcessInfoThermalStateNominal).beginTime;
+    HARNESS_CHECK(start && post(NSProcessInfoThermalStateFair).beginTime == start);
+    HARNESS_CHECK(!post(NSProcessInfoThermalStateSerious));
+    HARNESS_CHECK(post(NSProcessInfoThermalStateFair));
+    method_setImplementation(power, oldPower);
+    method_setImplementation(thermal, oldHeat);
+    imp_removeBlock(readPower);
+    imp_removeBlock(readHeat);
+    [prefs setObject:motion forKey:SGKeyMotionLowPower];
+    [prefs setObject:optimize forKey:SGKeyOptimizeLowPower];
+    SGPrefsChanged();
 }
 
 // The pager lays out its neighbour before scrolling it into view. No placeText or
@@ -369,6 +410,7 @@ static void checkPagedMarquee(BOOL reduced) {
         HARNESS_CHECK(!text.title.scrollingPaused && [label animationForKey:@"sg.marquee"] && label.speed == 1);
 
         SGMarqueeLabel *standalone = [[SGMarqueeLabel alloc] initWithFrame:CGRectMake(0, 0, 120, 20)];
+        standalone.traitOverrides.displayScale = 2;
         standalone.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
         standalone.text = @"A standalone marquee label whose owner holds scrollingPaused across resign";
         [host addSubview:standalone];
@@ -411,6 +453,7 @@ static void checkPagedMarquee(BOOL reduced) {
         [standalone layoutIfNeeded];
         HARNESS_CHECK([standaloneLayer animationForKey:@"sg.marquee"] && standaloneLayer.speed == 1 &&
                       standaloneLayer.beginTime == 0 && standaloneLayer.timeOffset == 0);
+        checkMarqueeHeat(standalone);
         [standalone removeFromSuperview];
     }
     sg_checks++;
@@ -975,6 +1018,17 @@ static void checkNextButton(void) {
     if (!next || previousIn(row) || !add.hidden || row.arrangedSubviews.lastObject != next || next.hidden || ![stack.arrangedSubviews isEqualToArray:spotify]) {
         HARNESS_FAIL(@"controls default: wanted Next last and Add hidden, got next=%@ prev=%@ addHidden=%d", next, previousIn(row), add.hidden);
     }
+    sg_checks++;
+
+    // A look with a light plate takes its own dark ink for the title and the mod's buttons alike.
+    HarnessLook *look = [HarnessLook new];
+    look.barInk = SGColorRGB(0x0B2740);
+    sg_harnessLook = (id)look;
+    tuckExtras(bar, buttonRow(bar), SGRBarTuckNone, 360);
+    HARNESS_CHECK([next.tintColor isEqual:look.barInk] && [[SGRBarText new].title.textColor isEqual:look.barInk]);
+    sg_harnessLook = nil;
+    tuckExtras(bar, buttonRow(bar), SGRBarTuckNone, 360);
+    HARNESS_CHECK([next.tintColor isEqual:UIColor.whiteColor]);
     sg_checks++;
 
     // Legacy Next off -> Play only.

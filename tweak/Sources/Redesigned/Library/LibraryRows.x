@@ -30,6 +30,22 @@ static char kLineKey;
 static char kActionThumbKey, kActionGlassKey, kActionFillsKey;
 static const CGFloat kActionSide = 64;
 
+typedef struct {
+    SGRLibraryLayout layout;
+    SGRLibraryUnderName underName;
+} SGRLibraryRowPreferences;
+static _Atomic BOOL rowPreferencesDirty = YES;
+
+static SGRLibraryRowPreferences rowPreferences(void) {
+    static SGRLibraryRowPreferences prefs;
+    if (rowPreferencesDirty) {
+        rowPreferencesDirty = NO;
+        prefs.layout = SGRLibraryLayoutStored();
+        prefs.underName = SGRLibraryUnderNameStored();
+    }
+    return prefs;
+}
+
 static BOOL actionRow(NSString *row) {
     return [row isEqual:@"AddArtist.Row.Library"] || [row isEqual:@"AddPodcast.Row.Library"] ||
            [row isEqual:@"AddEvent.Row.Library"] || [row isEqual:@"ImportMusic.Row.Library"];
@@ -333,8 +349,9 @@ static UIView *styleDetails(UIView *cell, UIView *item, UIView *art, BOOL grid) 
         if (!CGRectIsEmpty(v.bounds)) [details addObject:v];
     });
     BOOL hasStatusIcons = details.count > 0;
-    SGRLibraryLayout layout = SGRLibraryLayoutStored();
-    SGRLibraryUnderName underName = SGRLibraryUnderNameStored();
+    SGRLibraryRowPreferences prefs = rowPreferences();
+    SGRLibraryLayout layout = prefs.layout;
+    SGRLibraryUnderName underName = prefs.underName;
     BOOL compactRow = !grid && layout == SGRLibraryLayoutCompact;
     BOOL smallGrid = grid && layout == SGRLibraryLayoutSmallGrid;
     BOOL styleTitle = title && (compactRow || smallGrid || (!grid && underName != SGRLibraryUnderNameTypeAndCreator));
@@ -726,7 +743,7 @@ static void style(UIView *cell) {
     UIView *thumb = gridArtwork(art) ? nil : art;
     UIView *item = itemAround(cell, art);
     BOOL action = actionRow(item.accessibilityIdentifier);
-    SGRLibraryLayout layout = SGRLibraryLayoutStored();
+    SGRLibraryLayout layout = rowPreferences().layout;
     BOOL compactRow = thumb && !action && layout == SGRLibraryLayoutCompact;
     BOOL smallGrid = !thumb && art && layout == SGRLibraryLayoutSmallGrid;
     applyCompactRow(cell, item, thumb, compactRow);
@@ -782,10 +799,13 @@ static void style(UIView *cell) {
 %ctor {
     if (!SGRedesignedUI()) return;
     sg_liveCells = [NSHashTable weakObjectsHashTable];
+    [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil
+                                                usingBlock:^(NSNotification *note) { rowPreferencesDirty = YES; }];
     [NSNotificationCenter.defaultCenter addObserverForName:SGRLibraryLayoutDidChangeNotification
                                                     object:nil
                                                      queue:nil
                                                 usingBlock:^(NSNotification *note) {
+        rowPreferencesDirty = YES;
         dispatch_block_t refresh = ^{
             for (UIView *cell in sg_liveCells.allObjects) [cell setNeedsLayout];
         };

@@ -31,6 +31,8 @@
         style:UIBarButtonItemStylePlain target:self action:@selector(reset)];
     self.tableView.allowsSelectionDuringEditing = YES;
     _titles = @{
+        SGRMenuGoAlbum: SGL(@"player.menu.go_to_album", @"Go to Album"),
+        SGRMenuGoArtist: SGL(@"settings.localmusic.go_artist", @"Go to Artist"),
         @"save": SGL(@"player.menu.add.save", @"Save to Your Library"),
         @"hide": SGL(@"menu.hide", @"Hide song"),
         @"chapters": SGL(@"menu.chapters", @"Chapters"),

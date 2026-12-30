@@ -53,7 +53,7 @@ static SGRLook *glossy(BOOL night) {
     look.plate = ^UIImage *(CGSize size, CGFloat radius) { return SGRTextureGlossPlate(size, radius, night); };
     look.chosen = ^UIImage *(CGSize size) { return SGRTextureGlossChosen(size, night); };
     look.barInk = night ? UIColor.whiteColor : rgb(0x0B2740);
-    look.barDim = night ? rgb(0xB4C6D8) : rgb(0x47637D);
+    look.barDim = night ? rgb(0xB4C6D8) : rgb(0x435E77);
     look.chosenGlyph = night ? rgb(0x04121F) : rgb(0x0B2740);
     look.chosenInk = look.chosenGlyph;
     look.addGround = rgb(night ? 0x14304A : 0xD9F2FF);

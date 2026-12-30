@@ -198,6 +198,12 @@ static inline void SGRSearchBrowseWillDisappear(UIViewController *browse) {
     objc_setAssociatedObject(browse, sel_registerName("sgr_searchPushedChild"), pushedChild ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
+static inline void SGRSearchModSettingsDidAppear(UIViewController *browse, UIWindow *window) {
+    // Mod Settings ends the visit even when it was pushed through Spotify Settings.
+    objc_setAssociatedObject(browse, sel_registerName("sgr_searchPushedChild"), nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    SGRResetSearchVisit(window);
+}
+
 static inline void SGRSearchBrowseDidAppear(UIViewController *browse) {
     UIWindow *window = browse.viewIfLoaded.window;
     SEL pushed = sel_registerName("sgr_searchPushedChild");

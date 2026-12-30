@@ -82,6 +82,10 @@ static void drainMain(void) {
 }
 
 static void turns(UICollectionViewCell *cell, NSString *key, NSString *another) {
+    // CFPreferences keeps this program's settings across runs, including a run that failed halfway.
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:key];
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:another];
+    SGPrefsChanged();
     CHECK(height(cell) == 80 && height(cell) == 80);
     SGSetEnabled(key, YES);
     CHECK(height(cell) == 0 && height(cell) == 0);
@@ -107,6 +111,10 @@ int main(void) {
     @autoreleasepool {
         turns(cellOf(@"Home_EvoPageImplHarness", @"Discovery_PromoElementHarness"), SGHideHomePromo, SGHideHomeDJ);
         turns(cellOf(@"NowPlaying_ScrollAPIHarness", @"CreatorBiographyHarness"), SGHideAboutArtist, SGHideMerch);
+        turns(cellOf(@"NowPlaying_ScrollAPIHarness", @"_TtGC13Element_UIKit11ElementViewV15OnTour_ModelKit15OnTourCardModelP_P__"), SGHideLiveEvents, SGHideMerch);
+        UICollectionViewCell *onTourIdentifierCell = cellOf(@"NowPlaying_ScrollAPIHarness", @"EncoreCardHarness");
+        onTourIdentifierCell.contentView.subviews.firstObject.subviews.firstObject.accessibilityIdentifier = @"Components.UI.OnTourEventCard";
+        turns(onTourIdentifierCell, SGHideLiveEvents, SGHideMerch);
         turns(rowOf(@"CreativeWorkPlatform.CreativeWorkTemplateView", @"Merch"), SGHideAlbumMerch, SGHideAlbumConcerts);
         turns(rowOf(@"creator-page", @"Popular"), SGHideArtistPopular, SGHideArtistLikedSongs);
 

@@ -29,7 +29,7 @@ INPUTS = (
     "NativeDownloads/src/", "NativeDownloads/targets/", "NativeDownloads/tools/",
     "vendor/audio/", "vendor/clover-wgsl/", "vendor/zsign/", "icons/*.png", "scripts/build-extension.sh", "scripts/whats-new.sh",
     "scripts/build-appgroups.sh", "scripts/add-icons.sh", "scripts/prebuilt_kit.py",
-    "version.txt", "CHANGELOG.md",
+    "version.txt", "CHANGELOG.md", "plist/RetrineLaunch.storyboardc/",
 )
 GENERATED = {
     "tweak/Sources/Shared/Flags/SGFlagList.m", "tweak/Sources/App/Onboarding/SGWhatsNewNotes.h",
@@ -352,6 +352,7 @@ def build(out, driver=False):
         (stage / "appgroups").mkdir()
         run("scripts/build-appgroups.sh", stage / "appgroups/SpotifyGlassAppGroups.dylib")
         run("scripts/add-icons.sh", "--render", stage / "icons")
+        shutil.copytree(ROOT / "plist/RetrineLaunch.storyboardc", stage / "RetrineLaunch.storyboardc")
 
         for profile in PROFILES:
             for point in profile.export_points:

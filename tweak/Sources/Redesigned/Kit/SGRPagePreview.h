@@ -142,6 +142,7 @@ SGRPreviewHeader *SGRPreviewAddHeader(SGRPagePreview *card, NSUInteger cover, NS
 // its title in the accent color.
 @interface SGRPreviewTracks : NSObject
 @property (nonatomic, weak, readonly) UIView *part;
+@property (nonatomic) BOOL neutralPlaying;                  // the playing track on a faint band instead of in the accent
 @property (nonatomic) BOOL showsArtists;                    // the artist line under each title; YES until set
 @property (nonatomic, copy) NSArray<NSString *> *trailing;  // a word before each row's ⋯, nil for none
 @end
