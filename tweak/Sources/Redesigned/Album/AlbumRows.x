@@ -1077,7 +1077,7 @@ static void placeDownload(SGRAlbumDownload *download, UIView *row) {
 
 @interface SGRAlbumCountLabel : UILabel
 @property (nonatomic, strong) UITraitCollection *measuredTraits;
-@property (nonatomic) CGSize singleSize, wrapLimit, wrappedSize;
+@property (nonatomic) CGSize naturalSize, wrapLimit, wrappedSize;
 @end
 @implementation SGRAlbumCountLabel @end
 
@@ -1128,18 +1128,26 @@ static UIView *applyCount(UIView *cell, UIView *row, UIView *page, UIView *menu,
             (!hadTitle && titleOf(row))) [weakCell setNeedsLayout];
     }];
     SGRAlbumCountPage *state = spotify ? spotifyCountsForPage(page) : nil;
-    BOOL reserveControls = spotify && below;
     BOOL unplaced = CGRectIsNull(trailing);
-    if (!title || (unplaced && !reserveControls)) return nil;
+    if (!title || (unplaced && (!spotify || !below))) return nil;
     NSString *text;
     NSString *uri = nil;
     if (spotify) {
         uri = SGSpotifyTrackFromMenu(identifier);
-        text = SGRAlbumSpotifyPlaysText(uri ? state.counts[uri] : nil);
+        NSNumber *plays = uri ? state.counts[uri] : nil;
+        text = SGRAlbumSpotifyPlaysText(plays);
     } else text = SGRAlbumPlaysText(SGRAlbumPlayCount(album, title.text));
-    BOOL pending = reserveControls && state.albumURI && (!state.counts || !uri);
+    BOOL pending = spotify && below && state.albumURI && (!state.counts || (!uri && state.counts.count));
     if (!text && !pending) return nil;
-    if (!CGAffineTransformIsIdentity(title.transform)) return title;
+    SGRCreditChange *credit = spotify ? objc_getAssociatedObject(cell, &kChangeKey) : nil;
+    if (!credit.titleCentered && !CGAffineTransformIsIdentity(title.transform)) return title;
+    if (spotify) {
+        NSString *formatted = text ?: SGRAlbumSpotifyPlaysText(@1);
+        NSUInteger digit = [formatted rangeOfCharacterFromSet:NSCharacterSet.decimalDigitCharacterSet].location;
+        if (digit == NSNotFound) return nil;
+        NSString *caption = [[formatted substringToIndex:digit] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        text = [caption stringByAppendingFormat:@"\n%@", pending ? @"" : [formatted substringFromIndex:digit]];
+    }
 
     SGRAlbumCountLabel *count = objc_getAssociatedObject(cell, &kCountKey);
     if (!count) {
@@ -1156,43 +1164,32 @@ static UIView *applyCount(UIView *cell, UIView *row, UIView *page, UIView *menu,
         if (newFont) count.font = font;
         if (newText) count.text = text;
         if (count.numberOfLines != 1) resetCountLayout(count);
-        CGSize single = [count sizeThatFits:CGSizeMake(CGFLOAT_MAX, CGFLOAT_MAX)];
-        count.singleSize = CGSizeMake(ceil(single.width), ceil(single.height));
+        if (spotify) count.numberOfLines = 2;
+        CGSize natural = [count sizeThatFits:CGSizeMake(CGFLOAT_MAX, CGFLOAT_MAX)];
+        count.naturalSize = CGSizeMake(ceil(natural.width), ceil(natural.height));
         count.measuredTraits = count.traitCollection;
     }
     UIColor *color = SGRPageSecondary();
     if (![count.textColor isEqual:color]) count.textColor = color;
-    CGSize size = count.singleSize;
+    CGSize size = count.naturalSize;
 
     BOOL rtl = row.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-    if (reserveControls) {
-        // Reserve both Encore targets before the stack is placed, but never paint against an estimated anchor.
-        CGFloat inset = kTrackControlInset + 2 * kTrackControlWidth;
-        CGRect slots = CGRectMake(rtl ? CGRectGetMinX(row.bounds) : CGRectGetMaxX(row.bounds) - inset,
-                                  CGRectGetMinY(row.bounds), inset, CGRectGetHeight(row.bounds));
-        trailing = CGRectUnion(trailing, slots);
-        if (!unplaced) {
-            CGRect slot = [menu convertRect:menu.bounds toView:row];
-            trailing = CGRectUnion(trailing, CGRectOffset(slot, rtl ? slot.size.width : -slot.size.width, 0));
-        }
+    if (spotify) {
+        // Both status slots belong to the row even before their glyphs bind.
+        CGFloat inset = kTrackControlInset + kTrackControlWidth / 2;
+        CGFloat center = unplaced ? (rtl ? CGRectGetMinX(row.bounds) + inset : CGRectGetMaxX(row.bounds) - inset)
+                                  : CGRectGetMidX([menu convertRect:menu.bounds toView:row]);
+        CGFloat clearance = 2 * kStatusPitch + kDownloadSide / 2 + kCountTextGap - kCountGap;
+        trailing = CGRectUnion(trailing, CGRectMake(center - (rtl ? 0 : clearance), CGRectGetMinY(row.bounds),
+                                                    clearance, CGRectGetHeight(row.bounds)));
     }
     SGRAlbumDownload *download = objc_getAssociatedObject(cell, &kDownloadKey);
     if (download && !CGRectIsNull(download.slot)) {
         trailing = CGRectUnion(trailing, CGRectInset(download.slot, kCountGap - kCountTextGap, 0));
     }
     CGFloat edge = rtl ? CGRectGetMaxX(trailing) + kCountGap : CGRectGetMinX(trailing) - kCountGap;
-    CGFloat column = 0, belowWidth = 0;
-    if (reserveControls) {
-        // Split the inline space equally before the digits arrive. Long credits
-        // keep the full column with their count below, even during the fetch.
-        CGRect heading = [title.superview convertRect:labelFrame(frames, title) toView:row];
-        CGFloat room = rtl ? CGRectGetMaxX(heading) - edge : edge - CGRectGetMinX(heading);
-        belowWidth = floor(MIN(room, heading.size.width));
-        column = floor((room - kCountTextGap) / 2);
-        if (column < 3 * title.font.lineHeight) column = 0;
-        if (pending && !column) return nil;
-        if (pending) size = CGSizeMake(column, ceil(count.font.lineHeight));
-    }
+    CGFloat titleBadge = credit.drawnBadge ? kExplicitSide + kBadgeGap : 0;
+    CGFloat titleEdge = edge + (rtl ? titleBadge : -titleBadge);
     CGFloat scale = row.window.screen.scale ?: UIScreen.mainScreen.scale;
     CGRect (^placement)(CGSize) = ^CGRect(CGSize measured) {
         CGFloat y = round((CGRectGetMidY(row.bounds) - measured.height / 2) * scale) / scale;
@@ -1207,39 +1204,47 @@ static UIView *applyCount(UIView *cell, UIView *row, UIView *page, UIView *menu,
             else [icons addObject:item];
         });
     }
+    CGFloat column = 0, belowWidth = 0;
+    if (spotify) {
+        // Split usable text space, excluding the larger of the title mark and native credit badge slots.
+        CGFloat badge = kExplicitSide;
+        for (UILabel *label in labels) if (label != title) badge = MAX(badge, ceil(label.font.lineHeight));
+        CGRect heading = [title.superview convertRect:labelFrame(frames, title) toView:row];
+        CGFloat room = rtl ? CGRectGetMaxX(heading) - edge : edge - CGRectGetMinX(heading);
+        belowWidth = floor(MIN(room, heading.size.width + titleBadge));
+        column = floor((room - kCountTextGap - badge - kBadgeGap) / 2);
+    }
     CGFloat available = MAX(column, size.width);
-    BOOL crowded = NO;
     UIView *obstacle = nil;
     // Fixed-height rows cannot wrap large accessibility text to recover space taken by the count.
     BOOL keepText = !below && UIContentSizeCategoryIsAccessibilityCategory(row.traitCollection.preferredContentSizeCategory);
     for (UILabel *label in labels) {
         CGRect box = [label.superview convertRect:labelFrame(frames, label) toView:row];
-        CGFloat keep = keepText ? box.size.width : MIN(box.size.width, label.font.lineHeight * (label == title ? 3 : 1));
-        CGFloat room = (rtl ? CGRectGetMaxX(box) - edge : edge - CGRectGetMinX(box)) - keep - kCountTextGap;
-        if (reserveControls && room + kCountTextGap < 0 && box.size.width > 0) return label;
+        CGFloat minimum = label == title ? 3 * (spotify ? label.font.pointSize : label.font.lineHeight) : label.font.lineHeight;
+        CGFloat keep = keepText ? box.size.width : MIN(box.size.width, minimum);
+        CGFloat boundary = label == title ? titleEdge : edge;
+        CGFloat room = (rtl ? CGRectGetMaxX(box) - boundary : boundary - CGRectGetMinX(box)) - keep - kCountTextGap;
+        if (spotify && !keepText && label == title && room < size.width && title.text.length) {
+            CGSize textSize;
+            if (fitsTrackLine(title, keep, &textSize)) room += keep - ceil(textSize.width);
+        }
+        if (spotify && below && room + kCountTextGap < 0 && box.size.width > 0) return label;
         if (room < available) { available = room; obstacle = label; }
-        CGFloat inlineWidth = room + keep - (column ?: size.width);
-        // An explicit or age badge may still need its native slot on a long title.
-        if (column && label != title) inlineWidth = MIN(inlineWidth, column - label.font.lineHeight - kBadgeGap);
-        if (spotify && inlineWidth < box.size.width && box.size.width > 0 &&
-            !fitsTrackLine(label, inlineWidth * 2, NULL)) crowded = YES;
     }
     for (UIView *icon in icons) {
         if (CGRectIntersectsRect([icon convertRect:icon.bounds toView:row], frame)) obstacle = icon;
     }
-    // A translated count can need two lines. Reserve the same band before and after delivery.
-    BOOL separate = belowWidth > 0 && crowded && singleLineSource(frames, title);
-    BOOL wrapped = NO;
-    if (separate) {
-        CGFloat height = 2 * ceil(count.font.lineHeight);
-        if (size.width > belowWidth) {
-            size = wrappedCountSize(count, belowWidth, height);
-            if (!size.width) return obstacle;
-            wrapped = YES;
+    BOOL separate = NO;
+    BOOL wrapped = spotify;
+    if (spotify) {
+        if (count.numberOfLines != 2) count.numberOfLines = 2;
+        if (count.lineBreakMode != NSLineBreakByWordWrapping) count.lineBreakMode = NSLineBreakByWordWrapping;
+        separate = available < size.width || (obstacle && [icons containsObject:obstacle]);
+        if (separate) {
+            if (!below || !singleLineSource(frames, title) || size.width > belowWidth) return obstacle;
+            frame = placement(CGSizeMake(size.width, MAX(size.height, 2 * ceil(count.font.lineHeight))));
         }
-        frame = placement(CGSizeMake(size.width, height));
-    } else if (obstacle || crowded || (column && size.width > column)) {
-        BOOL fitsSingle = !obstacle;
+    } else if (obstacle) {
         CGRect band = placement(CGSizeMake(size.width, 2 * size.height));
         for (UIView *icon in icons) {
             CGRect box = [icon convertRect:icon.bounds toView:row];
@@ -1248,24 +1253,11 @@ static UIView *applyCount(UIView *cell, UIView *row, UIView *page, UIView *menu,
             if (room < available) { available = room; obstacle = icon; }
         }
         available = floor(available);
-        // Prefer a break before the formatted number, including locales with spaces between digit groups.
-        CGFloat preferred = column ? MIN(column, available) : available;
-        if (crowded) {
-            NSUInteger digit = [text rangeOfCharacterFromSet:NSCharacterSet.decimalDigitCharacterSet].location;
-            if (text && digit != NSNotFound) {
-                NSDictionary *attributes = @{NSFontAttributeName:count.font};
-                CGFloat prefix = [[text substringToIndex:digit] sizeWithAttributes:attributes].width;
-                CGFloat digits = [[text substringFromIndex:digit] sizeWithAttributes:attributes].width;
-                preferred = MIN(available, ceil(MAX(prefix, digits)));
-            }
-        }
-        CGSize full = wrappedCountSize(count, preferred, band.size.height);
-        if (!full.width && preferred < available && !fitsSingle)
-            full = wrappedCountSize(count, available, band.size.height);
+        CGSize full = wrappedCountSize(count, available, band.size.height);
         if (full.width && CGRectContainsRect(row.bounds, placement(full))) {
             wrapped = YES;
             frame = placement(full);
-        } else if (!fitsSingle) return obstacle;
+        } else return obstacle;
     }
     if (!CGRectContainsRect(row.bounds, frame)) return obstacle ?: menu;
     if (wrapped) {
@@ -1277,18 +1269,13 @@ static UIView *applyCount(UIView *cell, UIView *row, UIView *page, UIView *menu,
         *below = count;
         frame.origin.y = count.frame.origin.y;
     }
-    CGFloat reserved = MAX(MIN(column, available), frame.size.width) + kCountTextGap;
-    CGFloat limit = separate ? edge : edge + (rtl ? reserved : -reserved);
+    CGFloat reserved = separate ? 0 : MAX(MIN(column, available), frame.size.width) + kCountTextGap;
     NSUInteger narrowed = 0;
     for (UILabel *label in labels) {
-        CGFloat boundary = limit;
-        if (column && !separate && label != title && column > label.font.lineHeight + kBadgeGap) {
-            CGRect box = [label.superview convertRect:labelFrame(frames, label) toView:row];
-            CGFloat width = column - label.font.lineHeight - kBadgeGap;
-            boundary = rtl ? MAX(limit, CGRectGetMaxX(box) - width) : MIN(limit, CGRectGetMinX(box) + width);
-        }
-        if (narrowLabel(frames, label, row, boundary, rtl)) narrowed++;
+        CGFloat boundary = label == title ? titleEdge : edge;
+        if (narrowLabel(frames, label, row, boundary + (rtl ? reserved : -reserved), rtl)) narrowed++;
     }
+    if (credit.drawnBadge) credit.titleWidth = MIN(credit.titleWidth, labelFrame(frames, title).size.width);
     if (!CGRectEqualToRect(count.frame, frame)) count.frame = frame;
     if (pending || unplaced) return obstacle;
     if (count.superview != row) [row addSubview:count];
@@ -2312,8 +2299,11 @@ static void applyRow(UIView *cell, UIView *page) {
     NSArray *controls = trailingControls(menu, row, &saved);
     SGRAlbumDownload *download = reserveDownload(cell, row, menu, saved, title, line, frames, rtl);
     UILabel *below = nil;
+    // Measure Spotify's column against the artist's final origin, after both badge slots are vacated.
+    BOOL spotifyRow = inRow && SGRAlbumUsesSpotifyCounts();
+    if (spotifyRow) applyCredit(cell, row, hideArtist, container, subtitle, title, wrapper, frames);
     UIView *obstacle = inRow ? applyCount(cell, row, page, menu, controls, line, title, hideArtist ? artist : nil, frames, checks, list ? &below : NULL) : nil;
-    applyCredit(cell, row, hideArtist, container, subtitle, title, wrapper, frames);
+    if (!spotifyRow) applyCredit(cell, row, hideArtist, container, subtitle, title, wrapper, frames);
     SGRCreditChange *credit = objc_getAssociatedObject(cell, &kChangeKey);
     CGFloat bottom = fitTrack((id)cell, row, credit, title, aligned, artist, line, indicator, frames, list, below);
     placeDownload(download, row);
@@ -2489,12 +2479,20 @@ static void rowLaidOut(UIView *view) {
 static void motionBatch(UICollectionView *list, NSInteger delta) {
     NSInteger depth = [objc_getAssociatedObject(list, &kMotionBatchDepth) integerValue] + delta;
     objc_setAssociatedObject(list, &kMotionBatchDepth, depth ? @(depth) : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (delta > 0) SGRAlbumCancelOpeningRows(list);
+    if (!depth) SGRAlbumFitOpeningRows(list);
     if (!depth && objc_getAssociatedObject(SGRAlbumPageOf(list), &kMotionRowKey))
         for (UICollectionViewCell *cell in list.visibleCells) [cell setNeedsLayout];
 }
 
 %group SGRAlbumCollectionHooks
 %hook SGRAlbumCollection
+- (void)didMoveToWindow {
+    %orig;
+    UICollectionView *list = (id)self;
+    if (!list.window) SGRAlbumCancelOpeningRows(list);
+    else if (!objc_getAssociatedObject(list, &kMotionBatchDepth)) SGRAlbumFitOpeningRows(list);
+}
 - (void)layoutSubviews {
     UICollectionView *list = (id)self;
     UIView *page = SGRAlbumPageOf(list.superview);
@@ -2506,6 +2504,7 @@ static void motionBatch(UICollectionView *list, NSInteger delta) {
     %orig;
     // A footer can bring in a prepainted wrapper without another layout pass on its cell.
     if (page) {
+        if (!objc_getAssociatedObject(list, &kMotionBatchDepth)) SGRAlbumFitOpeningRows(list);
         for (UICollectionViewCell *cell in list.visibleCells) {
             if (SGRAlbumFooterContent(cell.contentView.subviews.firstObject)) SGRClearCellPaint(cell);
         }

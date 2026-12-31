@@ -324,6 +324,10 @@ SGModSection *SGRLibrarySection(void) {
         SGL(@"settings.library.keep_filter.title", @"Keep filter"),
         SGL(@"settings.library.keep_filter.subtitle", @"Remember the active Library filter chip across launches"),
         SGRKeyLibraryKeepFilter));
+    SGModRow *singles = SGOptionRow(
+        SGL(@"settings.library.singles.title", @"Singles in Downloaded"),
+        SGL(@"settings.library.singles.subtitle", @"Adds a Singles filter beside Playlists and Albums when Downloaded is selected"),
+        SGRKeyLibrarySingles);
     SGModRow *searchStays = SGAppliesAtOnce(SGOptionRow(
         SGL(@"settings.library.search_stays.title", @"Persistent search"),
         SGL(@"settings.library.search_stays.subtitle", @"Pin a glass search bar below the Library header"),
@@ -363,6 +367,7 @@ SGModSection *SGRLibrarySection(void) {
                         SGL(@"settings.library.compact.subtitle", @"Hides the filter chips under the title. A menu beside it sorts, switches between list and grid, and clears a filter, through Spotify's own controls."),
                         SGRKeyLibraryHideChips), @"libraryPage"),
             keepFilter,
+            SGNeedsRestart(singles),
             searchStays,
             SGNeedsRestart(pinned),
             showLiked,

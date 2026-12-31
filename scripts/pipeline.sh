@@ -86,6 +86,9 @@ if [ "$PIXIE" = 1 ]; then
 else
   python3 -B "$ROOT/NativeDownloads/tools/build_retrine_9190.py" "$IN" --check-clean ${OUT:+--output "$OUT"} ${KIT_ARG[@]+"${KIT_ARG[@]}"}
 fi
+SIGNATURE_CHECK=(--check-input "$IN")
+[ "$NO_PLUGINS" = 1 ] && SIGNATURE_CHECK+=(--no-plugins)
+python3 -B "$ROOT/scripts/sync_bundle_signature.py" "${SIGNATURE_CHECK[@]}"
 if [ "$WIREGUARD" = 1 ]; then
   if [ -z "$PREBUILT" ]; then
     command -v go >/dev/null 2>&1 || { echo "WIREGUARD=1 requires Go; install the toolchain from WireGuard/go.mod" >&2; exit 1; }
@@ -277,9 +280,7 @@ else
     EXT_BIN="$APP/PlugIns/$EXT.appex/$EXT"
     if [ -f "$EXT_BIN" ]; then
       echo "==> loading the App Group shim in $EXT"
-      ldid -e "$EXT_BIN" > "$WORK/ents.plist"
       "$ROOT/scripts/insert-dylib.py" "$EXT_BIN" @rpath/SpotifyGlassAppGroups.dylib
-      ldid -S"$WORK/ents.plist" "$EXT_BIN"
     else
       echo "    no $EXT.appex in this IPA"
     fi
@@ -306,6 +307,8 @@ if [ "$PIXIE" = 1 ]; then
   echo "==> adding the guarded Pixie companion"
   python3 -B "$ROOT/NativeDownloads/tools/build_retrine_9190.py" "$APP" --in-place ${KIT_ARG[@]+"${KIT_ARG[@]}"}
 fi
+
+python3 -B "$ROOT/scripts/sync_bundle_signature.py" "$APP"
 
 if [[ -n "$OUT" && "$OUT" != *.app ]]; then
   PACKAGE=(--package-only --output "$OUT")

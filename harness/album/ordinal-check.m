@@ -73,6 +73,8 @@ SGRLab SGRLabInSRGB(CGFloat L, CGFloat c, CGFloat hue) { return (SGRLab){L, 0, 0
 
 @interface _TtC32CreativeWorkPlatform_TemplateKit28CreativeWorkTemplateListView : UIView @end
 @implementation _TtC32CreativeWorkPlatform_TemplateKit28CreativeWorkTemplateListView @end
+void SGRAlbumFitOpeningRows(UICollectionView *list) {}
+void SGRAlbumCancelOpeningRows(UICollectionView *list) {}
 UIView *SGRAlbumPageOf(UIView *view) {
     for (; view; view = view.superview)
         if ([view isKindOfClass:_TtC32CreativeWorkPlatform_TemplateKit28CreativeWorkTemplateListView.class]) return view;
@@ -344,7 +346,7 @@ static void checkCrowded(UIView *page) {
     NSArray *(^geometry)(UICollectionView *) = ^NSArray *(UICollectionView *collection) {
         UICollectionViewCell *cell = [collection cellForItemAtIndexPath:path];
         UILabel *count = find(heart.superview, UILabel.class);
-        HARNESS_CHECK([count.text isEqual:@"Spotify plays: 45,289,155"]);
+        HARNESS_CHECK([count.text isEqual:@"Spotify plays:\n45,289,155"] && count.numberOfLines == 2);
         CGRect heading = [title convertRect:title.bounds toView:cell], credit = [artist convertRect:artist.bounds toView:cell];
         CGRect plays = [count convertRect:count.bounds toView:cell];
         CGRect saved = [heart convertRect:heart.bounds toView:cell], more = [menu convertRect:menu.bounds toView:cell];
@@ -362,9 +364,11 @@ static void checkCrowded(UIView *page) {
                           CGRectGetMaxX(mark) <= CGRectGetMinX(arrow));
             HARNESS_CHECK(fabs(CGRectGetMidY(mark) - CGRectGetMinY(heading) - title.font.lineHeight / 2) < 1);
         }
-        HARNESS_CHECK(!cell.layer.needsLayout && !collection.layer.needsLayout && title.numberOfLines == 0 && artist.numberOfLines == (pointSize ? 0 : 1));
+        HARNESS_CHECK(!cell.layer.needsLayout && !collection.layer.needsLayout && title.numberOfLines == 0 && artist.numberOfLines == 0);
         if (!CGRectContainsRect(cell.bounds, heading) || CGRectGetMaxY(heading) > CGRectGetMinY(credit) ||
-            CGRectGetMaxY(credit) > CGRectGetMinY(plays) || !CGRectContainsRect(cell.bounds, plays))
+            !CGRectContainsRect(cell.bounds, credit) || !CGRectContainsRect(cell.bounds, plays) ||
+            MAX(CGRectGetMaxX(heading), CGRectGetMaxX(credit)) + 8 > CGRectGetMinX(plays) ||
+            fabs(CGRectGetMidY(plays) - CGRectGetMidY(cell.bounds)) > .5)
             HARNESS_FAIL(@"%.0fpt row %@ heading %@ credit %@ plays %@", pointSize, NSStringFromCGRect(cell.bounds),
                          NSStringFromCGRect(heading), NSStringFromCGRect(credit), NSStringFromCGRect(plays));
         return @[[NSValue valueWithCGRect:cell.bounds], [NSValue valueWithCGRect:heading],
@@ -382,7 +386,7 @@ static void checkCrowded(UIView *page) {
         UILabel *count = find(row, UILabel.class);
         if (lateCount) HARNESS_CHECK(!count);
         else {
-            geometry(list);
+            NSArray *menuOnly = geometry(list);
             HARNESS_CHECK(!SGFlag(SGRKeyAlbumTrackNumbers, NO) && !SGEnabled(SGRKeyAlbumHideTrackArtists));
             HARNESS_CHECK(inner.window && !cell.layer.needsLayout);
             download.hidden = NO;
@@ -391,6 +395,9 @@ static void checkCrowded(UIView *page) {
             [list layoutIfNeeded];
             CGRect icon = [download convertRect:download.bounds toView:row];
             HARNESS_CHECK(CGRectGetMidX(menu.frame) - CGRectGetMidX(icon) == 40 && CGRectGetMidY(icon) == CGRectGetMidY(menu.frame));
+            HARNESS_CHECK(CGRectEqualToRect([count convertRect:count.bounds toView:cell], [menuOnly[3] CGRectValue]));
+            HARNESS_CHECK(CGRectEqualToRect([title convertRect:title.bounds toView:cell], [menuOnly[1] CGRectValue]));
+            HARNESS_CHECK(CGRectEqualToRect(cell.bounds, [menuOnly[0] CGRectValue]));
         }
         menu.accessibilityIdentifier = known;
         heart.hidden = badge.hidden = download.hidden = NO;

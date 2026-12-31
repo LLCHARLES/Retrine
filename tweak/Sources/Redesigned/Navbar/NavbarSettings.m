@@ -774,7 +774,6 @@ static NSMutableArray<SGModRow *> *editorRows(NSInteger count) {
     UISegmentedControl *_modeControl;
     UIView *_header;
     SGRLabelCard *_withNames, *_iconsOnly;
-    SGModRow *_tint;
     BOOL _slim, _compact;
     NSMutableArray<NSDictionary *> *_undoStack, *_redoStack;
     UIBarButtonItem *_undoButton, *_redoButton;
@@ -802,6 +801,15 @@ static const NSUInteger kMaxUndoDepth = 50;
     for (SGModRow *row in fade) row.visible = ^BOOL { return !SGRSystemTabBarOn(); };
     sections[SGRNavbarSectionFade] = SGSection(nil, fade);
     sections[SGRNavbarSectionMiniPlayer] = SGSection(SGL(@"settings.player.mini_player.header", @"Mini player"), SGRNowPlayingBarRows(nil));
+    dispatch_block_t refreshTint = ^{
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRKeyTabTint object:nil];
+    };
+    SGModRow *tint = SGRGlassColorRow(SGRBarTintTitle(), SGRKeyTabTint, SGRKeyTabTintAccent, SGRKeyTabTintCustom, refreshTint);
+    SGModRow *translucent = SGOptionRow(SGL(@"settings.tabbar.translucent.title", @"Translucent tab bar"),
+        SGL(@"settings.tabbar.translucent.subtitle", @"Keep Liquid Glass translucent when using a theme"), SGRKeyTabTintTranslucent);
+    translucent.changed = ^(BOOL on) { refreshTint(); };
+    for (SGModRow *row in @[tint, translucent]) row.visible = ^BOOL { return !SGRLookNow() || SGRSystemTabBarOn(); };
+    sections[SGRNavbarSectionTint] = SGSection(nil, @[tint, translucent]);
     if (!(self = [super initWithTitle:SGL(@"settings.tabbar.combined", @"Tab bar & mini player") intro:nil sections:sections footer:nil])) return nil;
     weakSelf = self;
     _undoStack = [NSMutableArray array];
@@ -845,9 +853,6 @@ static const NSUInteger kMaxUndoDepth = 50;
     [self updateUndoButtons];
     _withNames = [[SGRLabelCard alloc] initWithTitle:SGL(@"settings.tabbar.labels.icons_and_names", @"Icons and names") names:YES];
     _iconsOnly = [[SGRLabelCard alloc] initWithTitle:SGL(@"settings.tabbar.labels.icons_only", @"Icons only") names:NO];
-    _tint = SGRGlassColorRow(SGRBarTintTitle(), SGRKeyTabTint, SGRKeyTabTintAccent, SGRKeyTabTintCustom, ^{
-        [NSNotificationCenter.defaultCenter postNotificationName:SGRKeyTabTint object:nil];
-    });
     for (SGRLabelCard *card in @[_withNames, _iconsOnly]) [card addTarget:self action:@selector(labelsPicked:) forControlEvents:UIControlEventTouchUpInside];
     for (NSNotificationName name in @[SGRNavbarStockDidChange, SGRRadioPlacementChanged])
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(compositionDidChange:) name:name object:nil];
@@ -1024,11 +1029,10 @@ static const NSUInteger kMaxUndoDepth = 50;
 }
 
 - (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
-    if (section == SGRNavbarSectionMiniPlayer || section == SGRNavbarSectionFade || section == SGRNavbarSectionActions)
+    if (section == SGRNavbarSectionMiniPlayer || section == SGRNavbarSectionTint || section == SGRNavbarSectionFade || section == SGRNavbarSectionActions)
         return [super tableView:table numberOfRowsInSection:section];
     if (tabSection(section)) return [self group:section].count + 1;
-    if (section == SGRNavbarSectionSymbols && SGBelowiOS26()) return 2;
-    if (section == SGRNavbarSectionTint && SGRLookNow() && !SGRSystemTabBarOn()) return 0;
+    if (section == SGRNavbarSectionSymbols && SGBelowiOS26() && !SGRLookNow()) return 2;
     return section == SGRNavbarSectionLinks ? 2 : 1;
 }
 
@@ -1194,9 +1198,8 @@ static const NSUInteger kMaxUndoDepth = 50;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
-    if (path.section == SGRNavbarSectionMiniPlayer) return [super tableView:table cellForRowAtIndexPath:path];
+    if (path.section == SGRNavbarSectionMiniPlayer || path.section == SGRNavbarSectionTint) return [super tableView:table cellForRowAtIndexPath:path];
     if (path.section == SGRNavbarSectionLabels) return [self labelsCell:table];
-    if (path.section == SGRNavbarSectionTint) return _tint.cell(table);
     if (tabSection(path.section)) {
         if (path.row < (NSInteger)[self group:path.section].count) return [self tabCell:table at:path];
         // A permanent insertion slot lets UIKit target an empty section during interactive reordering.
@@ -1226,7 +1229,8 @@ static const NSUInteger kMaxUndoDepth = 50;
                            SGL(@"settings.tabbar.lens_accent.subtitle", @"Icons and names glow only inside the tab lens; white outside"), nil, nil);
                 UISwitch *toggle = [UISwitch new];
                 toggle.onTintColor = SGAccentFill();
-                toggle.on = SGHidden(SGRKeyNavbarLensAccent);
+                toggle.enabled = SGCurrentVisualMode() == SGModeNormal;
+                toggle.on = !toggle.enabled || SGHidden(SGRKeyNavbarLensAccent);
                 [toggle addTarget:self action:@selector(lensToggled:) forControlEvents:UIControlEventValueChanged];
                 cell.accessoryView = toggle;
                 break;
@@ -1449,7 +1453,7 @@ static const NSUInteger kMaxUndoDepth = 50;
 }
 
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)path {
-    if (path.section == SGRNavbarSectionMiniPlayer) {
+    if (path.section == SGRNavbarSectionMiniPlayer || path.section == SGRNavbarSectionTint) {
         [super tableView:table didSelectRowAtIndexPath:path];
         return;
     }

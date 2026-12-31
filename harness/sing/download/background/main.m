@@ -32,14 +32,28 @@ int main(int argc, char **argv) {
             waitUntil(^BOOL { return finished; });
             [NSFileManager.defaultManager removeItemAtURL:store().folder error:nil];
             for (NSString *key in @[@"harness.model", @"harness.one.paused", @"harness.two.paused"]) [defaults removeObjectForKey:key];
-        } else if ([mode isEqualToString:@"leave"]) {
+        } else if ([mode isEqualToString:@"leave"] || [mode isEqualToString:@"early"]) {
             store().chosen = argc > 4 ? atoi(argv[4]) : 2;
             [store() downloadOverCellular];
-            waitUntil(^BOOL { return store().progress >= number || !store().downloading; });
+            if ([mode isEqualToString:@"early"])
+                waitUntil(^BOOL { return exists(@"download-one/small") && store().progress >= number; });
+            else waitUntil(^BOOL { return store().progress >= number || !store().downloading; });
             CHECK(store().downloading && exists(@"downloading.plist"));
             [defaults synchronize];
             _exit(0);
-        } else if ([mode isEqualToString:@"open"]) {
+        } else if ([mode isEqualToString:@"open"] || [mode isEqualToString:@"handoff"]) {
+            NSURLSessionDownloadTask *stale = nil;
+            NSURLSession *session = nil;
+            if ([mode isEqualToString:@"handoff"]) {
+                session = [[store() sessionOverCellular:YES] session];
+                // Include a task that will never complete in the session's real discovery snapshot.
+                NSDictionary *note = [NSDictionary dictionaryWithContentsOfURL:[store().folder URLByAppendingPathComponent:@"downloading.plist"] error:nil];
+                stale = [session downloadTaskWithURL:[NSURL URLWithString:[sg_repo stringByAppendingString:@"one/small"]]];
+                stale.taskDescription = [note[@"run"] stringByAppendingString:@"one/small"];
+                CHECK(stale.taskDescription && exists(@"download-one/small"));
+            }
+            __block int installs = 0;
+            store().installed = ^{ installs++; };
             __block double first = -1;
             [NSNotificationCenter.defaultCenter addObserverForName:@"harness" object:nil queue:nil usingBlock:^(NSNotification *note) {
                 if (first < 0 && store().progress > 0.01) first = store().progress;
@@ -49,6 +63,18 @@ int main(int argc, char **argv) {
             waitUntil(^BOOL { return !store().downloading; });
             CHECK(first >= number && store().url && !store().error);
             CHECK(!exists(@"downloading.plist") && !store().overCellular);
+            if (stale) {
+                __block BOOL delivered = NO;
+                [session.delegateQueue addOperationWithBlock:^{
+                    id<NSURLSessionDownloadDelegate> delegate = (id)session.delegate;
+                    NSURL *file = [store().folder URLByAppendingPathComponent:@"one/small"];
+                    [delegate URLSession:session downloadTask:stale didFinishDownloadingToURL:file];
+                    [delegate URLSession:session task:stale didCompleteWithError:[NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorCancelled userInfo:nil]];
+                    dispatch_async(dispatch_get_main_queue(), ^{ delivered = YES; });
+                }];
+                waitUntil(^BOOL { return delivered; });
+                CHECK(installs == 1 && [store() isComplete:0] && !store().error && store().progress == 1);
+            }
         } else if ([mode isEqualToString:@"events"]) {
             CHECK(!SGModelBackgroundEvents(@"com.spotify.something", ^{}));
             __block int told = 0;
@@ -93,14 +119,19 @@ int main(int argc, char **argv) {
             CHECK(store().urls.count == 2 && !store().error);
         } else if ([mode isEqualToString:@"other"]) {
             [defaults setInteger:1 forKey:@"harness.model"];
-            SGModelCarryOn();
-            CHECK(!store().downloading && !exists(@"downloading.plist"));
-            __block BOOL empty = NO;
+            __block NSURLSessionTask *big = nil;
             NSURLSession *session = [[store() sessionOverCellular:YES] session];
             [session getAllTasksWithCompletionHandler:^(NSArray<NSURLSessionTask *> *tasks) {
-                dispatch_async(dispatch_get_main_queue(), ^{ empty = YES; });
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    for (NSURLSessionTask *task in tasks)
+                        if ([task.taskDescription hasSuffix:@"one/weights/big"]) big = task;
+                });
             }];
-            waitUntil(^BOOL { return empty; });
+            waitUntil(^BOOL { return big != nil; });
+            SGModelCarryOn();
+            CHECK(!store().downloading && !exists(@"downloading.plist"));
+            waitUntil(^BOOL { return big.state == NSURLSessionTaskStateCompleted; });
+            CHECK(big.error.code == NSURLErrorCancelled);
         } else return 2;
         [defaults synchronize];
         return 0;

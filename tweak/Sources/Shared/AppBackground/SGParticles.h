@@ -27,7 +27,7 @@ static const SGParticleRange SGParticleOpacity = {SGKeyParticleOpacity, 15, 100,
 NSInteger SGParticleValue(SGParticleRange range);
 SGParticlePreset SGParticleSelection(void);
 NSInteger SGParticleColor(void);
-CGFloat SGParticleMotionPolicy(BOOL reduce, BOOL lowPower, NSProcessInfoThermalState thermal, BOOL optimized);
+CGFloat SGParticleMotionPolicy(BOOL reduce, BOOL lowPower, NSProcessInfoThermalState thermal);
 CAEmitterLayer *SGParticleEmitter(CGSize size, CGFloat policy);
 void SGBackgroundObserveParticlePages(void (*attach)(UIView *root));
 BOOL SGParticlePageRoot(UIView *view);

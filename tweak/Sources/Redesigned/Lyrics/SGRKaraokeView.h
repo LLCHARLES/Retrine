@@ -55,6 +55,8 @@ static inline CGFloat SGRKaraokeAnchorIn(CGFloat height) {
 // Where the sung line rests, in points from the top; 0, the default, rests it at a share of the height. The
 // player's lines on their own under its title set it to rest the line where the Music app's does.
 @property (nonatomic) CGFloat anchorTop;
+// Space gained while controls are hidden is for context, not for moving the sung line.
+@property (nonatomic) UIEdgeInsets anchorInsets;
 // The ascent of the lines' font, so a caller can rest the sung line's baseline rather than its top.
 @property (nonatomic, readonly) CGFloat lineAscent;
 @property (nonatomic, readonly) BOOL untimed;

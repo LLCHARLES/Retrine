@@ -388,6 +388,7 @@
 "home.welcome.evening" = "Guten Abend";
 "home.welcome.morning" = "Guten Morgen";
 
+"library.filter.singles" = "Singles";
 "library.pin.move_earlier" = "Nach vorne verschieben";
 "library.pin.move_later" = "Nach hinten verschieben";
 
@@ -400,8 +401,31 @@
 "liked.confirm" = "Aus Lieblingssongs entfernen? (%lu)";
 
 "liked.failed" = "Ausgewählte Songs konnten nicht aktualisiert werden.";
+"liked.filters" = "Eigene Filter";
+"liked.filters.add" = "Filter hinzufügen";
+"liked.filters.cached" = "Gespeicherte Ergebnisse zeigen";
+"liked.filters.cloud" = "Diesen Filternamen mit Titeln und Künstlern von %2$lu Songs an %1$@ senden? Dein Anbieter kann dafür Gebühren berechnen.";
+"liked.filters.detail" = "Füge beim nächsten Öffnen der Lieblingssongs eigene Genre- und Stimmungsfilter hinzu.";
+"liked.filters.example" = "z. B. Rage Rap";
+"liked.filters.hint" = "Genre oder Stimmung eingeben, bis zu %d Zeichen. Eine Namensänderung löscht gespeicherte Treffer.";
+"liked.filters.invalid" = "Die KI hat eine unlesbare Antwort geliefert. Tippe zum Fortfahren auf den Filter.";
+"liked.filters.local" = "%@ prüft %lu Songs auf diesem Gerät. Nichts wird an einen KI-Dienst gesendet.";
+"liked.filters.manage" = "Filter verwalten";
+"liked.filters.privacy" = "Apple Intelligence arbeitet auf diesem Gerät. Cloud-Dienste erhalten Filtername, Songtitel und Künstler nur nach deiner Bestätigung. Schlüssel unter Mod-Einstellungen › API-Schlüssel verwalten.";
+"liked.filters.progress" = "%lu von %lu Songs geprüft";
+"liked.filters.rename" = "Filter umbenennen";
+"liked.filters.rescan" = "Erneut scannen";
+"liked.filters.scan" = "Songs scannen";
+"liked.filters.service" = "KI-Dienst";
+"liked.filters.settings" = "Filtereinstellungen";
+"liked.filters.storage" = "Filterergebnisse konnten nicht gespeichert werden.";
+"liked.filters.unavailable" = "Wähle in den Filtereinstellungen einen verfügbaren KI-Dienst. Cloud-Dienste benötigen einen Schlüssel unter Mod-Einstellungen › API-Schlüssel.";
 
 "liked.follow" = "Akzentfarbe folgen";
+"liked.index" = "Songtitel-Index";
+"liked.index.hint" = "Tippe oder ziehe über das Alphabet, um zu einem Song zu springen. Wirkt beim nächsten Öffnen der Liste.";
+"liked.index.liked" = "Titel-Index in Lieblingssongs";
+"liked.index.playlist" = "Titel-Index in Playlists";
 
 "liked.none" = "Auswahl aufheben";
 
@@ -1004,6 +1028,9 @@
 "settings.album.hide.year.subtitle" = "Erscheinungsjahr in der Kopfzeile";
 "settings.album.hide.year.title" = "Erscheinungsjahr";
 "settings.album.hide.you_might_like.title" = "Das könnte dir auch gefallen";
+"settings.album.recommendations" = "Albumempfehlungen";
+"settings.album.recommendations.subtitle" = "Alben und EPs statt der Vorschläge von Spotify anzeigen.";
+"album.recommendations.heading" = "Das könnte dir gefallen";
 "settings.album.hide_track_artists.title" = "Wiederholte Titelkünstler";
 "settings.album.logo_effect.subtitle" = "Verwendet den für Künstler gewählten Logo-Effekt.";
 "settings.album.logo_effect.title" = "Logo-Effekt auf Album-Logos";
@@ -1184,6 +1211,7 @@
 "settings.appicon.edit" = "Bearbeiten";
 "settings.appicon.error.alert.message" = "iOS hat Spotify das Ändern des Symbols nicht erlaubt. Öffne Spotify vom Home-Bildschirm und versuch es erneut.";
 "settings.appicon.error.alert.title" = "Symbol wurde nicht geändert";
+"settings.appicon.error.mismatch.message" = "Spotify ist als %@ installiert, aber mit der App-ID %@ signiert. Damit iOS das Ändern des App-Symbols zulässt, signiere Spotify erneut mit der passenden Bundle-ID und installiere es neu.";
 "settings.appicon.find" = "Symbole suchen";
 "settings.appicon.group.anniversary" = "20. Jubiläum";
 "settings.appicon.group.art" = "Illustrationen";
@@ -1222,6 +1250,7 @@
 "settings.artist.disc.hide_local" = "Spotify-Veröffentlichungen werden auf dieser Seite ausgeblendet. Lokale Alben werden getrennt, ohne Dateien zu löschen.";
 "settings.artist.disc.later" = "Nach hinten verschieben";
 "settings.artist.disc.link" = "Lokale Alben verknüpfen";
+"settings.artist.disc.link_button" = "Schaltfläche „Lokale Alben verknüpfen“";
 "settings.artist.disc.loading" = "Suche Songs und Kollaborationen…";
 "settings.artist.disc.missing" = "Dateien nicht verfügbar";
 "settings.artist.disc.mixtape" = "Mixtape";
@@ -1369,6 +1398,19 @@
 "settings.artist.releases.scope" = "Nur für die vollständige Diskografie und „Erscheint auf“. In der Vorschau im Künstlerprofil bleibt das Veröffentlichungsdatum sichtbar.";
 "settings.artist.releases.selecting" = "Kompakt bei Auswahl";
 "settings.artist.releases.type_year" = "Typ • Jahr";
+"settings.artist.review.duplicates" = "Duplikate";
+"settings.artist.review.empty" = "Noch keine Ergebnisse";
+"settings.artist.review.exclusive" = "Exklusiv";
+"settings.artist.review.limited" = "Zu viele Anfragen. Versuche es später erneut.";
+"settings.artist.review.none" = "Keine exklusiven Songs";
+"settings.artist.review.ordinary" = "Ohne Exklusive wählen";
+"settings.artist.review.progress" = "Scannen… Abgeschlossene Anfragen: %lu";
+"settings.artist.review.remaining" = "Noch zu scannen: %lu";
+"settings.artist.review.same" = "Gleiche Aufnahmen";
+"settings.artist.review.similar" = "Ähnlich · Versionen prüfen";
+"settings.artist.review.title" = "Duplikate und Compilations prüfen";
+"settings.artist.review.unchecked" = "Nicht prüfbar: %lu";
+"settings.artist.review.unknown" = "Exklusivität unbekannt";
 "settings.artist.share_in_header.title" = "Teilen-Button in der Kopfzeile";
 "settings.artist.spotify_own.header" = "Spotifys eigene";
 "settings.artist.title" = "Künstler";
@@ -1947,6 +1989,9 @@
 "settings.dj.retrine.picked_for_right_now" = "Für genau jetzt ausgewählt";
 "settings.dj.retrine.picking" = "%@ wählt Songs aus";
 "settings.dj.retrine.play_next" = "Als Nächstes abspielen";
+"settings.dj.retrine.not_picked_again" = "Wird nicht mehr ausgewählt";
+"settings.dj.retrine.skipped" = "Übersprungen: %@";
+"settings.dj.retrine.tap_to_undo" = "Tippen zum Rückgängigmachen";
 "settings.dj.retrine.playing" = "Spiele %@";
 "settings.dj.retrine.playing_known" = "Spiele Songs, die du kennst";
 "settings.dj.retrine.playing_like" = "Spiele Songs wie %@";
@@ -2794,8 +2839,8 @@
 "settings.launch_animation.detail.spotify_default" = "Klassisches grünes Spotify-Emblem mit Puls und Ausblenden";
 "settings.launch_animation.detail.vinyl" = "Drehende Schallplatte mit deinem zuletzt gespielten Cover";
 "settings.launch_animation.detail.waves" = "Konzentrische durchscheinende Akzentwellen";
-"settings.launch_animation.footer" = "Spielt einmal beim Öffnen von Spotify. Berücksichtigt „Bewegung reduzieren“ und gilt beim nächsten Start ohne Neustart.";
-"settings.launch_animation.keywords" = "splash start intro animation startbildschirm glas vinyl wellen tropfen zufall";
+"settings.launch_animation.footer" = "Gilt ab dem nächsten Start von Spotify. Bei aktivierter Option „Bewegung reduzieren“ wird die Animation übersprungen.";
+"settings.launch_animation.keywords" = "splash start intro animation startbildschirm glas vinyl wellen tropfen zufall warten startseite laden cover überspringen";
 "settings.launch_animation.preview" = "Vorschau";
 "settings.launch_animation.preview_none" = "Keine Startanimation";
 "settings.launch_animation.preview_row" = "Animation ansehen";
@@ -2808,6 +2853,8 @@
 "settings.launch_animation.style.vinyl" = "Vinyl";
 "settings.launch_animation.style.waves" = "Wellen";
 "settings.launch_animation.title" = "Startanimation";
+"settings.launch_animation.wait" = "Warten, bis die Startseite geladen ist";
+"settings.launch_animation.wait_detail" = "Die Animation läuft, während die Cover laden. Tippe zum Überspringen auf den Bildschirm.";
 
 "settings.layout.later" = "Du kannst dies später unter Retrine → App-Layout ändern.";
 "settings.layout.reopen" = "Öffne Spotify nach dem Schließen erneut, um dieses Layout zu nutzen.";
@@ -2866,6 +2913,8 @@
 "settings.library.show_local_files.title" = "Lokale Dateien";
 "settings.library.show_your_episodes.subtitle" = "Deine Folgen in deiner Bibliothek anzeigen";
 "settings.library.show_your_episodes.title" = "Deine Folgen";
+"settings.library.singles.subtitle" = "Fügt neben Playlists und Alben einen Filter für Singles hinzu, wenn Heruntergeladen ausgewählt ist";
+"settings.library.singles.title" = "Heruntergeladene Singles";
 "settings.library.title" = "Bibliothek";
 "settings.library.under_name.creator" = "Ersteller";
 "settings.library.under_name.nothing" = "Nichts";
@@ -3805,7 +3854,7 @@
 "settings.nowplayingbar.two_lines_info.title" = "Zweizeilige Titelinfo";
 "settings.nowplayingbar.video_miniplayer.title" = "Video im Mini-Player";
 
-"settings.onboarding.ads.note" = "Drei Schalter aus „Premium, Werbung & Datenschutz“, aktiv nach Neustart; aus lässt alles unverändert. „Premium vortäuschen“ ist ungetestet und kann zu einer Zwangsabmeldung führen; ein Premium-Konto hat davon keinen Vorteil. Offline, Audioqualität und Sitzungen bleiben serverseitig.";
+"settings.onboarding.ads.note" = "Wenn du diese Einstellung änderst, werden nach dem Neustart alle drei Schalter unter „Premium, Werbung & Datenschutz“ ein- oder ausgeschaltet. „Premium vortäuschen“ ist ungetestet und kann zu einer Zwangsabmeldung führen; ein Premium-Konto hat davon keinen Vorteil. Offline, Audioqualität und Sitzungen bleiben serverseitig.";
 "settings.onboarding.ads.offers" = "Keine Werbung, keine Premium-Angebote und Premium vorgetäuscht.";
 "settings.onboarding.ads.title" = "Keine Werbung";
 "settings.onboarding.look.heading" = "Wähle deinen Look.";
@@ -4704,6 +4753,8 @@
 "settings.player.artwork_background.title" = "Cover-Hintergrund";
 "settings.player.audio_quality.footer" = "Gilt sofort. Tippe auf das Badge für die Abtastrate und die Quelle des Songs. Bei aktivierten Lossless-Dateien wird weiterhin gezeigt, was Spotify streamt, nicht deine Datei.";
 "settings.player.audio_quality.subtitle" = "Die Qualität, in der Spotify den Song abspielt, unter dem Fortschrittsbalken";
+"settings.player.audio_quality.stage.subtitle" = "Wenn Stage aktiv ist, wird statt der Audioqualität Dolby Atmos angezeigt. Nur die Beschriftung ändert sich.";
+"settings.player.audio_quality.stage.title" = "Dolby Atmos-Label";
 "settings.player.audio_quality.title" = "Audioqualität";
 "settings.player.background.a11y" = "Hintergrund";
 "settings.player.background.animated" = "Animiert";
@@ -5295,7 +5346,7 @@
 
 "settings.signing.action.copy_bundle_id" = "Bundle-ID kopieren";
 "settings.signing.action.read_more" = "Mehr erfahren";
-"settings.signing.fix.alert.message" = "Signiere Spotify erneut mit der Bundle-ID\n\n%@\n\nIn Feather ist das das Feld „Identifier“; lasse den PPQ-Schutz aus, da er eine zufällige Zeichenfolge anhängt und dies wieder kaputtmacht.\n\nWarum: Dieser Build ist als %@ installiert, aber unter der App-ID %@ signiert. iOS öffnet die Wiedergabekarte über die App-ID und sucht daher nach einer nicht vorhandenen App. Alles andere im Mod bleibt unberührt.";
+"settings.signing.fix.alert.message" = "Signiere Spotify erneut mit der Bundle-ID\n\n%@\n\nTrage sie in Feather im Feld „Identifier“ ein. Lass den PPQ-Schutz deaktiviert, sonst wird eine zufällige Zeichenfolge angehängt und das Problem tritt erneut auf.\n\nWarum: Dieser Build ist als %@ installiert, aber mit der App-ID %@ signiert. iOS öffnet die Wiedergabekarte über die App-ID und sucht daher nach einer nicht vorhandenen App. Solange sich die IDs unterscheiden, lässt iOS auch keine Änderung des App-Symbols zu.";
 "settings.signing.mismatch.alert.title" = "Sperrbildschirm kann Spotify nicht öffnen";
 "settings.signing.mismatch.subtitle" = "Tippen für Lösung";
 "settings.signing.mismatch.title" = "Der Sperrbildschirm kann Spotify nicht öffnen";
@@ -5410,6 +5461,7 @@
 "settings.stage.note.hot" = "Stage setzt fort, sobald das iPhone abgekühlt ist. Bis dahin wird der Song wie aufgenommen abgespielt.";
 "settings.stage.note.loading" = "Stage nutzt die CPU, während das Neural-Engine-Modell geladen wird.";
 "settings.stage.note.low" = "Nicht genug Speicher für das Neural-Engine-Modell. Stage nutzt die CPU.";
+"settings.stage.note.low_power" = "Stage läuft weiter, sobald der Stromsparmodus ausgeschaltet ist. Bis dahin wird der Song wie aufgenommen abgespielt.";
 "settings.stage.note.memory" = "Stage wurde gestoppt, um Speicher freizugeben. Beim nächsten Song wird es erneut versucht, sofern genug Speicher frei ist.";
 "settings.stage.note.model" = "Lade das Stimmmodell (%@) auf der Stage-Seite herunter.";
 "settings.stage.note.neural" = "Stage nutzt die Neural Engine.";
@@ -5447,6 +5499,7 @@
 "settings.stage.solo" = "Solo";
 "settings.stage.source" = "Trennung";
 "settings.stage.status" = "Status";
+"settings.stage.status.low_power" = "Im Stromsparmodus pausiert";
 "settings.stage.stems" = "KI-Stems";
 "settings.stage.studio" = "Studio";
 "settings.stage.subtitle" = "Platziert Gesang und Instrumente um dich herum";
@@ -5650,6 +5703,8 @@
 "settings.tabbar.collapsed_link.title" = "Minimiertes Layout verknüpfen";
 "settings.tabbar.collapsed_trailing.title" = "Minimierter letzter Tab";
 "settings.tabbar.combined" = "Tableiste & Miniplayer";
+"settings.tabbar.translucent.title" = "Durchscheinende Tableiste";
+"settings.tabbar.translucent.subtitle" = "Liquid Glass bleibt auch mit einem Design durchscheinend";
 "settings.tabbar.custom.title" = "Eigene Navigationsleiste";
 "settings.tabbar.custom_bar.subtitle" = "Deine Reihenfolge, ausgeblendete Tabs und hinzugefügte Tabs";
 "settings.tabbar.custom_bar.title" = "Eigene Tableiste";

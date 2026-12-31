@@ -906,7 +906,7 @@ static void layoutFriday(UIView *holder, CGSize size) {
                  NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification,
                  UIApplicationWillResignActiveNotification, UIApplicationDidEnterBackgroundNotification,
                  UIApplicationDidBecomeActiveNotification, SGRPlayerVisibilityDidChangeNotification,
-                 SGMotionChangedNotification])
+                 SGMotionChangedNotification, SGOptimizedModeDidChange])
             [NSNotificationCenter.defaultCenter addObserver:holder selector:@selector(ringPolicyChanged:) name:name object:nil];
     }
     colors = (CAGradientLayer *)ring.sublayers.firstObject;

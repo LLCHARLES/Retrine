@@ -105,6 +105,7 @@ extern void SGRHarnessLookupFailed(void);
 #import "Redesigned/Lyrics/MeaningSheet.h"
 #import "Redesigned/Lyrics/SGRKaraokeView.h"
 #import "Core/SGPrefs.h"
+#import "Core/SGPowerMode.h"
 #import "Core/SGViewTree.h"
 #import "Redesigned/Kit/SGRFluid.h"
 #import "Settings/SGModPage.h"
@@ -325,7 +326,7 @@ NSUInteger SGRHarnessPlayerCommands(void);
 extern NSURL *SGRHarnessLastOpened;
 // Low Power Mode as the process reports it, once reportPower has made it report this.
 static BOOL sg_lowPower;
-static void reportPower(void);
+static dispatch_block_t reportPower(void);
 static void setThermal(NSProcessInfoThermalState state);
 
 static NSString *scenario(void) {
@@ -546,7 +547,7 @@ static NSString *colorName(UIImage *image) {
     CGContextRef context = CGBitmapContextCreate(px, 1, 1, 8, 4, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
     CGColorSpaceRelease(space);
     CGFloat w = CGImageGetWidth(image.CGImage), h = CGImageGetHeight(image.CGImage);
-    CGContextDrawImage(context, CGRectMake(-w / 2, -h / 2, w, h), image.CGImage);
+    CGContextDrawImage(context, CGRectMake(-floor(w / 2), -floor(h / 2), w, h), image.CGImage);
     CGContextRelease(context);
     int r = px[0] > 128, g = px[1] > 128, b = px[2] > 128;
     NSArray *names = @[@"black", @"blue", @"green", @"cyan", @"red", @"magenta", @"yellow", @"white"];
@@ -942,6 +943,7 @@ static NSURL *fixtureURL(SPTPlayerTrack *track) {
     return key ? [NSURL URLWithString:[key stringByReplacingOccurrencesOfString:@"spotify:image:" withString:@"https://i.scdn.co/image/"]] : nil;
 }
 static UIView *firstOfClass(UIView *root, NSString *name);
+static UIView *lyricsOverlay(UIView *host);
 static UIView *box(UIView *parent, Class cls, CGRect frame, NSString *identifier);
 static void (^nextMixDelivery)(UIImageView *);
 void SGRHarnessObserveNextMixDelivery(void (^observe)(UIImageView *)) { nextMixDelivery = [observe copy]; }
@@ -1238,7 +1240,7 @@ static void loadLyrics(void) {
         @"Now everybody wanna say they knew",
     ];
     NSMutableArray<SGKaraokeLine *> *lines = [NSMutableArray array];
-    if ([scenario() hasPrefix:@"lyrics-wake"]) {
+    if ([scenario() hasPrefix:@"lyrics-wake"] || [scenario() isEqual:@"landscape"]) {
         // Leave verses below the viewport even after the forward flick and its seek.
         NSMutableArray<NSString *> *verses = [NSMutableArray array];
         for (NSUInteger i = 1; i <= 80; i++) [verses addObject:[NSString stringWithFormat:@"Verse %lu", (unsigned long)i]];
@@ -1539,10 +1541,17 @@ static void checkPreviewFade(UIView *host, UIView *tilt, UIImageView *bitmap) {
     }
     UIViewController *root = self.window.rootViewController;
     CGFloat W = root.view.bounds.size.width, H = root.view.bounds.size.height;
+    BOOL compactLyrics = [scenario() hasPrefix:@"lyrics-compact"];
+    if (compactLyrics) {
+        HARNESS_CHECK(SGBelowiOS26() == [scenario() hasSuffix:@"-legacy"]);
+        W = 375;
+        H = 667;
+        self.window.traitOverrides.displayScale = 2;
+    }
     BOOL stripPreview = [scenario() isEqual:@"cover-strip-preview"];
     BOOL placeholder = [scenario() hasPrefix:@"lyrics-placeholder"];
     BOOL progressLine = [scenario() isEqual:@"lyric-line-progress"];
-    if (placeholder || progressLine || stripPreview || [scenario() isEqual:@"background-sheet"] || [scenario() isEqual:@"immersive"] ||
+    if (placeholder || progressLine || stripPreview || [scenario() isEqual:@"timerow"] || [scenario() isEqual:@"background-sheet"] || [scenario() isEqual:@"immersive"] ||
         [scenario() isEqual:@"controls"] || [scenario() isEqual:@"lyrics-open"] || [scenario() isEqual:@"artwork"] ||
         [scenario() isEqual:@"styled"] || [scenario() isEqual:@"landscape"]) self.window.traitOverrides.displayScale = 3;
     BOOL emptyLine = [scenario() isEqual:@"lyric-line-empty-strip"];
@@ -1560,7 +1569,7 @@ static void checkPreviewFade(UIView *host, UIView *tilt, UIImageView *bitmap) {
     }
     // The player's own numbers are the tree's 402x874; the simulator's screen is whatever it is, so the
     // rows are placed as shares of it, the way Spotify's layout puts them.
-    CGFloat headerTop = 62, headerHeight = 48;
+    CGFloat headerTop = compactLyrics ? 20 : 62, headerHeight = 48;
     CGFloat bandTop = headerTop + headerHeight;
     const char *volumeEnv = getenv("HARNESS_VOLUME");
     BOOL hasVolume = !(volumeEnv && volumeEnv[0] == '0');
@@ -1670,6 +1679,14 @@ static void checkPreviewFade(UIView *host, UIView *tilt, UIImageView *bitmap) {
             ((_TtC28NowPlaying_ContentLayersImpl16CoverArtCellImpl *)cell).coverArtView = coverElement;
     } else if (!mix) [coverElement addSubview:cover];
     UIView *previewShell = mix ? inner.subviews.lastObject : box(inner, _TtC22Lyrics_NPVContainerKit19LyricsContainerView.class, CGRectMake(0, inner.bounds.size.height, coverSide, 0), nil);
+    if (compactLyrics) {
+        CGFloat previewHeight = 64, gap = 8;
+        CGFloat side = inner.bounds.size.height - previewHeight - gap;
+        tilt.frame = CGRectMake((inner.bounds.size.width - side) / 2, 0, side, side);
+        coverElement.frame = tilt.bounds;
+        previewShell.frame = CGRectMake(0, side + gap, inner.bounds.size.width, previewHeight);
+        ((UILabel *)box(previewShell, UILabel.class, previewShell.bounds, nil)).text = @"Preview";
+    }
     if (placeholder) {
         previewShell.frame = CGRectMake(0, inner.bounds.size.height - 26, coverSide, 52);
         UILabel *preview = (id)box(previewShell, UILabel.class, previewShell.bounds, nil);
@@ -1717,7 +1734,7 @@ static void checkPreviewFade(UIView *host, UIView *tilt, UIImageView *bitmap) {
     UIView *bottom = box(host, UIStackView.class, CGRectMake(0, bottomTop, W, bottomHeight), @"npv.bottomStackView");
     // Spotify 9.2.0's plain view over the strip under the bottom stack, after it in the player, which takes a touch there
     // (the phone's tree: UIView {{0, 785}, {390, 59}} after npv.bottomStackView). The footer scenario's.
-    if ([scenario() isEqualToString:@"look"])
+    if ([scenario() isEqualToString:@"look"] || compactLyrics)
         box(host, UIView.class, CGRectMake(0, CGRectGetMaxY(bottom.frame), W, H - CGRectGetMaxY(bottom.frame)), nil);
 
     UIView *floatingView = box(bottom, UIView.class, CGRectMake(0, 0, W, 32), nil);
@@ -1935,6 +1952,39 @@ static void checkPreviewFade(UIView *host, UIView *tilt, UIImageView *bitmap) {
     unitSpace(!ownerChip);
     if (emptyLine) SGKaraokeKeepLines(SGKaraokePlayingTrack(), nil);
     [self layOut];
+    if (compactLyrics) {
+        HarnessWhen(@"compact player with lyrics", ^BOOL {
+            return host.window.windowScene && UIApplication.sharedApplication.applicationState == UIApplicationStateActive &&
+                   SGRPlayerLyricsAvailable();
+        }, ^{
+            [self.window layoutIfNeeded];
+            [self layOut];
+            SGRGlyphButton *button = SGRPlayerLyricsGlyphInWindow(self.window);
+            HARNESS_CHECK(button.enabled && button.onTap);
+            __block NSUInteger actions = 0;
+            dispatch_block_t activate = button.onTap;
+            button.onTap = ^{ actions++; activate(); };
+            void (^tap)(void) = ^{
+                CGPoint center = CGPointMake(CGRectGetMidX(button.bounds), CGRectGetMidY(button.bounds));
+                SGHarnessTap(self.window, [button convertPoint:center toView:self.window]);
+            };
+            tap();
+            HarnessWhen(@"compact lyrics visible", ^BOOL {
+                return SGRPlayerLyricsOpen() && !HarnessLyricsMoving() && lyricsOverlay(host).window;
+            }, ^{
+                HARNESS_CHECK(actions == 1);
+                tap();
+                HarnessWhen(@"compact lyrics closed", ^BOOL {
+                    return !SGRPlayerLyricsOpen() && !HarnessLyricsMoving() && !lyricsOverlay(host).window;
+                }, ^{
+                    HARNESS_CHECK(actions == 2);
+                    NSLog(@"[harness] %@ checks: 1 of 1 right -- PASS", scenario());
+                    exit(0);
+                });
+            });
+        });
+        return YES;
+    }
     if (placeholder) {
         HarnessWhen(@"active player with synced lyrics", ^BOOL{
             return host.window && UIApplication.sharedApplication.applicationState == UIApplicationStateActive && SGRPlayerLyricsAvailable();
@@ -3439,34 +3489,53 @@ static UIViewController *landscapeScreen(void) {
     return nil;
 }
 
-// Whether the buttons are up or the lines are on their own, and that the sung line rests where it did.
+// Whether the buttons are up or the lines are on their own, and that the sung line rests where it did, with each Active
+// line position.
 static void logLandscape(NSString *step, BOOL wantAlone) {
-    static CGFloat rested;
+    static NSArray<NSNumber *> *rested;
     UIViewController *screen = landscapeScreen();
     BOOL alone = [[screen valueForKey:@"alone"] boolValue];
     UIView *stage = [screen valueForKey:@"stage"];
-    CGFloat buttons = [[screen valueForKey:@"queue"] alpha], sung = stage.frame.origin.y + [[[screen valueForKey:@"lyrics"] valueForKey:@"anchorTop"] doubleValue];
-    if (!rested) rested = sung;
-    BOOL ok = alone == wantAlone && buttons == (wantAlone ? 0 : 1) && fabs(sung - rested) < 0.5;
-    NSLog(@"[harness] landscape %@: alone %d, buttons %.0f, the sung line at %.1f -- want alone %d, at %.1f: %@", step, alone, buttons, sung, wantAlone, rested,
-          ok ? @"ok" : @"WRONG");
-    HARNESS_CHECK(ok);
     SGRKaraokeView *lyrics = [screen valueForKey:@"lyrics"];
+    CGFloat buttons = [[screen valueForKey:@"queue"] alpha];
+    NSMutableArray<NSNumber *> *sung = [NSMutableArray array];
+    id position = [lyrics valueForKey:@"_anchor"];
+    for (NSInteger other = SGRLyricsAnchorDefault; other <= SGRLyricsAnchorCenter; other++) {
+        [lyrics setValue:@(other) forKey:@"_anchor"];
+        [sung addObject:@(stage.frame.origin.y + [[lyrics valueForKey:@"restingAnchor"] doubleValue])];
+    }
+    [lyrics setValue:position forKey:@"_anchor"];
+    if (!rested) rested = sung;
+    BOOL ok = alone == wantAlone && buttons == (wantAlone ? 0 : 1);
+    for (NSUInteger i = 0; i < sung.count; i++) ok = ok && fabs(sung[i].doubleValue - rested[i].doubleValue) < 0.5;
+    NSLog(@"[harness] landscape %@: alone %d, buttons %.0f, the sung line at %@ -- want alone %d, at %@: %@", step, alone, buttons,
+          [sung componentsJoinedByString:@" "], wantAlone, [rested componentsJoinedByString:@" "], ok ? @"ok" : @"WRONG");
+    HARNESS_CHECK(ok);
     UIView *mic = [lyrics valueForKey:@"sing"], *extras = [lyrics valueForKey:@"extrasBox"];
-    UIView *queue = [screen valueForKey:@"queue"], *toggle = [screen valueForKey:@"lyricsButton"];
     UIScrollView *scroll = [lyrics valueForKey:@"scroll"];
     CAGradientLayer *mask = (id)scroll.layer.mask;
-    CGRect right = [mic convertRect:mic.bounds toView:screen.view];
-    HARNESS_CHECK(mic.window && !mic.hidden && CGRectContainsRect(screen.view.safeAreaLayoutGuide.layoutFrame, right));
-    HARNESS_CHECK(fabs(CGRectGetMidX(right) - queue.center.x) <= 1);
+    CGRect right = [mic convertRect:mic.bounds toView:screen.view], safe = screen.view.safeAreaLayoutGuide.layoutFrame;
+    HARNESS_CHECK(mic.window && !mic.hidden && CGRectContainsRect(safe, right));
+    // The lines' own two buttons stand on their column's edges, at the foot of the screen.
+    HARNESS_CHECK(fabs(CGRectGetMaxX(right) - [[screen valueForKey:@"columnRight"] doubleValue]) <= 1);
+    HARNESS_CHECK(CGRectGetMaxY(safe) - CGRectGetMaxY(right) <= 8);
     HARNESS_CHECK(mask.locations.count == 5 &&
                   mask.locations[3].doubleValue * lyrics.bounds.size.height <= CGRectGetMinY(mic.frame) - 7);
+    CGFloat top = mask.locations[1].doubleValue * lyrics.bounds.size.height;
+    CGFloat bottom = mask.locations[2].doubleValue * lyrics.bounds.size.height;
+    NSDictionary *rows = [lyrics valueForKey:@"shown"];
+    UIView *active = rows[[lyrics valueForKey:@"focus"]];
+    HARNESS_CHECK(active && CGRectGetMinY(active.frame) >= top && CGRectGetMaxY(active.frame) <= bottom);
+    NSUInteger visible = 0;
+    for (UIView *row in rows.allValues)
+        if (row.alpha && CGRectGetMinY(row.frame) >= top && CGRectGetMaxY(row.frame) <= bottom) visible++;
+    HARNESS_CHECK(visible >= 4 && active.bounds.size.height >= 26 && active.bounds.size.height <= 31);
     if (!wantAlone) {
         CGRect left = [extras convertRect:extras.bounds toView:screen.view];
-        HARNESS_CHECK(extras.window && !extras.hidden && CGRectContainsRect(screen.view.safeAreaLayoutGuide.layoutFrame, left));
-        HARNESS_CHECK(fabs(CGRectGetMidX(left) - toggle.center.x) <= 1 && CGRectGetMidY(left) == CGRectGetMidY(right));
-        CGFloat gap = CGRectGetMinY(queue.frame) - CGRectGetMaxY(right);
-        HARNESS_CHECK(gap > 0 && gap <= 8);
+        HARNESS_CHECK(extras.window && !extras.hidden && CGRectContainsRect(safe, left));
+        HARNESS_CHECK(fabs(CGRectGetMinX(left) - [[screen valueForKey:@"columnLeft"] doubleValue]) <= 1 && CGRectGetMidY(left) == CGRectGetMidY(right));
+        for (NSString *key in @[@"head", @"add", @"more", @"lyricsButton", @"route", @"queue"])
+            HARNESS_CHECK(!CGRectIntersectsRect([[screen valueForKey:key] frame], stage.frame));
     }
 }
 
@@ -3499,9 +3568,8 @@ static void logLandscape(NSString *step, BOOL wantAlone) {
             SGRPlayerShowLandscape(YES);
             landscape = firstOfClass(landscapeScreen().view, @"SGRKaraokeView");
         }],
-        @[^BOOL { return l >= 10 && landscape.window.alpha == 1 && landscape.window.layer.presentationLayer.opacity == 1; },
-            ^{ startL = l; }],
-        @[^BOOL { return l >= startL + 10; }, ^{ startP = p; startL = l; }],
+        @[PLAYER_GATE(l >= 10 && landscape.window.alpha == 1 && landscape.window.layer.presentationLayer.opacity == 1 &&
+                      SGRPlayerLandscapeCovers(self.window)), ^{ startP = p; startL = l; }],
         @[^BOOL { return l >= startL + 15; }, ^{
             covered = p - startP;
             returning = YES;
@@ -3723,6 +3791,34 @@ static void logLandscape(NSString *step, BOOL wantAlone) {
 // Issue #58: after a switch to another album the field kept the last one's picture until the next track.
 - (void)runArtworkChecks {
     harnessMotion = allowMotion;
+    @autoreleasepool {
+        SGRPlayerMotionView *canvas = [[SGRPlayerMotionView alloc] initWithFrame:CGRectMake(0, 0, 393, 852)];
+        canvas.traitOverrides.displayScale = 3;
+        UIGraphicsImageRendererFormat *format = UIGraphicsImageRendererFormat.defaultFormat;
+        format.scale = 1;
+        UIImage *poster = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(90, 160) format:format]
+            imageWithActions:^(UIGraphicsImageRendererContext *context) {
+                [UIColor.whiteColor setFill];
+                UIRectFill(CGRectMake(0, 0, 90, 160));
+                [UIColor.cyanColor setFill];
+                UIRectFill(CGRectMake(56, 0, 34, 160));
+                UIRectFill(CGRectMake(0, 100, 40, 60));
+            }];
+        [canvas stagePoster:poster];
+        [canvas layoutIfNeeded];
+        AVPlayerLayer *sharp = [canvas valueForKey:@"clip"];
+        CAReplicatorLayer *soft = [canvas valueForKey:@"soft"];
+        CAGradientLayer *mask = (CAGradientLayer *)soft.mask;
+        CALayer *copy = [canvas valueForKey:@"softPicture"];
+        [self expect:CGRectEqualToRect(sharp.frame, canvas.bounds) && copy.contents == (__bridge id)poster.CGImage &&
+                     CGRectEqualToRect(copy.bounds, sharp.frame) && !soft.hidden && soft.filters.count && soft.instanceCount == 1 &&
+                     CGRectContainsRect(soft.frame, canvas.bounds) && CGRectEqualToRect(mask.frame, soft.bounds) &&
+                     [mask.type isEqual:kCAGradientLayerAxial] && mask.locations.count == 2 &&
+                     mask.locations.firstObject.doubleValue > 0.4 && mask.locations.lastObject.doubleValue < 0.62
+                step:@"full-height Canvas stays sharp above and blurred across both edges behind controls"
+              detail:[NSString stringWithFormat:@"video %@, blur %@, ramp %@", NSStringFromCGRect(sharp.frame),
+                      NSStringFromCGRect(soft.frame), mask.locations]];
+    }
     extern void SGRHarnessSetMediaTime(CFTimeInterval time);
     __block NSArray *restingArt, *restingTitle;
     __block UIView *leaving, *neighbor;
@@ -3746,6 +3842,18 @@ static void logLandscape(NSString *step, BOOL wantAlone) {
     @[PLAYER_GATE(draws(@"red")), ^{
         [self check:@"1 first track" want:@"red"];
         UIView *proxy = self->_cover.superview.superview;
+        UIView *plate = firstOfClass(self->_tilt, @"SGRShadowPlate");
+        SGRPlayerSetCoverHidden(YES);
+        self->_cover.frame = CGRectMake(0, 0, 264, 264);
+        [self->_tilt setNeedsLayout];
+        [self->_tilt layoutIfNeeded];
+        SGRPlayerSetCoverHidden(NO);
+        [plate layoutIfNeeded];
+        HARNESS_CHECK(plate.layer.shadowPath && plate.alpha > 0 && self->_cover.frame.size.width > 264);
+        CGRect shadow = [plate convertRect:CGPathGetBoundingBox(plate.layer.shadowPath) toView:self->_tilt];
+        CGRect picture = [self->_cover convertRect:self->_cover.bounds toView:self->_tilt];
+        [self expect:CGRectEqualToRect(shadow, picture) step:@"reopened sleeve fills its shadow"
+              detail:[NSString stringWithFormat:@"%@ vs %@", NSStringFromCGRect(picture), NSStringFromCGRect(shadow)]];
         CGRect nativeFrame = CGRectInset(proxy.bounds, 4, 4);
         UIView *part = [[UIView alloc] initWithFrame:nativeFrame];
         NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
@@ -4396,7 +4504,10 @@ static BOOL motionDeepensDown(NSURL *file, NSString **detail) {
             [video.player seekToTime:CMTimeMake(736, 1000) toleranceBefore:kCMTimeZero toleranceAfter:kCMTimeZero];
             return;
         }
-        UIVisualEffectView *seam = [motion valueForKey:@"_seamBlur"];
+        UIVisualEffectView *seam = (id)firstOfClass(motion, @"UIVisualEffectView");
+        AVPlayerLayer *blurred = [motion valueForKey:@"softClip"];
+        [self expect:blurred.player && blurred.player == ((AVPlayerLayer *)clip).player && CGRectEqualToRect(blurred.frame, clip.frame)
+                step:@"the soft cover follows the same video and crop" detail:NSStringFromCGRect(blurred.frame)];
         UIView *slot = self->_cover.superview.superview.superview;
         checkCoverPixel(slot.layer, CGPointMake(.018*slot.bounds.size.width,CGRectGetMidY(slot.bounds)), 255,0,0, @"Canvas releases the ordinary crop");
         // The lyrics' blur is a filter on the clip, there only while the lyrics are up.
@@ -4429,8 +4540,7 @@ static BOOL motionDeepensDown(NSURL *file, NSString **detail) {
                       NSStringFromCGRect(still.frame), NSStringFromCGRect(clip.frame), still.mask ? @"on the poster" : @"missing",
                       SGRPlayerField().motionHeld ? @"held" : @"moving", fieldCovered() ? @"its Fluid copies hidden" : @"its Fluid copies drawn"]];
         [self expect:!seam.effect && !lyricsBlurred step:@"no gray blur under the controls"
-              detail:[NSString stringWithFormat:@"seam blur %@, from %@ of the height, lyrics blur %@", seam.effect ? @"on" : @"off",
-                      [[seam.maskView.layer.sublayers.firstObject valueForKey:@"locations"] componentsJoinedByString:@" to "], lyricsBlurred ? @"on" : @"off"]];
+              detail:[NSString stringWithFormat:@"seam blur %@, lyrics blur %@", seam.effect ? @"on" : @"off", lyricsBlurred ? @"on" : @"off"]];
         // Dimmed by its brightness: HARNESS_DIM is what the clip in HARNESS_CANVAS_FILE should get (0.54 for white,
         // 0.10 for black), which the clip's own dim eases to 0.7 of (kDimSoften in PlayerMotion.x); the rule itself is checked at its ends.
         CAGradientLayer *dim = [motion valueForKey:@"_dim"];
@@ -4745,6 +4855,7 @@ static NSString *stillName(void) {
     };
     __block UIView *first = nil;
     __block BOOL lowPower = NO, powerHandled = NO;
+    id priorOptimization = [store objectForKey:SGKeyOptimizeLowPower];
     __block NSUInteger ticketsStarted = 0, ticketsBefore = 0;
     __block SGRHarnessPicture *lateB, *lateC, *lateE;
     UIImage *green = solidPixels(UIColor.greenColor, 600), *blue = solidPixels(UIColor.blueColor, 600),
@@ -4784,14 +4895,14 @@ static NSString *stillName(void) {
                   detail:[NSString stringWithFormat:@"%@, want %@", scrimShown() ?: @"none", want]];
             first = still;
         }],
-        @[PLAYER_GATE(stillView() && fieldCovered() && !((UIVisualEffectView *)[stillView() valueForKey:@"_seamBlur"]).effect), ^{
+        @[PLAYER_GATE(stillView() && fieldCovered()), ^{
             UIView *slot = self->_cover.superview.superview.superview;
             checkCoverPixel(slot.layer, CGPointMake(.018 * slot.bounds.size.width,CGRectGetMidY(slot.bounds)), 255,0,0, @"ordinary crop yields to full-screen motion");
             CGPoint sample = [self.window convertPoint:CGPointMake(CGRectGetMidX(slot.bounds),CGRectGetMidY(slot.bounds)) fromView:slot];
             NSArray *rgba = [pixelAtPoint(self.window,sample) componentsSeparatedByString:@","];
             [self expect:[rgba[0] intValue] < 10 && [rgba[1] intValue] > 64 && [rgba[2] intValue] > 64
                   step:@"full-screen cyan still is visible at the ordinary cover" detail:[rgba componentsJoinedByString:@","]];
-            UIVisualEffectView *seam = [stillView() valueForKey:@"_seamBlur"];
+            UIVisualEffectView *seam = (id)firstOfClass(stillView(), @"UIVisualEffectView");
             [self expect:stillView() && fieldCovered() && !seam.effect step:@"faded in" detail:[NSString stringWithFormat:@"field %@, seam blur %@",
                   fieldCovered() ? @"covered" : @"drawn", seam.effect ? @"on" : @"off"]];
             HARNESS_CHECK(SGRPlayerCoverHidden());
@@ -4913,8 +5024,8 @@ static NSString *stillName(void) {
         }],
         @[PLAYER_GATE([stillName() isEqualToString:@"cyan 600 px"]), ^{
             [self expect:[stillName() isEqualToString:@"cyan 600 px"] step:@"back from the Visualizer" detail:stillName()];
-            // Low Power Mode, which the process is made to report (Reduce Motion and serious heat take the same path,
-            // motionAllowed): video clips are held off, while the static full-screen still stays shown.
+            // Isolate the system video hold from the optional optimization that also suppresses stills.
+            SGSetEnabled(SGKeyOptimizeLowPower, NO);
             Class info = object_getClass(NSProcessInfo.processInfo);
             for (NSString *name in @[@"isLowPowerModeEnabled", @"lowPowerModeEnabled"]) {
                 Method method = class_getInstanceMethod(info, NSSelectorFromString(name));
@@ -4973,6 +5084,8 @@ static NSString *stillName(void) {
                   detail:[NSString stringWithFormat:@"%@, scrim %@", ordinary() ? @"the ordinary cover" : stillName(), scrimShown() ?: @"none"]];
             unsetenv("HARNESS_CANVAS");
             lowPower = NO;
+            [store setObject:priorOptimization forKey:SGKeyOptimizeLowPower];
+            SGPrefsChanged();
             [NSNotificationCenter.defaultCenter postNotificationName:NSProcessInfoPowerStateDidChangeNotification object:nil];
             // Square 1:1 clip plays full-screen (>= 4:3, cover hidden, no scrim) when still switch is on,
             // and moves cleanly back to inCover when toggled off.
@@ -6406,17 +6519,28 @@ static CGFloat hillHeight(UIView *view, NSString *ivar) {
 #pragma mark - the Visualizer without a clip, shuffled styles, heat
 
 // What NSProcessInfo reports as the thermal state and Low Power Mode, which the simulator has neither of.
-static NSInteger sg_thermal;
-static BOOL sg_lowPower;
+static NSProcessInfoThermalState sg_thermal;
+static BOOL reportedPower(id process, SEL cmd) { return sg_lowPower; }
+static NSProcessInfoThermalState reportedThermal(id process, SEL cmd) { return sg_thermal; }
 
-static void reportPower(void) {
+static dispatch_block_t reportPower(void) {
     Class info = object_getClass(NSProcessInfo.processInfo);
-    for (NSString *name in @[@"isLowPowerModeEnabled", @"lowPowerModeEnabled"]) {
-        Method method = class_getInstanceMethod(info, NSSelectorFromString(name));
-        if (method) method_setImplementation(method, imp_implementationWithBlock(^BOOL(id process) { return sg_lowPower; }));
-    }
+    Method power = class_getInstanceMethod(info, @selector(isLowPowerModeEnabled));
+    Method alternate = class_getInstanceMethod(info, NSSelectorFromString(@"lowPowerModeEnabled"));
     Method thermal = class_getInstanceMethod(info, @selector(thermalState));
-    method_setImplementation(thermal, imp_implementationWithBlock(^NSInteger(id process) { return sg_thermal; }));
+    HARNESS_CHECK(power && thermal);
+    BOOL priorPower = sg_lowPower;
+    NSProcessInfoThermalState priorThermal = sg_thermal;
+    IMP originalPower = method_setImplementation(power, (IMP)reportedPower);
+    IMP originalAlternate = alternate ? method_setImplementation(alternate, (IMP)reportedPower) : NULL;
+    IMP originalThermal = method_setImplementation(thermal, (IMP)reportedThermal);
+    return ^{
+        method_setImplementation(thermal, originalThermal);
+        if (alternate) method_setImplementation(alternate, originalAlternate);
+        method_setImplementation(power, originalPower);
+        sg_lowPower = priorPower;
+        sg_thermal = priorThermal;
+    };
 }
 
 static void setThermal(NSProcessInfoThermalState state) {
@@ -7649,7 +7773,11 @@ static id recordGlassStyle(id self, SEL _cmd, NSInteger style) {
         [s setMinimumTrackImage:preset forState:combined];
         [s setMaximumTrackImage:preset forState:combined];
     }
-    [NSUserDefaults.standardUserDefaults setBool:YES forKey:SGKeyPlayerAudioQuality];
+    extern void SGRHarnessStageSounds(BOOL active);
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyPlayerStageAtmos];
+    SGPrefsChanged();
+    SGRHarnessStageSounds(YES);
+    SGSetEnabled(SGKeyPlayerAudioQuality, YES);
     SGAudioQualitySettingChanged();
     SPTPlayerState *state = SGPlayerState();
     SGRHarnessQuality *quality = [SGRHarnessQuality new];
@@ -7719,6 +7847,30 @@ static id recordGlassStyle(id self, SEL _cmd, NSInteger style) {
     [self expect:CGRectGetMinY(badge.frame) - track >= 8 step:@"the badge clear of the bar"
           detail:[NSString stringWithFormat:@"%.1f pt under it (want 8 or more)", CGRectGetMinY(badge.frame) - track]];
     [self expect:[badge.accessibilityLabel isEqualToString:@"Audio quality, High Quality"] step:@"the badge's words" detail:badge.accessibilityLabel];
+    [UIView performWithoutAnimation:^{
+        SGSetEnabled(SGKeyPlayerStageAtmos, YES);
+        SGAudioQualityRefresh();
+        [unit layoutIfNeeded];
+        HARNESS_CHECK(SGAudioQualityShownBadge(unit) == badge && [[badge valueForKey:@"text"] isEqual:@"Dolby Atmos"]);
+        HARNESS_CHECK([badge.accessibilityLabel isEqual:@"Audio quality, Dolby Atmos"] && ((UIButton *)badge).showsMenuAsPrimaryAction);
+        HARNESS_CHECK(SGAudioQualityCurrentTier() == SGAudioTierHigh);
+        HARNESS_CHECK(drawnAlphas(badge, @[[NSValue valueWithCGPoint:CGPointMake(30, 4)]]).firstObject.intValue > 0);
+        SGRHarnessStageSounds(NO);
+        [unit layoutIfNeeded];
+        HARNESS_CHECK([badge.accessibilityLabel isEqual:@"Audio quality, High Quality"]);
+        SGRHarnessStageSounds(YES);
+        [unit layoutIfNeeded];
+        HARNESS_CHECK([badge.accessibilityLabel isEqual:@"Audio quality, Dolby Atmos"]);
+        SGSetEnabled(SGKeyPlayerAudioQuality, NO);
+        SGAudioQualitySettingChanged();
+        HARNESS_CHECK(!SGAudioQualityShownBadge(unit));
+        SGSetEnabled(SGKeyPlayerAudioQuality, YES);
+        SGAudioQualitySettingChanged();
+        SGSetEnabled(SGKeyPlayerStageAtmos, NO);
+        SGAudioQualityRefresh();
+        [unit layoutIfNeeded];
+        HARNESS_CHECK([SGAudioQualityShownBadge(unit).accessibilityLabel isEqual:@"Audio quality, High Quality"]);
+    }];
     // Issue #27, the Music app's (iOS 26, 3x): 55 px tall, corners of a 14 px circle (the pixel 4 px in from a corner
     // inside, as a capsule's is not), a fill of 17 of 255 at the pixel 4 px from the top. Increase Contrast fills more.
     NSArray<NSValue *> *probes = @[[NSValue valueWithCGPoint:CGPointMake(4, 4)], [NSValue valueWithCGPoint:CGPointMake(30, 4)]];
@@ -7948,6 +8100,10 @@ static id recordGlassStyle(id self, SEL _cmd, NSInteger style) {
                      && fabs(CGRectGetMidY(nativeBadge.frame) - CGRectGetMidY(time.frame)) <= 0.5
                 step:@"the native look's badge as it was" detail:[NSString stringWithFormat:@"%@, %@, times at %@", nativeBadge.accessibilityLabel,
                                                                   NSStringFromCGRect(nativeBadge.frame), NSStringFromCGRect(time.frame)]];
+        SGSetEnabled(SGKeyPlayerStageAtmos, YES);
+        SGAudioQualityRefresh();
+        SGAudioQualityPlaceBadge(native);
+        HARNESS_CHECK([SGAudioQualityShownBadge(native).accessibilityLabel isEqual:@"Audio quality, Dolby Atmos"]);
         [nativeBadge accessibilityActivate];
     }],
     // The native look's details keep the system's popover, over any backdrop.
@@ -7962,7 +8118,12 @@ static id recordGlassStyle(id self, SEL _cmd, NSInteger style) {
                 step:@"the native look's details in the system's dark popover"
               detail:[NSString stringWithFormat:@"background %@%@, style %ld", NSStringFromClass(backgroundClass) ?: @"system's",
                       ours ? @" (the redesign's glass)" : @"", (long)panel.traitCollection.userInterfaceStyle]];
+        HARNESS_CHECK([panel.view isKindOfClass:UIStackView.class]);
+        NSArray *rows = [(UIStackView *)panel.view arrangedSubviews];
+        HARNESS_CHECK([[rows valueForKey:@"accessibilityLabel"] containsObject:@"Quality, High"]);
         [panel dismissViewControllerAnimated:NO completion:nil];
+        SGRHarnessStageSounds(NO);
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyPlayerStageAtmos];
         [native removeFromSuperview];
         [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyPlayerAudioQuality];
         NSLog(@"[harness] timerow checks: %lu of %lu right -- %@", (unsigned long)(self->_checks - self->_failures), (unsigned long)self->_checks,
@@ -8066,10 +8227,14 @@ static BOOL trackImagesHidden(UISlider *slider, BOOL hidden) {
     UIView *row = [NSClassFromString(@"SGRVolumeRow") new];
     UIView *host = self.window.rootViewController.view;
     row.frame = CGRectMake(16, CGRectGetMaxY(host.bounds) - 160, host.bounds.size.width - 32, 34);
+    // Unseen as it comes into its window, as under the landscape player's lyrics: the colors below are what showing it draws.
+    row.alpha = 0;
     [host addSubview:row];
     [row layoutIfNeeded];
     UISlider *remote = [row valueForKey:@"remote"];
     MPVolumeView *volume = [row valueForKey:@"volume"];
+    [self expect:![remote minimumTrackImageForState:UIControlStateNormal] step:@"a faded volume row draws no bar" detail:@""];
+    row.alpha = 1;
     [remote layoutIfNeeded];
 
     CGFloat barTrack = [bar trackRectForBounds:bar.bounds].size.height, volumeTrack = [remote trackRectForBounds:remote.bounds].size.height;

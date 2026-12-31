@@ -42,7 +42,7 @@
     UIImage *_framingPoster;
     CGSize _framedSize;
     AVPlayerLayer *_clip;
-    CAGradientLayer *_clipMask, *_seamMask;
+    CAGradientLayer *_clipMask;
     CAReplicatorLayer *_soft;
     CAGradientLayer *_adjust, *_adjustLift;   // the Music app's color adjustment over the mirror (kAdjustKeep)
     CALayer *_softPicture;
@@ -64,7 +64,6 @@
     BOOL _lyricsUp;
     BOOL _dimTopOnly;   // the dim's colors are the band's only (dimColors)
     NSUInteger _blurTurn;   // counts the lyrics' turns, so a fade cut short leaves the filter to the turn after it
-    UIVisualEffectView *_seamBlur;
     CGFloat _aspect;
     NSTimer *_firstFrameDeadline;
     BOOL _checking;   // a failure's pass is on its way, so the item and the looper are read once for it
@@ -80,8 +79,6 @@
 - (AVPlayerItem *)shaderItem { return _player.currentItem; }
 #endif
 
-// What fades is the effect views' effect, never their alpha or an ancestor's: UIKit draws a blur under a
-// fading alpha or a mask wrongly or not at all.
 // The dim's stops, top to bottom (15 of them; SGRPlayerMotionView's layout puts each at its place): the very top
 // (whole), the end of the band over the status bar (kDimBandShare), kDimSteps down the fade to nothing, where the
 // lower half starts (nothing), and kRampSteps down it to the whole dim at the foot of the screen. `whole` (the
@@ -124,14 +121,9 @@ static NSArray *liftColors(void) {
     return colors;
 }
 
-static UIBlurEffect *blurEffect(void) {
-    return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark];
-}
-
 static CAReplicatorLayer *softCopy(void) {
     CAReplicatorLayer *copy = [CAReplicatorLayer layer];
     copy.anchorPoint = CGPointZero; // layoutSoftFor: reflects about the cover's edge in top-origin coordinates.
-    copy.instanceCount = 2;
     // The stretched mirror runs far past the view's foot, where its mask hides it anyway; clipped, the blurred
     // surface stays the view's size however long the mirror is.
     copy.masksToBounds = YES;
@@ -214,15 +206,6 @@ static CAReplicatorLayer *softCopy(void) {
     _scrim.colors = @[(id)UIColor.blackColor.CGColor, (id)UIColor.clearColor.CGColor];
     _scrim.hidden = YES;
     [_picture.layer addSublayer:_scrim];
-
-    _seamBlur = [[UIVisualEffectView alloc] initWithEffect:nil];
-    _seamBlur.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    UIView *mask = [UIView new];
-    _seamMask = [CAGradientLayer layer];
-    _seamMask.colors = @[(id)UIColor.clearColor.CGColor, (id)UIColor.blackColor.CGColor];
-    [mask.layer addSublayer:_seamMask];
-    _seamBlur.maskView = mask;
-    [self addSubview:_seamBlur];
 
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     SGRObserveSceneChanges(self, @selector(updateMotion));
@@ -353,7 +336,7 @@ static CGImageRef headOf(CGImageRef cover) CF_RETURNS_RETAINED {
     if (first) {
         // Nothing under it but the field, and no text over its foot: no color drawn on, no blur, no dim there.
         _foot.hidden = _veil.hidden = _soft.hidden = _adjust.hidden = _adjustLift.hidden = YES;
-        _deepen.hidden = _lift.hidden = _scrim.hidden = _seamBlur.hidden = YES;
+        _deepen.hidden = _lift.hidden = _scrim.hidden = YES;
         easeOut(_clipMask, kStillFadeFrom, 1);
     }
     _still.contents = (__bridge id)cover.CGImage;
@@ -370,7 +353,7 @@ static CGImageRef headOf(CGImageRef cover) CF_RETURNS_RETAINED {
     }
     // Reduce Transparency puts the lyrics on black, as the material it replaced went opaque there.
     BOOL contrast = UIAccessibilityDarkerSystemColorsEnabled();
-    BOOL hideAdjustment = _soft.hidden || _lyricsUp || contrast;
+    BOOL hideAdjustment = _veil.hidden || _soft.hidden || _lyricsUp || contrast;
     BOOL changed = _adjust.hidden != hideAdjustment;
     if (changed) _adjust.hidden = _adjustLift.hidden = hideAdjustment;
     CGFloat bright = brightEnd(_luminances, NO);
@@ -409,7 +392,6 @@ static CGImageRef headOf(CGImageRef cover) CF_RETURNS_RETAINED {
     if (animated) _picture.alpha = 0;
     void (^apply)(void) = ^{
         self->_picture.alpha = self->_fullWidthCover && self->_lyricsUp ? 0 : 1;
-        if (!self->_inCover && !self->_fullWidthCover && kSeamBlur) self->_seamBlur.effect = blurEffect();
     };
     if (animated) {
         SGRAnimate(SGRMotionFade, apply, ^(BOOL finished) {
@@ -425,11 +407,9 @@ static CGImageRef headOf(CGImageRef cover) CF_RETURNS_RETAINED {
     _picture.alpha = opacity;
 }
 
-// The clip and the seam's blur fade out; `done` runs once they have.
 - (void)disappear:(void (^)(void))done {
     SGRAnimate(SGRMotionFade, ^{
         self->_picture.alpha = 0;
-        self->_seamBlur.effect = nil;
     }, ^(BOOL finished) { done(); });
 }
 

@@ -44,6 +44,14 @@ SGModRow *SGActionRow(NSString *name, NSString *subtitle, dispatch_block_t actio
     row.action = action;
     return row;
 }
+SGModRow *SGBlockSwitchRow(NSString *title, NSString *subtitle, BOOL (^get)(void), void (^set)(BOOL on)) {
+    SGModRow *row = [SGModRow new];
+    row.title = title;
+    row.subtitle = subtitle;
+    row.readSwitch = get;
+    row.storeSwitch = set;
+    return row;
+}
 SGModSection *SGSection(NSString *name, NSArray *rows) {
     SGModSection *section = [SGModSection new];
     section.title = name;
@@ -93,6 +101,7 @@ static UIImage *makeSolidImage(CGSize size, UIColor *color) {
 static void resetPrefs(void) {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     [defaults removeObjectForKey:SGKeyLaunchAnimationStyle];
+    [defaults removeObjectForKey:SGKeyLaunchAnimationWaitForHome];
     [defaults removeObjectForKey:SGKeyStock];
     SGPrefsChanged();
 }
@@ -103,6 +112,17 @@ static void checkPreferencesAndShuffle(void) {
     HARNESS_CHECK([SGKeyLaunchAnimationStyle hasPrefix:@"spotifyglass."]);
     resetPrefs();
     HARNESS_CHECK(SGLaunchAnimationCurrentStyle() == SGLaunchAnimationStyleNone);
+    HARNESS_CHECK(!SGLaunchAnimationWaitForHome());
+    SGSetLaunchAnimationWaitForHome(YES);
+    HARNESS_CHECK(SGLaunchAnimationWaitForHome());
+    resetPrefs();
+    SGSetEnabled(SGKeyStock, YES);
+    HARNESS_CHECK(!SGLaunchAnimationWaitForHome());
+    SGSetLaunchAnimationWaitForHome(YES);
+    HARNESS_CHECK(SGLaunchAnimationWaitForHome());
+    SGSetLaunchAnimationWaitForHome(NO);
+    HARNESS_CHECK(!SGLaunchAnimationWaitForHome());
+    resetPrefs();
 
     // Round-trip every one of the 8 styles.
     for (NSInteger raw = 0; raw < SGLaunchAnimationStyleCount; raw++) {
@@ -291,6 +311,9 @@ static void checkSettingsUI(UIWindow *window, dispatch_block_t done) {
     HARNESS_CHECK(navPreview != nil && [navPreview.title isEqualToString:@"Preview"]);
 
     HARNESS_CHECK(page.sections.count == 2);
+    SGModRow *wait = page.sections[1].rows.firstObject;
+    HARNESS_CHECK([wait.searchIdentifier isEqual:SGKeyLaunchAnimationWaitForHome]);
+    HARNESS_CHECK(wait.visible && !wait.visible() && wait.readSwitch && !wait.readSwitch() && wait.storeSwitch);
     NSArray<SGModRow *> *styleRows = page.sections[0].rows;
     HARNESS_CHECK(styleRows.count == (NSUInteger)SGLaunchAnimationStyleCount);
     NSArray<NSNumber *> *expectedOrder = SGLaunchAnimationAllStyles();
@@ -302,6 +325,7 @@ static void checkSettingsUI(UIWindow *window, dispatch_block_t done) {
         HARNESS_CHECK(row.title.length > 0 && row.subtitle.length > 0 && row.action != nil && row.checked != nil);
 
         row.action();
+        HARNESS_CHECK(wait.visible() == (style != SGLaunchAnimationStyleNone));
         HARNESS_CHECK(SGLaunchAnimationCurrentStyle() == style);
         HARNESS_CHECK([entry.value() isEqualToString:SGLaunchAnimationStyleName(style)]);
 
@@ -319,7 +343,9 @@ static void checkSettingsUI(UIWindow *window, dispatch_block_t done) {
     styleRows[0].action();
     HARNESS_CHECK(SGLaunchAnimationCurrentStyle() == SGLaunchAnimationStyleGlass);
     NSUInteger subviewsBefore = window.subviews.count;
-    SGModRow *previewRow = page.sections[1].rows.firstObject;
+    wait.storeSwitch(YES);
+    HARNESS_CHECK(wait.readSwitch() && SGLaunchAnimationWaitForHome());
+    SGModRow *previewRow = page.sections[1].rows.lastObject;
     HARNESS_CHECK(previewRow && previewRow.action && previewRow.appliesAtOnce);
     previewRow.action();
     HARNESS_CHECK(window.subviews.count == subviewsBefore + 1);
@@ -372,6 +398,7 @@ __attribute__((objc_runtime_name("ContainerUI_RootUIInternalImpl.LaunchViewContr
 static void checkReduceMotionAndReplacement(UIWindow *window, dispatch_block_t done) {
     LaunchFixture *launch = (id)window.rootViewController.childViewControllers.firstObject;
     launch.logo.hidden = NO;
+    SGSetLaunchAnimationWaitForHome(YES);
     // 1. Reduce Motion skips cold-launch overlay completely.
     harnessMotion = reduceMotion;
     __block BOOL skippedCallback = NO;
@@ -434,7 +461,7 @@ static void checkColdTimeline(UIWindow *window, SGLaunchAnimationStyle style, di
     UIView *overlay = SGLaunchAnimationPresentOnWindow(window, style, NO, nil, ^{
         HARNESS_CHECK(++completions == 1);
     });
-    HARNESS_CHECK(overlay.superview == window);
+    HARNESS_CHECK(overlay.superview == window && !overlay.userInteractionEnabled);
     // Commit in a different clock domain from setup, then hold the first
     // frame. A wall-clock beginTime would skip or postpone the motion.
     CALayer *clock = overlay.layer;
@@ -520,6 +547,208 @@ static void checkColdTimeline(UIWindow *window, SGLaunchAnimationStyle style, di
     }
 }
 
+__attribute__((objc_runtime_name("Home_CarouselKit.TouchCancellingCollectionView")))
+@interface NativeShelf : UIView @end
+@implementation NativeShelf @end
+
+static void checkLoopAndSkip(UIWindow *window, SGLaunchAnimationStyle style, dispatch_block_t done) {
+    if (style > SGLaunchAnimationStyleShuffle) {
+        done();
+        return;
+    }
+    __block NSUInteger completions = 0;
+    UIControl *overlay = (id)SGLaunchAnimationPresentOnWindow(window, style, NO, nil, ^{
+        HARNESS_CHECK(++completions == 1);
+    });
+    HARNESS_CHECK(overlay.userInteractionEnabled);
+    HARNESS_CHECK([overlay hitTest:CGPointMake(10, 10) withEvent:nil] == overlay);
+    CALayer *clock = overlay.layer;
+    clock.speed = 0;
+    clock.timeOffset = 100;
+    [CATransaction flush];
+    if (style != SGLaunchAnimationStyleShuffle) {
+        UIView *hero = overlay.subviews[overlay.subviews.count - 2];
+        CALayer *subject = style >= SGLaunchAnimationStyleWaves ? hero.subviews.firstObject.layer : hero.layer;
+        clock.timeOffset = 102;
+        [CATransaction flush];
+        CATransform3D first = subject.presentationLayer.transform;
+        clock.timeOffset = 102.20;
+        [CATransaction flush];
+        CATransform3D next = subject.presentationLayer.transform;
+        HARNESS_CHECK(clock.presentationLayer.opacity > 0.99 && !CATransform3DEqualToTransform(first, next));
+        if (style == SGLaunchAnimationStyleVinyl)
+            HARNESS_CHECK(fabs(atan2(next.m12, next.m11) - atan2(first.m12, first.m11)) > 1);
+    }
+    clock.beginTime = [clock.superlayer convertTime:CACurrentMediaTime() fromLayer:nil];
+    clock.speed = 1;
+    [overlay sendActionsForControlEvents:UIControlEventTouchUpInside];
+    HARNESS_CHECK(!overlay.userInteractionEnabled && overlay.superview && !completions);
+    SGLaunchAnimationDismissActive();
+    HarnessWhen(@"tap exit", ^BOOL { return !overlay.superview && completions == 1; }, ^{
+        checkLoopAndSkip(window, style + 1, done);
+    });
+}
+
+static void checkWaitLimits(UIWindow *window, dispatch_block_t done) {
+    __block NSUInteger completions = 0;
+    UIView *background = SGLaunchAnimationPresentOnWindow(window, SGLaunchAnimationStyleGlass, NO, nil, ^{
+        HARNESS_CHECK(++completions == 1);
+    });
+    [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationDidEnterBackgroundNotification object:nil];
+    HARNESS_CHECK(!background.superview && !background.userInteractionEnabled && completions == 1);
+    UIView *manual = SGLaunchAnimationPresentOnWindow(window, SGLaunchAnimationStyleVinyl, NO, nil, ^{
+        HARNESS_CHECK(++completions == 2);
+    });
+    SGLaunchAnimationDismissActive();
+    HARNESS_CHECK(!manual.userInteractionEnabled);
+    HarnessWhen(@"manual dismissal", ^BOOL { return !manual.superview && completions == 2; }, ^{
+        NSTimeInterval limit = 0.45;
+        CFTimeInterval start = CACurrentMediaTime();
+        UIView *timed = SGLaunchAnimationPresentWithWaitLimit(window, SGLaunchAnimationStyleDrops, NO, nil, limit, ^{
+            HARNESS_CHECK(++completions == 3);
+        });
+        HARNESS_CHECK(timed.userInteractionEnabled);
+        HarnessWhen(@"timeout without Home", ^BOOL { return !timed.superview && completions == 3; }, ^{
+            CFTimeInterval elapsed = CACurrentMediaTime() - start;
+            HARNESS_CHECK(elapsed >= limit && elapsed < 3 && !timed.userInteractionEnabled);
+            done();
+        });
+    });
+}
+
+static void checkHomeWait(UIWindow *window, LaunchFixture *launch, BOOL redesigned, dispatch_block_t done) {
+    UIView *root = window.rootViewController.view;
+    UIView *shelf = redesigned ? [UIView new] : [NativeShelf new];
+    shelf.frame = root.bounds;
+    [root insertSubview:shelf atIndex:0];
+    UIImage *cover = makeSolidImage(CGSizeMake(160, 160), UIColor.systemOrangeColor);
+    NSMutableArray<UIImageView *> *covers = [NSMutableArray array];
+    for (NSUInteger i = 0; i < 5; i++) {
+        UIView *card = [[UIView alloc] initWithFrame:CGRectMake(0, i * 56, 48, 48)];
+        if (redesigned) card.accessibilityIdentifier = @"Shortcut.Card.Home";
+        [shelf addSubview:card];
+        UIView *holder = [[UIView alloc] initWithFrame:card.bounds];
+        holder.accessibilityIdentifier = @"Encore.ImageView";
+        [card addSubview:holder];
+        UIImageView *art = [[UIImageView alloc] initWithFrame:holder.bounds];
+        [holder addSubview:art];
+        [covers addObject:art];
+        if (redesigned) art.image = cover;
+    }
+    __block NSUInteger completions = 0;
+    CFTimeInterval start = CACurrentMediaTime();
+    UIView *overlay = SGLaunchAnimationPresentOnWindow(window, SGLaunchAnimationStyleLastPlayed, NO, nil, ^{
+        HARNESS_CHECK(++completions == 1);
+    });
+    HARNESS_CHECK(overlay.userInteractionEnabled);
+    dispatch_block_t awaitExit = ^{
+        HarnessWhen(@"Home covers ready", ^BOOL { return !overlay.superview && completions == 1; }, ^{
+            HARNESS_CHECK(!overlay.userInteractionEnabled);
+            CFTimeInterval elapsed = CACurrentMediaTime() - start;
+            if (!(elapsed < 6))
+                HARNESS_FAIL(@"%@ Home dismissal took %.3fs, expected < 6s", redesigned ? @"Redesigned" : @"Native", elapsed);
+            [shelf removeFromSuperview];
+            done();
+        });
+    };
+    if (redesigned) {
+        awaitExit();
+        return;
+    }
+    for (UIImageView *art in covers) art.image = cover;
+    HarnessWhen(@"launch controller still covering Home past one pass", ^BOOL {
+        return CACurrentMediaTime() - start > 1.2;
+    }, ^{
+        HARNESS_CHECK(overlay.userInteractionEnabled && !completions);
+        launch.view.hidden = YES;
+        for (UIImageView *art in covers) art.image = nil;
+        covers[0].image = [UIImage systemImageNamed:@"music.note"];
+        covers[1].image = makeSolidImage(CGSizeMake(8, 8), UIColor.grayColor);
+        covers[2].accessibilityIdentifier = @"cover.placeholder";
+        covers[2].image = cover;
+        CFTimeInterval skeleton = CACurrentMediaTime();
+        HarnessWhen(@"skeleton past one pass", ^BOOL { return CACurrentMediaTime() - skeleton > 1.2; }, ^{
+            HARNESS_CHECK(overlay.userInteractionEnabled && !completions);
+            covers[0].image = cover;
+            covers[1].image = cover;
+            covers[2].accessibilityIdentifier = nil;
+            covers[2].image = nil;
+            covers[3].image = cover;
+            covers[4].image = cover;
+            CFTimeInterval partial = CACurrentMediaTime();
+            HarnessWhen(@"four of five covers loaded", ^BOOL { return CACurrentMediaTime() - partial > 1.2; }, ^{
+                HARNESS_CHECK(overlay.userInteractionEnabled && !completions);
+                covers[2].image = cover;
+                awaitExit();
+            });
+        });
+    });
+}
+
+static void checkStackedWait(UIWindow *window, dispatch_block_t done) {
+    UIView *card = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 140, 180)];
+    card.accessibilityIdentifier = @"Components.UI.HomeCard";
+    [window.rootViewController.view addSubview:card];
+    UIImageView *cover = [[UIImageView alloc] initWithFrame:CGRectMake(0, 8, 140, 140)];
+    cover.image = makeSolidImage(cover.bounds.size, UIColor.grayColor);
+    cover.accessibilityIdentifier = @"SGR.StackedCover.Placeholder";
+    [card addSubview:cover];
+    UIView *holder = [[UIView alloc] initWithFrame:cover.frame];
+    holder.accessibilityIdentifier = @"Encore.ImageView";
+    holder.alpha = 0;
+    [card addSubview:holder];
+    CFTimeInterval start = CACurrentMediaTime();
+    UIView *overlay = SGLaunchAnimationPresentOnWindow(window, SGLaunchAnimationStyleGlass, NO, nil, nil);
+    HarnessWhen(@"stacked placeholder past one pass", ^BOOL { return CACurrentMediaTime() - start > 1.2; }, ^{
+        HARNESS_CHECK(overlay.superview == window && overlay.userInteractionEnabled);
+        cover.image = makeSolidImage(cover.bounds.size, UIColor.orangeColor);
+        cover.accessibilityIdentifier = nil;
+        HarnessWhen(@"stacked artwork loaded", ^BOOL { return !overlay.superview; }, ^{
+            HARNESS_CHECK(CACurrentMediaTime() - start < 4);
+            [card removeFromSuperview];
+            done();
+        });
+    });
+}
+
+@interface BrowsePageViewController : UIViewController @end
+@implementation BrowsePageViewController @end
+@interface YourLibraryView : UIView @end
+@implementation YourLibraryView @end
+
+static void checkStartPage(UIWindow *window, BOOL search, dispatch_block_t done) {
+    UIViewController *original = window.rootViewController;
+    UIViewController *page = search ? [BrowsePageViewController new] : [UIViewController new];
+    if (!search) page.view = [[YourLibraryView alloc] initWithFrame:window.bounds];
+    window.rootViewController = [[UINavigationController alloc] initWithRootViewController:page];
+    [window layoutIfNeeded];
+    CFTimeInterval start = CACurrentMediaTime();
+    UIView *overlay = SGLaunchAnimationPresentOnWindow(window, SGLaunchAnimationStyleWaves, NO, nil, nil);
+    HARNESS_CHECK(overlay.userInteractionEnabled);
+    HarnessWhen(search ? @"Search start page" : @"Library start page", ^BOOL { return !overlay.superview; }, ^{
+        HARNESS_CHECK(page.view.window == window && CACurrentMediaTime() - start < 3);
+        window.rootViewController = original;
+        done();
+    });
+}
+
+static void checkWaiting(UIWindow *window, LaunchFixture *launch, dispatch_block_t done) {
+    SGSetLaunchAnimationWaitForHome(YES);
+    checkHomeWait(window, launch, NO, ^{
+        checkHomeWait(window, launch, YES, ^{
+            checkStackedWait(window, ^{
+                checkStartPage(window, YES, ^{
+                    checkStartPage(window, NO, ^{
+                        checkWaitLimits(window, ^{
+                            checkLoopAndSkip(window, SGLaunchAnimationStyleGlass, done);
+                        });
+                    });
+                });
+            });
+        });
+    });
+}
+
 static void runChecks(UIWindow *window, LaunchFixture *late) {
     // Cold-launch observer was armed with Glass before UIApplicationMain.
     // Wait until cold-launch overlay finishes and cleans up, then verify no replay on reactivation.
@@ -544,11 +773,13 @@ static void runChecks(UIWindow *window, LaunchFixture *late) {
             checkReduceMotionAndReplacement(window, ^{
                 checkAllStylesPresentation(window, SGLaunchAnimationAllStyles(), 0, ^{
                     checkColdTimeline(window, SGLaunchAnimationStyleGlass, ^{
-                        checkSettingsUI(window, ^{
-                            resetPrefs();
-                            SGLaunchArtworkClearCache();
-                            puts("launch-animation: prefs, shuffle, cache, 8 styles, reduce-motion and settings passed");
-                            exit(0);
+                        checkWaiting(window, launch, ^{
+                            checkSettingsUI(window, ^{
+                                resetPrefs();
+                                SGLaunchArtworkClearCache();
+                                puts("launch-animation: prefs, shuffle, cache, 8 styles, reduce-motion and settings passed");
+                                exit(0);
+                            });
                         });
                     });
                 });

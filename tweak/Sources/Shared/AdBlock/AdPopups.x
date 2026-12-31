@@ -52,7 +52,7 @@ static id readKey(id object, NSString *key) {
 %end
 
 %hook SPTEncorePopUpPresenter
-- (void)presentPopUp:(id)popUp {
+- (BOOL)presentPopUp:(id)popUp {
     SGAdBlockSawOne(@"Popups");
     id model = readKey(popUp, @"model") ?: popUp;
     NSString *title = readKey(model, @"title") ?: readKey(model, @"dialogTitle");
@@ -60,14 +60,14 @@ static id readKey(id object, NSString *key) {
     if (marked(popUp) || sells(title) || sells(body)) {
         SGAdBlockCountOne(@"Popups");
         SGLog(@"dropped pop-up %@", title ?: @"(marked at its model)");
-        return;
+        return NO; // YES means the presenter accepted the dialog into its queue.
     }
-    %orig;
+    return %orig;
 }
 %end
 
 %ctor {
-    if (!SGHidden(SGKeyHideUpsells)) return;
+    if (!SGEnabled(SGKeyHideUpsells)) return;
     %init;
     SGRequireClasses(@[@"SPTEncorePopUpDialogModel", @"SPTEncorePopUpDialog", @"SPTEncorePopUpPresenter"]);
 }

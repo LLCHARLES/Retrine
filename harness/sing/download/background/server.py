@@ -68,6 +68,10 @@ def host(app, repo):
 
     one = ("one/small", "one/weights/big")
     try:
+        run("early", "0.1", "0")
+        run("handoff", "0.1")
+        complete(*one)
+        reset()
         run("leave", "0.3", "0")
         run("open", "0.3")
         complete(*one)

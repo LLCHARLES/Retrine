@@ -25,6 +25,8 @@
 #import "Redesigned/Pages/SGRDrawer.h"
 #import "Redesigned/Search/Search.h"
 #import "Redesigned/Player/PlayerTheme.h"
+#import "Redesigned/Player/Player.h"
+#import "PlayerSkin.h"
 #import <objc/runtime.h>
 
 static NSDictionary *preset;
@@ -395,6 +397,22 @@ static UIColor *background(SGRThemePaint *paint) {
     return color;
 }
 
+// Spotify's tap-to-scroll band sits above the list, including the skin's bottom controls.
+@interface SGRTapBandPaint : SGRThemePaint
+@property (nonatomic, weak) UIView *band;
+@end
+@implementation SGRTapBandPaint
+- (UIColor *)fill { return SGRPlayerSkinShowing() ? UIColor.clearColor : super.fill; }
+- (void)playerVisibilityChanged:(NSNotification *)note {
+    UIColor *color = background(self);
+    if ([self.band.backgroundColor isEqual:color]) return;
+    BOOL outer = painting;
+    painting = YES;
+    self.band.backgroundColor = color;
+    painting = outer;
+}
+@end
+
 UIColor *SGRThemeBackgroundSource(UIView *view, CGColorRef displayed) {
     SGRThemePaint *paint = [bindings objectForKey:view];
     if (!paint.background || paint.fill || paint.root || paint.backgroundInk) return nil;
@@ -748,7 +766,13 @@ static void bindView(UIView *view, SGRThemePalette *theme, BOOL root, UIColor *f
         paint = nil;
     }
     BOOL first = !paint;
-    if (first) paint = [SGRThemePaint new];
+    if (first && root && [view.nextResponder isKindOfClass:tapScrollClass()]) {
+        SGRTapBandPaint *band = [SGRTapBandPaint new];
+        band.band = view;
+        [NSNotificationCenter.defaultCenter addObserver:band selector:@selector(playerVisibilityChanged:)
+                                                  name:SGRPlayerVisibilityDidChangeNotification object:nil];
+        paint = band;
+    } else if (first) paint = [SGRThemePaint new];
     paint.palette = theme;
     if (first) {
         paint.parent = [bindings objectForKey:view.superview];

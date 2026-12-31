@@ -189,6 +189,99 @@ static void checkLibraryRules(void) {
     printf("PASS Library rules\n");
 }
 
+enum { kAlbum = 0, kSingle = 1, kCompilation = 2, kEP = 3, kUntyped = -1 };
+
+// A downloaded release as Spotify answers it: an album's type is 0 and left out. kUntyped has no album message.
+static SGPBField *release(NSString *name, int type, uint32_t number, BOOL pinned) {
+    NSMutableArray<SGPBField *> *info = [NSMutableArray arrayWithObject:pbString(3, [@"spotify:album:" stringByAppendingString:name])];
+    if (pinned) [info addObject:pbVarint(7, 1)];
+    NSMutableArray<SGPBField *> *entity = [NSMutableArray arrayWithObject:pbBytes(1, SGPBSerialize(info))];
+    if (type != kUntyped) {
+        NSMutableArray<SGPBField *> *album = [NSMutableArray arrayWithObject:pbString(1, @"Artist")];
+        if (type) [album addObject:pbVarint(3, type)];
+        [entity addObject:pbBytes(2, SGPBSerialize(album))];
+    }
+    return pbBytes(number, SGPBSerialize(entity));
+}
+
+static NSData *libraryRequest(NSArray<SGPBField *> *header) {
+    return SGPBSerialize(@[pbBytes(1, SGPBSerialize(header)), pbVarint(5, 100)]);
+}
+
+static SGPBField *packedFilters(const uint8_t *filters, NSUInteger count) {
+    return pbBytes(14, SGPBSerialize(@[pbBytes(1, [NSData dataWithBytes:filters length:count])]));
+}
+
+static NSString *shownNames(NSData *answer, uint32_t number) {
+    NSMutableArray<NSString *> *names = [NSMutableArray array];
+    for (SGPBField *field in SGPBParse(answer))
+        if (field.number == number)
+            [names addObject:[SGPBText(SGPBFirst(SGPBParse(SGPBFirst(SGPBParse(field.payload), 1).payload), 3)) componentsSeparatedByString:@":"].lastObject];
+    return [names componentsJoinedByString:@" "];
+}
+
+static uint64_t counted(NSData *answer, uint32_t number) {
+    return SGPBFirst(SGPBParse(SGPBFirst(SGPBParse(answer), 1).payload), number).varint;
+}
+
+static void checkLibrarySingles(void) {
+    const uint8_t downloadedAlbums[] = {100, 0}, albumsDownloaded[] = {0, 100}, downloaded[] = {100}, albums[] = {0}, more[] = {100, 0, 2};
+    SGRLibraryWindow window;
+    NSData *page = libraryRequest(@[pbVarint(9, 1), pbVarint(11, 2), pbVarint(12, 2), packedFilters(downloadedAlbums, 2), pbVarint(18, 1)]);
+    NSData *whole = SGRLibrarySinglesRequest(page, &window);
+    HARNESS_CHECK(window.skip == 2 && window.length == 2 && window.remaining);
+    NSArray<SGPBField *> *header = SGPBParse(SGPBFirst(SGPBParse(whole), 1).payload);
+    HARNESS_CHECK(!SGPBFirst(header, 11) && SGPBFirst(header, 12).varint == 10000 && SGPBFirst(header, 18).varint == 1);
+    HARNESS_CHECK(SGPBFirst(SGPBParse(whole), 5).varint == 100);
+    HARNESS_CHECK(SGRLibrarySinglesRequest(libraryRequest(@[packedFilters(albumsDownloaded, 2)]), &window));
+    HARNESS_CHECK(window.skip == 0 && window.length == 0 && !window.remaining);
+    NSData *unpacked = SGPBSerialize(@[pbVarint(1, 100), pbVarint(1, 0)]);
+    HARNESS_CHECK(SGRLibrarySinglesRequest(libraryRequest(@[pbBytes(14, unpacked)]), &window));
+
+    SGPBField *both = packedFilters(downloadedAlbums, 2);
+    NSArray<NSArray<SGPBField *> *> *others = @[
+        @[pbVarint(12, 50)], @[packedFilters(downloaded, 1)], @[packedFilters(albums, 1)], @[packedFilters(more, 3)],
+        @[both, pbString(13, @"search")], @[both, pbVarint(16, 7)], @[both, pbVarint(26, 1)],
+        @[both, pbBytes(24, unpacked)], @[both, pbBytes(29, unpacked)],
+    ];
+    for (NSArray<SGPBField *> *other in others) HARNESS_CHECK(!SGRLibrarySinglesRequest(libraryRequest(other), &window));
+    HARNESS_CHECK(!SGRLibrarySinglesRequest(NSData.data, &window));
+
+    NSData *answer = SGPBSerialize(@[
+        pbBytes(1, SGPBSerialize(@[pbVarint(17, 9), pbVarint(18, 3), pbVarint(19, 10)])),
+        release(@"P", kSingle, 3, YES), release(@"Q", kAlbum, 3, YES),
+        release(@"a", kAlbum, 2, YES), release(@"b", kSingle, 2, NO), release(@"c", kEP, 2, NO), release(@"d", kSingle, 2, NO),
+        release(@"e", kCompilation, 2, NO), release(@"f", kSingle, 2, NO), release(@"g", kUntyped, 2, NO), release(@"h", kAlbum, 2, NO),
+        release(@"i", kSingle, 2, NO), pbVarint(98, 200),
+    ]);
+    BOOL typed = NO;
+    NSData *all = SGRLibrarySinglesAnswer(answer, (SGRLibraryWindow){0, 0, YES}, &typed);
+    HARNESS_CHECK(typed && [shownNames(all, 2) isEqualToString:@"b d f i"] && [shownNames(all, 3) isEqualToString:@"P"]);
+    HARNESS_CHECK(counted(all, 17) == 4 && counted(all, 18) == 1 && counted(all, 19) == 10 && counted(all, 9) == 0);
+    HARNESS_CHECK(SGPBFirst(SGPBParse(all), 98).varint == 200);
+
+    const struct { uint64_t skip; const char *names; uint64_t remaining; } pages[] = {{0, "b d", 2}, {2, "f i", 0}, {4, "", 0}};
+    for (NSUInteger i = 0; i < sizeof(pages) / sizeof(*pages); i++) {
+        NSData *part = SGRLibrarySinglesAnswer(answer, (SGRLibraryWindow){pages[i].skip, 2, YES}, &typed);
+        HARNESS_CHECK([shownNames(part, 2) isEqualToString:@(pages[i].names)]);
+        HARNESS_CHECK(counted(part, 17) == 4 && counted(part, 9) == pages[i].remaining);
+    }
+    HARNESS_CHECK(counted(SGRLibrarySinglesAnswer(answer, (SGRLibraryWindow){0, 2, NO}, &typed), 9) == 0);
+
+    NSData *none = SGPBSerialize(@[pbBytes(1, SGPBSerialize(@[pbVarint(17, 2)])), release(@"a", kAlbum, 2, NO), release(@"b", kAlbum, 2, NO)]);
+    NSData *empty = SGRLibrarySinglesAnswer(none, (SGRLibraryWindow){0, 50, YES}, &typed);
+    // Spotify 9.2.10 drops the filter at a total of 0 and keeps it, with its empty page, at 1 and no rows.
+    HARNESS_CHECK(empty && !typed && !shownNames(empty, 2).length && counted(empty, 17) == 1 && counted(empty, 9) == 0);
+    NSData *undecorated = SGPBSerialize(@[pbBytes(1, SGPBSerialize(@[pbVarint(17, 2), pbVarint(18, 1)])),
+                                          release(@"P", kUntyped, 3, YES), release(@"a", kUntyped, 2, NO), release(@"b", kUntyped, 2, NO)]);
+    empty = SGRLibrarySinglesAnswer(undecorated, (SGRLibraryWindow){0, 50, YES}, &typed);
+    HARNESS_CHECK(!typed && !shownNames(empty, 2).length && !shownNames(empty, 3).length && counted(empty, 17) == 1 && counted(empty, 18) == 0);
+    NSData *nothing = SGPBSerialize(@[pbBytes(1, SGPBSerialize(@[pbVarint(17, 0), pbVarint(19, 20)]))]);
+    HARNESS_CHECK(counted(SGRLibrarySinglesAnswer(nothing, (SGRLibraryWindow){0, 50, YES}, &typed), 17) == 0 && typed);
+    HARNESS_CHECK(!SGRLibrarySinglesAnswer([NSData dataWithBytes:"\xff\xff\xff" length:3], (SGRLibraryWindow){0, 0, NO}, &typed));
+    printf("PASS Library singles\n");
+}
+
 static void checkAlbumArtistPlaylistSearchRules(void) {
     // Album
     NSString *albumMeta = SGRAlbumFilterMetadataLine(@[@"Album • 2024"], YES, NO, NO);
@@ -214,6 +307,22 @@ static void checkAlbumArtistPlaylistSearchRules(void) {
     HARNESS_CHECK(SGRArtistClassifyHeading(@"최신 발매") == SGRArtistSectionLatest);
     HARNESS_CHECK(SGRArtistClassifyHeading(@"Singles & EPs") == SGRArtistSectionSingles);
     HARNESS_CHECK(SGRArtistClassifyHeading(@"Appears On") == SGRArtistSectionAppearsOn);
+    for (NSString *title in @[
+        @" \nFeAtUrInG\u00a0  BeYonce\u0301\t", @"Beyoncé 피처링", @"Beyoncéをフィーチャー",
+        @"Beyoncé 精选内容", @"Beyoncé 精選內容", @"Con Beyoncé", @"Obsahuje: Beyoncé",
+        @"Có sự xuất hiện của Beyoncé", @"Mit Beyoncé", @"Con la partecipazione di Beyoncé",
+        @"Z udziałem Beyoncé", @"За участю Beyoncé", @"С участием Beyoncé", @"Avec Beyoncé", @"Com Beyoncé"
+    ]) HARNESS_CHECK(SGRArtistIsFeaturingHeading(title, @"Beyoncé"));
+    for (NSString *title in @[
+        @"Popular", @"Latest release", @"Popular releases", @"Albums", @"Singles & EPs", @"Compilations",
+        @"Appears on", @"Artist pick", @"Release countdown", @"Music videos", @"About", @"Artist playlists",
+        @"Fans also like", @"Discovered on", @"Watch more from Beyoncé", @"Еще с этим исполнителем",
+        @"Beyoncé", @"Featuring  ", @" 피처링", @"をフィーチャー", @" 精選內容", @"Obsahuje: ",
+        @"Con", @"Featuring Adele", @"Featuring Beyoncé and Adele", @"AvecBeyoncé", @"Not featuring Beyoncé"
+    ]) HARNESS_CHECK(!SGRArtistIsFeaturingHeading(title, @"Beyoncé"));
+    HARNESS_CHECK(!SGRArtistIsFeaturingHeading(@"Popular", @"Popular"));
+    HARNESS_CHECK(!SGRArtistIsFeaturingHeading(@"Con Beyoncé", nil));
+    HARNESS_CHECK(!SGRArtistIsFeaturingHeading(@"Featuring ", @" \n"));
     HARNESS_CHECK([SGRArtistLikedCompactLabel(@"Liked Songs", @"8 songs") isEqualToString:@"8 songs"]);
 
     // Playlist & Liked Songs
@@ -247,6 +356,7 @@ int main(void) {
     @autoreleasepool {
         checkHomeRules();
         checkLibraryRules();
+        checkLibrarySingles();
         checkAlbumArtistPlaylistSearchRules();
     }
     return 0;

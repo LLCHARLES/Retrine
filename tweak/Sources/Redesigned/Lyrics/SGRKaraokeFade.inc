@@ -1,5 +1,6 @@
 static const CGFloat kEdgeFade = 0.1;
 static const CGFloat kTopFadePoints = 36;
+static const CGFloat kLandscapeFadePoints = 12;
 static const CGFloat kHeaderClearance = 12, kControlClearance = 8;
 
 static CAGradientLayer *karaokeFade(void) {
@@ -10,8 +11,16 @@ static CAGradientLayer *karaokeFade(void) {
     return fade;
 }
 
+static BOOL cornerControlPresent(UIView *view) {
+    return view.superview && !view.hidden;
+}
+
 static BOOL cornerControlShown(UIView *view) {
-    return view.superview && !view.hidden && view.userInteractionEnabled;
+    return cornerControlPresent(view) && view.userInteractionEnabled;
+}
+
+static CGFloat landscapeFadeEdge(CGFloat height, CGFloat floor) {
+    return MIN(kLandscapeFadePoints, MIN(height * kEdgeFade, floor / 2));
 }
 
 - (void)clearBottomRow {
@@ -28,11 +37,12 @@ static BOOL cornerControlShown(UIView *view) {
     if (mic && !behindMic) floor = MIN(floor, CGRectGetMinY(_sing.frame));
     if (extras) floor = MIN(floor, CGRectGetMinY(_extrasBox.frame));
     if (cornerControlShown(_rotateBox)) floor = MIN(floor, CGRectGetMinY(_rotateBox.frame));
+    if (_landscapePlayerColumn && cornerControlShown(_statusBox)) floor = MIN(floor, CGRectGetMinY(_statusBox.frame));
     // Study fits the sung word and paged gloss right up to the controls; don't fade the gloss.
     BOOL study = player && _style.study && floor < height;
     if (floor < height && (!study || _landscapePlayerColumn)) floor -= kControlClearance;
     CGFloat bottom = MAX(0, floor / height);
-    CGFloat edge = MIN(kEdgeFade, bottom / 2);
+    CGFloat edge = _landscapePlayerColumn ? landscapeFadeEdge(height, bottom * height) / height : MIN(kEdgeFade, bottom / 2);
     // Only the one-column player anchors below a header. Keep that space inside the mask, not the sung offset.
     CGFloat top = _sizePlace == SGRLyricsPlacePlayer ? MIN(kHeaderClearance, _anchorTop) / height : 0;
     CGFloat fade = study ? 0 : edge;

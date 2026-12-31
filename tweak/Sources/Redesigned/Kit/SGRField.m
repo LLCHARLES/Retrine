@@ -541,7 +541,7 @@ BOOL SGRArtworkSceneCanPrepare(UIWindow *window) {
     _watching = YES;
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     for (NSNotificationName name in @[NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification,
-                                      UIAccessibilityReduceMotionStatusDidChangeNotification]) {
+                                      SGOptimizedModeDidChange, UIAccessibilityReduceMotionStatusDidChangeNotification]) {
         [center addObserver:self selector:@selector(updateMotionSoon) name:name object:nil];
     }
     [center addObserver:self selector:@selector(frameRateChanged) name:SGMotionChangedNotification object:nil];

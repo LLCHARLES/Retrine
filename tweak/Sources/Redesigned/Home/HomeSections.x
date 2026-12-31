@@ -462,19 +462,21 @@ static BOOL updateSectionSpacing(UICollectionViewLayout *layout, BOOL collapsing
         [self stopLink];
         return;
     }
-    if (!settled(self)) {
+    // Resolve trailing renderer props before hidden shelves scroll into view.
+    // Only the geometry pass needs a stationary scroll anchor.
+    BOOL committed = settled(self);
+    if (committed) publishModel(self, SGRHomeModelAwaitingGeneration);
+    if (!committed || list.tracking || list.dragging || list.decelerating) {
         if (!_link) {
             SGRHomeDrainWake *wake = [SGRHomeDrainWake new];
             wake.owner = self;
             _link = [CADisplayLink displayLinkWithTarget:wake selector:@selector(tick:)];
+            _link.preferredFrameRateRange = CAFrameRateRangeMake(80, 120, 120);
             [_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
         }
         return;
     }
     [self stopLink];
-    // Spotify can publish the matching renderer snapshot just after UIKit stores it.
-    // Resolve that handoff before offscreen hidden shelves become scroll-time estimates.
-    publishModel(self, SGRHomeModelAwaitingGeneration);
     UICollectionViewLayout *layout = _layout;
     SGRHomeStoreReceipt *epoch = _receipt;
     // UIKit can keep a prepared cell hidden by the dropped layout even after applying

@@ -34,7 +34,7 @@ static char kMotionKey, kScrollContext;
     _page = [[SGRHeaderPage alloc] initWithRefresh:^{ [weak update]; }];
     for (NSNotificationName name in @[UIApplicationDidBecomeActiveNotification, UIApplicationWillResignActiveNotification,
             NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification,
-            UIAccessibilityReduceMotionStatusDidChangeNotification,
+            SGOptimizedModeDidChange, UIAccessibilityReduceMotionStatusDidChangeNotification,
             SGRControllersDidMoveNotification, SGRPlayerVisibilityDidChangeNotification]) {
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(updateSoon) name:name object:nil];
     }

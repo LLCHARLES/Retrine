@@ -4,6 +4,8 @@
 %hook SPTEncoreLabel
 - (void)layoutSubviews {
     %orig;
+    // Encore lays out its line at the native width even after the bar narrowed its wrapper.
+    SGRLayoutPinnedTitleLine((UIView *)self);
     UILabel *text = (UILabel *)((UIView *)self).subviews.firstObject;
     if (![text isKindOfClass:UILabel.class] || !text.text.length) return;
     CGSize size = text.bounds.size;

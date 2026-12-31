@@ -17,7 +17,7 @@ static BOOL reduced;
 @end
 
 static Fixture *fixture;
-static BOOL quality, showProgress;
+static BOOL quality, showProgress, stage;
 static id<SGPlayerStateObserver> observer;
 static UIViewController *presenter;
 static dispatch_block_t presented;
@@ -26,8 +26,15 @@ NSNotificationName const SGAutoMixPlayerOptionsDidChangeNotification = @"options
 NSNotificationName const SGPlayerPlaybackLocationDidChangeNotification = @"location";
 NSString *const SGPlayerTransitionNotification = @"transition";
 NSString *const SGPlayerTransitionEndedNotification = @"transitionEnded";
+NSString *const SGSingChangedNotification = @"sing";
+BOOL SGStageSounds(void) { return stage; }
 NSString *SGL(NSString *key, NSString *english) { return english; }
-BOOL SGFlag(NSString *key, BOOL fallback) { return [key isEqual:SGKeyAutoMixShowProgress] ? showProgress : quality; }
+BOOL SGFlag(NSString *key, BOOL fallback) {
+    if ([key isEqual:SGKeyAutoMixShowProgress]) return showProgress;
+    if ([key isEqual:SGKeyPlayerAudioQuality]) return quality;
+    if ([key isEqual:SGKeyPlayerStageAtmos]) return YES;
+    return fallback;
+}
 SGTransitionActivity *SGAutoMixCurrentActivity(void) { return (id)fixture; }
 BOOL SGPlayerPlaybackIsLocal(void) { return YES; }
 BOOL SGPlayerPlaybackIsRemote(void) { return NO; }
@@ -139,6 +146,9 @@ static DurationView *unit(BOOL redesigned) {
     return unit;
 }
 
+static NSString *pending;
+static NSString *nextText(void) { return pending; }
+
 static void checkBadge(void) {
     DurationView *native = unit(NO);
     REQUIRE(!SGAudioQualityShownBadge(native));
@@ -160,6 +170,15 @@ static void checkBadge(void) {
     badge = (id)SGAudioQualityShownBadge(redesigned);
     presented = ^{
         REQUIRE(presenter.presentedViewController && !presenter.presentedViewController.isBeingDismissed);
+        stage = YES;
+        [NSNotificationCenter.defaultCenter postNotificationName:SGSingChangedNotification object:nil];
+        [redesigned layoutIfNeeded];
+        REQUIRE([badge.text isEqual:@"Dolby Atmos"]);
+        SGAudioQualitySetRedesignedMenu(NULL, nextText, NULL, NULL);
+        pending = @"Next: High";
+        SGAudioQualityRefresh();
+        [redesigned layoutIfNeeded];
+        REQUIRE([badge.text isEqual:@"Next: High"]);
         phase(SGTransitionCrossfading);
         REQUIRE(SGAudioQualityShownBadge(redesigned) == badge && [badge.text isEqual:@"Crossfading"] && [badge glyphIn:badge.font]);
         REQUIRE(!badge.tap.enabled && !badge.accessibilityActivate && badge.accessibilityTraits == UIAccessibilityTraitStaticText);
@@ -167,8 +186,13 @@ static void checkBadge(void) {
         fixture.URI = @"spotify:track:b";
         fixture.bitrateLevel = @3;
         [observer playerStateDidReport:SGPlayerState()];
+        pending = @"Next: A quality label far wider than the space between the two times";
         reduced = YES;
         phase(SGTransitionIdle);
+        REQUIRE([badge.text isEqual:@"Dolby Atmos"]);
+        stage = NO;
+        [NSNotificationCenter.defaultCenter postNotificationName:SGSingChangedNotification object:nil];
+        [redesigned layoutIfNeeded];
         REQUIRE([badge.text isEqual:@"High Quality"] && badge.tap.enabled && badge.accessibilityTraits == UIAccessibilityTraitButton);
         REQUIRE([badge.accessibilityHint isEqual:@"Shows the details"]);
         dispatch_block_t dismissed = ^{

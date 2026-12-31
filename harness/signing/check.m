@@ -23,7 +23,8 @@ static NSString *profilePath;
 @interface FixtureBundle : NSBundle
 @end
 @implementation FixtureBundle
-+ (NSBundle *)mainBundle { return profileLookup ? [self new] : NSBundle.mainBundle; }
++ (NSBundle *)mainBundle { return [self new]; }
+- (NSString *)bundleIdentifier { return @"installed.app"; }
 - (NSString *)pathForResource:(NSString *)name ofType:(NSString *)ext {
     HARNESS_CHECK(!NSThread.isMainThread);
     HARNESS_CHECK([name isEqual:@"embedded"] && [ext isEqual:@"mobileprovision"]);
@@ -33,6 +34,7 @@ static NSString *profilePath;
 @end
 
 #define SG_SIGNING_HARNESS 1
+#import "Shared/AppIcon/AppIconError.h"
 #define NSUserDefaults TestDefaults
 #define NSBundle FixtureBundle
 #define dispatch_after(when, queue, block) (block)()
@@ -49,7 +51,25 @@ static BOOL tour, presented;
 }
 @end
 UIViewController *SGTopController(void) { return [Presenter new]; }
-NSString *SGSigningAppIdentifier(void) { return @"paid.profile.id"; }
+static NSString *signedID = @"paid.profile.id";
+NSString *SGSigningAppIdentifier(void) { return signedID; }
+static NSString *iconMessage;
+void SGPresentInformation(UIViewController *presenter, NSString *title, NSString *message) {
+    HARNESS_CHECK([title isEqual:@"The Icon Did Not Change"]);
+    iconMessage = message;
+}
+
+static void checkIconErrors(void) {
+    SGPresentAppIconError(NSBundle.mainBundle.bundleIdentifier);
+    HARNESS_CHECK([iconMessage containsString:@"installed as installed.app but signed with the App ID paid.profile.id"]);
+    HARNESS_CHECK([iconMessage containsString:@"matching Bundle ID"]);
+    for (id value in @[@"installed.app", @"other.*", @"*", @"", NSNull.null]) {
+        signedID = value == NSNull.null ? nil : value;
+        iconMessage = nil;
+        SGPresentAppIconError(NSBundle.mainBundle.bundleIdentifier);
+        HARNESS_CHECK([iconMessage containsString:@"Open Spotify from the Home Screen"]);
+    }
+}
 BOOL SGOnboardingShowing(void) { return tour; }
 NSString *SGL(NSString *key, NSString *english) { return english; }
 NSString *const SGRepoURL = nil;
@@ -138,6 +158,7 @@ int main(int argc, const char **argv) {
             checkRefreshed(SGSigningExpiryRow());
             checkExpiry();
             checkWidths();
+            checkIconErrors();
             return 0;
         }
         prefsPath = @(argv[2]);

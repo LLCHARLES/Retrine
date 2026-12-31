@@ -13,6 +13,7 @@
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 
 @interface SGRLandscapeLyricsController : UIViewController
+- (void)makeLyrics;
 - (void)wake;
 - (void)rest;
 - (void)showLyrics;
@@ -114,12 +115,17 @@ static void finish(void) {
             typedef struct { BOOL two; CGFloat column, coverTop, cover, lines, linesWidth; } SidesMirror;
             SidesMirror *sides = (SidesMirror *)((uint8_t *)(__bridge void *)screen + ivar_getOffset(sidesIvar));
             SidesMirror saved = *sides;
+            if (!field(@"lyrics")) [screen makeLyrics];
             *sides = (SidesMirror){YES, 40, 20, 300, 420, 360};
             [screen placeStage];
+            check(![[field(@"lyrics") valueForKey:@"landscapePlayerColumn"] boolValue],
+                  @"two-column lyrics keep full-size typography");
             check(mixerHost.frame.size.width == 360 && mixerHost.frame.size.height >= 120 && mixerHost.frame.origin.x == 420,
                   @"landscape two-column (_sides.two) mixerHost laid out in side column");
             *sides = saved;
             [screen placeStage];
+            check([[field(@"lyrics") valueForKey:@"landscapePlayerColumn"] boolValue],
+                  @"returning to the phone column restores compact typography");
         }
         // B3: noArtwork + visible _scrubber + lyrics open must keep _mixerHost clear of _scrubber so Mute/Solo taps aren't intercepted.
         Ivar artIvar = class_getInstanceVariable(SGRLandscapeLyricsController.class, "_artworkStyle");
@@ -318,7 +324,10 @@ static void checkLayout(CGSize size, UIEdgeInsets insets, BOOL cinema, BOOL righ
     }
     NSMutableArray *views = [@[@"title", @"artist", @"close"] mutableCopy];
     if (details) [views addObjectsFromArray:@[@"clock", @"scrubber"]];
-    if (!bare) HARNESS_CHECK(CGRectGetMinY(stage.frame) >= CGRectGetMaxY([field(@"artist") convertRect:[field(@"artist") bounds] toView:view]));
+    if (!bare) {
+        CGRect artistRect = [field(@"artist") convertRect:[field(@"artist") bounds] toView:view];
+        HARNESS_CHECK(cinema ? CGRectGetMinX(stage.frame) >= CGRectGetMaxX(artistRect) : CGRectGetMinY(stage.frame) >= CGRectGetMaxY(artistRect));
+    }
     if (cinema) {
         SGRArtworkField *background = field(@"field");
         HARNESS_CHECK(background.backdropCovered && !field(@"cd") &&

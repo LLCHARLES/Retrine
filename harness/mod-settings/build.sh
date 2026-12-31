@@ -63,6 +63,7 @@ xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fo
     "$SRC"/Settings/SGPage.m "$SRC/Settings/SGRestartBar.m" "${PAGE_STYLE_SOURCE:-$SRC/Settings/SGPageStyle.m}" "$SRC"/Settings/SGModPage.m "$SRC/Settings/SGPictureCell.m" "$SRC/Redesigned/Kit/SGRMiniatures.m" "$SRC"/Settings/SGSettingsSearch.m "$SRC"/Settings/SGSettingsIndex.m \
     "$SRC"/Settings/SGGlowSwitch.m \
     "$SRC"/Redesigned/Playlist/PlaylistSettings.m "$SRC"/Redesigned/Search/SearchSettings.m "$SRC"/Redesigned/Library/LibrarySettings.m \
+    "$SRC"/Shared/LikedSongs/FilterSettings.m "$(dirname "$0")/../shared/liked-filter-settings.m" \
     "$SRC"/Redesigned/Library/SGRLikedArtwork.m "$SRC"/Redesigned/Kit/SGRDrawnCover.m "$SRC"/Shared/Navigation/TabIcons.m \
     "$SRC"/Native/Home/HomeSettings.m "$SRC"/Native/Home/HomeGradientChoices.m \
     "$SRC"/Redesigned/Kit/SGRPagePreview.m "$SRC"/Redesigned/Kit/SGRDiscView.m "$SRC"/Redesigned/Kit/SGRTokens.m "$SRC"/Redesigned/Kit/SGRPalette.m \

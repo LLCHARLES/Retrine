@@ -8,7 +8,8 @@
 //                       leave, while the header's menu (LibraryMenu.m) can reach what they and the list's sort
 //                       row offered
 //     LibraryMenu.m     Compact library's menu: Spotify's own sort, list or grid and clear-filter controls,
-//                       found live and fired the way a tap fires them
+//                       found live and fired the way a tap fires them; and the Singles chip beside the chips of
+//                       Downloaded, whose list PinOrder.x cuts from Spotify's downloaded albums
 //     LibraryRows.x     every row and grid card: the artwork at the Kit's radius with continuous corners, a
 //                       circular one left round, and a hairline between the rows
 //     LibrarySearch.x   the search inside the library: its field a glass capsule, the way the Search tab's is
@@ -33,6 +34,16 @@ BOOL SGRPictureIsRound(UIImage *image);
 #define SGRKeyLibraryPlayingColour @"spotifyglass.redesign.library.playingColor"
 BOOL SGRLibraryCompact(void);
 BOOL SGRLibraryKeepFilter(void);
+// The Singles chip in Downloaded. Off unless set; read at launch, on any thread.
+BOOL SGRLibrarySinglesOn(void);
+// PinOrder.x: whether the library page on screen has Singles chosen, so that its Downloaded + Albums list is cut to
+// them from the next request on. Forgotten with the account.
+void SGRLibraryChooseSingles(BOOL chosen);
+// The same as Singles is tapped; and what ends that choice, answering YES, if no list was asked for since the tap.
+void SGRLibraryTapSingles(void);
+BOOL SGRLibraryDropUnaskedSingles(void);
+// LibraryMenu.m: `page` comes on screen or leaves it. Only what the chips on screen have chosen counts.
+void SGRLibrarySinglesPage(UIView *page, BOOL shown);
 BOOL SGRLibrarySearchStays(void);
 void SGRLibraryRestoreSavedFilter(UIView *page, UIView *filters);
 void SGRLibraryResetSavedFilterRestore(UIView *page);

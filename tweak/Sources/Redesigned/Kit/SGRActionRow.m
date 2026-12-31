@@ -18,6 +18,7 @@
 #import "SGRHeaderLayout.h"
 #import "SGRBarTitle.h"
 #import "SGRPalette.h"
+#import "SGRPass.h"
 #import "Redesigned/Theme/SGRTheme.h"
 #import "Redesigned/Player/Player.h"
 #import "Shared/AlbumQueue/AlbumQueue.h"
@@ -596,6 +597,11 @@ static void releaseTitle(UIView *title) {
 }
 
 @implementation SGRDetailTitle
+- (void)setLocal:(UIView *)local {
+    if (_local == local) return;
+    releaseTitle(_local);
+    _local = local;
+}
 - (void)update {
     CGFloat alpha = !_compact && SGEnabled(SGRKeyPageTitleWhenScrolled) ? _progress : 0;
     revealTitle(_navigation, alpha);
@@ -1264,6 +1270,21 @@ static void forEachBarButton(UIView *view, void (^visit)(UIView *)) {
     for (UIView *child in view.subviews) forEachBarButton(child, visit);
 }
 
+static void fitPinnedLine(UIView *title, UILabel *text, BOOL fitted) {
+    if (fitted && text.lineBreakMode != NSLineBreakByTruncatingTail) text.lineBreakMode = NSLineBreakByTruncatingTail;
+    if (title == text) return;
+    CGRect line = text.frame;
+    line.origin.x = title.bounds.origin.x;
+    line.size.width = title.bounds.size.width;
+    if (!CGRectEqualToRect(line, text.frame)) text.frame = line;
+}
+
+void SGRLayoutPinnedTitleLine(UIView *title) {
+    if (!objc_getAssociatedObject(title, &kFittedFrameKey)) return;
+    UILabel *text = (id)SGRChildOfClass(title, UILabel.class);
+    if (text) fitPinnedLine(title, text, YES);
+}
+
 static void fitPinnedTitle(UIView *page, UIView *title, UILabel *text) {
     UIView *bar = title.superview;
     SGRDetailTitle *detail = objc_getAssociatedObject(page, &kDetailKey);
@@ -1314,20 +1335,12 @@ static void fitPinnedTitle(UIView *page, UIView *title, UILabel *text) {
         }
         frame.origin.x = start;
         frame.size.width = width;
-        if (text.lineBreakMode != NSLineBreakByTruncatingTail) text.lineBreakMode = NSLineBreakByTruncatingTail;
     }
-    if (!CGRectEqualToRect(title.frame, frame)) {
-        BOOL fills = title != text && text.frame.origin.x == title.bounds.origin.x && text.frame.size.width == title.bounds.size.width;
-        title.frame = frame;
-        if (fills) {
-            CGRect line = text.frame;
-            line.origin.x = title.bounds.origin.x;
-            line.size.width = title.bounds.size.width;
-            if (!CGRectEqualToRect(line, text.frame)) text.frame = line;
-        }
-    }
+    if (!CGRectEqualToRect(title.frame, frame)) title.frame = frame;
+    BOOL fitted = !CGRectEqualToRect(original, title.frame);
+    if (fitted || saved) fitPinnedLine(title, text, fitted);
     if (owned) return;
-    if (CGRectEqualToRect(original, title.frame)) {
+    if (!fitted) {
         if (saved) objc_setAssociatedObject(title, &kFittedFrameKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     } else if (!saved || !CGRectEqualToRect(saved.firstObject.CGRectValue, original) ||
                !CGRectEqualToRect(saved.lastObject.CGRectValue, title.frame)) {
@@ -1388,15 +1401,18 @@ void SGRLayoutCompactTitle(UIView *page, SGRHeaderInfo *info, NSString *name, UI
         SGRLayoutBarShade(label, bar != nil || info.showActions);
     }
     if (!bar) return;
-    UILabel *text = (id)state.local;
-    if (![text isDescendantOfView:bar] || ![text.text isEqual:name]) {
-        releaseTitle(text);
+    UIView *title = state.local;
+    UILabel *text = [title isKindOfClass:UILabel.class] ? (id)title : (id)SGRChildOfClass(title, UILabel.class);
+    if (!name.length || ![title isDescendantOfView:bar] || ![text.text isEqual:name]) {
         text = name.length ? (id)SGFirstView(bar, ^BOOL(UIView *v) {
             return [v isKindOfClass:UILabel.class] && [((UILabel *)v).text isEqual:name];
         }) : nil;
-        state.local = text;
+        // HeaderNavigationBar fades and fits the Encore wrapper, not its line.
+        title = SGBelowiOS26() && [text.superview isKindOfClass:SGClassOnce(NSClassFromString(@"SPTEncoreLabel"))]
+            ? text.superview : text;
+        state.local = title;
     }
-    if (text && !owns) fitPinnedTitle(page, text, text);
+    if (text && !owns) fitPinnedTitle(page, title, text);
     [state update];
 }
 

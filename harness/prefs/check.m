@@ -4,6 +4,7 @@
 #import <pthread.h>
 #import "Core/SGPrefs.h"
 #import "Core/SGFileName.h"
+#import "Shared/AdBlock/AdBlock.h"
 #import "../harness-fail.h"
 
 #define CHECK(cond) do { if (!(cond)) { fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #cond); exit(1); } } while (0)
@@ -44,7 +45,21 @@ int main(void) {
 
         NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
         NSString *flag = @"spotifyglass.test.flag", *choice = @"spotifyglass.test.int";
-        for (NSString *key in @[flag, choice, SGKeyStock]) [store removeObjectForKey:key];
+        for (NSString *key in @[flag, choice, SGKeyStock, SGKeyHideSearchVideos]) [store removeObjectForKey:key];
+        CHECK(!SGHidden(SGKeyHideSearchVideos));
+        for (NSString *key in @[SGKeyHideAds, SGKeyHideUpsells, SGKeyFakePremium]) {
+            [store removeObjectForKey:key];
+            CHECK(SGEnabled(key));
+            SGSetEnabled(key, NO);
+            CHECK(!SGEnabled(key));
+            [store removeObjectForKey:key];
+            SGSetEnabled(SGKeyStock, YES);
+            CHECK(!SGEnabled(key));
+            SGSetEnabled(key, YES);
+            CHECK(SGEnabled(key));
+            [store removeObjectForKey:key];
+            [store removeObjectForKey:SGKeyStock];
+        }
 
         CHECK(SGEnabled(flag) && !SGHidden(flag));
         CHECK(SGInt(choice, 7) == 7);

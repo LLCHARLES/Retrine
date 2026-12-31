@@ -9,6 +9,12 @@
 #import "../harness-fail.h"
 #import "Shared/SpotifyMetadata/SGSpotifyMetadata.h"
 #import "LikedSelection.inc"
+#import "FilterScan.h"
+#import "Shared/Account/SGAccountScope.h"
+#import "Shared/LyricsTranslation/AIServicesInternal.h"
+@interface SGLikedTracks (Index)
++ (SGLikedRows *)indexedRowsIn:(UICollectionView *)list;
+@end
 #import "BulkLike.inc"
 
 __attribute__((objc_runtime_name("_TtC27CollectionArtist_ArtistImpl31CollectionArtistTableViewBinder")))
@@ -30,6 +36,49 @@ __attribute__((objc_runtime_name("_TtC27CollectionArtist_ArtistImpl31CollectionA
     return [url.absoluteString isEqual:@"spotify:collection:tracks"] && [type isEqual:@"liked"];
 }
 @end
+Class SGFindClass(NSString *name) { return NSClassFromString(name); }
+NSString *SGLanguage(void) { return @"en"; }
+SGModRow *SGLikedFiltersRow(void) { HARNESS_FAIL(@"unexpected settings"); }
+void SGEditLikedFilter(UIViewController *page, NSString *previous, void (^saved)(NSString *)) { HARNESS_FAIL(@"unexpected edit"); }
+void SGRemoveLikedFilter(NSString *name) { HARNESS_FAIL(@"unexpected remove"); }
+@interface SGDJWriting : NSObject @end
+@implementation SGDJWriting
++ (BOOL)knows:(NSString *)language { return NO; }
+@end
+NSNotificationName const SGAccountDidChange = @"AccountChanged";
+static SGAccountScope *listener;
+@implementation SGAccountScope
++ (instancetype)current { return listener; }
+- (NSString *)key { return @"listener"; }
+@end
+NSString *SGLyricsKeyChangedProblem(void) { return @"Key changed"; }
+NSString *SGLyricsAIName(SGLyricsAI service) { HARNESS_FAIL(@"unexpected cloud provider"); }
+NSURL *SGOpenAICompletionURL(NSString *base) { HARNESS_FAIL(@"unexpected endpoint"); }
+NSArray *SGAIListProviders(void) { return @[@"gemini"]; }
+NSString *SGAIProviderName(NSString *tag) { return tag; }
+NSString *SGAIProviderProblem(NSString *tag) { return nil; }
+@interface FilterTask : NSObject
+@property (nonatomic) BOOL cancelled;
+@end
+@implementation FilterTask
+- (void)cancel { self.cancelled = YES; }
+@end
+static FilterTask *filterTask;
+static BOOL (^allowRetry)(void);
+static SGLyricsTranslated answerFilter;
+void SGLyricsTranslationSendRequest(NSURLRequest *request, BOOL retryServer, BOOL (^allowed)(void),
+                                   void (^started)(NSURLSessionDataTask *), SGTranslationReply finished) {
+    allowRetry = allowed;
+    filterTask = [FilterTask new];
+    started((id)filterTask);
+}
+void SGLyricsAIAskUsing(SGLyricsAI provider, NSString *system, NSString *prompt, NSUInteger count,
+                       SGLyricsReplyFormat format, SGTranslationTransport send, SGLyricsTranslated done) {
+    HARNESS_CHECK(provider == SGLyricsAIGemini && ![prompt containsString:@"spotify:"] && ![prompt containsString:@"Private album"]);
+    HARNESS_CHECK([prompt containsString:@"rage rap"] && [prompt containsString:@"Artist"] && [prompt containsString:@"Title"]);
+    send(nil, ^BOOL { return YES; }, nil);
+    answerFilter = done;
+}
 static NSString *notice;
 @implementation SGGlassNotice
 + (void)showIn:(UIWindow *)window title:(NSString *)title detail:(NSString *)detail symbol:(NSString *)symbol {
@@ -228,6 +277,21 @@ static void checkPlaylist(void) {
     NSObject *source = [page dataSourceFor:diffable];
     expect(source && [SGLikedPlaylistURIs(diffable, [NSObject new], @[expected[1]]) isEqual:expected],
            @"FTP diffable playlistTrack tuples in snapshot order");
+    SGLikedRows *paths = [SGLikedTracks indexedRowsIn:diffable];
+    SGTrackMetadata *titles = @{expected[0]:@[@"Éclair"], expected[1]:@[@"Foam"], expected[2]:@[@"East"], expected[3]:@[@"3am"]};
+    SGTitleSections *index = [[SGTitleSections alloc] initWithRows:paths metadata:titles];
+    NSInteger e = [index.titles indexOfObject:@"E"], other = [index.titles indexOfObject:@"#"];
+    expect(e != NSNotFound && other != NSNotFound && paths.count == 4, @"English index excludes recommendations");
+    for (NSNumber *item in @[@1, @3, @1])
+        expect([[index target:e] isEqual:[NSIndexPath indexPathForItem:item.integerValue inSection:0]], @"diacritic and repeat wrap past header");
+    expect([index target:other].item == 4 && ![index target:[index.titles indexOfObject:@"Z"]], @"numeric and empty sections");
+    index = [[SGTitleSections alloc] initWithRows:paths metadata:@{expected[0]:@[@"East"], expected[1]:@[@"Echo"],
+        expected[2]:@[@"Foam"], expected[3]:@[@"!"]}];
+    expect([index target:e].item == 1 && [index target:e].item == 1 && [index target:other].item == 4, @"sorted sections keep first row");
+    index = [[SGTitleSections alloc] initWithRows:paths metadata:@{expected[0]:@[@"3"], expected[1]:@[@"1"], expected[2]:@[@"2"]}];
+    expect([index target:other].item == 1 && [index target:other].item == 2, @"unsorted numeric titles cycle");
+    index = [[SGTitleSections alloc] initWithRows:paths metadata:@{expected[0]:@[@"1"], expected[1]:@[@"2"], expected[2]:@[@"3"]}];
+    expect([index target:other].item == 1 && [index target:other].item == 1, @"sorted numeric titles stay on the first song");
     SGLikedMarks *selection = [[SGLikedMarks alloc] initWithList:list];
     __block NSUInteger count = 0;
     __weak SGLikedMarks *weak = selection;
@@ -1875,7 +1939,182 @@ static void checkPull(UIWindowScene *scene) {
     detach(page);
     waitDismissed(field);
     expect(!pull(80), @"disappear cleans up");
+    SGTrackSearchResults *filter = [SGTrackSearchResults new];
+    filter.filterName = @"rage rap";
+    [filter setTracks:@[@"one", @"two"] metadata:@{@"one":@[@"First", @"Artist", @"Solo"], @"two":@[@"Last", @"Band", @"Live"]}];
+    [filter showOn:page.view playAlbumTrack:nil];
+    UISearchTextField *query = (id)SGFirstView(filter, ^BOOL(UIView *v) { return [v isKindOfClass:UISearchTextField.class]; });
+    expect(query && !query.isFirstResponder && !filter.results.hidden && filter.matches.count == 2, @"filter opens expanded without keyboard");
+    query.text = @"band";
+    [query sendActionsForControlEvents:UIControlEventEditingChanged];
+    expect([filter.matches isEqual:@[@"two"]], @"search inside filter");
+    query.text = @"";
+    [query sendActionsForControlEvents:UIControlEventEditingChanged];
+    expect(filter.userInteractionEnabled && [filter.matches isEqual:@[@"one", @"two"]], @"clearing restores all filtered tracks");
+    [filter dismiss];
     window.hidden = YES;
+}
+
+@interface IndexHeader : UIViewController @end
+@implementation IndexHeader
+- (CGFloat)minimumHeight { return 105; }
+@end
+
+static void checkIndexJump(void) {
+    NSMutableArray *urls = [NSMutableArray array];
+    for (int i = 0; i < 1100; i++) [urls addObject:[NSURL URLWithString:[NSString stringWithFormat:@"spotify:track:%022d", i]]];
+    LikedFixture *model = [[LikedFixture alloc] initWithURLs:urls];
+    [urls exchangeObjectAtIndex:0 withObjectAtIndex:1000];
+    PlaylistPageFixture *page = [[PlaylistPageFixture alloc] initWithModel:model urls:urls];
+    page.view.frame = CGRectMake(0, 0, 390, 844);
+    page.traitOverrides.displayScale = 2;
+    IndexHeader *header = [IndexHeader new];
+    [page addChildViewController:header];
+    header.view.accessibilityIdentifier = @"PL.Header";
+    [page.view addSubview:header.view];
+    UICollectionViewFlowLayout *layout = [UICollectionViewFlowLayout new];
+    layout.itemSize = CGSizeMake(390, 50);
+    UICollectionView *list = [[UICollectionView alloc] initWithFrame:page.view.bounds collectionViewLayout:layout];
+    list.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    list.contentInset = UIEdgeInsetsMake(450, 0, 100, 0);
+    [page.view addSubview:list];
+    NSObject *source __attribute__((objc_precise_lifetime)) = [page dataSourceFor:list];
+    list.contentOffset = CGPointMake(0, -450);
+    SGPlaylistIndex *index = [[SGPlaylistIndex alloc] initWithPage:page list:list];
+    waitFor(^BOOL { return !index.hidden; }, @"loaded localized index");
+    for (NSUInteger i = 0; i < 26; i++) [index accessibilityIncrement];
+    expect(source && [index.accessibilityValue isEqual:@"Z"] &&
+        CGRectGetMinY([list layoutAttributesForItemAtIndexPath:row(1001)].frame) - list.contentOffset.y == 105,
+        @"expanded header to distant song aligned below collapsed header");
+    NSIndexPath *recommendation = [NSIndexPath indexPathForItem:0 inSection:1];
+    [list scrollToItemAtIndexPath:recommendation atScrollPosition:UICollectionViewScrollPositionBottom animated:NO];
+    [list layoutIfNeeded];
+    [index willDisplay:recommendation];
+    __block BOOL settled = NO;
+    dispatch_async(dispatch_get_main_queue(), ^{ settled = YES; });
+    waitFor(^BOOL { return settled; }, @"end-of-list layout settled");
+    expect([list.indexPathsForVisibleItems containsObject:row(1100)] && [list.indexPathsForVisibleItems containsObject:recommendation] &&
+           !index.hidden, @"recommendations alongside indexed songs keep the index usable");
+    list.frame = CGRectMake(0, 0, 390, 50);
+    // scrollToItem:Top would put the row below the 450-point artwork inset, outside this one-row viewport.
+    list.contentOffset = [list layoutAttributesForItemAtIndexPath:recommendation].frame.origin;
+    [list layoutIfNeeded];
+    expect([list.indexPathsForVisibleItems isEqual:@[recommendation]], @"only a recommendation is visible");
+    [index visibleRowsChanged];
+    waitFor(^BOOL { return index.hidden; }, @"recommendations alone hide the index");
+    list.contentOffset = [list layoutAttributesForItemAtIndexPath:row(1100)].frame.origin;
+    [list layoutIfNeeded];
+    expect([list.indexPathsForVisibleItems isEqual:@[row(1100)]], @"only the last song is visible");
+    [index willDisplay:row(1100)];
+    waitFor(^BOOL { return !index.hidden; }, @"the last indexed song restores the index");
+    [index detach];
+}
+
+static SGFilterScan *prepareFilter(NSArray *tracks, BOOL rescan) {
+    SGFilterScan *scan = [[SGFilterScan alloc] initWithName:@"rage rap"];
+    __block BOOL ready = NO;
+    [scan prepare:tracks rescan:rescan ready:^{ ready = YES; }];
+    waitFor(^BOOL { return ready; }, @"loaded account cache");
+    scan.progress = ^(NSUInteger examined, NSUInteger total) {};
+    return scan;
+}
+
+static void startFilter(SGFilterScan *scan, NSDictionary *songs) {
+    [scan resolveMetadata:songs ready:^(NSString *problem) {
+        expect(!problem, @"resolved songs before consent");
+        [scan start:@"gemini"];
+    }];
+}
+
+static void checkFilterScan(void) {
+    listener = [SGAccountScope new];
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    NSArray *keys = @[SGKeyLikedFilterNames, SGKeyLikedFilters, SGKeyLikedFilterService];
+    NSDictionary *previous = [defaults dictionaryWithValuesForKeys:keys];
+    [defaults setObject:@[@"rage rap"] forKey:SGKeyLikedFilterNames];
+    [defaults setBool:YES forKey:SGKeyLikedFilters];
+    [defaults removeObjectForKey:SGKeyLikedFilterService];
+    expect(!SGLikedService(), @"a translation key alone cannot select a cloud provider");
+    [defaults setObject:@"gemini" forKey:SGKeyLikedFilterService];
+    NSArray *tracks = @[@"spotify:track:1111111111111111111111", @"spotify:track:2222222222222222222222",
+                        @"spotify:track:3333333333333333333333", @"spotify:track:4444444444444444444444"];
+    NSMutableDictionary *songs = [NSMutableDictionary dictionary];
+    for (NSString *uri in tracks) songs[uri] = @[@"Title", @"Artist", @"Private album"];
+    NSArray *first = [tracks subarrayWithRange:NSMakeRange(0, 3)];
+    SGFilterScan *scan = prepareFilter(first, YES);
+    __block BOOL finished = NO;
+    scan.finished = ^(NSString *problem) { expect(!problem, @"valid answer"); finished = YES; };
+    startFilter(scan, songs);
+    waitFor(^BOOL { return answerFilter != nil; }, @"confirmed request");
+    answerFilter(@[@"1,1", @"3", @"5,0"], nil);
+    answerFilter = nil;
+    waitFor(^BOOL { return finished; }, @"committed batch");
+    scan = prepareFilter(tracks, NO);
+    expect([scan.pending isEqual:@[tracks[3]]] && [[scan matchesIn:@[tracks[2], tracks[1], tracks[0]]] isEqual:@[tracks[2], tracks[0]]],
+           @"cached positives in page order and examined negatives skipped");
+    for (NSString *problem in @[@"rate limited", @""]) {
+        __block NSString *failure = nil;
+        scan.finished = ^(NSString *error) { failure = error; };
+        startFilter(scan, songs);
+        answerFilter(@[@"1,2abc"], problem.length ? problem : nil);
+        answerFilter = nil;
+        expect(failure.length && (!problem.length || [failure isEqual:problem]), @"bad batch reports a recoverable error");
+        scan = prepareFilter(tracks, NO);
+        expect([scan.pending isEqual:@[tracks[3]]], @"failed batch is not examined");
+    }
+    finished = NO;
+    scan.finished = ^(NSString *error) { expect(!error, @"explicit empty answer"); finished = YES; };
+    startFilter(scan, songs);
+    answerFilter(@[@"NONE"], nil);
+    answerFilter = nil;
+    waitFor(^BOOL { return finished; }, @"empty match saved");
+    expect(!prepareFilter(tracks, NO).pending.count, @"no match is cached");
+    NSArray *more = [tracks arrayByAddingObjectsFromArray:@[@"spotify:track:5555555555555555555555", @"spotify:track:6666666666666666666666"]];
+    songs[more[5]] = @[@"Title", @"Artist", @"Private album"];
+    scan = prepareFilter(more, NO);
+    __block NSString *networkFailure = nil;
+    [scan resolveMetadata:songs ready:^(NSString *problem) { networkFailure = problem; }];
+    pending(nil, 503, nil);
+    waitFor(^BOOL { return networkFailure != nil; }, @"metadata service failure stops the scan");
+    scan = prepareFilter(more, NO);
+    expect(scan.pending.count == 2 && !answerFilter, @"no classification or negative cache on failed metadata request");
+    NSData *unavailable = SGPBSerialize(@[SGPBBytes(1, SGPBSerialize(@[SGPBVarint(1, 404)])), SGPBString(2, more[4])]);
+    NSData *reply = SGPBSerialize(@[SGPBBytes(2, SGPBSerialize(@[SGPBVarint(2, 10), SGPBBytes(3, unavailable)]))]);
+    finished = NO;
+    scan.finished = ^(NSString *problem) { expect(!problem, @"unavailable song does not stop scan"); finished = YES; };
+    startFilter(scan, songs);
+    pending(reply, 200, nil);
+    waitFor(^BOOL { return answerFilter != nil; }, @"ready songs sent without unavailable song");
+    answerFilter(@[@"1"], nil);
+    answerFilter = nil;
+    waitFor(^BOOL { return finished; }, @"available song examined");
+    scan = prepareFilter(more, NO);
+    expect([scan.pending isEqual:@[more[4]]] && [[scan matchesIn:@[more[5]]] count] == 1, @"only unavailable song remains unexamined");
+    __block BOOL resolved = NO;
+    [scan resolveMetadata:songs ready:^(NSString *problem) { resolved = !problem; }];
+    pending(reply, 200, nil);
+    pending = nil;
+    waitFor(^BOOL { return resolved; }, @"unavailable metadata retried");
+    expect(!scan.pending.count && !answerFilter, @"unavailable-only list has nothing to confirm");
+    songs[more[4]] = songs[more[5]];
+    scan = prepareFilter(more, NO);
+    startFilter(scan, songs);
+    expect(allowRetry(), @"active scan can retry");
+    [defaults setBool:NO forKey:SGKeyLikedFilters];
+    expect(!allowRetry(), @"disabled feature blocks retry");
+    [defaults setBool:YES forKey:SGKeyLikedFilters];
+    [scan cancel];
+    expect(filterTask.cancelled && !allowRetry(), @"cancellation stops current task and queued resend");
+    scan = prepareFilter(more, NO);
+    startFilter(scan, songs);
+    listener = [SGAccountScope new];
+    expect(!allowRetry(), @"account switch blocks resend");
+    [scan cancel];
+    filterTask = nil;
+    allowRetry = nil;
+    answerFilter = nil;
+    for (NSString *key in keys) [defaults setObject:previous[key] == NSNull.null ? nil : previous[key] forKey:key];
+    listener = nil;
 }
 
 #import "SongStats.inc"
@@ -1912,6 +2151,8 @@ static void checkPull(UIWindowScene *scene) {
     [defaults setObject:saved forKey:SGKeyArtistOrder];
     [defaults setObject:pinned forKey:SGKeyArtistSearchPinned];
     checkPlaylist();
+    checkIndexJump();
+    checkFilterScan();
     checkSelection();
     checkPull((UIWindowScene *)scene);
     checkNativeSearch((UIWindowScene *)scene, NO);

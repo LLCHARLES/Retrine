@@ -164,13 +164,12 @@ void SGRDropdownReturnFocus(UIView *trigger) {
     }];
     [self.motion startAnimation];
 }
-- (void)close:(UIMenuElement *)action {
+- (void)outside {
     if (self.closing) return;
     self.closing = YES;
     __weak SGRDropdown *weak = self;
-    [self animateOpen:NO from:[self.source convertRect:self.source.bounds toView:self] finished:^{ [weak finish:action]; }];
+    [self animateOpen:NO from:[self.source convertRect:self.source.bounds toView:self] finished:^{ [weak finish:nil]; }];
 }
-- (void)outside { [self close:nil]; }
 - (BOOL)accessibilityPerformEscape {
     if (self.liveRows || self.waiting) [self outside];
     else if (self.pages.count > 1) [self back];
@@ -284,8 +283,8 @@ void SGRDropdownReturnFocus(UIView *trigger) {
                 } else if (SGUseLegacyGlass() && ([key isEqual:SGRDropdownDJPickerAction] ||
                     (weak.pages.count == 1 && [key isEqual:SGRDropdownSortAction]))) {
                     [weak.source sendAction:action];
-                    if (!weak.waiting && !weak.liveRows) [weak close:nil];
-                } else [weak close:item];
+                    if (!weak.waiting && !weak.liveRows) [weak outside];
+                } else [weak finish:item];
             }];
             if (paired) {
                 [destination insertArrangedSubview:button atIndex:0];

@@ -7,7 +7,8 @@
 #include <stdbool.h>
 #include <stdatomic.h>
 
-BOOL SGHidden(NSString *key) { return [key isEqual:SGKeyFakePremium] && atoi(getenv("FAKE_PREMIUM") ?: "0"); }
+// Keep ad tracking cleanup and upsell delegates out of the offline fixture.
+BOOL SGEnabled(NSString *key) { return [key isEqual:SGKeyFakePremium] && atoi(getenv("FAKE_PREMIUM") ?: "1"); }
 void SGRequireClasses(NSArray<NSString *> *names) {}
 void SGAdBlockCountOne(NSString *label) {}
 void SGAdBlockSawOne(NSString *label) {}

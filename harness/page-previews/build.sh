@@ -14,14 +14,16 @@ APP="$OUT/PagePreviewsHarness.app"
 mkdir -p "$APP" "$OUT/gen" "$OUT/png"
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Redesigned/Kit/SGRAccent.x" > "$OUT/gen/SGRAccent.m"
 python3 "$HERE/../album-counts/cover-source.py" "$SRC" "$OUT/gen/cover-prefs.m"
+sh "$HERE/../prefs/mode-source.sh" "$SRC" > "$OUT/gen/SGUIMode.m"
 
 SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
 xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fobjc-arc -g -O0 -isysroot "$SDK" \
-    -I"$SRC" -iquote "$SRC/Redesigned/Kit" -Wall -Werror -Wno-deprecated-declarations \
+    -I"$SRC" -iquote "$SRC/Redesigned/Kit" -iquote "$SRC/Core" -Wall -Werror -Wno-deprecated-declarations \
     "$HERE/main.m" "$HERE/stubs.m" "$OUT/gen/SGRAccent.m" "$OUT/gen/cover-prefs.m" \
     "$SRC/Redesigned/Kit/SGRPagePreview.m" "$SRC/Redesigned/Kit/SGRTokens.m" "$SRC/Redesigned/Kit/SGRPalette.m" \
     "$SRC/Redesigned/Kit/SGRAccentContext.m" "$SRC/Redesigned/Theme/SGRThemeStore.m" "$SRC/Core/SGTopController.m" \
     "$SRC/Redesigned/Playlist/PlaylistSettings.m" "$SRC/Redesigned/Search/SearchSettings.m" \
+    "$SRC/Shared/LikedSongs/FilterSettings.m" "$HERE/../shared/liked-filter-settings.m" \
     "$SRC/Redesigned/Home/HomeSettings.m" "$SRC/Redesigned/Home/HomeShelves.m" \
     "$SRC/Redesigned/Album/AlbumSettings.m" "$SRC/Redesigned/Album/AlbumNotes.m" "$SRC/Redesigned/Album/AlbumPlays.m" \
     "$SRC/Redesigned/Album/AlbumPlaysText.m" \
@@ -34,7 +36,7 @@ xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fo
     "$SRC/Shared/AnimatedArtwork/SGMotionTicket.m" \
     "$SRC/Settings/SGPage.m" "$SRC/Settings/SGRestartBar.m" "$SRC/Settings/SGPageStyle.m" "$SRC/Settings/SGModPage.m" "$SRC/Settings/SGPictureCell.m" "$SRC/Redesigned/Kit/SGRMiniatures.m" "$SRC/Settings/SGSettingsSearch.m" "$SRC/Settings/SGSettingsIndex.m" "$SRC/Settings/SGGlowSwitch.m" \
     "$SRC/Settings/SGSourcesPage.m" \
-    "$SRC/Core/SGLog.m" "$SRC/Core/SGPrefs.m" "$SRC/Core/SGLocalize.m" "$SRC/Core/SGGlass.m" "$SRC/Core/SGBackdropLuma.m" "$SRC/Core/SGViewTree.m" "$SRC/Core/SGFlagForce.m" "$SRC/Core/SGUIMode.m" \
+    "$SRC/Core/SGLog.m" "$SRC/Core/SGPrefs.m" "$SRC/Core/SGLocalize.m" "$SRC/Core/SGGlass.m" "$SRC/Core/SGBackdropLuma.m" "$SRC/Core/SGViewTree.m" "$SRC/Core/SGFlagForce.m" "$OUT/gen/SGUIMode.m" \
     "$SRC/Core/SGLegacyGlass.m" "$SRC/Core/SGGlassTouch.m" \
     -framework UIKit -framework QuartzCore -framework CoreGraphics -framework CoreImage -framework Foundation \
     -o "$APP/PagePreviewsHarness"

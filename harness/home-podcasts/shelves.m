@@ -57,12 +57,12 @@ static BOOL fixtureImage(void *caller) {
 @interface ShelfLayout : UICollectionViewCompositionalLayout @end
 @implementation ShelfLayout
 - (void)invalidateLayout {
-    if (fixtureImage(__builtin_return_address(0))) HARNESS_CHECK(!storing && !holdUpdates);
+    if (fixtureImage(__builtin_return_address(0))) HARNESS_CHECK(!storing && !holdUpdates && !self.collectionView.decelerating);
     [super invalidateLayout];
 }
 - (void)invalidateLayoutWithContext:(UICollectionViewLayoutInvalidationContext *)context {
     if (fixtureImage(__builtin_return_address(0))) {
-        HARNESS_CHECK(!storing && !holdUpdates);
+        HARNESS_CHECK(!storing && !holdUpdates && !self.collectionView.decelerating);
         if (context.invalidatedItemIndexPaths.count) requestedRefits++;
     }
     [super invalidateLayoutWithContext:context];
@@ -364,12 +364,16 @@ typedef UICollectionViewCell *(^ShelfProvider)(UICollectionView *, NSIndexPath *
 @end
 
 @interface ShelvesList : UICollectionView
+@property BOOL fingerDown, draggingFeed, coasting, applyingSnapshot;
 @end
 @implementation ShelvesList
+- (BOOL)isTracking { return _fingerDown || super.isTracking; }
+- (BOOL)isDragging { return _draggingFeed || super.isDragging; }
+- (BOOL)isDecelerating { return _coasting || super.isDecelerating; }
 - (NSIndexPath *)indexPathForCell:(UICollectionViewCell *)cell {
     return cell == preparing ? nil : [super indexPathForCell:cell];
 }
-- (BOOL)hasUncommittedUpdates { return holdUpdates || super.hasUncommittedUpdates; }
+- (BOOL)hasUncommittedUpdates { return holdUpdates || _applyingSnapshot || super.hasUncommittedUpdates; }
 - (UICollectionViewLayout *)collectionViewLayout {
     HARNESS_CHECK(NSThread.isMainThread);
     return [super collectionViewLayout];
@@ -716,6 +720,17 @@ static void waitUntil(BOOL (^condition)(void), NSString *event) {
     HARNESS_CHECK(requestedRefits == before && [list.collectionViewLayout layoutAttributesForItemAtIndexPath:path].size.height == 200);
     cell.changedHeight = 137;
     holdUpdates = NO;
+    ShelvesList *feed = (id)list;
+    feed.fingerDown = YES;
+    [stateForList(list) drain];
+    feed.fingerDown = NO;
+    feed.draggingFeed = YES;
+    [stateForList(list) drain];
+    feed.draggingFeed = NO;
+    feed.coasting = YES;
+    [stateForList(list) drain];
+    HARNESS_CHECK(requestedRefits == before && [list.collectionViewLayout layoutAttributesForItemAtIndexPath:path].size.height == 200);
+    feed.coasting = NO;
     waitUntil(^BOOL{
         return requestedRefits > before && wakeInvalidated && [list.collectionViewLayout layoutAttributesForItemAtIndexPath:path].size.height == 137;
     }, @"unprompted refit and display-link invalidation");
@@ -881,7 +896,8 @@ static void waitUntil(BOOL (^condition)(void), NSString *event) {
     } else if (self.phase == 2) {
         // The model trails the commit: at commit neither current nor previous is this generation.
         // Publishing later must not make an older generation's classifications hide the new cells.
-        afterCommit = ^{ [ShelfFeedFixture publish:self.generation renderer:self.renderer]; };
+        if (self.swiftSource) ((ShelvesList *)self.list).applyingSnapshot = YES;
+        else afterCommit = ^{ [ShelfFeedFixture publish:self.generation renderer:self.renderer]; };
     } else {
         [ShelfFeedFixture publish:self.generation renderer:self.renderer];
         if (self.phase == 1 && ![NSProcessInfo.processInfo.environment[@"SG_SHELF_CASE"] isEqualToString:@"trailing"]) {
@@ -894,6 +910,15 @@ static void waitUntil(BOOL (^condition)(void), NSString *event) {
         [[(NSObject *)[snapshot impl] state] generationID], [[(NSObject *)[snapshot impl] state] dataSourceSnapshot]);
     dispatch_block_t completion = ^{
         HARNESS_CHECK(NSThread.isMainThread);
+        // UIKit's snapshot invalidation can run through ShelfLayout's super
+        // call in this image. Start the fling at the renderer handoff instead.
+        if (self.swiftSource && self.phase == 2) {
+            ShelvesList *feed = (id)self.list;
+            HARNESS_CHECK(stateForList(feed).modelRead == SGRHomeModelAwaitingGeneration);
+            feed.coasting = YES;
+            feed.applyingSnapshot = NO;
+            [ShelfFeedFixture publish:self.generation renderer:self.renderer];
+        }
         // Deferred refits can need a display tick and main-queue work after this completion returns.
         if (self.phase == 2 || self.phase == 4)
             CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{ [self settle:0]; });
@@ -923,6 +948,17 @@ static void waitUntil(BOOL (^condition)(void), NSString *event) {
             return !self.list.visibleCells.count && self.list.collectionViewLayout.collectionViewContentSize.height == 0;
         }, @"outgoing visible cells to leave the collapsed feed");
     } else if (self.phase == 2) {
+        if (self.swiftSource) {
+            ShelvesList *feed = (id)self.list;
+            waitUntil(^BOOL{
+                SGRHomeSectionsState *state = stateForList(feed);
+                return state.link && [state.modelSections containsIndex:11] && [state.dropped containsIndex:11] &&
+                    [state.modelSections containsIndex:10] && ![state.dropped containsIndex:10];
+            }, @"trailing props to classify offscreen shelves during deceleration");
+            HARNESS_CHECK(![feed.indexPathsForVisibleItems containsObject:[NSIndexPath indexPathForItem:0 inSection:11]]);
+            feed.coasting = NO;
+            waitUntil(^BOOL{ return !stateForList(feed).link; }, @"scroll drain to disarm at rest");
+        }
         // Odd identifiers occupy even sections after reversal. Six visible shelves
         // include 24 points of spacing each; hidden shelves must cost nothing even offscreen.
         waitUntil(^BOOL{

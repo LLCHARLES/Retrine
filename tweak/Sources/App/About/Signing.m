@@ -10,45 +10,15 @@
 #import "Settings/SGPageStyle.h"
 #import "About.h"
 #import "App/Onboarding/Onboarding.h"
-#import <dlfcn.h>
+#import "Shared/SGSigningIdentity.h"
 
 
 static NSString *const kWarned = @"spotifyglass.signing.warned";
 static BOOL sg_fixPending;
 
-// SecTaskCopyValueForEntitlement is not in the iOS SDK, so it is resolved at runtime like the rest
-// of the private API the mod uses. A build that cannot read its own entitlement stays quiet.
-#ifndef SG_SIGNING_HARNESS
-NSString *SGSigningAppIdentifier(void) {
-    static NSString *cached;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        void *security = dlopen("/System/Library/Frameworks/Security.framework/Security", RTLD_LAZY);
-        if (!security) return;
-        CFTypeRef (*createFromSelf)(CFAllocatorRef) = dlsym(security, "SecTaskCreateFromSelf");
-        CFTypeRef (*copyValue)(CFTypeRef, CFStringRef, CFErrorRef *) = dlsym(security, "SecTaskCopyValueForEntitlement");
-        if (!createFromSelf || !copyValue) return;
-        CFTypeRef task = createFromSelf(NULL);
-        if (!task) return;
-        CFTypeRef value = copyValue(task, CFSTR("application-identifier"), NULL);
-        CFRelease(task);
-        if (!value) return;
-        if (CFGetTypeID(value) == CFStringGetTypeID()) {
-            NSString *identifier = (__bridge NSString *)value;
-            NSRange dot = [identifier rangeOfString:@"."];   // drop the team prefix
-            cached = dot.location == NSNotFound ? [identifier copy]
-                                               : [identifier substringFromIndex:dot.location + 1];
-        }
-        CFRelease(value);
-    });
-    return cached;
-}
-#endif
-
 // Unreadable counts as fine: a guess here would cry wolf at a build that works.
 BOOL SGSigningOpensFromLockScreen(void) {
-    NSString *appID = SGSigningAppIdentifier();
-    return !appID || [appID isEqualToString:NSBundle.mainBundle.bundleIdentifier];
+    return !SGSigningMismatch(SGSigningAppIdentifier(), NSBundle.mainBundle.bundleIdentifier);
 }
 
 // The fix is one string, so the sheet leads with it and Copy is the first action: whoever reads this
@@ -63,8 +33,8 @@ static void showFix(void) {
         @"In Feather that is the Identifier field; leave PPQ protection off, it appends a random "
         @"string and breaks this again.\n\n"
         @"Why: this build is installed as %@ but signed under the App ID %@. iOS opens the now "
-        @"playing card by the App ID, so it asks for an app that is not there. Nothing else in the "
-        @"mod is affected."), appID, bundleID, appID];
+        @"playing card by the App ID, so it asks for an app that is not there. iOS also blocks app "
+        @"icon changes while the IDs differ."), appID, bundleID, appID];
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:SGL(@"settings.signing.mismatch.alert.title", @"The Lock Screen Cannot Open Spotify")
                                                                   message:message
                                                            preferredStyle:UIAlertControllerStyleAlert];

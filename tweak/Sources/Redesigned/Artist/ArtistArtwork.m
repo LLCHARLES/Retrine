@@ -155,7 +155,7 @@ static char kScrollContext;
         UIApplicationDidEnterBackgroundNotification])
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(appState:) name:name object:nil];
     for (NSNotificationName name in @[NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification,
-        UIAccessibilityReduceMotionStatusDidChangeNotification,
+        SGOptimizedModeDidChange, UIAccessibilityReduceMotionStatusDidChangeNotification,
         UIAccessibilityVideoAutoplayStatusDidChangeNotification])
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(updateSoon) name:name object:nil];
     return self;

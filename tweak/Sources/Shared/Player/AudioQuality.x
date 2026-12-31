@@ -156,6 +156,7 @@ static void update(SPTPlayerState *state) {
 static void hideBadge(UIView *badge);
 
 #import "Shared/AutoMix/SGTransitionActivity.h"
+#import "Shared/Sing/Sing.h"
 static SGAudioQualityTransitionStatus sg_status;
 
 void SGAudioQualitySettingChanged(void) {
@@ -560,7 +561,7 @@ static void checkDetails(void) {
 - (NSString *)text {
     if (_status == SGAudioQualityTransitionStatusMixing) return SGL(@"player.automix.mixing", @"Mixing");
     if (_status == SGAudioQualityTransitionStatusCrossfading) return SGL(@"player.automix.crossfading", @"Crossfading");
-    if (_redesigned && _overrideText.length) return _overrideText;
+    if (_overrideText.length) return _overrideText;
     return _redesigned ? SGAudioTierBadgeName(_tier) : SGAudioTierName(_tier);
 }
 
@@ -828,11 +829,11 @@ static void placeBadge(UIView *unit, BOOL redesigned, CGFloat timesDrop) {
         // Under the middle of the bar, whose ends the two times line up with.
         CGFloat middle = (CGRectGetMinX(leading) + CGRectGetMaxX(trailing)) / 2;
         CGFloat room = 2 * MIN(middle - CGRectGetMaxX(leading), CGRectGetMinX(trailing) - middle) - 2 * kTimeGap;
-        NSString *overrideText = nil;
+        NSString *overrideText = SGAudioStageBadgeOverride(tier, !sg_status && SGFlag(SGKeyPlayerStageAtmos, NO) && SGStageSounds());
         if (redesigned && !sg_status && sg_nextText) {
             NSString *next = sg_nextText();
             if (next.length) {
-                CGFloat normalWidth = [badge widthForText:SGAudioTierBadgeName(tier)];
+                CGFloat normalWidth = [badge widthForText:overrideText ?: SGAudioTierBadgeName(tier)];
                 CGFloat nextWidth = [badge widthForText:next];
                 if (nextWidth <= room && (!sg_fitsBeside || sg_fitsBeside(unit, nextWidth, room) || !sg_fitsBeside(unit, normalWidth, room))) {
                     overrideText = next;
@@ -931,6 +932,10 @@ static SGAudioQualityWatcher *sg_watcher;
     ensureQualityActivityObserver();
     sg_watcher = [SGAudioQualityWatcher new];
     SGAddPlayerStateObserver(sg_watcher);
+    [NSNotificationCenter.defaultCenter addObserverForName:SGSingChangedNotification object:nil queue:NSOperationQueue.mainQueue
+                                                usingBlock:^(NSNotification *note) {
+        if (sg_on && SGFlag(SGKeyPlayerStageAtmos, NO)) SGAudioQualityRefresh();
+    }];
     [NSNotificationCenter.defaultCenter addObserverForName:SGAutoMixActivityDidChangeNotification object:nil queue:nil
                                                 usingBlock:^(NSNotification *note) {
         SGTransitionPhase phase = SGAutoMixCurrentActivity().phase;

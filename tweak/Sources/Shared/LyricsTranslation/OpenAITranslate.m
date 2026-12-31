@@ -90,7 +90,11 @@ NSArray<NSString *> *SGLyricsAIListIn(id content, NSUInteger count, SGLyricsRepl
         for (id item in parsed) if ([item isKindOfClass:NSString.class] && [item length] && list.count < count) [list addObject:item];
         return list;
     }
-    if ([parsed count] != count) return nil;
+    if (format == SGLyricsReplyRows) {
+        // Omitting even one malformed entry would make a partial classification look complete.
+        count = [parsed count];
+        if (!count || count > 2000) return nil;
+    } else if ([parsed count] != count) return nil;
     NSUInteger size = 0;
     NSMutableArray *normalized = nil;
     for (NSUInteger i = 0; i < count; i++) {

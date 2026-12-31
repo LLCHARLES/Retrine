@@ -101,12 +101,12 @@ UIViewController *SGAdsSettingsPage(void) {
     statistics.value = ^NSString *{
         return [NSString stringWithFormat:SGL(@"settings.privacy.statistics.summary", @"Ads %@ · Telemetry %@"), @(SGAdBlockCount(nil)), @(SGBlockedCount(nil))];
     };
-    SGModRow *fakePremium = SGOptionRow(SGL(@"settings.privacy.spoof_premium.title", @"Spoof Premium"), nil, SGKeyFakePremium);
+    SGModRow *fakePremium = SGSwitchRow(SGL(@"settings.privacy.spoof_premium.title", @"Spoof Premium"), nil, SGKeyFakePremium);
     fakePremium.warning = SGFakePremiumWarning;
 
     NSMutableArray<SGModRow *> *ads = [NSMutableArray arrayWithObjects:
-        SGWithSymbol(SGOptionRow(SGL(@"settings.privacy.hide_ads.title", @"Hide ads"), nil, SGKeyHideAds), @"speaker.slash"),
-        SGSearchKeywords(SGWithSymbol(SGOptionRow(SGL(@"settings.privacy.hide_offers", @"Hide Premium offers"), nil, SGKeyHideUpsells), @"hand.raised"),
+        SGWithSymbol(SGSwitchRow(SGL(@"settings.privacy.hide_ads.title", @"Hide ads"), nil, SGKeyHideAds), @"speaker.slash"),
+        SGSearchKeywords(SGWithSymbol(SGSwitchRow(SGL(@"settings.privacy.hide_offers", @"Hide Premium offers"), nil, SGKeyHideUpsells), @"hand.raised"),
                          SGL(@"settings.privacy.hide_upsells.title", @"Hide upsells")), nil];
     [ads addObject:SGSearchKeywords(SGWithSymbol(SGPageRow(SGL(@"settings.privacy.offer_flags", @"Ad and offer flags"), ^UIViewController *{ return adFlagsPage(); }), @"flag"),
                                     SGL(@"settings.privacy.ad_flags.row.title", @"Ad and upsell flags"))];

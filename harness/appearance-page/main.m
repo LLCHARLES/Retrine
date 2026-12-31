@@ -24,6 +24,13 @@
 #import "Settings/SGModPage.h"
 #import "Redesigned/Kit/SGRMiniatures.h"
 #import "Redesigned/Kit/SGRHeaderInfo.h"
+#import "Redesigned/Kit/SGRField.h"
+#import "Redesigned/Kit/SGRAnimatedCovers.h"
+#import "Redesigned/Kit/SGRPlayingBarsView.h"
+#import "Redesigned/Kit/SGRSideways.h"
+#import "Redesigned/Kit/SGRHeroVeil.h"
+#import "Redesigned/Navigation/PageZoom.h"
+#import "Redesigned/Album/SGRCoverBeside.h"
 #import "Shared/TrackColors/TrackColorSettings.h"
 #import "Native/Appearance/Appearance.h"
 #import "Redesigned/Kit/SGRAccent.h"
@@ -274,6 +281,48 @@ static SGModRow *thumbed(SGModRow *row) {
         strips++;
     }
     HARNESS_CHECK(strips == 2);
+}
+
+- (void)checkAppearanceSwitches {
+    NSMutableDictionary *expected = [@{
+        SGRKeyAnimatedCoversEverywhere: @NO, SGRKeyPlayingBars: @NO, SGRKeyHeroScrollVeil: @NO,
+        SGRKeyMenuIcons: @YES, SGRKeyPageTitleWhenScrolled: @YES, SGRKeyPlayInPageColour: @YES,
+        SGRKeyPlayingTrackInPageColour: @YES
+    } mutableCopy];
+    if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad) expected[SGRKeyCoverBeside] = @YES;
+    else expected[SGRKeyAppLandscape] = @NO;
+    if (SGRedesignAvailable()) expected[SGRKeyPageZoom] = @NO;
+    else if (SGLegacyGlassAvailable()) expected[SGKeyLegacyGlass] = @NO;
+    if (SGRedesignAvailable() || SGLegacyGlassAvailable()) expected[SGRKeyGlassInteractive] = @YES;
+    NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
+    SGModPage *page = (id)self.nav.topViewController;
+    UITableView *table = page.tableView;
+    NSInteger section = 0;
+    for (SGModSection *group in page.sections) {
+        NSInteger index = 0;
+        for (SGModRow *row in group.rows) {
+            if (row.visible && !row.visible()) continue;
+            NSIndexPath *path = [NSIndexPath indexPathForRow:index++ inSection:section];
+            if (!row.key && !row.readSwitch) continue;
+            NSNumber *initial = expected[row.key];
+            HARNESS_CHECK(initial && ![store objectForKey:row.key]);
+            [table scrollToRowAtIndexPath:path atScrollPosition:UITableViewScrollPositionMiddle animated:NO];
+            for (NSNumber *state in @[initial, @(!initial.boolValue)]) {
+                [table layoutIfNeeded];
+                UISwitch *toggle = (id)[table cellForRowAtIndexPath:path].accessoryView;
+                HARNESS_CHECK([toggle isKindOfClass:UISwitch.class] && toggle.enabled && toggle.on == state.boolValue);
+                toggle.on = !state.boolValue;
+                [toggle sendActionsForControlEvents:UIControlEventValueChanged];
+                HARNESS_CHECK([[store objectForKey:row.key] isEqual:@(!state.boolValue)]);
+                [table reloadData];
+            }
+            [store removeObjectForKey:row.key];
+            SGPrefsChanged();
+            [expected removeObjectForKey:row.key];
+        }
+        section++;
+    }
+    HARNESS_CHECK(!expected.count);
 }
 
 - (void)checkAppearance:(BOOL)native {
@@ -528,6 +577,8 @@ static SGModRow *thumbed(SGModRow *row) {
                 if ([view isKindOfClass:UIScrollView.class]) ((UIScrollView *)view).contentOffset = CGPointZero;
             [self checkStudio:CGSizeMake(390, 844) regular:NO scrolledAway:YES];
             [self checkStudio:CGSizeMake(834, 1194) regular:YES scrolledAway:YES];
+            if (redesign) [self checkAppearanceSwitches];
+            SGRestartPrepareExit();
             puts("PASS Appearance column and strip scrolling across rotation and resize");
             exit(0);
         });

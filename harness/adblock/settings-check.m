@@ -7,6 +7,7 @@
 @interface SGModRow : NSObject
 @property NSString *key;
 @property NSString *title, *warning;
+@property BOOL defaultOn;
 @property (copy) UIViewController *(^page)(void);
 @property (copy) NSString *(^value)(void);
 @property (copy) void (^action)(void);
@@ -57,6 +58,11 @@ static SGModRow *SGEraseRow(NSString *title, NSString *detail, void (^action)(vo
 static SGModRow *SGSearchKeywords(SGModRow *row, NSString *terms) { return row; }
 #define SGWithSymbol(row, symbol) (row)
 #define SGOptionRow(title, subtitle, key) SGFlagRow(title, key)
+static SGModRow *SGSwitchRow(NSString *title, NSString *subtitle, NSString *key) {
+    SGModRow *row = SGOptionRow(title, subtitle, key);
+    row.defaultOn = YES;
+    return row;
+}
 #define SGKeyFakePremium @"premium"
 #define SGKeyHideAds @"ads"
 #define SGKeyHideUpsells @"upsells"
@@ -91,6 +97,15 @@ int main(void) {
             : @[@"ios-feature-shuffletoggleupsell.is_enabled_pt2", @"ios-feature-nowplaying-modes.video_first_shuffle_upsell_enabled"];
         if (![keys isEqualToArray:expected]) { NSLog(@"FAIL unavailable upsell row: %@", keys); return 1; }
         SGModPage *settings = (id)SGAdsSettingsPage();
+        NSMutableDictionary<NSString *, SGModRow *> *switches = [NSMutableDictionary dictionary];
+        for (SGModSection *section in settings.sections)
+            for (SGModRow *row in section.rows) if (row.key) switches[row.key] = row;
+        for (NSString *key in @[SGKeyHideAds, SGKeyHideUpsells, SGKeyFakePremium]) {
+            if (!switches[key].defaultOn) { NSLog(@"FAIL expected default-on %@", key); return 1; }
+        }
+        if (![switches[SGKeyFakePremium].warning isEqual:SGFakePremiumWarning]) {
+            NSLog(@"FAIL Spoof Premium warning"); return 1;
+        }
         BOOL hasRewind = NO;
         SGModPage *podcasts = (id)SGPodcastsSettingsPage();
         for (SGModSection *section in podcasts.sections) {

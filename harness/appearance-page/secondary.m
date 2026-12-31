@@ -15,20 +15,23 @@
 @interface BackPaneObserver : NSObject @end
 @implementation BackPaneObserver
 - (void)observeValueForKeyPath:(NSString *)path ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
-    HARNESS_CHECK(CGPointEqualToPoint([(UIView *)object center], CGPointMake(32, 37)));
+    UIView *pane = object;
+    HARNESS_CHECK(CGPointEqualToPoint([pane.superview convertPoint:pane.center toView:pane.superview.superview], CGPointMake(32, 37)));
 }
 @end
 
 void HarnessCheckBackButton(UIView *host) {
-    UIView *bar = [[_TtC28EncoreConsumerMobile_BaseKit19HeaderNavigationBar alloc] initWithFrame:host.bounds];
+    UIView *bar = [[_TtC28EncoreConsumerMobile_BaseKit19HeaderNavigationBar alloc] initWithFrame:CGRectMake(0, 0, 375, 812)];
+    bar.traitOverrides.displayScale = 3;
     bar.accessibilityIdentifier = @"PremiumDestinationPage.HeaderNavigationBar";
-    UIView *button = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 48, 64)];
+    UIButton *button = [[UIButton alloc] initWithFrame:CGRectMake(0, 37, 48, 64)];
     button.accessibilityIdentifier = @"Components.Header.UI.BackButton";
     button.backgroundColor = UIColor.grayColor;
     button.clipsToBounds = YES;
     [bar addSubview:button];
     UIView *disc = [[UIView alloc] initWithFrame:CGRectMake(16, 21, 32, 32)];
     disc.layer.cornerRadius = 16;
+    disc.userInteractionEnabled = NO;
     disc.backgroundColor = [UIColor colorWithWhite:0 alpha:0.4];
     [button addSubview:disc];
     UIImage *image = [UIImage systemImageNamed:@"chevron.left"];
@@ -37,25 +40,32 @@ void HarnessCheckBackButton(UIView *host) {
     [disc addSubview:icon];
     [host addSubview:bar];
     [bar layoutIfNeeded];
-    UIView *pane = button.subviews.firstObject;
+    UIView *pane = disc.subviews.firstObject;
     HARNESS_CHECK(SGRIsGlassShape(pane) && CGSizeEqualToSize(pane.bounds.size, CGSizeMake(44, 44)));
-    HARNESS_CHECK(CGPointEqualToPoint(pane.center, CGPointMake(32, 37)));
+    HARNESS_CHECK(CGPointEqualToPoint([disc convertPoint:pane.center toView:button], CGPointMake(32, 37)));
+    HARNESS_CHECK([bar hitTest:CGPointMake(52, 74) withEvent:nil] == button);
+    HARNESS_CHECK([bar hitTest:CGPointMake(55, 74) withEvent:nil] != button);
     HARNESS_CHECK([pane isKindOfClass:SGLegacyGlassView.class]);
     SGLegacyGlassView *glass = (id)pane;
     HARNESS_CHECK(glass.capsule && glass.cornerRadius == 22);
-    HARNESS_CHECK(!button.clipsToBounds && !button.opaque && !disc.opaque);
+    HARNESS_CHECK(!button.clipsToBounds && !disc.clipsToBounds && !button.opaque && !disc.opaque);
     HARNESS_CHECK(!button.layer.backgroundColor || CGColorGetAlpha(button.layer.backgroundColor) == 0);
     HARNESS_CHECK(!disc.layer.backgroundColor || CGColorGetAlpha(disc.layer.backgroundColor) == 0);
     UIView *film = [UIView new];
     film.backgroundColor = UIColor.whiteColor;
     [glass.contentView addSubview:film];
-    [button insertSubview:disc atIndex:0];
+    [disc insertSubview:icon atIndex:0];
     BackPaneObserver *observer = [BackPaneObserver new];
     [pane addObserver:observer forKeyPath:@"center" options:0 context:NULL];
     [bar setNeedsLayout];
     [bar layoutIfNeeded];
     [pane removeObserver:observer forKeyPath:@"center"];
-    HARNESS_CHECK(button.subviews.firstObject == pane && CGPointEqualToPoint(pane.center, CGPointMake(32, 37)));
+    HARNESS_CHECK(disc.subviews.firstObject == pane && CGPointEqualToPoint([disc convertPoint:pane.center toView:button], CGPointMake(32, 37)));
+    disc.center = CGPointMake(24, 37);
+    HARNESS_CHECK(CGPointEqualToPoint([disc convertPoint:pane.center toView:bar], CGPointMake(24, 74)));
+    HARNESS_CHECK(CGPointEqualToPoint([disc convertPoint:icon.center toView:bar], CGPointMake(24, 74)));
+    HARNESS_CHECK([bar hitTest:CGPointMake(52, 74) withEvent:nil] != button);
+    HARNESS_CHECK([bar hitTest:CGPointMake(47, 74) withEvent:nil] == button);
     HARNESS_CHECK([film.backgroundColor isEqual:UIColor.whiteColor]);
     HARNESS_CHECK(icon.image == image && !icon.hidden && icon.alpha == 1 && icon.window == host.window);
     [bar removeFromSuperview];

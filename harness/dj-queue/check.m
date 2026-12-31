@@ -16,6 +16,18 @@ static DJHarnessApp *djApp;
 @implementation UIApplication (DJFixture)
 + (id)djFixtureApplication { return djApp; }
 @end
+@interface EditKeeper : NSObject
+@property NSArray *songs;
+@property NSString *revision;
+@end
+@implementation EditKeeper
+- (void)listenerSet:(NSArray *)songs revision:(NSString *)revision {
+    self.songs = songs;
+    self.revision = revision;
+}
+@end
+static EditKeeper *sKeeper;
+static BOOL sWriting;
 #define CACurrentMediaTime fixtureNow
 #define SGPlayerPlaybackIsRemote() remotePlayback
 #define sharedApplication djFixtureApplication
@@ -224,9 +236,13 @@ static void platformChecks(void) {
 @interface ESPContextPlayerClientImpl : NSObject
 @property id token;
 - (id)getState:(ESPGetStateRequest *)request onResponse:(void (^)(ESPGetStateRequest *))response;
+- (id)setQueue:(id)request onResponse:(void (^)(id))response;
 @end
 @implementation ESPContextPlayerClientImpl
 - (id)getState:(ESPGetStateRequest *)request onResponse:(void (^)(ESPGetStateRequest *))response {
+    response(request); self.token = [NSObject new]; return self.token;
+}
+- (id)setQueue:(id)request onResponse:(void (^)(id))response {
     response(request); self.token = [NSObject new]; return self.token;
 }
 @end
@@ -1413,6 +1429,8 @@ static void projectedSwipeWithoutControllerCallback(void) {
     SGDJQueuePan *modern = nil;
     for (UIGestureRecognizer *gesture in table.gestureRecognizers)
         if ([gesture isKindOfClass:SGDJQueuePan.class]) modern = (id)gesture;
+    SEL ownerGetter = NSSelectorFromString(@"owner");
+    HARNESS_CHECK(class_getInstanceMethod(modern.class,ownerGetter) == class_getInstanceMethod(UIPanGestureRecognizer.class,ownerGetter));
     DJPan *pan = [DJPan new];
     [table addGestureRecognizer:pan];
     HARNESS_CHECK([modern.delegate gestureRecognizerShouldBegin:pan]);
@@ -1708,6 +1726,25 @@ static void editChecks(void) {
     ESPGetStateRequest *subscription = [ESPGetStateRequest new];
     subscription.nextTracksCap = [ESPOptionalInt64 new]; subscription.prevTracksCap = [ESPOptionalInt64 new];
     ESPContextPlayerClientImpl *client = [ESPContextPlayerClientImpl new];
+    installQueueEdits();
+    NSDictionary *request = @{@"queueRevision":@42, @"nextTracksArray":@[
+        @{@"contextTrack":@{@"uri":@"spotify:track:b", @"uid":@"b"}},
+        @{@"contextTrack":@{@"uri":@"spotify:track:a", @"uid":@"a"}}]};
+    for (BOOL own = NO; ; own = YES) {
+        sKeeper = [EditKeeper new];
+        sWriting = own;
+        id lifetime = [client setQueue:request onResponse:^(id sent) { HARNESS_CHECK(sent == request); }];
+        sWriting = NO;
+        HARNESS_CHECK(lifetime && lifetime == client.token);
+        drain();
+        if (own) {
+            HARNESS_CHECK(!sKeeper.songs && !sKeeper.revision);
+            break;
+        }
+        HARNESS_CHECK(([sKeeper.songs isEqual:@[@[@"spotify:track:b", @"b"], @[@"spotify:track:a", @"a"]]] &&
+                       [sKeeper.revision isEqual:@"42"]));
+    }
+    sKeeper = nil;
     for (BOOL explicit = NO; ; explicit = YES) {
         subscription.contextURI = explicit ? @"spotify:album:ordinary" : nil;
         subscription.nextTracksCap.value = 3; subscription.prevTracksCap.value = 2;

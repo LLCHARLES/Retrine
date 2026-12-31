@@ -2,7 +2,12 @@
 
 @class UITableView;
 
-NSString *SGLikedNormalized(NSString *text);
+static inline NSString *SGLikedNormalized(NSString *text) {
+    if (![text isKindOfClass:NSString.class]) return @"";
+    NSString *trimmed = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    return [trimmed.precomposedStringWithCanonicalMapping stringByFoldingWithOptions:
+        NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch locale:nil];
+}
 NSComparisonResult SGCompareSongNames(NSString *left, NSString *right);
 
 typedef NS_ENUM(NSInteger, SGArtistOrder) {

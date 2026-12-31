@@ -1419,16 +1419,36 @@ static BOOL noIcons(UIMenuElement *item) {
 
 - (void)runSongs:(dispatch_block_t)finish {
     SGSetEnabled(SGKeySongMenuAlbum, is(@"songs"));
+    BOOL artistLiked = is(@"songreuse") || is(@"songcredits");
+    NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
+    id oldMode = [prefs objectForKey:SGRKeyMenuHighlight], oldRGB = [prefs objectForKey:SGRKeyMenuHighlightRGB];
+    if (artistLiked) {
+        [prefs setObject:@2 forKey:SGRKeyMenuHighlight];
+        [prefs setObject:@0xFF2D55 forKey:SGRKeyMenuHighlightRGB];
+    }
     if (is(@"songs")) [NSUserDefaults.standardUserDefaults setObject:
         @{@"main":@[SGMenuTrackColors, @"spotify.id:1", @"spotify"], @"more":@[], @"hidden":@[@"spotify.id:9"]}
         forKey:SGKeyTrackMenuLayout];
     NSMutableArray<UIButton *> *buttons = [NSMutableArray array];
+    UIView *firstRow = nil;
     for (NSInteger i = 0; i < 3; i++) {
-        UIView *row = i == 0 ? [_TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow new] : [UIView new];
+        UIView *row = i == 0 && !artistLiked ? [_TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow new] : [UIView new];
         if (i == 1) row.accessibilityIdentifier = @"Components.UI.TrackRowSearch";
         row.accessibilityLabel = [NSString stringWithFormat:@"Song %ld", (long)i];
         row.frame = CGRectMake(0, 180 + i * 64, self.view.bounds.size.width, 64);
-        [self.view addSubview:row];
+        if (i == 0) firstRow = row;
+        if (i == 0 && (artistLiked || is(@"songnever"))) {
+            UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+            cell.frame = CGRectMake(0, 180, 390, 64);
+            [self.view addSubview:cell];
+            row.frame = cell.bounds;
+            [cell.contentView addSubview:row];
+            if (!artistLiked) {
+                row = [[UIView alloc] initWithFrame:CGRectMake(0, 8, 390, 48)];
+                [firstRow addSubview:row];
+            }
+            row.accessibilityIdentifier = @"Track.Row";
+        } else [self.view addSubview:row];
         UIButton *more = [_TtC19LegacyUI_ECMCoreKitP33_7AC6ABDB5A3E514EA5239D6986C3C90912EncoreButton buttonWithType:UIButtonTypeCustom];
         more.frame = CGRectMake(row.bounds.size.width - 56, 8, 48, 48);
         more.accessibilityIdentifier = @"Components.UI.ContextMenuButton";
@@ -1443,15 +1463,23 @@ static BOOL noIcons(UIMenuElement *item) {
         return [button hitTest:CGPointMake(24, 24) withEvent:nil];
     };
     BOOL (^lit)(UIButton *) = ^BOOL(UIButton *button) {
-        UIView *behind = button.superview.subviews.firstObject;
-        return behind != button && behind.alpha > 0;
+        UIView *row = button == one ? firstRow : button.superview;
+        return row.subviews.count > 1 && row.subviews.firstObject.alpha > 0;
     };
+    check(target(one) != one, @"the song's ⋯ routes touches to the menu front");
     check(target(buttons[2]) == buttons[2], @"an unrelated ⋯ keeps its own action");
     check(target(one).isAccessibilityElement && [target(one).accessibilityLabel isEqual:@"More options"], @"VoiceOver retains the song's action");
     sg_rowsHeld = YES;
     [self touch:one];
     [self touch:two];
     HarnessWhen(@"hidden song sheet", ^BOOL { return self.sheetWindow && !self.sheet.isBeingPresented; }, ^{
+        if (artistLiked) {
+            [prefs setObject:oldMode forKey:SGRKeyMenuHighlight];
+            [prefs setObject:oldRGB forKey:SGRKeyMenuHighlightRGB];
+            UIView *light = firstRow.subviews.firstObject;
+            check(CGRectEqualToRect(light.frame, CGRectMake(8, 0, 374, 64)) && !light.userInteractionEnabled &&
+                  light.layer.borderWidth == 1.5, @"artist liked outline spans the full row behind its control");
+        }
         check(self.song == one && sg_spotifyTaps == 1 && lit(one) && !lit(two), @"only the first song is highlighted and requested");
         check(!openMenu() && !self.sheetShown && self.sheetWindow != self.view.window, @"the first song waits on its own hidden sheet");
         if (is(@"songnever")) {
@@ -1464,7 +1492,7 @@ static BOOL noIcons(UIMenuElement *item) {
         if (is(@"songreuse")) {
             one.superview.accessibilityLabel = @"A different song";
             [self.mockSheet giveRows];
-            HarnessWhen(@"reused song released", ^BOOL { return self.sheetGone && !lit(one); }, ^{
+            HarnessWhen(@"reused song released", ^BOOL { return self.sheetGone && firstRow.subviews.count == 1; }, ^{
                 check(!openMenu() && !sg_selected, @"a reused song never gets its predecessor's menu");
                 finish();
             });

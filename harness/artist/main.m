@@ -1082,7 +1082,7 @@ static void verifyTitle(UIView *root, BOOL rtl) {
             checkArtistNavigation(root, NO);
             checkArtistNavigation(root, YES);
             verifyLikedRow(likedCell, page, header, (MockArtistPageController *)root);
-            verifySections(page);
+            verifySections(page, header, barName);
         });
         return YES;
     }

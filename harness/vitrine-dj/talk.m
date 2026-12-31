@@ -975,6 +975,27 @@ static void checkSearch(void) {
 
     started(); sRefusedWithX = YES; skips(4, 3); sRefusedWithX = NO;
     CHECK(!sShow.searching && sPlayed == 1 && [sSong isEqualToString:@"s1e"], "four taps on X reach the fifth song without counting as quick skips");
+    started();
+    SGDJSet *original = sShow.playing, *ready = sShow.next;
+    NSArray *history = sShow.sets;
+    from = sNow;
+    for (int i = 0; i < 3; i++) {
+        sRefusedWithX = YES;
+        skip();
+        sRefusedWithX = NO;
+        live(1);
+        [sQueue insertObject:sSong atIndex:0];
+        sContext = [NSString stringWithFormat:@"dj-return-%d", i];
+        sSong = @"s1a";
+        double left = sPosition;
+        sPosition = 12;
+        SGDJNow *back = nowPlaying();
+        back.undone = YES;
+        [sShow now:back left:left];
+        live(1);
+    }
+    CHECK(original && ready && sShow.playing == original && sShow.next == ready && [sShow.sets isEqual:history] &&
+          !sShow.searching && sPlayed == 1 && spokenSince(from) == 0, "repeated X and Undo keep the set and its successor without searching or introducing it again");
     started(); skips(2, 12); skips(1, 3);
     CHECK(!sShow.searching, "three skips in half a minute are none");
     started(); live(16); skips(3, 16);

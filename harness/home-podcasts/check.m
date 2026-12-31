@@ -22,7 +22,7 @@ static UIApplicationState fixtureState = UIApplicationStateActive;
 #define applicationState fridayFixtureState
 static BOOL lowPower;
 static NSProcessInfoThermalState heat;
-#define SGRMotionHeldForPowerOrHeat() SGRMotionHeldFor(lowPower, heat)
+#define SGRMotionHeldForPowerOrHeat() SGMotionHeldFor(lowPower, heat)
 #include "HomeHeader.gen.m"
 #undef SGRMotionHeldForPowerOrHeat
 #undef applicationState

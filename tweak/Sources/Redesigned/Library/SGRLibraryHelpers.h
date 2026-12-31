@@ -13,6 +13,7 @@
 #define SGRKeyLibraryHideLikedSongs @"spotifyglass.redesign.library.hideLikedSongs"
 #define SGRKeyLibraryHideYourEpisodes @"spotifyglass.redesign.library.hideYourEpisodes"
 #define SGRKeyLibraryHideLocalFiles @"spotifyglass.redesign.library.hideLocalFiles"
+#define SGRKeyLibrarySingles @"spotifyglass.redesign.library.singles"
 
 typedef NS_ENUM(NSInteger, SGRLibraryLayout) {
     SGRLibraryLayoutList = 0,

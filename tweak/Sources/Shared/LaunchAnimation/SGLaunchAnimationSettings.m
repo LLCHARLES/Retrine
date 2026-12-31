@@ -26,6 +26,7 @@ static NSString *pageTitle(void) {
                                     SGLaunchAnimationStyleDetail(style),
                                     ^{
             SGSetLaunchAnimationStyle(style);
+            [weakPage refreshVisibility];
             [weakPage.tableView reloadData];
         });
         row.checked = ^BOOL { return SGLaunchAnimationCurrentStyle() == style; };
@@ -43,9 +44,16 @@ static NSString *pageTitle(void) {
     SGAppliesAtOnce(previewRow);
 
     SGModSection *stylesSection = SGSection(nil, styleRows);
+    SGModRow *wait = SGBlockSwitchRow(SGL(@"settings.launch_animation.wait", @"Wait for Home to load"),
+        SGL(@"settings.launch_animation.wait_detail", @"Loop while covers load. Tap anywhere to skip."),
+        ^BOOL { return SGLaunchAnimationWaitForHome(); },
+        ^(BOOL on) { SGSetLaunchAnimationWaitForHome(on); });
+    wait.visible = ^BOOL { return SGLaunchAnimationCurrentStyle() != SGLaunchAnimationStyleNone; };
+    SGSearchIdentified(wait, SGKeyLaunchAnimationWaitForHome);
+    SGAppliesAtOnce(wait);
     SGModSection *previewSection = SGNotedSection(nil,
-                                                  @[previewRow],
-                                                  SGL(@"settings.launch_animation.footer", @"Plays once when Spotify opens. Respects Reduce Motion and applies on the next launch without restarting."));
+                                                  @[wait, previewRow],
+                                                  SGL(@"settings.launch_animation.footer", @"Applies the next time Spotify starts. Skipped when Reduce Motion is on."));
     [self updateIntro:nil sections:@[stylesSection, previewSection]];
     return self;
 }
@@ -93,6 +101,6 @@ SGModRow *SGLaunchAnimationSettingsRow(void) {
     };
     SGAppliesAtOnce(row);
     SGWithSymbol(row, @"wand.and.stars");
-    SGSearchKeywords(row, SGL(@"settings.launch_animation.keywords", @"splash startup intro animation launch screen glass vinyl waves drops shuffle"));
+    SGSearchKeywords(row, SGL(@"settings.launch_animation.keywords", @"splash startup intro animation launch screen glass vinyl waves drops shuffle wait home loading covers skip"));
     return SGSearchIdentified(row, SGKeyLaunchAnimationStyle);
 }

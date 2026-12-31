@@ -321,8 +321,14 @@ static void shortenCascade(CALayer *layer, CFTimeInterval time, NSTimeInterval b
     if (!_tops.count) return;
     NSUInteger focus = (NSUInteger)MAX(_focus, 0);
     _focusTop = [self effectiveTopOfLine:focus];
-    if (!_plain && _openBreak < 0 && focus < _tops.count)
-        _focusTop += _style.lyricBaselines[focus].doubleValue - _font.ascender;
+    if (!_plain && _openBreak < 0 && focus < _tops.count) {
+        CGFloat offset = _style.lyricBaselines[focus].doubleValue - _font.ascender;
+        if (self.landscapePlayerColumn && !_style.study) {
+            CGFloat anchor = [self restingAnchor];
+            offset = anchor - [self landscapeTopForLine:focus preferred:anchor - offset];
+        }
+        _focusTop += offset;
+    }
 }
 
 - (void)expandStudyLine {

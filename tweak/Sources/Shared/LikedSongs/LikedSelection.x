@@ -11,6 +11,9 @@
 #import "LikedMarks.h"
 #import "Settings/SGLikedColor.h"
 #import "LikedSearch.h"
+#import "LikedOptions.h"
+#import "LikedFilters.h"
+#import "PlaylistIndex.h"
 #import "ArtistControls.h"
 
 @interface SGLikedTracks : NSObject
@@ -89,6 +92,8 @@ static char pageKey, selectionKey, markKey, titleKey, listKey;
 @property (nonatomic, weak) UIViewController *artistEntry;
 @property (nonatomic, strong) SGArtistControls *controls;
 @property (nonatomic, strong) SGLikedSearch *search;
+@property (nonatomic, strong) SGPlaylistIndex *indexBar;
+@property (nonatomic, strong) SGLikedFilters *filters;
 @property (nonatomic, weak) UITextField *nativeField;
 @property (nonatomic, strong) UIView *originalLeft;
 @property (nonatomic) UITextFieldViewMode originalMode;
@@ -109,6 +114,10 @@ static char pageKey, selectionKey, markKey, titleKey, listKey;
 @implementation SGLikedSelection
 - (NSMutableOrderedSet<NSString *> *)selected { return self.choices.selected; }
 - (BOOL)selecting { return self.choices != nil; }
+- (void)setPanel:(SGTrackSearchResults *)panel {
+    _panel = panel;
+    [self.indexBar setCovered:panel || self.selecting];
+}
 
 - (void)installAlbum:(NSString *)uri list:(UICollectionView *)list page:(UIViewController *)page {
     if (self.album && (![self.album isEqual:uri] || self.list != list || self.page != page)) {
@@ -200,7 +209,7 @@ static char pageKey, selectionKey, markKey, titleKey, listKey;
     UINavigationItem *item = self.navigation;
     NSMutableArray *left = [NSMutableArray array];
     for (UIBarButtonItem *existing in item.leftBarButtonItems) {
-        if (existing != self.selectButton && existing != self.cancelButton && existing != self.actions && existing != self.searchButton)
+        if (existing != self.selectButton && existing != self.cancelButton && existing != self.actions && existing != self.searchButton && existing != self.filters.button)
             [left addObject:existing];
     }
     BOOL supplement = self.supplementsBack || (buttons.count && (!left.count || !self.liked));
@@ -240,6 +249,7 @@ static char pageKey, selectionKey, markKey, titleKey, listKey;
 }
 
 - (void)install {
+    [self.indexBar setCovered:self.selecting || self.panel];
     if (self.nativeField) {
         [self installNativeSearch];
         return;
@@ -254,6 +264,7 @@ static char pageKey, selectionKey, markKey, titleKey, listKey;
         self.selectButton.accessibilityIdentifier = @"Retrine.Tracks.Select";
     }
     if (self.selecting) [self showButtons:@[self.cancelButton, self.actions]];
+    else if (self.filters && !self.filters.hasRow) [self showButtons:@[self.selectButton, self.filters.button]];
     else if (self.searchButton && SGFlag(SGKeyAlbumSearchButton, NO)) [self showButtons:@[self.searchButton, self.selectButton]];
     else [self showButtons:@[self.selectButton]];
 }
@@ -393,6 +404,8 @@ static char pageKey, selectionKey, markKey, titleKey, listKey;
     [self install];
 }
 - (void)uninstall {
+    [self.indexBar detach];
+    self.indexBar = nil;
     [self end];
     [self.search detach];
     self.search = nil;
@@ -406,6 +419,8 @@ static char pageKey, selectionKey, markKey, titleKey, listKey;
         self.originalLeft = nil;
     }
     [self showButtons:@[]];
+    [self.filters detach];
+    self.filters = nil;
 }
 
 - (void)matchesChanged {
@@ -571,6 +586,33 @@ static void attach(UIViewController *page, BOOL artist) {
         [selection install];
         return;
     }
+    if (selection && !artist) {
+        objc_setAssociatedObject(selection.list, &pageKey, selection, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        BOOL enabled = SGFlag(liked ? SGKeyLikedIndex : SGKeyPlaylistIndex, NO);
+        if (enabled && !selection.indexBar)
+            selection.indexBar = [[SGPlaylistIndex alloc] initWithPage:page list:(id)selection.list];
+        if (!enabled) {
+            [selection.indexBar detach];
+            selection.indexBar = nil;
+        }
+        [selection.indexBar changed];
+        if (liked && SGFlag(SGKeyLikedFilters, NO)) {
+            if (!selection.filters) {
+                selection.filters = [[SGLikedFilters alloc] initWithPage:page list:(id)selection.list selection:selection];
+                __weak SGLikedSelection *weak = selection;
+                selection.filters.rowChanged = ^{ [weak install]; };
+                selection.filters.settingsClosed = ^{
+                    UIViewController *owner = weak.page;
+                    if (owner.viewIfLoaded.window) attach(owner, NO);
+                };
+            }
+            [selection.filters update];
+        } else if (selection.filters) {
+            [selection showButtons:@[]];
+            [selection.filters detach];
+            selection.filters = nil;
+        }
+    }
     if (!item) return;
     if (selection.navigation != item) {
         if (selection.navigation) [selection showButtons:@[]];
@@ -636,9 +678,19 @@ SGLikedMarks *SGArtistSelection(UITableView *table) {
 %hook _TtC35ListUXPlatform_FreeTierPlaylistImpl25FTPCollectionViewDelegate
 - (void)collectionView:(UICollectionView *)list willDisplayCell:(UICollectionViewCell *)cell forItemAtIndexPath:(NSIndexPath *)path {
     %orig;
+    [[(SGLikedSelection *)objc_getAssociatedObject(list, &pageKey) indexBar] willDisplay:path];
     SGLikedSelection *selection = objc_getAssociatedObject(list, &selectionKey);
     if (selection.nativeField) [selection markCell:cell uri:[selection uriForCell:cell]];
 }
+%end
+
+%group LikedVisibleRows
+%hook SGLikedDisplayDelegate
+- (void)collectionView:(UICollectionView *)list didEndDisplayingCell:(UICollectionViewCell *)cell forItemAtIndexPath:(NSIndexPath *)path {
+    %orig;
+    [[(SGLikedSelection *)objc_getAssociatedObject(list, &pageKey) indexBar] visibleRowsChanged];
+}
+%end
 %end
 
 %hook _TtC27CollectionArtist_ArtistImpl30CollectionArtistViewController
@@ -659,6 +711,14 @@ SGLikedMarks *SGArtistSelection(UITableView *table) {
 
 %group LikedPlaylist
 %hook SGLikedPlaylistList
+- (void)reloadData {
+    %orig;
+    [[(SGLikedSelection *)objc_getAssociatedObject(self, &pageKey) indexBar] changed];
+}
+- (void)performBatchUpdates:(void (^)(void))updates completion:(void (^)(BOOL))completion {
+    %orig;
+    [[(SGLikedSelection *)objc_getAssociatedObject(self, &pageKey) indexBar] changed];
+}
 - (void)layoutSubviews {
     %orig;
     [(SGLikedSelection *)objc_getAssociatedObject(self, &selectionKey) refresh];
@@ -668,6 +728,14 @@ SGLikedMarks *SGArtistSelection(UITableView *table) {
 
 %group LikedLegacyPlaylist
 %hook SGLikedLegacyPlaylistList
+- (void)reloadData {
+    %orig;
+    [[(SGLikedSelection *)objc_getAssociatedObject(self, &pageKey) indexBar] changed];
+}
+- (void)performBatchUpdates:(void (^)(void))updates completion:(void (^)(BOOL))completion {
+    %orig;
+    [[(SGLikedSelection *)objc_getAssociatedObject(self, &pageKey) indexBar] changed];
+}
 - (void)layoutSubviews {
     %orig;
     [(SGLikedSelection *)objc_getAssociatedObject(self, &selectionKey) refresh];
@@ -684,6 +752,10 @@ SGLikedMarks *SGArtistSelection(UITableView *table) {
 %end
 
 %ctor {
+    Class delegate = SGFindClass(@"_TtC35ListUXPlatform_FreeTierPlaylistImpl25FTPCollectionViewDelegate");
+    if ([delegate instancesRespondToSelector:@selector(collectionView:didEndDisplayingCell:forItemAtIndexPath:)]) {
+        %init(LikedVisibleRows, SGLikedDisplayDelegate = delegate);
+    }
     Class list = SGFindClass(@"_TtC35ListUXPlatform_FreeTierPlaylistImpl25FTPPlaylistCollectionView");
     Class legacy = SGFindClass(@"_TtC35ListUXPlatform_FreeTierPlaylistImpl32FTPTouchCancellingCollectionView");
     if (list) {

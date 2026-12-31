@@ -18,6 +18,8 @@ sed -n '/^id SGPlayerAdvanceRepeat(/,/^}/p' "$SRC/Shared/Player/PlayerState.x" >
 sed -n '/^BOOL SGRPlayerCanRepeat(/,/^}/p' "$SRC/Redesigned/Player/PlayerQueuePage.inc" >> "$OUT/repeat.inc"
 sed -n '/^static NSHashTable \*sgr_holders;/,/^static BOOL sgr_wasOff;/p; /^void SGRLyricsHoldAwake(/,/^}/p' \
     "$SRC/Redesigned/Lyrics/LyricsTools.m" > "$OUT/awake.inc"
+sed -n '/^static const CGFloat kEdgeFade = /p' "$SRC/Redesigned/Lyrics/SGRKaraokeFade.inc" > "$OUT/edge-fade.inc"
+sed -n '/^- (CGFloat)restingAnchor {/,/^}/p' "$SRC/Redesigned/Lyrics/SGRKaraokeView.m" > "$OUT/resting-anchor.inc"
 SDK=$(xcrun --sdk macosx --show-sdk-path)
 xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -DSG_CLOVER=1 -g -O0 -isysroot "$SDK" \
     -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" \

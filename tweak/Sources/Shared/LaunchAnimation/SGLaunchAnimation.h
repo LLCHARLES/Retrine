@@ -2,6 +2,8 @@
 #import <UIKit/UIKit.h>
 
 #define SGKeyLaunchAnimationStyle @"spotifyglass.launch.animationStyle"
+#define SGKeyLaunchAnimationWaitForHome @"spotifyglass.launch.waitForHome"
+static const NSTimeInterval SGLaunchAnimationWaitLimit = 8;
 
 typedef NS_ENUM(NSInteger, SGLaunchAnimationStyle) {
     SGLaunchAnimationStyleNone = 0,
@@ -20,6 +22,8 @@ static const NSInteger SGLaunchAnimationStyleCount = 8;
 SGLaunchAnimationStyle SGLaunchAnimationSanitizeStyle(NSInteger rawValue);
 SGLaunchAnimationStyle SGLaunchAnimationCurrentStyle(void);
 void SGSetLaunchAnimationStyle(SGLaunchAnimationStyle style);
+BOOL SGLaunchAnimationWaitForHome(void);
+void SGSetLaunchAnimationWaitForHome(BOOL enabled);
 
 // Resolves Shuffle into one of the 6 animated styles (never Shuffle or None).
 // Pass nil for `randomIndex` to use arc4random_uniform.
@@ -43,6 +47,9 @@ UIView *SGLaunchAnimationPresentOnWindow(UIWindow *window,
                                          BOOL isPreview,
                                          UIImage *artworkOverride,
                                          dispatch_block_t completion);
+UIView *SGLaunchAnimationPresentWithWaitLimit(UIWindow *window, SGLaunchAnimationStyle style,
+                                              BOOL isPreview, UIImage *artworkOverride,
+                                              NSTimeInterval limit, dispatch_block_t completion);
 void SGLaunchAnimationDismissActive(void);
 
 // Last-played artwork thumbnail cache (Caches/RetrineLaunchArtwork.jpg, max 256x256 px).

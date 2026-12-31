@@ -15,7 +15,7 @@ sh "$(dirname "$0")/../prefs/mode-source.sh" "$SRC" > "$OUT/gen/SGUIMode.m"
 xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fobjc-arc -g -O0 -DSG_DRIVER=1 \
     -I"$SRC" -iquote "$SRC/Core" -I"$SRC/Redesigned/Library" -I"$OUT/gen" -isysroot "$SDK" \
     -Wno-deprecated-declarations \
-    "$(dirname "$0")/main.m" "$(dirname "$0")/kit-check.m" "$(dirname "$0")/settings-check.m" "$(dirname "$0")/stubs.m" \
+    "$(dirname "$0")/main.m" "$(dirname "$0")/kit-check.m" "$(dirname "$0")/settings-check.m" "$(dirname "$0")/singles-check.m" "$(dirname "$0")/stubs.m" \
     "$(dirname "$0")/../tabbar/touch.m" \
     "$(dirname "$0")/../home/playing-colour.m" "$(dirname "$0")/../shared/bars-player.m" "$SRC/Redesigned/Kit/SGRPlayingColour.m" \
     "$OUT"/gen/*.m \

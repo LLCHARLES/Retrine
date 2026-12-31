@@ -328,12 +328,36 @@ void SGDJForget(NSString *subject) {
 }
 
 // What a song taught cannot be taken off the scores, on which each later one rests. They are made again without it.
-void SGDJTakeBack(NSString *song, void (^done)(void)) {
+static void takeBack(NSString *song, NSString *line, void (^done)(void)) {
     if (!sHistory || sScope != SGAccountScope.current) return;
-    [sHistory takeBack:song];
+    [sHistory takeBack:song line:line];
     changed();
     if (done) [sReady = sReady ?: [NSMutableArray array] addObject:done];
     readHistory();
+}
+
+void SGDJTakeBack(NSString *song, void (^done)(void)) { takeBack(song, nil, done); }
+
+dispatch_block_t SGDJLearnRefusal(SGDJNote *note, dispatch_block_t reconsider) {
+    if (!SGDJLearnsNow()) return nil;
+    uint64_t generation = SGDJLearningGeneration();
+    __block NSString *line;
+    SGDJLearnInTurn(generation, ^(SGDJCommitSave commit) {
+        commit(^{
+            if (!SGDJLearnsNow()) return;
+            line = note.line;
+            SGDJLearn(note);
+            reconsider();
+        });
+    });
+    return ^{
+        SGDJLearnInTurn(generation, ^(SGDJCommitSave commit) {
+            commit(^{
+                if (line) takeBack(note.song, line, reconsider);
+                line = nil;
+            });
+        });
+    };
 }
 
 // The account's own, and no other's. The songs played lately stay known, or they would all come again.

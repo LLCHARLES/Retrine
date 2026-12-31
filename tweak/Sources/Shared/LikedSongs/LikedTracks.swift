@@ -2,6 +2,8 @@ import UIKit
 
 @MainActor private protocol LikedPlaylistSource {
     var playlistIdentifiers: [Any] { get }
+    var indexedRows: [IndexPath: String] { get }
+    func itemURL(_ path: IndexPath) -> URL?
     func isSupplementary(_ path: IndexPath) -> Bool
 }
 
@@ -24,10 +26,37 @@ extension UICollectionViewDiffableDataSource: LikedPlaylistSource {
         guard let identifier = itemIdentifier(for: path) else { return false }
         return Mirror(reflecting: identifier).children.first?.label == "sectionElement"
     }
+
+    fileprivate var indexedRows: [IndexPath: String] {
+        let state = snapshot()
+        var rows = [IndexPath: String]()
+        for (section, key) in state.sectionIdentifiers.enumerated() where !afterItems(key) {
+            for (item, identifier) in state.itemIdentifiers(inSection: key).enumerated() {
+                rows[IndexPath(item: item, section: section)] = SGLikedTracks.playlistURL(identifier)?.absoluteString
+            }
+        }
+        return rows
+    }
+
+    fileprivate func itemURL(_ path: IndexPath) -> URL? {
+        guard let key = sectionIdentifier(for: path.section), !afterItems(key),
+              let item = itemIdentifier(for: path) else { return nil }
+        return SGLikedTracks.playlistURL(item)
+    }
 }
 
 @objc(SGLikedTracks)
 final class SGLikedTracks: NSObject {
+    @MainActor @objc(indexedRowsIn:)
+    static func indexedRows(in list: UICollectionView) -> [IndexPath: String]? {
+        (list.dataSource as? LikedPlaylistSource)?.indexedRows
+    }
+
+    @MainActor @objc(itemURL:inList:)
+    static func itemURL(_ path: IndexPath, in list: UICollectionView) -> URL? {
+        (list.dataSource as? LikedPlaylistSource)?.itemURL(path)
+    }
+
     @MainActor @objc(isSupplementary:inList:)
     static func isSupplementary(_ path: IndexPath, in list: UICollectionView) -> Bool {
         (list.dataSource as? LikedPlaylistSource)?.isSupplementary(path) == true
@@ -97,6 +126,13 @@ final class SGLikedTracks: NSObject {
         return metadata
     }
 
+    fileprivate static func playlistURL(_ identifier: Any) -> URL? {
+        if let entry = Mirror(reflecting: identifier).children.first, entry.label == "playlistTrack" {
+            return Mirror(reflecting: entry.value).descendant("track") as? URL
+        }
+        return trackURL(identifier) as? URL
+    }
+
     // FTP's SectionItemIdentifier carries the URL even for rows outside the metadata subscription window.
     private static func playlistIdentifiers(_ identifiers: [Any]) -> [URL]? {
         var urls = [URL]()
@@ -104,8 +140,7 @@ final class SGLikedTracks: NSObject {
             let value = Mirror(reflecting: identifier)
             guard value.displayStyle == .enum, let entry = value.children.first else { return nil }
             if entry.label == "sectionElement" { continue }
-            guard entry.label == "playlistTrack",
-                  let url = Mirror(reflecting: entry.value).descendant("track") as? URL else { return nil }
+            guard entry.label == "playlistTrack", let url = playlistURL(identifier) else { return nil }
             urls.append(url)
         }
         return urls.isEmpty ? nil : urls

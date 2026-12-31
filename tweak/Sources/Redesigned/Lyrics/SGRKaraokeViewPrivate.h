@@ -215,6 +215,7 @@ static inline BOOL timedVerse(SGKaraokeLine *line) {
 - (BOOL)gestureOverControls:(UIGestureRecognizer *)gesture;
 - (CGFloat)bottomAboveControls:(CGFloat)bottom;
 - (CGFloat)restingAnchor;
+- (CGFloat)landscapeTopForLine:(NSUInteger)index preferred:(CGFloat)top;
 - (void)placeStudy;
 - (void)reconcilePresentation;
 - (void)setShowing:(BOOL)showing;

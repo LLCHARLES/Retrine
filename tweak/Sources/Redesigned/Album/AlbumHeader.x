@@ -53,6 +53,7 @@
 #import "Redesigned/ArtworkStudio/SGRArtworkStudio.h"
 #import "Album.h"
 #import "AlbumNotes.h"
+#import "AlbumRecommendations.h"
 #import "AlbumCountdown.h"
 #import "Redesigned/Artist/ArtistReleaseOverrides.h"
 #import "Redesigned/Artist/Artist.h"
@@ -617,7 +618,7 @@ static char kScrollContext;
                                       UIApplicationDidEnterBackgroundNotification])
         [center addObserver:self selector:@selector(sgr_appState:) name:name object:nil];
     for (NSNotificationName name in @[NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification,
-                                      UIAccessibilityReduceMotionStatusDidChangeNotification,
+                                      SGOptimizedModeDidChange, UIAccessibilityReduceMotionStatusDidChangeNotification,
                                       UIAccessibilityVideoAutoplayStatusDidChangeNotification]) {
         [center addObserver:self selector:@selector(sgr_updateMotionSoon) name:name object:nil];
     }
@@ -2416,6 +2417,7 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, UIView *headerItem
     *artist = line ?: trimmed(parent.accessibilityLabel);
     NSString *albumURI = SGSpotifyValidURI(uri, @"album") ? uri : nil;
     SGRAlbumNotesUpdate(header, page, *artist, *album, albumURI);
+    SGRAlbumRecommendationsUpdate(page, albumURI);
     SGRAlbumCountdownUpdate(page, headerItem, uri, *parts, SGRAlbumKnownReleaseDate(albumURI));
     if (albumURI) *parts = SGRReleaseMetadata(*parts, SGRAlbumReleaseOverride(albumURI));
     UIFont *font = !measureBeside && SGFlag(SGRKeyAlbumGenre, NO) ?

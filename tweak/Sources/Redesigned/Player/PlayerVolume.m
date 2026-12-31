@@ -519,14 +519,21 @@ static UIImageView *glyph(NSString *symbol) {
     _volume.hidden = shouldHide;
 }
 
+// A row unseen since it came into its window has no colors yet, and no new reading of the backdrop may bring them: the
+// landscape player, which can open with its row under the lyrics, stops the readings.
+- (void)visibilityChanged {
+    [self syncIndicator];
+    if (_needsPaint) [self paint];
+}
+
 - (void)setAlpha:(CGFloat)alpha {
     [super setAlpha:alpha];
-    [self syncIndicator];
+    [self visibilityChanged];
 }
 
 - (void)setHidden:(BOOL)hidden {
     [super setHidden:hidden];
-    [self syncIndicator];
+    [self visibilityChanged];
 }
 
 - (void)volumeThemeChanged:(NSNotification *)note { [self paint]; }

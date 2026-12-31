@@ -90,7 +90,7 @@ enum { SGDJNotesMost = 20000, SGDJHiddenMost = 1000, SGDJOthersMost = 5000 };
 - (void)read:(id (^)(NSArray<SGDJNote *> *notes))use then:(void (^)(id answer))done;
 - (void)add:(SGDJNote *)note;   // after what was asked before
 - (void)merge:(NSArray<NSString *> *)lines done:(void (^)(BOOL saved))done;
-- (void)takeBack:(NSString *)song;   // that it was hidden, as if it had never been
+- (void)takeBack:(NSString *)song line:(NSString *)line;   // nil takes back all its hides; otherwise only this occurrence
 - (void)erase;
 + (void)flush;                  // waits for all of it, of every notebook
 @end

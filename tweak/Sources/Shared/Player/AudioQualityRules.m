@@ -28,6 +28,10 @@ SGAudioTier SGAudioTierShown(BOOL on, BOOL playingLocally, NSString *trackURI, l
     return SGAudioTierForBitrateLevel(bitrateLevel);
 }
 
+NSString *SGAudioStageBadgeOverride(SGAudioTier tier, BOOL showStage) {
+    return showStage && tier != SGAudioTierNone ? @"Dolby Atmos" : nil;
+}
+
 BOOL SGAudioTierIsLossless(SGAudioTier tier) {
     return tier == SGAudioTierLossless || tier == SGAudioTierLossless24;
 }

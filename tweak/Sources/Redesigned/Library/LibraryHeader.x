@@ -939,6 +939,7 @@ static void layoutFolder(UIView *page) {
 - (void)willMoveToWindow:(UIWindow *)window {
     %orig;
     if (!window) SGRLibraryResetSavedFilterRestore((UIView *)self);
+    SGRLibrarySinglesPage((UIView *)self, window != nil);
 }
 - (void)layoutSubviews {
     %orig;
@@ -946,6 +947,14 @@ static void layoutFolder(UIView *page) {
     UIView *page = (UIView *)self;
     if ([NSUserDefaults.standardUserDefaults boolForKey:SGRKeyPageAmbient])
         SGRLayoutPageAmbient(page, page, SGRLibraryListIn(page));
+}
+%end
+
+%hook _TtC28YourLibrary_YourLibraryXImpl25YourLibraryViewController
+// The page can ask for its list again here, before it is in a window.
+- (void)viewWillAppear:(BOOL)animated {
+    SGRLibrarySinglesPage(((UIViewController *)self).viewIfLoaded, YES);
+    %orig;
 }
 %end
 

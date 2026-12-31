@@ -2,6 +2,7 @@
 #import "Settings/SGModPage.h"
 #import "Shared/Flags/Flags.h"
 #import "Shared/LikedSongs/ArtistSettings.inc"
+#import "Shared/LikedSongs/LikedFilters.h"
 #import "Home.h"
 
 static SGModRow *choiceRow(NSString *title, SGHomeChoice choice) {
@@ -34,6 +35,7 @@ SGModSection *SGNativeLibrarySection(void) {
     denser.visible = ^BOOL { return SGFlagCatalogContains(SGGetFlagCatalog(), key); };
     return SGSection(SGL(@"settings.home.library.header", @"Library"), @[
             SGArtistSearchPinnedRow(),
+            SGTitleIndexRow(YES), SGTitleIndexRow(NO), SGLikedFiltersRow(),
             denser,
             SGFlagRow(SGL(@"settings.home.library.sort_playlists_recent.title", @"Sort playlists by recently updated"), @"ios-feature-yourlibaryx.recently_updated_playlists_sort_enabled"),
             SGFlagRow(SGL(@"settings.home.library.sort_artists_recent.title", @"Sort artists by recently updated"), @"ios-feature-yourlibaryx.recently_updated_artists_sort_enabled"),

@@ -14,6 +14,8 @@ static NSMutableDictionary<NSString *, NSArray<NSString *> *> *orders;
 static SGRLibraryRemovals *removedCounts;
 static NSArray<NSString *> *wholeOrder;
 static SGAccountScope *account;
+// The library page on screen has Singles chosen among its downloads (LibraryMenu.m), and a list was asked for since.
+static BOOL singlesChosen, singlesAsked;
 
 static void save(NSArray<NSString *> *order) {
     if (!account || [order isEqual:orders[account.key]]) return;
@@ -36,8 +38,43 @@ static void accountChanged(void) {
         if (account == current) return;
         if (account) [lists removeAllObjects];
         removedCounts = [SGRLibraryRemovals new];
+        singlesChosen = NO;
         account = current;
         wholeOrder = nil;
+    }
+}
+
+void SGRLibraryChooseSingles(BOOL chosen) {
+    @synchronized (lists) {
+        accountChanged();
+        singlesChosen = chosen;
+    }
+}
+
+void SGRLibraryTapSingles(void) {
+    @synchronized (lists) {
+        accountChanged();
+        singlesChosen = YES;
+        singlesAsked = NO;
+    }
+}
+
+BOOL SGRLibraryDropUnaskedSingles(void) {
+    @synchronized (lists) {
+        if (singlesAsked) return NO;
+        singlesChosen = NO;
+        return YES;
+    }
+}
+
+static NSData *singlesRequest(NSData *payload, SGRLibraryWindow *window) {
+    NSData *singles = SGRLibrarySinglesOn() ? SGRLibrarySinglesRequest(payload, window) : nil;
+    if (!singles) return nil;
+    @synchronized (lists) {
+        accountChanged();
+        if (!singlesChosen) return nil;
+        singlesAsked = YES;
+        return singles;
     }
 }
 
@@ -87,9 +124,13 @@ static void showOrder(void) {
     BOOL hideLiked = SGFlag(SGRKeyLibraryHideLikedSongs, NO);
     BOOL hideEpisodes = SGFlag(SGRKeyLibraryHideYourEpisodes, NO);
     BOOL hideLocal = SGFlag(SGRKeyLibraryHideLocalFiles, NO);
-    BOOL filtering = hideLiked || hideEpisodes || hideLocal;
+    SGRLibraryWindow window = {0};
+    NSData *singles = singlesRequest(payload, &window);
+    // None of the built-in items is a downloaded album.
+    BOOL filtering = !singles && (hideLiked || hideEpisodes || hideLocal);
     SGPinList kind = SGPinListOf(payload);
-    if (!filtering && kind == SGPinListOther) return %orig;
+    if (!singles && !filtering && kind == SGPinListOther) return %orig;
+    if (singles) payload = singles;
 
     NSData *listKey = filtering ? SGRLibraryFilterListKey(payload) : nil;
     uint64_t skip = filtering ? SGRLibraryRequestSkip(payload) : 0;
@@ -132,6 +173,12 @@ static void showOrder(void) {
 
     return %orig(service, method, payload, ^BOOL(NSData *answer) {
         if (![answer isKindOfClass:NSData.class]) return next(answer);
+        if (singles) {
+            BOOL typed = YES;
+            answer = SGRLibrarySinglesAnswer(answer, window, &typed) ?: answer;
+            static dispatch_once_t once;
+            if (!typed) dispatch_once(&once, ^{ SGLog(@"redesign library: Singles, no downloaded album in the answer names its type"); });
+        }
         return list ? [list take:answer replay:NO] : display(answer);
     });
 }

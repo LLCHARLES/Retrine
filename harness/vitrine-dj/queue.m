@@ -829,6 +829,157 @@ static void skipOrder(void) {
     is(all(core), @"n | o b c d e w x y z", @"a song that the listener queued follows");
 }
 
+static SGDJRefusal *refuse(Device *device, double position) {
+    Core *core = device.core;
+    SGDJRefusal *refusal = [[SGDJRefusal alloc] initWithTrack:core.current in:core.context position:position];
+    [device.keeper whenReadyToSkip:refusal skip:^{
+        refusal.nextUID = core.next.firstObject.UID;
+        [core skip];
+        [refusal leftFor:core.current.UID in:core.context];
+    }];
+    return refusal;
+}
+
+static void undo(Device *device, SGDJRefusal *refusal, Fault fault) {
+    Core *core = device.core;
+    [device.keeper undo:refusal current:^BOOL{ return YES; } play:^(NSString *address, NSArray *tracks, double position, dispatch_block_t failed) {
+        if (fault == Refuses) { failed(); return; }
+        [core play:address songs:tracks];
+        is(@(position).stringValue, @"42.5", @"the position travels with the page");
+    }];
+}
+
+static void undoOrder(void) {
+    NSMutableDictionary *store = [NSMutableDictionary dictionary];
+    Core *core = withSongs(@[@"w", @"w", @"x"]);
+    core.keepsWritten = YES;
+    Device *device = (Device *)DJOpen(core, store, NO);
+    [core run:3];
+    [device start:set()];
+    [core run:12];
+    SGDJRefusal *first = [[SGDJRefusal alloc] initWithTrack:core.current in:core.context position:42.5];
+    [core skip];
+    [core run:0.1];
+    undo(device, first, Works);
+    [core run:0.2];
+    [first leftFor:core.current.UID in:core.context];
+    [core run:10];
+    is(all(core), @"a | b c d e w w x", @"Undo before B is reported replaces retained rows without doubling any song");
+    SGDJRefusal *again = refuse(device, 42.5);
+    [core run:11];
+    is(all(core), @"b | c d e w w x", @"X works on the returned occurrence");
+    undo(device, again, Works);
+    [core run:10];
+    is(all(core), @"a | b c d e w w x", @"a settled second Undo keeps the same order");
+    [core queue:@"n"]; [core queue:@"o"]; [core run:3];
+    undo(device, refuse(device, 42.5), Works);
+    [core run:10];
+    is(all(core), @"a | n o b c d e w w x", @"a listener's song in B's place stays ahead of the DJ, followed by their other song");
+    is(saved(store), @"n o w w x", @"the listener's replay and both copies are kept in order");
+    [core album]; [core run:25];
+    is(shown(core), @"n o w w x", @"after a continuation the listener's queue returns once");
+
+    id<DJ> dj;
+    core = withDJ(store = [NSMutableDictionary dictionary], &dj);
+    device = (Device *)dj;
+    [core queue:@"n"]; [core queue:@"o"]; [core run:3];
+    undo(device, refuse(device, 42.5), Works);
+    [core run:10];
+    [core album]; [core run:25];
+    is(shown(core), @"n o w x y z", @"when the album drops N and retains queued O, N still comes first, once");
+
+    core = withDJ(store = [NSMutableDictionary dictionary], &dj);
+    device = (Device *)dj;
+    SGDJRefusal *rejected = refuse(device, 42.5);
+    [core run:11];
+    undo(device, rejected, Refuses);
+    [core run:3];
+    is(rejected.back ? all(core) : @"not sent", @"b | c d e w x y z", @"a refused command leaves the old page playing");
+    SGDJRefusal *stale = refuse(device, 42.5);
+    [core run:3];
+    undo(device, stale, Works);
+    [core skip]; [core run:10];
+    is(all(core), @"d | e w x y z", @"moving past the successor while Undo reads the queue cancels it");
+    [device set:@[@"f", @"g"]]; [core run:12];
+    is(all(core), @"d | e f g w x y z", @"the original session still takes the next set after refusal and cancellation");
+    SGDJRefusal *missed = [[SGDJRefusal alloc] initWithTrack:core.current in:core.context position:42.5];
+    missed.nextUID = core.next.firstObject.UID;
+    [core skip]; [core skip];
+    is([missed leftFor:core.current.UID in:core.context] ? @"accepted" : @"stale", @"stale", @"an unreported successor cannot be mistaken for the song after it");
+}
+
+static void deferredRefusals(void) {
+    for (NSNumber *fault in @[@(Lost), @(Delayed)]) for (int action = 0; action < 3; action++) {
+        BOOL early = action == 0, cancel = action == 2;
+        id<DJ> dj;
+        Core *core = withDJ([NSMutableDictionary dictionary], &dj);
+        Device *device = (Device *)dj;
+        [core.writes addObject:fault];
+        NSString *old = core.context;
+        undo(device, refuse(device, 42.5), Works);
+        if (early) {
+            while ([core.context isEqualToString:old] && [core step]) {}
+            [core run:0.5];
+            if (!is(core.current.URI, @"a", @"A returned before the second X")) continue;
+        } else {
+            [core run:4];
+            is(all(core), @"a | b c d e c d e", @"while correction is pending, Spotify has retained old rows");
+        }
+        SGDJRefusal *second = refuse(device, 42.5);
+        if (cancel) undo(device, second, Works);
+        [core run:4];
+        if (!cancel) is(core.current.URI, @"b", fault.integerValue == Lost ?
+            @"X leaves A within four seconds even when the correction never answers" :
+            @"X leaves A within four seconds even while confirmation is pending");
+        [core run:30];
+        is(all(core), cancel ? @"a | b c d e w x y z" : @"b | c d e w x y z",
+           cancel ? @"Undo cancels an unsent X even if the write never answers" :
+           @"B plays once and a late correction does not skip again");
+    }
+}
+
+static void rollbackAfterUndo(void) {
+    for (int edit = 0; edit <= 1; edit++) {
+        id<DJ> dj;
+        Core *core = withDJ([NSMutableDictionary dictionary], &dj);
+        Device *device = (Device *)dj;
+        undo(device, refuse(device, 42.5), Works);
+        [core run:10];
+        if (!is(all(core), @"a | b c d e w x y z", @"the first correction has settled")) continue;
+        NSMutableArray *corrected = core.next.mutableCopy;
+        Read *old = core.old;
+        core.next = old.next.mutableCopy;
+        core.revision = old.revision.integerValue;
+        [device queueChanged];
+        is(all(core), @"a | b c d e c d e", @"Spotify reports the pre-correction revision again");
+        if (edit) {
+            [corrected exchangeObjectAtIndex:0 withObjectAtIndex:1];
+            [core arrange:corrected];
+        }
+        [core run:20];
+        is(all(core), edit ? @"a | c b d e w x y z" : @"a | b c d e w x y z",
+           edit ? @"the listener's edit wins during rollback recovery" : @"a late rollback is corrected without doubling the DJ's songs");
+    }
+}
+
+static void staleUndo(void) {
+    id<DJ> dj;
+    Core *core = withDJ([NSMutableDictionary dictionary], &dj);
+    Device *device = (Device *)dj;
+    SGDJRefusal *refusal = refuse(device, 42.5);
+    [core run:3];
+    device.keeper.off = YES;
+    undo(device, refusal, Works);
+    [core run:3];
+    is(all(core), @"b | c d e w x y z", @"Undo is inert with the DJ switched off");
+    device.keeper.off = NO;
+    [device start:@[@"p", @"q"]];
+    [core run:12];
+    undo(device, refusal, Works);
+    [core run:3];
+    is(all(core), @"p | q w x y z", @"a stale Undo does not replace another session");
+}
+
 static void devices(void) {
     NSMutableDictionary *store = [NSMutableDictionary dictionary], *other = [NSMutableDictionary dictionary];
     id<DJ> dj = nil;
@@ -1211,6 +1362,10 @@ static void cases(void) {
     taps();
     replaces();
     skipOrder();
+    undoOrder();
+    deferredRefusals();
+    rollbackAfterUndo();
+    staleUndo();
     devices();
 }
 

@@ -295,6 +295,10 @@ static void layOut(void) {
 }
 
 #define SG_CLOVER 1
+@interface SGRShaderCoverMask : CALayer
+@end
+@implementation SGRShaderCoverMask
+@end
 NSNotificationName const SGShaderPortMotionChanged = @"shader.motion";
 static SGShaderPortCoverage shaderCoverageMode;
 SGShaderPortCoverage SGShaderPortFieldCoverage(UIView *field) { return shaderCoverageMode; }
@@ -1843,20 +1847,42 @@ int main(void) { @autoreleasepool { @try {
         harnessArtwork = bigCover;
         harnessArtworkURI = harnessPlayingURI;
         harnessArtworkIdentity = @"track:fullwidth#exact";
+        CALayer *nativeMask = [CALayer layer];
+        nativeMask.frame = fixtureSleeve.bounds;
+        nativeMask.backgroundColor = UIColor.blackColor.CGColor;
+        fixtureSleeve.layer.mask = nativeMask;
         field_viewWillAppear();
         field_viewDidAppear();
         SGRPlayerMotionFieldLaidOut();
         HARNESS_CHECK(sg_motion && sg_motion.fullWidth && sg_motion.stillImage == bigCover);
+        HARNESS_CHECK(SGRPlayerCoverHidden() && fixtureSleeve.layer.mask && fixtureSleeve.layer.mask.opacity == 0);
         // Dismiss player: clears sg_motion.
         field_viewWillDisappear();
         field_viewDidDisappear();
-        HARNESS_CHECK(!sg_motion);
+        HARNESS_CHECK(!sg_motion && fixtureSleeve.layer.mask == nativeMask && nativeMask.opacity == 1);
         // Reopen player on the same song with unchanged dimensions and no new artwork publication.
         field_viewWillAppear();
         field_viewDidAppear();
         HARNESS_CHECK(sg_motion && sg_motion.fullWidth && sg_motion.stillImage == bigCover);
+        HARNESS_CHECK(fixtureSleeve.layer.mask && fixtureSleeve.layer.mask.opacity == 0);
+        fixtureSleeve.layer.mask = nativeMask;
+        SGRPlayerMotionFollowCover();
+        HARNESS_CHECK(fixtureSleeve.layer.mask && fixtureSleeve.layer.mask.opacity == 0);
         // Active square clip must not be cleared by SGRPlayerMotionFollowCover.
         clearPresentation(NO);
+        HARNESS_CHECK(fixtureSleeve.layer.mask == nativeMask);
+        CALayer *shaderMask = [SGRShaderCoverMask layer];
+        fixtureSleeve.layer.mask = shaderMask;
+        SGRPlayerMotionFollowCover();
+        HARNESS_CHECK(sg_motion.fullWidth && fixtureSleeve.layer.mask == shaderMask);
+        clearPresentation(NO);
+        HARNESS_CHECK(fixtureSleeve.layer.mask == shaderMask);
+        SGRPlayerMotionFollowCover();
+        if (fixtureSleeve.layer.mask == shaderMask) fixtureSleeve.layer.mask = nil;
+        SGRPlayerMotionFieldLaidOut();
+        HARNESS_CHECK(sg_motion.fullWidth && fixtureSleeve.layer.mask && fixtureSleeve.layer.mask.opacity == 0);
+        clearPresentation(NO);
+        HARNESS_CHECK(!fixtureSleeve.layer.mask);
         SGRPlayerMotionView *square = [SGRPlayerMotionView new];
         square.inCover = YES;
         sg_coverClip = square;

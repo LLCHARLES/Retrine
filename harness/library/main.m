@@ -15,6 +15,7 @@
 // top safe area changing under the folded chips, and `bottomfirst` each page pass setting the list's bottom inset on a
 // set of its own before the whole inset, the top carried in it as it stands. `look compact`
 // opens the menu with a finger for a screenshot. `settings` checks the Library page of Mod Settings and its preview.
+// `check singles` checks the Singles chip in Downloaded (singles-check.m), `singlesoff` the row without its switch.
 #import <UIKit/UIKit.h>
 #import <os/log.h>
 #import <objc/runtime.h>
@@ -29,6 +30,7 @@
 UIImage *HarnessSettingsArtwork(void);
 
 void SGRRunKitChecks(void);
+void SGRRunSinglesChecks(UIView *page, UIView *filters);
 void CheckPlayingColour(void (^expect)(UIColor *), void (^scroll)(void));
 void SGHarnessTap(UIWindow *window, CGPoint point);
 
@@ -1179,6 +1181,7 @@ void SGRRunSettingsChecks(UIWindow *window);
     NSArray<NSString *> *args = NSProcessInfo.processInfo.arguments;
     spin(0.3);
     _TtC28YourLibrary_YourLibraryXImpl15YourLibraryView *page = self.page;
+    if ([args containsObject:@"singles"] || [args containsObject:@"singlesoff"]) SGRRunSinglesChecks(page, [page.header valueForKey:@"filters"]);
     if ([NSUserDefaults.standardUserDefaults boolForKey:@"harness.below26"]) {
         [self pass];
         HARNESS_CHECK(CGRectEqualToRect(page.content.frame, page.bounds) && CGRectEqualToRect(page.list.frame, page.content.bounds));
@@ -1582,10 +1585,13 @@ void SGRRunSettingsChecks(UIWindow *window);
 __attribute__((constructor(101))) static void sgr_harnessDefaults(void) {
     NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
     [store setBool:YES forKey:@"spotifyglass.redesign"];
+    // A run before iOS 26 exits before its start counts as finished, and the next one would come up native.
+    [store removeObjectForKey:SGKeyRedesignStarting];
     [store removeObjectForKey:SGRKeyLibraryLayout];
     [store removeObjectForKey:SGRKeyLibrarySavedFilter];
     [store removeObjectForKey:SGRKeyLibraryKeepFilter];
     [store removeObjectForKey:SGRKeyLibrarySearchStays];
+    [store setBool:[NSProcessInfo.processInfo.arguments containsObject:@"singles"] forKey:SGRKeyLibrarySingles];
     if ([NSProcessInfo.processInfo.arguments containsObject:@"compact"]) [store setBool:YES forKey:SGRKeyLibraryHideChips];
     else [store removeObjectForKey:SGRKeyLibraryHideChips];
 }

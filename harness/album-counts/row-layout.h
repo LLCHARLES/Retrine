@@ -138,8 +138,20 @@ static void checkRowLayout(UIView *page, BOOL rtl) {
             return artist.numberOfLines == lines && CGRectEqualToRect(credits, [artist convertRect:artist.bounds toView:cell]) &&
                    [cell preferredLayoutAttributesFittingAttributes:natural].size.height == height;
         };
-        expect(!showsSpotifyCount(row) && credits.size.width >= 220 && CGRectContainsRect(cell.bounds, credits),
-               @"Spanish pending row keeps full-width credits with hidden controls");
+        UILabel *full = [UILabel new];
+        full.font = [UIFont monospacedDigitSystemFontOfSize:12 weight:UIFontWeightRegular];
+        full.numberOfLines = 0;
+        full.text = @"Reproducciones de Spotify:\n5,729,067,795";
+        CGFloat captionWidth = ceil([full sizeThatFits:CGSizeMake(CGFLOAT_MAX, CGFLOAT_MAX)].width);
+        CGFloat leading = rtl ? CGRectGetWidth(cell.bounds) - CGRectGetMaxX(credits) : CGRectGetMinX(credits);
+        expect(!showsSpotifyCount(row) && credits.size.width == 390 - leading - 128 - 8 - captionWidth &&
+               credits.size.height <= ceil(6 * artist.font.lineHeight) &&
+               credits.size.height >= [artist sizeThatFits:CGSizeMake(credits.size.width, CGFLOAT_MAX)].height &&
+               title.bounds.size.width >= title.intrinsicContentSize.width &&
+               CGRectContainsRect(cell.bounds, credits),
+               [NSString stringWithFormat:@"Spanish pending credits wrap within a readable side column: credits %@ title %@ row %@ font %.1f rtl %d",
+                NSStringFromCGRect(credits), NSStringFromCGRect([title convertRect:title.bounds toView:cell]), NSStringFromCGRect(cell.bounds),
+                artist.font.lineHeight, rtl]);
         stack.hidden = NO;
         settleRow();
         expect(!showsSpotifyCount(row) && stable(), @"menu reveal preserves pending Spanish credit geometry and height");
@@ -150,28 +162,72 @@ static void checkRowLayout(UIView *page, BOOL rtl) {
                 if ([label isKindOfClass:UILabel.class] && [label.text isEqual:spotifyLine()]) count = label;
             return count.superview != nil;
         });
-        UILabel *full = [UILabel new];
-        full.font = count.font;
-        full.numberOfLines = 0;
-        full.text = @"Reproducciones de Spotify: 5,729,067,795";
+        expect(count.bounds.size.width == captionWidth && [count.font isEqual:full.font], @"Spanish count keeps its full caption and font");
         CGSize needed = [full sizeThatFits:CGSizeMake(count.bounds.size.width, CGFLOAT_MAX)];
         CGRect plays = [count convertRect:count.bounds toView:cell];
-        expect(stable() && CGRectGetMinY(plays) >= CGRectGetMaxY(credits) && CGRectContainsRect(cell.bounds, plays) &&
+        CGFloat gap = rtl ? CGRectGetMinX(credits) - CGRectGetMaxX(plays) : CGRectGetMinX(plays) - CGRectGetMaxX(credits);
+        expect(stable() && gap == 8 && fabs(CGRectGetMidY(plays) - height / 2) <= .5 &&
+               CGRectContainsRect(cell.bounds, plays) &&
                !CGRectIntersectsRect(stack.frame, count.frame) && needed.height <= plays.size.height && needed.width <= plays.size.width,
-               @"complete Spanish count fits below long credits without moving or rewrapping them");
+               @"complete Spanish count fits beside wrapped credits without moving or rewrapping them");
         artist.text = @"Rae";
         [cell setNeedsLayout];
         [cell layoutIfNeeded];
         needed = [full sizeThatFits:CGSizeMake(count.bounds.size.width, CGFLOAT_MAX)];
         expect(count.superview == row && needed.height <= count.bounds.size.height && needed.width <= count.bounds.size.width &&
-               CGRectContainsRect(row.bounds, count.frame) && !CGRectIntersectsRect(count.frame, stack.frame),
-               @"Spanish count fits in full before the saved and menu controls");
+               [cell preferredLayoutAttributesFittingAttributes:natural].size.height == 56 &&
+               CGRectContainsRect(row.bounds, count.frame) && CGRectGetMidY(count.frame) == 28 && !CGRectIntersectsRect(count.frame, stack.frame),
+               @"short credits and wide Spanish caption fit side by side in the native row");
         for (UILabel *label in @[title, artist]) {
             CGRect text = [label convertRect:label.bounds toView:row];
             expect(text.size.width >= label.intrinsicContentSize.width && CGRectContainsRect(row.bounds, text) &&
                    !CGRectIntersectsRect(text, number.frame) && !CGRectIntersectsRect(text, count.frame),
                    @"two-digit ordinal and Spanish count leave readable metadata in either direction");
         }
+        title.text = @"I";
+        SGRAlbumSetArtist(page, artist.text);
+        // Leave 12pt beside the count: enough for the title alone, not its 12pt mark and 4pt gap.
+        CGFloat narrow = leading + 128 + captionWidth + 8 + 12;
+        natural.size = CGSizeMake(narrow, 56);
+        for (NSString *identifier in @[@"Components.UI.ExplicitIcon", @"Components.UI.19andOverIcon"]) {
+            badge.accessibilityIdentifier = identifier;
+            for (int sizing = 0; sizing <= 1; sizing++) {
+                [cell prepareForReuse];
+                [(sizing ? list : page) addSubview:cell];
+                cell.bounds = (CGRect){CGPointZero, natural.size};
+                content.frame = row.frame = cell.bounds;
+                stack.frame = CGRectMake(rtl ? 8 : narrow - 104, 4, 96, 48);
+                title.superview.frame = CGRectMake(rtl ? 116 : 16, 8, narrow - 132, 19);
+                artist.superview.frame = CGRectMake(rtl ? 116 : 16, 28, narrow - 132, 19);
+                badge.frame = CGRectMake(rtl ? narrow - 28 : 16, 30, 12, 12);
+                [cell setNeedsLayout];
+                [cell layoutIfNeeded];
+                if (sizing) {
+                    CGFloat fit = [cell preferredLayoutAttributesFittingAttributes:natural].size.height;
+                    cell.bounds = CGRectMake(0, 0, narrow, fit);
+                    [cell setNeedsLayout];
+                    [cell layoutIfNeeded];
+                }
+                CGRect heading = [title convertRect:title.bounds toView:cell];
+                UIImageView *mark = nil;
+                for (UIView *view in row.subviews) if ([view isKindOfClass:UIImageView.class]) mark = (id)view;
+                CGRect icon = [mark convertRect:mark.bounds toView:cell];
+                CGFloat textSpan = rtl ? CGRectGetMaxX(heading) - CGRectGetMaxX(icon) : CGRectGetMinX(icon) - CGRectGetMinX(heading);
+                expect(mark.image && badge.alpha == 0 && heading.size.width >= title.intrinsicContentSize.width &&
+                       CGRectContainsRect(cell.bounds, heading) && CGRectContainsRect(cell.bounds, icon) &&
+                       textSpan == ceil(title.intrinsicContentSize.width) + 4,
+                       [NSString stringWithFormat:@"narrow title and %@ fully visible rtl=%d sizing=%d title %@ intrinsic %@ mark %@ alpha %.1f",
+                        identifier, rtl, sizing, NSStringFromCGRect(heading), NSStringFromCGSize(title.intrinsicContentSize),
+                        NSStringFromCGRect(icon), badge.alpha]);
+                if (sizing) {
+                    CGRect band = [count convertRect:count.bounds toView:cell];
+                    expect(showsSpotifyCount(row) && CGRectGetMinY(band) >= MAX(CGRectGetMaxY(heading), CGRectGetMaxY(icon)) &&
+                           band.size.width == captionWidth && band.size.height >= needed.height && CGRectContainsRect(cell.bounds, band),
+                           @"self-sizing row places the complete Spanish count below the title and badge");
+                } else expect(!count.superview, @"fixed row omits the count instead of erasing the title");
+            }
+        }
+        SGRAlbumSetArtist(page, nil);
         [cell prepareForReuse];
         [host removeFromSuperview];
         return;
@@ -208,6 +264,8 @@ static void checkRowLayout(UIView *page, BOOL rtl) {
     UIView *initial = nil;
     for (UIView *v in row.subviews) if (showsSpotifyCount(v)) initial = v;
     CGRect playsFrame = initial.frame;
+    expect([(UILabel *)initial numberOfLines] == 2 && playsFrame.size.height >= 2 * [(UILabel *)initial font].lineHeight,
+           @"menu-only first paint already has a caption over the number");
     saved.hidden = NO;
     settleRow();
     expect(showsSpotifyCount(row) && CGRectEqualToRect(playsFrame, initial.frame) && !CGRectIntersectsRect(playsFrame, stack.frame)
@@ -259,7 +317,8 @@ static void checkRowLayout(UIView *page, BOOL rtl) {
     };
     expect(count.textAlignment == (rtl ? NSTextAlignmentLeft : NSTextAlignmentRight) && fitsCount() &&
            title.bounds.size.width > count.bounds.size.width && artist.bounds.size.width > count.bounds.size.width,
-           @"two trailing lines fit every digit without taking most of the metadata column");
+           [NSString stringWithFormat:@"two trailing lines fit every digit without taking most of the metadata column: count %@ title %@ artist %@ fits=%d alignment=%ld rtl=%d numbered=%d",
+               NSStringFromCGRect(count.frame), NSStringFromCGRect(title.frame), NSStringFromCGRect(artist.frame), fitsCount(), (long)count.textAlignment, rtl, numbered]);
     [cell setNeedsLayout];
     [cell layoutIfNeeded];
     AlbumCountChanges *changes = [AlbumCountChanges new];
@@ -366,7 +425,9 @@ static void checkRowLayout(UIView *page, BOOL rtl) {
                !CGRectIntersectsRect(mark.frame, count.frame), @"reused heading keeps its explicit mark beside the title");
         return CGRectGetWidth(text) + 4 + CGRectGetWidth(mark.frame);
     };
-    expect(showsSpotifyCount(row) && fitsCount() && headingWidth() >= 180 && artist.bounds.size.width >= 180,
+    CGFloat minimumHeading = numbered ? 105 : 119;
+    CGFloat minimumCredit = numbered ? 86 : 99;
+    expect(showsSpotifyCount(row) && fitsCount() && headingWidth() >= minimumHeading && artist.bounds.size.width >= minimumCredit,
            [NSString stringWithFormat:@"unsaved long credits keep a readable column beside the count (%@ %@ %@)",
             NSStringFromCGRect(title.frame), NSStringFromCGRect(artist.frame), NSStringFromCGRect(count.frame)]);
     [list addSubview:cell];
@@ -383,12 +444,52 @@ static void checkRowLayout(UIView *page, BOOL rtl) {
         CGFloat titleLines = round(name.size.height / title.font.lineHeight), artistLines = round(credits.size.height / artist.font.lineHeight);
         printf("FYBR saved=%d numbered=%d rtl=%d widths=%.1f/%.1f lines=%.0f/%.0f height=%.1f\n",
                liked, numbered, rtl, name.size.width, credits.size.width, titleLines, artistLines, height);
-        expect(title.numberOfLines == 0 && artist.numberOfLines == 0 && titleLines <= 4 && artistLines <= 4 &&
-               headingWidth() >= 220 && credits.size.width >= 220, @"FYBR fits full credits without narrow wrapping");
+        expect(title.numberOfLines == 0 && artist.numberOfLines == 0 && headingWidth() >= minimumHeading &&
+               credits.size.width >= minimumCredit && titleLines <= 12 && artistLines <= 8 &&
+               name.size.height >= [title sizeThatFits:CGSizeMake(name.size.width, CGFLOAT_MAX)].height &&
+               credits.size.height >= [artist sizeThatFits:CGSizeMake(credits.size.width, CGFLOAT_MAX)].height,
+               @"FYBR wraps the full title and credits beside the count");
         expect(showsSpotifyCount(row) && fitsCount() && CGRectContainsRect(cell.bounds, plays) &&
-               CGRectGetMaxY(name) <= CGRectGetMinY(credits) && CGRectGetMaxY(credits) <= CGRectGetMinY(plays) &&
+               CGRectContainsRect(cell.bounds, name) && CGRectContainsRect(cell.bounds, credits) &&
+               CGRectGetMaxY(name) <= CGRectGetMinY(credits) && fabs(CGRectGetMidY(plays) - height / 2) <= .5 &&
+               !CGRectIntersectsRect(name, plays) && !CGRectIntersectsRect(credits, plays) &&
                [cell preferredLayoutAttributesFittingAttributes:natural].size.height == height,
                @"FYBR count and full credits fit the settled height");
+    }
+    artist.text = @"Bladee";
+    for (NSString *songTitle in @[@"Cartier'god Icedancer (Intermission)", @"The Silent Boy Cries (Ripsquadd Outro)"]) {
+        title.text = songTitle;
+        more.accessibilityIdentifier = @"Components.UI.ContextMenuButton";
+        saved.hidden = YES;
+        [cell setNeedsLayout];
+        [cell layoutIfNeeded];
+        CGFloat height = [cell preferredLayoutAttributesFittingAttributes:natural].size.height;
+        cell.bounds = CGRectMake(0, 0, 390, height);
+        [cell setNeedsLayout];
+        [cell layoutIfNeeded];
+        CGRect heading = [title convertRect:title.bounds toView:cell];
+        expect(!showsSpotifyCount(row), @"cached counts wait for a bound track URI");
+        more.accessibilityIdentifier = @"Components.UI.ContextMenuButton-0000000000000000000001";
+        settleRow();
+        expect(showsSpotifyCount(row) && CGRectEqualToRect(heading, [title convertRect:title.bounds toView:cell]) &&
+               height == [cell preferredLayoutAttributesFittingAttributes:natural].size.height,
+               @"late URI preserves the title wrap and height measured while the count was cached");
+        CGRect plays = [count convertRect:count.bounds toView:cell];
+        expect(title.numberOfLines == 0 && height == 56 + heading.size.height - 19 &&
+               CGRectContainsRect(cell.bounds, heading) && fabs(CGRectGetMidY(plays) - height / 2) <= .5 &&
+               !CGRectIntersectsRect(heading, plays), @"Icedancer wraps only the title with a centred side count");
+        for (int stage = 0; stage < 4; stage++) {
+            if (stage == 1) [artist.superview addSubview:download];
+            if (stage == 2) [download removeFromSuperview];
+            saved.hidden = stage == 3;
+            [cell setNeedsLayout];
+            [cell layoutIfNeeded];
+            expect(showsSpotifyCount(row) && count.numberOfLines == 2 && fitsCount() &&
+                   CGRectEqualToRect(plays, [count convertRect:count.bounds toView:cell]) &&
+                   CGRectEqualToRect(heading, [title convertRect:title.bounds toView:cell]) &&
+                   height == [cell preferredLayoutAttributesFittingAttributes:natural].size.height,
+                   @"heart and download insertion and removal keep Icedancer's first layout");
+        }
     }
     content.autoresizingMask = row.autoresizingMask = UIViewAutoresizingFlexibleHeight;
     NSArray *edges = @[
@@ -419,12 +520,14 @@ static void checkRowLayout(UIView *page, BOOL rtl) {
         CGRect heading = [title convertRect:title.bounds toView:cell];
         CGRect credit = [artist convertRect:artist.bounds toView:cell];
         CGRect plays = [count convertRect:count.bounds toView:cell];
-        expect(title.numberOfLines == 0 && returning.size.height <= 140 && (!pass || returning.size.height == settled),
+        expect(title.numberOfLines == 0 && headingWidth() >= minimumHeading && returning.size.height <= 140 &&
+               returning.size.height == 56 + heading.size.height - 19 && (!pass || returning.size.height == settled),
                [NSString stringWithFormat:@"returning wrapped title stays compact (pass %d height %.1f previous %.1f heading %@ row %@)",
                 pass, returning.size.height, settled, NSStringFromCGRect(heading), NSStringFromCGRect(row.frame)]);
         expect(showsSpotifyCount(row) && CGRectContainsRect(cell.bounds, plays) &&
                CGRectGetMinY(credit) >= CGRectGetMaxY(heading) && CGRectGetMinY(credit) - CGRectGetMaxY(heading) <= 4 &&
-               CGRectGetMinY(plays) - CGRectGetMaxY(credit) == 9 && CGRectGetMaxY(plays) == returning.size.height - 8 &&
+               !CGRectIntersectsRect(heading, plays) && !CGRectIntersectsRect(credit, plays) &&
+               fabs(CGRectGetMidY(plays) - returning.size.height / 2) <= .5 &&
                fabs(CGRectGetMidY([stack convertRect:stack.bounds toView:cell]) - returning.size.height / 2) <= .5,
                [NSString stringWithFormat:@"wrapped title, artist and count stay together with controls centered (%@ %@ %@ height %.1f)",
                 NSStringFromCGRect(heading), NSStringFromCGRect(credit), NSStringFromCGRect(plays), returning.size.height]);
@@ -443,8 +546,8 @@ static void checkRowLayout(UIView *page, BOOL rtl) {
     artist.text = @"The Weeknd";
     [cell setNeedsLayout];
     [cell layoutIfNeeded];
-    expect(showsSpotifyCount(row) && count.numberOfLines == 1 && count.textAlignment == NSTextAlignmentNatural,
-           @"short text restores the single-line count");
+    expect(showsSpotifyCount(row) && count.numberOfLines == 2 && fitsCount(),
+           @"short titles keep the same two-line count");
     saved.hidden = NO;
     [cell prepareForReuse];
     cell.traitOverrides.preferredContentSizeCategory = UIContentSizeCategoryAccessibilityExtraExtraExtraLarge;
@@ -497,7 +600,7 @@ static void checkRowLayout(UIView *page, BOOL rtl) {
     title.superview.frame = CGRectMake(rtl ? 258 : 0, 0, 0, 19);
     [cell setNeedsLayout];
     [cell layoutIfNeeded];
-    expect(title.bounds.size.width == 0 && showsSpotifyCount(row) && count.numberOfLines == 1,
+    expect(title.bounds.size.width == 0 && showsSpotifyCount(row) && count.numberOfLines == 2,
            @"populated title awaits its independent loaded layout");
     title.superview.frame = titleBox.bounds;
     [title.superview layoutIfNeeded];
@@ -505,8 +608,7 @@ static void checkRowLayout(UIView *page, BOOL rtl) {
     [titleBox layoutIfNeeded];
     [cell layoutIfNeeded];
     CGRect expanded = [title convertRect:title.bounds toView:row];
-    BOOL wraps = numbered && SGInt(@"spotifyglass.language", 0) == 2;
-    expect(showsSpotifyCount(row) && count.numberOfLines == (wraps ? 2 : 1) && fitsCount() &&
+    expect(showsSpotifyCount(row) && count.numberOfLines == 2 && fitsCount() &&
            expanded.size.width >= 3 * title.font.lineHeight &&
            (rtl ? CGRectGetMinX(expanded) >= CGRectGetMaxX(count.frame) + 8 : CGRectGetMaxX(expanded) <= CGRectGetMinX(count.frame) - 8),
            [NSString stringWithFormat:@"independent title expansion resolves the saved row without overlap or lost digits (rtl=%d, title %@, count %@, lines %ld, fits %d)", rtl,
@@ -570,6 +672,54 @@ static void checkRowLayout(UIView *page, BOOL rtl) {
     checkLoaded(nil);
     checkLoaded(badge);
     checkLoaded(download);
+    [page addSubview:host];
+    [list addSubview:cell];
+    row.frame = (CGRect){CGPointZero, natural.size};
+    stack.frame = stackFrame;
+    artist.text = @"Bladee, Drake";
+    artist.font = [UIFont monospacedSystemFontOfSize:13 weight:UIFontWeightRegular];
+    CGFloat threshold = [artist sizeThatFits:CGSizeMake(CGFLOAT_MAX, CGFLOAT_MAX)].width;
+    expect(threshold > 96 && threshold < 109, @"fixture credit fits one vacated badge slot but not two native slots");
+    for (NSString *identifier in @[@"Components.UI.ExplicitIcon", @"Components.UI.19andOverIcon", @""]) {
+        badge.accessibilityIdentifier = identifier;
+        if (identifier.length) [badges addSubview:badge];
+        for (int hidden = 0; hidden <= 1; hidden++) {
+            SGRAlbumSetArtist(page, hidden ? artist.text : nil);
+            CGRect plays = CGRectZero, credit = CGRectZero;
+            CGFloat height = 0;
+            for (int stage = 0; stage < 5; stage++) {
+                BOOL offline = stage == 2 || stage == 3;
+                saved.hidden = stage != 1 && stage != 2;
+                if (stage == 2) [badges addSubview:download];
+                if (stage == 4) [download removeFromSuperview];
+                NSInteger slots = (identifier.length ? 1 : 0) + offline;
+                CGFloat width = slots ? 13 + (slots - 1) * 16 : 0;
+                badges.hidden = !slots;
+                badges.frame = CGRectMake(rtl ? 232 - width : 0, 0, width, 16);
+                badge.frame = CGRectMake(rtl ? 0 : width - 13, 1, 13, 13);
+                download.frame = CGRectMake(rtl ? width - 13 : 0, 1, 13, 13);
+                CGFloat offset = slots ? width + 4 : 0;
+                wrapper.bounds = CGRectMake(0, 0, 190, 16);
+                wrapper.center = CGPointMake(rtl ? 232 - offset - 95 : offset + 95, 8);
+                [wrapper setNeedsLayout];
+                [cell setNeedsLayout];
+                [cell layoutIfNeeded];
+                CGFloat fit = [cell preferredLayoutAttributesFittingAttributes:natural].size.height;
+                CGRect name = [artist convertRect:artist.bounds toView:cell];
+                CGRect status = [count convertRect:count.bounds toView:cell];
+                if (!stage) { plays = status; credit = name; height = fit; }
+                expect((wrapper.alpha == 0) == hidden && artist.numberOfLines == 1 && name.size.width >= threshold &&
+                       name.size.width == credit.size.width && (hidden || CGRectEqualToRect(name, credit)) &&
+                       showsSpotifyCount(row) && CGRectEqualToRect(status, plays) && fit == height,
+                       [NSString stringWithFormat:@"stable loaded credit %@ rtl=%d hidden=%d stage=%d %@ -> %@ height %.1f -> %.1f",
+                        identifier, rtl, hidden, stage, NSStringFromCGRect(credit), NSStringFromCGRect(name), height, fit]);
+            }
+            [cell prepareForReuse];
+        }
+        [badge removeFromSuperview];
+    }
+    SGRAlbumSetArtist(page, nil);
+    [host removeFromSuperview];
     [wrapper removeObserver:inner forKeyPath:@"hidden"];
     [cell removeFromSuperview];
 }

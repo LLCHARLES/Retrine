@@ -41,7 +41,7 @@ BOOL SGMusicSpectrumReading(uint64_t index, float levels[3]) {
 #define NSRunLoop FixtureRunLoop
 #define CACurrentMediaTime() fixtureTime
 #define UIAccessibilityIsReduceMotionEnabled() reduce
-#define SGRMotionHeldForPowerOrHeat() SGRMotionHeldFor(low, thermal)
+#define SGRMotionHeldForPowerOrHeat() SGMotionHeldFor(low, thermal)
 #import "Redesigned/Home/SGRPageAmbient.m"
 #undef NSRunLoop
 #undef CACurrentMediaTime

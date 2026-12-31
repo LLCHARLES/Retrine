@@ -1,4 +1,4 @@
-// EeveeSpotify's layers, ported, at the top of the Premium, ads & privacy page. Three switches, each off until asked for. Hide ads
+// Hide ads, Hide upsells and Spoof Premium default on. Hide the video carousel in Search defaults off. Hide ads
 // keeps the ad services from starting (AdServices.x), takes ad components out of Home and Search
 // before they render (AdHubs.x, Feeds.m) and cancels ad tasks before sending, with empty responses
 // as a delegate fallback (AdNetwork.x).

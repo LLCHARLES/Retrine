@@ -2,6 +2,7 @@
 #import "Shared/ImageFraming/SGImageFraming.h"
 #import "SGArtistIdentity.h"
 #import "Core/SGViewTree.h"
+#import "Core/SGPowerMode.h"
 #import <AVFoundation/AVFoundation.h>
 #import <objc/runtime.h>
 
@@ -43,7 +44,7 @@ static void watchLayers(NSHashTable<CALayer *> *observed, NSHashTable<CALayer *>
     _scrolls = NSHashTable.weakObjectsHashTable;
     for (NSString *name in @[SGImageFramingDidChange, SGSceneActivityDidChangeNotification, NSProcessInfoPowerStateDidChangeNotification,
          NSProcessInfoThermalStateDidChangeNotification, UIAccessibilityReduceMotionStatusDidChangeNotification,
-         UIAccessibilityVideoAutoplayStatusDidChangeNotification])
+         UIAccessibilityVideoAutoplayStatusDidChangeNotification, SGOptimizedModeDidChange])
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refresh) name:name object:nil];
     return self;
 }
@@ -185,7 +186,7 @@ static void watchLayers(NSHashTable<CALayer *> *observed, NSHashTable<CALayer *>
     if (!_profile.video) return;
     NSProcessInfo *info = NSProcessInfo.processInfo;
     if (![self visible] || UIAccessibilityIsReduceMotionEnabled() || !UIAccessibilityIsVideoAutoplayEnabled() ||
-        info.lowPowerModeEnabled || info.thermalState >= NSProcessInfoThermalStateSerious) {
+        SGMotionHeldFor(info.lowPowerModeEnabled, info.thermalState)) {
         [self stop];
         return;
     }

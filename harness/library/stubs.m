@@ -1,5 +1,21 @@
 #import "../shared/redesigned-page-stubs.m"
+#import "Shared/Account/SGAccountScope.h"
 BOOL SGRLibraryPinnedRowAvailable(void) { return NO; }
+// PinOrder.x, which cuts the list, is not compiled here.
+BOOL harnessSinglesChosen, harnessSinglesAsked;
+void SGRLibraryChooseSingles(BOOL chosen) { harnessSinglesChosen = chosen; }
+void SGRLibraryTapSingles(void) {
+    harnessSinglesChosen = YES;
+    harnessSinglesAsked = NO;
+}
+BOOL SGRLibraryDropUnaskedSingles(void) {
+    if (!harnessSinglesAsked) harnessSinglesChosen = NO;
+    return !harnessSinglesAsked;
+}
+SGAccountScope *harnessAccount;
+@implementation SGAccountScope
++ (instancetype)current { return harnessAccount; }
+@end
 void SGRLookDressHeader(UIView *header) {}
 #import "../album/motion-player-double.h"
 #import "../shared/placeholder-artwork.m"

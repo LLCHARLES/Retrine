@@ -29,6 +29,12 @@ sed -n '/^@protocol SGCollectionPlatform/,/^@end/p; /^static __weak id sg_platfo
 "${CC[@]}" -c "$SRC/Shared/SpotifyMetadata/SGSpotifyCounts.m" -o "$OUT/SGSpotifyCounts.o"
 "${CC[@]}" -c "$SRC/Core/SGDataRoot.m" -o "$OUT/SGDataRoot.o"
 "${CC[@]}" -c "$SRC/Shared/LikedSongs/LikedSearch.m" -o "$OUT/LikedSearch.o"
+"${CC[@]}" -c "$SRC/Shared/LikedSongs/TrackMetadata.m" -o "$OUT/TrackMetadata.o"
+"${CC[@]}" -c "$SRC/Shared/LikedSongs/PlaylistIndex.m" -o "$OUT/PlaylistIndex.o"
+"${CC[@]}" -c "$SRC/Shared/LikedSongs/FilterScan.m" -o "$OUT/FilterScan.o"
+"${CC[@]}" -c "$SRC/Shared/LikedSongs/LikedFilters.m" -o "$OUT/LikedFilters.o"
+"${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Shared/LikedSongs/FilterChips.x" > "$OUT/FilterChips.m"
+"${CC[@]}" -c "$OUT/FilterChips.m" -o "$OUT/FilterChips.o"
 "${CC[@]}" -c "$SRC/Shared/SongStats/Popular.m" -o "$OUT/Popular.o"
 "${CC[@]}" -c "$SRC/Shared/SongStats/StreamLabel.m" -o "$OUT/StreamLabel.o"
 "${CC[@]}" -c "$SRC/Shared/TrackColors/TrackInk.m" -o "$OUT/TrackInk.o"
@@ -43,6 +49,7 @@ xcrun swiftc -target "$TARGET" -sdk "$SDK" -Fsystem "$SDK/System/iOSSupport/Syst
     "$SRC/Shared/LikedSongs/LikedTracks.swift" "$HERE/Fixture.swift" \
     "$OUT/ArtistList.o" "$OUT/ArtistControls.o" "$OUT/LikedMarks.o" "$OUT/SGPageStyle.o" "$OUT/SGBackdropLuma.o" "$OUT/settings-bars.o" "$OUT/SGRAccentContext.o" \
     "$OUT/LikedSearch.o" "$OUT/Protobuf.o" "$OUT/SGViewTree.o" "$OUT/SGRThemeStore.o" \
+    "$OUT/TrackMetadata.o" "$OUT/PlaylistIndex.o" "$OUT/FilterScan.o" "$OUT/LikedFilters.o" "$OUT/FilterChips.o" \
     "$OUT/SGSpotifyCounts.o" "$OUT/SGDataRoot.o" "$OUT/TrackInk.o" \
     "$OUT/check.o" "$OUT/catalyst-start.o" -Xlinker -dead_strip -framework UIKit -framework QuartzCore \
     -framework CoreGraphics -o "$APP/Contents/MacOS/LikedSongs"
@@ -59,4 +66,4 @@ PLIST
 sh "$HERE/../catalyst-scene.sh" "$APP" LikedScene
 codesign -f -s - "$APP" >/dev/null
 sh "$HERE/../launch-catalyst.sh" "$APP" 'PASS Artist unavailable' --env ARTIST_MISSING_TOKEN=1
-sh "$HERE/../launch-catalyst.sh" "$APP" 'PASS Liked Songs'
+CFFIXED_USER_HOME="$OUT" sh "$HERE/../launch-catalyst.sh" "$APP" 'PASS Liked Songs' --args -AppleLanguages '(en)' -AppleLocale en_US

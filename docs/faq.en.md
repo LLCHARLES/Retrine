@@ -95,7 +95,7 @@ Videos picked from Photos are trimmed to the first **30 seconds** at 30 fps, and
 
 ### Clover shaders suddenly paused
 
-To protect battery life and thermals, Clover automatically pauses rendering during **Low Power Mode** or serious device heat. Effects resume once the device cools down and Low Power Mode is off. Lowering **Mod Settings → Clover → Performance** to `Battery Saver` or `Balanced` helps reduce heat. Clover’s Lock Screen shader requires iOS 26+ and replaces standard Lock Screen artwork and lyrics while enabled.
+Clover pauses rendering in **Low Power Mode** or at serious heat. Clover’s own **Ignore heat** switch allows rendering at serious heat, but not at critical heat or in Low Power Mode. Lowering **Mod Settings → Clover → Performance** to `Battery Saver` or `Balanced` helps reduce heat. Clover’s Lock Screen shader requires iOS 26+ and replaces standard Lock Screen artwork and lyrics while enabled.
 
 ---
 
@@ -176,7 +176,7 @@ Yes, for videos you attach yourself. Open Player `⋯ → Music Video → Add Vi
 1. In **Mod Settings → Player**, confirm the background is set to **Animated** (default is `Colors`).
 2. Under **Mod Settings → Playback & local files**, **Download in Low Data Mode** defaults to Off. Turn it on or disable Low Data Mode (up to ~7 MB per song).
 3. Check **Artwork sources** on the same page to ensure `Spotify Canvas` and `Apple Music` are enabled.
-4. Animated backgrounds pause under iOS **Reduce Motion**, **Low Power Mode**, serious heat, or while Spotify’s own music video is playing. Square animated covers play inside the album cover by default.
+4. Animated backgrounds pause under iOS **Reduce Motion**, **Low Power Mode**, critical heat, or while Spotify’s own music video is playing. With **Optimized mode** on (the default), they also pause at serious heat. Square animated covers play inside the album cover by default.
 
 ### Audio effects make no difference or an imported preset is missing sound
 

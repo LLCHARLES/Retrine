@@ -18,6 +18,7 @@ typedef NS_ENUM(NSInteger, SGRArtistSectionKind) {
     SGRArtistSectionSingles,
     SGRArtistSectionCompilations,
     SGRArtistSectionAppearsOn,
+    SGRArtistSectionFeaturing,
 };
 
 static inline SGRArtistLikedStyle SGRArtistLikedStyleFromInteger(NSInteger raw) {
@@ -47,6 +48,38 @@ static inline NSString *sgr_artistNormHeading(NSString *heading) {
     NSString *clean = [heading stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     if (!clean.length) return nil;
     return clean.precomposedStringWithCanonicalMapping.lowercaseString;
+}
+
+static inline NSString *sgr_artistFeaturingText(NSString *text) {
+    NSString *norm = sgr_artistNormHeading(text);
+    if (!norm.length) return nil;
+    static NSRegularExpression *spaces;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        spaces = [NSRegularExpression regularExpressionWithPattern:@"\\s+" options:0 error:NULL];
+    });
+    norm = [spaces stringByReplacingMatchesInString:norm options:0 range:NSMakeRange(0, norm.length) withTemplate:@" "];
+    return [norm stringByFoldingWithOptions:NSDiacriticInsensitiveSearch locale:nil].precomposedStringWithCanonicalMapping;
+}
+
+// A bare name (as in Russian) does not identify a shelf. Short markers like "Con" need the exact page artist.
+static inline BOOL SGRArtistIsFeaturingHeading(NSString *heading, NSString *artist) {
+    NSString *name = sgr_artistFeaturingText(artist);
+    if (!name.length) return NO;
+    NSString *title = sgr_artistFeaturingText(heading);
+    if (title.length <= name.length) return NO;
+    static NSSet<NSString *> *prefixes, *suffixes;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        prefixes = [NSSet setWithArray:@[
+            @"featuring ", @"con ", @"incluye ", @"con la partecipazione di ", @"mit ", @"mit dabei ",
+            @"avec ", @"com ", @"z udziałem ", @"за участю ", @"с участием ", @"obsahuje: ",
+            @"co su xuat hien cua ", @"co su gop mat cua "
+        ]];
+        suffixes = [NSSet setWithArray:@[@" 피처링", @"をフィーチャー", @" 精选内容", @" 精選內容"]];
+    });
+    return ([title hasSuffix:name] && [prefixes containsObject:[title substringToIndex:title.length - name.length]]) ||
+           ([title hasPrefix:name] && [suffixes containsObject:[title substringFromIndex:name.length]]);
 }
 
 static inline SGRArtistSectionKind SGRArtistClassifyHeading(NSString *heading) {

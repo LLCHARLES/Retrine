@@ -419,38 +419,52 @@ static BOOL fixtureImage(void *caller) {
 
 #import "../shared/scroll-list.h"
 
-@interface ScrollAlbumSource : NSObject <UICollectionViewDataSource> @end
+@interface _TtC32CreativeWorkPlatform_TemplateKitP33_5F894CA2C02A3F3767683E90D6AA015014CollectionView : UICollectionView @end
+@implementation _TtC32CreativeWorkPlatform_TemplateKitP33_5F894CA2C02A3F3767683E90D6AA015014CollectionView @end
+static const NSInteger scrollTracks = 51;
+@interface ScrollAlbumSource : NSObject <UICollectionViewDataSource, UICollectionViewDataSourcePrefetching>
+@property (nonatomic) NSInteger items;
+@property (nonatomic) BOOL loadingFooter;
+@property (nonatomic) BOOL expandFooter;
+@property (nonatomic) CGFloat copyrightHeight;
+@end
 @implementation ScrollAlbumSource
-- (NSInteger)collectionView:(UICollectionView *)list numberOfItemsInSection:(NSInteger)section { return 26; }
+- (void)collectionView:(UICollectionView *)list prefetchItemsAtIndexPaths:(NSArray<NSIndexPath *> *)paths {
+    if (!self.expandFooter || self.loadingFooter || ![paths containsObject:[NSIndexPath indexPathForItem:scrollTracks inSection:0]]) return;
+    self.loadingFooter = YES;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        self.items = scrollTracks + 13;
+        [list reloadData];
+        [list layoutIfNeeded];
+    });
+}
+- (NSInteger)collectionView:(UICollectionView *)list numberOfItemsInSection:(NSInteger)section { return self.items; }
 - (UICollectionViewCell *)collectionView:(UICollectionView *)list cellForItemAtIndexPath:(NSIndexPath *)path {
     _TtC12Element_List18CollectionViewCell *cell = [list dequeueReusableCellWithReuseIdentifier:@"cell" forIndexPath:path];
     for (UIView *old in cell.contentView.subviews) [old removeFromSuperview];
-    cell.rowHeight = path.item == 25 ? 47 : 64;
-    if (path.item < 24) {
+    cell.rowHeight = path.item == scrollTracks + 12 ? self.copyrightHeight : 64;
+    if (path.item < scrollTracks) {
         [cell.contentView addSubview:[MockRetrievalListStructuredDataView new]];
     } else {
         UIView *footer = [MockAlbum_PageImpl20FooterStructuredDataView new];
         [cell.contentView addSubview:footer];
         UIView *item = [UIView new];
-        item.accessibilityIdentifier = path.item == 25 ? @"Album.Copyright" : @"Components.UI.SectionHeadingHome";
+        item.accessibilityIdentifier = path.item == scrollTracks + 12 ? @"Album.Copyright" :
+            path.item == scrollTracks + 1 && self.loadingFooter ? @"Album.ConsumptionExperience" : @"Components.UI.SectionHeadingHome";
         [footer addSubview:item];
     }
     return cell;
 }
 @end
 
-static void scrollAlbum(UIView *page, UIView *host) {
-    UICollectionView *list = scrollList(host, 150);
-    __attribute__((objc_precise_lifetime)) ScrollAlbumSource *source = [ScrollAlbumSource new];
-    list.dataSource = source;
-    [list layoutIfNeeded];
+static void verifyScrollAlbum(UIView *page, UICollectionView *list) {
     NSMutableArray *rows = [NSMutableArray array];
-    for (NSInteger i = 0; i < 24; i++) [rows addObject:@64];
-    [rows addObjectsFromArray:@[@0, @(16 + 47)]];
+    for (NSInteger i = 0; i < scrollTracks; i++) [rows addObject:@64];
+    [rows addObjectsFromArray:@[@0, @80, @0, @0, @0, @0, @0, @0, @0, @0, @0, @0, @103]];
     CGFloat end = [[rows valueForKeyPath:@"@sum.self"] doubleValue] - list.bounds.size.height;
     for (CGFloat y = 0; y < end; y += 128) {
         list.contentOffset = CGPointMake(0, y);
-        scrollExpect(list, y, rows, NO);
+        scrollExpect(list, y, rows, YES);
     }
     list.contentOffset = CGPointMake(0, end);
     scrollExpect(list, end, rows, YES);
@@ -465,6 +479,63 @@ static void scrollAlbum(UIView *page, UIView *host) {
     scrollExpect(list, 0, rows, YES);
     NSLog(@"[harness] PASS album scroll: notes refit kept the track positions and collapsed footer");
     exit(0);
+}
+
+static void scrollAlbum(UIView *page, UIView *host) {
+    UICollectionView *list = scrollListOfClass(host, 150, _TtC32CreativeWorkPlatform_TemplateKitP33_5F894CA2C02A3F3767683E90D6AA015014CollectionView.class);
+    list.frame = CGRectMake(0, 0, 390, 844);
+    list.traitOverrides.displayScale = 3;
+    ScrollAlbumSource *source = [ScrollAlbumSource new];
+    source.copyrightHeight = 47;
+    source.items = 3;
+    list.dataSource = source;
+    list.prefetchDataSource = source;
+    [list reloadData];
+    [list layoutIfNeeded];
+    HARNESS_CHECK(list.contentSize.height == 192);
+    source.items = scrollTracks + 8;
+    [list reloadData];
+    [list layoutIfNeeded];
+    HarnessWhen(@"unchanged source settles without a footer update", ^BOOL{
+        return list.contentSize.height == 3264 && !list.prefetchingEnabled;
+    }, ^{
+        source.expandFooter = YES;
+        [list reloadData];
+        [list layoutIfNeeded];
+        HARNESS_CHECK(list.prefetchingEnabled);
+        HarnessWhen(@"next snapshot begins measuring offscreen rows", ^BOOL{
+            return !source.loadingFooter && [list layoutAttributesForItemAtIndexPath:[NSIndexPath indexPathForItem:20 inSection:0]].size.height == 64;
+        }, ^{
+            UINavigationController *nav = (id)page.window.rootViewController;
+            CGFloat beforePush = list.contentSize.height;
+            [nav pushViewController:[UIViewController new] animated:YES];
+            untilMotion(@"outgoing album push complete", ^BOOL{ return !nav.transitionCoordinator; });
+            HARNESS_CHECK(list.contentSize.height == beforePush);
+            [nav popViewControllerAnimated:NO];
+            list.frame = CGRectMake(0, 0, 375, 812);
+            list.traitOverrides.preferredContentSizeCategory = UIContentSizeCategoryExtraLarge;
+            [list updateTraitsIfNeeded];
+            [list reloadData];
+            [list layoutIfNeeded];
+            HarnessWhen(@"long album settled before the first flick", ^BOOL{
+                return source.items == 64 && list.contentSize.height == 3407 && !list.prefetchingEnabled;
+            }, ^{
+                HARNESS_CHECK(CGRectEqualToRect(list.bounds, CGRectMake(0, 0, 375, 812)));
+                HARNESS_CHECK(list.dataSource == source);
+                NSIndexPath *copyright = [NSIndexPath indexPathForItem:63 inSection:0];
+                HARNESS_CHECK(![list.indexPathsForVisibleItems containsObject:copyright]);
+                HARNESS_CHECK([list layoutAttributesForItemAtIndexPath:copyright].size.height == 63);
+                source.copyrightHeight = 87;
+                SGRAlbumNotesChanged(page);
+                HarnessWhen(@"late note refitted before scrolling", ^BOOL{
+                    return list.contentSize.height == 3447 && !list.prefetchingEnabled;
+                }, ^{
+                    HARNESS_CHECK(list.dataSource == source);
+                    verifyScrollAlbum(page, list);
+                });
+            });
+        });
+    });
 }
 
 @interface MockCondensedButton : UIControl @end
@@ -864,7 +935,11 @@ static void albumVeilEdges(UIWindow *window, BOOL square) {
     EntityPageController *root = [EntityPageController new];
     root.spt_pageURI = [NSURL URLWithString:@"spotify:album:3OxfaVgvTxUTy7276t7SPU"];
     root.view.backgroundColor = [UIColor colorWithWhite:0.07 alpha:1];
-    self.window.rootViewController = root;
+    if ([layoutCase() isEqual:@"scroll"]) {
+        UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:root];
+        nav.navigationBarHidden = YES;
+        self.window.rootViewController = nav;
+    } else self.window.rootViewController = root;
 
     UIView *page = box(root.view, _TtC28CreativeWorkPlatform_PageKit24CreativeWorkTemplateView.class,
                        CGRectMake(0, 0, W, H), @"CreativeWorkPlatform.CreativeWorkTemplateView");

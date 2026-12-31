@@ -23,6 +23,7 @@
 #import "Redesigned/Kit/SGRGlass.h"
 #import "Redesigned/Kit/SGRMotionPolicy.h"
 #import "Redesigned/Kit/SGRRefinements.h"
+#import "Settings/SGSavedBadge.h"
 #import "Redesigned/Kit/SGRSurface.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/Theme/SGRTheme.h"
@@ -2874,6 +2875,11 @@ static void run(UIWindow *window) {
                           : [sg_mark isEqualToString:@"star"] ? SGRSavedMarkStar
                           : SGRSavedMarkSpotify;
     CHECK(SGRSavedMarkChosen() == wantMark, @"launch Saved mark %ld, want %ld (%@)", (long)SGRSavedMarkChosen(), (long)wantMark, sg_mark);
+    NSString *symbol = @{@"plain":@"checkmark", @"dot":@"circle.fill", @"heart":@"heart.fill",
+                         @"star":@"star.fill", @"default":@"checkmark.circle.fill"}[sg_mark];
+    NSString *image = SGSavedBadge().image.description;
+    CHECK([image containsString:symbol] && (wantMark == SGRSavedMarkSpotify || ![image containsString:@"checkmark.circle"]),
+          @"%@ saved badge: got %@, want %@", sg_mark, image, symbol);
     checkFirstSave(window);
     checkOutsideSheetUnchanged(window);
     checkSheet(window, NO);

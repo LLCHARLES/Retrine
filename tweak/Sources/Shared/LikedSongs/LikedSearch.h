@@ -12,6 +12,7 @@ static inline CGFloat SGSearchScrollDistance(UIScrollView *scroll) {
 typedef BOOL (^SGAlbumTrackPlayback)(NSArray<NSString *> *uris, NSUInteger index);
 
 @interface SGTrackSearchResults : UIView
+@property (nonatomic, copy) NSString *filterName;
 @property (nonatomic, copy) dispatch_block_t cancelRequest;
 @property (nonatomic, copy) NSArray<UIAction *> *(^albumMenu)(NSString *uri);
 @property (nonatomic, copy) UIView *(^albumBadges)(NSString *uri, UITableViewCell *cell, UIButton *more);

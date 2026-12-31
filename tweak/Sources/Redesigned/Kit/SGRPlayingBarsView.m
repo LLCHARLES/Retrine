@@ -5,6 +5,7 @@
 #import "Redesigned/Player/Player.h"
 #import "Shared/Player/PlayerState.h"
 #import "Core/SGPrefs.h"
+#import "Core/SGPowerMode.h"
 #import <objc/runtime.h>
 
 const CGFloat SGRInlineBarsWidth = 14;
@@ -56,7 +57,7 @@ void SGRWatchBarsRow(UIView *cell, SGRBarsSurface surface) {
                                  NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification,
                                  UIWindowDidBecomeKeyNotification, UIWindowDidResignKeyNotification,
                                  UISceneDidActivateNotification, UISceneWillDeactivateNotification, SGRAccentDidChangeNotification,
-                                 SGRPlayerVisibilityDidChangeNotification]) {
+                                 SGRPlayerVisibilityDidChangeNotification, SGOptimizedModeDidChange]) {
             [center addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
                 dispatch_async(dispatch_get_main_queue(), ^{
                     if ([name isEqual:UIApplicationDidBecomeActiveNotification]) suspended = NO;

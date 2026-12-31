@@ -99,6 +99,11 @@ static void systemMotion(void) {
 
         prefs[SGKeyOptimizeLowPower] = @NO;
         heat = NSProcessInfoThermalStateSerious;
+        checkBarMotion(mode.integerValue);
+        lowPower = YES;
+        checkBarMotion(SGRMotionReduced);
+        lowPower = NO;
+        heat = NSProcessInfoThermalStateCritical;
         checkBarMotion(SGRMotionReduced);
         prefs[SGKeyOptimizeLowPower] = @YES;
     }

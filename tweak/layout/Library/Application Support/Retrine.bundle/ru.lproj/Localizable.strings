@@ -343,6 +343,7 @@
 "home.welcome.back" = "С возвращением";
 "home.welcome.evening" = "Добрый вечер";
 "home.welcome.morning" = "Доброе утро";
+"library.filter.singles" = "Синглы";
 "library.pin.move_earlier" = "Переместить раньше";
 "library.pin.move_later" = "Переместить позже";
 "menu.song_options" = "Параметры трека";
@@ -417,6 +418,9 @@
 "settings.dj.retrine.no_preview" = "Предпрослушивание недоступно. Проверьте кредиты, дневной лимит и подключение.";
 "settings.dj.retrine.phone" = "iPhone";
 "settings.dj.retrine.play_next" = "Воспроизвести следующим";
+"settings.dj.retrine.not_picked_again" = "Больше не выберу";
+"settings.dj.retrine.skipped" = "Пропущено: %@";
+"settings.dj.retrine.tap_to_undo" = "Нажмите, чтобы отменить";
 "settings.dj.retrine.preview" = "Прослушать голос";
 "settings.dj.retrine.previous" = "Предыдущий сет";
 "settings.dj.retrine.restore" = "Восстановить и объединить";
@@ -606,6 +610,8 @@
 "settings.stats.recent.off_note" = "Запись выключена. Чтобы добавлять новые прослушивания, включите «Записывать прослушивания» в статистике прослушивания.";
 "settings.stats.recent.title" = "Недавно прослушанные";
 "settings.tabbar.combined" = "Панель вкладок и мини-плеер";
+"settings.tabbar.translucent.title" = "Полупрозрачная панель вкладок";
+"settings.tabbar.translucent.subtitle" = "Сохранять полупрозрачность Liquid Glass при использовании темы";
 "settings.tabbar.old_mini" = "Панель «Сейчас играет»";
 "settings.tabbar.reset.alert.title" = "Использовать вкладки Spotify";
 "settings.tabbar.system.labels" = "Названия отображаются, когда панель вкладок находится внизу экрана.";
@@ -670,6 +676,25 @@
 "common.remove" = "Убрать";
 "liked.confirm" = "Убрать из любимых треков? (%lu)";
 "liked.failed" = "Не удалось обновить выбранные треки.";
+"liked.filters" = "Свои фильтры";
+"liked.filters.add" = "Добавить фильтр";
+"liked.filters.cached" = "Показать сохранённые результаты";
+"liked.filters.cloud" = "Отправить название фильтра в %@ с названиями и исполнителями %lu треков? Провайдер может взимать плату.";
+"liked.filters.detail" = "Добавляйте свои фильтры по жанрам и настроению при следующем открытии Любимых треков.";
+"liked.filters.example" = "напр., rage rap";
+"liked.filters.hint" = "Введите жанр или настроение, до %d символов. Смена названия очистит сохранённые совпадения.";
+"liked.filters.invalid" = "ИИ вернул нечитаемый ответ. Нажмите на фильтр, чтобы продолжить.";
+"liked.filters.local" = "%@ проверит %lu треков на этом устройстве. Данные не отправляются в ИИ-сервис.";
+"liked.filters.manage" = "Управление фильтрами";
+"liked.filters.privacy" = "Apple Intelligence работает на устройстве. Облачные сервисы получают название фильтра, треки и исполнителей только после подтверждения. Ключи в Настройки мода › Ключи API.";
+"liked.filters.progress" = "Проверено %lu из %lu треков";
+"liked.filters.rename" = "Переименовать фильтр";
+"liked.filters.rescan" = "Сканировать снова";
+"liked.filters.scan" = "Сканировать треки";
+"liked.filters.service" = "ИИ-сервис";
+"liked.filters.settings" = "Настройки фильтров";
+"liked.filters.storage" = "Не удалось сохранить результаты фильтра.";
+"liked.filters.unavailable" = "Выберите доступный ИИ-сервис в настройках фильтров. Для облачных сервисов нужен ключ в Настройки мода › Ключи API.";
 "liked.queue_failed" = "Не удалось подтвердить добавление треков. Проверьте очередь перед повторной попыткой.";
 "liked.remove" = "Убрать из любимых треков";
 "liked.selected" = "Выбрано: %lu";
@@ -682,6 +707,10 @@
 "liked.none" = "Снять выделение";
 "liked.color" = "Цвет множественного выбора";
 "liked.follow" = "Акцентный цвет";
+"liked.index" = "Индекс названий треков";
+"liked.index.hint" = "Нажмите или проведите по алфавиту для перехода к треку. Применится при следующем открытии списка.";
+"liked.index.liked" = "Индекс названий в Любимых треках";
+"liked.index.playlist" = "Индекс названий в плейлистах";
 "liked.recent" = "Недавно добавленные";
 "liked.sort" = "Сортировать по";
 "liked.visible" = "Выбрать видимые треки";
@@ -999,6 +1028,9 @@
 "settings.album.hide.more_by_artist.title" = "Другие релизы исполнителя";
 "settings.album.hide.related_videos.title" = "Похожие клипы";
 "settings.album.hide.you_might_like.title" = "Вам также может понравиться";
+"settings.album.recommendations" = "Рекомендуемые альбомы";
+"settings.album.recommendations.subtitle" = "Показывать альбомы и мини-альбомы вместо рекомендаций Spotify.";
+"album.recommendations.heading" = "Вам может понравиться";
 "settings.album.hide_track_artists.title" = "Повторяющиеся исполнители треков";
 "settings.album.neutral_playing_track.subtitle" = "Выделяет строку текущего трека без цвета акцента и индикатора воспроизведения";
 "settings.album.neutral_playing_track.title" = "Нейтральный текущий трек";
@@ -1182,6 +1214,7 @@
 "settings.appicon.choice.default" = "По умолчанию";
 "settings.appicon.edit" = "Изменить";
 "settings.appicon.error.alert.title" = "Не удалось сменить иконку";
+"settings.appicon.error.mismatch.message" = "Spotify установлен с идентификатором %@, но подписан с App ID %@. Чтобы iOS разрешила сменить иконку, заново подпишите Spotify с соответствующим Bundle ID и переустановите приложение.";
 "settings.appicon.find" = "Поиск иконок";
 "settings.appicon.group.anniversary" = "20-летие";
 "settings.appicon.group.art" = "Иллюстрации";
@@ -1218,6 +1251,7 @@
 "settings.artist.disc.hide_local" = "Релизы Spotify будут скрыты на этой странице. Локальные альбомы будут отвязаны без удаления файлов.";
 "settings.artist.disc.later" = "Переместить ближе к концу";
 "settings.artist.disc.link" = "Привязать локальные альбомы";
+"settings.artist.disc.link_button" = "Кнопка «Привязать локальные альбомы»";
 "settings.artist.disc.loading" = "Поиск треков и совместных работ…";
 "settings.artist.disc.missing" = "Файлы недоступны";
 "settings.artist.disc.mixtape" = "Микстейп";
@@ -1339,6 +1373,19 @@
 "settings.artist.releases.scope" = "Только для полной дискографии и раздела «Участвует в». В профиле исполнителя по-прежнему видна дата релиза.";
 "settings.artist.releases.type_year" = "Тип • Год";
 "settings.artist.releases.latest" = "Новые релизы";
+"settings.artist.review.duplicates" = "Дубликаты";
+"settings.artist.review.empty" = "Пока ничего не найдено";
+"settings.artist.review.exclusive" = "Эксклюзив";
+"settings.artist.review.limited" = "Слишком много запросов. Повторите попытку позже.";
+"settings.artist.review.none" = "Нет эксклюзивных треков";
+"settings.artist.review.ordinary" = "Выбрать без эксклюзива";
+"settings.artist.review.progress" = "Сканирование… Выполнено запросов: %lu";
+"settings.artist.review.remaining" = "Осталось проверить: %lu";
+"settings.artist.review.same" = "Одинаковые записи";
+"settings.artist.review.similar" = "Похожие · проверьте версии";
+"settings.artist.review.title" = "Проверка дубликатов и сборников";
+"settings.artist.review.unchecked" = "Не удалось проверить: %lu";
+"settings.artist.review.unknown" = "Эксклюзивность неизвестна";
 "settings.artist.share_in_header.title" = "Кнопка «Поделиться» в шапке";
 "settings.artist.spotify_own.header" = "Из Spotify";
 "settings.artist.title" = "Исполнители";
@@ -3330,8 +3377,8 @@
 "settings.launch_animation.detail.spotify_default" = "Классическая пульсация и затухание зелёного логотипа Spotify";
 "settings.launch_animation.detail.vinyl" = "Вращающаяся виниловая пластинка с последней обложкой";
 "settings.launch_animation.detail.waves" = "Концентрические полупрозрачные волны акцентного цвета";
-"settings.launch_animation.footer" = "Воспроизводится один раз при открытии Spotify. Учитывает «Уменьшение движения» и применяется при следующем запуске без перезапуска.";
-"settings.launch_animation.keywords" = "запуск заставка анимация экран стекло винил волны капли случайно splash startup intro animation launch glass vinyl waves drops shuffle";
+"settings.launch_animation.footer" = "Изменения вступят в силу при следующем запуске Spotify. Если включено «Уменьшение движения», анимация не воспроизводится.";
+"settings.launch_animation.keywords" = "запуск заставка анимация экран стекло винил волны капли случайно ожидание главная загрузка обложки пропустить splash startup intro animation launch glass vinyl waves drops shuffle";
 "settings.launch_animation.preview" = "Просмотр";
 "settings.launch_animation.preview_none" = "Без анимации запуска";
 "settings.launch_animation.preview_row" = "Предпросмотр анимации";
@@ -3344,6 +3391,8 @@
 "settings.launch_animation.style.vinyl" = "Винил";
 "settings.launch_animation.style.waves" = "Волны";
 "settings.launch_animation.title" = "Анимация запуска";
+"settings.launch_animation.wait" = "Дождаться загрузки главной страницы";
+"settings.launch_animation.wait_detail" = "Анимация повторяется, пока загружаются обложки. Коснитесь экрана, чтобы пропустить её.";
 "settings.nowplayingbar.controls.like" = "Воспроизведение и Нравится";
 "settings.nowplayingbar.controls.next" = "Воспроизведение и Далее";
 "settings.nowplayingbar.controls.play" = "Только воспроизведение";
@@ -3357,7 +3406,7 @@
 "settings.nowplayingbar.two_lines_info.title" = "Две строки информации о треке";
 "settings.nowplayingbar.video_miniplayer.title" = "Видео в мини-плеере";
 
-"settings.onboarding.ads.note" = "Три переключателя из раздела «Premium, реклама и конфиденциальность», применяются после перезапуска; если выкл., всё остаётся как есть. «Подмена Premium» не тестировалась и может привести к принудительному выходу из аккаунта; аккаунту с Premium она ничего не даёт. Офлайн, качество звука и сеансы контролируются сервером.";
+"settings.onboarding.ads.note" = "Если изменить этот параметр, после перезапуска все три переключателя в разделе «Premium, реклама и конфиденциальность» включатся или выключатся. «Подмена Premium» не тестировалась и может привести к принудительному выходу из аккаунта; аккаунту с Premium она ничего не даёт. Офлайн, качество звука и сеансы контролируются сервером.";
 "settings.onboarding.ads.title" = "Без рекламы";
 "settings.onboarding.look.heading" = "Выберите оформление.";
 "settings.onboarding.look.native" = "Нативный";
@@ -4234,6 +4283,8 @@
 "settings.player.artwork_background.title" = "Фон обложки";
 "settings.player.audio_quality.footer" = "Применяется сразу. Нажмите на значок, чтобы увидеть частоту дискретизации и источник звука. При включённых файлах Lossless значок всё равно показывает поток Spotify, а не ваш файл.";
 "settings.player.audio_quality.subtitle" = "Качество воспроизведения песни в Spotify под шкалой прогресса";
+"settings.player.audio_quality.stage.subtitle" = "Когда активна «Сцена», вместо качества звука отображается Dolby Atmos. Меняется только надпись.";
+"settings.player.audio_quality.stage.title" = "Значок Dolby Atmos";
 "settings.player.audio_quality.title" = "Качество звука";
 "settings.player.queue_toast.title" = "Уведомление «Добавлено в очередь»";
 "settings.player.queue_toast.compact" = "Компактное";
@@ -4675,7 +4726,7 @@
 
 "settings.signing.action.copy_bundle_id" = "Скопировать Bundle ID";
 "settings.signing.action.read_more" = "Подробнее";
-"settings.signing.fix.alert.message" = "Переподпишите Spotify, указав Bundle ID\n\n%@\n\nВ Feather это поле Identifier; отключите защиту PPQ — она добавляет случайную строку и снова ломает это.\n\nПочему: сборка установлена как %@, но подписана с App ID %@. iOS открывает карточку «Сейчас играет» по App ID, поэтому ищет отсутствующее приложение. На остальные функции мода это не влияет.";
+"settings.signing.fix.alert.message" = "Переподпишите Spotify, указав Bundle ID\n\n%@\n\nВ Feather это поле Identifier. Отключите защиту PPQ: она добавляет случайную строку, и проблема возникает снова.\n\nПричина: сборка установлена как %@, но подписана с App ID %@. iOS открывает карточку «Сейчас играет» по App ID, поэтому ищет отсутствующее приложение. Пока идентификаторы не совпадают, iOS также не позволяет сменить иконку приложения.";
 "settings.signing.mismatch.alert.title" = "Экран блокировки не может открыть Spotify";
 "settings.signing.mismatch.subtitle" = "Нажмите, чтобы исправить";
 "settings.signing.mismatch.title" = "Экран блокировки не может открыть Spotify";
@@ -5564,6 +5615,7 @@
 "settings.stage.right" = "%ld° вправо";
 "settings.stage.shared" = "Караоке тоже использует эту модель.";
 "settings.stage.status" = "Статус";
+"settings.stage.status.low_power" = "Пауза из-за режима энергосбережения";
 "settings.stage.studio" = "Студия";
 "settings.stage.subtitle" = "Расставляет голос и инструменты вокруг вас";
 "settings.stage.swipe" = "Смахните вверх или вниз, чтобы сдвинуть вправо или влево.";
@@ -5596,6 +5648,7 @@
 "settings.stage.note.hot" = "Сцена возобновит работу, когда iPhone остынет. До тех пор песня играет без изменений.";
 "settings.stage.note.loading" = "Пока загружается модель для Neural Engine, Сцена использует CPU.";
 "settings.stage.note.low" = "Для модели Neural Engine не хватает памяти. Сцена использует CPU.";
+"settings.stage.note.low_power" = "Сцена возобновит работу после отключения режима энергосбережения. До тех пор песня играет без изменений.";
 "settings.stage.note.memory" = "Сцена остановлена, чтобы освободить память. Если памяти хватит, она запустится снова на следующей песне.";
 "settings.stage.note.model" = "Скачайте голосовую модель (%@) на странице «Сцена».";
 "settings.stage.note.neural" = "Сцена использует Neural Engine.";
@@ -6182,6 +6235,8 @@
 "settings.library.show_local_files.title" = "Локальные файлы";
 "settings.library.show_your_episodes.subtitle" = "Показывать Ваши выпуски в Медиатеке";
 "settings.library.show_your_episodes.title" = "Ваши выпуски";
+"settings.library.singles.subtitle" = "Добавляет фильтр «Синглы» рядом с плейлистами и альбомами, когда выбран фильтр скачанного";
+"settings.library.singles.title" = "Скачанные синглы";
 "settings.library.under_name.creator" = "Автор";
 "settings.library.under_name.nothing" = "Ничего";
 "settings.library.under_name.subtitle" = "Выберите, что отображается под названием каждого элемента";

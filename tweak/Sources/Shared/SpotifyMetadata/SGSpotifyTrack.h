@@ -15,8 +15,9 @@ static inline NSArray<SGPBField *> *SGTrackMessage(NSArray<SGPBField *> *fields,
     return field ? SGPBParse(field.payload) : nil;
 }
 
-static inline NSString *SGSpotifyVisitEntityPage(NSData *reply, NSSet<NSString *> *wanted,
-        uint64_t extension, NSString *type, BOOL allowUnavailable, BOOL (^visit)(NSString *, NSArray<SGPBField *> *)) {
+static inline NSString *SGSpotifyVisitEntityStatuses(NSData *reply, NSSet<NSString *> *wanted,
+        uint64_t extension, NSString *type, BOOL allowUnavailable, void (^statusReply)(NSString *, uint64_t),
+        BOOL (^visit)(NSString *, NSArray<SGPBField *> *)) {
     enum { kReplyArrays = 2, kArrayHeader = 1, kArrayKind = 2, kArrayData = 3, kArrayStatus = 1 };
     enum { kDataHeader = 1, kDataURI = 2, kDataAny = 3, kDataStatus = 1, kAnyType = 1, kAnyValue = 2 };
     NSArray *root = SGPBParse(reply);
@@ -32,6 +33,7 @@ static inline NSString *SGSpotifyVisitEntityPage(NSData *reply, NSSet<NSString *
         if (SGPBFirst(array, kArrayHeader) && !header) { failure = @"malformed provider header"; continue; }
         SGPBField *status = SGTrackFields(header, kArrayStatus, 0).firstObject;
         if (status && status.varint != 200) {
+            if (statusReply) statusReply(nil, status.varint);
             failure = [NSString stringWithFormat:@"provider status=%llu", (unsigned long long)status.varint];
             continue;
         }
@@ -45,6 +47,7 @@ static inline NSString *SGSpotifyVisitEntityPage(NSData *reply, NSSet<NSString *
             answered = YES;
             uint64_t code = SGTrackFields(SGTrackMessage(data, kDataHeader), kDataStatus, 0).firstObject.varint;
             if (code != 200) {
+                if (statusReply) statusReply(uri, code);
                 if (allowUnavailable && code) continue;
                 failure = [NSString stringWithFormat:@"entity status=%llu", (unsigned long long)code];
                 continue;
@@ -61,6 +64,11 @@ static inline NSString *SGSpotifyVisitEntityPage(NSData *reply, NSSet<NSString *
         }
     }
     return failure ?: (answered ? nil : @"no matching provider entries");
+}
+
+static inline NSString *SGSpotifyVisitEntityPage(NSData *reply, NSSet<NSString *> *wanted,
+        uint64_t extension, NSString *type, BOOL allowUnavailable, BOOL (^visit)(NSString *, NSArray<SGPBField *> *)) {
+    return SGSpotifyVisitEntityStatuses(reply, wanted, extension, type, allowUnavailable, nil, visit);
 }
 
 static inline NSString *SGSpotifyVisitEntities(NSData *reply, NSSet<NSString *> *wanted,

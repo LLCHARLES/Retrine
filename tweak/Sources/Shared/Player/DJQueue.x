@@ -1024,15 +1024,15 @@ static void swipeProjectedTrack(SGDJGesture *g, UIPanGestureRecognizer *pan) {
 
 // Without the queue controller's pan callback, claim only horizontal gestures on projected rows.
 @interface SGDJQueuePan : UIPanGestureRecognizer <UIGestureRecognizerDelegate>
-@property(nonatomic, weak) UIViewController *owner;
+@property(nonatomic, weak) UIViewController *queueController;
 @property(nonatomic, strong) SGDJGesture *row;
 @end
 @implementation SGDJQueuePan
 - (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gesture {
     UITableView *table = (id)self.view;
     CGPoint velocity = [(UIPanGestureRecognizer *)gesture velocityInView:table];
-    if (!sDJActive || fabs(velocity.x) <= fabs(velocity.y) || queueInEdit(self.owner.viewIfLoaded)) return NO;
-    SGDJGesture *g = captureIn(self.owner,table,[table indexPathForRowAtPoint:[gesture locationInView:table]]);
+    if (!sDJActive || fabs(velocity.x) <= fabs(velocity.y) || queueInEdit(self.queueController.viewIfLoaded)) return NO;
+    SGDJGesture *g = captureIn(self.queueController,table,[table indexPathForRowAtPoint:[gesture locationInView:table]]);
     if (!g || g.physical) return NO;
     self.row = g;
     return YES;
@@ -1063,7 +1063,7 @@ static void presentSource(UIViewController *owner) {
             [table addGestureRecognizer:pan];
             objc_setAssociatedObject(table,&kSwipe,pan,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
-        pan.owner = owner;
+        pan.queueController = owner;
     }
 }
 %hook _TtC14Queue_ViewImpl19QueueViewController

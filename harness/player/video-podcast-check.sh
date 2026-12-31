@@ -177,7 +177,7 @@ BOOL SGClassNamed(Class cls, NSString *fragment);
 NSArray<CALayer *> *SGRPlayerPreviewLayers(UIView *column, BOOL *showing);
 static inline void watchInsets(UIWindow *window) {}
 static inline void watchHold(UIView *tilt) {}
-static inline UIView *coverPagerOf(UIView *tilt) { return nil; }
+static inline UIScrollView *coverPagerOf(UIView *tilt) { return nil; }
 static inline UIView *showingTilt(void) { return nil; }
 static inline UIImageView *nativeHostIn(UIView *tilt) { return nil; }
 static inline BOOL SGRPlayerPageOpen(void) { return NO; }

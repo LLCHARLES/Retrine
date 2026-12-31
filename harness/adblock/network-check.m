@@ -5,10 +5,10 @@
 #import "AdBlock.h"
 #include <stdlib.h>
 
-BOOL SGHidden(NSString *key) {
+BOOL SGEnabled(NSString *key) {
     const char *value = getenv([key isEqual:SGKeyHideAds] ? "HIDE_ADS" :
                                [key isEqual:SGKeyHideUpsells] ? "HIDE_UPSELLS" : "FAKE_PREMIUM");
-    return value && atoi(value);
+    return !value || atoi(value);
 }
 void SGRequireClasses(NSArray<NSString *> *names) {}
 static NSUInteger blockedRequests, seenRequests;
@@ -199,10 +199,10 @@ static int delegateSessions(NSString *path, NSData *hiddenBody) {
         BOOL completed = dispatch_semaphore_wait(delegate.completed, dispatch_time(DISPATCH_TIME_NOW, 60 * NSEC_PER_SEC)) == 0;
         [session finishTasksAndInvalidate];
         BOOL invalidated = dispatch_semaphore_wait(delegate.invalidated, dispatch_time(DISPATCH_TIME_NOW, 60 * NSEC_PER_SEC)) == 0;
-        NSData *expected = SGHidden(SGKeyHideAds) ? hiddenBody : [@"ok" dataUsingEncoding:NSUTF8StringEncoding];
+        NSData *expected = SGEnabled(SGKeyHideAds) ? hiddenBody : [@"ok" dataUsingEncoding:NSUTF8StringEncoding];
         BOOL passed = completed && invalidated && delegate.correctQueue && delegate.status == 200 && !delegate.error &&
             [delegate.body isEqual:expected] && [delegate.events isEqual:@[@"response", @"data", @"complete"]];
-        if (SGHidden(SGKeyHideAds))
+        if (SGEnabled(SGKeyHideAds))
             passed &= blockedRequests - blocked == 1 && seenRequests - seen == 1 &&
                 [[delegate.response valueForHTTPHeaderField:@"Content-Length"] isEqual:@(expected.length).stringValue];
         if (!passed) {
@@ -211,7 +211,7 @@ static int delegateSessions(NSString *path, NSData *hiddenBody) {
                   delegate.correctQueue, completed, invalidated);
             failed++;
         }
-        printf("delegate %s %s Hide ads=%d: %s\n", class_getName(cls), path.UTF8String, SGHidden(SGKeyHideAds), passed ? "PASS" : "FAIL");
+        printf("delegate %s %s Hide ads=%d: %s\n", class_getName(cls), path.UTF8String, SGEnabled(SGKeyHideAds), passed ? "PASS" : "FAIL");
     }
     return failed ? EXIT_FAILURE : EXIT_SUCCESS;
 }
@@ -219,7 +219,7 @@ static int delegateSessions(NSString *path, NSData *hiddenBody) {
 // A response may already have arrived (for example, before a resumed task was canceled).
 // Exercise the hooked callbacks on Foundation's delegate queue, including a refused response.
 static int delegateFallbacks(void) {
-    if (!SGHidden(SGKeyHideAds)) return 0;
+    if (!SGEnabled(SGKeyHideAds)) return 0;
     int failed = 0;
     for (Class cls in @[SPTDataLoaderService.class, _TtC26Connectivity_HttpClientKit20HttpClientURLSession.class,
                         SPTCoreURLSessionDataDelegate.class]) {
@@ -284,7 +284,7 @@ static int realSession(void) {
             failed++;
             break;
         }
-        BOOL blocked = SGHidden(SGKeyHideAds) && [path isEqualToString:@"/ads"];
+        BOOL blocked = SGEnabled(SGKeyHideAds) && [path isEqualToString:@"/ads"];
         BOOL cancelled = [failure.domain isEqualToString:NSURLErrorDomain] && failure.code == NSURLErrorCancelled;
         if (blocked ? (!cancelled || received.length) :
             (failure != nil || ![received isEqual:[@"ok" dataUsingEncoding:NSUTF8StringEncoding]])) {
@@ -293,7 +293,7 @@ static int realSession(void) {
         }
     }
     [session invalidateAndCancel];
-    printf("real session: Hide ads=%d failures=%d\n", SGHidden(SGKeyHideAds), failed);
+    printf("real session: Hide ads=%d failures=%d\n", SGEnabled(SGKeyHideAds), failed);
     return failed ? EXIT_FAILURE : EXIT_SUCCESS;
 }
 
@@ -306,7 +306,7 @@ static ProbeTask *messageTask(NSString *method) {
 }
 
 static int messages(void) {
-    BOOL hide = SGHidden(SGKeyHideUpsells);
+    BOOL hide = SGEnabled(SGKeyHideUpsells);
     ProbeTask *promo = messageTask(@"FetchMessage"), *notice = messageTask(@"FetchMessage");
     DelegateProbe *a = [SPTDataLoaderService new];
     NSMutableArray<NSData *> *promoChunks = [NSMutableArray array];
@@ -541,7 +541,7 @@ int main(void) {
             int fallbacks = delegateFallbacks();
             return result || delegates || fallbacks;
         }
-        BOOL hideAds = SGHidden(SGKeyHideAds), spoof = SGHidden(SGKeyFakePremium);
+        BOOL hideAds = SGEnabled(SGKeyHideAds), spoof = SGEnabled(SGKeyFakePremium);
         if (hideAds) failures += chunkCosts();
         for (NSString *path in @[@"/ads", @"/v3/ads?slot=1", @"/ADS", @"/ads/v2/config",
                                 @"/esperanto/com.spotify.ads.v1/Get", @"/esperanto/ad_slot/get"]) {

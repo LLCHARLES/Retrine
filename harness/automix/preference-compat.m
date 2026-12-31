@@ -24,6 +24,7 @@ static SGTransitionSettings settings = {YES, NO, 5000};
 static NSInteger style;
 static BOOL enabled;
 BOOL SGFlag(NSString *key, BOOL fallback) { return [key isEqual:SGKeyAutoMix] ? enabled : fallback; }
+BOOL SGEnabled(NSString *key) { return SGFlag(key, YES); }
 NSInteger SGInt(NSString *key, NSInteger fallback) { return [key isEqual:SGKeyAutoMixStyle] ? style : fallback; }
 void SGSetInt(NSString *key, NSInteger value) { if ([key isEqual:SGKeyAutoMixStyle]) style = value; }
 NSString *SGL(NSString *key, NSString *fallback) { return fallback; }

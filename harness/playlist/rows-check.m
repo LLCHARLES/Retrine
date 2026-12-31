@@ -159,6 +159,10 @@ static void checkPixel(CGContextRef bitmap, size_t x, size_t y, unsigned rgb) {
 }
 
 static void checkPlaceholder(UIWindow *window) {
+#ifdef SGR_PLAYLIST_DETAIL
+    extern void checkCollapsedHeaderTitle(UIWindow *);
+    checkCollapsedHeaderTitle(window);
+#endif
     FreeTierPlaylistRowsController *page = [FreeTierPlaylistRowsController new];
     page.traitOverrides.displayScale = pixelScale;
     page.view.frame = CGRectMake(0, 0, 402, 704);

@@ -492,7 +492,7 @@ static NSUInteger playlistHeaderPrefsMask(void) {
         [center addObserver:self selector:@selector(sgr_appChanged:) name:name object:nil];
     for (NSNotificationName name in @[SGRPlayerVisibilityDidChangeNotification, SGRCoverViewerChanged, UIApplicationDidReceiveMemoryWarningNotification,
             NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification,
-            UIAccessibilityReduceMotionStatusDidChangeNotification, UIAccessibilityVideoAutoplayStatusDidChangeNotification])
+            SGOptimizedModeDidChange, UIAccessibilityReduceMotionStatusDidChangeNotification, UIAccessibilityVideoAutoplayStatusDidChangeNotification])
         [center addObserver:self selector:@selector(sgr_refreshMotion) name:name object:nil];
     SGRObserveSceneChanges(self, @selector(sgr_refreshMotion));
 }

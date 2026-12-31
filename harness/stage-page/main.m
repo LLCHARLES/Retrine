@@ -191,7 +191,7 @@ static double linear(double c) { return c <= 0.04045 ? c / 12.92 : pow((c + 0.05
         } else if ([arg hasPrefix:@"width="]) width = [arg substringFromIndex:6].doubleValue;
         else if ([arg hasPrefix:@"state="]) {
             sg_singState = (SGSingState)[arg substringFromIndex:6].integerValue;
-            SGSetEnabled(SGKeySing, sg_singState > SGSingStateOff);
+            SGSetEnabled(SGKeySing, sg_singState > SGSingStateOff && sg_singState != SGSingStateLowPower);
         } else if ([arg hasPrefix:@"level="]) SGSetSingLevel([arg substringFromIndex:6].floatValue);
         else if ([arg hasPrefix:@"paused="]) {
             sg_singState = SGSingStateNoModel;

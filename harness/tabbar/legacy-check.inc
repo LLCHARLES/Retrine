@@ -151,9 +151,47 @@ static void checkQuietRail(UIView *host) {
     HARNESS_CHECK([NSFileManager.defaultManager removeItemAtPath:file error:nil]);
 }
 
+static void checkLegacyThemeSync(SGHarnessChrome *chrome, UITabBar *main, UITabBar *apart) {
+    SGRSetTokenTheme(@{@"":SGRThemeResolve(@{@"base":SGRThemeLight}, nil, nil, NO)});
+    SGSetEnabled(SGRKeyTabTintTranslucent, YES);
+    SGSetEnabled(SGRKeyNavbarLensAccent, YES);
+    [NSNotificationCenter.defaultCenter postNotificationName:SGPageThemeDidChange object:nil];
+    SGRSetTabBarMinimized(YES, NO);
+    HARNESS_CHECK(SGRTabBarMinimized());
+    [chrome.view layoutIfNeeded];
+    for (UITabBar *bar in @[main, apart]) {
+        NSArray *buttons = viewsNamed(bar, @"SGRLegacyTabButton");
+        HARNESS_CHECK(buttons.count == 2);
+        for (UIButton *button in buttons)
+            HARNESS_CHECK([button.configuration.baseForegroundColor isEqual:UIColor.blackColor]);
+    }
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyNavbarLensAccent];
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyTabTintTranslucent];
+    SGPrefsChanged();
+    SGRSetTokenTheme(nil);
+    [NSNotificationCenter.defaultCenter postNotificationName:SGPageThemeDidChange object:nil];
+    SGRSetTabBarMinimized(NO, NO);
+}
+
 static void runLegacy(UIWindow *window) {
-    checkUnsizedPlatter();
     NSArray *args = NSProcessInfo.processInfo.arguments;
+    if ([args containsObject:@"mode-accent"]) {
+        UITableViewController *page = (id)SGRNavbarSettingsPage();
+        UITableView *table = page.tableView;
+        UISwitch *accent = nil;
+        for (NSInteger section = 0; section < table.numberOfSections; section++) {
+            if ([table numberOfRowsInSection:section] != 2) continue;
+            NSIndexPath *path = [NSIndexPath indexPathForRow:1 inSection:section];
+            UITableViewCell *cell = [table.dataSource tableView:table cellForRowAtIndexPath:path];
+            if ([cell.contentConfiguration isKindOfClass:UIListContentConfiguration.class] &&
+                [((UIListContentConfiguration *)cell.contentConfiguration).text isEqual:@"Tabs in the accent"])
+                accent = (UISwitch *)cell.accessoryView;
+        }
+        HARNESS_CHECK(accent.isOn && !accent.enabled && ![NSUserDefaults.standardUserDefaults objectForKey:SGRKeyNavbarLensAccent]);
+        puts("[harness] PASS forced Legacy mode accent");
+        exit(0);
+    }
+    checkUnsizedPlatter();
     BOOL one = [args containsObject:@"single"], three = [args containsObject:@"trio"];
     BOOL regular = [args containsObject:@"regular"];
     BOOL rail = [args containsObject:@"rail"];
@@ -295,6 +333,7 @@ static void runLegacy(UIWindow *window) {
                           CGRectEqualToRect(normal.presentationLayer.frame,expanded) && normal.presentationLayer.opacity==1);
         }
     }
+    if (!regular && !one && ![args containsObject:@"opaque"]) checkLegacyThemeSync(chrome, main, apart);
     SGRSetTabBarMinimized(YES,NO);
     BOOL minimized = !regular && !one;
     HARNESS_CHECK(SGRTabBarMinimized() == minimized);

@@ -98,6 +98,8 @@ static NSURL *noteIn(NSURL *folder) { return [folder URLByAppendingPathComponent
 - (BOOL)matchesTask:(NSURLSessionTask *)task restoring:(BOOL)restoring {
     if (_here) return NO;
     if (!_task && restoring) {
+        // A task returned for an already staged file may never send another completion.
+        if (sizeOf(_staged) == _file.size) return NO;
         _task = (NSURLSessionDownloadTask *)task;
         _resumed = YES;
     }

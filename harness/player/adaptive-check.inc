@@ -99,7 +99,8 @@ static void checkMicFade(SGRKaraokeView *lyrics) {
     SGModRow *row = SGRLyricsBehindMicRow();
     SGSetEnabled(row.key, YES);
     row.changed(YES);
-    HARNESS_CHECK(fade.locations.count == 5 && [fade.locations[2] doubleValue] == .9 && [fade.locations[3] doubleValue] == 1);
+    CGFloat opaqueEnd = lyrics.landscapePlayerColumn ? 1 - MIN(.1, 12 / height) : .9;
+    HARNESS_CHECK(fade.locations.count == 5 && [fade.locations[2] doubleValue] == opaqueEnd && [fade.locations[3] doubleValue] == 1);
     CGFloat end = scroll.contentSize.height - scroll.bounds.size.height + scroll.contentInset.bottom;
     HARNESS_CHECK(CGRectGetMaxY(credit.frame) - end < CGRectGetMinY(mic.frame));
     credit.frame = frame;

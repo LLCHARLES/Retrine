@@ -21,7 +21,8 @@ if [ "$platform" = catalyst ] || [ "$platform" = chips ]; then
         set -- "$@" "$OUT/gen/PlaylistHeader.m" "$OUT/gen/PlaylistRows.m" \
             "$SRC/Redesigned/Kit/SGRPass.m" "$SRC/Redesigned/Kit/SGRChips.m"
     else
-        set -- "$@" -DSGR_PLAYLIST_DETAIL "$HERE/creator-check.m" "$HERE/rows-check.m"
+        "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Redesigned/Kit/SGRLabelRoom.x" > "$OUT/gen/SGRLabelRoom.m"
+        set -- "$@" -DSGR_PLAYLIST_DETAIL "$HERE/creator-check.m" "$HERE/rows-check.m" "$OUT/gen/SGRLabelRoom.m"
     fi
 else
     SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)

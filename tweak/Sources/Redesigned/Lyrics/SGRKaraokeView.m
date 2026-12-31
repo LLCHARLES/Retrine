@@ -34,6 +34,7 @@
 // The size of the words and the room between lines are the Lyrics page's (LyricsLook.h). The lines stand the Music
 // app's 32 pt in from the sides, as the player's title and bar do (Redesigned/Player/Player.h, SGRPlayerSideMargin).
 static const CGFloat kMargin = 32;
+static const CGFloat kLandscapeTypeShare = 0.8, kLandscapeGapShare = 0.5;
 // In the player, the Music app's: its translation button and Sing's slider are 38 pt across and stand 32 pt over the
 // bottom of its lyrics view, as measured on its player.
 static const CGFloat kPlayerExtrasBottom = 32;
@@ -202,6 +203,7 @@ NSNotificationName const SGRKaraokeLoadingDidChange = @"spotifyglass.karaoke.loa
 // Karaoke's settings switched the mic off or on: hidden at once, Karaoke itself as it was.
 - (void)singButtonChanged {
     _sing.hidden = !SGSingButtonShown();
+    if (_landscapePlayerColumn) _placedHeight = 0;
     if (!SGViewForegroundActive(self)) {
         _pendingLayout = YES;
         return;
@@ -264,6 +266,10 @@ NSNotificationName const SGRKaraokeLoadingDidChange = @"spotifyglass.karaoke.loa
     CGFloat share = SGRLyricsSizeShare(_sizePlace);
     _fontSize = share == 1 ? look.size : round(look.size * share);
     _lineGap = look.spacing;
+    if (_landscapePlayerColumn && _sizePlace == SGRLyricsPlaceFullScreen && !_sample) {
+        _fontSize *= kLandscapeTypeShare;
+        _lineGap *= kLandscapeGapShare;
+    }
     _blurScale = look.blur;
     _maxBlur = kMaxBlur * look.blur;
     _anchor = look.anchor;
@@ -286,6 +292,14 @@ NSNotificationName const SGRKaraokeLoadingDidChange = @"spotifyglass.karaoke.loa
     _sizePlace = sizePlace;
     if (_lines) [self lookChanged];
     else [self takeLook];
+}
+
+- (void)setLandscapePlayerColumn:(BOOL)column {
+    if (_landscapePlayerColumn == column) return;
+    _landscapePlayerColumn = column;
+    if (_lines) [self lookChanged];
+    else [self takeLook];
+    [self setNeedsLayout];
 }
 
 - (void)applyPendingLook {
@@ -354,7 +368,8 @@ NSNotificationName const SGRKaraokeLoadingDidChange = @"spotifyglass.karaoke.loa
     if (cornerControlShown(_sing)) bottom = MIN(bottom, CGRectGetMinY(_sing.frame));
     if (cornerControlShown(_extrasBox)) bottom = MIN(bottom, CGRectGetMinY(_extrasBox.frame));
     if (cornerControlShown(_rotateBox)) bottom = MIN(bottom, CGRectGetMinY(_rotateBox.frame));
-    if (_status.showsNote) bottom = MIN(bottom, CGRectGetMinY(_statusBox.frame));
+    if (_landscapePlayerColumn ? cornerControlShown(_statusBox) : _status.showsNote)
+        bottom = MIN(bottom, CGRectGetMinY(_statusBox.frame));
     return bottom;
 }
 
@@ -705,10 +720,10 @@ static char kTranslationCoverContext;
 // The host supplies the default. User positions stay inside its lyrics viewport.
 - (CGFloat)restingAnchor {
     if (!_plain && _anchor != SGRLyricsAnchorDefault) {
-        CGFloat height = self.bounds.size.height;
-        if (_anchor == SGRLyricsAnchorTop) return height * kEdgeFade;
+        CGFloat height = self.bounds.size.height - _anchorInsets.top - _anchorInsets.bottom;
+        if (_anchor == SGRLyricsAnchorTop) return _anchorInsets.top + height * kEdgeFade;
         CGFloat center = _anchor == SGRLyricsAnchorCenter ? 0.5 : 1.0 / 3;
-        return MAX(height * kEdgeFade, height * center - _font.lineHeight / 2);
+        return _anchorInsets.top + MAX(height * kEdgeFade, height * center - _font.lineHeight / 2);
     }
     return _anchorTop > 0 ? _anchorTop : SGRKaraokeAnchorIn(self.bounds.size.height);
 }
@@ -724,6 +739,29 @@ static char kTranslationCoverContext;
 - (void)setAnchorTop:(CGFloat)anchorTop {
     if (_anchorTop == anchorTop) return;
     _anchorTop = anchorTop;
+    [self anchorChanged];
+}
+
+- (void)setAnchorInsets:(UIEdgeInsets)anchorInsets {
+    if (UIEdgeInsetsEqualToEdgeInsets(_anchorInsets, anchorInsets)) return;
+    _anchorInsets = anchorInsets;
+    [self anchorChanged];
+}
+
+// Baseline alignment can put pronunciation above the fade or wrapped translations under the mic.
+// Keep the same room for the corner row even when its buttons fade away.
+- (CGFloat)landscapeTopForLine:(NSUInteger)index preferred:(CGFloat)top {
+    CGFloat height = self.bounds.size.height - _anchorInsets.top - _anchorInsets.bottom;
+    CGFloat floor = height;
+    if (cornerControlPresent(_sing) || cornerControlPresent(_extrasBox) || cornerControlPresent(_rotateBox) || _status.showsNote)
+        floor = MAX(0, height - [self extrasSide] - kControlClearance);
+    CGFloat edge = landscapeFadeEdge(height, floor);
+    NSUInteger last = _sungCount ? _sung[_sungCount - 1] : index;
+    CGFloat span = [self effectiveTopOfLine:last] - [self effectiveTopOfLine:index] + [self heightOfLine:last];
+    return _anchorInsets.top + MAX(edge, MIN(top - _anchorInsets.top, floor - edge - span));
+}
+
+- (void)anchorChanged {
     _placedHeight = 0;
     if (!SGViewForegroundActive(self)) {
         _pendingLayout = YES;

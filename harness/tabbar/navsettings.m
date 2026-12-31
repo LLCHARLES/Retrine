@@ -201,6 +201,29 @@ static void checkTints(UITableView *table, UIView *preview, UIView *root, UINavi
     HARNESS_CHECK(blue && glass.overrideUserInterfaceStyle == UIUserInterfaceStyleDark);
     CGPoint before = table.contentOffset;
     [table reloadData];
+    NSIndexPath *path = [NSIndexPath indexPathForRow:1 inSection:table.numberOfSections - 1];
+    [table scrollToRowAtIndexPath:path atScrollPosition:UITableViewScrollPositionBottom animated:NO];
+    [table layoutIfNeeded];
+    UISwitch *toggle = switchNamed(table, @"Translucent tab bar");
+    HARNESS_CHECK(toggle && !toggle.on);
+    SGRSetTokenTheme(@{@"":SGRThemeResolve(@{@"base":SGRThemeLight}, nil, nil, NO)});
+    toggle.on = YES;
+    [toggle sendActionsForControlEvents:UIControlEventValueChanged];
+    HARNESS_CHECK(SGHidden(SGRKeyTabTintTranslucent));
+    HARNESS_CHECK([barIn(root).tintColor isEqual:UIColor.blackColor] && [barIn(preview).tintColor isEqual:UIColor.blackColor]);
+    for (NSNumber *minimized in @[@YES, @NO]) {
+        SGRSetTabBarMinimized(minimized.boolValue, NO);
+        HARNESS_CHECK(SGRTabBarMinimized() == minimized.boolValue);
+        UITabBar *bar = barIn(root);
+        HARNESS_CHECK([bar.tintColor isEqual:UIColor.blackColor] && [bar.unselectedItemTintColor isEqual:UIColor.blackColor] &&
+                      bar.overrideUserInterfaceStyle == UIUserInterfaceStyleLight);
+    }
+    SGRSetTokenTheme(nil);
+    toggle.on = NO;
+    [toggle sendActionsForControlEvents:UIControlEventValueChanged];
+    HARNESS_CHECK(!SGHidden(SGRKeyTabTintTranslucent));
+    HARNESS_CHECK([barIn(root).tintColor isEqual:UIColor.whiteColor] && [barIn(preview).tintColor isEqual:UIColor.whiteColor]);
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyTabTintTranslucent];
     HARNESS_CHECK([tintSwatch(table, @"Custom").accessibilityValue isEqual:@"#FF0000"]);
     chooseTint(table, @"Red");
     HARNESS_CHECK([barIn(root).tintColor isEqual:UIColor.whiteColor] && [barIn(preview).tintColor isEqual:UIColor.whiteColor]);
@@ -253,6 +276,8 @@ void SGHarnessInstallRail(void) {
     HARNESS_AWAIT(!SGShaderPortLibraryLoading());
 }
 
+extern void SGHarnessAnimateBar(UITabBar *bar, BOOL minimized);
+
 static void adjustBackdrop(UITableView *table, UIView *preview, UIView *root, UINavigationController *nav) {
     UIView *live = backdrop(root), *sample = backdrop(preview);
     CGFloat liveHeight = live.bounds.size.height, sampleHeight = sample.bounds.size.height;
@@ -277,9 +302,21 @@ static void adjustBackdrop(UITableView *table, UIView *preview, UIView *root, UI
     ambientHost = plateIn(root,SGPlateBehind);
     HARNESS_CHECK(ambientHost && ambientHost.superview == live && !ambientHost.userInteractionEnabled);
     SGHarnessCheckRail(root,NO);
-    SGRSetTabBarMinimized(YES,NO);
+    UITabBar *main = barIn(root);
+    SGHarnessAnimateBar(main, YES);
     SGHarnessCheckRail(root,YES);
-    SGRSetTabBarMinimized(NO,NO);
+    UIView *circle = SGFirstView(main.superview, ^BOOL(UIView *view) {
+        return view != main && [view isKindOfClass:UITabBar.class] && !view.hidden;
+    });
+    UIView *secondary = SGFirstView(live, ^BOOL(UIView *view) {
+        return view != ambientHost && [view conformsToProtocol:@protocol(SGPortRailHost)]
+            && [(id<SGPortRailHost>)view plate] == SGPlateBehind;
+    });
+    HARNESS_CHECK(circle && secondary.superview == live);
+    SGHarnessAnimateBar(main, NO);
+    // A zero-length hold hides the circle at launch; handoff returns its touches at settlement.
+    HARNESS_AWAIT(circle.hidden && circle.userInteractionEnabled);
+    HARNESS_CHECK(!secondary.superview && ambientHost.superview == live);
     SGHarnessCheckRail(root,NO);
     checkTints(table, preview, root, nav);
     NSArray *keys = @[SGRKeyNavbarBlur, SGRKeyNavbarStrength, SGRKeyNavbarRange];

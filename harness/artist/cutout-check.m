@@ -27,6 +27,8 @@
 #import "Redesigned/Kit/SGRPagePreview.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/Artist/Artist.h"
+#import "Redesigned/Artist/ArtistDiscography.h"
+#import "Shared/ArtistProfile/SGReleaseDetails.h"
 #import "Redesigned/Artist/ArtistHiddenReleases.h"
 #import "Redesigned/Artist/ArtistLogoEffect.h"
 #import "Redesigned/Artist/ArtistPhotoShape.h"
@@ -594,6 +596,14 @@ static void checkSettings(UINavigationController *nav) {
 
     SGModRow *round = rowWithKey((SGModPage *)page, SGRKeyArtistRoundPlay), *cut = rowWithKey((SGModPage *)page, SGRKeyArtistCutOutPlay);
     SGModRow *accent = rowWithKey((SGModPage *)page, SGRKeyAccentPlay);
+    SGModRow *link = rowWithKey((SGModPage *)page, SGRKeyArtistHideLinkAlbums);
+    HARNESS_CHECK(link.inverted && !link.defaultOn && link.appliesAtOnce && link.changed);
+    __block BOOL refreshed = NO;
+    id observer = [NSNotificationCenter.defaultCenter addObserverForName:SGRReleasePresentationDidChange
+        object:nil queue:nil usingBlock:^(NSNotification *note) { refreshed = YES; }];
+    link.changed(NO);
+    [NSNotificationCenter.defaultCenter removeObserver:observer];
+    HARNESS_CHECK(refreshed);
     if (!round || !cut || !accent || ![cut.waitsOn isEqualToString:SGRKeyArtistRoundPlay] || !accent.visible
         || accent.visible() != SGFlag(SGRKeyArtistCutOutPlay, NO))
         HARNESS_FAIL(@"the Play rows: round %@, cut-out waits on %@, accent shown %d", round.key, cut.waitsOn, accent.visible ? accent.visible() : -1);

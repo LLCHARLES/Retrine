@@ -92,7 +92,9 @@ static void checkLayoutChoice(UIWindow *window) {
     [picker removeFromParentViewController];
 }
 
-static void checkTour(UIViewController *host, BOOL seen) {
+typedef NS_ENUM(NSInteger, TourCase) { FreshKeep, FreshDisable, ReplayKeep, ReplayEnable, SponsorOptIn };
+
+static void checkTour(UIViewController *host, TourCase scenario) {
     SGOnboardingController *tour = [SGOnboardingController new];
     mount(host, tour);
     UIControl *ads = nil, *card = nil;
@@ -107,26 +109,37 @@ static void checkTour(UIViewController *host, BOOL seen) {
     NSString *start = SGL(@"settings.onboarding.start", @"Start listening");
     NSString *restart = SGL(@"settings.onboarding.restart", @"Restart Spotify");
     HARNESS_CHECK(ads && card && finish);
-    if (seen) {
-        HARNESS_CHECK([ads.accessibilityValue isEqual:off]);
+    BOOL expectAdsOn = scenario != ReplayKeep && scenario != ReplayEnable;
+    HARNESS_CHECK([ads.accessibilityValue isEqual:expectAdsOn ? on : off]);
+    HARNESS_CHECK([card.accessibilityValue isEqual:off]);
+    HARNESS_CHECK([finish.configuration.attributedTitle.string isEqual:start]);
+    if (scenario == FreshKeep || scenario == FreshDisable || scenario == ReplayEnable) {
+        [ads sendActionsForControlEvents:UIControlEventTouchUpInside];
+        HARNESS_CHECK([ads.accessibilityValue isEqual:expectAdsOn ? off : on]);
+        HARNESS_CHECK([finish.configuration.attributedTitle.string isEqual:restart]);
+    }
+    if (scenario == FreshKeep) {
+        [ads sendActionsForControlEvents:UIControlEventTouchUpInside];
+        HARNESS_CHECK([ads.accessibilityValue isEqual:on]);
         HARNESS_CHECK([finish.configuration.attributedTitle.string isEqual:start]);
+    }
+    if (scenario != SponsorOptIn) {
+        // Exercise persistence without exiting before the SponsorBlock restart check.
+        [tour completeTour:NO];
         [tour willMoveToParentViewController:nil];
         [tour.view removeFromSuperview];
         [tour removeFromParentViewController];
         return;
     }
-    HARNESS_CHECK([ads.accessibilityValue isEqual:on] && [card.accessibilityValue isEqual:off]);
     checkLayout(ads);
     checkLayout(card);
-    HARNESS_CHECK([finish.configuration.attributedTitle.string isEqual:restart]);
-    [ads sendActionsForControlEvents:UIControlEventTouchUpInside];
-    HARNESS_CHECK([ads.accessibilityValue isEqual:off]);
-    HARNESS_CHECK([finish.configuration.attributedTitle.string isEqual:start]);
     [card sendActionsForControlEvents:UIControlEventTouchUpInside];
     HARNESS_CHECK([card.accessibilityValue isEqual:on] && !SGHidden(SGKeySponsorBlock));
     HARNESS_CHECK([finish.configuration.attributedTitle.string isEqual:restart]);
     [NSNotificationCenter.defaultCenter addObserverForName:SGWillRestartNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
-        HARNESS_CHECK(SGHidden(SGKeySponsorBlock) && !SGHidden(SGKeyFakePremium));
+        HARNESS_CHECK(SGHidden(SGKeySponsorBlock) && SGEnabled(SGKeyFakePremium));
+        for (NSString *key in @[SGKeyHideAds, SGKeyHideUpsells, SGKeyFakePremium])
+            HARNESS_CHECK(![NSUserDefaults.standardUserDefaults objectForKey:key]);
         // The production restart exits immediately after notifying observers.
         fputs("PASS SponsorBlock settings layout and tour opt-in\n", stderr);
         fflush(stderr);
@@ -168,18 +181,27 @@ void CheckSponsorBlockScreens(UIWindow *window) {
     renderPage(window.rootViewController, categories);
     HARNESS_CHECK(categories.sections.firstObject.rows.count == 9);
 
-    // Exercise persistence without scheduling an exit before the SponsorBlock restart check.
-    SGOnboardingController *first = [SGOnboardingController new];
-    [first loadViewIfNeeded];
-    [first completeTour:NO];
+    UIViewController *host = window.rootViewController;
+    checkTour(host, FreshKeep);
     HARNESS_CHECK(SGFlag(SGKeyOnboardingSeen, NO));
-    for (NSString *key in adKeys) {
-        HARNESS_CHECK([store boolForKey:key]);
-        [store removeObjectForKey:key];
-    }
-    SGPrefsChanged();
-    checkTour(window.rootViewController, YES);
+    for (NSString *key in adKeys) HARNESS_CHECK(![store objectForKey:key] && SGEnabled(key));
     [store removeObjectForKey:SGKeyOnboardingSeen];
     SGPrefsChanged();
-    checkTour(window.rootViewController, NO);
+    checkTour(host, FreshDisable);
+    for (NSString *key in adKeys) HARNESS_CHECK([[store objectForKey:key] isEqual:@NO]);
+
+    SGSetEnabled(SGKeyHideAds, YES);
+    [store removeObjectForKey:SGKeyHideUpsells];
+    SGPrefsChanged();
+    checkTour(host, ReplayKeep);
+    HARNESS_CHECK([[store objectForKey:SGKeyHideAds] isEqual:@YES]);
+    HARNESS_CHECK(![store objectForKey:SGKeyHideUpsells]);
+    HARNESS_CHECK([[store objectForKey:SGKeyFakePremium] isEqual:@NO]);
+    checkTour(host, ReplayEnable);
+    for (NSString *key in adKeys) HARNESS_CHECK([[store objectForKey:key] isEqual:@YES]);
+
+    for (NSString *key in adKeys) [store removeObjectForKey:key];
+    [store removeObjectForKey:SGKeyOnboardingSeen];
+    SGPrefsChanged();
+    checkTour(host, SponsorOptIn);
 }

@@ -30,6 +30,7 @@
 #import <CoreText/SFNTLayoutTypes.h>
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/Flags/Flags.h"
+#import "Shared/Player/AudioQuality.h"
 
 static BOOL hasDenserRows;
 SGFlagCatalog SGGetFlagCatalog(void) {
@@ -233,6 +234,9 @@ static NSUInteger searchPlacesChecks(void) {
         NSArray *jamPlace = @[look.boolValue ? @"page.player.redesigned" : @"page.player.native", SGKeyHideJam];
         check([[[index hitsForQuery:@"Jam"] valueForKey:@"place"] containsObject:jamPlace],
               @"Disable Jam is searchable under Player in either look");
+        NSArray *atmosPlace = @[jamPlace.firstObject, SGKeyPlayerStageAtmos];
+        check([[[index hitsForQuery:@"Dolby Atmos"] valueForKey:@"place"] containsObject:atmosPlace],
+              @"Dolby Atmos is searchable under Player in either look");
         NSArray *place = look.boolValue ? @[@"page.appearance.redesigned"] : @[@"page.appearance.native"];
         check([hits.firstObject.place isEqualToArray:place], @"the Appearance row's place names the stored look");
         NSString *venue = [NSString stringWithFormat:@"%@ %@", SGL(@"settings.main.sing.title", @"Karaoke"), SGL(@"settings.stage.venue", @"Venue")];

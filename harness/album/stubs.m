@@ -2,6 +2,21 @@
 #import "../shared/no-album-framing.h"
 
 #import "motion-player-double.h"
+#import "Core/SGPrefs.h"
+#import "../harness-fail.h"
+#if __has_include("Redesigned/Album/AlbumRecommendations.h")
+#import "Redesigned/Album/AlbumRecommendations.h"
+#import "Redesigned/Album/Album.h"
+void SGRAlbumRecommendationsUpdate(UIView *page, NSString *uri) {
+    if (SGHidden(SGRKeyAlbumRecommendations)) HARNESS_FAIL(@"unexpected album radio");
+}
+CGFloat SGRAlbumRecommendationsHeight(UICollectionViewCell *cell, CGFloat width) { return 0; }
+void SGRAlbumRecommendationsLayout(UICollectionViewCell *cell) {}
+void SGRAlbumRecommendationsForget(UICollectionViewCell *cell) {}
+@implementation SGRAlbumFooterPlugin
++ (BOOL)isRecommendation:(NSInteger)section inList:(UICollectionView *)list { HARNESS_FAIL(@"unexpected album plugin"); }
+@end
+#endif
 @interface _TtC19LegacyUI_ECMCoreKit12HeaderLayout : UIView @end
 @implementation _TtC19LegacyUI_ECMCoreKit12HeaderLayout @end
 @interface _TtC28CreativeWorkPlatform_TabsKit27PCFFTabLayoutViewController : UIViewController @end
@@ -70,8 +85,6 @@ void SGAlbumQueueAdd(NSString *uri, void (^done)(NSUInteger count, NSString *err
 // Redesigned/Album/AlbumPlaysMenu.x: a track's plays in its ⋯ menu belong to the native menu, not to the page.
 void SGRAlbumPlaysMarkMenu(NSString *album, NSString *title) {}
 #import "Redesigned/Album/AlbumSpotifyCounts.h"
-#import "Core/SGPrefs.h"
-#import "../harness-fail.h"
 #import "../motion/no-recording-lookup.h"
 void SGRAlbumPlaysMarkSpotifyMenu(NSString *trackURI, SGRAlbumCountPage *page) {}
 dispatch_block_t barsIndexReply;

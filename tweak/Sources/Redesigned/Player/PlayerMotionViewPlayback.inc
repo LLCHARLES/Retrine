@@ -57,7 +57,6 @@
     _foot.colors = _veilRow ? footColorsOf(_veilRow) : nil;
     _veilFor = CGRectZero;
     _still.contents = (__bridge id)picture.CGImage;
-    _softPicture.contents = _still.contents;
     [self setNeedsLayout];
 }
 
@@ -81,7 +80,7 @@
     if (_inCover) {
         // The cover's own picture: nothing over it to keep readable, and nothing under it to fade into.
         _still.mask = nil;
-        _foot.hidden = _dim.hidden = _deepen.hidden = _seamBlur.hidden = _soft.hidden = _adjust.hidden = _adjustLift.hidden = YES;
+        _foot.hidden = _dim.hidden = _deepen.hidden = _soft.hidden = _adjust.hidden = _adjustLift.hidden = YES;
         return;
     }
     [self measurePoster:poster];

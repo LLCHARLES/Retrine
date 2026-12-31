@@ -435,6 +435,7 @@
 "home.welcome.back" = "Vítej zpátky";
 "home.welcome.evening" = "Dobrý večer";
 "home.welcome.morning" = "Dobré ráno";
+"library.filter.singles" = "Singly";
 "library.pin.move_earlier" = "Posunout dopředu";
 "library.pin.move_later" = "Posunout dozadu";
 "liked.added" = "Přidáno do Oblíbených skladeb";
@@ -445,8 +446,31 @@
 "liked.confirm" = "Odebrat z Oblíbených skladeb? (%lu)";
 
 "liked.failed" = "Vybrané skladby se nepodařilo změnit.";
+"liked.filters" = "Vlastní filtry";
+"liked.filters.add" = "Přidat filtr";
+"liked.filters.cached" = "Zobrazit uložené výsledky";
+"liked.filters.cloud" = "Odeslat název tohoto filtru službě %@ s názvy a interprety %lu skladeb? Poskytovatel může účtovat poplatek.";
+"liked.filters.detail" = "Při příštím otevření Oblíbených skladeb přidej vlastní filtry žánrů a nálad.";
+"liked.filters.example" = "např. rage rap";
+"liked.filters.hint" = "Zadej žánr nebo náladu (max. %d znaků). Změna názvu smaže uložené shody.";
+"liked.filters.invalid" = "AI vrátila nečitelnou odpověď. Klepnutím na filtr pokračuj.";
+"liked.filters.local" = "%@ zkontroluje %lu skladeb v tomto zařízení. Nic se neodesílá službě AI.";
+"liked.filters.manage" = "Spravovat filtry";
+"liked.filters.privacy" = "Apple Intelligence pracuje v tomto zařízení. Cloudové služby obdrží název filtru, názvy skladeb a interprety jen po potvrzení skenování. Klíče spravuj v Nastavení modu › Klíče API.";
+"liked.filters.progress" = "Zkontrolováno %lu z %lu skladeb";
+"liked.filters.rename" = "Přejmenovat filtr";
+"liked.filters.rescan" = "Skenovat znovu";
+"liked.filters.scan" = "Skenovat skladby";
+"liked.filters.service" = "Služba AI";
+"liked.filters.settings" = "Nastavení filtrů";
+"liked.filters.storage" = "Výsledky filtru se nepodařilo uložit.";
+"liked.filters.unavailable" = "V nastavení filtrů vyber dostupnou službu AI. Cloudové služby vyžadují klíč v Nastavení modu › Klíče API.";
 
 "liked.follow" = "Podle zvýraznění";
+"liked.index" = "Rejstřík názvů skladeb";
+"liked.index.hint" = "Klepnutím nebo tažením po abecedě přejdeš na skladbu. Projeví se při příštím otevření seznamu.";
+"liked.index.liked" = "Rejstřík názvů v Oblíbených";
+"liked.index.playlist" = "Rejstřík názvů v playlistech";
 
 "liked.none" = "Zrušit výběr";
 
@@ -748,6 +772,9 @@
 "settings.album.hide.more_by_artist.title" = "Více od interpreta";
 "settings.album.hide.related_videos.title" = "Související videoklipy";
 "settings.album.hide.you_might_like.title" = "Mohlo by se ti líbit";
+"settings.album.recommendations" = "Doporučená alba";
+"settings.album.recommendations.subtitle" = "Místo doporučení Spotify zobrazit alba a EP.";
+"album.recommendations.heading" = "Mohlo by se ti líbit";
 "settings.album.hide_track_artists.title" = "Opakovaní interpreti skladeb";
 "settings.album.neutral_playing_track.subtitle" = "Zvýrazní řádek hrající skladby bez barvy zvýraznění a ukazatele přehrávání";
 "settings.album.neutral_playing_track.title" = "Neutrální hrající skladba";
@@ -1001,6 +1028,7 @@
 "settings.appicon.choice.default" = "Výchozí";
 "settings.appicon.edit" = "Upravit";
 "settings.appicon.error.alert.title" = "Ikona se nezměnila";
+"settings.appicon.error.mismatch.message" = "Spotify je nainstalované jako %@, ale podepsané s App ID %@. iOS nepovolí změnu ikony, dokud Spotify znovu nepodepíšeš s odpovídajícím ID balíčku a znovu nenainstaluješ.";
 "settings.appicon.find" = "Hledat ikony";
 "settings.appicon.group.anniversary" = "20. výročí";
 "settings.appicon.group.art" = "Ilustrace";
@@ -1037,6 +1065,7 @@
 "settings.artist.disc.hide_local" = "Vydání ze Spotify se na této stránce skryjí. Místní alba se odpojí bez smazání souborů.";
 "settings.artist.disc.later" = "Posunout ke konci";
 "settings.artist.disc.link" = "Propojit místní alba";
+"settings.artist.disc.link_button" = "Tlačítko „Propojit místní alba“";
 "settings.artist.disc.loading" = "Vyhledávají se skladby a spolupráce…";
 "settings.artist.disc.missing" = "Soubory nejsou dostupné";
 "settings.artist.disc.mixtape" = "Mixtape";
@@ -1167,6 +1196,19 @@
 "settings.artist.releases.scope" = "Jen pro úplnou diskografii a sekci Objevuje se na. V náhledu na profilu interpreta zůstane datum vydání.";
 "settings.artist.releases.type_year" = "Typ • Rok";
 "settings.artist.releases.latest" = "Nejnovější vydání";
+"settings.artist.review.duplicates" = "Duplicity";
+"settings.artist.review.empty" = "Zatím žádné výsledky";
+"settings.artist.review.exclusive" = "Exkluzivní";
+"settings.artist.review.limited" = "Příliš mnoho požadavků. Zkus to později.";
+"settings.artist.review.none" = "Žádné exkluzivní skladby";
+"settings.artist.review.ordinary" = "Vybrat bez exkluzivních";
+"settings.artist.review.progress" = "Hledání… Dokončené požadavky: %lu";
+"settings.artist.review.remaining" = "Zbývá zkontrolovat: %lu";
+"settings.artist.review.same" = "Stejné nahrávky";
+"settings.artist.review.similar" = "Podobné · zkontroluj verze";
+"settings.artist.review.title" = "Zkontrolovat duplicity a kompilace";
+"settings.artist.review.unchecked" = "Nepodařilo se zkontrolovat: %lu";
+"settings.artist.review.unknown" = "Exkluzivita neznámá";
 "settings.artist.share_in_header.title" = "Tlačítko sdílení v záhlaví";
 "settings.artist.spotify_own.header" = "Funkce samotného Spotify";
 "settings.artist.title" = "Interpreti";
@@ -1533,6 +1575,9 @@
 "settings.dj.retrine.no_preview" = "Ukázka není k dispozici. Zkontroluj kredity, denní limit a připojení.";
 "settings.dj.retrine.phone" = "iPhone";
 "settings.dj.retrine.play_next" = "Přehrát jako další";
+"settings.dj.retrine.not_picked_again" = "Nebude znovu vybrána";
+"settings.dj.retrine.skipped" = "Přeskočeno: %@";
+"settings.dj.retrine.tap_to_undo" = "Klepnutím vrátíte zpět";
 "settings.dj.retrine.preview" = "Ukázka hlasu";
 "settings.dj.retrine.previous" = "Předchozí set";
 "settings.dj.retrine.restore" = "Obnovit a sloučit";
@@ -3273,8 +3318,8 @@ Copyright (c) GD Studio (README neuvádí rok)
 "settings.launch_animation.detail.spotify_default" = "Klasický zelený znak Spotify, který pulzne a zmizí";
 "settings.launch_animation.detail.vinyl" = "Otáčející se vinyl s cover artem naposledy přehraného alba";
 "settings.launch_animation.detail.waves" = "Soustředné průsvitné vlny v barvě zvýraznění";
-"settings.launch_animation.footer" = "Přehraje se jednou při otevření Spotify. Respektuje omezení pohybu a projeví se při dalším spuštění, restart není potřeba.";
-"settings.launch_animation.keywords" = "spuštění úvodní animace obrazovka sklo vinyl vlny kapky náhodně splash startup intro animation launch glass vinyl waves drops shuffle";
+"settings.launch_animation.footer" = "Změna se projeví při příštím spuštění Spotify. Při zapnutém omezení pohybu se animace nepřehraje.";
+"settings.launch_animation.keywords" = "spuštění úvodní animace obrazovka sklo vinyl vlny kapky náhodně čekat domů načítání obaly přeskočit splash startup intro animation launch glass vinyl waves drops shuffle";
 "settings.launch_animation.preview" = "Náhled";
 "settings.launch_animation.preview_none" = "Bez úvodní animace";
 "settings.launch_animation.preview_row" = "Náhled animace";
@@ -3287,6 +3332,8 @@ Copyright (c) GD Studio (README neuvádí rok)
 "settings.launch_animation.style.vinyl" = "Vinyl";
 "settings.launch_animation.style.waves" = "Vlny";
 "settings.launch_animation.title" = "Úvodní animace";
+"settings.launch_animation.wait" = "Počkat na načtení hlavní stránky";
+"settings.launch_animation.wait_detail" = "Během načítání obalů se animace opakuje. Klepnutím kamkoli ji přeskočíte.";
 "settings.nowplayingbar.controls.like" = "Přehrát a Líbí se mi";
 "settings.nowplayingbar.controls.next" = "Přehrát a Další";
 "settings.nowplayingbar.controls.play" = "Jen přehrát";
@@ -3300,7 +3347,7 @@ Copyright (c) GD Studio (README neuvádí rok)
 "settings.nowplayingbar.two_lines_info.title" = "Dva řádky údajů o skladbě";
 "settings.nowplayingbar.video_miniplayer.title" = "Video v miniaturním přehrávači";
 
-"settings.onboarding.ads.note" = "Tři přepínače z části Premium, reklamy a soukromí, použijí se při restartu; vypnutím zůstane každý, jak je. Předstírat Premium není vyzkoušené a může skončit vynuceným odhlášením; účtu s Premium nic nepřinese. Offline poslech, kvalita zvuku a relace zůstávají na serveru.";
+"settings.onboarding.ads.note" = "Změnou této volby po restartu zapneš nebo vypneš všechny tři přepínače v části Premium, reklamy a soukromí. Předstírat Premium není vyzkoušené a může skončit vynuceným odhlášením; účtu s Premium nic nepřinese. Offline poslech, kvalita zvuku a relace zůstávají na serveru.";
 "settings.onboarding.ads.offers" = "Žádné reklamy, žádné nabídky Premium a předstírané Premium.";
 "settings.onboarding.ads.title" = "Bez reklam";
 "settings.onboarding.look.heading" = "Vyber si vzhled.";
@@ -4179,6 +4226,8 @@ Copyright (c) GD Studio (README neuvádí rok)
 "settings.player.artwork_background.title" = "Pozadí z cover artu";
 "settings.player.audio_quality.footer" = "Projeví se hned. Klepnutím na štítek zjistíš vzorkovací frekvenci a odkud skladba pochází. Se zapnutými Bezeztrátovými soubory dál ukazuje, co streamuje Spotify, ne tvůj soubor.";
 "settings.player.audio_quality.subtitle" = "Kvalita, ve které Spotify skladbu hraje, pod ukazatelem průběhu";
+"settings.player.audio_quality.stage.subtitle" = "Když je Pódium aktivní, místo kvality se zobrazí Dolby Atmos. Změní se jen popisek.";
+"settings.player.audio_quality.stage.title" = "Štítek Dolby Atmos";
 "settings.player.audio_quality.title" = "Kvalita zvuku";
 "settings.player.background.a11y" = "Pozadí";
 "settings.player.background.animated" = "Animované";
@@ -4655,7 +4704,7 @@ Copyright (c) GD Studio (README neuvádí rok)
 
 "settings.signing.action.copy_bundle_id" = "Kopírovat ID balíčku";
 "settings.signing.action.read_more" = "Číst dál";
-"settings.signing.fix.alert.message" = "Podepiš Spotify znovu s ID balíčku nastaveným na\n\n%@\n\nVe Feather je to pole Identifier; ochranu PPQ nech vypnutou, přidává náhodný řetězec a zase to rozbije.\n\nProč: toto sestavení je nainstalované jako %@, ale podepsané pod App ID %@. iOS otevírá kartu přehrávání podle App ID, takže hledá aplikaci, která tu není. Nic jiného v modu to neovlivňuje.";
+"settings.signing.fix.alert.message" = "Podepiš Spotify znovu s ID balíčku nastaveným na\n\n%@\n\nVe Feather je to pole Identifier. Ochranu PPQ nech vypnutou, jinak se přidá náhodný řetězec a problém se vrátí.\n\nProč: toto sestavení je nainstalované jako %@, ale podepsané s App ID %@. iOS otevírá kartu přehrávání podle App ID, takže hledá aplikaci, která tu není. Dokud se ID liší, iOS nepovolí ani změnu ikony aplikace.";
 "settings.signing.mismatch.alert.title" = "Zamykací obrazovka neumí otevřít Spotify";
 "settings.signing.mismatch.subtitle" = "Klepnutím zobrazíš řešení";
 "settings.signing.mismatch.title" = "Zamykací obrazovka nemůže otevřít Spotify";
@@ -4723,6 +4772,8 @@ Copyright (c) GD Studio (README neuvádí rok)
 "settings.sponsorblock.saved" = "Ušetřený čas";
 "settings.sponsorblock.shortest" = "Nejkratší úsek k přeskočení";
 "settings.tabbar.combined" = "Lišta panelů a miniaturní přehrávač";
+"settings.tabbar.translucent.title" = "Průsvitná lišta panelů";
+"settings.tabbar.translucent.subtitle" = "Zachovat průsvitnost Liquid Glass i při použití motivu";
 "settings.tabbar.old_mini" = "Lišta přehrávání";
 "settings.tabbar.system.labels" = "Názvy se zobrazují, když je lišta panelů dole na obrazovce.";
 "settings.trim_silence.section" = "Podcasty";
@@ -5621,6 +5672,7 @@ Copyright (c) GD Studio (README neuvádí rok)
 "settings.stage.right" = "%ld° vpravo";
 "settings.stage.shared" = "Tento model používá i karaoke.";
 "settings.stage.status" = "Stav";
+"settings.stage.status.low_power" = "Pozastaveno v režimu nízké spotřeby";
 "settings.stage.studio" = "Studio";
 "settings.stage.subtitle" = "Rozmístí zpěv a nástroje kolem tebe";
 "settings.stage.swipe" = "Přejetím nahoru nebo dolů ho posuneš doprava nebo doleva.";
@@ -5653,6 +5705,7 @@ Copyright (c) GD Studio (README neuvádí rok)
 "settings.stage.note.hot" = "Pódium se znovu spustí, až iPhone vychladne. Do té doby se skladba přehrává beze změn.";
 "settings.stage.note.loading" = "Během načítání modelu pro Neural Engine používá Pódium procesor.";
 "settings.stage.note.low" = "Pro model pro Neural Engine není dost paměti. Pódium používá procesor.";
+"settings.stage.note.low_power" = "Pódium se znovu spustí po vypnutí režimu nízké spotřeby. Do té doby se skladba přehrává beze změn.";
 "settings.stage.note.memory" = "Pódium se zastavilo kvůli uvolnění paměti. Pokud jí bude dost, zkusí to znovu u další skladby.";
 "settings.stage.note.model" = "Hlasový model (%@) stáhneš na stránce Pódium.";
 "settings.stage.note.neural" = "Pódium používá Neural Engine.";
@@ -6239,6 +6292,8 @@ Copyright (c) GD Studio (README neuvádí rok)
 "settings.library.show_local_files.title" = "Místní soubory";
 "settings.library.show_your_episodes.subtitle" = "Zobrazí Tvoje epizody v Tvojí knihovně";
 "settings.library.show_your_episodes.title" = "Tvoje epizody";
+"settings.library.singles.subtitle" = "Když je vybráno Stažené, přidá vedle Playlistů a Alb filtr Singly";
+"settings.library.singles.title" = "Stažené singly";
 "settings.library.under_name.creator" = "Tvůrce";
 "settings.library.under_name.nothing" = "Nic";
 "settings.library.under_name.subtitle" = "Vyber, co se zobrazí pod názvem každé položky";

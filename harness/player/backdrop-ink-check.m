@@ -472,6 +472,24 @@ static void scriptedFrames(UIWindow *window) {
     UISlider *volume = [row shownSlider];
     UIImage *darkFill = volume.currentMinimumTrackImage;
     check(darkFill != nil, @"volume paints its initial fill");
+    // Under the landscape player's lyrics the row comes into its window unseen and no reading follows.
+    for (NSString *unseen in @[@"faded", @"hidden"]) {
+        SGRVolumeRow *late = [[SGRVolumeRow alloc] initWithFrame:row.frame];
+        if ([unseen isEqual:@"faded"]) late.alpha = 0;
+        else late.hidden = YES;
+        [page addSubview:late];
+        [NSNotificationCenter.defaultCenter postNotificationName:SGPageThemeDidChange object:nil];
+        UISlider *remote = [late valueForKey:@"remote"];
+        check(!remote.currentMinimumTrackImage, [NSString stringWithFormat:@"a %@ volume row draws no images", unseen]);
+        late.alpha = 1;
+        late.hidden = NO;
+        NSData *fill = UIImagePNGRepresentation(SGRPlayerBarImage(SGRPlayerBarFillOver(late, NO, YES), SGRPlayerBarHeight));
+        NSData *track = UIImagePNGRepresentation(SGRPlayerBarImage(SGRPlayerBarTrackOver(late), SGRPlayerBarHeight));
+        check([UIImagePNGRepresentation(remote.currentMinimumTrackImage) isEqual:fill] &&
+              [UIImagePNGRepresentation(remote.currentMaximumTrackImage) isEqual:track],
+              [NSString stringWithFormat:@"a %@ volume row paints its bar as it shows", unseen]);
+        [late removeFromSuperview];
+    }
     row.alpha = 0;
     [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationWillResignActiveNotification
                                                      object:UIApplication.sharedApplication];

@@ -22,7 +22,10 @@ long long sg_otherBytes;
 static float sg_level = 0.15f;
 
 NSString *const SGSingChangedNotification = @"SGSingChangedNotification";
-SGSingState SGSingCurrentState(void) { return SGSingOn() || sg_singState <= SGSingStateDownloading ? sg_singState : SGSingStateOff; }
+SGSingState SGSingCurrentState(void) {
+    if (sg_singState == SGSingStateLowPower) return SGSingOn() ? SGSingStateSinging : SGSingStateOff;
+    return SGSingOn() || sg_singState <= SGSingStateDownloading ? sg_singState : SGSingStateOff;
+}
 NSString *SGSingStatusText(void) {
     return @[@"Unavailable", @"Needs its voice model", @"Downloading 42%", @"Off", @"Loading the voice model, 12 s", @"Ready", @"Listening ahead", @"On",
              @"Too slow", @"Held, too hot", @"Failed"][SGSingCurrentState()];
@@ -160,8 +163,13 @@ void SGStageShown(BOOL shown) {
     NSLog(@"[harness] the page is %@ (count=%d)", shown ? @"shown: the engine separates" : @"gone: the engine may rest", sg_stageShownCount);
 }
 BOOL SGStageSounds(void) { return SGStageCurrentState() == SGSingStateSinging; }
-NSString *SGStageStatusText(void) { return SGStageOn() ? @"As recorded" : @"Off"; }
-NSString *SGStageStatusDetail(void) { return nil; }
+NSString *SGStageStatusText(void) {
+    if (SGStageCurrentState() == SGSingStateLowPower) return SGL(@"settings.stage.status.low_power", @"Paused in Low Power Mode");
+    return SGStageOn() ? @"As recorded" : @"Off";
+}
+NSString *SGStageStatusDetail(void) {
+    return SGStageCurrentState() == SGSingStateLowPower ? SGL(@"settings.stage.note.low_power", @"Stage will resume when Low Power Mode is off. Until then the song plays as recorded.") : nil;
+}
 BOOL SGStagePartsApart(void) { return SGSingChosenModel() == SGSingModelStems || SGSingChosenModel() == SGSingModelCombined; }
 // Sing.x's stored sound, with its defaults and ranges; no engine to hand it to.
 static double storedNumber(NSString *key, double fallback, double low, double high) {

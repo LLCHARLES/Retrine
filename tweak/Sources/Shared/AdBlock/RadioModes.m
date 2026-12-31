@@ -1,5 +1,5 @@
-// Radio/autoplay publishes shuffle and repeat restrictions even with Spoof Premium.
-// Allow only those restrictions for the UI/MediaRemote, and opt the corresponding command
+// Radio publishes shuffle and repeat restrictions even with Spoof Premium.
+// Allow only radio and endless_context for the UI/MediaRemote, and opt the corresponding command
 // into the core's override. Merely clearing the displayed restrictions does not make
 // the core accept the command. The command APIs were inspected in 9.1.78/9.1.88;
 // the full path was tested on 9.1.88. See harness/radio-modes/.
@@ -91,7 +91,7 @@ static void allowRadioRequest(id request, Class options) {
 }
 
 __attribute__((constructor)) static void SGRadioModesInstall(void) {
-    if (!SGHidden(SGKeyFakePremium)) return;
+    if (!SGEnabled(SGKeyFakePremium)) return;
     Class restrictions = objc_getClass("SPTPlayerRestrictions");
     Class player = objc_getClass("SPTEsperantoPlayer");
     Class options = objc_getClass("ESPCommandOptions");
@@ -188,7 +188,7 @@ __attribute__((constructor)) static void SGRadioModesInstall(void) {
             fillRequest(value, commandSelector, on);
             if (sg_radioCommand != mode) return;
             allowRadioRequest(value, options);
-            SGLog(@"radio modes: %@ overrides radio/autoplay restrictions", NSStringFromSelector(commandSelector));
+            SGLog(@"radio modes: %@ overrides radio restrictions", NSStringFromSelector(commandSelector));
         });
         class_replaceMethod(restrictions, reasonSelector, reasonHook, method_getTypeEncoding(reasons[i]));
         class_replaceMethod(player, commandSelector, commandHook, method_getTypeEncoding(commands[i]));
@@ -236,11 +236,11 @@ __attribute__((constructor)) static void SGRadioModesInstall(void) {
             if (sg_radioCommand == 3) {
                 sg_radioCommand = -1;
                 allowRadioRequest(request, options);
-                SGLog(@"radio modes: setOptions: overrides radio/autoplay restrictions");
+                SGLog(@"radio modes: setOptions: overrides radio restrictions");
             }
             return read(request, selector);
         });
         class_replaceMethod(combinedRequest, selector, hook, method_getTypeEncoding(combinedGetters[i]));
     }
-    SGLog(@"radio modes: shuffle and repeat enabled for radio/autoplay");
+    SGLog(@"radio modes: shuffle and repeat enabled for radio and endless_context");
 }

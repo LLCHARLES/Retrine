@@ -3,7 +3,8 @@
 # and deleted after it: Compact library off; on, with the list loading late, without a sort row and with a filter the
 # menu has no clear chip for; on at the largest accessibility text size and right to left; the Library page of Mod
 # Settings, left to right and right to left; on, with the top safe area changing under the folded chips, Spotify's
-# passes setting the whole inset, the bottom first, or the stacked header's live height; and a header-only row move. SHOTS=<dir>
+# passes setting the whole inset, the bottom first, or the stacked header's live height; a header-only row move; and the
+# Singles chip in Downloaded, off, on, at the largest text size, right to left and before iOS 26. SHOTS=<dir>
 # keeps the screenshots the runs take. Exits nonzero on the first failed check.
 #     THEOS=$HOME/theos ./compact-check.sh
 set -eu
@@ -37,6 +38,11 @@ run "PASS floating library" check -harness.below26 YES -spotifyglass.redesign.un
 if [ "${1:-}" = playing-colour ]; then exit 0; fi
 run "PASS all off" check
 run "PASS all off" check wrapped
+run "PASS all singles off" check singlesoff
+run "PASS all singles" check singles
+run "PASS all singles" check singles wrapped -tag large-text -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
+run "PASS all singles" check singles -tag rtl -AppleTextDirection YES -NSForceRightToLeftWritingDirection YES
+run "PASS all singles" check singles -harness.below26 YES -spotifyglass.redesign.untested YES
 run "PASS Download Center first, compact unwrapped" check compact download
 run "PASS Download Center first, compact wrapped" check compact wrapped download
 run "PASS all compact" check compact late

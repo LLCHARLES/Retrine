@@ -3,6 +3,10 @@
 
 static const CGFloat SGRReleaseCoverSide = 156, SGRReleaseCaptionHeight = 56, SGRReleaseHeadingHeight = 48;
 
+@interface SGRReleaseCover : UIImageView
+- (void)load:(NSURL *)url;
+@end
+
 @interface SGRReleaseCard : UICollectionViewCell
 @property (nonatomic, readonly) UIImageView *art;
 @property (nonatomic) BOOL listRow;

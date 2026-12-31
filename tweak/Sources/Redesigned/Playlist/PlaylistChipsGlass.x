@@ -4,6 +4,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRPass.h"
 #import "Playlist.h"
+#import "Shared/LikedSongs/FilterChips.h"
 
 static const CGFloat kChipStackInset = 4, kWideStackInset = 10, kNamePadding = 16, kGap = 8;
 static const NSTimeInterval kFadeOut = 0.1, kFadeIn = 0.2, kFadeInDelay = 0.14, kButtonDelay = 0.04, kButtonOut = 0.2;
@@ -13,15 +14,6 @@ static NSString *const kSlide = @"sgrSlide";
 
 static char kPaneKey, kAlphaKey, kFromKey, kGreenKey, kRiderKey;
 static Class sChipClass, sPillClass, sItemClass, sButtonClass, sRowClass;
-
-static BOOL pillIsSelected(UIView *pill) {
-    CGColorRef paint = pill.layer.backgroundColor;
-    if (!paint || CGColorGetAlpha(paint) <= 0.3) return NO;
-    const CGFloat *c = CGColorGetComponents(paint);
-    size_t n = CGColorGetNumberOfComponents(paint);
-    if (n == 2) return c[0] > 0.35;
-    return n >= 3 && (c[0] > 0.35 || fabs(c[0] - c[1]) >= 0.03 || fabs(c[1] - c[2]) >= 0.03);
-}
 
 static UILabel *nameIn(UIView *chip) {
     return (UILabel *)SGFirstView(chip, ^BOOL(UIView *v) { return [v isKindOfClass:UILabel.class]; });
@@ -154,7 +146,7 @@ static void dressGenre(UIView *chip) {
     if (chip.bounds.size.width <= 1) return;
     UIView *pill = SGRChildOfClass(chip, sPillClass);
     CGFloat alpha = chip.superview.alpha;
-    if (pill && pillIsSelected(pill)) {
+    if (pill && [SGFilterChips selected:pill]) {
         ((UIView *)objc_getAssociatedObject(chip, &kPaneKey)).hidden = YES;
         CGColorRef paint = pill.layer.backgroundColor;
         if (paint) objc_setAssociatedObject(chip, &kGreenKey, [UIColor colorWithCGColor:paint], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -175,7 +167,7 @@ static UIView *pickedItem(UIView *scroll) {
         if (![item isMemberOfClass:sItemClass] || item.hidden) continue;
         for (UIView *chip in item.subviews) {
             if (![chip isMemberOfClass:sChipClass]) continue;
-            if (pillIsSelected(SGRChildOfClass(chip, sPillClass))) return item;
+            if ([SGFilterChips selected:SGRChildOfClass(chip, sPillClass)]) return item;
         }
     }
     return nil;
@@ -276,6 +268,9 @@ static void space(UIView *row) {
         x = CGRectGetMaxX(spaced) + kGap;
     }
     CGFloat end = x - kGap;
+    if (!picked) for (UIView *view in scroll.subviews) {
+        if ([view isKindOfClass:SGFilterChips.class] && !view.hidden) end += view.bounds.size.width;
+    }
     if (fabs(scroll.contentSize.width - end) > 0.5) scroll.contentSize = CGSizeMake(end, scroll.contentSize.height);
     CGFloat ride = 0;
     for (UIView *item in scroll.subviews) {
@@ -291,24 +286,22 @@ static void space(UIView *row) {
     }
 }
 
-%group PlaylistGenres
-%hook _TtCE15Encore_ChipsKitO16EncoreFoundation6Encore15NestedChipsView
-- (void)layoutSubviews {
-    UIView *row = (UIView *)self;
+static void layoutGenres(UIView *row, dispatch_block_t original) {
     BOOL playlist = SGRPlaylistPageOf(row) != nil;
     if (playlist) {
         SGForEachView(row, ^(UIView *v) {
             if ([v isMemberOfClass:sChipClass]) widen(v);
         });
     }
-    %orig;
+    original();
     if (!playlist) return;
     space(row);
     SGForEachView(row, ^(UIView *v) {
         if ([v isMemberOfClass:sChipClass]) dressGenre(v);
     });
 }
-%end
+
+%group PlaylistGenres
 
 static CGFloat buttonX(UIView *button, CGFloat x) {
     UIView *scroll = button.superview;
@@ -372,6 +365,7 @@ static CGFloat buttonX(UIView *button, CGFloat x) {
     sButtonClass = NSClassFromString(@"_TtCCE16Encore_ButtonKitO16EncoreFoundation6Encore6Button9Secondary");
     sRowClass = NSClassFromString(@"_TtCE15Encore_ChipsKitO16EncoreFoundation6Encore15NestedChipsView");
     if (sChipClass && sPillClass && sItemClass && sButtonClass && sRowClass) {
+        [SGFilterChips useGlassLayout:^(UIView *row, dispatch_block_t original) { layoutGenres(row, original); }];
         %init(PlaylistGenres);
         // The readable container owns the scroll insets, not NestedChipsView's cut-out mask.
         for (NSString *name in @[@"_TtC28CollectionSongs_PlaylistImpl24HorizontalEdgeFadingView",

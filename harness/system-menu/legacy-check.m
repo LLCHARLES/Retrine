@@ -599,6 +599,7 @@ void runLegacyCheck(UIWindow *window) {
         UIButton *pick = row(window, @"음악");
         check(pick.enabled && (spokenTraits(pick) & UIAccessibilityTraitButton), @"rendered row not accessible");
         [pick sendActionsForControlEvents:UIControlEventTouchUpInside];
+        check(picks == 1, @"selection waited for dropdown dismissal instead of firing on touch up");
     }), @"outside-tap menu didn't open");
     during();
     UIView *outside = [window hitTest:CGPointMake(10, 60) withEvent:nil];

@@ -19,7 +19,7 @@ device=$(python3 "$here/../sim-pool.py" create "LegacyTabs-$$")
 xcrun simctl install "$device" "$work/build/TabBarHarness.app"
 python3 - "$device" <<'PY'
 import subprocess, sys
-for args in [('start-page','-spotifyglass.startPage','tab:search'), ('start-page','-spotifyglass.startPage','custom'),
+for args in [('mode-accent',), ('start-page','-spotifyglass.startPage','tab:search'), ('start-page','-spotifyglass.startPage','custom'),
              ('trio','material'), ('trio','material','scrub','cancel'), ('trio','material','scrub','commit'),
              ('single',), ('five',), ('five','rail'), ('regular','five','material'), ('five','opaque'), ('five','material','opaque')]:
     try:

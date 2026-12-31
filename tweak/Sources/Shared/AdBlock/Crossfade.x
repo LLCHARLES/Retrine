@@ -13,7 +13,7 @@
 %end
 
 %ctor {
-    if (!SGHidden(SGKeyFakePremium)) return;
+    if (!SGEnabled(SGKeyFakePremium)) return;
     Class cls = NSClassFromString(@"_TtC31Preferences_CorePreferencesImpl28SPTPreferencesImplementation");
     if (!SGWGMethodMatches(class_getInstanceMethod(cls, @selector(setAudioCrossfade:)), "v", @[@(@encode(BOOL))]) ||
         !SGWGMethodMatches(class_getInstanceMethod(cls, @selector(setAudioCrossfadeTime:)), "v", @[@(@encode(NSInteger))])) {

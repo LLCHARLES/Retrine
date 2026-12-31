@@ -6,6 +6,7 @@
 static NSMutableArray *pending;
 CGFloat SGMotionPixels(void) { return 720; }
 BOOL SGRReduceMotion(void) { return NO; }
+BOOL SGEnabled(NSString *key) { return YES; }
 void SGForEachView(UIView *view, void (^visit)(UIView *)) {
     if (!view) return;
     visit(view);

@@ -1,5 +1,5 @@
 #import "PlayerCoverCD.h"
-#import "Core/SGPowerMode.h"
+#import "Redesigned/Kit/SGRMotionBudget.h"
 #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
 
 // Zero lets Core Animation choose the commit time, even on a frozen rotor.
@@ -116,8 +116,9 @@ static CAShapeLayer *sheen(CALayer *parent, CGFloat white, CGFloat alpha) {
     _glintTilt.motionEffects = tilts;
     NSMutableArray *tokens = [NSMutableArray array];
     __weak typeof(self) weakSelf = self;
-    for (NSNotificationName name in @[UIAccessibilityReduceMotionStatusDidChangeNotification, SGOptimizedModeDidChange, UIApplicationWillResignActiveNotification,
-                                      UIApplicationDidEnterBackgroundNotification, UIApplicationDidBecomeActiveNotification]) {
+    for (NSNotificationName name in @[UIAccessibilityReduceMotionStatusDidChangeNotification, SGOptimizedModeDidChange,
+                                      NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification,
+                                      UIApplicationWillResignActiveNotification, UIApplicationDidEnterBackgroundNotification, UIApplicationDidBecomeActiveNotification]) {
         [tokens addObject:[NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
             dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf environmentChanged:note.name]; });
         }]];
@@ -193,7 +194,7 @@ static CAShapeLayer *sheen(CALayer *parent, CGFloat white, CGFloat alpha) {
     else layer.beginTime = [layer.superlayer convertTime:CACurrentMediaTime() fromLayer:nil] - target;
 }
 - (void)updateRotation {
-    BOOL live = self.window && !_resigning && !UIAccessibilityIsReduceMotionEnabled() && !SGOptimizedModeActive() &&
+    BOOL live = self.window && !_resigning && !UIAccessibilityIsReduceMotionEnabled() && !SGRMotionHeldForPowerOrHeat() &&
         UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
     if (live != (_glint.motionEffects.count > 0)) _glint.motionEffects = live ? @[_glintTilt] : @[];
     BOOL run = _playbackVisible && live;

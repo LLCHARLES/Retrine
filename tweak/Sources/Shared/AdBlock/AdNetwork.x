@@ -992,10 +992,10 @@ static void dropSavedAdTracking(void) {
 
 %ctor {
     BOOL hidePreviews = SGHomeCheckSavedFeeds();
-    ads = SGHidden(SGKeyHideAds);
+    ads = SGEnabled(SGKeyHideAds);
     if (ads) dropSavedAdTracking();
-    upsells = SGHidden(SGKeyHideUpsells);
-    premium = SGHidden(SGKeyFakePremium);
+    upsells = SGEnabled(SGKeyHideUpsells);
+    premium = SGEnabled(SGKeyFakePremium);
     NSString *version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
     premiumSplit = premium && version && [version compare:@"9.2" options:NSNumericSearch] != NSOrderedAscending;
     started = NSDate.date;

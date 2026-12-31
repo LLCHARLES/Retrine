@@ -13,6 +13,7 @@
 #import "Redesigned/Radio/RadioStream.h"
 #import "Redesigned/Radio/RadioDirectory.h"
 #import "Redesigned/Kit/SGRRestyle.h"
+#import "Shared/AppBackground/SGAppBackgroundStore.h"
 #import "../harness-fail.h"
 
 SGAppFont SGAppFontDrawn(void) { return SGAppFontSystem; }
@@ -229,6 +230,9 @@ id SGPlayerAdvanceRepeat(id player, id options) { return nil; }
 NSNotificationName const SGRAccentDidChangeNotification = @"spotifyglass.redesign.accentDidChange";
 NSInteger sgHarnessAccentRGB = 0x1ED760;
 NSInteger SGRAccentRGB(void) { return sgHarnessAccentRGB; }
+NSInteger SGRInheritedAccentRGB(void) { return sgHarnessAccentRGB; }
+SGBackgroundMode SGBackgroundEffectiveMode(void) { return SGBackgroundDefault; }
+void SGRPreserveArtworkColor(UIColor *color) {}
 NSInteger SGRPickedAccentRGB(void) { return 0x1ED760; }
 void SGRAccentPreferencesChanged(void) {}
 // SGRRestyle.m's lookup, which NowPlayingBar.x finds the glass tab bar with: the first view with the identifier, depth

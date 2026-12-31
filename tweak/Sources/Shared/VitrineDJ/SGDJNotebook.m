@@ -219,11 +219,19 @@ static BOOL cut(NSMutableArray<SGDJNote *> *notes) {
     dispatch_async(_queue, ^{ addLines(self->_file, line); });
 }
 
-- (void)takeBack:(NSString *)song {
+- (void)takeBack:(NSString *)song line:(NSString *)line {
     dispatch_async(_queue, ^{
-        NSArray<SGDJNote *> *notes = [self notes];
-        NSArray<SGDJNote *> *left = [notes filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SGDJNote *note, NSDictionary *b) { return !hides(note) || ![note.song isEqualToString:song]; }]];
-        if (left.count < notes.count) [self write:left];
+        NSMutableArray<SGDJNote *> *notes = [self notes];
+        NSIndexSet *remove = [notes indexesOfObjectsWithOptions:NSEnumerationReverse passingTest:^BOOL(SGDJNote *note, NSUInteger i, BOOL *stop) {
+            if (!hides(note) || ![note.song isEqualToString:song]) return NO;
+            if (!line) return YES;
+            *stop = [note.line isEqualToString:line];
+            return *stop;
+        }];
+        if (remove.count) {
+            [notes removeObjectsAtIndexes:remove];
+            [self write:notes];
+        }
     });
 }
 

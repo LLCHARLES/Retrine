@@ -95,6 +95,8 @@ id SGTrackCollectionProvider(void) { return spotify; }
 @end
 @interface SGLikedTracks : NSObject @end
 @implementation SGLikedTracks @end
+@interface SGLikedFilters : NSObject @end
+@implementation SGLikedFilters @end
 SGArtistControls *SGArtistSearch(UITableView *list, SGArtistControls *controls) { HARNESS_FAIL(@"artist search"); }
 BOOL SGArtistSearchBound(UITableView *list, SGArtistControls *controls) { HARNESS_FAIL(@"artist table"); }
 BOOL SGAddLikedTracks(NSArray *urls, void (^done)(BOOL)) { HARNESS_FAIL(@"unexpected bulk like"); }
@@ -472,7 +474,7 @@ static void checkBadges(UITableView *table, BOOL downloaded, BOOL saved, NSStrin
     }, value ?: @"neither status");
 }
 
-static void exerciseActions(UITableView *table) {
+static void exerciseActions(UITableView *table, UISearchTextField *field) {
     spotify = [SPTEsperantoCosmosTransport new];
     [spotify callStream:@"spotify.offline_esperanto.proto.Offline" method:@"SubscribeContexts" payload:nil onResponse:nil];
     HARNESS_CHECK([firstResult(table).accessoryView isKindOfClass:UIButton.class] && !libraryWatch && !downloadWatch);
@@ -483,6 +485,9 @@ static void exerciseActions(UITableView *table) {
     checkBadges(table, YES, NO, @"Downloaded");
     reportOffline(guestTrack, 5);
     checkBadges(table, NO, NO, nil);
+    // The panel fades in with interaction suspended; its model opacity reaches 1 before UIKit accepts taps.
+    CALayer *panel = table.superview.layer;
+    await(^BOOL{ return panel.presentationLayer.opacity == 1 && ![panel animationForKey:@"opacity"]; }, @"album search panel fully presented");
     UIButton *button = trackOptions(table);
     NSDictionary *items = menuItems(button);
     HARNESS_CHECK(items[@"More options"]);
@@ -503,6 +508,32 @@ static void exerciseActions(UITableView *table) {
     reportOffline(guestTrack, 3);
     reportOffline(@"spotify:track:0000000000000000000002", 0);
     checkBadges(table, YES, YES, @"Downloaded, Saved to Your Library");
+    UITableViewCell *pending = firstResult(table);
+    HARNESS_CHECK([pending.textLabel.text isEqual:@"Lead preview"] && !pending.detailTextLabel.text.length);
+    UIView *accessory = pending.accessoryView;
+    finishBatch();
+    finishBatch = nil;
+    await(^BOOL{ return [table numberOfRowsInSection:0] == 2; }, @"metadata adds a matching song before the guest");
+    [table layoutIfNeeded];
+    UITableViewCell *updated = [table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:0]];
+    HARNESS_CHECK(updated.accessoryView == accessory && [button isDescendantOfView:accessory]);
+    HARNESS_CHECK([updated.textLabel.text isEqual:@"Été 서울"] && [updated.detailTextLabel.text isEqual:@"Lead, Zoë 하늘"]);
+    HARNESS_CHECK(!badge(updated, @"Retrine.Album.Search.Downloaded").hidden &&
+                  !badge(updated, @"Retrine.Album.Search.Saved").hidden &&
+                  [updated.accessibilityValue isEqual:@"Downloaded, Saved to Your Library"]);
+    for (NSString *query in @[@"Zo", @"Z", @"Lead", @"Lead,", @"ZOE"]) {
+        type(field, query);
+        [table.window layoutIfNeeded];
+        [table layoutIfNeeded];
+        BOOL broad = [query isEqual:@"Lead"];
+        HARNESS_CHECK([table numberOfRowsInSection:0] == (broad ? 2 : 1));
+        UITableViewCell *guest = [table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:broad ? 1 : 0 inSection:0]];
+        HARNESS_CHECK([button isDescendantOfView:guest.accessoryView] && button.window && !button.hidden);
+        UIImageView *saved = badge(guest, @"Retrine.Album.Search.Saved");
+        UIImageView *downloaded = badge(guest, @"Retrine.Album.Search.Downloaded");
+        HARNESS_CHECK(saved && downloaded && !saved.hidden && !downloaded.hidden);
+        HARNESS_CHECK([guest.accessibilityValue isEqual:@"Downloaded, Saved to Your Library"]);
+    }
     UITableViewCell *cell = firstResult(table);
     cell.traitOverrides.preferredContentSizeCategory = UIContentSizeCategoryAccessibilityExtraLarge;
     cell.textLabel.text = [@"Long title " stringByPaddingToLength:150 withString:@"long title " startingAtIndex:0];
@@ -510,6 +541,7 @@ static void exerciseActions(UITableView *table) {
     [cell layoutIfNeeded];
     UIImageView *down = badge(cell, @"Retrine.Album.Search.Downloaded");
     UIImageView *check = badge(cell, @"Retrine.Album.Search.Saved");
+    HARNESS_CHECK([check.image.description containsString:@"checkmark.circle.fill"]);
     HARNESS_CHECK([down.tintColor isEqual:UIColor.greenColor] && [check.tintColor isEqual:UIColor.greenColor]);
     HARNESS_CHECK(!CGRectIsEmpty(down.frame) && !CGRectIsEmpty(check.frame) &&
                   CGRectGetMaxX(down.frame) <= CGRectGetMinX(check.frame) &&
@@ -907,10 +939,11 @@ static void checks(UIWindowScene *scene) {
     overlay.contentOffset = CGPointZero;
     player = [Player new];
     field = activate(page, list);
-    type(field, @"ZOE");
-    respond(@[@{@"track":@[firstDisc.firstObject]}, single]);
+    type(field, @"Lead");
+    holdBatchFor = guestTrack;
+    respond(@[@{@"track":@[firstDisc.firstObject, @{@"uri":guestTrack, @"name":@"Lead preview"}]}]);
     UITableView *more = SGTableIn(field.superview, 4);
-    await(^BOOL{ return [more numberOfRowsInSection:0] == 1; }, @"guest track action");
+    await(^BOOL{ return finishBatch && [more numberOfRowsInSection:0] == 1; }, @"guest track awaiting credits");
     UICollectionViewCell *row = [UICollectionViewCell new];
     __block BOOL opened = NO;
     UIButton *native = [UIButton buttonWithType:UIButtonTypeSystem primaryAction:[UIAction actionWithHandler:^(UIAction *action) {
@@ -919,7 +952,7 @@ static void checks(UIWindowScene *scene) {
     native.accessibilityIdentifier = @"Components.UI.ContextMenuButton-0000000000000000000002";
     [row.contentView addSubview:native];
     list.rows = @[row];
-    exerciseActions(more);
+    exerciseActions(more, field);
     HARNESS_CHECK(!opened && !field.isFirstResponder);
     UIViewController *playlistPicker = [UIViewController new];
     playlistPicker.modalPresentationStyle = UIModalPresentationFullScreen;

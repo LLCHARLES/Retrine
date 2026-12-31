@@ -19,6 +19,7 @@ typedef void (^SGDJCommitSave)(dispatch_block_t changes);
 void SGDJLearnInTurn(uint64_t generation, void (^prepare)(SGDJCommitSave commit));
 // Writes it down and learns from it, unless the switch is off. The song's `facts` go in the file of songs with some others, at one time.
 void SGDJLearn(SGDJNote *note);
+dispatch_block_t SGDJLearnRefusal(SGDJNote *note, dispatch_block_t reconsider);
 
 // What Spotify says of the listener's own songs is not at hand when they play, so many are asked for at once.
 enum { SGDJSongsWait = 20, SGDJSongsAtOnce = 50 };

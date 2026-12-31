@@ -133,6 +133,7 @@ typedef NS_ENUM(NSInteger, SGSingState) {
     SGSingStateBehind,        // on, the model slower than the song: what plays is dry until it catches up
     SGSingStateHot,           // on, held for the heat, the model let go
     SGSingStateFailed,        // the model or Spotify's output failed (SGSingStatusDetail says how)
+    SGSingStateLowPower,      // Stage only: Low Power Mode pauses AI stems
 };
 SGSingState SGSingCurrentState(void);
 // What Sing is doing, a few words for the button's label and the page, and what it means where there is

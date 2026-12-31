@@ -234,11 +234,11 @@
     SGRRollInk *ink = [SGRRollInk new];
     ink.glyph = [[UIImageView alloc] initWithImage:button.configuration.image];
     ink.glyph.contentMode = UIViewContentModeScaleAspectFit;
-    ink.glyph.tintColor = SGCurrentVisualMode() ? SGRTabIdleInk() : SGRBarTextInk(NO);
+    ink.glyph.tintColor = SGRTranslucentTabTheme() ? _bar.unselectedItemTintColor : SGRTabIdleInk();
     ink.glyph.frame = [button.imageView convertRect:button.imageView.bounds toView:_roll];
     ink.name = [UILabel new];
     ink.name.attributedText = button.configuration.attributedTitle;
-    ink.name.textColor = SGCurrentVisualMode() ? SGRTabIdleInk() : SGRBarTextInk(NO);
+    ink.name.textColor = ink.glyph.tintColor;
     ink.name.textAlignment = NSTextAlignmentCenter;
     ink.name.frame = [button.titleLabel convertRect:button.titleLabel.bounds toView:_roll];
     [_roll addSubview:ink.glyph];
@@ -346,6 +346,17 @@
     } else if (_lens) {
         static char key;
         UIView *pane = SGRGlassCapsuleInside(self,&key,self.bounds.size,NO);
+        // The themed capsule already carries a fill beneath the tab film.
+        SGRThemePalette *theme = SGRThemeForView ? SGRThemeForView(self) : nil;
+        if (theme) {
+            UIVisualEffectView *blur = (id)pane;
+            if (SGRTranslucentTabTheme()) {
+                blur.backgroundColor = nil;
+                blur.contentView.backgroundColor = nil;
+            } else if (!blur.contentView.backgroundColor) {
+                SGRThemeGlass(blur, theme);
+            }
+        }
         if (SGRReduceTransparency()) pane.backgroundColor = [UIColor colorWithWhite:.16 alpha:1];
         SGRDarkenLegacyBarGlass(pane);
         SGRTintTabPane(pane, NO);
@@ -353,7 +364,7 @@
     _accent.superview.frame = self.bounds;
     for (UIView *group in _accent ? @[_white,_accent] : @[_white]) {
         UIColor *color = group == _accent && (SGCurrentVisualMode() || SGHidden(SGRKeyNavbarLensAccent)) ? bar.tintColor :
-                         SGCurrentVisualMode() ? SGRTabIdleInk() : SGRBarTextInk(NO);
+                         SGRTranslucentTabTheme() ? bar.unselectedItemTintColor : SGRTabIdleInk();
         group.frame = self.bounds;
         while (group.subviews.count > count) [group.subviews.lastObject removeFromSuperview];
         for (NSUInteger i=0; i<count; i++) {

@@ -34,8 +34,9 @@ static FakeView *view(FakeView *parent, BOOL hidden, CGFloat alpha) {
     return v;
 }
 
-static NSString *shown(BOOL on, BOOL local, NSString *uri, long long level) {
-    return SGAudioTierName(SGAudioTierShown(on, local, uri, level)) ?: @"nothing";
+static NSString *shown(BOOL on, BOOL local, NSString *uri, long long level, BOOL stage) {
+    SGAudioTier tier = SGAudioTierShown(on, local, uri, level);
+    return SGAudioStageBadgeOverride(tier, stage) ?: SGAudioTierName(tier) ?: @"nothing";
 }
 
 int main(void) {
@@ -46,8 +47,11 @@ int main(void) {
             @5: @"Lossless", @6: @"Lossless 24-bit", @7: @"nothing", @8: @"nothing", @-1: @"nothing",
         };
         for (NSNumber *level in levels) {
-            check([shown(YES, YES, song, level.longLongValue) isEqualToString:levels[level]],
+            check([shown(YES, YES, song, level.longLongValue, NO) isEqualToString:levels[level]],
                   [NSString stringWithFormat:@"bitrateLevel %@ shows %@", level, levels[level]]);
+            NSString *stage = [levels[level] isEqual:@"nothing"] ? @"nothing" : @"Dolby Atmos";
+            check([shown(YES, YES, song, level.longLongValue, YES) isEqual:stage],
+                  [NSString stringWithFormat:@"Stage with bitrateLevel %@ shows %@", level, stage]);
         }
         // The redesign's words and details, the Music app's way; Very high is Spotify's lossy 320 kbps, not lossless.
         NSDictionary<NSNumber *, NSArray<NSString *> *> *redesign = @{
@@ -67,12 +71,12 @@ int main(void) {
               && !SGAudioTierFootnote(SGAudioTierNone), @"no tier has no words");
         check(SGAudioTierIsLossless(SGAudioTierForBitrateLevel(5)) && SGAudioTierIsLossless(SGAudioTierForBitrateLevel(6))
               && !SGAudioTierIsLossless(SGAudioTierForBitrateLevel(4)), @"only hifi and hifi_24 draw the lossless glyph");
-        check([shown(NO, YES, song, 6) isEqualToString:@"nothing"], @"the switch off shows nothing");
-        check([shown(YES, NO, song, 6) isEqualToString:@"nothing"], @"another device playing shows nothing");
-        check([shown(YES, YES, @"spotify:episode:0Q86acNRm6V9GYx55SXKwf", 4) isEqualToString:@"nothing"], @"a podcast shows nothing");
-        check([shown(YES, YES, @"spotify:ad:000000012c603a6600000020316a17a1", 2) isEqualToString:@"nothing"], @"an ad shows nothing");
-        check([shown(YES, YES, @"spotify:local:Artist:Album:Title:215", 6) isEqualToString:@"nothing"], @"a local file shows nothing");
-        check([shown(YES, YES, nil, 6) isEqualToString:@"nothing"], @"no track shows nothing");
+        check([shown(NO, YES, song, 6, YES) isEqualToString:@"nothing"], @"the switch off shows nothing");
+        check([shown(YES, NO, song, 6, YES) isEqualToString:@"nothing"], @"another device playing shows nothing");
+        check([shown(YES, YES, @"spotify:episode:0Q86acNRm6V9GYx55SXKwf", 4, YES) isEqualToString:@"nothing"], @"a podcast shows nothing");
+        check([shown(YES, YES, @"spotify:ad:000000012c603a6600000020316a17a1", 2, YES) isEqualToString:@"nothing"], @"an ad shows nothing");
+        check([shown(YES, YES, @"spotify:local:Artist:Album:Title:215", 6, YES) isEqualToString:@"nothing"], @"a local file shows nothing");
+        check([shown(YES, YES, nil, 6, YES) isEqualToString:@"nothing"], @"no track shows nothing");
 
         NSDictionary<NSNumber *, NSString *> *sources = @{
             @0: @"none", @1: @"Streamed", @2: @"Streamed", @3: @"Downloaded", @4: @"Cached", @5: @"Local file", @6: @"none",

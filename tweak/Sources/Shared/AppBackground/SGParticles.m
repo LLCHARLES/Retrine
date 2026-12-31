@@ -35,9 +35,9 @@ NSInteger SGParticleColor(void) {
     return MIN(0xFFFFFF, MAX(0, rgb));
 }
 
-CGFloat SGParticleMotionPolicy(BOOL reduce, BOOL lowPower, NSProcessInfoThermalState thermal, BOOL optimized) {
-    if (reduce || lowPower || optimized || thermal >= NSProcessInfoThermalStateSerious) return 0;
-    return thermal == NSProcessInfoThermalStateFair ? .5 : 1;
+CGFloat SGParticleMotionPolicy(BOOL reduce, BOOL lowPower, NSProcessInfoThermalState thermal) {
+    if (reduce || SGMotionHeldFor(lowPower, thermal)) return 0;
+    return thermal >= NSProcessInfoThermalStateFair ? .5 : 1;
 }
 
 static CGImageRef sprite(SGParticlePreset preset) {
@@ -191,7 +191,7 @@ static void scanPages(UIView *view);
     if (!self.window || !_appActive || !_sceneActive || CGRectIsEmpty(self.bounds) || !SGHidden(SGKeyParticles)) return;
     NSProcessInfo *process = NSProcessInfo.processInfo;
     CGFloat policy = SGParticleMotionPolicy(UIAccessibilityIsReduceMotionEnabled(), process.lowPowerModeEnabled,
-                                            process.thermalState, SGOptimizedModeActive());
+                                            process.thermalState);
     if (!policy) return;
     _emitter = SGParticleEmitter(self.bounds.size, policy);
     [self.layer addSublayer:_emitter];

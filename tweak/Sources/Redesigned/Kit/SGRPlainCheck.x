@@ -16,6 +16,7 @@
 #import <dlfcn.h>
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
+#import "Settings/SGSavedBadge.h"
 #import "SGRKit.h"
 #import "SGRAddChoice.h"
 #import "Redesigned/Theme/SGRTheme.h"
@@ -600,6 +601,16 @@ void SGRPlainCheckRefreshCurationIcon(UIView *view) {
 
 %ctor {
     if (!SGRedesignedUI()) return;
+    if (SGRSavedMarkChosen() != SGRSavedMarkSpotify) {
+        [NSNotificationCenter.defaultCenter addObserverForName:SGSavedBadgeRequested object:nil queue:nil usingBlock:^(NSNotification *note) {
+            UIImageView *badge = note.object;
+            SGRSavedMark mark = SGRSavedMarkChosen();
+            badge.image = [UIImage systemImageNamed:mark == SGRSavedMarkDot ? @"circle.fill" : SGRSaveSymbol(YES)];
+            CGFloat size = mark == SGRSavedMarkDot ? kDotSize : kRowSize;
+            UIImageSymbolWeight weight = mark == SGRSavedMarkPlainCheck ? UIImageSymbolWeightBold : UIImageSymbolWeightMedium;
+            badge.preferredSymbolConfiguration = [UIImageSymbolConfiguration configurationWithPointSize:size weight:weight];
+        }];
+    }
     SGRPlayerAddStyle style = SGRPlayerAddStyleChosen();
     sPlainCheckHooksActive = SGRSavedMarkChosen() != SGRSavedMarkSpotify || style == SGRPlayerAddStyleStar || style == SGRPlayerAddStyleHeart;
     %init;

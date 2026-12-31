@@ -30,6 +30,7 @@ SGAudioSource SGAudioSourceForStrategy(long long strategy);
 // What the badge shows: None while the switch is off, while another device plays, for anything but a Spotify
 // song (a podcast, an ad, a local file) and for a level that names no tier.
 SGAudioTier SGAudioTierShown(BOOL on, BOOL playingLocally, NSString *trackURI, long long bitrateLevel);
+NSString *SGAudioStageBadgeOverride(SGAudioTier tier, BOOL showStage);
 // Lossless tiers draw the lossless glyph; the lossy ones are their name alone.
 BOOL SGAudioTierIsLossless(SGAudioTier tier);
 // Spotify's own names (HiFi_DevicePickerIntegrationImpl's sLosslessStreamingQualityLabel,

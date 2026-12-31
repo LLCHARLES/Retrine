@@ -1,3 +1,5 @@
+#import "Settings/SGSavedBadge.h"
+
 @protocol SGAlbumStateProvider <NSObject>
 - (id)subscribeCollectionStateForURL:(NSURL *)url completion:(void (^)(id<SGRCollectionState>, NSError *))completion;
 @end
@@ -45,11 +47,11 @@ static const CGFloat badgePitch = 24, menuSide = 44;
     _cell = cell;
     _more = more;
     _download = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"arrow.down.circle.fill"]];
-    _saved = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"checkmark"]];
+    _saved = SGSavedBadge();
     _download.accessibilityIdentifier = @"Retrine.Album.Search.Downloaded";
     _saved.accessibilityIdentifier = @"Retrine.Album.Search.Saved";
     for (UIImageView *icon in @[_download, _saved]) {
-        icon.contentMode = UIViewContentModeScaleAspectFit;
+        icon.contentMode = UIViewContentModeCenter;
         icon.isAccessibilityElement = NO;
         icon.hidden = YES;
         [self addSubview:icon];
@@ -101,9 +103,8 @@ static const CGFloat badgePitch = 24, menuSide = 44;
 - (void)didMoveToWindow {
     [super didMoveToWindow];
     self.watch = nil;
-    self.download.hidden = self.saved.hidden = YES;
-    [self showStatus];
     if (!self.window) return;
+    [self showStatus];
     SGAlbumBadgeWatch *watch = self.watch = [SGAlbumBadgeWatch new];
     __weak SGAlbumBadgeWatch *current = watch;
     __weak typeof(self) weak = self;

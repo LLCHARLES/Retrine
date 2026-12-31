@@ -5,7 +5,7 @@
 // redesign's through SGRedesignForceFlags, and one standing in for LyricsSources.m's (a dispatch_once
 // and a nil, which is what it costs with the lyrics sources off).
 //
-// The stored switches are a typical install's: Hide ads and Hide upsells on, three overrides from the
+// The switches are a typical install's: Hide ads and Hide upsells on by default, three overrides from the
 // All flags page. Prints the cost of one pass over the table, the best of several, and checks that
 // every answer is the same with and without the mod's launch snapshot, so a faster answer is never a
 // different one.
@@ -116,8 +116,6 @@ int main(int argc, char **argv) {
             fprintf(stderr, "usage: %s [--badge-state|--cache-state 0|1|2|3]\n", argv[0]);
             return 1;
         }
-        [store setBool:YES forKey:SGKeyHideAds];
-        [store setBool:YES forKey:SGKeyHideUpsells];
         SGSetFlagOverride(@"ios-account-switching.is_enabled", @YES);
         SGSetFlagOverride(@"ios-account-switching.max_accounts", @4);
         SGSetFlagOverride(@"ios-feature-adonappopen.enabled", @YES);
@@ -175,6 +173,15 @@ int main(int argc, char **argv) {
             }
         }
         printf("%lu flags forced, %lu wrong\n", (unsigned long)forced, (unsigned long)wrong);
+
+        NSDictionary *locks = @{SGKeyHideAds: @"ios-feature-adonappopen.cta_card_enabled",
+                                SGKeyHideUpsells: @"ios-feature-shuffletoggleupsell.is_enabled_pt2"};
+        for (NSString *key in locks) {
+            NSString *flag = locks[key];
+            if (![SGLockedFlagValue(flag, NULL) isEqual:@NO]) { printf("missing default lock for %s\n", flag.UTF8String); wrong++; }
+            SGSetEnabled(key, NO);
+            if (SGLockedFlagValue(flag, NULL)) { printf("stale lock for %s\n", flag.UTF8String); wrong++; }
+        }
 
         // The override report Flags.x logs 15 s after launch, and what it says once the late flag is asked.
         SGRegisterFlagForcer(YES, ^id(NSString *key) { return [key isEqualToString:@"ios-harness.beaten"] ? @YES : nil; }, nil);

@@ -520,7 +520,13 @@ UIViewController *SGPlayerSettingsPage(void) {
                                     SGKeyPlayerAudioQuality);
     quality.changed = ^(BOOL on) { SGAudioQualitySettingChanged(); };
     quality.appliesAtOnce = YES;
-    [sections addObject:SGNotedSection(nil, @[quality],
+    SGModRow *atmos = SGOptionRow(SGL(@"settings.player.audio_quality.stage.title", @"Dolby Atmos badge"),
+                                  SGL(@"settings.player.audio_quality.stage.subtitle", @"Show Dolby Atmos instead of the quality while Stage is active. Only the label changes."),
+                                  SGKeyPlayerStageAtmos);
+    atmos.waitsOn = SGKeyPlayerAudioQuality;
+    atmos.changed = ^(BOOL on) { SGAudioQualityRefresh(); };
+    atmos.appliesAtOnce = YES;
+    [sections addObject:SGNotedSection(nil, @[quality, atmos],
         SGL(@"settings.player.audio_quality.footer", @"Applies at once. Tap the badge for the sample rate and where the song comes from. "
             @"With Lossless files on, it still shows what Spotify streams, not your file."))];
 

@@ -45,7 +45,7 @@ xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fo
     -Wno-deprecated-declarations \
     "$(dirname "$0")/main.m" "$(dirname "$0")/stubs.m" "$(dirname "$0")/touch.m" "$(dirname "$0")/navsettings.m" "$(dirname "$0")/search.m" \
     "$OUT"/gen/*.m "$@" "$SRC"/Redesigned/NowPlayingBar/BarSwipe.m "$SRC"/Shared/Navigation/LinkURL.m "$SRC"/Shared/Navigation/InboundLinks.m \
-    "$SRC"/Redesigned/Player/PlayerTrackMotion.m \
+    "$SRC"/Redesigned/Player/PlayerTrackMotion.m "$SRC"/Redesigned/Theme/SGRThemePalette.m \
     "$SRC"/Redesigned/NowPlayingBar/NowPlayingBarSettings.m "$SRC"/Redesigned/Kit/SGRMiniatures.m \
     "$SRC"/Redesigned/Navbar/NavbarSettings.m "$SRC"/Shared/Navigation/AddTabSheet.m "$SRC"/Redesigned/Kit/SGRPagePreview.m "$SRC"/Redesigned/Kit/SGRPalette.m "$SRC"/Redesigned/Kit/SGRPlayingColour.m \
     "$SRC"/Settings/SGPage.m "$SRC/Settings/SGRestartBar.m" "$SRC"/Settings/SGModPage.m "$SRC/Settings/SGPictureCell.m" "$SRC"/Settings/SGSettingsSearch.m "$SRC"/Settings/SGSettingsIndex.m "$SRC"/Settings/SGGlowSwitch.m \

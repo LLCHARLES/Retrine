@@ -79,6 +79,12 @@ the time the menu opens. The same run at the largest accessibility text size and
 read from the leading edge, the switch stores the key, the card grows with the text) left to right and right to
 left. Screenshot rehearsals are not part of this assertion runner; `look` remains available for manual review.
 
+`check singles` (singles-check.m) puts the chips recorded on 9.2.10 in the row and checks the Singles chip
+(`spotifyglass.redesign.library.singles`): it stands after Albums in Downloaded, a tap chooses Spotify's Albums, whose chip
+then reads Singles, the filter remembered is Downloaded, and a second tap, Clear, Albums, a page left and come back to and
+another account leave the row and the list's switch right. `singlesoff` checks the row without the setting. The list itself
+is `PinOrder.x`'s, a double here; its rules run in `harness/m6-pages`.
+
 What it does not cover: Spotify's real chips, sort sheet and list, whose identifiers and class names come from
 static reading rather than a recorded tree; whether the real list's content size changes once its rows arrive (the
 hook that has the page look again); and where Spotify draws a selected chip (a selected trait or a selected control).

@@ -18,12 +18,12 @@ for upsells in 0 1; do
 done
 for ads in 0 1; do
     for premium in 0 1; do
-        HIDE_ADS=$ads FAKE_PREMIUM=$premium "$OUT/network-check"
+        HIDE_ADS=$ads HIDE_UPSELLS=0 FAKE_PREMIUM=$premium "$OUT/network-check"
     done
 done
 for ads in 0 1; do
     touch "$users/a/pending-tracking.pb" "$users/b/pending-tracking.pb"
-    HIDE_ADS=$ads FAKE_PREMIUM=0 REAL_SESSION=1 "$OUT/network-check"
+    HIDE_ADS=$ads HIDE_UPSELLS=0 FAKE_PREMIUM=0 REAL_SESSION=1 "$OUT/network-check"
     for account in a b; do
         if [ "$ads" = 1 ]; then
             test ! -e "$users/$account/pending-tracking.pb"

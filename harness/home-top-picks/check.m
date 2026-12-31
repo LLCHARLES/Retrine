@@ -114,8 +114,10 @@ static void checkStackedArtwork(UIView *card, UIView *holder, UIImageView *sourc
         HARNESS_CHECK(back.a == 255 && middle.a == 255 && back.r == back.g && middle.r == middle.g && back.r < middle.r);
         HARNESS_CHECK(cardPixel(card, 149).a == 0);
         if (art != NSNull.null) {
+            HARNESS_CHECK(!cover.accessibilityIdentifier);
             HARNESS_CHECK(cover.image == ((UIImageView *)art).image && holder.alpha == 0 && !cover.backgroundColor);
         } else {
+            HARNESS_CHECK([cover.accessibilityIdentifier isEqual:@"SGR.StackedCover.Placeholder"]);
             Pixel top = cardPixel(card, 9), bottom = cardPixel(card, 147);
             HARNESS_CHECK(top.r == 255 && !top.g && bottom.r == 255 && !bottom.g);
             HARNESS_CHECK(cardPixel(card, 78).g == 255);

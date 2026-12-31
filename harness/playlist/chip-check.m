@@ -4,6 +4,7 @@
 #import "Core/SGUIMode.h"
 #import "Core/SGPrefs.h"
 #import "Shared/LikedSongs/LikedSearch.h"
+#import "Shared/LikedSongs/FilterChips.h"
 #import "Redesigned/Kit/SGRField.h"
 #import "Redesigned/Kit/SGRGlass.h"
 #import "Redesigned/Kit/SGRHeaderInfo.h"
@@ -1032,10 +1033,28 @@ static void checkGlass(UIView *host) {
     HARNESS_CHECK(row.layer.mask == cutouts);
     HARNESS_CHECK(SGRIsGlassShape(toolbar.subviews.firstObject) == (enabled && !SGEnabled(SGRKeyPlaylistHideCuration)));
     HARNESS_CHECK(SGRIsGlassShape(chip.subviews.firstObject) == enabled);
+    SGFilterChips *filters = [SGFilterChips new];
+    UIAction *name = [UIAction actionWithTitle:@"rage rap" image:nil identifier:nil handler:^(UIAction *sender) {}];
+    UIAction *add = [UIAction actionWithTitle:@"Add" image:[UIImage systemImageNamed:@"plus"] identifier:nil handler:^(UIAction *sender) {}];
+    [filters attach:page.view actions:@[name, add] menus:@[[UIMenu menuWithChildren:@[name]]]];
+    [row layoutIfNeeded];
+    HARNESS_CHECK(filters.superview == scroll && !filters.hidden && filters.subviews.count == 2);
+    CGRect place = filters.frame;
+    HARNESS_CHECK(CGRectGetMinX(place) == CGRectGetMaxX(item.frame) && CGRectGetMaxX(place) == scroll.contentSize.width);
+    [row setNeedsLayout];
+    [row layoutIfNeeded];
+    HARNESS_CHECK(CGRectEqualToRect(place, filters.frame) && CGRectGetMaxX(place) == scroll.contentSize.width);
     pill.backgroundColor = UIColor.greenColor;
     [row setNeedsLayout];
     [row layoutIfNeeded];
     HARNESS_CHECK([pill.backgroundColor isEqual:UIColor.greenColor] && (!enabled || chip.subviews.firstObject.hidden));
+    HARNESS_CHECK(filters.hidden && scroll.contentSize.width == CGRectGetMaxX(item.frame));
+    pill.backgroundColor = [UIColor colorWithWhite:0.2 alpha:1];
+    [row setNeedsLayout];
+    [row layoutIfNeeded];
+    HARNESS_CHECK(!filters.hidden && CGRectGetMaxX(place) == scroll.contentSize.width);
+    [filters detach];
+    HARNESS_CHECK(!filters.superview && scroll.contentSize.width == CGRectGetMaxX(item.frame));
     [page.view removeFromSuperview];
 }
 

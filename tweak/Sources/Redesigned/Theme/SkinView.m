@@ -1,6 +1,7 @@
 #import <objc/runtime.h>
 #import "SkinView.h"
 #import "Core/SGCore.h"
+#import "Core/SGPowerMode.h"
 #import "Settings/SGPageStyle.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/ContextMenu/ContextMenu.h"
@@ -105,7 +106,7 @@ static UILabel *label(SGRSkinView *host) {
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     [center addObserver:self selector:@selector(activityChanged:) name:SGSceneActivityDidChangeNotification object:nil];
     for (NSNotificationName name in @[NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification,
-                                      UIAccessibilityReduceMotionStatusDidChangeNotification, SGRPlayerVisibilityDidChangeNotification]) {
+                                      SGOptimizedModeDidChange, UIAccessibilityReduceMotionStatusDidChangeNotification, SGRPlayerVisibilityDidChangeNotification]) {
         [center addObserver:self selector:@selector(updateMotionSoon) name:name object:nil];
     }
     [center addObserver:self selector:@selector(coverCame) name:SGCurrentArtworkDidChange object:nil];

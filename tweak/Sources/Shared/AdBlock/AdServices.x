@@ -4,6 +4,8 @@
 // Each installed target needs a compatible instance method; the two view fallbacks stay separate.
 #import "Core/SGCore.h"
 #import "AdBlock.h"
+#include <stdlib.h>
+#include <string.h>
 
 typedef struct {
     const char *className;
@@ -52,7 +54,7 @@ static void stopScrollProvider(id self, SEL selector, id registry) { SGAdBlockCo
 static void installServices(void) {
     for (size_t i = 0; i < sizeof(serviceTargets) / sizeof(serviceTargets[0]); i++) {
         const SGServiceTarget *target = &serviceTargets[i];
-        if (!SGHidden(target->upsell ? SGKeyHideUpsells : SGKeyHideAds)) continue;
+        if (!SGEnabled(target->upsell ? SGKeyHideUpsells : SGKeyHideAds)) continue;
         Class cls = objc_getClass(target->className);
         SEL selector = sel_registerName(target->selector);
         BOOL scrollProvider = selector == @selector(registerScrollProviderIn:);
@@ -64,6 +66,58 @@ static void installServices(void) {
         // an inherited implementation intact for unrelated services on older versions.
         class_replaceMethod(cls, selector, replacement, method_getTypeEncoding(method));
     }
+}
+
+// Spoof Premium flips the account's premium state while Spotify's cached tab list can keep the
+// Premium destination tab. The destination page provider decides registration from the employee
+// flag when the account is premium, so keep that flag set while Spoof Premium is on.
+static ptrdiff_t destinationEmployeeSignalOffset, destinationEmployeeFlagOffset;
+static void (*originalDestinationSignal)(id, SEL, id, NSInteger);
+
+static void destinationSignal(id self, SEL selector, id signal, NSInteger state) {
+    uint8_t *bytes = (__bridge void *)self;
+    bytes[destinationEmployeeFlagOffset] = 1;
+    void *employeeSignal;
+    memcpy(&employeeSignal, bytes + destinationEmployeeSignalOffset, sizeof(employeeSignal));
+    if (employeeSignal && employeeSignal == (__bridge void *)signal) state = 2;
+    originalDestinationSignal(self, selector, signal, state);
+}
+
+static BOOL destinationLayout(Class cls) {
+    static const char *const names[] = {
+        "featureFlagFactory", "accountTrialEnabledSignal", "$__lazy_storage_$_isPremiumSignal",
+        "$__lazy_storage_$_isEmployeeSignal", "isEmployee", "isPremium", "isAccountTrial"
+    };
+    unsigned count = 0;
+    Ivar *ivars = class_copyIvarList(cls, &count);
+    BOOL matches = ivars && count == sizeof(names) / sizeof(names[0]);
+    ptrdiff_t offset = (ptrdiff_t)class_getInstanceSize(NSObject.class);
+    for (unsigned i = 0; matches && i < count; i++) {
+        const char *name = ivar_getName(ivars[i]);
+        matches = name && !strcmp(name, names[i]) && ivar_getOffset(ivars[i]) == offset;
+        offset += i < 4 ? sizeof(id) : sizeof(uint8_t);
+    }
+    matches = matches && class_getInstanceSize(cls) >= (size_t)offset;
+    if (matches) {
+        destinationEmployeeSignalOffset = ivar_getOffset(ivars[3]);
+        destinationEmployeeFlagOffset = ivar_getOffset(ivars[4]);
+    }
+    free(ivars);
+    return matches;
+}
+
+static void installPremiumDestination(void) {
+    Class cls = objc_getClass("_TtC40PremiumUpsell_PremiumDestinationPageImpl28PDPFeatureFlagSignalProvider");
+    SEL selector = sel_registerName("featureFlagSignal:hasAssumedState:");
+    Method method = cls ? class_getInstanceMethod(cls, selector) : NULL;
+    const char *encoding = method ? method_getTypeEncoding(method) : NULL;
+    if (!encoding || strcmp(encoding, "v32@0:8@16q24") || class_getSuperclass(cls) != NSObject.class ||
+        !destinationLayout(cls)) {
+        SGLog(@"Skipping Premium destination: missing or incompatible signal provider");
+        return;
+    }
+    originalDestinationSignal = (void (*)(id, SEL, id, NSInteger))method_getImplementation(method);
+    class_replaceMethod(cls, selector, (IMP)destinationSignal, encoding);
 }
 
 static void takeDown(UIView *view) {
@@ -95,15 +149,16 @@ static void takeDown(UIView *view) {
 %end
 
 %ctor {
+    if (SGEnabled(SGKeyFakePremium)) installPremiumDestination();
     installServices();
     SEL selector = @selector(didMoveToSuperview);
     Class adView = objc_getClass("_TtC18AdsPlatform_ECMKit37AdsSponsoredPlaylistHeaderCentralView");
-    if (SGHidden(SGKeyHideAds) && [adView isSubclassOfClass:UIView.class] &&
+    if (SGEnabled(SGKeyHideAds) && [adView isSubclassOfClass:UIView.class] &&
         compatibleMethod(adView, selector, 2)) {
         %init(AdViews);
     }
     Class upsellView = objc_getClass("_TtC13Upsells_UIKit29SelfLoadingUpsellBannerUIView");
-    if (SGHidden(SGKeyHideUpsells) && [upsellView isSubclassOfClass:UIView.class] &&
+    if (SGEnabled(SGKeyHideUpsells) && [upsellView isSubclassOfClass:UIView.class] &&
         compatibleMethod(upsellView, selector, 2)) {
         %init(UpsellViews);
     }

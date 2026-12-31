@@ -2,6 +2,7 @@
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
 #import "AppIcon.h"
+#import "AppIconError.h"
 
 static id ofClass(id value, Class kind) {
     return [value isKindOfClass:kind] ? value : nil;
@@ -182,10 +183,7 @@ void SGAppIconSet(NSString *icon, void (^done)(BOOL ok)) {
             if (done) done(error == nil);
             if (!error) return;   // iOS says so itself when it worked
             SGLog(@"app icon: %@ not set: %@", SGAppIconLabel(icon), SGErrorCode(error));
-            // A re-signed install, or a call while the app is not frontmost, can be refused; without
-            // a word the row looks broken.
-            SGPresentInformation(SGTopController(), SGL(@"settings.appicon.error.alert.title", @"The Icon Did Not Change"),
-                                 SGL(@"settings.appicon.error.alert.message", @"iOS did not let Spotify change the icon. Open Spotify from the Home Screen, then try again."));
+            SGPresentAppIconError(NSBundle.mainBundle.bundleIdentifier);
         });
     }];
 }

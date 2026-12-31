@@ -2,7 +2,7 @@
 #import <objc/runtime.h>
 #import "Shared/AdBlock/RadioModes.h"
 
-BOOL SGHidden(NSString *key) { return getenv("SG_RADIO_TEST_OFF") == NULL; }
+BOOL SGEnabled(NSString *key) { return getenv("SG_RADIO_TEST_OFF") == NULL; }
 @interface SPTPlayerRestrictions : NSObject <NSCopying>
 @property NSSet *disallowTogglingShuffleReasons, *disallowTogglingRepeatContextReasons, *disallowTogglingRepeatTrackReasons;
 - (NSDictionary *)serializedDictionary;
@@ -157,7 +157,7 @@ static void setReasons(SPTPlayerRestrictions *r, NSSet *v) {
     r.disallowTogglingRepeatTrackReasons = v;
 }
 int main(void) { @autoreleasepool {
-    BOOL active = SGHidden(nil);
+    BOOL active = SGEnabled(nil);
     CHECK(!SGRadioModeReasonsOnly(nil));
     CHECK(!SGRadioModeReasonsOnly((id)@[@"radio"]));
     CHECK(!SGRadioModeReasonsOnly([NSSet set]));
@@ -168,12 +168,16 @@ int main(void) { @autoreleasepool {
     player.state.playbackId = @"playback-123"; player.state.contextURI = @"context-A";
     originalOptions = [ESPCommandOptions new];
     originalOptions.onlyForLocalDevice = YES; originalOptions.onlyForPlaybackId = @"playback-123";
-    NSArray *cases = @[@[], @[@"radio"], @[@"autoplay"], @[@"endless_context"],
-        @[@"radio", @"autoplay", @"endless_context"], @[@"ad_disallow"], @[@"radio", @"ad_disallow"],
-        @[@"autoplay", @"mft_disallow"], @[@"autoplay", @"future_unknown_reason"], @[@"jam_is_active"]];
+    NSArray *radio = @[@[@"radio"], @[@"endless_context"], @[@"radio", @"endless_context"]];
+    NSArray *autoplay = @[@[@"autoplay"], @[@"radio", @"endless_context", @"autoplay"]];
+    NSArray *cases = [@[@[], @[@"ad_disallow"], @[@"radio", @"ad_disallow"],
+        @[@"radio", @"mft_disallow"], @[@"radio", @"future_unknown_reason"], @[@"jam_is_active"]]
+        arrayByAddingObjectsFromArray:[radio arrayByAddingObjectsFromArray:autoplay]];
+    SPTPlayerOptionOverrides *changes = [SPTPlayerOptionOverrides new];
+    SPTPlayerOptions *repeatState = [SPTPlayerOptions new];
     for (NSArray *values in cases) {
         NSSet *reasons = [NSSet setWithArray:values]; setReasons(r, reasons);
-        BOOL overridden = active && SGRadioModeReasonsOnly(reasons);
+        BOOL overridden = active && [radio containsObject:values];
         CHECK([r.disallowTogglingShuffleReasons isEqual:overridden ? [NSSet set] : reasons]);
         CHECK(r.disallowTogglingShuffle == (!overridden && reasons.count > 0));
         CHECK([r.disallowTogglingRepeatContextReasons isEqual:overridden ? [NSSet set] : reasons]);
@@ -197,6 +201,24 @@ int main(void) { @autoreleasepool {
             CHECK([[requests[2] valueForKey:@"repeatingTrack"] boolValue] == toggle.boolValue);
             CHECK(!originalOptions.overrideRestrictions);
         }
+        if (![radio containsObject:values] && ![autoplay containsObject:values]) continue;
+        if (!overridden) CHECK(SGPlayerAdvanceRepeat(player, repeatState) == nil);
+        for (NSArray *bits in @[@[@YES, @NO], @[@YES, @YES], @[@NO, @NO]]) {
+            changes.repeatingContext = bits[0]; changes.repeatingTrack = bits[1];
+            ESPSetOptionsRequest *request = [player setOptions:changes loggingParams:nil];
+            CHECK(request.options.overrideRestrictions == overridden);
+            CHECK(request.options.onlyForLocalDevice);
+            CHECK(request.changes == changes);
+            if (!overridden) continue;
+            request = SGPlayerAdvanceRepeat(player, repeatState);
+            CHECK([request isKindOfClass:ESPSetOptionsRequest.class]);
+            CHECK(request.options.overrideRestrictions);
+            CHECK(request.options.onlyForLocalDevice);
+            CHECK([request.repeatingContext isEqual:bits[0]]);
+            CHECK([request.repeatingTrack isEqual:bits[1]]);
+            repeatState.repeatingContext = [bits[0] boolValue];
+            repeatState.repeatingTrack = [bits[1] boolValue];
+        }
     }
     player.state.restrictions = r;
     // Scope is per mode, and a direct ESP request never inherits a completed call's decision.
@@ -213,31 +235,6 @@ int main(void) { @autoreleasepool {
     // A blocked nested command must not lose its caller's permitted decision.
     nested = ^{ CHECK(((ESPSetRepeatingTrackRequest *)[player setRepeatingTrack:YES]).options == originalOptions); };
     CHECK(((ESPSetShufflingContextRequest *)[player setShufflingContext:YES]).options.overrideRestrictions == active);
-    // The UI's combined request: off -> context -> track -> off, no incidental speed/mode bypass.
-    setReasons(r, [NSSet setWithObject:@"autoplay"]);
-    SPTPlayerOptionOverrides *changes = [SPTPlayerOptionOverrides new];
-    for (NSArray *bits in @[@[@YES, @NO], @[@YES, @YES], @[@NO, @NO]]) {
-        changes.repeatingContext = bits[0]; changes.repeatingTrack = bits[1];
-        ESPSetOptionsRequest *request = [player setOptions:changes loggingParams:nil];
-        CHECK(request.options.overrideRestrictions == active);
-        CHECK(request.options.onlyForLocalDevice);
-        CHECK(request.changes == changes);
-    }
-    // Autoplay blocks both modes unless RadioModes lifts the restrictions.
-    SPTPlayerOptions *repeatState = [SPTPlayerOptions new];
-    if (!active) {
-        CHECK(SGPlayerAdvanceRepeat(player, repeatState) == nil);
-    } else for (NSArray *expected in @[@[@YES, @NO], @[@YES, @YES], @[@NO, @NO]]) {
-        id result = SGPlayerAdvanceRepeat(player, repeatState);
-        CHECK([result isKindOfClass:ESPSetOptionsRequest.class]);
-        ESPSetOptionsRequest *request = result;
-        CHECK(request.options.overrideRestrictions);
-        CHECK(request.options.onlyForLocalDevice);
-        CHECK([request.repeatingContext isEqual:expected[0]]);
-        CHECK([request.repeatingTrack isEqual:expected[1]]);
-        repeatState.repeatingContext = [expected[0] boolValue];
-        repeatState.repeatingTrack = [expected[1] boolValue];
-    }
     // On a normal unrestricted context, SGPlayerAdvanceRepeat still uses setOptions:loggingParams: without override.
     setReasons(r, [NSSet set]);
     player.state.playbackId = @"normal-playback"; player.state.contextURI = @"spotify:album:normal";
@@ -254,14 +251,14 @@ int main(void) { @autoreleasepool {
     }
     // Mixed non-radio restriction blocks override for SGPlayerAdvanceRepeat.
     player.state.playbackId = @"playback-123"; player.state.contextURI = @"context-A";
-    setReasons(r, [NSSet setWithObject:@"autoplay"]);
-    r.disallowTogglingRepeatTrackReasons = [NSSet setWithObjects:@"autoplay", @"ad_disallow", nil];
+    setReasons(r, [NSSet setWithObject:@"radio"]);
+    r.disallowTogglingRepeatTrackReasons = [NSSet setWithObjects:@"radio", @"ad_disallow", nil];
     ESPSetOptionsRequest *mixed = SGPlayerAdvanceRepeat(player, repeatState);
     if (active) {
         CHECK(mixed.options == originalOptions);
         CHECK([mixed.repeatingContext isEqual:@YES] && [mixed.repeatingTrack isEqual:@NO]);
     } else CHECK(mixed == nil);
-    setReasons(r, [NSSet setWithObject:@"autoplay"]);
+    setReasons(r, [NSSet setWithObject:@"radio"]);
     player.state.restrictions = r;
     (void)player.state; // Observe positive radio evidence before an optimistic empty update.
     reconstructState = YES;
@@ -273,7 +270,7 @@ int main(void) { @autoreleasepool {
     changes.playbackSpeed = nil; changes.modes = @{@"media": @"VIDEO"};
     CHECK(((ESPSetOptionsRequest *)[player setOptions:changes loggingParams:nil]).options == originalOptions);
     changes.modes = nil;
-    r.disallowTogglingRepeatTrackReasons = [NSSet setWithObjects:@"autoplay", @"ad_disallow", nil];
+    r.disallowTogglingRepeatTrackReasons = [NSSet setWithObjects:@"radio", @"ad_disallow", nil];
     CHECK(((ESPSetOptionsRequest *)[player setOptions:changes loggingParams:nil]).options == originalOptions);
     changes.repeatingTrack = nil; // Unchanged, so its restriction cannot block repeat-context.
     CHECK(((ESPSetOptionsRequest *)[player setOptions:changes loggingParams:nil]).options.overrideRestrictions == active);

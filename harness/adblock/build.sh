@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run the real Hub hook on macOS; an optional source path supports isolated mutation checks.
+# Run the real hooks on macOS; an optional Hub source path supports isolated mutation checks.
 set -eu
 SDKROOT=$(xcrun --sdk macosx --show-sdk-path)
 export SDKROOT
@@ -8,8 +8,9 @@ SRC=$(cd ../../tweak/Sources && pwd)
 OUT=$(mktemp -d /tmp/retrine-adblock.XXXXXX)
 trap 'rm -rf "$OUT"' EXIT HUP INT TERM
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "${1:-$SRC/Shared/AdBlock/AdHubs.x}" > "$OUT/AdHubs.m"
+"${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Shared/AdBlock/AdPopups.x" > "$OUT/AdPopups.m"
 xcrun clang -fobjc-arc -O0 -Wall -Werror -I shim -I ../shared/foundation -I "$SRC/Shared/AdBlock" \
-    check.m "$OUT/AdHubs.m" -framework Foundation -o "$OUT/adblock-check"
+    check.m "$OUT/AdHubs.m" "$OUT/AdPopups.m" -framework Foundation -o "$OUT/adblock-check"
 for ads in 0 1; do
     for upsells in 0 1; do
         HIDE_ADS=$ads HIDE_UPSELLS=$upsells "$OUT/adblock-check"
@@ -22,7 +23,12 @@ for ads in 0 1; do
     for upsells in 0 1; do
         HIDE_ADS=$ads HIDE_UPSELLS=$upsells "$OUT/services-check"
         SPOTIFY_920=1 HIDE_ADS=$ads HIDE_UPSELLS=$upsells "$OUT/services-check"
+        FAKE_PREMIUM=0 HIDE_ADS=$ads HIDE_UPSELLS=$upsells "$OUT/services-check"
+        FAKE_PREMIUM=1 HIDE_ADS=$ads HIDE_UPSELLS=$upsells "$OUT/services-check"
     done
+done
+for dest in missing abi layout; do
+    DEST=$dest FAKE_PREMIUM=1 "$OUT/services-check"
 done
 xcrun clang -fobjc-arc -fblocks -O0 -Wall -Werror -I shim -I ../shared/foundation -I "$SRC/Shared/AdBlock" \
     feeds-check.m "$SRC/Shared/AdBlock/Feeds.m" "$SRC/Shared/AdBlock/Protobuf.m" -framework Foundation -o "$OUT/feeds-check"

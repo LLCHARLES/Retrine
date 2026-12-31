@@ -875,6 +875,9 @@ static void checkIndexedLyrics(void) {
     CHECK(!SGLyricsIndexedRowsIn([maxWire stringByAppendingString:@"\nL2001\t한😀"], 2001));
     CHECK(!SGLyricsTranslationPrompt((id)@[@42], @"ko") && !SGLyricsTranslationPrompt(@[@"a"], @""));
 
+    CHECK([SGOpenAIReplyIn(chatReply(@"[\"1\",\"3\",\"5\"]"), 5, SGLyricsReplyRows) isEqual:(@[@"1", @"3", @"5"])]);
+    CHECK(!SGOpenAIReplyIn(chatReply(@"[\"1\",null,\"5\"]"), 5, SGLyricsReplyRows));
+
     // Envelope failures take priority even when every expected row is present.
     NSString *problem;
     for (NSString *reason in @[@"length", @"content_filter", @"tool_calls", @"", @"stop_sequence"]) {

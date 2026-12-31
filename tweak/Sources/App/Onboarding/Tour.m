@@ -369,7 +369,7 @@ static NSArray<NSString *> *adKeys(void) {
 }
 
 static BOOL adFree(void) {
-    for (NSString *key in adKeys()) if (!SGHidden(key)) return NO;
+    for (NSString *key in adKeys()) if (!SGEnabled(key)) return NO;
     return YES;
 }
 
@@ -504,10 +504,9 @@ static BOOL adFree(void) {
     _legacy.selected = !redesigned;
     _note = [self noteView];
 
-    // No ads starts on the first time. On later visits it reflects all three switches; off leaves them alone.
     _ads = [UISwitch new];
     _ads.onTintColor = SGAccentFill();
-    _ads.on = !seen || adFree();
+    _ads.on = adFree();
     _adsCard = [[SGLookCard alloc] initWithSymbol:@"speaker.slash" title:SGL(@"settings.onboarding.ads.title", @"No ads")
                                          subtitle:SGL(@"settings.onboarding.ads.offers", @"No ads, no Premium offers, and Premium spoofed.") accessory:_ads];
     [_adsCard addTarget:self action:@selector(toggleAds) forControlEvents:UIControlEventTouchUpInside];
@@ -518,7 +517,7 @@ static BOOL adFree(void) {
     if (@available(iOS 17.0, *)) _adsCard.accessibilityTraits = UIAccessibilityTraitToggleButton;
     else _adsCard.accessibilityTraits = UIAccessibilityTraitButton;
     UILabel *adsText = [UILabel new];
-    adsText.text = SGL(@"settings.onboarding.ads.note", @"Three switches of Premium, ads & privacy, applied at the restart; off leaves each as it is. Spoof Premium is "
+    adsText.text = SGL(@"settings.onboarding.ads.note", @"Changing this setting turns all three switches in Premium, ads & privacy on or off after restart. Spoof Premium is "
                    @"untested and can end in a forced logout; a Premium account gains nothing from it. Offline, audio quality and "
                    @"sessions stay the server's.");
     UIStackView *adsNote = noteLine(SGSymbolView(@"info.circle.fill", 15, UIImageSymbolWeightSemibold, 22), adsText);
@@ -687,7 +686,7 @@ static BOOL adFree(void) {
 // The look and the ad switches are read at launch, so a choice that differs from the running one ends the
 // tour in a restart.
 - (BOOL)needsRestart {
-    return _redesigned.selected != SGRedesignedUI() || (_ads.on && !adFree()) || _sponsor.on != SGHidden(SGKeySponsorBlock);
+    return _redesigned.selected != SGRedesignedUI() || _ads.on != adFree() || _sponsor.on != SGHidden(SGKeySponsorBlock);
 }
 
 - (void)toggleSponsor {
@@ -716,7 +715,7 @@ static BOOL adFree(void) {
 - (void)completeTour:(BOOL)restart {
     SGSetEnabled(SGKeyOnboardingSeen, YES);
     SGSetRedesignedUI(_redesigned.selected);
-    if (_ads.on) for (NSString *key in adKeys()) SGSetEnabled(key, YES);
+    if (_ads.on != adFree()) for (NSString *key in adKeys()) SGSetEnabled(key, _ads.on);
     if (_sponsor.on != SGHidden(SGKeySponsorBlock)) SGSetEnabled(SGKeySponsorBlock, _sponsor.on);
     if (restart) {
         SGRestartSpotify();

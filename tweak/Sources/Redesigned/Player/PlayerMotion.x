@@ -16,7 +16,7 @@
 //
 // The clip holds still when the moving field does (SGRField.m): out of a window, with the app not in front,
 // while the player opens or closes automatically, and while the song is paused. Under Reduce Motion, Low Power Mode or
-// serious heat the clip goes away: the cover stays over Fluid until the clip can be looked up again.
+// a heat hold the clip goes away: the cover stays over Fluid until the clip can be looked up again.
 // While a clip is showing, the Fluid field under it is held still too, and once the clip has faded in it is
 // hidden (the field's covered): the field's color is what shows above the clip on the pull that dismisses.
 //
@@ -58,7 +58,7 @@
 // square clips play full-screen behind the player at least kStillLeastAspect tall instead.
 //
 // With the full-screen cover on (SGRKeyPlayerAnimatedStill, off until switched on), a track without a playable clip
-// (lookup miss, poster/playback failure, or video motion held off by Reduce Motion, Low Power Mode or serious heat)
+// (lookup miss, poster/playback failure, or video motion held off by Reduce Motion, Low Power Mode or a heat hold)
 // shows its cover the way a clip is shown, as a still: the same view (its foot, the blur under the controls, the dim
 // and the lyrics' blur), at least kStillLeastAspect tall, so a square cover fills the top of the screen cut at its
 // sides, with a scrim of its own under the status bar and the header's controls (kStillScrimTop). The cover is the
@@ -79,6 +79,7 @@
 #import "Shared/Player/SGPlayingArtwork.h"
 #if SG_CLOVER
 #import "Shared/ShaderPort/SGShaderPort.h"
+#import "Redesigned/ShaderPort/SGRShaderElements.h"
 #endif
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/Player/PlayerState.h"
@@ -122,8 +123,7 @@ static const size_t kFootSamples = 4;
 static const CGFloat kCanvasAspect = 1.5;
 // A clip no taller than this is square and plays inside the cover; anything taller plays behind the player.
 static const CGFloat kSquareAspect = 1.05;
-// The blur starts at the seam, or this share of the screen down where that is higher, so it is under the
-// controls whatever the clip's shape; it is whole kBlurRamp points below its start.
+// A full-height clip goes soft over the title, reaching full blur by the controls.
 static const CGFloat kBlurByControls = 0.6, kBlurRamp = 96;
 // Seconds a clip may be on screen in front without drawing a frame before it is given up.
 static const NSTimeInterval kGiveUp = 5;
@@ -219,9 +219,6 @@ enum { kVeilColumns = 32, kVeilRows = 48, kVeilSamples = 16 };
 // glide with the clip, as the Music app's lower part moves with its cover.
 static const NSTimeInterval kLiveEvery = 1.0 / 5;
 static const float kLiveFollow = 0.725375f; // 1 - (1 - 0.35)^3 preserves the 15 Hz easing.
-// The material blur under the controls tints the bottom of the player gray, which the Music app's player does not
-// have: its colors run on to the bottom untouched. NO leaves the blur's view in place with no effect on it.
-static const BOOL kSeamBlur = NO;
 // Under a cover shorter than the screen the Music app does not cut from the sharp cover to its colors at one line: the
 // cover goes soft from well above its bottom edge (over the title), more the further down, and goes on below its edge
 // as itself blurred and mirrored. Replicate the blurred surface rather than attaching another video layer per mirror.
@@ -492,6 +489,12 @@ static void fadeCoverMask(CALayer *covers, CALayer *mask, float opacity, BOOL an
 
 static __weak UIView *sg_openingOverlay;
 
+@interface SGRCoverPagerMask : CALayer
+@property(nonatomic, strong) CALayer *prior;
+@end
+@implementation SGRCoverPagerMask
+@end
+
 // A mask rather than alpha: the covers still take the swipe that changes track, and the lyrics, which fade
 // the list by its alpha as they come and go, cannot bring the cover back.
 typedef NS_ENUM(NSInteger, SGRCoverMaskUpdate) {
@@ -511,7 +514,7 @@ static void setCoverShown(BOOL shown, SGRCoverMaskUpdate update) {
         if (update != SGRCoverImmediate && mask.opacity == 1 && SGRPlayerBackgroundFromArtwork(SGRPlayerBackground())) return;
         fadeCoverMask(covers, mask, 1, update == SGRCoverFade, ^{
             if (covers.mask == mask && mask.opacity == 1) {
-                covers.mask = nil;
+                covers.mask = ((SGRCoverPagerMask *)mask).prior;
                 if (sg_maskedCovers == covers) sg_maskedCovers = nil;
             }
         });
@@ -521,11 +524,17 @@ static void setCoverShown(BOOL shown, SGRCoverMaskUpdate update) {
         if (update == SGRCoverImmediate) [mask removeAnimationForKey:@"opacity"];
         return;
     }
-    if (mask && !ours) return;
+    if (mask && !ours && !sg_motion.fullWidth) return;
     if (sg_maskedCovers != covers && sg_coverMask && sg_maskedCovers.mask == sg_coverMask)
-        sg_maskedCovers.mask = nil;
-    if (!mask) {
-        mask = [CALayer layer];
+        sg_maskedCovers.mask = ((SGRCoverPagerMask *)sg_coverMask).prior;
+#if SG_CLOVER
+    // Clover already hides this pager and must still find its mask when it relinquishes the field.
+    if ([mask isKindOfClass:SGRShaderCoverMask.class]) return;
+#endif
+    if (!ours) {
+        SGRCoverPagerMask *replacement = [SGRCoverPagerMask layer];
+        replacement.prior = mask;
+        mask = replacement;
         mask.backgroundColor = UIColor.blackColor.CGColor;
         covers.mask = mask;
         sg_coverMask = mask;
@@ -742,7 +751,7 @@ BOOL SGRPlayerVideoShowing(void) {
     return sg_customVideo || SGCustomVideos().fullscreen || SGRPlayerNativeVideoShowing();
 }
 
-// Reduce Motion asks for no looping clip; low power or serious heat spares the video decoding.
+// Reduce Motion asks for no looping clip; power and heat holds spare the video decoding.
 static BOOL motionAllowed(void) {
     return !SGRReduceMotion() && !SGRMotionHeldForPowerOrHeat();
 }
@@ -1059,6 +1068,7 @@ static void restFullWidth(void) {
     if (sg_motion.fullWidth) {
         sg_shown = playing;
         [sg_motion showFullWidth:cover animated:seen(sg_motion)];
+        setCoverShown(NO, SGRCoverLayout);
         return;
     }
     clear(YES);
@@ -1451,7 +1461,7 @@ static void prepareOpeningFrame(NSString *track) {
 
 // A skip on screen leaves the last clip a moment for the next one's to cross over, and the same track
 // walked again (its Canvas came late) keeps its clip until the new one does. Otherwise the clip goes: at
-// once where it cannot be seen, with a fade for Spotify's video, under Reduce Motion, Low Power Mode or serious heat, and
+// once where it cannot be seen, with a fade for Spotify's video, under Reduce Motion, Low Power Mode or a heat hold, and
 // when the background is not Animated.
 static BOOL beginTrack(NSString *track) {
     sg_track = track;
@@ -1717,7 +1727,7 @@ static void lifecycleChanged(NSNotificationName name) {
                 if (nowAllowed != allowed || fieldChanged) {
                     optimized = nowOptimized;
                     allowed = nowAllowed;
-                    SGLog(@"redesign player: animated artwork %@", allowed ? @"allowed again, the clip looked up" : @"held off by Reduce Motion, Low Power Mode or serious heat, Fluid shows");
+                    SGLog(@"redesign player: animated artwork %@", allowed ? @"allowed again, the clip looked up" : @"held off by Reduce Motion, Low Power Mode or heat, Fluid shows");
                     SGRLyricsBackgroundKind previous = SGRActiveLyricsBackground();
                     SGRSyncLyricsBackground();
                     if (previous == SGRActiveLyricsBackground()) [sg_follower restart];

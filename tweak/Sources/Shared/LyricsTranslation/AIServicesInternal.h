@@ -45,7 +45,12 @@ NSArray<NSString *> *SGLyricsWebTexts(NSArray<SGKaraokeLine *> *lines, NSUIntege
 
 NSArray<NSString *> *SGLyricsAIArrayIn(id content, NSUInteger count);
 // Prose uses JSON with mandatory successful completion metadata; existing JSON lyric/title jobs retain their contract.
-typedef NS_ENUM(NSInteger, SGLyricsReplyFormat) { SGLyricsReplyJSON, SGLyricsReplyIndexed, SGLyricsReplyProse, SGLyricsReplyList };
+typedef NS_ENUM(NSInteger, SGLyricsReplyFormat) { SGLyricsReplyJSON, SGLyricsReplyIndexed, SGLyricsReplyProse, SGLyricsReplyList, SGLyricsReplyRows };
+static inline SGLyricsAI SGAIServiceForTag(NSString *tag) {
+    if ([tag isEqual:@"gemini"]) return SGLyricsAIGemini;
+    if ([tag isEqual:@"openai"]) return SGLyricsAIOpenAI;
+    return SGLyricsAIClaude;
+}
 NSArray<NSString *> *SGLyricsAIListIn(id content, NSUInteger count, SGLyricsReplyFormat format);
 void SGGeminiTranslateLyrics(NSString *, NSArray *, NSString *, SGLyricsReplyFormat, SGTranslationTransport, SGLyricsTranslated);
 void SGClaudeTranslateLyrics(NSString *, NSArray *, NSString *, SGLyricsReplyFormat, SGTranslationTransport, SGLyricsTranslated);

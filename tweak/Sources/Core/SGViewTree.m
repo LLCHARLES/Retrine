@@ -177,7 +177,7 @@ static void stripBackgrounds(UIView *view) {
     Class cls = view.class;
     // The karaoke views paint nothing to strip and hold a label for every word in sight.
     if (SGClassNamed(cls, @"SGRKaraoke")) return;
-    if (!SGKeepsColor(view)) view.layer.backgroundColor = NULL;
+    if (view.layer.backgroundColor && !SGKeepsColor(view)) view.layer.backgroundColor = NULL;
     if ([view.layer isKindOfClass:CAGradientLayer.class] || SGClassNamed(cls, @"GradientView")) view.hidden = YES;
     for (CALayer *layer in view.layer.sublayers) {
         if ([layer isKindOfClass:CAGradientLayer.class]) layer.hidden = YES;

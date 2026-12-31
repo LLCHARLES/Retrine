@@ -11,6 +11,7 @@ device=$(python3 "$here/../sim-pool.py" create "RetrinePageBar-$$" com.apple.Cor
 xcrun simctl install "$device" "$out/app/AppearancePageHarness.app"
 python3 -B "$here/../sim-launch.py" "$device" com.vojta.appearancepageharness studio-check accent=123456 -spotifyglass.redesign NO
 python3 -B "$here/../sim-launch.py" "$device" com.vojta.appearancepageharness redesign studio-check raccent=123456 -spotifyglass.redesign YES -spotifyglass.redesign.untested YES
+python3 -B "$here/../sim-launch.py" "$device" com.vojta.appearancepageharness redesign studio-check raccent=123456 -harness.below26 YES -spotifyglass.redesign YES -spotifyglass.redesign.untested YES
 python3 -B "$here/../sim-launch.py" "$device" com.vojta.appearancepageharness font-preview
 python3 -B "$here/../sim-launch.py" "$device" com.vojta.appearancepageharness redesign font-preview
 python3 -B "$here/../sim-launch.py" "$device" com.vojta.appearancepageharness redesign menu-editor

@@ -78,13 +78,14 @@ void SGEnablePlayingArtwork(BOOL enabled) {}
 @implementation SideDrawerListRootView @end
 
 static void policy(void) {
-    HARNESS_CHECK(SGParticleMotionPolicy(NO, NO, NSProcessInfoThermalStateNominal, NO) == 1);
-    HARNESS_CHECK(SGParticleMotionPolicy(YES, NO, NSProcessInfoThermalStateNominal, NO) == 0);
-    HARNESS_CHECK(SGParticleMotionPolicy(NO, YES, NSProcessInfoThermalStateNominal, NO) == 0);
-    HARNESS_CHECK(SGParticleMotionPolicy(NO, NO, NSProcessInfoThermalStateNominal, YES) == 0);
-    HARNESS_CHECK(SGParticleMotionPolicy(NO, NO, NSProcessInfoThermalStateFair, NO) == .5);
-    HARNESS_CHECK(SGParticleMotionPolicy(NO, NO, NSProcessInfoThermalStateSerious, NO) == 0);
-    HARNESS_CHECK(SGParticleMotionPolicy(NO, NO, NSProcessInfoThermalStateCritical, NO) == 0);
+    HARNESS_CHECK(SGParticleMotionPolicy(NO, NO, NSProcessInfoThermalStateNominal) == 1);
+    HARNESS_CHECK(SGParticleMotionPolicy(YES, NO, NSProcessInfoThermalStateNominal) == 0);
+    HARNESS_CHECK(SGParticleMotionPolicy(NO, NO, NSProcessInfoThermalStateFair) == .5);
+    HARNESS_CHECK(SGParticleMotionPolicy(NO, NO, NSProcessInfoThermalStateSerious) == 0);
+    SGSetEnabled(SGKeyOptimizeLowPower, NO);
+    HARNESS_CHECK(SGParticleMotionPolicy(NO, NO, NSProcessInfoThermalStateSerious) == .5);
+    HARNESS_CHECK(SGParticleMotionPolicy(NO, NO, NSProcessInfoThermalStateCritical) == 0);
+    HARNESS_CHECK(SGParticleMotionPolicy(NO, YES, NSProcessInfoThermalStateNominal) == 0);
 }
 
 static unsigned visibleBands(UIView *canvas) {

@@ -363,7 +363,7 @@ static BOOL inCoverCell(UIView *tilt) {
     sg_hideLyricsInline = SGHidden(SGHideLyricsInline);
     SGObserveNativePreferences(^{
         cardMask = SGNativeMarkerMask(cards, kCards);
-        hideAds = SGHidden(SGKeyHideAds);
+        hideAds = SGEnabled(SGKeyHideAds);
         hideLiveEvents = SGHidden(SGHideLiveEvents);
         SGNativePlayerFilter = (hideAds || cardMask) ? collapsed : NULL;
     });

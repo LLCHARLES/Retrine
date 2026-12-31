@@ -4,6 +4,11 @@
 #import "Redesigned/Album/AlbumNotes.h"
 #import "Redesigned/Album/AlbumSpotifyCounts.h"
 #import "Redesigned/Album/Album.h"
+#import "Redesigned/Album/AlbumRecommendations.h"
+#import "Redesigned/Album/AlbumRadio.h"
+#import "Redesigned/Kit/SGRRefit.h"
+#import "Shared/Account/SGAccountScope.h"
+#import "Shared/SpotifyMetadata/SGSpotifyDiscography.h"
 #import <objc/runtime.h>
 #import <objc/message.h>
 
@@ -20,7 +25,7 @@ UIColor *SGRPrimary(void) { return UIColor.whiteColor; }
 UIColor *SGRSecondary(void) { return UIColor.grayColor; }
 UIColor *SGRPageSecondary(void) { return UIColor.grayColor; }
 BOOL SGRedesignedUI(void) { return YES; }
-BOOL SGEnabled(NSString *key) { return ![key isEqual:SGRKeyAlbumHideConcerts]; }
+BOOL SGEnabled(NSString *key) { return ![key isEqual:SGRKeyAlbumHideConcerts] && ![key isEqual:SGRKeyAlbumHideYouMightLike]; }
 BOOL SGHidden(NSString *key) { return SGFlag(key, NO); }
 void SGPrefsChanged(void) {} // Fixture preferences are read directly, without a cache.
 BOOL SGClassNamed(Class cls, NSString *name) { return [NSStringFromClass(cls) containsString:name]; }
@@ -95,6 +100,7 @@ UIView *SGRFindByIdentifier(UIView *view, NSString *identifier, const void *key)
 - (NSInteger)numberOfItemsInSection:(NSInteger)section { return [self.snapshotCounts[section] integerValue]; }
 - (void)layoutSubviews {}
 - (void)reloadData {}
+- (void)insertItemsAtIndexPaths:(NSArray<NSIndexPath *> *)paths {}
 - (void)reloadItemsAtIndexPaths:(NSArray<NSIndexPath *> *)paths {}
 - (void)reloadSections:(NSIndexSet *)sections {}
 - (void)performBatchUpdates:(void (NS_NOESCAPE ^)(void))updates completion:(void (^)(BOOL))completion {
@@ -221,12 +227,41 @@ static NSData *ratings(NSArray *entries) {
 }
 
 static SGSpotifyMetadataReply replyToBatch;
+static NSString *currentAlbum;
+static void (^stationReply)(id, NSInteger);
+static NSUInteger stations;
+const CGFloat SGRSideMargin = 16, SGRGrid = 8, SGRRadiusArtwork = 12, SGRRadiusThumb = 6;
+void SGRModeFinishCover(UIView *art) {}
+static NSString *opened;
+BOOL SGOpenSpotifyURI(NSURL *uri) { opened = uri.absoluteString; return YES; }
+SGPlayLog *SGListeningLog(void) {
+    static SGPlayLog *log;
+    if (!log) log = [[SGPlayLog alloc] initWithPath:[CatalogRoot URLByAppendingPathComponent:@"Listening.tsv"].path];
+    return log;
+}
+NSString *SGRAlbumCoverURI(UIView *view) { return currentAlbum; }
+@implementation SGAccountScope
++ (instancetype)current {
+    static SGAccountScope *account;
+    if (!account) account = [SGAccountScope new];
+    return account;
+}
+@end
+@interface FooterFixture : NSObject
++ (NSObject *)sourceFor:(UICollectionView *)list;
+@end
+void SGSpotifyJSON(NSString *path, void (^done)(id, NSInteger)) {
+    NSString *identifier = [currentAlbum componentsSeparatedByString:@":"].lastObject;
+    CHECK([path isEqual:[@"context-resolve/v1/spotify:station:album:" stringByAppendingString:identifier]]);
+    stations++;
+    stationReply = done;
+}
 static NSUInteger spotifyRequests;
 dispatch_block_t SGSpotifyMetadataRequest(NSString *path, NSData *body, SGSpotifyMetadataReply done) {
     spotifyRequests++;
     if (body) {
         CHECK([path isEqual:SGSpotifyExtendedMetadataPath]);
-        CHECK(SGPBParse(body).count == 2);
+        if (!currentAlbum) CHECK(SGPBParse(body).count == 2);
         replyToBatch = done;
     } else {
         BOOL clean = [path isEqual:SGSpotifyAlbumMetadataPath(cleanURI)];
@@ -477,12 +512,28 @@ static Class deviceClass(NSString *name, Class base) {
     return cls;
 }
 
+@implementation SGRPageRowSizes @end
+
 @interface FooterLayout : UICollectionViewCompositionalLayout
 @property (nonatomic, copy) NSArray<NSIndexPath *> *invalidated;
+@property (nonatomic) NSUInteger refits;
+@property (nonatomic, strong) UICollectionViewLayoutAttributes *copyrightRow;
 @end
 @implementation FooterLayout
+- (UICollectionViewLayoutAttributes *)layoutAttributesForItemAtIndexPath:(NSIndexPath *)path {
+    return [path isEqual:self.copyrightRow.indexPath] ? self.copyrightRow : nil;
+}
+- (BOOL)shouldInvalidateLayoutForPreferredLayoutAttributes:(UICollectionViewLayoutAttributes *)next
+                             withOriginalAttributes:(UICollectionViewLayoutAttributes *)old {
+    self.copyrightRow = next;
+    self.refits++;
+    return NO;
+}
 - (void)invalidateLayoutWithContext:(UICollectionViewLayoutInvalidationContext *)context {
-    if (context.invalidatedItemIndexPaths.count) self.invalidated = context.invalidatedItemIndexPaths;
+    if (context.invalidatedItemIndexPaths.count) {
+        self.invalidated = context.invalidatedItemIndexPaths;
+        self.refits++;
+    }
 }
 @end
 
@@ -523,6 +574,246 @@ static void checkFooterHeadingReload(void) {
         CHECK([layout.invalidated containsObject:follower.trackPath]);
         CHECK(footerHeight(follower) == ([title isEqual:@"Concerts"] ? 96 : 0));
     }
+}
+
+static SGSpotifyRelease *release(NSString *title, NSString *artist) {
+    SGSpotifyRelease *item = [SGSpotifyRelease new];
+    item.uri = [artist stringByAppendingString:title];
+    item.title = title;
+    item.artists = artist;
+    item.artistIDs = [NSSet setWithObject:artist];
+    item.image = [NSURL URLWithString:@"https://example.invalid/cover"];
+    item.kind = SGAlbums;
+    return item;
+}
+
+static void checkRanking(void) {
+    SGSpotifyRelease *open = release(@"Open", @"Seed"), *same = release(@"Other", @"Guest");
+    open.artistIDs = [NSSet setWithObjects:@"Seed", @"Guest", nil];
+    SGSpotifyRelease *firstAlbum = release(@"First", @"Alpha"), *second = release(@"Second", @"Alpha");
+    SGSpotifyRelease *ep = release(@"Short", @"Bravo"), *favorite = release(@"New", @"Charlie");
+    SGSpotifyRelease *single = release(@"Single", @"Delta"), *compilation = release(@"Mix", @"Echo");
+    single.kind = ep.kind = SGSingles;
+    ep.ep = YES;
+    compilation.kind = SGCompilations;
+    SGSpotifyRelease *twin = release(@"Reissue", @"Other");
+    open.upc = twin.upc = @"123";
+    NSArray *radio = @[open, same, twin, single, compilation, firstAlbum, second, ep, firstAlbum,
+                       release(@"First (Deluxe)", @"Alpha"), favorite];
+    CHECK(([SGRRankAlbums(open, radio, nil) isEqual:@[firstAlbum, ep, favorite, second]]));
+    SGPlay *play = [SGPlay new];
+    play.artist = @"charlie";
+    play.album = @"Older";
+    CHECK(([SGRRankAlbums(open, radio, @[play]) isEqual:@[favorite, firstAlbum, ep, second]]));
+    play.album = @"New";
+    CHECK(([SGRRankAlbums(open, radio, @[play]) isEqual:@[firstAlbum, ep, second]]));
+    CHECK(!SGRRankAlbums(open, @[ep, favorite], nil).count);
+    NSMutableArray *many = [NSMutableArray array];
+    for (NSInteger i = 0; i < 13; i++) [many addObject:release(@"Album", @(i).stringValue)];
+    CHECK(SGRRankAlbums(open, many, nil).count == 12);
+}
+
+static NSData *gid(uint8_t n) {
+    uint8_t bytes[16] = {0};
+    bytes[15] = n;
+    return [NSData dataWithBytes:bytes length:sizeof bytes];
+}
+
+static void checkShelf(NotesCell *cell, NSInteger count, NSString *firstURI) {
+    UICollectionView *rail = (id)SGFirstView(cell, ^BOOL(UIView *part) {
+        return [part isKindOfClass:UICollectionView.class];
+    });
+    CHECK([rail.dataSource collectionView:rail numberOfItemsInSection:0] == count);
+    opened = nil;
+    [rail.delegate collectionView:rail didSelectItemAtIndexPath:[NSIndexPath indexPathForItem:0 inSection:0]];
+    CHECK([opened isEqual:firstURI]);
+}
+
+static void checkRecommendations(void) {
+    placement = SGRAlbumNotesOff;
+    CatalogFlags = @{};
+    FooterLayout *layout = [[FooterLayout alloc] initWithSectionProvider:^NSCollectionLayoutSection *(NSInteger section, id<NSCollectionLayoutEnvironment> environment) {
+        return nil;
+    }];
+    NotesCollection *list = [[NotesCollection alloc] initWithFrame:CGRectZero collectionViewLayout:layout];
+    list.traitOverrides.displayScale = 2;
+    list.snapshotCounts = @[@2];
+    NotesCell *cell = [[NotesCell alloc] initWithFrame:CGRectMake(0, 0, 390, 44)];
+    cell.trackPath = [NSIndexPath indexPathForItem:0 inSection:0];
+    [list addSubview:cell];
+    UIView *content = [deviceClass(@"MockAlbum_PageImpl20FooterStructuredData", UIView.class) new];
+    [cell.contentView addSubview:content];
+    UILabel *label = [UILabel new];
+    label.accessibilityIdentifier = @"Components.UI.SectionHeadingHome";
+    label.text = @"You might also like";
+    [content addSubview:label];
+    currentAlbum = cleanURI;
+    SGRAlbumRecommendationsUpdate(list, currentAlbum);
+    CHECK(footerHeight(cell) == 44 && !stations);
+    CatalogFlags = @{SGRKeyAlbumRecommendations:@YES};
+    CHECK(footerHeight(cell) == 0);
+    label.text = @"Quizás te guste";
+    NSObject *source = [FooterFixture sourceFor:list];
+    CHECK(source && [SGRAlbumFooterPlugin isRecommendation:0 inList:list]);
+    CHECK(footerHeight(cell) == 0);
+    list.dataSource = nil;
+    label.accessibilityIdentifier = @"Album.Copyright";
+    label.text = @"©";
+    SGRAlbumRecommendationsUpdate(list, currentAlbum);
+    SGRAlbumRecommendationsUpdate(list, currentAlbum);
+    CHECK(stations == 1 && footerHeight(cell) == 60);
+    void (^late)(id, NSInteger) = stationReply;
+    NSString *history = @"1700000000\t60000\tspotify:track:old\tOld\tArtist5\tEarlier\n";
+    CHECK([history writeToURL:[CatalogRoot URLByAppendingPathComponent:@"Listening.tsv"] atomically:YES encoding:NSUTF8StringEncoding error:nil]);
+    CatalogFlags = @{SGRKeyAlbumRecommendations:@YES, SGRKeyAlbumHideLabel:@YES};
+    currentAlbum = explicitURI;
+    SGRAlbumRecommendationsUpdate(list, currentAlbum);
+    CHECK(footerHeight(cell) == 0);
+    layout.refits = 0;
+    NSDictionary *station = @{@"pages":@[@{@"tracks":@[@{@"uri":first}, @{@"uri":last}]},
+        @{@"tracks":@[@{@"uri":@"spotify:track:0000000000000000000003"}, @{@"uri":@"spotify:track:0000000000000000000004"}]}]};
+    replyToBatch = nil;
+    late(station, 200);
+    CHECK(!replyToBatch && stations == 2);
+    stationReply(station, 200);
+    SGSpotifyMetadataReply cancelled = replyToBatch;
+    CHECK(cancelled != nil);
+    NSUInteger beforeReturn = spotifyRequests;
+    UIView *observer = SGFirstView(list, ^BOOL(UIView *part) {
+        return [part isKindOfClass:NSClassFromString(@"SGRAlbumSuggestions")];
+    });
+    CHECK(observer != nil);
+    Class original = observer.class;
+    Class attached = deviceClass(@"AttachedAlbumObserver", original);
+    CHECK(class_addMethod(attached, @selector(window), imp_implementationWithBlock(^UIWindow *(UIView *view) {
+        return (UIWindow *)view;
+    }), "@@:"));
+    [observer didMoveToWindow];
+    replyToBatch = nil;
+    object_setClass(observer, attached);
+    [observer didMoveToWindow];
+    [observer didMoveToWindow];
+    object_setClass(observer, original);
+    CHECK(spotifyRequests == beforeReturn + 1 && stations == 2);
+    cancelled(nil, 0, [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorCancelled userInfo:nil]);
+    NSMutableArray *entries = [NSMutableArray array];
+    for (int i = 4; i >= 1; i--) {
+        NSString *track = SGMetadataURI(@"track", gid(i));
+        [entries addObject:ratingEntry(track, 200, trackType, @[SGPBBytes(3, SGPBSerialize(@[SGPBBytes(1, gid(i + 2))]))])];
+    }
+    CHECK(replyToBatch != nil);
+    replyToBatch(ratings(entries), 200, nil);
+    replyToBatch = nil;
+    CatalogWait(^BOOL { return replyToBatch != nil; });
+    NSMutableArray *albums = [NSMutableArray arrayWithObject:SGPBVarint(2, 9)];
+    for (int i = 1; i <= 6; i++) {
+        NSData *artist = SGPBSerialize(@[SGPBBytes(1, gid(i)), SGPBString(2, [@"Artist" stringByAppendingString:@(i).stringValue])]);
+        NSData *image = SGPBSerialize(@[SGPBBytes(1, [NSMutableData dataWithLength:20])]);
+        [albums addObject:ratingEntry(SGMetadataURI(@"album", gid(i)), 200, @"type.googleapis.com/spotify.metadata.Album",
+            @[SGPBBytes(1, gid(i)), SGPBString(2, @(i).stringValue), SGPBBytes(3, artist),
+              SGPBVarint(4, i == 5 ? 4 : 1), SGPBBytes(9, image)])];
+    }
+    replyToBatch(SGPBSerialize(@[SGPBBytes(2, SGPBSerialize(albums))]), 200, nil);
+    replyToBatch = nil;
+    CatalogWait(^BOOL { return layout.refits != 0; });
+    CHECK([layout.invalidated isEqual:@[cell.trackPath]]);
+    CHECK(footerHeight(cell) == 276 && label.hidden);
+    CHECK(footerHeight(cell) == 276 && layout.refits == 1);
+    CHECK([SGRFirstLabelText(cell.subviews.lastObject) isEqual:@"You might like"]);
+    checkShelf(cell, 4, @"spotify:album:0000000000000000000005");
+    NSUInteger requests = spotifyRequests;
+    SGPlay *play = [SGPlay new];
+    play.end = 1700000300;
+    play.ms = 60000;
+    play.title = @"Just played";
+    play.artist = @"Artist5";
+    play.album = @"5";
+    play.uri = first;
+    [SGListeningLog() record:play];
+    SGRAlbumRecommendationsUpdate(list, nil);
+    CHECK(footerHeight(cell) == 0);
+    layout.refits = 0;
+    SGRAlbumRecommendationsUpdate(list, currentAlbum);
+    UIView *returning = SGFirstView(list, ^BOOL(UIView *part) { return [part isKindOfClass:original]; });
+    CHECK(returning != nil);
+    [returning didMoveToWindow];
+    @autoreleasepool {
+        CatalogWait(^BOOL { return [returning valueForKeyPath:@"radio.deferred"] != nil; });
+    }
+    CHECK(layout.refits == 0 && footerHeight(cell) == 0);
+    object_setClass(returning, attached);
+    [returning didMoveToWindow];
+    [returning didMoveToWindow];
+    object_setClass(returning, original);
+    CHECK(layout.refits == 1);
+    CHECK(stations == 2 && spotifyRequests == requests && footerHeight(cell) == 276);
+    checkShelf(cell, 3, @"spotify:album:0000000000000000000003");
+
+    SGRAlbumRecommendationsUpdate(list, nil);
+    SGRPageRowSizes *rows = [SGRPageRowSizes new];
+    rows.width = 390;
+    rows.sgr_pageRowHeights = [NSMutableDictionary dictionary];
+    objc_setAssociatedObject(layout, @selector(sgr_pageRowHeights), rows, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    list.frame = CGRectMake(0, 0, 390, 640);
+    cell.trackPath = [NSIndexPath indexPathForItem:1 inSection:0];
+    layout.copyrightRow = [UICollectionViewLayoutAttributes layoutAttributesForCellWithIndexPath:cell.trackPath];
+    layout.copyrightRow.frame = CGRectMake(0, 900, 390, 0);
+    SGRAlbumRecommendationsUpdate(list, currentAlbum);
+    rows.sgr_pageRowHeights[cell.trackPath] = @(footerHeight(cell));
+    CHECK([rows.sgr_pageRowHeights[cell.trackPath] isEqual:@0]);
+    [cell removeFromSuperview];
+    layout.refits = 0;
+    CatalogWait(^BOOL { return layout.refits != 0; });
+    CHECK(list.contentOffset.y == 0 && layout.refits == 1);
+    CHECK(layout.copyrightRow.size.height == 276 && [rows.sgr_pageRowHeights[cell.trackPath] isEqual:@276]);
+    [list addSubview:cell];
+    CHECK(footerHeight(cell) == 276 && label.hidden);
+    puts("album notes: late shelf refitted the recycled zero-height copyright once at opening");
+    [cell removeFromSuperview];
+    currentAlbum = cleanURI;
+    SGRAlbumRecommendationsUpdate(list, currentAlbum);
+    CHECK(layout.copyrightRow.size.height == 0);
+    stationReply(station, 200);
+    CHECK(replyToBatch != nil);
+    replyToBatch(ratings(entries), 200, nil);
+    replyToBatch = nil;
+    CatalogWait(^BOOL { return replyToBatch != nil; });
+    replyToBatch(SGPBSerialize(@[SGPBBytes(2, SGPBSerialize(albums))]), 200, nil);
+    replyToBatch = nil;
+    CatalogWait(^BOOL { return layout.copyrightRow.size.height != 0; });
+    CHECK(layout.copyrightRow.size.height == 276);
+    SGRAlbumRecommendationsUpdate(list, nil);
+    CHECK([rows.sgr_pageRowHeights[cell.trackPath] isEqual:@0]);
+    currentAlbum = explicitURI;
+    SGRAlbumRecommendationsUpdate(list, currentAlbum);
+    CatalogWait(^BOOL { return layout.copyrightRow.size.height != 0; });
+    CHECK(layout.copyrightRow.size.height == 276);
+
+    list.frame = CGRectMake(0, 0, 320, 640);
+    rows.width = 320;
+    cell.frame = CGRectMake(0, 900, 320, 44);
+    CatalogFlags = @{SGRKeyAlbumRecommendations:@YES};
+    [list addSubview:cell];
+    rows.sgr_pageRowHeights[cell.trackPath] = @(footerHeight(cell));
+    CHECK([rows.sgr_pageRowHeights[cell.trackPath] isEqual:@320]);
+    [cell removeFromSuperview];
+    SGRAlbumRecommendationsUpdate(list, nil);
+    CHECK(layout.copyrightRow.size.height == 60);
+    puts("album notes: recycled album switches and width change kept only the current shelf");
+
+    SGRAlbumRecommendationsUpdate(list, currentAlbum);
+    UIView *pending = SGFirstView(list, ^BOOL(UIView *part) { return [part isKindOfClass:original]; });
+    [list insertItemsAtIndexPaths:@[[NSIndexPath indexPathForItem:0 inSection:0]]];
+    list.snapshotCounts = @[@3];
+    rows.sgr_pageRowHeights[cell.trackPath] = @64;
+    layout.copyrightRow.size = CGSizeMake(320, 64);
+    layout.refits = 0;
+    CatalogWait(^BOOL { return [pending valueForKey:@"shelf"] != nil; });
+    CHECK(layout.refits == 0 && [rows.sgr_pageRowHeights[cell.trackPath] isEqual:@64]);
+    cell.trackPath = [NSIndexPath indexPathForItem:2 inSection:0];
+    [list addSubview:cell];
+    CHECK(footerHeight(cell) == 320);
+    puts("album notes: insertion left the replacement track untouched until the moved copyright was measured");
 }
 
 static UIView *loadedTitleView(void) {
@@ -964,6 +1255,8 @@ int main(int argc, const char **argv) {
             return NO;
         });
         checkFooterHeadingReload();
+        checkRanking();
+        checkRecommendations();
         CatalogFinish();
         puts("album notes: insertion shifts, multi-disc gaps, same-count reload/batch and changed-title snapshot invalidation passed");
         puts("album notes: 30 tracks / 8 recycled cells become clean; offscreen explicit persists; 100 unchanged layouts / 0 recomputations passed");

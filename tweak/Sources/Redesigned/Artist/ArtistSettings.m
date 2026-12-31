@@ -426,6 +426,9 @@ UIViewController *SGRArtistSettingsPage(void) {
     SGModRow *hideAppears = SGAppliesAtOnce(SGShownRow(SGL(@"settings.artist.hide.appears.title", @"Appears on"),
         nil, SGRKeyArtistHideAppears));
     hideAppears.changed = applyLookSwitch;
+    SGModRow *hideFeaturing = SGAppliesAtOnce(SGShownRow(SGL(@"settings.artist.hide.featuring.title", @"Featuring"),
+        nil, SGRKeyArtistHideFeaturing));
+    hideFeaturing.changed = applyLookSwitch;
     NSArray<SGModRow *> *hide = @[
         hideLikedPill,
         hideListeners,
@@ -435,6 +438,7 @@ UIViewController *SGRArtistSettingsPage(void) {
         hideSingles,
         hideCompilations,
         hideAppears,
+        hideFeaturing,
         SGHiddenAtFirstRow(SGL(@"settings.artist.hide.videos.title", @"Videos"), SGL(@"settings.artist.hide.videos.subtitle", @"In the Music list, and in the Video tab"), SGRKeyArtistHideVideos),
         SGHiddenAtFirstRow(SGL(@"settings.artist.hide.tabs.title", @"Music, Video and Merch tabs"), SGL(@"settings.artist.hide.tabs.subtitle", @"Without them the Music list is the page"), SGRKeyArtistHideTabs),
         SGShownRow(SGL(@"settings.artist.hide.pick.title", @"Artist pick"), nil, SGRKeyArtistHidePick),
@@ -512,6 +516,11 @@ UIViewController *SGRArtistSettingsPage(void) {
           SGL(@"settings.artist.releases.compact", @"Compact")], SGRReleaseCompactSelecting);
     SGModRow *details = SGReleaseDetailsRow();
     layout.chosen = details.chosen;
+    SGModRow *linkAlbums = SGAppliesAtOnce(SGShownRow(SGL(@"settings.artist.disc.link_button", @"“Link local albums” button"),
+        nil, SGRKeyArtistHideLinkAlbums));
+    linkAlbums.changed = ^(BOOL on) {
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRReleasePresentationDidChange object:nil];
+    };
     SGModRow *onlyReleases = SGAppliesAtOnce(SGOptionRow(SGL(@"settings.artist.releases.only.title", @"Hide non-releases in Following"),
         SGL(@"settings.artist.releases.only.subtitle", @"Skip podcasts, promotions, compilations and releases hidden on artist pages."), SGRKeyFollowingHideNonReleases));
     onlyReleases.changed = ^(BOOL on) {
@@ -534,7 +543,7 @@ UIViewController *SGRArtistSettingsPage(void) {
         SGPopularSettings(),
         SGSection(SGL(@"settings.visibility.on_page", @"On the page"), hide),
         SGNotedSection(SGL(@"settings.artist.releases.header", @"Releases"), @[
-            SGAppliesAtOnce(layout), details,
+            SGAppliesAtOnce(layout), details, linkAlbums,
             SGAppliesAtOnce(SGOptionRow(SGL(@"settings.artist.releases.featured.title", @"Include featured releases"),
                 SGL(@"settings.artist.releases.featured.subtitle", @"Show guest appearances in Latest releases on artist pages and in Home › Following."), SGRKeyFeaturedReleases)),
             onlyReleases, hiddenReleases],

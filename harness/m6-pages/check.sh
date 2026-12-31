@@ -6,7 +6,7 @@ OUT=$(mktemp -d "${TMPDIR:-/tmp}/m6-pages.XXXXXX")
 trap 'rm -rf "$OUT"' EXIT
 xcrun clang -fobjc-arc -Wall -Werror -I"$SRC" \
     "$HERE/check.m" \
-    "$SRC/Redesigned/Library/SGRLibraryFilter.m" \
+    "$SRC/Redesigned/Library/SGRLibraryFilter.m" "$SRC/Redesigned/Library/SGPinOrder.m" \
     "$SRC/Shared/AdBlock/Protobuf.m" \
     -framework Foundation -framework CoreGraphics \
     -o "$OUT/m6-pages"

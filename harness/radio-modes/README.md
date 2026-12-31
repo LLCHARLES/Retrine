@@ -2,7 +2,7 @@
 
 Run `harness/radio-modes/build.sh` on macOS. It compiles the production
 `Shared/AdBlock/RadioModes.m` against Foundation mocks of the observed Spotify APIs.
-Spoof Premium on and off each pass 435 checks.
+It runs with Spoof Premium both on and off.
 
 Coverage includes allowlisted/mixed/unknown restrictions, exact command mode and
 boolean values, preserving copied command options, unmodified normal requests,
@@ -57,10 +57,25 @@ Normal album/playlist/search playback and the Dawn FM radio playlist opened from
 the track's menu have empty reason sets and accept shuffle/repeat changes without
 an override.
 
+## Spotify 9.2.10 on iPhone 13 Pro (#513)
+
+Before this change, normal playlist playback had no restrictions. Shuffle and
+Repeat worked in both the player and the native Queue sheet. During “Playing
+recommended tracks”, all three raw reason sets were `{autoplay}`. Filtering
+those sets made the controls look enabled and respond to taps, but even with
+`overrideRestrictions` preserved through serialization the core left shuffle
+off and repeat mode at 0.
+
+Unlike the earlier 9.1.88 behavior, any set containing `autoplay` now stays
+restricted. The harness checks that the presentation getters retain those reasons,
+direct and combined commands receive no override, and `SGPlayerAdvanceRepeat`
+returns `nil` when both repeat modes are blocked.
+
 ## Important implementation details
 
 - Enable only with Spoof Premium; require the complete expected runtime API before
-  installing any hooks. Unrecognized restriction reasons remain restricted.
+  installing any hooks. Only nonempty sets containing exclusively `radio` and/or
+  `endless_context` qualify for an override.
 - Filter the three reason getters for presentation. Preserve their original values
   during copying and serialization and read original implementations for commands.
 - The core needs `ESPCommandOptions.overrideRestrictions` for these radio commands.

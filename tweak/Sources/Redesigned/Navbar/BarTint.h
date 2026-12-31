@@ -15,6 +15,7 @@
 #define SGRKeyTabTint @"spotifyglass.redesign.navbar.tintRGB"
 #define SGRKeyTabTintAccent @"spotifyglass.redesign.navbar.tintAccent"
 #define SGRKeyTabTintCustom @"spotifyglass.redesign.navbar.tintCustomRGB"
+#define SGRKeyTabTintTranslucent @"spotifyglass.redesign.navbar.tintTranslucent"
 #define SGRKeyMiniTint @"spotifyglass.redesign.nowPlayingBar.tintRGB"
 #define SGRKeyMiniTintMode @"spotifyglass.redesign.nowPlayingBar.tintMode"
 
@@ -130,11 +131,13 @@ static inline void SGRCopyBarFilm(UIView *pane, UIView *copy) {
     if (film) SGRPlaceBarFilm(copy, SGCurrentVisualMode() ? nil : objc_getAssociatedObject(film, SGRBarFilmKey()), film.layer.cornerRadius, NO);
 }
 
+static const CGFloat SGRBarTintOpacity = 0.22;
+
 static inline UIColor *SGRBarFilmColor(UIColor *color) {
     SGRThemePalette *theme = SGRThemeForPage(nil);
     if (!color && !theme) return nil;
     BOOL solid = UIAccessibilityIsReduceTransparencyEnabled();
-    if (!solid && !theme) return [color colorWithAlphaComponent:0.22];
+    if (!solid && !theme) return [color colorWithAlphaComponent:SGRBarTintOpacity];
     CGFloat alpha = solid ? 1 : SGRThemeGlassOpacity;
     if (theme.style == UIUserInterfaceStyleLight) {
         if (!color) return [theme.glass colorWithAlphaComponent:alpha];
@@ -185,7 +188,13 @@ static inline NSInteger SGRTabTintRGB(void) {
     return SGHidden(SGRKeyTabTintAccent) ? SGRAccentRGB() : SGInt(SGRKeyTabTint, SGRGlassColorNone);
 }
 
+static inline BOOL SGRTranslucentTabTheme(void) {
+    return SGRThemeEnabled() && SGHidden(SGRKeyTabTintTranslucent) && SGCurrentVisualMode() == SGModeNormal &&
+           !SGRLookNow() && !UIAccessibilityIsReduceTransparencyEnabled();
+}
+
 static inline UIColor *SGRTabTintInk(void) {
+    if (SGRTranslucentTabTheme()) return SGRBarStyle() == UIUserInterfaceStyleLight ? UIColor.blackColor : UIColor.whiteColor;
     NSInteger rgb = SGRTabTintRGB();
     if (rgb < 0 || SGRThemeEnabled() || SGBelowiOS26() || UIAccessibilityIsReduceTransparencyEnabled()) return nil;
     return SGRBlackReadsBetter(rgb) ? UIColor.blackColor : UIColor.whiteColor;
@@ -204,7 +213,10 @@ static inline void SGRTintTabPane(UIView *pane, BOOL platter) {
         return;
     }
     NSInteger rgb = SGRTabTintRGB();
-    SGRPlaceBarFilm(pane, SGRBarFilmColor(rgb < 0 ? nil : SGColorRGB(rgb)), pane.bounds.size.height / 2, platter);
+    UIColor *color = rgb < 0 ? nil : SGColorRGB(rgb);
+    UIColor *film = SGRTranslucentTabTheme() ? [(color ?: SGRThemeForPage(nil).glass) colorWithAlphaComponent:SGRBarTintOpacity]
+                                            : SGRBarFilmColor(color);
+    SGRPlaceBarFilm(pane, film, pane.bounds.size.height / 2, platter);
 }
 
 void SGRStyleTabPlatter(UIView *pane);

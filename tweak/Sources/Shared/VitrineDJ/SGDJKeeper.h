@@ -32,6 +32,17 @@
 @property (nonatomic, copy, readonly) NSString *account;   // that is signed in, nil until it is known
 @end
 
+@interface SGDJRefusal : NSObject
+- (instancetype)initWithTrack:(id<SGDJQueued>)track in:(NSString *)context position:(double)position;
+@property (nonatomic, readonly) NSString *song, *uid, *context, *after, *back;
+@property (nonatomic, copy) NSString *nextUID;
+@property (nonatomic, readonly) BOOL cancelled;
+@property (nonatomic, readonly) double position;
+- (BOOL)matches:(NSString *)uid in:(NSString *)context;
+// Only the first transition after X can supply the song to put back second.
+- (BOOL)leftFor:(NSString *)uid in:(NSString *)context;
+@end
+
 @interface SGDJKeeper : NSObject
 // `mark` is how the address of each session starts. `kept` is what `save` was last given, nil at first.
 - (instancetype)initWithPlayer:(id<SGDJPlayer>)player mark:(NSString *)mark kept:(NSDictionary *)kept save:(void (^)(NSDictionary *kept))save;
@@ -43,6 +54,9 @@
 // Gives the address for a new session of `count` songs, once the queue was read and the listener's songs in it are stored; nil
 // when it could not be read for 15 s.
 - (void)start:(NSUInteger)count play:(void (^)(NSString *address))play;
+- (void)whenReadyToSkip:(SGDJRefusal *)refusal skip:(dispatch_block_t)skip;
+- (void)undo:(SGDJRefusal *)refusal current:(BOOL (^)(void))current
+        play:(void (^)(NSString *address, NSArray *tracks, double position, dispatch_block_t failed))play;
 - (void)cancelPendingPlayback;
 // Whether this device started the session at `context`: only that one adds sets to it and keeps its queue.
 - (BOOL)owns:(NSString *)context;

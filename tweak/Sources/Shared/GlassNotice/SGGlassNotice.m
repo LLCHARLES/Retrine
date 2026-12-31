@@ -16,6 +16,7 @@ static __weak SGGlassNotice *sg_offer;
     BOOL _leaving;
     BOOL _compact;
     dispatch_block_t _action, _waiting;
+    NSTimeInterval _offerSeconds;
     NSString *_waitingTitle;
     NSMutableArray<void (^)(NSString *)> *_whenLeft;
     NSString *_replacement;
@@ -205,7 +206,7 @@ static __weak SGGlassNotice *sg_offer;
     if (_action && !_leaving) [self scheduleOfferDismissal];
 }
 - (void)scheduleOfferDismissal {
-    NSTimeInterval stay = UIAccessibilityIsVoiceOverRunning() || UIAccessibilityIsSwitchControlRunning() ? 20 : 6;
+    NSTimeInterval stay = UIAccessibilityIsVoiceOverRunning() || UIAccessibilityIsSwitchControlRunning() ? 20 : _offerSeconds;
     [self performSelector:@selector(dismiss) withObject:nil afterDelay:stay inModes:@[NSRunLoopCommonModes]];
 }
 - (void)takeOffer {
@@ -216,8 +217,13 @@ static __weak SGGlassNotice *sg_offer;
 @implementation SGGlassNotice (PlaybackOffers)
 + (void)offerIn:(UIWindow *)window title:(NSString *)title detail:(NSString *)detail label:(NSString *)label
          symbol:(NSString *)symbol action:(dispatch_block_t)action {
+    [self offerIn:window title:title detail:detail label:label symbol:symbol seconds:6 action:action];
+}
++ (void)offerIn:(UIWindow *)window title:(NSString *)title detail:(NSString *)detail label:(NSString *)label
+         symbol:(NSString *)symbol seconds:(NSTimeInterval)seconds action:(dispatch_block_t)action {
     if (!window) return;
     SGGlassNotice *notice = [self new];
+    notice->_offerSeconds = seconds;
     notice->_action = [action copy];
     notice->_whenLeft = [NSMutableArray array];
     SGGlassNotice *prior = sg_offer;

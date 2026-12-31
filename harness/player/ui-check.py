@@ -56,11 +56,11 @@ with tempfile.TemporaryDirectory(prefix="player-ui-") as work:
             device_type = "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro"
         simulator = runpy.run_path(str(HERE.parent / "sim-pool.py"))["simulator"]
         lease = simulator("create", f"PlayerUI-{os.getpid()}", device_type, runtime, install=app)
-    with lease as udid:
+    def run(udid, scenarios):
         for name, option in [("APPEARANCE", "appearance"), ("CONTENT_SIZE", "content_size")]:
             if name in os.environ:
                 subprocess.run(["xcrun", "simctl", "ui", udid, option, os.environ[name]], check=True)
-        for scenario in args.scenarios:
+        for scenario in scenarios:
             env = dict(os.environ, SIMCTL_CHILD_HARNESS_SCENARIO=scenario,
                        SIMCTL_CHILD_HARNESS_CANVAS_FILE=str(clips / "clip.mp4"),
                        SIMCTL_CHILD_HARNESS_SQUARE_FILE=str(clips / "square.mp4"))
@@ -68,7 +68,8 @@ with tempfile.TemporaryDirectory(prefix="player-ui-") as work:
                 env["SIMCTL_CHILD_HARNESS_FRESH_UI"] = "1"
             if scenario in ("timerow", "rail-tail", "volumebar", "sponsorblock"):
                 env["SIMCTL_CHILD_HARNESS_NO_ARTWORK"] = "1"
-            app = subprocess.run([sys.executable, HERE.parent / "sim-launch.py", udid, "com.vojta.playerharness"],
+            mode = ["-harness.below26", "YES", "-spotifyglass.redesign.untested", "YES"] if scenario == "lyrics-compact-legacy" else []
+            app = subprocess.run([sys.executable, HERE.parent / "sim-launch.py", udid, "com.vojta.playerharness", *mode],
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", env=env)
             verdict = None
             for line in app.stdout.splitlines():
@@ -78,3 +79,12 @@ with tempfile.TemporaryDirectory(prefix="player-ui-") as work:
                     verdict = result.group(3)
             if verdict != "PASS" or app.returncode:
                 raise SystemExit(f"FAILED: player {scenario}: {verdict or 'no verdict'}, app status {app.returncode}")
+
+    with lease as udid:
+        run(udid, args.scenarios)
+    if "lyrics-open" in args.scenarios:
+        compact = nullcontext(args.udid) if args.udid else simulator(
+            "create", f"PlayerCompact-{os.getpid()}", "com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation",
+            runtime, install=app)
+        with compact as udid:
+            run(udid, ["lyrics-compact", "lyrics-compact-legacy"])

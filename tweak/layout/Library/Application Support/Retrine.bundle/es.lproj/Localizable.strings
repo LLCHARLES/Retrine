@@ -343,6 +343,7 @@
 "home.welcome.back" = "Bienvenido de nuevo";
 "home.welcome.evening" = "Buenas noches";
 "home.welcome.morning" = "Buenos días";
+"library.filter.singles" = "Sencillos";
 "library.pin.move_earlier" = "Mover antes";
 "library.pin.move_later" = "Mover después";
 "menu.song_options" = "Opciones de la canción";
@@ -417,6 +418,9 @@
 "settings.dj.retrine.no_preview" = "Vista previa no disponible. Comprueba tus créditos, el límite diario y la conexión.";
 "settings.dj.retrine.phone" = "iPhone";
 "settings.dj.retrine.play_next" = "Reproducir a continuación";
+"settings.dj.retrine.not_picked_again" = "No volverá a elegirse";
+"settings.dj.retrine.skipped" = "Omitida: %@";
+"settings.dj.retrine.tap_to_undo" = "Toca para deshacer";
 "settings.dj.retrine.preview" = "Probar voz";
 "settings.dj.retrine.previous" = "Sesión anterior";
 "settings.dj.retrine.restore" = "Restaurar y fusionar";
@@ -606,6 +610,8 @@
 "settings.stats.recent.off_note" = "El registro está desactivado. Para añadir nuevas reproducciones, activa Registrar reproducciones en Estadísticas de escucha.";
 "settings.stats.recent.title" = "Reproducido recientemente";
 "settings.tabbar.combined" = "Barra de pestañas y minirreproductor";
+"settings.tabbar.translucent.title" = "Barra de pestañas translúcida";
+"settings.tabbar.translucent.subtitle" = "Mantén el efecto translúcido de Liquid Glass al usar un tema";
 "settings.tabbar.old_mini" = "Barra de reproducción actual";
 "settings.tabbar.reset.alert.title" = "Usar pestañas de Spotify";
 "settings.tabbar.system.labels" = "Los nombres se muestran cuando la barra de pestañas está en la parte inferior de la pantalla.";
@@ -670,6 +676,25 @@
 "common.remove" = "Quitar";
 "liked.confirm" = "¿Quitar de Tus me gusta? (%lu)";
 "liked.failed" = "No se pudieron actualizar las canciones seleccionadas.";
+"liked.filters" = "Filtros personalizados";
+"liked.filters.add" = "Añadir filtro";
+"liked.filters.cached" = "Mostrar resultados guardados";
+"liked.filters.cloud" = "¿Enviar el nombre de este filtro a %@ con los títulos y artistas de %lu canciones? Tu proveedor puede cobrar por ello.";
+"liked.filters.detail" = "Añade tus propios filtros de género y estado de ánimo la próxima vez que abras Canciones que te gustan.";
+"liked.filters.example" = "p. ej., rage rap";
+"liked.filters.hint" = "Introduce un género o estado de ánimo, hasta %d caracteres. Cambiar el nombre borra las coincidencias guardadas.";
+"liked.filters.invalid" = "La IA devolvió una respuesta ilegible. Toca el filtro para reanudar.";
+"liked.filters.local" = "%@ comprobará %lu canciones en este dispositivo. No se envía nada a ningún servicio de IA.";
+"liked.filters.manage" = "Gestionar filtros";
+"liked.filters.privacy" = "Apple Intelligence funciona en este dispositivo. Los servicios en la nube reciben el nombre del filtro, títulos y artistas solo cuando confirmas un análisis. Gestiona las claves en Ajustes del mod › Claves de API.";
+"liked.filters.progress" = "%lu de %lu canciones comprobadas";
+"liked.filters.rename" = "Renombrar filtro";
+"liked.filters.rescan" = "Analizar de nuevo";
+"liked.filters.scan" = "Analizar canciones";
+"liked.filters.service" = "Servicio de IA";
+"liked.filters.settings" = "Ajustes de filtros";
+"liked.filters.storage" = "No se pudieron guardar los resultados del filtro.";
+"liked.filters.unavailable" = "Elige un servicio de IA disponible en los ajustes de filtros. Los servicios en la nube necesitan una clave en Ajustes del mod › Claves de API.";
 "liked.queue_failed" = "No se pudo confirmar si se añadieron las canciones. Revisa la cola antes de volver a intentarlo.";
 "liked.remove" = "Quitar de Tus me gusta";
 "liked.selected" = "Selección: %lu";
@@ -682,6 +707,10 @@
 "liked.none" = "Deseleccionar todo";
 "liked.color" = "Color de selección múltiple";
 "liked.follow" = "Usar color de acento";
+"liked.index" = "Índice de títulos";
+"liked.index.hint" = "Toca o arrastra por el abecedario para saltar a una canción. Se aplica la próxima vez que abras la lista.";
+"liked.index.liked" = "Índice en Canciones que te gustan";
+"liked.index.playlist" = "Índice en playlists";
 "liked.recent" = "Añadidas recientemente";
 "liked.sort" = "Ordenar por";
 "liked.visible" = "Seleccionar canciones visibles";
@@ -999,6 +1028,9 @@
 "settings.album.hide.more_by_artist.title" = "Más del artista";
 "settings.album.hide.related_videos.title" = "Vídeos musicales relacionados";
 "settings.album.hide.you_might_like.title" = "También te puede gustar";
+"settings.album.recommendations" = "Álbumes recomendados";
+"settings.album.recommendations.subtitle" = "Mostrar álbumes y EP en lugar de las sugerencias de Spotify.";
+"album.recommendations.heading" = "Te puede gustar";
 "settings.album.hide_track_artists.title" = "Artistas repetidos en pistas";
 "settings.album.neutral_playing_track.subtitle" = "Resalta la fila de la canción en reproducción sin el color de énfasis ni las barras de reproducción";
 "settings.album.neutral_playing_track.title" = "Pista en reproducción neutra";
@@ -1182,6 +1214,7 @@
 "settings.appicon.choice.default" = "Predeterminado";
 "settings.appicon.edit" = "Editar";
 "settings.appicon.error.alert.title" = "El icono no cambió";
+"settings.appicon.error.mismatch.message" = "Spotify se instaló como %@, pero se firmó con el App ID %@. iOS no permitirá cambiar el icono hasta que vuelvas a firmar Spotify con el ID de paquete correspondiente y lo reinstales.";
 "settings.appicon.find" = "Buscar iconos";
 "settings.appicon.group.anniversary" = "20.º aniversario";
 "settings.appicon.group.art" = "Ilustraciones";
@@ -1218,6 +1251,7 @@
 "settings.artist.disc.hide_local" = "Se ocultarán los lanzamientos de Spotify en esta página. Se desvincularán los álbumes locales sin eliminar los archivos.";
 "settings.artist.disc.later" = "Mover hacia atrás";
 "settings.artist.disc.link" = "Vincular álbumes locales";
+"settings.artist.disc.link_button" = "Botón «Vincular álbumes locales»";
 "settings.artist.disc.loading" = "Buscando canciones y colaboraciones…";
 "settings.artist.disc.missing" = "Archivos no disponibles";
 "settings.artist.disc.mixtape" = "Mixtape";
@@ -1339,6 +1373,19 @@
 "settings.artist.releases.scope" = "Solo para la discografía completa y «Aparece en». La vista previa del perfil del artista conserva la fecha de lanzamiento.";
 "settings.artist.releases.type_year" = "Tipo • Año";
 "settings.artist.releases.latest" = "Últimos lanzamientos";
+"settings.artist.review.duplicates" = "Duplicados";
+"settings.artist.review.empty" = "Sin resultados por ahora";
+"settings.artist.review.exclusive" = "Exclusivas";
+"settings.artist.review.limited" = "Demasiadas solicitudes. Inténtalo de nuevo más tarde.";
+"settings.artist.review.none" = "Sin canciones exclusivas";
+"settings.artist.review.ordinary" = "Elegir sin exclusivas";
+"settings.artist.review.progress" = "Escaneando… Solicitudes completadas: %lu";
+"settings.artist.review.remaining" = "Por escanear: %lu";
+"settings.artist.review.same" = "Mismas grabaciones";
+"settings.artist.review.similar" = "Similares · revisa versiones";
+"settings.artist.review.title" = "Revisar duplicados y recopilaciones";
+"settings.artist.review.unchecked" = "No se pudo comprobar: %lu";
+"settings.artist.review.unknown" = "Exclusividad desconocida";
 "settings.artist.share_in_header.title" = "Botón Compartir en el encabezado";
 "settings.artist.spotify_own.header" = "Propio de Spotify";
 "settings.artist.title" = "Artistas";
@@ -3328,8 +3375,8 @@ Portado de él, en la página Premium, anuncios y privacidad: Ocultar anuncios (
 "settings.launch_animation.detail.spotify_default" = "Pulso y desvanecimiento clásico del emblema verde de Spotify";
 "settings.launch_animation.detail.vinyl" = "Disco de vinilo giratorio con tu última carátula reproducida";
 "settings.launch_animation.detail.waves" = "Ondas concéntricas translúcidas del color de acento";
-"settings.launch_animation.footer" = "Se reproduce una vez al abrir Spotify. Respeta Reducir movimiento y se aplica en el próximo inicio sin reiniciar.";
-"settings.launch_animation.keywords" = "inicio arranque animación pantalla vidrio vinilo ondas gotas aleatorio splash startup intro animation launch glass vinyl waves drops shuffle";
+"settings.launch_animation.footer" = "Se aplica la próxima vez que abras Spotify. La animación se omite si activas Reducir movimiento.";
+"settings.launch_animation.keywords" = "inicio arranque animación pantalla vidrio vinilo ondas gotas aleatorio esperar carga portadas omitir splash startup intro animation launch glass vinyl waves drops shuffle";
 "settings.launch_animation.preview" = "Vista previa";
 "settings.launch_animation.preview_none" = "Sin animación de inicio";
 "settings.launch_animation.preview_row" = "Previsualizar animación";
@@ -3342,6 +3389,8 @@ Portado de él, en la página Premium, anuncios y privacidad: Ocultar anuncios (
 "settings.launch_animation.style.vinyl" = "Vinilo";
 "settings.launch_animation.style.waves" = "Ondas";
 "settings.launch_animation.title" = "Animación de inicio";
+"settings.launch_animation.wait" = "Esperar a que se cargue Inicio";
+"settings.launch_animation.wait_detail" = "La animación se repite mientras se cargan las portadas. Toca cualquier parte para omitirla.";
 "settings.nowplayingbar.controls.like" = "Reproducir y Me gusta";
 "settings.nowplayingbar.controls.next" = "Reproducir y Siguiente";
 "settings.nowplayingbar.controls.play" = "Solo reproducir";
@@ -3355,7 +3404,7 @@ Portado de él, en la página Premium, anuncios y privacidad: Ocultar anuncios (
 "settings.nowplayingbar.two_lines_info.title" = "Dos líneas de información de pista";
 "settings.nowplayingbar.video_miniplayer.title" = "Vídeo en el minirreproductor";
 
-"settings.onboarding.ads.note" = "Tres interruptores de Premium, anuncios y privacidad, aplicados al reiniciar; desactivado deja cada uno como está. Simular Premium no está probado y puede terminar en un cierre de sesión forzado; una cuenta Premium no gana nada con ello. El modo sin conexión, la calidad de audio y las sesiones dependen del servidor.";
+"settings.onboarding.ads.note" = "Si cambias esta opción, los tres interruptores de Premium, anuncios y privacidad se activarán o desactivarán al reiniciar. Simular Premium no está probado y puede terminar en un cierre de sesión forzado; una cuenta Premium no gana nada con ello. El modo sin conexión, la calidad de audio y las sesiones dependen del servidor.";
 "settings.onboarding.ads.title" = "Sin anuncios";
 "settings.onboarding.look.heading" = "Elige tu aspecto.";
 "settings.onboarding.look.native" = "Nativo";
@@ -4231,6 +4280,8 @@ Portado de él, en la página Premium, anuncios y privacidad: Ocultar anuncios (
 "settings.player.artwork_background.title" = "Fondo con portada";
 "settings.player.audio_quality.footer" = "Se aplica al instante. Toca la insignia para ver la frecuencia de muestreo y de dónde viene la canción. Con Archivos sin pérdida activado, sigue mostrando lo que transmite Spotify, no tu archivo.";
 "settings.player.audio_quality.subtitle" = "La calidad con la que Spotify reproduce la canción, bajo la barra de progreso";
+"settings.player.audio_quality.stage.subtitle" = "Cuando Escenario esté activo, se mostrará Dolby Atmos en lugar de la calidad de audio. Solo cambia la etiqueta.";
+"settings.player.audio_quality.stage.title" = "Etiqueta de Dolby Atmos";
 "settings.player.audio_quality.title" = "Calidad de audio";
 "settings.player.queue_toast.title" = "Aviso de «Añadido a la cola»";
 "settings.player.queue_toast.compact" = "Compacto";
@@ -4671,7 +4722,7 @@ Portado de él, en la página Premium, anuncios y privacidad: Ocultar anuncios (
 
 "settings.signing.action.copy_bundle_id" = "Copiar ID del paquete";
 "settings.signing.action.read_more" = "Leer más";
-"settings.signing.fix.alert.message" = "Firma Spotify de nuevo con el ID del paquete establecido en\n\n%@\n\nEn Feather es el campo Identifier; deja desactivada la protección PPQ, ya que añade una cadena aleatoria y vuelve a romperlo.\n\nPor qué: esta compilación está instalada como %@ pero firmada bajo el App ID %@. iOS abre la tarjeta en reproducción mediante el App ID, así que pide una app que no está ahí. Nada más del mod se ve afectado.";
+"settings.signing.fix.alert.message" = "Vuelve a firmar Spotify con este ID de paquete:\n\n%@\n\nEn Feather, introdúcelo en el campo Identifier. Deja desactivada la protección PPQ, ya que añade una cadena aleatoria y el problema vuelve a aparecer.\n\nMotivo: esta versión se instaló como %@, pero se firmó con el App ID %@. iOS usa el App ID para abrir la app desde la tarjeta de reproducción, por lo que busca una app que no está instalada. Mientras los identificadores no coincidan, iOS tampoco permitirá cambiar el icono de la app.";
 "settings.signing.mismatch.alert.title" = "La pantalla de bloqueo no puede abrir Spotify";
 "settings.signing.mismatch.subtitle" = "Toca para ver la solución";
 "settings.signing.mismatch.title" = "La pantalla de bloqueo no puede abrir Spotify";
@@ -5559,6 +5610,7 @@ Portado de él, en la página Premium, anuncios y privacidad: Ocultar anuncios (
 "settings.stage.right" = "%ld° a la derecha";
 "settings.stage.shared" = "Karaoke también usa este modelo.";
 "settings.stage.status" = "Estado";
+"settings.stage.status.low_power" = "En pausa por el modo de bajo consumo";
 "settings.stage.studio" = "Estudio";
 "settings.stage.subtitle" = "Coloca la voz y los instrumentos a tu alrededor";
 "settings.stage.swipe" = "Desliza hacia arriba o abajo para moverla a la derecha o a la izquierda.";
@@ -5591,6 +5643,7 @@ Portado de él, en la página Premium, anuncios y privacidad: Ocultar anuncios (
 "settings.stage.note.hot" = "Escenario se reanudará cuando el iPhone se enfríe. Hasta entonces, la canción se reproduce sin cambios.";
 "settings.stage.note.loading" = "Escenario usa la CPU mientras se carga el modelo del Neural Engine.";
 "settings.stage.note.low" = "Falta memoria para el modelo del Neural Engine. Escenario usa la CPU.";
+"settings.stage.note.low_power" = "Escenario se reanudará cuando se desactive el modo de bajo consumo. Hasta entonces, la canción se reproduce sin cambios.";
 "settings.stage.note.memory" = "Escenario se detuvo para liberar memoria. Si hay suficiente, volverá a intentarlo con la siguiente canción.";
 "settings.stage.note.model" = "Descarga el modelo de voz (%@) en la página de Escenario.";
 "settings.stage.note.neural" = "Escenario usa el Neural Engine.";
@@ -6177,6 +6230,8 @@ Portado de él, en la página Premium, anuncios y privacidad: Ocultar anuncios (
 "settings.library.show_local_files.title" = "Archivos locales";
 "settings.library.show_your_episodes.subtitle" = "Mostrar Tus episodios en Tu Biblioteca";
 "settings.library.show_your_episodes.title" = "Tus episodios";
+"settings.library.singles.subtitle" = "Añade un filtro de sencillos junto a Playlists y Álbumes al seleccionar el filtro de descargas";
+"settings.library.singles.title" = "Sencillos descargados";
 "settings.library.under_name.creator" = "Creador";
 "settings.library.under_name.nothing" = "Nada";
 "settings.library.under_name.subtitle" = "Elige qué aparece debajo del título de cada elemento";

@@ -79,10 +79,8 @@ static void easeOut(CAGradientLayer *gradient, CGFloat from, CGFloat to) {
     if (_aspect > kCanvasAspect) height = MAX(height, screen);
     BOOL tall = height < screen - 0.5;
     CGFloat from = tall ? kTallFootFrom : kFootFrom;
-    CGFloat seam = round(height * from), blurFrom = MIN(seam, round(screen * kBlurByControls));
+    CGFloat seam = round(height * from), blurBy = MIN(seam, round(screen * kBlurByControls));
     _picture.frame = bounds;
-    _seamBlur.frame = bounds;
-    _seamBlur.maskView.frame = bounds;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     _still.frame = CGRectMake(0, 0, width, height);
@@ -90,10 +88,9 @@ static void easeOut(CAGradientLayer *gradient, CGFloat from, CGFloat to) {
     _clipMask.frame = _still.bounds;
     _clipMask.locations = @[@0, @(from), @1];
     _foot.frame = CGRectMake(0, seam, width, MAX(0, total - seam));
-    // A cover shorter than the screen gets the blurred foot below it, a Canvas (which fills the screen) none.
-    BOOL shorter = _veilRow && height < screen - 0.5 && total > seam;
+    BOOL shorter = _veilRow && tall && total > seam;
     _veil.hidden = !shorter;
-    [self layoutSoftFor:shorter width:width height:height total:total];
+    [self layoutSoftFor:shorter || !tall width:width height:height total:total blurBy:blurBy];
     if (shorter) {
         _veil.frame = _foot.frame;
         CGRect geometry = CGRectMake(seam, height, width, total);
@@ -109,9 +106,9 @@ static void easeOut(CAGradientLayer *gradient, CGFloat from, CGFloat to) {
     CGFloat safeTop = self.window.safeAreaInsets.top;
     _scrim.frame = CGRectMake(0, 0, width, safeTop + kStillScrimBelowSafeTop);
     NSNumber *(^at)(CGFloat) = ^NSNumber *(CGFloat y) { return @(MIN(1, y / total)); };
-    // Whole again by where the seam's blur starts, so over the title and the controls below it.
+    // Whole again by the controls.
     CGRect line = SGRPlayerVisibleClipLineIn(self);
-    CGFloat dimFrom = CGRectIsNull(line) ? blurFrom : MIN(blurFrom, MAX(0, CGRectGetMinY(line)));
+    CGFloat dimFrom = CGRectIsNull(line) ? blurBy : MIN(blurBy, MAX(0, CGRectGetMinY(line)));
     // The band at the top reaches as far as there is something to read: the status bar, and the header while it
     // shows more than the grabber.
     CGFloat bandEnd = SGRPlayerHeaderShowsIn(self) ? screen * kDimTop : safeTop;
@@ -132,8 +129,6 @@ static void easeOut(CAGradientLayer *gradient, CGFloat from, CGFloat to) {
     NSMutableArray *lift = [NSMutableArray arrayWithObject:at(liftFrom)];
     for (int j = 1; j <= kRampSteps; j++) [lift addObject:at(liftFrom + (screen - liftFrom) * j / kRampSteps)];
     _lift.locations = lift;
-    _seamMask.frame = bounds;
-    _seamMask.locations = @[at(blurFrom), at(blurFrom + kBlurRamp)];
     [CATransaction commit];
 }
 
@@ -144,10 +139,9 @@ static void easeOut(CAGradientLayer *gradient, CGFloat from, CGFloat to) {
     if (_deepen.opacity != opacity) _deepen.opacity = opacity;
 }
 
-// The blurred copies over a cover shorter than the screen (kSoftFrom), none over a Canvas or in the cover. Called
-// inside the layout's transaction.
-- (void)layoutSoftFor:(BOOL)shorter width:(CGFloat)width height:(CGFloat)height total:(CGFloat)total {
-    BOOL shown = shorter && !_inCover && height > 0;
+// Full-height video needs the same untinted blur, but no reflection or color adjustment.
+- (void)layoutSoftFor:(BOOL)visible width:(CGFloat)width height:(CGFloat)height total:(CGFloat)total blurBy:(CGFloat)blurBy {
+    BOOL shown = visible && width > 0 && height > 0 && _soft.filters.count;
     _soft.hidden = !shown;
     if (shown && _player && !_softClip) {
         _softClip = [AVPlayerLayer layer];
@@ -161,12 +155,24 @@ static void easeOut(CAGradientLayer *gradient, CGFloat from, CGFloat to) {
     CGFloat softWidth = (ceil(width * kSoftScale) + 2) / kSoftScale;
     _soft.frame = CGRectMake((width - softWidth) / 2, 0, softWidth, total);
     _soft.mask.frame = _soft.bounds;
-    _softPicture.frame = CGRectMake(0, 0, softWidth, height);
-    _softClip.frame = _softPicture.bounds;
-    _soft.instanceTransform = SGRHeroMirror(height);
+    _softPicture.contents = _still.contents;
+    _softPicture.bounds = _still.bounds;
+    _softPicture.position = CGPointMake(softWidth / 2, height / 2);
+    _softPicture.affineTransform = CGAffineTransformMakeScale(softWidth / width, 1);
+    _softClip.frame = _clip.frame;
+    _soft.instanceCount = _veil.hidden ? 1 : 2;
     NSNumber *(^at)(CGFloat) = ^NSNumber *(CGFloat y) { return @(MIN(1, MAX(0, y / total))); };
+    CAGradientLayer *mask = (CAGradientLayer *)_soft.mask;
+    if (_veil.hidden) {
+        mask.type = kCAGradientLayerAxial;
+        mask.startPoint = CGPointMake(0.5, 0);
+        mask.endPoint = CGPointMake(0.5, 1);
+        mask.locations = @[at(blurBy - kBlurRamp), at(blurBy)];
+        return;
+    }
+    _soft.instanceTransform = SGRHeroMirror(height);
     CGFloat screen = _screenHeight > 0 ? MIN(_screenHeight, total) : total, adjustFrom = screen * kAdjustFrom;
-    SGRHeroArcRamp((CAGradientLayer *)_soft.mask, softWidth, total, height * kSoftFrom, height * kSoftWhole);
+    SGRHeroArcRamp(mask, softWidth, total, height * kSoftFrom, height * kSoftWhole);
     NSMutableArray *adjustAt = [NSMutableArray arrayWithCapacity:1 + kAdjustSteps];
     for (int j = 0; j <= kAdjustSteps; j++) [adjustAt addObject:at(adjustFrom + (screen - adjustFrom) * j / kAdjustSteps)];
     for (CAGradientLayer *layer in @[_adjust, _adjustLift]) {

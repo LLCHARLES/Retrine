@@ -1,7 +1,7 @@
 #import <UIKit/UIKit.h>
 #import "../harness-fail.h"
 
-static UICollectionView *scrollList(UIView *host, CGFloat estimate) {
+static UICollectionView *scrollListOfClass(UIView *host, CGFloat estimate, Class listClass) {
     NSCollectionLayoutSize *size = [NSCollectionLayoutSize
         sizeWithWidthDimension:[NSCollectionLayoutDimension fractionalWidthDimension:1]
         heightDimension:[NSCollectionLayoutDimension estimatedDimension:estimate]];
@@ -9,12 +9,16 @@ static UICollectionView *scrollList(UIView *host, CGFloat estimate) {
     NSCollectionLayoutGroup *group = [NSCollectionLayoutGroup verticalGroupWithLayoutSize:size subitems:@[row]];
     NSCollectionLayoutSection *section = [NSCollectionLayoutSection sectionWithGroup:group];
     UICollectionViewCompositionalLayout *layout = [[UICollectionViewCompositionalLayout alloc] initWithSection:section];
-    UICollectionView *list = [[UICollectionView alloc] initWithFrame:CGRectMake(0, 0, host.bounds.size.width, 320)
+    UICollectionView *list = [[listClass alloc] initWithFrame:CGRectMake(0, 0, host.bounds.size.width, 320)
                                               collectionViewLayout:layout];
     list.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     [list registerClass:_TtC12Element_List18CollectionViewCell.class forCellWithReuseIdentifier:@"cell"];
     [host addSubview:list];
     return list;
+}
+
+static UICollectionView *scrollList(UIView *host, CGFloat estimate) {
+    return scrollListOfClass(host, estimate, UICollectionView.class);
 }
 
 static void scrollExpect(UICollectionView *list, CGFloat y, NSArray<NSNumber *> *rows, BOOL settled) {

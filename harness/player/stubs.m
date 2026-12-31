@@ -593,6 +593,12 @@ void SGAudioSetOutputReader(SGAudioOutputReader reader) {
 #import "Shared/Sing/Sing.h"
 #import "Core/SGPrefs.h"
 NSString *const SGSingChangedNotification = @"harness.singChanged";
+static BOOL stageSounds;
+BOOL SGStageSounds(void) { return stageSounds; }
+void SGRHarnessStageSounds(BOOL active) {
+    stageSounds = active;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGSingChangedNotification object:nil];
+}
 NSString *const SGSingButtonDidChangeNotification = @"harness.singButtonDidChange";
 BOOL SGSingButtonShown(void) { return SGFlag(SGKeySingButton, NO); }
 SGSingState SGSingCurrentState(void) { return SGSingStateUnavailable; }

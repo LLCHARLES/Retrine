@@ -387,9 +387,17 @@ static void exerciseMotion(UINavigationController *nav, BOOL artist) {
         postMotion(SGOptimizedModeDidChange);
         checkMotion(NSProcessInfoThermalStateFair, NO, YES);
         checkMotion(NSProcessInfoThermalStateNominal, NO, YES);
-        checkMotion(NSProcessInfoThermalStateSerious, NO, NO);
-        checkMotion(NSProcessInfoThermalStateNominal, NO, YES);
+        checkMotion(NSProcessInfoThermalStateSerious, NO, optOut.boolValue);
+        if (optOut.boolValue) {
+            SGSetEnabled(SGKeyOptimizeLowPower, YES);
+            postMotion(SGOptimizedModeDidChange);
+            untilMotion(@"optimized stops the visible clip and field", ^BOOL { return !visible.rate && !fluid.moving; });
+            SGSetEnabled(SGKeyOptimizeLowPower, NO);
+            postMotion(SGOptimizedModeDidChange);
+            untilMotion(@"opting out resumes both while hot", ^BOOL { return visible.rate > 0 && fluid.moving; });
+        }
         checkMotion(NSProcessInfoThermalStateCritical, NO, NO);
+        checkMotion(NSProcessInfoThermalStateSerious, NO, optOut.boolValue);
         checkMotion(NSProcessInfoThermalStateFair, NO, YES);
         checkMotion(NSProcessInfoThermalStateFair, YES, NO);
         checkMotion(NSProcessInfoThermalStateFair, NO, YES);

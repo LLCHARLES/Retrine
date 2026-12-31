@@ -2,6 +2,7 @@
 #import "Shared/ArtistProfile/SGReleaseDetails.h"
 
 #define SGRKeyFeaturedReleases @"spotifyglass.redesign.artist.featuredReleases"
+#define SGRKeyArtistHideLinkAlbums @"spotifyglass.redesign.artist.hide.linkAlbums"
 #define SGRKeyReleaseLayout @"spotifyglass.redesign.artist.releaseLayout"
 
 typedef NS_ENUM(NSInteger, SGRReleaseLayout) {

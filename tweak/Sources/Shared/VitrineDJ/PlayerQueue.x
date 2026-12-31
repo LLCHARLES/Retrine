@@ -200,13 +200,14 @@ void SGDJPlayNext(NSString *song, NSString *currentUID, void (^done)(BOOL)) {
 // Each edit in Spotify's queue page comes here with the whole queue after it.
 %group Edits
 %hook ESPContextPlayerClientImpl
-- (void)setQueue:(id)request onResponse:(id)onResponse {
-    %orig;
-    if (NSThread.isMainThread && sWriting) return;
+- (id)setQueue:(id)request onResponse:(id)onResponse {
+    id lifetime = %orig;
+    if (NSThread.isMainThread && sWriting) return lifetime;
     NSMutableArray<NSArray<NSString *> *> *songs = [NSMutableArray array];
     for (id track in [[request valueForKey:@"nextTracksArray"] valueForKey:@"contextTrack"]) [songs addObject:@[[track valueForKey:@"uri"], [track valueForKey:@"uid"]]];
     NSString *revision = [[request valueForKey:@"queueRevision"] stringValue];
     dispatch_async(dispatch_get_main_queue(), ^{ [sKeeper listenerSet:songs revision:revision]; });
+    return lifetime;
 }
 %end
 %end

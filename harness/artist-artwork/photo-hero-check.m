@@ -632,6 +632,34 @@ static void checkLayout(void) {
             HARNESS_CHECK(photoHit == stack && [photoHit isDescendantOfView:HarnessArtistGestureHost]);
         }
     }
+    extern BOOL HarnessLegacyArtist;
+    HarnessLegacyArtist = YES;
+    currentW = 375;
+    currentPageH = 812;
+    UIButton *back = [[UIButton alloc] initWithFrame:CGRectMake(0, 36, 48, 64)];
+    back.accessibilityIdentifier = @"Components.Header.UI.BackButton";
+    [foreground addSubview:back];
+    __block BOOL acted = NO;
+    [back addAction:[UIAction actionWithHandler:^(UIAction *action) { acted = YES; }] forControlEvents:UIControlEventTouchUpInside];
+    for (NSNumber *offset in @[@0, @160, @600]) {
+        relayout(offset.doubleValue);
+        [info layoutIfNeeded];
+        UIControl *hit = (id)[tab hitTest:CGPointMake(24, 68) withEvent:nil];
+        HARNESS_CHECK(hit == back);
+        acted = NO;
+        [hit sendActionsForControlEvents:UIControlEventTouchUpInside];
+        HARNESS_CHECK(acted);
+        if (offset.intValue == 160) {
+            for (UIView *action in @[shuffle, playHit, follow]) {
+                CGPoint point = [info convertPoint:action.center toView:tab];
+                HARNESS_CHECK([tab hitTest:point withEvent:nil] == action);
+            }
+        }
+    }
+    [back removeFromSuperview];
+    HarnessLegacyArtist = NO;
+    currentW = W;
+    currentPageH = H;
     [shuffle removeFromSuperview];
     [follow removeFromSuperview];
     currentNativeH = nativeH;

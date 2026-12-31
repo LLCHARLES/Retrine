@@ -25,6 +25,7 @@ BOOL SGRedesignAvailable(void) { return NSClassFromString(@"UIGlassEffect") != N
 static NSString *albumURI;
 BOOL SGRedesignedUI(void) { return !albumURI; }
 BOOL SGHidden(NSString *key) { return SGFlag(key, NO); }
+BOOL SGEnabled(NSString *key) { return SGFlag(key, !SGHidden(SGKeyStock)); }
 BOOL SGNativeUI(void) { return YES; }
 static dispatch_block_t updatePreferences;
 void SGObserveNativePreferences(dispatch_block_t refresh) {
@@ -119,11 +120,11 @@ static void checkAlbumMenu(UIWindow *window) {
     prefs = @{SGKeyAlbumDownloadMenu: @YES};
     updatePreferences();
     HARNESS_CHECK(source.superview.hidden && !more.superview.hidden && more.superview.frame.size.width == 100);
-    prefs = @{SGKeyAlbumDownloadMenu: @NO};
+    prefs = @{SGKeyAlbumDownloadMenu: @NO, SGKeyFakePremium: @NO};
     updatePreferences();
     HARNESS_CHECK(!source.superview.hidden && more.superview.frame.size.width == 50);
     HARNESS_CHECK(!openSheet(more, @"Share", nil).tableView.tableFooterView);
-    prefs = @{SGKeyAlbumDownloadMenu: @YES};
+    prefs = @{SGKeyAlbumDownloadMenu: @YES, SGKeyFakePremium: @NO};
     updatePreferences();
     HARNESS_CHECK(source.superview.hidden);
     HARNESS_CHECK(!openSheet(more, @"다운로드", nil).tableView.tableFooterView);
@@ -177,7 +178,7 @@ static void checkAlbumMenu(UIWindow *window) {
     source.accessibilityIdentifier = @"DownloadButton.Granular.Downloaded";
     finishing.dismissed();
     HARNESS_CHECK(!fired);
-    prefs = @{SGKeyAlbumDownloadMenu: @YES, SGKeyFakePremium: @YES};
+    prefs = @{SGKeyAlbumDownloadMenu: @YES};
     _TtC24ContextMenu_InternalImpl25ContextMenuViewController *both = openSheet(more, @"Share", nil);
     controls = both.tableView.tableFooterView.subviews;
     HARNESS_CHECK(controls.count == 2 && [[controls.lastObject accessibilityIdentifier] isEqual:@"spotifyglass.albumQueue"]);

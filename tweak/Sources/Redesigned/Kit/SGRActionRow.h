@@ -160,6 +160,7 @@ void SGRPinnedShare(UIView *page, NSString *label, void (^action)(UIView *anchor
 // The sticky navigation bar's Encore title, after Spotify places it. Only buttons still on the page
 // take room from it; Cover beside moves them into the scrolling header.
 void SGRLayoutPinnedTitle(UIView *page, UIView *title, UILabel *text);
+void SGRLayoutPinnedTitleLine(UIView *title);
 void SGRSetPinnedTitleProgress(UIView *page, CGFloat progress);
 void SGRRefreshPinnedTitles(void);
 @class SGRHeaderInfo;

@@ -14,6 +14,7 @@ xcrun clang -target "$(uname -m)-apple-ios17.0-macabi" -fobjc-arc -Werror -Wno-d
     -I"$SRC" -I"$SRC/Shared/AlbumSearch" -I"$SRC/Shared/LikedSongs" -I"$OUT" -Wl,-dead_strip \
     "$HERE/../catalyst-start.c" "$HERE/search-check.m" "$SRC/Core/SGPrefs.m" "$SRC/Core/SGViewTree.m" \
     "$SRC/Shared/LikedSongs/LikedSearch.m" "$SRC/Shared/LikedSongs/ArtistList.m" "$SRC/Shared/AdBlock/Protobuf.m" \
+    "$SRC/Shared/LikedSongs/TrackMetadata.m" "$SRC/Shared/LikedSongs/PlaylistIndex.m" \
     "$OUT/LikedSelection.m" "$SRC/Shared/LikedSongs/LikedMarks.m" "$SRC/Shared/SpotifyMetadata/SGSpotifyCounts.m" "$SRC/Core/SGDataRoot.m" \
     -framework UIKit -framework Foundation -framework QuartzCore -framework CoreGraphics -o "$APP/Contents/MacOS/AlbumSearch"
 cat > "$APP/Contents/Info.plist" <<'PLIST'

@@ -689,6 +689,81 @@ static void checkPlaylistCard(void) {
     NSLog(@"[harness] PASS playlist Card: static, motion, Full Cover, Find and collapse");
 }
 
+@interface SPTEncoreLabel : UIView
+@property (nonatomic, copy) NSArray *text;
+@property (nonatomic) CGFloat nativeWidth;
+@end
+@implementation SPTEncoreLabel
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    UILabel *line = (id)self.subviews.firstObject;
+    line.frame = CGRectMake(0, 0, self.nativeWidth, self.bounds.size.height);
+    line.lineBreakMode = NSLineBreakByClipping;
+}
+@end
+
+void checkCollapsedHeaderTitle(UIWindow *window) {
+    if (!SGBelowiOS26()) return;
+    UIView *page = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 375, 812)];
+    page.traitOverrides.displayScale = 3;
+    [window addSubview:page];
+    UIView *bar = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 375, 100)];
+    [page addSubview:bar];
+    CGRect original = CGRectMake(80, 36, 215, 64);
+    SPTEncoreLabel *wrapper = [[SPTEncoreLabel alloc] initWithFrame:original];
+    wrapper.nativeWidth = original.size.width;
+    wrapper.text = @[[[NSAttributedString alloc] initWithString:@"The Weeknd"]];
+    [bar addSubview:wrapper];
+    UILabel *text = label([wrapper.text.firstObject string], wrapper);
+    text.frame = wrapper.bounds;
+    text.textAlignment = NSTextAlignmentCenter;
+    HARNESS_CHECK(text.window == window);
+    static char moreKey;
+    UIButton *more = [UIButton new];
+    SGRPinnedMore(page, &moreKey, more);
+    SGRPinnedShare(page, @"Share", ^(UIView *anchor) {});
+    for (NSNumber *pinnedFirst in @[@YES, @NO]) {
+        SGRLayoutCompactTitle(page, nil, nil, bar);
+        for (NSNumber *progress in @[@0, @1, @0, @1]) {
+            SGRSetPinnedTitleProgress(page, progress.doubleValue);
+            for (NSNumber *pinned in @[pinnedFirst, @(!pinnedFirst.boolValue)]) {
+                if (pinned.boolValue) SGRLayoutPinnedTitle(page, wrapper, text);
+                else SGRLayoutCompactTitle(page, nil, text.text, bar);
+                [wrapper setNeedsLayout];
+                [wrapper layoutIfNeeded];
+                CGRect line = [text convertRect:text.bounds toView:window];
+                HARNESS_CHECK(CGRectGetMidX(line) == 187.5 && CGRectGetMaxX(line) <= 263 && line.size.width > 0);
+                HARNESS_CHECK(wrapper.alpha == progress.doubleValue && wrapper.accessibilityElementsHidden == !progress.boolValue);
+                HARNESS_CHECK(text.alpha == 1 && !text.accessibilityElementsHidden);
+            }
+        }
+    }
+    text.text = @"An artist whose full name cannot fit between the pinned controls";
+    SGRLayoutPinnedTitle(page, wrapper, text);
+    [wrapper setNeedsLayout];
+    [wrapper layoutIfNeeded];
+    HARNESS_CHECK(CGRectGetMaxX([text convertRect:text.bounds toView:window]) <= 263);
+    HARNESS_CHECK(text.lineBreakMode == NSLineBreakByTruncatingTail);
+    SGRPinnedShare(page, @"Share", nil);
+    SGRLayoutCompactTitle(page, nil, text.text, bar);
+    [wrapper setNeedsLayout];
+    [wrapper layoutIfNeeded];
+    HARNESS_CHECK(CGRectEqualToRect([text convertRect:text.bounds toView:window], original));
+    SGRSetPinnedTitleProgress(page, 0);
+    UILabel *plain = label(@"New name", bar);
+    plain.frame = original;
+    SGRLayoutCompactTitle(page, nil, plain.text, bar);
+    HARNESS_CHECK(wrapper.alpha == 1 && !wrapper.accessibilityElementsHidden);
+    HARNESS_CHECK(plain.alpha == 0 && plain.accessibilityElementsHidden);
+    SGRLayoutPinnedTitle(page, plain, plain);
+    SGRSetPinnedTitleProgress(page, 1);
+    HARNESS_CHECK(plain.alpha == 1 && !plain.accessibilityElementsHidden);
+    SGRSetPinnedTitleProgress(page, 0);
+    SGRLayoutCompactTitle(page, nil, nil, bar);
+    HARNESS_CHECK(plain.alpha == 1 && !plain.accessibilityElementsHidden);
+    [page removeFromSuperview];
+}
+
 void checkPlaylistDetails(void) {
     checkPlaylistEdits();
     checkCoverChanges();

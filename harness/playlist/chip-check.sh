@@ -7,6 +7,7 @@ trap 'rm -rf "$OUT"' EXIT
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Redesigned/Playlist/PlaylistChips.x" > "$OUT/chips.m"
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Redesigned/Playlist/PlaylistSortChip.x" > "$OUT/sort.m"
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Redesigned/Playlist/PlaylistChipsGlass.x" > "$OUT/glass.m"
+"${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Shared/LikedSongs/FilterChips.x" > "$OUT/filters.m"
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Redesigned/Playlist/PlaylistRecommendations.x" > "$OUT/recommendations.m"
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Shared/Playlist/PlaylistSnap.x" > "$OUT/snap.m"
 SDK=$(xcrun --sdk macosx --show-sdk-path)
@@ -38,6 +39,7 @@ for legacy in 0 1; do
     xcrun clang -DLEGACY_LIST=$legacy @"$OUT/detail/chips.rsp" \
         "$HERE/../catalyst-start.c" "$HERE/../scene.m" "$HERE/chip-check.m" \
         "$OUT/chips.m" "$OUT/sort.m" "$OUT/glass.m" "$OUT/recommendations.m" "$OUT/snap.m" "$OUT/sections.o" \
+        "$OUT/filters.m" -I"$SRC/Shared/LikedSongs" \
         -L"$SDK/usr/lib/swift" -L"$SDK/System/iOSSupport/usr/lib/swift" \
         -o "$APP/Contents/MacOS/playlist-chip"
     codesign -f -s - "$APP" >/dev/null 2>&1

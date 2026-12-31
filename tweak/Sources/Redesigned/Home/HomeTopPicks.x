@@ -940,7 +940,9 @@ static void layoutCard(UIView *card, SGRLargeCardParts *parts) {
     UIImage *image = style == SGRHomeTopPicksStyleClassic && !SGRHomeCinema() ? parts.source.image : SGRHomeSquareCover(parts.source);
     UIView *holder = parts.holder;
     if (holder && ![holder isDescendantOfView:card]) return;
-    if (stack && !image) image = stackedPlaceholder(holder);
+    BOOL placeholder = stack && !image;
+    if (placeholder) image = stackedPlaceholder(holder);
+    parts.cover.accessibilityIdentifier = placeholder ? @"SGR.StackedCover.Placeholder" : nil;
     if (image) {
         if (!objc_getAssociatedObject(holder, &kHolderAlphaKey))
             objc_setAssociatedObject(holder, &kHolderAlphaKey, @(holder.alpha), OBJC_ASSOCIATION_RETAIN_NONATOMIC);

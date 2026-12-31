@@ -80,6 +80,7 @@ static inline SGRArtistLikedStyle SGRArtistLikedStyleNow(void) {
 #define SGRKeyArtistHideSingles @"spotifyglass.redesign.artist.hide.singles"
 #define SGRKeyArtistHideCompilations @"spotifyglass.redesign.artist.hide.compilations"
 #define SGRKeyArtistHideAppears @"spotifyglass.redesign.artist.hide.appears"
+#define SGRKeyArtistHideFeaturing @"spotifyglass.redesign.artist.hide.featuring"
 
 // ArtistSections.x -> ArtistHeader.x coordination for the Liked Songs header pill (zero cross-TU link dependency).
 #define SGRArtistLikedRowDidUpdate @"SGRArtistLikedRowDidUpdate"
@@ -137,3 +138,4 @@ NSString *SGRArtistURI(UIView *page, NSString *moreIdentifier);
 void SGRArtistSupplyBiography(UIView *page, NSString *biography);
 // Posted, with the page as the object, when the header's pass finds SGRArtistPageArtist's answer changed, from nil too.
 #define SGRArtistPageArtistDidChange @"SGRArtistPageArtistDidChange"
+#define SGRArtistPageNameDidChange @"SGRArtistPageNameDidChange"

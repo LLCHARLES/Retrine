@@ -195,26 +195,20 @@ NSArray<NSString *> *SGAIListProviders(void) {
     return @[@"gemini", @"openai", @"anthropic"];
 }
 
-static SGLyricsAI serviceFor(NSString *tag) {
-    if ([tag isEqual:@"gemini"]) return SGLyricsAIGemini;
-    if ([tag isEqual:@"openai"]) return SGLyricsAIOpenAI;
-    return SGLyricsAIClaude;
-}
-
 NSString *SGAIProviderName(NSString *tag) {
     if (!tag) return nil;
-    switch (serviceFor(tag)) {
+    switch (SGAIServiceForTag(tag)) {
         case SGLyricsAIGemini: return SGL(@"settings.translation.ai.gemini.title", @"Gemini");
         case SGLyricsAIOpenAI: return SGL(@"settings.translation.ai.openai.title", @"OpenAI-compatible");
         case SGLyricsAIClaude: return SGL(@"settings.translation.ai.claude.title", @"Claude");
     }
 }
 NSString *SGAIProviderProblem(NSString *tag) {
-    return [SGLyricsAIAvailable() containsObject:@(serviceFor(tag))] ? nil : SGL(@"settings.translation.ai.key_required", @"API key required");
+    return [SGLyricsAIAvailable() containsObject:@(SGAIServiceForTag(tag))] ? nil : SGL(@"settings.translation.ai.key_required", @"API key required");
 }
 
 void SGAIAskForList(NSString *tag, NSString *prompt, NSUInteger count, NSString *things, void (^done)(NSArray<NSString *> *list, NSString *error)) {
-    SGLyricsAI service = serviceFor(tag);
+    SGLyricsAI service = SGAIServiceForTag(tag);
     NSString *format = service == SGLyricsAIGemini
         ? [NSString stringWithFormat:@"Answer with a JSON array of the %lu %@ as strings.", (unsigned long)count, things]
         : [NSString stringWithFormat:@"Answer with a JSON object whose \"lines\" array holds the %lu %@ as strings.", (unsigned long)count, things];

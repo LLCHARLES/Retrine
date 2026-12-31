@@ -174,7 +174,20 @@ static UIAction *repeatRow(NSString *title, NSString *glyph, SPTPlayerState *sta
     if (track && contextRefused) turnsContext = NO;
     if ((turnsContext && contextRefused) || (turnsTrack && state.restrictions.disallowTogglingRepeatTrackReasons.count)) return nil;
     UIAction *row = [UIAction actionWithTitle:title image:symbol(glyph) identifier:nil handler:^(__unused UIAction *action) {
+        if (current) return;
         id<SPTPlayer> player = SGPlayer();
+        Class overridesClass = NSClassFromString(@"SPTPlayerOptionOverrides");
+        BOOL hasLogging = [player respondsToSelector:@selector(setOptions:loggingParams:)];
+        if ((hasLogging || [player respondsToSelector:@selector(setOptions:)]) &&
+            (!turnsContext || [overridesClass instancesRespondToSelector:@selector(setRepeatingContext:)]) &&
+            (!turnsTrack || [overridesClass instancesRespondToSelector:@selector(setRepeatingTrack:)])) {
+            SPTPlayerOptionOverrides *changes = [overridesClass new];
+            if (turnsContext) changes.repeatingContext = @(context);
+            if (turnsTrack) changes.repeatingTrack = @(track);
+            if (hasLogging) [player setOptions:changes loggingParams:nil];
+            else [player setOptions:changes];
+            return;
+        }
         if (turnsContext) [player setRepeatingContext:context];
         if (turnsTrack) [player setRepeatingTrack:track];
     }];

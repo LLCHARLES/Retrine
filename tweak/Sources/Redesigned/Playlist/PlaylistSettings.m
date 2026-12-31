@@ -10,6 +10,7 @@
 #import "Redesigned/Kit/SGRMiniatures.h"
 #import "Playlist.h"
 #import "Shared/SongStats/SongStats.h"
+#import "Shared/LikedSongs/LikedFilters.h"
 #import "Redesigned/Album/SGRCoverBeside.h"
 
 // The mock playlist's cover, whose color the page's field takes, and its tracks.
@@ -123,6 +124,7 @@ UIViewController *SGRPlaylistSettingsPage(void) {
                         SGRKeyPlaylistMotion)),
         ]),
         SGSection(SGL(@"settings.playlist.header_details", @"Playlist details"), @[
+            SGTitleIndexRow(NO),
             SGSwitchRow(SGL(@"settings.playlist.creator_line", @"Creator and length"), nil, SGRKeyPlaylistCreatorLine),
             SGSwitchRow(SGL(@"settings.playlist.creator_picture", @"Creator picture"), nil, SGRKeyPlaylistCreatorPicture),
             SGSwitchRow(SGL(@"settings.playlist.description", @"Description"), nil, SGRKeyPlaylistDescription),
@@ -257,6 +259,6 @@ UIViewController *SGRLikedSettingsPage(void) {
     return SGRPagePreviewPage(SGL(@"settings.liked.title", @"Liked Songs"), likedPreview(names), nil, @[
         SGSection(SGL(@"settings.playlist.cover.header", @"Cover"), @[style]),
         SGSection(SGL(@"settings.playlist.header_details", @"Playlist details"), @[count, length, pills, findStays]),
-        SGSection(SGL(@"settings.album.tracks.header", @"Tracks"), @[rowCovers, rowLine, checks]),
+        SGSection(SGL(@"settings.album.tracks.header", @"Tracks"), @[rowCovers, rowLine, checks, SGTitleIndexRow(YES), SGLikedFiltersRow()]),
     ]);
 }

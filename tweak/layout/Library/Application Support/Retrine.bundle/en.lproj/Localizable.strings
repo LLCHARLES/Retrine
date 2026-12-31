@@ -18,6 +18,8 @@
 "album.queue.timeout" = "Spotify took too long to load the album. Try again.";
 "album.queue.unconfirmed" = "Spotify did not confirm the album was queued. Check the queue before trying again.";
 
+"album.recommendations.heading" = "You might like";
+
 "album.search" = "Track title or artist";
 "album.search.downloaded" = "Downloaded";
 "album.search.like" = "Add to Liked Songs";
@@ -392,6 +394,7 @@
 "home.welcome.evening" = "Good evening";
 "home.welcome.morning" = "Good morning";
 
+"library.filter.singles" = "Singles";
 "library.pin.move_earlier" = "Move earlier";
 "library.pin.move_later" = "Move later";
 
@@ -404,8 +407,32 @@
 "liked.confirm" = "Remove from Liked Songs? (%lu)";
 
 "liked.failed" = "Couldn’t update the selected songs.";
+"liked.filters" = "Custom filters";
+"liked.filters.add" = "Add filter";
+"liked.filters.cached" = "Show saved results";
+"liked.filters.cloud" = "Send this filter name to %@ with the titles and artists of %lu songs? Your provider may charge for this.";
+"liked.filters.detail" = "Add your own genre and mood filters next time you open Liked Songs.";
+"liked.filters.example" = "e.g. rage rap";
+"liked.filters.hint" = "Enter a genre or mood, up to %d characters. Changing the name clears saved matches.";
+"liked.filters.invalid" = "The AI returned an unreadable answer. Tap the filter to resume.";
+"liked.filters.local" = "%@ will check %lu songs on this device. Nothing is sent to an AI service.";
+"liked.filters.manage" = "Manage filters";
+"liked.filters.privacy" = "Apple Intelligence works on this device. Cloud services receive your filter name, song titles and artists only when you confirm a scan. Manage keys in Mod Settings › API keys.";
+"liked.filters.progress" = "Checked %lu of %lu songs";
+"liked.filters.rename" = "Rename filter";
+"liked.filters.rescan" = "Scan again";
+"liked.filters.scan" = "Scan songs";
+"liked.filters.service" = "AI service";
+"liked.filters.settings" = "Filter settings";
+"liked.filters.storage" = "Couldn’t save filter results.";
+"liked.filters.unavailable" = "Choose an available AI service in filter settings. Cloud services need a key in Mod Settings › API keys.";
 
 "liked.follow" = "Follow Accent";
+
+"liked.index" = "Song title index";
+"liked.index.hint" = "Tap or drag along the alphabet to jump to a song. Takes effect next time you open the list.";
+"liked.index.liked" = "Title index in Liked Songs";
+"liked.index.playlist" = "Title index in playlists";
 
 "liked.none" = "Deselect All";
 
@@ -1034,6 +1061,8 @@
 "settings.album.queue.notice.hint" = "Double-tap to dismiss.";
 "settings.album.queue.one_song" = "1 song";
 "settings.album.queue.songs_format" = "%lu songs";
+"settings.album.recommendations" = "Album recommendations";
+"settings.album.recommendations.subtitle" = "Show albums and EPs instead of Spotify’s suggestions.";
 "settings.album.resting_covers.subtitle" = "One at a time when you stop scrolling or typing, only on Wi-Fi";
 "settings.album.resting_covers.title" = "Animated covers on Home and Search";
 "settings.album.search" = "Pull down to search tracks";
@@ -1188,6 +1217,7 @@
 "settings.appicon.edit" = "Edit";
 "settings.appicon.error.alert.message" = "iOS did not let Spotify change the icon. Open Spotify from the Home Screen, then try again.";
 "settings.appicon.error.alert.title" = "The Icon Did Not Change";
+"settings.appicon.error.mismatch.message" = "Spotify is installed as %@ but signed with the App ID %@. iOS blocks icon changes until you sign Spotify again with a matching Bundle ID and reinstall it.";
 "settings.appicon.find" = "Search icons";
 "settings.appicon.group.anniversary" = "20th Anniversary";
 "settings.appicon.group.art" = "Illustrations";
@@ -1226,6 +1256,7 @@
 "settings.artist.disc.hide_local" = "Spotify releases will be hidden on this page. Local albums will be unlinked without deleting files.";
 "settings.artist.disc.later" = "Move later";
 "settings.artist.disc.link" = "Link local albums";
+"settings.artist.disc.link_button" = "“Link local albums” button";
 "settings.artist.disc.loading" = "Searching songs and collaborations…";
 "settings.artist.disc.missing" = "Files unavailable";
 "settings.artist.disc.mixtape" = "Mixtape";
@@ -1373,6 +1404,19 @@
 "settings.artist.releases.scope" = "Full discography and Appears on only. Artist previews keep the release date.";
 "settings.artist.releases.selecting" = "Compact when selecting";
 "settings.artist.releases.type_year" = "Type • Year";
+"settings.artist.review.duplicates" = "Duplicates";
+"settings.artist.review.empty" = "No results so far";
+"settings.artist.review.exclusive" = "Exclusive";
+"settings.artist.review.limited" = "Too many requests. Try again later.";
+"settings.artist.review.none" = "No exclusive songs";
+"settings.artist.review.ordinary" = "Select without exclusives";
+"settings.artist.review.progress" = "Scanning… Requests completed: %lu";
+"settings.artist.review.remaining" = "Left to scan: %lu";
+"settings.artist.review.same" = "Same recordings";
+"settings.artist.review.similar" = "Similar · check versions";
+"settings.artist.review.title" = "Review duplicates and compilations";
+"settings.artist.review.unchecked" = "Couldn’t check: %lu";
+"settings.artist.review.unknown" = "Exclusivity unknown";
 "settings.artist.share_in_header.title" = "Share button in the header";
 "settings.artist.spotify_own.header" = "Spotify's own";
 "settings.artist.title" = "Artists";
@@ -1943,6 +1987,7 @@
 "settings.dj.retrine.no_preview" = "Preview unavailable. Check your credits, daily limit and connection.";
 "settings.dj.retrine.no_results" = "Nothing found for “%@”";
 "settings.dj.retrine.no_songs" = "%@ named no songs. Try other words.";
+"settings.dj.retrine.not_picked_again" = "Not picked again";
 "settings.dj.retrine.on_request" = "Only on requests";
 "settings.dj.retrine.one_from_an_earlier_set_first_then_songs_you_know" = "One from an earlier set first, then songs you know.";
 "settings.dj.retrine.openai" = "The server below gets a song's lyrics when you translate it there, and your request when Retrine DJ asks it. It is OpenAI's own unless you name another, such as OpenRouter, or an Ollama on your network (http works for local addresses). The key stays on this iPhone; for a server without keys, copy any word and paste that.";
@@ -1977,6 +2022,7 @@
 "settings.dj.retrine.saved_to_your_library" = "Saved to Your Library";
 "settings.dj.retrine.shown_while_retrine_dj_is_on" = "Shown while Retrine DJ is on";
 "settings.dj.retrine.since_you_liked_seed_try_these" = "Since you liked {seed}, try these.";
+"settings.dj.retrine.skipped" = "Skipped %@";
 "settings.dj.retrine.slow_songs" = "Slow songs";
 "settings.dj.retrine.sometimes" = "Now and then";
 "settings.dj.retrine.song_language" = "Song language: {language}";
@@ -2002,6 +2048,7 @@
 "settings.dj.retrine.summary" = "Plays short sets of songs you know, new ones, your mixes and the charts. Start it from Your Library or the DJ button in the player.";
 "settings.dj.retrine.talks" = "DJ talks";
 "settings.dj.retrine.tap_one_to_change_it" = "Tap one to change it.";
+"settings.dj.retrine.tap_to_undo" = "Tap to undo";
 "settings.dj.retrine.that_was_seed_and_these_go_well_with_it" = "That was {seed}, and these go well with it.";
 "settings.dj.retrine.that_was_seed_here_s_more_like_it" = "That was {seed}. Here's more like it.";
 "settings.dj.retrine.the_best_genre_songs_of_year" = "The best {genre} songs of {year}";
@@ -2799,8 +2846,8 @@
 "settings.launch_animation.detail.spotify_default" = "Classic Spotify green emblem pulse and fade";
 "settings.launch_animation.detail.vinyl" = "Spinning vinyl record with your last-played cover";
 "settings.launch_animation.detail.waves" = "Concentric translucent accent waves";
-"settings.launch_animation.footer" = "Plays once when Spotify opens. Respects Reduce Motion and applies on the next launch without restarting.";
-"settings.launch_animation.keywords" = "splash startup intro animation launch screen glass vinyl waves drops shuffle";
+"settings.launch_animation.footer" = "Applies the next time Spotify starts. Skipped when Reduce Motion is on.";
+"settings.launch_animation.keywords" = "splash startup intro animation launch screen glass vinyl waves drops shuffle wait home loading covers skip";
 "settings.launch_animation.preview" = "Preview";
 "settings.launch_animation.preview_none" = "No launch animation";
 "settings.launch_animation.preview_row" = "Preview animation";
@@ -2813,6 +2860,8 @@
 "settings.launch_animation.style.vinyl" = "Vinyl";
 "settings.launch_animation.style.waves" = "Waves";
 "settings.launch_animation.title" = "Launch animation";
+"settings.launch_animation.wait" = "Wait for Home to load";
+"settings.launch_animation.wait_detail" = "Loop while covers load. Tap anywhere to skip.";
 
 "settings.layout.later" = "You can change this later in Retrine → App layout.";
 "settings.layout.reopen" = "Reopen Spotify after it closes to use this layout.";
@@ -2871,6 +2920,8 @@
 "settings.library.show_local_files.title" = "Local Files";
 "settings.library.show_your_episodes.subtitle" = "Show Your Episodes in Your Library";
 "settings.library.show_your_episodes.title" = "Your Episodes";
+"settings.library.singles.subtitle" = "Adds a Singles filter beside Playlists and Albums when Downloaded is selected";
+"settings.library.singles.title" = "Singles in Downloaded";
 "settings.library.title" = "Library";
 "settings.library.under_name.creator" = "Creator";
 "settings.library.under_name.nothing" = "Nothing";
@@ -3814,7 +3865,7 @@
 "settings.nowplayingbar.two_lines_info.title" = "Two lines of track info";
 "settings.nowplayingbar.video_miniplayer.title" = "Video in the mini player";
 
-"settings.onboarding.ads.note" = "Three switches of Premium, ads & privacy, applied at the restart; off leaves each as it is. Spoof Premium is untested and can end in a forced logout; a Premium account gains nothing from it. Offline, audio quality and sessions stay the server's.";
+"settings.onboarding.ads.note" = "Changing this setting turns all three switches in Premium, ads & privacy on or off after restart. Spoof Premium is untested and can end in a forced logout; a Premium account gains nothing from it. Offline, audio quality and sessions stay the server's.";
 "settings.onboarding.ads.offers" = "No ads, no Premium offers, and Premium spoofed.";
 "settings.onboarding.ads.title" = "No ads";
 "settings.onboarding.look.heading" = "Pick your look.";
@@ -4712,6 +4763,8 @@
 "settings.player.artwork.header" = "Artwork";
 "settings.player.artwork_background.title" = "Artwork background";
 "settings.player.audio_quality.footer" = "Applies at once. Tap the badge for the sample rate and where the song comes from. With Lossless files on, it still shows what Spotify streams, not your file.";
+"settings.player.audio_quality.stage.subtitle" = "Show Dolby Atmos instead of the quality while Stage is active. Only the label changes.";
+"settings.player.audio_quality.stage.title" = "Dolby Atmos badge";
 "settings.player.audio_quality.subtitle" = "The quality Spotify plays the song in, under the progress bar";
 "settings.player.audio_quality.title" = "Audio quality";
 "settings.player.background.a11y" = "Background";
@@ -5309,7 +5362,7 @@
 
 "settings.signing.action.copy_bundle_id" = "Copy the Bundle ID";
 "settings.signing.action.read_more" = "Read More";
-"settings.signing.fix.alert.message" = "Sign Spotify again with the bundle id set to\n\n%@\n\nIn Feather that is the Identifier field; leave PPQ protection off, it appends a random string and breaks this again.\n\nWhy: this build is installed as %@ but signed under the App ID %@. iOS opens the now playing card by the App ID, so it asks for an app that is not there. Nothing else in the mod is affected.";
+"settings.signing.fix.alert.message" = "Sign Spotify again with the bundle id set to\n\n%@\n\nIn Feather that is the Identifier field; leave PPQ protection off, it appends a random string and breaks this again.\n\nWhy: this build is installed as %@ but signed under the App ID %@. iOS opens the now playing card by the App ID, so it asks for an app that is not there. iOS also blocks app icon changes while the IDs differ.";
 "settings.signing.mismatch.alert.title" = "The Lock Screen Cannot Open Spotify";
 "settings.signing.mismatch.subtitle" = "Tap for the fix";
 "settings.signing.mismatch.title" = "The lock screen cannot open Spotify";
@@ -5424,6 +5477,7 @@
 "settings.stage.note.hot" = "Stage will resume when the iPhone cools down. Until then the song plays as recorded.";
 "settings.stage.note.loading" = "Stage uses the CPU while the Neural Engine model loads.";
 "settings.stage.note.low" = "Not enough memory for the Neural Engine model. Stage uses the CPU.";
+"settings.stage.note.low_power" = "Stage will resume when Low Power Mode is off. Until then the song plays as recorded.";
 "settings.stage.note.memory" = "Stage stopped to free memory. It will try again on the next song if memory allows.";
 "settings.stage.note.model" = "Download the voice model (%@) on the Stage page.";
 "settings.stage.note.neural" = "Stage uses the Neural Engine.";
@@ -5461,6 +5515,7 @@
 "settings.stage.solo" = "Solo";
 "settings.stage.source" = "Separation";
 "settings.stage.status" = "Status";
+"settings.stage.status.low_power" = "Paused in Low Power Mode";
 "settings.stage.stems" = "AI stems";
 "settings.stage.studio" = "Studio";
 "settings.stage.subtitle" = "Places the voice and the instruments around you";
@@ -5749,6 +5804,8 @@
 "settings.tabbar.tab.search" = "Search";
 "settings.tabbar.tab.your_episodes" = "Your Episodes";
 "settings.tabbar.tabs.header" = "Tabs";
+"settings.tabbar.translucent.subtitle" = "Keep Liquid Glass translucent when using a theme";
+"settings.tabbar.translucent.title" = "Translucent tab bar";
 "settings.tabbar.use_spotify_tabs.title" = "Use Spotify's tabs";
 
 "settings.taps.action.search" = "Search with keyboard";

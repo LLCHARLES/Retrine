@@ -109,6 +109,8 @@ void SGRBackdropInkFollow(CFTimeInterval duration) {}
 
 // Core/SGUIMode.m: the redesign is on, every hook installs.
 BOOL SGRedesignedUI(void) { return YES; }
+BOOL HarnessLegacyArtist;
+BOOL SGRedesignAvailable(void) { return !HarnessLegacyArtist; }
 
 // Shared/AnimatedArtwork: Apple Music on, as it is by default; no logo.
 BOOL SGMotionAppleMusicOn(void) { return YES; }

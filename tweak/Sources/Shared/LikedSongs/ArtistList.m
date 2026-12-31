@@ -46,13 +46,6 @@ static char queueKey;
 }
 @end
 
-NSString *SGLikedNormalized(NSString *text) {
-    if (![text isKindOfClass:NSString.class]) return @"";
-    NSString *trimmed = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    return [trimmed.precomposedStringWithCanonicalMapping stringByFoldingWithOptions:
-        NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch locale:nil];
-}
-
 NSComparisonResult SGCompareSongNames(NSString *left, NSString *right) {
     if (!left.length || !right.length) return [@(!left.length) compare:@(!right.length)];
     return [left localizedStandardCompare:right];

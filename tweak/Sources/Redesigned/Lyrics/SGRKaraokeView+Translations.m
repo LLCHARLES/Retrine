@@ -64,8 +64,13 @@ static NSArray<SGKaraokeLine *> *withoutMade(NSArray<SGKaraokeLine *> *lines) {
         }
         if (!untranslated) progress = nil;
     }
+    BOOL hadNote = _status.showsNote;
     [_status showProgress:progress track:_track language:language];
     [self updateStatusInteraction];
+    if (self.landscapePlayerColumn && hadNote != _status.showsNote) {
+        _placedHeight = 0;
+        [self setNeedsLayout];
+    }
 }
 
 - (void)updateStatusInteraction {

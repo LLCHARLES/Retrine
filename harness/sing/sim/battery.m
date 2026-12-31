@@ -550,6 +550,84 @@ static void checkModelReselection(void) {
 
 BOOL SGHeadGesturesAvailable(void) { return YES; }
 
+static void checkLowPowerStatus(void) {
+    HARNESS_CHECK(SGStageCurrentState() == SGSingStateLowPower);
+    HARNESS_CHECK([SGStageStatusText() isEqual:SGL(@"settings.stage.status.low_power", @"Paused in Low Power Mode")]);
+    HARNESS_CHECK([SGStageStatusDetail() isEqual:SGL(@"settings.stage.note.low_power", @"Stage will resume when Low Power Mode is off. Until then the song plays as recorded.")]);
+}
+
+static void checkColdStageLowPower(void) {
+    Method power = class_getInstanceMethod(object_getClass(NSProcessInfo.processInfo), @selector(isLowPowerModeEnabled));
+    IMP stub = imp_implementationWithBlock(^BOOL(id info) { return YES; });
+    IMP original = method_setImplementation(power, stub);
+    SGSetStageOn(YES);
+    HARNESS_CHECK(!SGSingOn() && !atomic_load(&sg_engine));
+    checkLowPowerStatus();
+    SGSetStageOn(NO);
+    method_setImplementation(power, original);
+    imp_removeBlock(stub);
+}
+
+@interface BatteryTrack : NSObject
+@property (nonatomic, copy) NSString *URI;
+@end
+@implementation BatteryTrack
+@end
+
+static void checkStageLowPower(void) {
+    __block BOOL lowPower = YES;
+    Method power = class_getInstanceMethod(object_getClass(NSProcessInfo.processInfo), @selector(isLowPowerModeEnabled));
+    IMP stub = imp_implementationWithBlock(^BOOL(id info) { return lowPower; });
+    IMP original = method_setImplementation(power, stub);
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    __block SGSingState published = -1;
+    id observer = [center addObserverForName:SGSingChangedNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+        published = SGStageCurrentState();
+    }];
+    [center postNotificationName:NSProcessInfoPowerStateDidChangeNotification object:NSProcessInfo.processInfo];
+    until(^BOOL { return published == SGSingStateLowPower && !SGSingEngineOn(engine); }, 2, @"Stage paused in Low Power Mode");
+    HARNESS_CHECK(SGSingCurrentState() == SGSingStateOff);
+    checkLowPowerStatus();
+
+    id song = player.track;
+    BatteryTrack *episode = [BatteryTrack new];
+    episode.URI = @"spotify:episode:podcast";
+    [player setValue:episode forKey:@"track"];
+    SGSetStageOn(YES);
+    HARNESS_CHECK(SGStageCurrentState() == SGSingStateFailed);
+    HARNESS_CHECK([SGStageStatusText() isEqual:SGL(@"settings.karaoke.status.songs_only", @"Songs only")]);
+    HARNESS_CHECK([SGStageStatusDetail() isEqual:SGL(@"settings.stage.note.song", @"Stage works only with songs. Other audio plays unchanged.")]);
+    [player setValue:song forKey:@"track"];
+    SGSetStageOn(YES);
+
+    SGSetSingIgnoresHeat(NO);
+    HARNESS_CHECK(SGStageCurrentState() == SGSingStateHot);
+    SGSetSingIgnoresHeat(YES);
+    SGSetSingChosenModel(SGSingModelFull);
+    HARNESS_CHECK(SGStageCurrentState() == SGSingStateNoModel);
+    downloading = YES;
+    HARNESS_CHECK(SGStageCurrentState() == SGSingStateDownloading);
+    downloading = NO;
+    SGSetSingChosenModel(SGSingModelLight);
+    SGSetEnabled(SGKeyStageBands, YES);
+    SGSetStageOn(YES);
+    localRender();
+    HARNESS_CHECK(SGSingEngineOn(engine) && [SGStageStatusText() isEqual:SGL(@"settings.stage.bands", @"Frequency bands")]);
+    SGSetEnabled(SGKeyStageBands, NO);
+    SGSetStageOn(YES);
+    SGSetSingOn(YES);
+    HARNESS_CHECK(SGSingCurrentState() != SGSingStateLowPower && SGSingEngineSeparating(engine));
+    SGSetSingOn(NO);
+    HARNESS_CHECK(published == SGSingStateLowPower && !SGSingEngineOn(engine));
+
+    lowPower = NO;
+    [center postNotificationName:NSProcessInfoPowerStateDidChangeNotification object:NSProcessInfo.processInfo];
+    until(^BOOL { return published != SGSingStateLowPower && SGSingEngineSeparating(engine); }, 2, @"Stage resumed after Low Power Mode");
+    [center removeObserver:observer];
+    method_setImplementation(power, original);
+    imp_removeBlock(stub);
+}
+
 static void checkWatch(NSSet *listeners) {
     loaded = [[HalfVocal alloc] initWithModel:nil];
     watcher = [SGSingTrackWatcher new];
@@ -612,6 +690,18 @@ static void checkWatch(NSSet *listeners) {
     HarnessThermal(NSProcessInfoThermalStateSerious);
     until(^BOOL { return SGSingCurrentState() == SGSingStateHot; }, 2, @"thermal hold");
     HARNESS_CHECK([listeners isEqual:gestures]);
+    SGSetSingOn(NO);
+    SGStageShown(YES);
+    HARNESS_CHECK(SGStageCurrentState() == SGSingStateHot && !SGSingEngineOn(engine));
+    SGSetSingIgnoresHeat(YES);
+    HARNESS_CHECK(SGStageCurrentState() != SGSingStateHot && SGSingEngineSeparating(engine));
+    HARNESS_CHECK([listeners isEqual:both]);
+    checkStageLowPower();
+    SGSetSingIgnoresHeat(NO);
+    HARNESS_CHECK(SGStageCurrentState() == SGSingStateHot && !SGSingEngineOn(engine));
+    HARNESS_CHECK([listeners isEqual:gestures]);
+    SGStageShown(NO);
+    SGSetSingOn(YES);
     HarnessThermal(NSProcessInfoThermalStateNominal);
     until(^BOOL { return SGSingCurrentState() != SGSingStateHot; }, 2, @"cooling");
     HARNESS_CHECK([listeners isEqual:both]);
@@ -735,12 +825,6 @@ static void checkHandback(void) {
     puts("PASS retained sub-threshold lead off/rest/hot; pause and route seek and resume at the heard frame");
 }
 
-@interface BatteryTrack : NSObject
-@property (nonatomic, copy) NSString *URI;
-@end
-@implementation BatteryTrack
-@end
-
 static void checkSeekDiagnostics(void) {
     BatteryTrack *track = [BatteryTrack new];
     track.URI = @"spotify:track:first";
@@ -842,6 +926,7 @@ void HarnessSingBattery(NSSet *listeners) {
             started = YES;
             [NSTimer scheduledTimerWithTimeInterval:0 repeats:NO block:^(NSTimer *timer) {
                 checkPrepareBeforeEngine();
+                checkColdStageLowPower();
                 checkModelReselection();
                 [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationWillResignActiveNotification object:nil];
                 checkWorker();

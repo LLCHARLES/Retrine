@@ -5,7 +5,7 @@
 // What it says is Spotify's own report for the file it plays (SPTPlayerState's playbackQuality, bitrateLevel),
 // read from every player report (SGPlayerStateObserver's playerStateDidReport:), since a quality that changes
 // within a song does not change the state's track. Never the quality the user asked for or the highest available.
-// Lossless files of the mod's own (Shared/Lossless) are not claimed: the badge says what Spotify streams.
+// Stage can replace the badge label only. The details and menu still describe what Spotify streams.
 //
 // Each look places it from its DurationElementUnit's layout (Native/Player/Player.x through SGAudioQualityPlaceBadge,
 // Redesigned/Player/PlayerControls.x through SGAudioQualityPlaceRedesignedBadge). The badge is a subview of the unit's
@@ -22,6 +22,7 @@
 
 // Audio quality on the Player page, under either look: off until switched on, followed at once.
 #define SGKeyPlayerAudioQuality @"spotifyglass.player.audioQuality"
+#define SGKeyPlayerStageAtmos @"spotifyglass.player.stageAtmos"
 // After the Player page's switch has stored the key: the open player follows.
 void SGAudioQualitySettingChanged(void);
 

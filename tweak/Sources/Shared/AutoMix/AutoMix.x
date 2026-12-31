@@ -201,7 +201,7 @@ static NSString *productString(NSString *key, BOOL *compatible) {
 }
 
 BOOL SGAutoMixAccountAllows(void) {
-    if (SGHidden(SGKeyFakePremium)) return YES;
+    if (SGEnabled(SGKeyFakePremium)) return YES;
     BOOL compatible;
     NSString *type = productString(@"type", &compatible);
     return compatible && (!type || [type isEqualToString:@"premium"]);

@@ -177,6 +177,16 @@ static UIView *audioCoverCellOf(UIView *tilt) {
     return coverCellOf(tilt) ?: eligiblePlaceholderOf(tilt);
 }
 
+static UIScrollView *coverPagerOf(UIView *view);
+
+// A lyric preview on a compact phone can leave less than 200 pt for the full player's
+// cover. The content pager distinguishes it from the mini player's tilt.
+static BOOL trackableTilt(UIView *tilt) {
+    return tilt.bounds.size.width >= kCoverMinWidth ||
+        (!CGRectIsEmpty(tilt.bounds) &&
+         [coverPagerOf(tilt).accessibilityIdentifier isEqualToString:@"nowplaying-contentlayer-collectionview"]);
+}
+
 // The header rows taking touches in a player (SGRPlayerCoverUnderRow): one showing where it plays from, Spotify's live
 // arrow, the AI DJ's buttons.
 static NSHashTable<UIView *> *sg_liveRows;
@@ -556,14 +566,13 @@ static void scaleCover(UIView *tilt, CGFloat scale) {
 // The tilt view of the cover on screen: the queue is a cover per cell and the cells out of view are
 // kept hidden (player/02.txt:521), so the one showing is the one in a window with nothing hidden over it. On the first
 // open the cells off to the side are not hidden yet, so it must also sit across the screen, not a page off it.
-static UIScrollView *coverPagerOf(UIView *view);
 static BOOL centeredCell(UIView *cell, UIScrollView *pager);
 
 static UIView *showingTilt(void) {
     UIView *visible = nil;
     for (UIView *tilt in playerTilts()) {
         UIWindow *window = tilt.window;
-        if (!window || tilt.bounds.size.width < kCoverMinWidth) continue;
+        if (!window || !trackableTilt(tilt)) continue;
         UIView *cell = audioCoverCellOf(tilt);
         if (!cell || !coverIn(tilt)) continue;
         if (!SGShownUnder(tilt, nil)) continue;
@@ -1746,7 +1755,7 @@ static void fillImageProxy(UIView *proxy, UIView *cover) {
 static BOOL fillsPlayerImage(UIView *tilt) {
     return tilt && (tilt == sg_reservedTilt || objc_getAssociatedObject(tilt, &kStripFillKey) || cdIn(tilt) ||
                     (tilt.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPad &&
-                     tilt.bounds.size.width >= kCoverMinWidth && [sg_tilts containsObject:tilt] && coverCellOf(tilt)));
+                     [sg_tilts containsObject:tilt] && trackableTilt(tilt) && coverCellOf(tilt)));
 }
 
 static void retirePlaceholderTilt(UIView *tilt) {
@@ -1863,7 +1872,7 @@ static void retirePlaceholderTilt(UIView *tilt) {
     UIView *placeholder = cell ? nil : eligiblePlaceholderOf(tilt);
     if (placeholder) cell = placeholder;
     SGRPlayerCoverCDView *cd = cdIn(tilt);
-    BOOL excluded = tilt.bounds.size.width < kCoverMinWidth || !cell;
+    BOOL excluded = !cell || !trackableTilt(tilt);
     if (excluded || placeholder) {
         if (SGCurrentVisualMode()) SGRModeRemoveReflection(coverIn(tilt));
         SGRPlayerRefreshCoverSlot(coverIn(tilt), coverIn(tilt));
@@ -1954,15 +1963,7 @@ static void retirePlaceholderTilt(UIView *tilt) {
     }
     // A cell pass can reset just the bitmap. Matching outer frames do not
     // imply its descendants were laid out. Size all three in this transaction.
-    for (UIView *proxy in cover.subviews) {
-        if (placeholder && ![proxy isKindOfClass:imageProxyClass]) continue;
-        if (!fillsPlayerImage(tilt)) {
-            // The ordinary issue #21 layout: only re-place a proxy whose own frame is stale.
-            if (!CGRectEqualToRect(proxy.frame, cover.bounds)) { proxy.bounds = proxy.bounds; proxy.center = proxy.center; }
-            continue;
-        }
-        fillImageProxy(proxy, cover);
-    }
+    for (UIView *proxy in cover.subviews) fillImageProxy(proxy, cover);
     SGRPlayerMotionCoverLaidOut(); // The square clip reads the final cover bounds.
 
     cover.layer.cornerCurve = kCACornerCurveContinuous;
@@ -2087,7 +2088,7 @@ UIView *SGRPlayerEncoreSlot(UIView *proxy, BOOL *ordinary) {
     UIView *slot = [proxy isKindOfClass:imageProxyClass] ? coverOfImage(proxy) : nil;
     if (ordinary) {
         UIView *tilt = slot.superview;
-        *ordinary = slot && [sg_tilts containsObject:tilt] && tilt.bounds.size.width >= kCoverMinWidth &&
+        *ordinary = slot && [sg_tilts containsObject:tilt] && trackableTilt(tilt) &&
             coverCellOf(tilt) && !sg_cdEnabled && !(sg_lease && [tilt isDescendantOfView:sg_lease.pager]) && !SGRPlayerMotionOwnsSlot(slot);
     }
     return slot;

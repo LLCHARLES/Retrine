@@ -376,10 +376,14 @@ static BOOL gpuStems(void) {
            SGStageOn() && SGSingChosenModel() == SGSingModelStems && !sg_neuralFailed;
 }
 
+static BOOL heldForHeat(void) {
+    return sg_hot && !SGHidden(SGKeySingIgnoreHeat);
+}
+
 static SGStageSource stageSource(void) {
     if (!SGStageOn()) return SGStageDry;
     return SGStageStemRoute(SGHidden(SGKeyStageBands), gpuStems(), sg_active && !sg_leaving,
-                            sg_hot, NSProcessInfo.processInfo.lowPowerModeEnabled);
+                            heldForHeat(), NSProcessInfo.processInfo.lowPowerModeEnabled);
 }
 
 static BOOL stageWithoutModel(void) {
@@ -1012,7 +1016,7 @@ static BOOL apartNeeded(void) {
 }
 
 static BOOL canRest(void) {
-    BOOL held = sg_hot && !SGHidden(SGKeySingIgnoreHeat) && !standIn();
+    BOOL held = heldForHeat() && !standIn();
     return SGSingRuns() && !SGSingMissing() && !held && !sg_stopKind && !sg_refused && (!SGSingOn() || (fabsf(SGSingLevel() - 1) <= 0.001f && sg_stemMutedMask == 0 && sg_soloStem < 0)) && !needsInstruments();
 }
 
@@ -1158,7 +1162,7 @@ static void apply(void) {
     if (engine) SGSingEngineSetLevel(engine, levelNow());
     applyInstruments(engine);
     applyStage(engine);
-    BOOL held = sg_hot && !SGHidden(SGKeySingIgnoreHeat) && !standIn();
+    BOOL held = heldForHeat() && !standIn();
     // Off, the model is kept a minute for a quick off and on. Held for the heat, it is let go at once, which frees
     // its memory and stops its work; it loads again once the iPhone cools.
     // ponytail: a phone flickering about Serious loads and drops the model each time; add a cooling-off delay if logs show it.
@@ -1439,9 +1443,12 @@ static SGSingState stateNow(void) {
     if (model != SGSingModelReady) return SGSingStateNoModel;
     if (!SGSingRuns()) return SGSingStateOff;
     // Held for the heat, the model is let go: held, not loading.
-    if (sg_hot && !SGHidden(SGKeySingIgnoreHeat)) return SGSingStateHot;
+    if (heldForHeat()) return SGSingStateHot;
     SGSingEngine *engine = atomic_load(&sg_engine);
-    if (sg_stopKind || sg_refused || SGSingLoaderError() || !engine || SGSingEngineError(engine)) return SGSingStateFailed;
+    if (sg_stopKind || sg_refused || SGSingLoaderError()) return SGSingStateFailed;
+    // A dry Stage alone never asks apply() to allocate an engine.
+    if (!engine) return !SGSingOn() && stageSource() == SGStageDry ? SGSingStateLowPower : SGSingStateFailed;
+    if (SGSingEngineError(engine)) return SGSingStateFailed;
     // Resting, ready for the level to move, whether the model is still kept or not.
     if (sg_resting) return SGSingStateWaiting;
     // Interrupted: held, nothing plays, nothing is behind.
@@ -1464,14 +1471,16 @@ SGSingState SGSingCurrentState(void) {
 }
 
 SGSingState SGStageCurrentState(void) {
-    if (SGStageOn() && stageSource() == SGStageBands) {
+    SGStageSource source = stageSource();
+    if (source == SGStageBands) {
         SGSingEngine *engine = atomic_load(&sg_engine);
         if (sg_refused || sg_stopKind || !engine || !SGSingEngineOn(engine) || atomic_load(&sg_formatRefused)) return SGSingStateFailed;
         return atomic_load(&sg_staged) && atomic_load(&sg_formatTaken) && !sg_interrupted ? SGSingStateSinging : SGSingStateWaiting;
     }
-    if (SGStageOn() && stageSource() == SGStageDry) return sg_hot ? SGSingStateHot : SGSingStateWaiting;
     SGSingState state = stateNow();
-    return SGStageOn() ? state : MIN(state, SGSingStateOff);
+    if (!SGStageOn()) return MIN(state, SGSingStateOff);
+    if (state <= SGSingStateOff || state == SGSingStateHot || state == SGSingStateFailed) return state;
+    return source == SGStageDry ? SGSingStateLowPower : state;
 }
 
 BOOL SGStageSounds(void) {
@@ -1514,6 +1523,7 @@ static NSString *textOf(SGSingState state) {
         case SGSingStateBehind:
             return SGSingLoaderFastState() == SGSingFastLoading ? SGL(@"settings.karaoke.status.preparing_neural_engine", @"Preparing for the Neural Engine") : SGL(@"settings.karaoke.status.too_slow", @"Too slow");
         case SGSingStateHot: return SGL(@"settings.karaoke.status.held_too_hot", @"Held, too hot");
+        case SGSingStateLowPower: return SGL(@"settings.stage.status.low_power", @"Paused in Low Power Mode");
         case SGSingStateFailed:
             if (!sg_stopKind && sg_refused) return sg_refused == kOverAirPlay ? SGL(@"settings.karaoke.status.off_airplay", @"Off over AirPlay") : sg_refused == kElsewhere ? SGL(@"settings.karaoke.status.not_on_iphone", @"Not on this iPhone") : SGL(@"settings.karaoke.status.songs_only", @"Songs only");
             return sg_stopKind ? SGL(@"settings.karaoke.status.stopped", @"Stopped") : SGL(@"settings.karaoke.status.failed", @"Failed");
@@ -1628,6 +1638,8 @@ static NSString *detailOf(SGSingState state, BOOL stage) {
             if (stage) return SGL(@"settings.stage.note.hot", @"Stage will resume when the iPhone cools down. Until then the song plays as recorded.");
             return SGL(@"settings.karaoke.note.thermal_throttled", @"The iPhone is hot, so Karaoke has let go of the voice model and the song plays as it is. Karaoke loads it again once the iPhone cools. "
                    @"Ignore heat warnings keeps Karaoke going.");
+        case SGSingStateLowPower:
+            return SGL(@"settings.stage.note.low_power", @"Stage will resume when Low Power Mode is off. Until then the song plays as recorded.");
         case SGSingStateFailed: {
             SGSingEngine *engine = atomic_load(&sg_engine);
             if (sg_stopKind == SGSingStopMemory) return stage ? SGL(@"settings.stage.note.memory", @"Stage stopped to free memory. It will try again on the next song if memory allows.")
@@ -2687,7 +2699,7 @@ static void readHeat(void) {
                 if (wasReady) SGSingLoaderPurge(@"the voice model is gone from the iPhone");
                 SGSingEngine *engine = atomic_load(&sg_engine);
                 if (sg_resting || (engine && SGSingEngineOn(engine))) apply();
-            } else if (SGSingRuns() && sg_active && !sg_resting && !(sg_hot && !SGHidden(SGKeySingIgnoreHeat))
+            } else if (SGSingRuns() && sg_active && !sg_resting && !heldForHeat()
                        && (SGSingLoaderCurrentState() == SGSingLoaderIdle || ![SGSingLoaderURLs() isEqual:wantedURLs()])) {
                 // (whose files are gone; its copies in memory run until the new ones are in).
                 apply();

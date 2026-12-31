@@ -439,6 +439,7 @@ static void removeAnimations(CALayer *layer) {
         case SGSingStateWaiting: alpha = 0.7; break;
         case SGSingStateSinging: tint = SGRAccentColor() ?: UIColor.systemGreenColor; break;
         case SGSingStateHot: symbol = @"thermometer.high"; tint = UIColor.systemOrangeColor; break;
+        case SGSingStateLowPower: break; // Stage only
         case SGSingStateFailed: symbol = @"exclamationmark.triangle.fill"; tint = UIColor.systemYellowColor; break;
     }
     [self showSymbol:symbol sing:sing animated:animate];

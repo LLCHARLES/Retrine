@@ -129,7 +129,8 @@ static BOOL SGViewForegroundActive(id view) { return YES; }
 - (void)setNeedsLayout;
 @end
 @implementation Lyrics {
-    BOOL _pendingLayout;
+    BOOL _pendingLayout, _landscapePlayerColumn;
+    CGFloat _placedHeight;
 }
 - (instancetype)init {
     if ((self = [super init])) {

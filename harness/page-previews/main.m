@@ -592,6 +592,13 @@ static void runNeutralTrack(void) {
 
 static void runChecks(void) {
     reset();
+    SGSetEnabled(SGRKeyHomeKeepTitle, YES);
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    [defaults setBool:YES forKey:@"harness.below26"];
+    HARNESS_CHECK(!showsRow(tableOf(SGRHomeSettingsPage()), @"Title stays on scroll"));
+    [defaults removeObjectForKey:@"harness.below26"];
+    HARNESS_CHECK(SGHidden(SGRKeyHomeKeepTitle) && showsRow(tableOf(SGRHomeSettingsPage()), @"Title stays on scroll"));
+    reset();
     UIViewController *home = SGRHomeSettingsPage();
     SGModRow *look = setting(home, SGRKeyHomeLook), *glass = setting(home, SGRKeyHomeShortcutGlass);
     HARNESS_CHECK(look.needsRestart && glass.needsRestart && glass.readSwitch() && look.willChange);
@@ -717,6 +724,7 @@ static void runChecks(void) {
     runReveal(@"home",^UIViewController *{ return SGRHomeSettingsPage(); }, ^{ SGSetEnabled(SGRKeyHomePreviews, YES); },
               @"Video and playlist previews");
     runReveal(@"album", ^UIViewController *{ return SGRAlbumSettingsPage(); }, ^{ SGSetEnabled(SGRKeyAlbumHideMerch, NO); }, @"Merch");
+    runReveal(@"album-recommendations", ^UIViewController *{ return SGRAlbumSettingsPage(); }, ^{ SGSetEnabled(SGRKeyAlbumRecommendations, YES); }, @"Album recommendations");
     runReveal(@"artist", ^UIViewController *{ return SGRArtistSettingsPage(); }, ^{ SGSetEnabled(SGRKeyArtistHideVideos, NO); }, @"Videos");
 
     runLooks(@"playlist", ^UIViewController *{ return SGRPlaylistSettingsPage(); });

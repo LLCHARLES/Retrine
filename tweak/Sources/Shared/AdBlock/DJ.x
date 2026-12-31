@@ -67,7 +67,7 @@ static NSSet<NSString *> *regionTitles(void) {
 %end
 
 %ctor {
-    if (!SGHidden(SGKeyFakePremium) && !SGVitrineDJOn()) return;
+    if (!SGEnabled(SGKeyFakePremium) && !SGVitrineDJOn()) return;
     %init(PopUpContainer = objc_getClass("_TtC29EncoreConsumerMobile_Wrappers25PopUpPresentableContainer"));
     SGRequireClasses(@[@"_TtC16Endless_AIDJImpl26AIDJEligibilityCheckerImpl", @"_TtC29EncoreConsumerMobile_Wrappers25PopUpPresentableContainer"]);
 }

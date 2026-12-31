@@ -358,7 +358,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 #pragma mark - A search
 
 - (void)left:(NSString *)song at:(double)position {
-    if (_unheard || _now.refused) return;
+    if (_unheard) return;
     NSArray<NSString *> *songs = _set.songs;
     BOOL back = [songs containsObject:_now.song] && [songs indexOfObject:_now.song] < [songs indexOfObject:song];
     if (back || _ends || !_now.mine || _set.asked || position >= SGDJQuick || ![songs containsObject:song]) { [_quick removeAllObjects]; return; }
@@ -607,7 +607,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     if (changed) _jump = _leftOut = 0;
     if (changed) _spoke = NO;
     if (before.mine && before.plays) _played = _studio.clock;
-    if (before.mine && changed) {
+    if (before.mine && changed && !now.refused && !now.undone) {
         if (position >= kHeard) _restarts = 0;
         if ([now.context isEqualToString:before.context]) [self left:before.song at:position];
         if ([_set.songs containsObject:before.song]) {
@@ -623,7 +623,10 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
         }
         [self endLead];
     }
-    if (now.mine) {
+    if (now.undone) {
+        _due = nil;
+        [self endTalk:@"back to the refused song"];
+    } else if (now.mine) {
         [self prepares:NO];
         SGDJStart *start = _start.told && now.plays && ![now.context isEqualToString:_start.context] ? _start : nil;
         if ([start.set.songs containsObject:now.song]) [self begins:start.set first:!start.itself again:start.again];
@@ -642,7 +645,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
         _set = _due = nil;
     }
     if (!changed && !_talk && !_lead && now.position < _leftOut - kLate) _leftOut = 0;   // the listener went back to its intro
-    if (changed && now.mine && _studio.startsLate) _jump = [self startOf:now.song];
+    if (changed && now.mine && !now.undone && _studio.startsLate) _jump = [self startOf:now.song];
     [self keeps];
     [self speak];
     if (changed && _ends && _stays) [self end:YES];   // Spotify refused before, or it was not known which set plays

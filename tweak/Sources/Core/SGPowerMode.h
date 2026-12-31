@@ -9,6 +9,10 @@ static inline BOOL SGOptimizedModeFor(BOOL lowPower, NSProcessInfoThermalState t
     return (lowPower || thermal >= NSProcessInfoThermalStateSerious) && SGEnabled(SGKeyOptimizeLowPower);
 }
 
+static inline BOOL SGMotionHeldFor(BOOL lowPower, NSProcessInfoThermalState thermal) {
+    return lowPower || thermal >= NSProcessInfoThermalStateCritical || SGOptimizedModeFor(NO, thermal);
+}
+
 static inline BOOL SGOptimizedModeActive(void) {
     NSProcessInfo *process = NSProcessInfo.processInfo;
     return SGOptimizedModeFor(process.lowPowerModeEnabled, process.thermalState);

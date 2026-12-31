@@ -41,6 +41,14 @@ void SGSetLaunchAnimationStyle(SGLaunchAnimationStyle style) {
     SGLaunchArtworkPrepareForStyle(style);
 }
 
+BOOL SGLaunchAnimationWaitForHome(void) {
+    return SGHidden(SGKeyLaunchAnimationWaitForHome);
+}
+
+void SGSetLaunchAnimationWaitForHome(BOOL enabled) {
+    SGSetEnabled(SGKeyLaunchAnimationWaitForHome, enabled);
+}
+
 SGLaunchAnimationStyle SGLaunchAnimationResolveStyle(SGLaunchAnimationStyle style,
                                                      uint32_t (^randomIndex)(uint32_t upperBound)) {
     SGLaunchAnimationStyle sanitized = SGLaunchAnimationSanitizeStyle(style);
@@ -185,9 +193,107 @@ static UIView *centeredContainer(UIView *host, CGSize size) {
     return view;
 }
 
+#pragma mark - Launch destination
+
+typedef struct {
+    NSUInteger slots, loaded;
+    BOOL launch, home, library;
+} SGLaunchContent;
+
+static const CGFloat kShortcutSidePoints = 40;
+static const CGFloat kShelfSidePoints = 80;
+static const NSTimeInterval kExitDuration = 0.20;
+
+static BOOL homeContainer(NSString *name) {
+    return [name containsString:@"Home_EvoPageImpl"] || [name containsString:@"Home_CarouselKit"] ||
+           [name containsString:@"Home_AnchorsAndShortcutsKit"];
+}
+
+static BOOL loadedCover(UIImageView *view) {
+    UIImage *image = view.image;
+    CGImageRef bitmap = image.CGImage;
+    // Shortcuts are 48pt square; shelf images are larger. Exclude template glyphs and tiny swatches.
+    return bitmap && !image.isSymbolImage && image.renderingMode != UIImageRenderingModeAlwaysTemplate &&
+           MIN(CGImageGetWidth(bitmap), CGImageGetHeight(bitmap)) >= kShortcutSidePoints;
+}
+
+static void inspectContent(UIView *view, CGRect clip, BOOL inHome, BOOL *cardLoaded, SGLaunchContent *content) {
+    if (content->launch || view.hidden || view.alpha <= 0.01) return;
+    CGRect visible = CGRectIntersection(clip, [view convertRect:view.bounds toView:view.window]);
+    if (CGRectIsEmpty(visible) && view.clipsToBounds) return;
+    NSString *identifier = view.accessibilityIdentifier;
+    NSString *name = NSStringFromClass(view.class);
+    BOOL card = [identifier isEqual:@"Components.UI.HomeCard"] || [identifier isEqual:@"Shortcut.Card.Home"];
+    BOOL loaded = NO;
+    if (!CGRectIsEmpty(visible)) {
+        NSString *owner = [view.nextResponder isKindOfClass:UIViewController.class]
+            ? NSStringFromClass(view.nextResponder.class) : @"";
+        if ([owner hasSuffix:@"LaunchViewController"]) {
+            content->launch = YES;
+            return;
+        }
+        inHome |= card || homeContainer(name) || homeContainer(owner);
+        if ([name hasSuffix:@"YourLibraryView"]) content->library = YES;
+        content->home |= inHome;
+        if (card) cardLoaded = &loaded;
+        if (inHome && ([name containsString:@"Placeholder"] || [identifier.lowercaseString containsString:@"placeholder"] ||
+                       [name containsString:@"Skeleton"] || [identifier.lowercaseString containsString:@"skeleton"])) {
+            if (!cardLoaded || card) content->slots++;
+            return;
+        }
+        if (inHome && [view isKindOfClass:UIImageView.class]) {
+            CGSize size = view.bounds.size;
+            BOOL encore = [view.superview.accessibilityIdentifier isEqual:@"Encore.ImageView"];
+            CGFloat minimum = (cardLoaded || encore) ? kShortcutSidePoints : kShelfSidePoints;
+            if (MIN(size.width, size.height) >= minimum && MAX(size.width, size.height) <= MIN(size.width, size.height) * 1.5) {
+                BOOL ready = loadedCover((UIImageView *)view);
+                if (cardLoaded) *cardLoaded |= ready;
+                else {
+                    content->slots++;
+                    content->loaded += ready;
+                }
+            }
+        }
+    } else {
+        card = NO;
+    }
+    for (UIView *child in view.subviews) {
+        inspectContent(child, view.clipsToBounds ? visible : clip, inHome, cardLoaded, content);
+    }
+    if (card) {
+        content->slots++;
+        content->loaded += loaded;
+    }
+}
+
+static BOOL launchDestinationReady(UIWindow *window, UIView *overlay) {
+    NSMutableArray<NSString *> *path = [NSMutableArray array];
+    NSMutableArray *presented = [NSMutableArray array];
+    UIViewController *top = SGTopControllerInWindow(window, path, presented);
+    if (!SGViewShown(top.viewIfLoaded)) return NO;
+    SGLaunchContent content = {0};
+    for (UIView *child in window.subviews) {
+        if (child != overlay) inspectContent(child, window.bounds, NO, NULL, &content);
+    }
+    if (content.launch) return NO;
+    BOOL destination = top.navigationController.viewControllers.count > 1;
+    for (NSString *name in path) {
+        if ([name hasSuffix:@"LaunchViewController"]) return NO;
+        if (homeContainer(name)) content.home = YES;
+        if ([name localizedCaseInsensitiveContainsString:@"login"] ||
+            [name localizedCaseInsensitiveContainsString:@"onboarding"] ||
+            [name containsString:@"Playlist"] || [name containsString:@"Album"] ||
+            [name containsString:@"Artist"] || [name containsString:@"Search"] ||
+            [name hasSuffix:@"BrowsePageViewController"] || [name containsString:@"Library"]) destination = YES;
+    }
+    if (presented.count) return YES;
+    if (!content.home) return destination || content.library;
+    return content.loaded && content.loaded == content.slots;
+}
+
 #pragma mark - Overlay View
 
-@interface SGLaunchAnimationOverlayView : UIView
+@interface SGLaunchAnimationOverlayView : UIControl
 @property (nonatomic, readonly) SGLaunchAnimationStyle resolvedStyle;
 @property (nonatomic, copy) dispatch_block_t onFinish;
 @property (nonatomic) BOOL finished;
@@ -195,7 +301,8 @@ static UIView *centeredContainer(UIView *host, CGSize size) {
                         style:(SGLaunchAnimationStyle)resolvedStyle
               artworkOverride:(UIImage *)artworkOverride
                  reduceMotion:(BOOL)reduceMotion;
-- (void)startAnimationWithHandoff:(BOOL)coldLaunch;
+- (void)startAnimationWithHandoff:(BOOL)coldLaunch limit:(NSTimeInterval)limit;
+- (void)dismiss;
 - (void)finishAndCleanup;
 @end
 
@@ -203,6 +310,12 @@ static __weak SGLaunchAnimationOverlayView *sg_activeOverlay;
 
 @implementation SGLaunchAnimationOverlayView {
     CFRunLoopObserverRef _launchObserver;
+    NSTimer *_poll;
+    NSTimer *_timeout;
+    BOOL _readyLastSample;
+    BOOL _waiting;
+    BOOL _exiting;
+    UIView *_handoff;
     BOOL _reduceMotion;
     BOOL _reduceTransparency;
     UIImage *_artwork;
@@ -236,7 +349,13 @@ static __weak SGLaunchAnimationOverlayView *sg_activeOverlay;
 }
 
 - (void)dealloc {
+    [self stopWaiting];
     [self stopWatchingLaunch];
+}
+
+- (void)didMoveToWindow {
+    [super didMoveToWindow];
+    if (_waiting && !self.window && !self.finished) [self finishAndCleanup];
 }
 
 - (void)buildStyleHierarchy {
@@ -635,6 +754,7 @@ static __weak SGLaunchAnimationOverlayView *sg_activeOverlay;
 
 typedef struct {
     CFTimeInterval handoff, rise, fadeStart, duration;
+    BOOL looping;
 } SGLaunchTiming;
 
 // Only children have offsets. Core Animation starts every outer group at commit,
@@ -643,9 +763,18 @@ static void play(CALayer *layer, SGLaunchTiming t, NSArray<CAAnimation *> *track
     for (CAAnimation *track in tracks) {
         track.beginTime += t.handoff;
         track.fillMode = kCAFillModeBoth;
+        if (t.looping) {
+            track.repeatCount = HUGE_VALF;
+            if ([track isKindOfClass:CABasicAnimation.class] &&
+                ![((CABasicAnimation *)track).keyPath isEqual:@"transform.rotation.z"]) {
+                track.autoreverses = YES;
+                track.duration = t.duration;
+                track.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+            }
+        }
     }
     CAAnimationGroup *group = [CAAnimationGroup animation];
-    group.duration = t.handoff + t.duration;
+    group.duration = t.looping ? DBL_MAX : t.handoff + t.duration;
     group.animations = tracks;
     [layer addAnimation:group forKey:@"sg.launch"];
 }
@@ -664,6 +793,12 @@ static CABasicAnimation *transition(NSString *path, id from, id to, CFTimeInterv
 static CAKeyframeAnimation *motion(SGLaunchTiming t, NSString *path, id from, id peak, id end) {
     CAKeyframeAnimation *animation = [CAKeyframeAnimation animationWithKeyPath:path];
     animation.duration = t.duration;
+    if (t.looping) {
+        animation.values = @[from, peak];
+        animation.autoreverses = YES;
+        animation.timingFunctions = @[[CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut]];
+        return animation;
+    }
     animation.values = @[from, peak, peak, end];
     animation.keyTimes = @[@0, @(t.rise / t.duration), @(t.fadeStart / t.duration), @1];
     animation.timingFunctions = @[[CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut],
@@ -690,12 +825,72 @@ static CAKeyframeAnimation *motion(SGLaunchTiming t, NSString *path, id from, id
     }];
 }
 
-- (void)startAnimationWithHandoff:(BOOL)coldLaunch {
-    CFTimeInterval delay = coldLaunch ? kSGLaunchScreenDissolve : 0;
+- (void)stopWaiting {
+    [_poll invalidate];
+    _poll = nil;
+    [_timeout invalidate];
+    _timeout = nil;
+    [NSNotificationCenter.defaultCenter removeObserver:self name:UIApplicationDidEnterBackgroundNotification object:nil];
+}
+
+- (void)backgrounded:(NSNotification *)note {
+    [self finishAndCleanup];
+}
+
+- (void)dismiss {
+    if (!_waiting) {
+        [self finishAndCleanup];
+        return;
+    }
+    if (_exiting || self.finished) return;
+    _exiting = YES;
+    self.userInteractionEnabled = NO;
+    [_poll invalidate];
+    [_timeout invalidate];
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     [CATransaction setCompletionBlock:^{ [self finishAndCleanup]; }];
     self.layer.opacity = 0;
+    [self.layer addAnimation:transition(@"opacity", @1, @0, 0, kExitDuration, kCAMediaTimingFunctionEaseInEaseOut)
+                      forKey:@"sg.exit"];
+    [CATransaction commit];
+}
+
+- (void)waitForHome:(NSTimeInterval)limit {
+    self.userInteractionEnabled = YES;
+    self.backgroundColor = UIColor.blackColor;
+    for (UIView *child in self.subviews) child.userInteractionEnabled = NO;
+    [self addTarget:self action:@selector(dismiss) forControlEvents:UIControlEventTouchUpInside];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(backgrounded:)
+        name:UIApplicationDidEnterBackgroundNotification object:nil];
+    __weak typeof(self) weakSelf = self;
+    _timeout = [NSTimer timerWithTimeInterval:fmin(limit, SGLaunchAnimationWaitLimit) repeats:NO block:^(NSTimer *timer) {
+        [weakSelf dismiss];
+    }];
+    _poll = [NSTimer timerWithTimeInterval:0.12 repeats:YES block:^(NSTimer *timer) {
+        typeof(self) overlay = weakSelf;
+        if (!overlay) return;
+        if (overlay.window.subviews.lastObject != overlay) [overlay.window bringSubviewToFront:overlay];
+        BOOL ready = launchDestinationReady(overlay.window, overlay);
+        // Don't expose a partially mounted shelf on its first layout turn.
+        if (ready && overlay->_readyLastSample) [overlay dismiss];
+        overlay->_readyLastSample = ready;
+    }];
+    // Core Animation can retain a finished handoff animation until another layer update.
+    _poll.fireDate = [NSDate dateWithTimeIntervalSinceNow:kSGLaunchScreenDissolve];
+    [NSRunLoop.mainRunLoop addTimer:_timeout forMode:NSRunLoopCommonModes];
+    [NSRunLoop.mainRunLoop addTimer:_poll forMode:NSRunLoopCommonModes];
+}
+
+- (void)startAnimationWithHandoff:(BOOL)coldLaunch limit:(NSTimeInterval)limit {
+    CFTimeInterval delay = coldLaunch ? kSGLaunchScreenDissolve : 0;
+    _waiting = coldLaunch && SGLaunchAnimationWaitForHome();
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    if (!_waiting) {
+        [CATransaction setCompletionBlock:^{ [self finishAndCleanup]; }];
+        self.layer.opacity = 0;
+    }
     if (_reduceMotion || _resolvedStyle == SGLaunchAnimationStyleNone) {
         CFTimeInterval duration = kSGReduceMotionPreviewDuration;
         SGLaunchTiming calm = {0, duration * 0.35, duration * 0.55, duration};
@@ -710,49 +905,57 @@ static CAKeyframeAnimation *motion(SGLaunchTiming t, NSString *path, id from, id
     if (coldLaunch) {
         [self watchLaunch];
         UIView *cover = [[UIView alloc] initWithFrame:self.bounds];
+        _handoff = cover;
         cover.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         [self addSubview:cover];
         [cover.layer addAnimation:transition(@"backgroundColor", (id)srgbColor(0x121212, 1).CGColor,
                                             (id)UIColor.blackColor.CGColor, 0, delay, kCAMediaTimingFunctionEaseInEaseOut)
                           forKey:@"sg.handoff"];
+        if (_waiting) {
+            [cover.layer addAnimation:transition(@"opacity", @1, @0, 0, delay, kCAMediaTimingFunctionEaseIn)
+                              forKey:@"sg.reveal"];
+        }
     }
 
     SGLaunchTiming t;
     NSString *scale = @"transform.scale";
     switch (_resolvedStyle) {
         case SGLaunchAnimationStyleGlass:
-            t = (SGLaunchTiming){delay, 0.30, 0.33, 0.75};
+            t = (SGLaunchTiming){delay, 0.30, 0.33, 0.75, _waiting};
             play(_heroView.layer, t, @[motion(t, scale, @0.84, @1.04, @1.30)]);
             play(_secondaryView.layer, t, @[motion(t, scale, @0.75, @1.18, @1.65),
                 transition(@"opacity", @(_secondaryView.alpha), @0.85, 0, t.rise, kCAMediaTimingFunctionEaseOut)]);
             play(_sheenLayer, t, @[transition(@"position.x", @(-50), @190, 0, 0.56, kCAMediaTimingFunctionEaseInEaseOut)]);
             break;
         case SGLaunchAnimationStyleSpotifyDefault:
-            t = (SGLaunchTiming){delay, 0.26, 0.30, 0.66};
+            t = (SGLaunchTiming){delay, 0.26, 0.30, 0.66, _waiting};
             play(_heroView.layer, t, @[motion(t, scale, @0.86, @1.06, @1.24)]);
             play(_secondaryView.layer, t, @[transition(scale, @1, @1.68, 0, t.rise, kCAMediaTimingFunctionEaseOut),
                 transition(@"opacity", @1, @0, 0, t.rise, kCAMediaTimingFunctionEaseOut)]);
             break;
         case SGLaunchAnimationStyleLastPlayed:
-            t = (SGLaunchTiming){delay, 0.32, 0.36, 0.80};
+            t = (SGLaunchTiming){delay, 0.32, 0.36, 0.80, _waiting};
             play(_heroView.layer, t, @[motion(t, scale, @0.90, @1.02, @1.18)]);
             break;
         case SGLaunchAnimationStyleVinyl: {
-            t = (SGLaunchTiming){delay, 0.34, 0.36, 0.82};
+            t = (SGLaunchTiming){delay, 0.34, 0.36, 0.82, _waiting};
             CGFloat y = _heroView.center.y;
-            play(_heroView.layer, t, @[motion(t, scale, @0.92, @1.02, @1.10),
-                transition(@"transform.rotation.z", @0, @(M_PI * 2.5), 0, t.duration, kCAMediaTimingFunctionEaseOut),
-                transition(@"position.y", @(y), @(y - 28), t.fadeStart, t.duration - t.fadeStart, kCAMediaTimingFunctionEaseInEaseOut)]);
+            NSMutableArray *tracks = [NSMutableArray arrayWithObjects:motion(t, scale, @0.92, @1.02, @1.10),
+                transition(@"transform.rotation.z", @0, @(_waiting ? M_PI * 2 : M_PI * 2.5), 0, t.duration,
+                           _waiting ? kCAMediaTimingFunctionLinear : kCAMediaTimingFunctionEaseOut), nil];
+            if (!_waiting) [tracks addObject:transition(@"position.y", @(y), @(y - 28), t.fadeStart,
+                t.duration - t.fadeStart, kCAMediaTimingFunctionEaseInEaseOut)];
+            play(_heroView.layer, t, tracks);
             play(_secondaryView.layer, t, @[transition(scale, @1, @1.12, 0, t.rise, kCAMediaTimingFunctionEaseOut)]);
             break;
         }
         case SGLaunchAnimationStyleWaves:
-            t = (SGLaunchTiming){delay, 0.34, 0.36, 0.82};
+            t = (SGLaunchTiming){delay, 0.34, 0.36, 0.82, _waiting};
             [self animateRings:t drops:NO];
             play(_secondaryView.layer, t, @[motion(t, scale, @1, @1.45, @0.2)]);
             break;
         case SGLaunchAnimationStyleDrops: {
-            t = (SGLaunchTiming){delay, 0.42, 0.44, 0.82};
+            t = (SGLaunchTiming){delay, 0.42, 0.44, 0.82, _waiting};
             [self animateRings:t drops:YES];
             [_dropletViews enumerateObjectsUsingBlock:^(UIView *drop, NSUInteger idx, BOOL *stop) {
                 if (!idx) {
@@ -773,7 +976,8 @@ static CAKeyframeAnimation *motion(SGLaunchTiming t, NSString *path, id from, id
             [CATransaction commit];
             return;
     }
-    play(self.layer, t, @[transition(@"opacity", @1, @0, t.fadeStart, t.duration - t.fadeStart,
+    if (_waiting) [self waitForHome:limit];
+    else play(self.layer, t, @[transition(@"opacity", @1, @0, t.fadeStart, t.duration - t.fadeStart,
                                     kCAMediaTimingFunctionEaseInEaseOut)]);
     [CATransaction commit];
 }
@@ -810,6 +1014,9 @@ static CAKeyframeAnimation *motion(SGLaunchTiming t, NSString *path, id from, id
 - (void)finishAndCleanup {
     if (self.finished) return;
     self.finished = YES;
+    self.userInteractionEnabled = NO;
+    [self stopWaiting];
+    [_handoff.layer removeAllAnimations];
     if (_launchObserver) {
         [self stopWatchingLaunch];
         [self hideLaunchLogo];
@@ -833,7 +1040,7 @@ static CAKeyframeAnimation *motion(SGLaunchTiming t, NSString *path, id from, id
 
 void SGLaunchAnimationDismissActive(void) {
     SGLaunchAnimationOverlayView *current = sg_activeOverlay;
-    if (current) [current finishAndCleanup];
+    [current dismiss];
 }
 
 UIView *SGLaunchAnimationPresentOnWindow(UIWindow *window,
@@ -841,6 +1048,13 @@ UIView *SGLaunchAnimationPresentOnWindow(UIWindow *window,
                                          BOOL isPreview,
                                          UIImage *artworkOverride,
                                          dispatch_block_t completion) {
+    return SGLaunchAnimationPresentWithWaitLimit(window, style, isPreview, artworkOverride,
+                                                  SGLaunchAnimationWaitLimit, completion);
+}
+
+UIView *SGLaunchAnimationPresentWithWaitLimit(UIWindow *window, SGLaunchAnimationStyle style,
+                                              BOOL isPreview, UIImage *artworkOverride,
+                                              NSTimeInterval limit, dispatch_block_t completion) {
     if (!window) {
         if (completion) completion();
         return nil;
@@ -851,7 +1065,7 @@ UIView *SGLaunchAnimationPresentOnWindow(UIWindow *window,
         return nil;
     }
 
-    SGLaunchAnimationDismissActive();
+    [sg_activeOverlay finishAndCleanup];
     SGLaunchAnimationStyle resolved = SGLaunchAnimationResolveStyle(style, nil);
     SGLaunchAnimationOverlayView *overlay = [[SGLaunchAnimationOverlayView alloc] initWithFrame:window.bounds
                                                                                           style:resolved
@@ -861,7 +1075,7 @@ UIView *SGLaunchAnimationPresentOnWindow(UIWindow *window,
     sg_activeOverlay = overlay;
     [window addSubview:overlay];
     [window bringSubviewToFront:overlay];
-    [overlay startAnimationWithHandoff:!isPreview];
+    [overlay startAnimationWithHandoff:!isPreview limit:limit];
     return overlay;
 }
 

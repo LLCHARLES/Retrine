@@ -386,9 +386,13 @@ static SGRMenuAnchor *anchorIn(UIView *host);
 
 static UIView *songRow(UIView *button) {
     Class listRow = SGClassOnce(NSClassFromString(kListRowClass));
+    UIView *track = nil;
     for (UIView *v = button.superview; v; v = v.superview) {
         if ([v isKindOfClass:listRow] || [v.accessibilityIdentifier isEqualToString:@"Components.UI.TrackRowSearch"]) return v;
-        if ([v isKindOfClass:UICollectionViewCell.class] || [v isKindOfClass:UITableViewCell.class]) break;
+        if ([v isKindOfClass:UITableViewCell.class]) return track;
+        if ([v isKindOfClass:UICollectionViewCell.class]) break;
+        // Artist Liked Songs uses a plain Track.Row; prefer the Encore row when both exist.
+        if ([v.accessibilityIdentifier isEqualToString:@"Track.Row"]) track = v;
     }
     return nil;
 }

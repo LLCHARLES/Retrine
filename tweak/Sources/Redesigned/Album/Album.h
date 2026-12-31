@@ -68,6 +68,7 @@ UIViewController *SGRAlbumSettingsPage(void);
 #define SGRKeyAlbumHideMerch @"spotifyglass.redesign.album.hide.merch"
 #define SGRKeyAlbumHideYouMightLike @"spotifyglass.redesign.album.hide.youMightLike"
 #define SGRKeyAlbumHideOther @"spotifyglass.redesign.album.hide.other"
+#define SGRKeyAlbumRecommendations @"spotifyglass.redesign.album.recommendations"
 // Granular album metadata show/hide toggles (all default shown / SGShownRow).
 #define SGRKeyAlbumHideType @"spotifyglass.redesign.album.hide.type"
 #define SGRKeyAlbumHideYear @"spotifyglass.redesign.album.hide.year"
@@ -153,6 +154,8 @@ extern NSNotificationName const SGRAlbumPlayCountsDidChangeNotification;
 // The album page `view` is on, or nil: the CreativeWorkTemplateView that carries the header, the list and
 // the two floating controls (trees/clean/album/01.txt:22).
 UIView *SGRAlbumPageOf(UIView *view);
+void SGRAlbumFitOpeningRows(UICollectionView *list);
+void SGRAlbumCancelOpeningRows(UICollectionView *list);
 void SGRAlbumMove(UIView *view, CGFloat x, CGFloat y);
 CGFloat SGRAlbumPlaceLocalRow(UIView *row, UIView *title, UIView *artists);
 void SGRRowPlaceMore(UIView *row, UIView *title);
