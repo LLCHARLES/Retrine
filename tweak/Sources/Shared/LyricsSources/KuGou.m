@@ -73,7 +73,8 @@ static NSArray<SGKaraokeLine *> *linesWithLanguage(NSString *content) {
     NSString *tag = !lang.length || [lang hasPrefix:@"zh"] ? (lang.length ? lang : @"zh") : nil;
     for (NSDictionary *entry in entries) {
         if (![entry isKindOfClass:NSDictionary.class]) continue;
-        id type = entry[@"type"], rows = entry[@"lyricContent"];
+        id type = entry[@"type"];
+        NSArray *rows = entry[@"lyricContent"];
         if (![type isKindOfClass:NSNumber.class] || ![rows isKindOfClass:NSArray.class]) continue;
         if (rows.count != aligned.count) continue;
         BOOL spoken = [type integerValue] == 0;
