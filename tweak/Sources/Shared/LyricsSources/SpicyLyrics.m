@@ -603,6 +603,9 @@ SGModRow *SGSpicyLyricsSimplifyRow(void) {
 }
 
 SGModRow *SGSpicyLyricsKeyRow(void) {
-    return SGWithStyle(SGStatActionRow(SGL(@"settings.lyricssources.spicy.row.title", @"Spicy Lyrics key"), SGL(@"settings.lyricssources.spicy.row.subtitle", @"Community word syncs, with your own key"),
-                           ^NSString *{ return !SGSpicyLyricsKeySet() ? SGL(@"settings.api_keys.add", @"Add key") : sg_refused ? SGL(@"settings.lyricssources.spicy.status.rejected", @"Rejected") : SGL(@"settings.api_keys.saved", @"Key saved"); }, ^{ askForKey(nil); }), SGActionStyleEdit);
+    SGModRow *row = SGKeyRow(SGL(@"settings.lyricssources.spicy.row.title", @"Spicy Lyrics key"), SGL(@"settings.lyricssources.spicy.row.subtitle", @"Community word syncs, with your own key"),
+        ^BOOL { return SGSpicyLyricsKeySet(); }, ^{ askForKey(nil); });
+    NSString *(^status)(void) = row.value;
+    row.value = ^NSString *{ return SGSpicyLyricsKeySet() && sg_refused ? SGL(@"settings.lyricssources.spicy.status.rejected", @"Rejected") : status(); };
+    return row;
 }

@@ -3,6 +3,8 @@
 #import "Shared/AutoMix/SGAutoMixPairs.h"
 #import "Shared/AutoMix/SGAutoMixStructure.h"
 #import "Shared/AutoMix/SGAutoMixEngine.h"
+#import "Shared/AutoMix/SGAutoMixPlanner.h"
+#import "Shared/SpotifyMetadata/SGSpotifyMetadata.h"
 #import "Shared/AutoMix/AutoMixPreview.h"
 #import "Shared/AutoMix/SGTransitionFactsInternal.h"
 #import "Shared/AutoMix/SGTransitionCommands.h"
@@ -55,7 +57,8 @@ static BOOL running;
 static double wall = 1000;
 double fixtureTime(void) { return wall; }
 static double seek;
-static BOOL skipped;
+static SPTPlayerTrack *skipped;
+static BOOL refuse;
 @interface SPTEsperantoPlayer : NSObject
 @end
 @implementation SPTEsperantoPlayer
@@ -65,9 +68,16 @@ static BOOL skipped;
     return nil;
 }
 - (void)seekTo:(double)seconds { [self seekTo:seconds relative:0 options:nil creatorTimestampPositionMs:0]; }
-- (id)skipToNextTrackWithOptions:(id)options track:(id)track loggingParams:(id)params { skipped = YES; return nil; }
+- (id)skipToNextTrackWithOptions:(id)options track:(id)track loggingParams:(id)params {
+    skipped = track;
+    return refuse ? self : nil;
+}
+- (id)addErrorCallback:(void (^)(NSError *))callback on:(dispatch_queue_t)queue {
+    callback([NSError errorWithDomain:@"player" code:1 userInfo:nil]);
+    return self;
+}
 - (id)skipToPreviousTrackWithOptions:(id)options track:(id)track loggingParams:(id)params { return nil; }
-- (id)skipToNextTrackWithOptions:(id)options { return [self skipToNextTrackWithOptions:options track:nil loggingParams:nil]; }
+- (id)skipToNextTrackWithOptions:(id)options track:(id)track { return [self skipToNextTrackWithOptions:options track:track loggingParams:nil]; }
 - (id)resume:(id)options {
     running = YES;
     state.isPaused = NO;
@@ -81,8 +91,10 @@ double SGPlayerSpeed(void) { return 1; }
 BOOL SGPlayerWatchMusicOutput(SGPlayerOutputWatcher watcher) { outputWatcher = watcher; return YES; }
 AudioUnit SGPlayerMusicOutput(void) { return (AudioUnit)(uintptr_t)1; }
 BOOL SGPlayerMusicOutputRunning(void) { return running; }
-double SGSingHeldLead(void) { return 0; }
-void SGSingAfterMixPull(void (*finish)(uint64_t)) { finish(0); }
+BOOL SGPlayerMusicOutputRestarting(void) { return running; }
+static double heldLead;
+double SGSingHeldLead(void) { return heldLead; }
+void SGSingAfterMixPull(void (*finish)(uint64_t)) { finish(llround(heldLead * 48000)); }
 double SGSingSourceAsOf(SPTPlayerState *s) { return s.positionAsOfTimestamp; }
 void SGSingPerformMixCommand(NSString *destination, dispatch_block_t command) { command(); }
 void SGSingEndMix(void) {}
@@ -101,7 +113,21 @@ NSString *SGL(NSString *key, NSString *fallback) { return fallback; }
 @end
 NSNotificationName const SGPlayerPlaybackLocationDidChangeNotification = @"local";
 NSNotificationName const SGTransitionSettingsDidChangeNotification = @"settings";
-BOOL SGFlag(NSString *key, BOOL fallback) { return [key isEqual:SGKeyAutoMix]; }
+static BOOL aware = YES;
+BOOL SGFlag(NSString *key, BOOL fallback) {
+    if ([key isEqual:SGKeyAutoMixSongAware]) return aware;
+    return [key isEqual:SGKeyAutoMix];
+}
+@interface TimedLine : NSObject
+@property NSInteger start, end;
+@end
+@implementation TimedLine
+- (NSUInteger)timing { return 1; }
+- (NSArray *)words { return @[@"voice"]; }
+@end
+static NSDictionary *installed;
+NSArray *SGKaraokeInstalledLines(NSString *track) { return installed[track]; }
+NSNotificationName const SGKaraokeLinesKeptNotification = @"mix.lyrics";
 SGAutoMixStyle SGAutoMixCurrentStyle(void) { return SGAutoMixLocal; }
 BOOL SGPlayerPlaybackIsLocal(void) { return local; }
 BOOL SGTransitionSettingsRead(SGTransitionSettings *out) { *out = settings; return settingsKnown; }
@@ -115,7 +141,101 @@ NSString *SGURIString(id value) {
 static void require(BOOL ok, NSString *message) {
     if (!ok) { NSLog(@"FAIL: %@", message); exit(1); }
 }
+
+static NSDictionary *metadataForBeats(double bpm, NSString *key, BOOL calm, int count) {
+    NSMutableArray *beats = [NSMutableArray arrayWithObject:SGPBVarint(1, 4)];
+    NSMutableData *lows = [NSMutableData data], *mids = [NSMutableData data];
+    for (int i = 0; i <= count; ++i) {
+        float at = i * 60 / bpm;
+        NSMutableArray *beat = [NSMutableArray array];
+        if (i) {
+            SGPBField *time = SGPBBytes(1, [NSData dataWithBytes:&at length:4]);
+            time.wire = 5;
+            [beat addObject:time];
+        }
+        if (!(i % 4)) [beat addObject:SGPBVarint(3, 1)];
+        [beats addObject:SGPBBytes(2, SGPBSerialize(beat))];
+        if (i < count) for (int j = 0; j < 4; ++j) {
+            SGPBAppendVarint(lows, calm || j < 2 ? 256 : 0);
+            SGPBAppendVarint(mids, 128);
+        }
+    }
+    SGPBField *tempo = SGPBBytes(1, [NSData dataWithBytes:&bpm length:8]);
+    tempo.wire = 1;
+    NSData *camelot = SGPBSerialize(@[SGPBBytes(3, SGPBSerialize(@[SGPBString(1, key)]))]);
+    return @{@217: SGPBSerialize(beats), @222: SGPBSerialize(@[tempo, SGPBBytes(2, camelot)]),
+             @237: SGPBSerialize(@[SGPBBytes(3, lows), SGPBBytes(4, mids), SGPBBytes(5, mids)])};
+}
+
+static NSDictionary *metadataFor(double bpm, NSString *key, BOOL calm) {
+    return metadataForBeats(bpm, key, calm, 128);
+}
+
+static NSString *first = @"spotify:track:0000000000000000000001", *second = @"spotify:track:0000000000000000000002";
+static int batches;
+dispatch_block_t SGSpotifyMetadataRequest(NSString *path, NSData *body, SGSpotifyMetadataReply done) {
+    require([path isEqual:SGSpotifyExtendedMetadataPath] &&
+            [body isEqual:SGSpotifyExtensionRequest(@[first, second], @[@217, @222, @237])],
+            @"one extended request for beats, key and waveform of both tracks");
+    ++batches;
+    NSMutableArray *groups = [NSMutableArray array];
+    NSDictionary *values = metadataFor(120, @"5A", NO);
+    for (NSNumber *kind in values) {
+        NSMutableArray *group = [NSMutableArray arrayWithObject:SGPBVarint(2, kind.intValue)];
+        NSData *value = SGPBSerialize(@[SGPBBytes(2, values[kind])]);
+        for (NSString *uri in @[second, first])
+            [group addObject:SGPBBytes(3, SGPBSerialize(@[SGPBString(2, uri), SGPBBytes(3, value)]))];
+        [groups addObject:SGPBBytes(2, SGPBSerialize(group))];
+    }
+    done(SGPBSerialize(groups), 200, nil);
+    return ^{};
+}
+
+static void checkSongs(void) {
+    NSMutableDictionary *values = [metadataFor(120, @"5A", NO) mutableCopy];
+    SGAutoMixSong a = {[SGAutoMixGrid decode:values], 64, nil}, b = a;
+    const float *beats = a.grid.beats.bytes;
+    const SGAutoMixBands *wave = a.grid.wave.bytes;
+    require(beats && beats[0] == 0 && beats[4] == 2 && wave && wave[0].bass == 1 && wave[2].bass == 0 &&
+            wave[2].mids == 1 && wave[2].highs == 1, @"omitted zero beat and multibyte packed bands");
+    values[@237] = SGPBSerialize(@[SGPBBytes(4, [NSData dataWithBytes:"\x80" length:1])]);
+    require(![SGAutoMixGrid decode:values], @"broken packed band is not a plan");
+    values[@237] = metadataFor(120, @"5A", NO)[@237];
+    [values removeObjectForKey:@217];
+    require(![SGAutoMixGrid decode:values], @"missing beats retain fixed fallback");
+    SGAutoMixPlan plan, next;
+    require(SGAutoMixChoose(a, b, 0, &plan) && plan.pair.exit == 48 && !plan.pair.entry &&
+            plan.seconds == 16 && plan.blend.pulses == 32, @"full eight-bar phrase");
+    require(SGAutoMixChoose(a, b, plan.blend.technique, &next) && next.blend.technique != plan.blend.technique,
+            @"performed technique makes room for another");
+    require(SGAutoMixChoose(a, b, 0, &next) && next.blend.technique == plan.blend.technique &&
+            next.pair.exit == plan.pair.exit && next.seconds == plan.seconds, @"same inputs arm the same plan");
+    b.grid = [SGAutoMixGrid decode:metadataFor(120, @"11A", NO)];
+    require(SGAutoMixChoose(a, b, 0, &next) && next.blend.handoff && next.seconds < 16, @"key clash limits melodic overlap");
+    b.grid = [SGAutoMixGrid decode:metadataFor(120, @"5A", YES)];
+    require(SGAutoMixChoose(a, b, 0, &next) && (next.blend.technique == SGAutoMixSmooth || next.blend.technique == SGAutoMixWash),
+            @"weak beat keeps effects gentle");
+    b = (SGAutoMixSong){[SGAutoMixGrid decode:metadataFor(60, @"5A", NO)], 128, nil};
+    require(SGAutoMixChoose(a, b, 0, &next) && next.blend.pulses && next.blend.beats[1].source == 1 &&
+            next.blend.beats[1].destination == 1, @"double time");
+    require(SGAutoMixChoose(b, a, 0, &next) && next.blend.pulses && next.blend.beats[1].source == 1 &&
+            next.blend.beats[1].destination == 1, @"half time");
+    b = (SGAutoMixSong){[SGAutoMixGrid decode:metadataFor(96, @"5A", NO)], 80, nil};
+    require(SGAutoMixChoose(a, b, 0, &next) && !next.blend.pulses && next.blend.handoff && next.seconds == 5,
+            @"unmatched beats get a short handoff");
+    SGAutoMixSong middle = {[SGAutoMixGrid decode:metadataForBeats(120, @"5A", NO, 36)], 18, nil};
+    require(SGAutoMixChoose(a, middle, 0, &plan) && SGAutoMixChoose(middle, a, 0, &next) &&
+            plan.seconds == 4 && next.seconds == 4 &&
+            plan.pair.entry + plan.seconds < next.pair.exit - next.blend.sourceSeconds,
+            @"an 18-second middle song finishes its intro before its own gathering countdown");
+    middle = (SGAutoMixSong){[SGAutoMixGrid decode:metadataForBeats(120, @"5A", NO, 20)], 10, nil};
+    require(!SGAutoMixChoose(a, middle, 0, &plan), @"no space for two bars plus gather and outro leaves fixed fallback");
+}
 void SGSpotifyJSON(NSString *path, void (^done)(id, NSInteger)) {
+    if ([path isEqual:@"audio-attributes/v1/audio-analysis/0000000000000000000002?format=json"]) {
+        done(nil, 404);
+        return;
+    }
     require([path isEqual:@"audio-attributes/v1/audio-analysis/0000000000000000000001?format=json"], @"only the track ID in the analysis request");
     done(@{@"track": @{@"duration": @200, @"tempo": @120},
            @"bars": @[@{@"start": @0}, @{@"start": @12}, @{@"start": @160}],
@@ -147,7 +267,7 @@ static void fixture(void) {
 }
 static OSStatus pullTrack(void *context, UInt32 count, AudioBufferList *data, UInt32 *sounding) {
     for (int c = 0; c < 2; ++c) for (UInt32 i = 0; i < count; ++i)
-        ((float *)data->mBuffers[c].mData)[i] = skipped ? .5f : .25f;
+        ((float *)data->mBuffers[c].mData)[i] = skipped && !refuse ? .5f : .25f;
     *sounding = count;
     return noErr;
 }
@@ -159,6 +279,101 @@ static float renderSlices(int count) {
     return r[479];
 }
 
+static void checkRefusal(void) {
+    refuse = YES;
+    [player seekTo:29];
+    state.position = 29;
+    wall += .05;
+    report();
+    renderSlices(1600);
+    report();
+    require(skipped == state.future.firstObject && SGAutoMixEnginePhase() == SGAutoMixDraining,
+            @"rejected song-aware skip drains the outgoing song");
+    skipped = nil;
+    renderSlices(1599);
+    float l[512], r[512];
+    struct { AudioBufferList list; AudioBuffer more; } buffers = {{2, {{1, sizeof l, l}}}, {1, sizeof r, r}};
+    UInt32 got = 0;
+    require(mixer && !mixer(512, &buffers.list, &got, pullTrack, NULL) && got == 512,
+            @"fill the slice after the last 480 buffered frames");
+    for (int i = 0; i < 512; i++)
+        require(l[i] == .25f && r[i] == .25f, @"no fade or silence at a refused skip");
+    report();
+    require(!skipped && !mixer, @"a stale report cannot arm a second skip");
+    refuse = NO;
+    [player seekTo:0];
+}
+
+static void checkFollowingPair(void) {
+    fixture();
+    state.duration = 64;
+    state.track = track(first, @"q1", @{});
+    SPTPlayerTrack *middle = track(second, @"q2", @{@"duration": @64000});
+    SPTPlayerTrack *third = track(@"spotify:track:c", @"q3", @{@"duration": @64000});
+    SPTPlayerTrack *other = track(@"spotify:track:d", @"q4", @{@"duration": @64000});
+    NSString *key = @"0000000000000000000002>c";
+    state.future = @[middle, third];
+    settings = (SGTransitionSettings){NO, NO, 1000};
+    state.isPlaying = YES;
+    heldLead = 3;
+    SGAutoMixPairSave(key, &(SGAutoMixPair){30, 1});
+    player = [SPTEsperantoPlayer new];
+    SGAutoMixStartDriver();
+    require(SGAutoMixCurrentTransition().outStart == 63 && SGAutoMixCurrentTransition().inEnd == 1,
+            @"gathering at 29 s requires the former one-second fallback");
+    SGAutoMixPairSave(key, &(SGAutoMixPair){31, 1});
+    require(SGAutoMixCurrentTransition().inEnd == 16, @"gathering at 30 s leaves the song-aware plan");
+    SGAutoMixPairSave(key, &(SGAutoMixPair){10, 1});
+    require(SGAutoMixCurrentTransition().inEnd == 1, @"editing the saved exit restores fallback");
+    state.future = @[middle, other, third];
+    report();
+    require(SGAutoMixCurrentTransition().inEnd == 16, @"replacing third song removes its saved deadline");
+    state.future = @[middle, third];
+    report();
+    require(SGAutoMixCurrentTransition().inEnd == 1, @"returning third song restores fallback");
+    SGAutoMixPairSave(key, NULL);
+    require(SGAutoMixCurrentTransition().inEnd == 16, @"removing saved pair restores song-aware mixing");
+    checkRefusal();
+    SGAutoMixPairSave(key, &(SGAutoMixPair){10, 1});
+    state.position = 57;
+    wall += 57;
+    report();
+    renderSlices(50);
+    state.future = @[middle, third, other];
+    report();
+    renderSlices(150);
+    require(SGAutoMixEnginePhase() == SGAutoMixGathering, @"an unrelated queue edit preserves the armed countdown");
+    renderSlices(100);
+    wall += 3;
+    state.position = 60;
+    report();
+    require(skipped == middle, @"fallback targets the queued occurrence even if the decoder reaches EOF during the skip");
+    running = YES;
+    state.track = middle;
+    state.future = @[third];
+    state.position = 0;
+    report();
+    outputWatcher(SGPlayerMusicOutput());
+    require(renderSlices(50) > .5f, @"same-output restart after skip retains the outgoing deck");
+    renderSlices(350);
+    running = NO;
+    wall += 4;
+    state.position = 1;
+    report();
+    require(SGAutoMixEnginePhase() == SGAutoMixScheduled && SGAutoMixCurrentTransition().outStart == 10,
+            @"saved exit arms with three seconds held after the audible blend");
+    renderSlices(499);
+    require(SGAutoMixEnginePhase() == SGAutoMixScheduled, @"not gathering before source position 9");
+    renderSlices(1);
+    require(SGAutoMixEnginePhase() == SGAutoMixGathering, @"saved transition gathers at source position 9");
+    renderSlices(100);
+    require(SGAutoMixEnginePhase() == SGAutoMixReady, @"saved transition ready at exit 10");
+    [player seekTo:40];
+    state.isPlaying = NO;
+    heldLead = 0;
+    SGAutoMixPairSave(key, NULL);
+}
+
 static void checkPreview(BOOL paused, BOOL duplicate) {
     fixture();
     NSString *key = duplicate ? @"a>a" : @"a>b";
@@ -166,11 +381,7 @@ static void checkPreview(BOOL paused, BOOL duplicate) {
     settings = (SGTransitionSettings){NO, NO, 1000};
     state.isPlaying = YES;
     state.isPaused = paused;
-    skipped = NO;
-    if (!player) {
-        player = [SPTEsperantoPlayer new];
-        SGAutoMixStartDriver();
-    }
+    skipped = nil;
     SGAutoMixPairSave(key, &(SGAutoMixPair){175, 20});
     state.restrictions.disallowSkippingNext = YES;
     require(!SGAutoMixPlayTransition(key, (SGAutoMixPair){150, 12}), @"cannot skip a restricted outgoing song");
@@ -212,7 +423,7 @@ static void checkPreview(BOOL paused, BOOL duplicate) {
     state.position = 150;
     wall += 1;
     report();
-    require(skipped, @"skip only after buffering the exit");
+    require(skipped == state.future.firstObject, @"skip only after buffering the exit");
     if (duplicate) {
         report();
         require(seek == 148 && !active && SGAutoMixEnginePhase() == SGAutoMixReady,
@@ -224,13 +435,18 @@ static void checkPreview(BOOL paused, BOOL duplicate) {
     state.restrictions.disallowSkippingNext = YES;
     report();
     require(seek == 12 && !active, @"wait for the incoming seek");
+    outputWatcher(SGPlayerMusicOutput());
     wall += .05;
     state.position = 12.05;
     report();
     require(SGAutoMixEnginePhase() == SGAutoMixMixing, @"advancing seek starts blend into a final track without visual observers");
     require(active && [active.toURI isEqual:duplicate ? @"spotify:track:a" : @"spotify:track:b"] &&
             [active.toUID isEqual:duplicate ? @"a2" : @"b1"], @"publish the arriving occurrence");
-    require(fabsf(renderSlices(100) - .5f) < .0001f, @"incoming audio takes over");
+    if (duplicate) {
+        renderSlices(10);
+        outputWatcher(SGPlayerMusicOutput());
+        require(SGAutoMixEnginePhase() == SGAutoMixIdle, @"a later same-output announcement cancels after landing");
+    } else require(fabsf(renderSlices(100) - .5f) < .0001f, @"incoming audio takes over");
     report();
     require(!active && !mixer, @"the local blend releases the player");
     SGAutoMixPair saved;
@@ -240,10 +456,29 @@ static void checkPreview(BOOL paused, BOOL duplicate) {
                   "PASS stale 20 s report rejected; preview lands at 148 s and blends at 150 s");
 }
 
+static void checkOffMainSeek(void) {
+    fixture();
+    settings = (SGTransitionSettings){NO, NO, 1000};
+    state.isPlaying = YES;
+    state.position = 198;
+    skipped = nil;
+    report();
+    renderSlices(100);
+    report();
+    require(skipped && SGAutoMixEnginePhase() == SGAutoMixReady, @"targeted skip awaiting its restart");
+    dispatch_group_t group = dispatch_group_create();
+    dispatch_group_async(group, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        [player seekTo:32];
+        outputWatcher(SGPlayerMusicOutput());
+    });
+    dispatch_group_wait(group, DISPATCH_TIME_FOREVER);
+    require(SGAutoMixEnginePhase() == SGAutoMixIdle, @"a newer off-main command revokes restart before main resets");
+}
+
 static void checkScheduledJump(double from, double to, int slices) {
     fixture();
     settings = (SGTransitionSettings){NO, NO, 1000};
-    skipped = NO;
+    skipped = nil;
     SGAutoMixPairSave(@"a>b", &(SGAutoMixPair){175, 20});
     state.isPlaying = YES;
     state.position = from;
@@ -273,12 +508,47 @@ int main(void) {
                 changes++;
             }];
         SGAutoMixStartTransitionObserver();
-        NSString *song = @"spotify:track:0000000000000000000001";
-        SGAutoMixAskStructure(song, song);
-        SGAutoMixSongMap *map = SGAutoMixMap(song);
+        checkSongs();
+        SGAutoMixAskStructure(first, second);
+        SGAutoMixSongMap *map = SGAutoMixMap(first);
         require([map structureForExit:YES seconds:5].cue == 160 && [map structureForExit:NO seconds:5].cue == 12,
                 @"align the first and last loud sections to bars");
         require(![SGAutoMixSongMap read:@{@"track": NSNull.null}], @"invalid analysis leaves manual points available");
+        fixture();
+        state.duration = 64;
+        state.contextURI = nil;
+        state.track = track(first, @"q1", @{});
+        state.future = @[track(second, @"q2", @{@"duration": @64000})];
+        settings = (SGTransitionSettings){NO, NO, 5000};
+        SGAutoMixPlan autoPlan;
+        require(SGAutoMixPlaybackPlan(state, 0, 0, &autoPlan) && autoPlan.seconds == 5, @"pending data keeps fixed fallback");
+        __block BOOL arrived = NO;
+        id notice = [NSNotificationCenter.defaultCenter addObserverForName:SGTransitionSettingsDidChangeNotification
+            object:nil queue:nil usingBlock:^(NSNotification *note) { arrived = YES; }];
+        NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:2];
+        while (!arrived && deadline.timeIntervalSinceNow > 0)
+            [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:deadline];
+        [NSNotificationCenter.defaultCenter removeObserver:notice];
+        SGAutoMixAskStructure(first, second);
+        require(arrived && batches == 1 && SGAutoMixPlaybackPlan(state, 0, 0, &autoPlan) && autoPlan.seconds == 16,
+                @"cached arrival updates a pair without playlist context");
+        TimedLine *verse = [TimedLine new], *intro = [TimedLine new];
+        verse.start = 48000;
+        verse.end = 56000;
+        intro.end = 8000;
+        installed = @{@"0000000000000000000001": @[verse], @"0000000000000000000002": @[intro]};
+        require(SGAutoMixPlaybackPlan(state, 0, 0, &autoPlan) && autoPlan.pair.exit >= 56 && !autoPlan.pair.entry,
+                @"newly installed lyrics on both tracks avoid dueling vocals without cutting a line");
+        installed = nil;
+        require(SGAutoMixPlaybackPlan(state, 40, 0, &autoPlan) && autoPlan.seconds == 5, @"too late to gather leaves original transition");
+        aware = NO;
+        require(SGAutoMixPlaybackPlan(state, 0, 0, &autoPlan) && autoPlan.seconds == 5, @"switch off restores slider length");
+        aware = YES;
+        SGAutoMixPairSave(SGAutoMixPairKey(state), &(SGAutoMixPair){52, 3});
+        require(SGAutoMixPlaybackPlan(state, 0, 0, &autoPlan) && autoPlan.pair.exit == 52 && autoPlan.pair.entry == 3 &&
+                autoPlan.seconds == 5 && !autoPlan.blend.technique, @"saved pair wins over grids");
+        SGAutoMixPairSave(SGAutoMixPairKey(state), NULL);
+        changes = 0;
         fixture();
         NSString *key = SGAutoMixPairKey(state);
         require([key isEqual:@"a>b"], @"a transition is ordered");
@@ -287,7 +557,7 @@ int main(void) {
         settings = (SGTransitionSettings){NO, NO, 5000};
         require(SGAutoMixPlanCurrent(state, NULL, &plan) && plan.pair.exit == 150.5 && plan.pair.entry == 12,
                 @"saved cues play in another occurrence");
-        SGAutoMixSetLocalPlan(state, 150.5, 12, 5);
+        SGAutoMixSetLocalPlan(state, &plan);
         require(SGAutoMixCurrentTransition().outEnd == 155.5 && SGAutoMixCurrentTransition().inEnd == 17, @"local transition windows");
         require(SGAutoMixPlanCurrent(state, &(SGAutoMixPair){100, 0}, &plan) && plan.pair.exit == 100,
                 @"preview overrides the saved transition");
@@ -296,7 +566,7 @@ int main(void) {
         require(SGAutoMixPairStored(key, &original) && original.exit == 150.5, @"preview does not persist");
         SGAutoMixPairSave(key, NULL);
         require(!SGAutoMixPairStored(key, &original), @"reset restores automatic");
-        SGAutoMixSetLocalPlan(nil, 0, 0, 0);
+        SGAutoMixSetLocalPlan(nil, NULL);
         changes = 0;
         fixture();
         SGTransitionFacts *facts = SGAutoMixCurrentTransition();
@@ -396,11 +666,13 @@ int main(void) {
         state.options.repeatingTrack = YES;
         report();
         require(!SGAutoMixCurrentTransition(), @"repeating current does not blend to future");
+        checkFollowingPair();
         checkPreview(YES, NO);
         checkPreview(NO, NO);
         checkPreview(NO, YES);
         checkScheduledJump(20, 173, 100);
         checkScheduledJump(173, 172, 200);
+        checkOffMainSeek();
         NSLog(@"PASS: AutoMix transition facts");
     }
     return 0;

@@ -1,4 +1,6 @@
 #import "Navbar.h"
+#import "NavbarRadio.h"
+#import "Shared/Navigation/BarTabs.h"
 #import "BarGeometry.h"
 #import "Redesigned/Kit/SGRTokens.h"
 
@@ -22,6 +24,19 @@ static inline id SGRCollapsedTrailing(NSArray *tabs, NSArray *apart, BOOL (^matc
         if (!custom && kind == SGRCollapsedCustomSearch) custom = tab;
     }
     return custom;
+}
+
+static inline NSDictionary *SGRCollapsedTrailingEntry(NSArray *main, NSArray *apart) {
+    return SGRCollapsedTrailing([main arrayByAddingObjectsFromArray:apart], apart, ^BOOL(NSDictionary *entry, NSString *picked) {
+        NSString *ident = entry[SGRNavbarID];
+        if ([ident isEqualToString:picked]) return YES;
+        if (!ident || entry[SGRNavbarURI] || [ident isEqualToString:SGRRadioTabID]) return NO;
+        return [SGBarStockTabID(ident, SGStockNavbarPage(ident)) isEqualToString:picked];
+    }, ^SGRCollapsedSearch(NSDictionary *entry) {
+        NSString *uri = entry[SGRNavbarURI] ?: SGStockNavbarPage(entry[SGRNavbarID]);
+        if (![uri isEqualToString:@"spotify:search"] && ![uri isEqualToString:@"spotify:find"]) return SGRCollapsedNotSearch;
+        return entry[SGRNavbarURI] ? SGRCollapsedCustomSearch : SGRCollapsedStockSearch;
+    });
 }
 
 static inline id SGRCollapsedLeading(NSArray *main, NSArray *apart, id active, id trailing) {

@@ -1713,6 +1713,17 @@
 "settings.automix.footer.note" = "AutoMix benötigt Premium oder „Premium vortäuschen“ unter Premium, Werbung & Datenschutz.";
 "settings.automix.footer.style" = "Taktgenau funktioniert nur bei manchen von Spotify erstellten Playlists. Schalte für deine eigenen Playlists auch „Mix“ in Spotifys Warteschlange oder im ⋯-Menü der Playlist ein.";
 "settings.automix.local" = "Auf dem Gerät";
+"settings.automix.best" = "Bester Mix";
+"settings.automix.best_note" = "Sortiert die nächsten Songs nach Tempo und Tonart. Selbst eingereihte Songs bleiben vorne.";
+"settings.automix.songaware" = "Übergänge nach Song";
+"settings.automix.songaware_note" = "Beat, Tonart und Gesang bestimmen Zeitpunkt, Länge und Effekt. Die Übergangslänge gilt nur bei fehlenden Songdaten. Gespeicherte Übergänge haben Vorrang.";
+"settings.automix.failed" = "Die Warteschlange konnte nicht sortiert werden. Versuche es erneut.";
+"settings.automix.insufficient" = "Zu wenige Songs mit Tempoangaben.";
+"settings.automix.reordered" = "Warteschlange nach Tempo und Tonart sortiert.";
+"settings.automix.unavailable" = "Spiele auf diesem Gerät eine Playlist oder ein Album ohne Jam oder DJ ab.";
+"settings.automix.unchanged" = "Die Reihenfolge ist bereits optimal.";
+"settings.automix.unsupported" = "Bester Mix ist in dieser Spotify-Version nicht verfügbar.";
+"settings.mod.licenses.oxify.subtitle" = "AutoMix · MIT-Lizenz";
 "settings.automix.pair" = "%@ → %@";
 "settings.automix.play" = "Übergang abspielen";
 "settings.automix.player.footer" = "In beiden Playern leuchtet die Leiste und zeigt beim Übergang den Übergangstyp. Der neu gestaltete Player markiert Übergänge auch in der Warteschlange und zeigt Überblendungen auf Leiste und Cover.";
@@ -3460,8 +3471,6 @@
 "settings.lyricssources.deezer.field.placeholder" = "Dein ARL-Cookie";
 "settings.lyricssources.deezer.row.subtitle" = "Songtexte mit deinem eigenen Deezer-Login-Cookie";
 "settings.lyricssources.deezer.row.title" = "Deezer ARL";
-"settings.lyricssources.deezer.status.off" = "Aus";
-"settings.lyricssources.deezer.status.set" = "Festgelegt";
 "settings.lyricssources.deezer.subtitle" = "Wort- und Zeilensync, dein eigener ARL";
 "settings.lyricssources.genie.subtitle" = "Zeilensync, koreanischer Katalog";
 "settings.lyricssources.genius.subtitle" = "Ohne Timing, wenn keine andere Quelle Songtexte hat";
@@ -3656,6 +3665,12 @@
 "settings.main.live_activity.title" = "Live-Aktivität";
 "settings.main.lock_screen.title" = "Sperrbildschirm";
 "settings.main.look.header" = "Optik & Navigation";
+"settings.music_preset.title" = "Apple Music-Vorlage";
+"settings.music_preset.customized" = "Angepasst";
+"settings.music_preset.reapply" = "Erneut anwenden";
+"settings.music_preset.restore" = "Vorherige Einstellungen wiederherstellen";
+"settings.music_preset.confirm" = "Alle Änderungen an diesen Einstellungen seit der ersten Anwendung der Vorlage werden überschrieben.";
+"settings.music_preset.intro" = "Wechsle zum Apple Music-Look. Einstellungen mit Häkchen stimmen bereits überein. Manche Änderungen erfordern einen Neustart. Du kannst deine ursprünglichen Einstellungen später wiederherstellen.";
 "settings.main.lyrics.title" = "Songtexte";
 "settings.main.mod.title" = "Mod";
 "settings.main.optimized.detail" = "Reduziert visuelle Effekte, wenn dein Gerät warm wird oder der Stromsparmodus aktiv ist. Musik und synchronisierte Songtexte laufen weiter.";
@@ -4776,6 +4791,8 @@
 "settings.player.bg_desc.visualizer" = "Der Klang des Songs in Hills, Bars, Nebula oder Halo, oder seine synchronisierten Songtexte in Lyrics, Poster oder Cut, über statischem Flüssig-Hintergrund. Wähle unten einen Stil; bei Pause oder Stille beruhigt er sich.";
 "settings.player.bg_suffix" = " Hintergrund";
 "settings.player.bg_visualizer.format" = "Visualizer-Hintergrund, %@";
+"settings.player.ai_skip.subtitle" = "Nur der Hauptkünstler zählt: Spotifys Symbol, die Biografie oder deine Markierung. Manche KI-Musik wird trotzdem abgespielt.";
+"settings.player.ai_skip.title" = "KI-Musik überspringen";
 "settings.player.blocked_artists.title" = "Blockierte Künstler";
 "settings.player.bottom_sheets.header" = "Bottom Sheets";
 "settings.player.buttons.footer" = "Der Player zeigt die ausgewählten Tasten. Gilt nach einem Neustart von Spotify.";
@@ -5290,7 +5307,7 @@
 "settings.search.pip.keywords" = "PiP schwebende Songtexte Video";
 "settings.search.placeholder" = "Suchen";
 "settings.search.plan_label.keywords" = "dein Abo Spotify Free Premium Seitenmenü Badge Hintergrund Label Konto Textfarbe Kontrast ausblenden";
-"settings.search.playback.keywords" = "Sleep-Timer blockierte Künstler Songs Lossless Import vorausladen";
+"settings.search.playback.keywords" = "Sleep-Timer blockierte Künstler Songs Lossless Import vorausladen KI Musik überspringen AI";
 "settings.search.player.keywords" = "Aktueller Titel Zufallswiedergabe Wiederholen Gesten Warteschlange";
 "settings.search.playlists.keywords" = "Playlist-Seite Albumcover";
 "settings.search.premium_ads_privacy.keywords" = "Werbung Anzeigen blockieren Telemetrie Tracking Datenschutz Sponsoren";
@@ -5871,7 +5888,6 @@
 "settings.translation.deepl.error.unreadable" = "DeepLs Antwort konnte nicht gelesen werden. Versuche es erneut.";
 "settings.translation.deeplkey.message" = "„Mit DeepL übersetzen“ sendet die Songtexte mit deinem eigenen Schlüssel von deepl.com/your-account/keys an DeepL. Der Schlüssel bleibt auf diesem iPhone.";
 "settings.translation.deeplkey.placeholder" = "API-Schlüssel";
-"settings.translation.deeplkey.set" = "Festgelegt";
 "settings.translation.deeplkey.subtitle" = "Übersetze jeden Song mit deinem eigenen DeepL-Schlüssel";
 "settings.translation.deeplkey.title" = "DeepL-API-Schlüssel";
 "settings.translation.download.message" = "Lade die Sprache des Songs und deine Übersetzungssprache unter Einstellungen > Apps > Übersetzen > Sprachen herunter und versuche es erneut.";
@@ -5897,7 +5913,6 @@
 "settings.translation.geminikey.alert.message" = "„Mit Gemini übersetzen“ sendet die Songtexte mit deinem eigenen Schlüssel aus Google AI Studio an Google. Der Schlüssel bleibt auf diesem iPhone.";
 "settings.translation.geminikey.alert.title" = "Gemini-API-Schlüssel";
 "settings.translation.geminikey.placeholder" = "API-Schlüssel";
-"settings.translation.geminikey.status.set" = "Festgelegt";
 "settings.translation.google.error.busy" = "Google Übersetzer ist gerade ausgelastet. Versuche es in einer Minute erneut.";
 "settings.translation.google.error.disabled" = "Aktiviere zuerst Google Übersetzer unter Songtexte › Übersetzung & KI.";
 "settings.translation.google.error.language" = "Wähle eine gültige Sprache für Google Übersetzer.";
@@ -6013,7 +6028,6 @@
 "settings.translation.openaikey.baseurl" = "Basis-URL";
 "settings.translation.openaikey.key" = "API-Schlüssel";
 "settings.translation.openaikey.model" = "Modell";
-"settings.translation.openaikey.set" = "Festgelegt";
 "settings.translation.partial.title" = "Teilweise übersetzt";
 "settings.translation.prompt.default" = "Standard";
 "settings.translation.prompt.edited" = "Bearbeitet";
@@ -6533,6 +6547,8 @@
 
 "updater.expired" = "Das Signaturzertifikat oder Profil ist abgelaufen.";
 
+"updater.expires" = "Läuft ab am %@";
+
 "updater.files" = "Wähle eine .p12- und ihre .mobileprovision-Datei";
 
 "updater.import_access" = "Diese App kann nicht auf ihre private Schlüsselbundgruppe zugreifen. Prüfe die Signatur-Berechtigungen der App.";
@@ -6563,15 +6579,13 @@
 
 "updater.mismatch" = "Dieses Zertifikat kann %@ nicht signieren. Wähle eine andere Bundle-ID oder ein anderes Zertifikat.";
 
-"updater.newer" = "Update verfügbar · Spotify %@";
+"updater.newer" = "Update verfügbar · %@";
 
 "updater.no_release" = "Suche zuerst nach Releases";
 
 "updater.no_spotify_widget" = "Diese Installation enthält nicht das Spotify-Widget.";
 
-"updater.notes" = "Versionshinweise";
-
-"updater.older" = "Ältere Version · Spotify %@";
+"updater.older" = "Ältere Version · %@";
 
 "updater.omitted" = "Nicht enthaltene Erweiterungen: %@";
 
@@ -6597,7 +6611,7 @@
 
 "updater.removing" = "Entferne Zertifikat…";
 
-"updater.running" = "Installiert · Läuft auf Spotify %@";
+"updater.running" = "Installiert · %@";
 
 "updater.sign_error" = "Signieren fehlgeschlagen. Prüfe Zertifikat, Profil und Bundle-ID.";
 
@@ -6626,8 +6640,6 @@
 "updater.store" = "App Store";
 
 "updater.store_error" = "App-Store-Profile können nicht direkt installiert werden.";
-
-"updater.whats_new" = "%@ – Neuigkeiten";
 
 "updater.widgets" = "Widgets bleiben nicht erhalten";
 

@@ -15,14 +15,22 @@
 @property NSDictionary *summary;
 @end
 
+typedef NS_ENUM(NSInteger, SGLibraryAction) {
+    SGLibraryExportAll, SGLibraryExportSelected, SGLibraryImport, SGLibraryRetry, SGLibraryRestore,
+    SGLibraryDeleteSelected, SGLibraryDeleteAll, SGLibraryRefresh, SGLibraryActionCount,
+};
+
 @implementation SGTranslationLibraryPage
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = SGL(@"settings.translation.savedtranslations.title", @"Saved translations");
-    self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     _selected = [NSMutableIndexSet indexSet];
     _previousPages = [NSMutableArray array];
     [self reload];
+}
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    SGInsetForBars(self.tableView);
 }
 - (void)reload {
     _busy = YES;
@@ -52,28 +60,45 @@
 - (NSArray *)selection { return [_records objectsAtIndexes:_selected]; }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)table { return 3; }
 - (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
-    return section == 0 ? 8 : section == 1 ? (NSInteger)_records.count : (NSInteger)(_previousPages.count > 0) + (NSInteger)(_nextPage != nil);
+    return section == 0 ? SGLibraryActionCount : section == 1 ? (NSInteger)_records.count : (NSInteger)(_previousPages.count > 0) + (NSInteger)(_nextPage != nil);
 }
-- (NSString *)tableView:(UITableView *)table titleForHeaderInSection:(NSInteger)section {
+- (NSString *)headerFor:(NSInteger)section {
     if (!section) return _busy ? SGL(@"settings.translation.library.working", @"Working…") :
         [NSString stringWithFormat:@"%@ · %@", [NSString stringWithFormat:SGL(@"settings.translation.library.count", @"%lu records"), [_summary[@"count"] unsignedLongValue]],
             [NSByteCountFormatter stringFromByteCount:[_summary[@"bytes"] longLongValue] countStyle:NSByteCountFormatterCountStyleFile]];
     return section == 1 ? SGL(@"settings.translation.library.records", @"Active and recovery records") : nil;
 }
-- (NSString *)tableView:(UITableView *)table titleForFooterInSection:(NSInteger)section {
-    if (!section) return _warning;
+- (NSString *)footerFor:(NSInteger)section {
+    if (!section) return _warning.length ? _warning : nil;
     if (section == 2) return nil;
     return SGL(@"settings.translation.library.footer", @"Tap records to select them. Recovery copies are never automatically deleted. Export before uninstalling or going back to an older version: an older version may not see these records.");
 }
+- (UIView *)tableView:(UITableView *)table viewForHeaderInSection:(NSInteger)section {
+    NSString *title = [self headerFor:section];
+    return title ? SGSectionHeader(table, title) : nil;
+}
+- (CGFloat)tableView:(UITableView *)table heightForHeaderInSection:(NSInteger)section {
+    if ([self headerFor:section]) return SGSectionHeaderHeight();
+    return [self tableView:table numberOfRowsInSection:section] ? SGSectionGap : CGFLOAT_MIN;
+}
+- (UIView *)tableView:(UITableView *)table viewForFooterInSection:(NSInteger)section {
+    NSString *text = [self footerFor:section];
+    return text ? SGSectionFooter(table, text) : nil;
+}
+- (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {
+    NSString *text = [self footerFor:section];
+    return text ? SGSectionFooterHeight(table, text) : CGFLOAT_MIN;
+}
+// Whether an action has the records it works on; one without them says so when tapped.
+- (BOOL)canRunAction:(NSInteger)row {
+    if (row == SGLibraryRestore) return _selected.count == 1 && [[self selection].firstObject[@"recovery"] boolValue];
+    return (row != SGLibraryExportSelected && row != SGLibraryDeleteSelected) || _selected.count;
+}
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
-    UITableViewCell *cell = [table dequeueReusableCellWithIdentifier:@"saved"];
-    if (!cell) cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"saved"];
-    cell.textLabel.numberOfLines = 0; cell.detailTextLabel.numberOfLines = 0;
-    cell.accessoryType = UITableViewCellAccessoryNone;
-    cell.textLabel.textColor = UIColor.labelColor;
-    cell.detailTextLabel.text = nil;
+    UITableViewCell *cell = SGDequeueCell(table, path.section == 1 ? @"record" : @"action");
+    BOOL enabled = !_busy;
     if (!path.section) {
-        cell.textLabel.text = @[
+        SGFillActionCell(cell, @[
             SGL(@"settings.translation.library.exportall", @"Export all (including recovery)"),
             SGL(@"settings.translation.library.exportselected", @"Export selected"),
             SGL(@"settings.translation.library.import", @"Import JSON or ZIP"),
@@ -82,25 +107,32 @@
             SGL(@"settings.translation.library.deleteselected", @"Delete selected"),
             SGL(@"settings.translation.library.deleteall", @"Delete all saved records"),
             SGL(@"settings.translation.library.refresh", @"Refresh")
-        ][path.row];
-        if (path.row == 5 || path.row == 6) cell.textLabel.textColor = UIColor.systemRedColor;
+        ][path.row], nil, path.row == SGLibraryDeleteSelected || path.row == SGLibraryDeleteAll);
+        enabled = enabled && [self canRunAction:path.row];
     } else if (path.section == 1) {
         NSDictionary *record = _records[path.row];
-        BOOL recovery = [record[@"recovery"] boolValue], unsaved = [record[@"unsaved"] boolValue];
+        BOOL recovery = [record[@"recovery"] boolValue], unsaved = [record[@"unsaved"] boolValue], chosen = [_selected containsIndex:path.row];
         NSString *kind = unsaved ? SGL(@"settings.translation.library.unsavedlabel", @"Not saved") :
             recovery ? SGL(@"settings.translation.library.recovery", @"Recovery") : record[@"namespace"];
-        cell.textLabel.text = record[@"key"];
-        cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ · %@", kind,
-            [NSByteCountFormatter stringFromByteCount:[record[@"bytes"] longLongValue] countStyle:NSByteCountFormatterCountStyleFile]];
-        cell.accessoryType = [_selected containsIndex:path.row] ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
+        SGFillCell(cell, record[@"key"], [NSString stringWithFormat:@"%@ · %@", kind,
+            [NSByteCountFormatter stringFromByteCount:[record[@"bytes"] longLongValue] countStyle:NSByteCountFormatterCountStyleFile]], nil, nil);
+        cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+        cell.accessibilityTraits = UIAccessibilityTraitButton | (chosen ? UIAccessibilityTraitSelected : 0);
+        if (chosen) {
+            UIImageView *tick = SGSymbolView(@"checkmark", 13, UIImageSymbolWeightSemibold, 16);
+            tick.tintColor = SGAccentMark();
+            cell.accessoryView = tick;
+        }
     } else {
-        cell.textLabel.text = _previousPages.count && path.row == 0 ? SGL(@"settings.translation.library.previous", @"Previous records") :
-            SGL(@"settings.translation.library.next", @"Next records");
+        SGFillActionCell(cell, _previousPages.count && path.row == 0 ? SGL(@"settings.translation.library.previous", @"Previous records") :
+            SGL(@"settings.translation.library.next", @"Next records"), nil, NO);
     }
-    cell.userInteractionEnabled = !_busy;
-    cell.contentView.alpha = _busy ? 0.5 : 1;
+    if (!enabled) cell.accessibilityTraits |= UIAccessibilityTraitNotEnabled;
+    cell.contentView.alpha = enabled ? 1 : SGWaitingAlpha;
     return cell;
 }
+// Asked here because switching a cell's userInteractionEnabled makes UIKit lay its content out again at full strength.
+- (BOOL)tableView:(UITableView *)table shouldHighlightRowAtIndexPath:(NSIndexPath *)path { return !_busy; }
 - (void)export:(NSArray *)selection {
     _busy = YES; [self.tableView reloadData];
     SGSavedExport(selection, ^(NSArray<NSURL *> *files, NSError *error) {
@@ -145,26 +177,29 @@
     }
     if (path.section == 1) {
         if ([_selected containsIndex:path.row]) [_selected removeIndex:path.row]; else [_selected addIndex:path.row];
-        [table reloadRowsAtIndexPaths:@[path] withRowAnimation:UITableViewRowAnimationNone]; return;
+        NSMutableArray *changed = [NSMutableArray arrayWithObject:path];
+        for (NSNumber *row in @[@(SGLibraryExportSelected), @(SGLibraryRestore), @(SGLibraryDeleteSelected)])
+            [changed addObject:[NSIndexPath indexPathForRow:row.integerValue inSection:0]];
+        [table reloadRowsAtIndexPaths:changed withRowAnimation:UITableViewRowAnimationNone]; return;
     }
-    if ((path.row == 1 || path.row == 4 || path.row == 5) && !_selected.count) {
+    if (!_selected.count && ![self canRunAction:path.row]) {
         [self message:SGL(@"settings.translation.library.select", @"Select at least one record.")]; return;
     }
     switch (path.row) {
-        case 0: [self export:nil]; break;
-        case 1: [self export:[self selection]]; break;
-        case 2: {
+        case SGLibraryExportAll: [self export:nil]; break;
+        case SGLibraryExportSelected: [self export:[self selection]]; break;
+        case SGLibraryImport: {
             UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeJSON, UTTypeZIP] asCopy:YES];
             picker.delegate = self; [self show:picker]; break;
         }
-        case 3: {
+        case SGLibraryRetry: {
             _busy = YES; [table reloadData];
             SGSavedRetry(^(NSError *error) { [self finish:error]; });
             break;
         }
-        case 4: {
+        case SGLibraryRestore: {
             NSDictionary *record = [self selection].firstObject;
-            if (_selected.count != 1 || ![record[@"recovery"] boolValue]) { [self message:SGL(@"settings.translation.library.selectrecovery", @"Select one recovery record to restore.")]; break; }
+            if (![self canRunAction:SGLibraryRestore]) { [self message:SGL(@"settings.translation.library.selectrecovery", @"Select one recovery record to restore.")]; break; }
             UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"settings.translation.library.restore", @"Restore selected recovery record")
                 message:SGL(@"settings.translation.library.restorewarning", @"The current active record will first be preserved as a recovery copy.")
                 preferredStyle:UIAlertControllerStyleAlert];
@@ -174,9 +209,9 @@
             }]];
             [self show:alert]; break;
         }
-        case 5: [self confirmDelete:NO]; break;
-        case 6: [self confirmDelete:YES]; break;
-        case 7: _pageStart = nil; [_previousPages removeAllObjects]; [self reload]; break;
+        case SGLibraryDeleteSelected: [self confirmDelete:NO]; break;
+        case SGLibraryDeleteAll: [self confirmDelete:YES]; break;
+        case SGLibraryRefresh: _pageStart = nil; [_previousPages removeAllObjects]; [self reload]; break;
     }
 }
 - (void)documentPicker:(UIDocumentPickerViewController *)picker didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {

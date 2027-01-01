@@ -44,8 +44,7 @@ static const NSUInteger kSectionCount = sizeof(kSections) / sizeof(kSections[0])
 // row or their artist line when they show, the notes under the tracks when they go there, then the sections under
 // the tracks while they are kept, each headed by its switch's name; over them the back button and the ⋯, and the
 // track's ⋯ menu with its plays while they go there.
-static SGRPagePreview *albumPreview(NSDictionary<NSString *, NSString *> *names) {
-    SGRPagePreview *card = [[SGRPagePreview alloc] initWithLabel:SGL(@"settings.album.preview.a11y", @"Preview of an album")];
+static void buildAlbum(SGRPagePreview *card, NSDictionary<NSString *, NSString *> *names) {
     SGRPreviewHeader *header = SGRPreviewAddHeader(card, kCover, @"livephoto", @"shuffle", @"plus");
     SGRDiscView *disc = [SGRDiscView new];
     disc.covered = YES;
@@ -131,7 +130,11 @@ static SGRPagePreview *albumPreview(NSDictionary<NSString *, NSString *> *names)
             [preview setPart:section shown:!replaced && ![state[kSections[i].key] boolValue]];
         }];
     };
-    return card;
+}
+
+static SGRPagePreview *albumPreview(NSDictionary<NSString *, NSString *> *names) {
+    return [[SGRPagePreview alloc] initWithLabel:SGL(@"settings.album.preview.a11y", @"Preview of an album")
+                                           build:^(SGRPagePreview *card) { buildAlbum(card, names); }];
 }
 
 static SGModRow *drawn(SGModRow *row, SGRMiniature kind) {

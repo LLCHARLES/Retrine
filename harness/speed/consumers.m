@@ -218,7 +218,7 @@ static double entry;
 }
 - (void)seekTo:(double)seconds { [self seekTo:seconds relative:0 options:nil creatorTimestampPositionMs:0]; }
 - (id)skipToNextTrackWithOptions:(id)options track:(id)track loggingParams:(id)params { skipped = YES; return nil; }
-- (id)skipToNextTrackWithOptions:(id)options { return [self skipToNextTrackWithOptions:options track:nil loggingParams:nil]; }
+- (id)skipToNextTrackWithOptions:(id)options track:(id)track { return [self skipToNextTrackWithOptions:options track:track loggingParams:nil]; }
 - (id)skipToPreviousTrackWithOptions:(id)options track:(id)track loggingParams:(id)params { return nil; }
 @end
 
@@ -285,9 +285,13 @@ BOOL SGTransitionSettingsRead(SGTransitionSettings *settings) {
 void SGAutoMixAskStructure(NSString *from, NSString *to) {}
 NSString *SGAutoMixPairKey(SPTPlayerState *state) { return state.future.count ? @"a>b" : nil; }
 BOOL SGAutoMixPlanCurrent(SPTPlayerState *state, const SGAutoMixPair *draft, SGAutoMixPlan *plan) {
-    *plan = (SGAutoMixPlan){{100, 12}, 1};
+    *plan = (SGAutoMixPlan){.pair = {100, 12}, .seconds = 1};
     return YES;
 }
+BOOL SGAutoMixPlaybackPlan(SPTPlayerState *state, double position, uint64_t recent, SGAutoMixPlan *plan) {
+    return SGAutoMixPlanCurrent(state, NULL, plan);
+}
+NSNotificationName const SGKaraokeLinesKeptNotification = @"mix.lyrics";
 NSNotificationName const SGAutoMixPlayerOptionsDidChangeNotification = @"mix.options";
 NSNotificationName const SGTransitionSettingsDidChangeNotification = @"mix.settings";
 NSNotificationName const SGPlayerPlaybackLocationDidChangeNotification = @"location";
@@ -300,6 +304,7 @@ BOOL SGPlayerPlaybackIsRemote(void) { return NO; }
 id<SPTPlayer> SGPublishedPlayer(void) { return (id)player; }
 SPTPlayerTrack *SGPlayerUpNextIn(SPTPlayerState *state) { return state.future.firstObject; }
 void SGPlayerSetMixStage(SGPlayerMixStage value) { mix = value; }
+BOOL SGPlayerMusicOutputRestarting(void) { return NO; }
 BOOL SGPlayerMusicOutputRunning(void) { return YES; }
 AudioUnit SGPlayerMusicOutput(void) { return (AudioUnit)(uintptr_t)0xBBBB; }
 void SGRequireClasses(NSArray<NSString *> *c) {}

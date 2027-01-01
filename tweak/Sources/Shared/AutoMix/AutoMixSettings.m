@@ -81,6 +81,16 @@ UIViewController *SGAutoMixSettingsPage(void) {
             SGAutoMixShowEditor();
         });
     editor.visible = ^BOOL { return SGFlag(SGKeyAutoMix, NO); };
+    SGModRow *best = SGActionRow(SGL(@"settings.automix.best", @"Best mix"),
+        SGL(@"settings.automix.best_note", @"Reorder upcoming songs by tempo and key. Songs you queued stay first."), ^{
+            SGAutoMixBestMix();
+        });
+    best.visible = editor.visible;
+    SGModRow *aware = SGSwitchRow(SGL(@"settings.automix.songaware", @"Song-aware transitions"), nil, SGKeyAutoMixSongAware);
+    aware.visible = ^BOOL { return SGFlag(SGKeyAutoMix, NO) && SGAutoMixCurrentStyle() == SGAutoMixLocal; };
+    aware.changed = ^(BOOL on) {
+        [NSNotificationCenter.defaultCenter postNotificationName:SGAutoMixPlayerOptionsDidChangeNotification object:nil];
+    };
 
     SGModRow *blend = SGSliderRow(SGL(@"settings.automix.blendlength.title", @"Blend length"), nil, kShortest, kLongest, 1,
         ^double { return blendSeconds(); },
@@ -104,7 +114,8 @@ UIViewController *SGAutoMixSettingsPage(void) {
     SGAutoMixPage *page = [[SGAutoMixPage alloc] initWithTitle:SGL(@"settings.automix.title", @"AutoMix") intro:nil sections:@[
         SGNotedSection(nil, @[toggle, style, blend], note),
         SGNotedSection(nil, player, SGL(@"settings.automix.player.footer", @"In both players, the bar glows and shows the transition type as songs blend. The redesigned player also marks transitions in the queue and previews crossfades on the bar and cover.")),
-        SGSection(nil, @[editor]),
+        SGNotedSection(nil, @[aware], SGL(@"settings.automix.songaware_note", @"Beats, key and vocals guide the timing, length and effect. Blend length applies only when song data is missing. Saved transitions take priority.")),
+        SGSection(nil, @[editor, best]),
     ] footer:nil];
     page.preview = preview;
     return page;

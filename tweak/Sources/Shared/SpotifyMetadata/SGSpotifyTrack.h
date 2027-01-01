@@ -1,6 +1,8 @@
 #import "SGSpotifyMetadata.h"
 
 static const uint64_t SGSpotifyTrackV4 = 10;
+static const uint64_t SGSpotifyCreatorArtistFacts = 255;
+static NSString *const SGSpotifyNoMatchingEntries = @"no matching provider entries";
 
 static inline NSArray<SGPBField *> *SGTrackFields(NSArray<SGPBField *> *fields, uint32_t number, uint8_t wire) {
     NSMutableArray *found = [NSMutableArray array];
@@ -28,7 +30,7 @@ static inline NSString *SGSpotifyVisitEntityStatuses(NSData *reply, NSSet<NSStri
         NSArray<SGPBField *> *array = SGPBParse(arrayField.payload);
         if (!array.count) { failure = @"empty or malformed provider array"; continue; }
         SGPBField *kind = SGTrackFields(array, kArrayKind, 0).firstObject;
-        if (kind && kind.varint != extension) continue;
+        if ((kind || extension == SGSpotifyCreatorArtistFacts) && kind.varint != extension) continue;
         NSArray *header = SGTrackMessage(array, kArrayHeader);
         if (SGPBFirst(array, kArrayHeader) && !header) { failure = @"malformed provider header"; continue; }
         SGPBField *status = SGTrackFields(header, kArrayStatus, 0).firstObject;
@@ -53,8 +55,11 @@ static inline NSString *SGSpotifyVisitEntityStatuses(NSData *reply, NSSet<NSStri
                 continue;
             }
             NSArray<SGPBField *> *any = SGTrackMessage(data, kDataAny);
-            if (![SGPBText(SGTrackFields(any, kAnyType, 2).firstObject) isEqualToString:
-                    [@"type.googleapis.com/spotify.metadata." stringByAppendingString:type]]) {
+            NSString *name = SGPBText(SGTrackFields(any, kAnyType, 2).firstObject);
+            BOOL matches = extension == SGSpotifyCreatorArtistFacts
+                ? [name hasPrefix:@"type.googleapis.com/spotify."] && [name hasSuffix:[@"." stringByAppendingString:type]]
+                : [name isEqualToString:[@"type.googleapis.com/spotify.metadata." stringByAppendingString:type]];
+            if (!matches) {
                 failure = [NSString stringWithFormat:@"non-%@ payload", type];
                 continue;
             }
@@ -63,7 +68,7 @@ static inline NSString *SGSpotifyVisitEntityStatuses(NSData *reply, NSSet<NSStri
             else if (visit(uri, entity)) return failure;
         }
     }
-    return failure ?: (answered ? nil : @"no matching provider entries");
+    return failure ?: (answered ? nil : SGSpotifyNoMatchingEntries);
 }
 
 static inline NSString *SGSpotifyVisitEntityPage(NSData *reply, NSSet<NSString *> *wanted,

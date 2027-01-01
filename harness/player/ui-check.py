@@ -82,6 +82,8 @@ with tempfile.TemporaryDirectory(prefix="player-ui-") as work:
 
     with lease as udid:
         run(udid, args.scenarios)
+        if "cover-strip-preview" in args.scenarios:
+            run(udid, ["cover-375-rounded", "cover-375-square", "lyric-line-boundary", "cover-390"])
     if "lyrics-open" in args.scenarios:
         compact = nullcontext(args.udid) if args.udid else simulator(
             "create", f"PlayerCompact-{os.getpid()}", "com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation",

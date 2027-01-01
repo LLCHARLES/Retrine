@@ -67,6 +67,7 @@ BOOL SGTransitionSettingsRead(SGTransitionSettings *settings) {
 void SGAutoMixApply(BOOL on) { sg_settingWrites++; }
 BOOL SGAutoMixPlayTransition(NSString *key, SGAutoMixPair pair) { return NO; }
 void SGSpotifyJSON(NSString *path, void (^done)(id, NSInteger)) { done(nil, 404); }
+NSArray *SGKaraokeInstalledLines(NSString *track) { return nil; }
 SGAutoMixStyle SGAutoMixCurrentStyle(void) {
     if (!sg_settings.automix && !sg_settings.crossfade && SGInt(SGKeyAutoMixStyle, 0) == SGAutoMixLocal) return SGAutoMixLocal;
     if (SGFlag(SGKeyAutoMix, NO)) return sg_settings.automix ? SGAutoMixBeatMatched : SGAutoMixCrossfade;

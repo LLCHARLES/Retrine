@@ -325,6 +325,7 @@ static void settingsChanged(void) {
 
 #if SG_DRIVER
 #import "Diagnostics/Diagnostics.h"
+NSDictionary *SGAutoMixDriverDiagnostics(void);
 // automix: Spotify's three settings and the product state; --automix, --crossfade and --ms write Spotify's.
 NSDictionary *SGAutoMixProbeCommand(NSDictionary *p, NSString **error) {
     __block NSDictionary *result;
@@ -349,6 +350,7 @@ NSDictionary *SGAutoMixProbeCommand(NSDictionary *p, NSString **error) {
         SGAutoMixAddActivityDiagnostics(details);
         result = @{
             @"localPlayback" : @(SGPlayerPlaybackIsLocal()),
+            @"driver" : SGAutoMixDriverDiagnostics() ?: @{},
             @"activity" : details,
             @"transition" : facts ? @{
                 @"fromURI": facts.fromURI, @"fromUID": facts.fromUID ?: NSNull.null,

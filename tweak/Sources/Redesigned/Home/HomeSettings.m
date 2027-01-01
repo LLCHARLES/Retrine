@@ -2,6 +2,7 @@
 // one switch per shelf Home has shown lately (HomeShelves.m). Startup options still need a restart.
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
+#import "Settings/SGPageStyle.h"
 #import "Settings/SGMotion.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/Kit/SGRPalette.h"
@@ -32,6 +33,7 @@ static const NSUInteger kUnnamedShelves = 2, kCoversPerShelf = 2;
 @interface SGRTopPickMiniature : UIView
 @property (nonatomic, strong) UIImageView *cover;
 @property (nonatomic, strong) UIView *bar, *detail, *record, *back, *middle, *shade;
+@property (nonatomic) BOOL colored;   // on its cover's color, dark in every theme
 @end
 
 @implementation SGRTopPickMiniature
@@ -61,7 +63,8 @@ static const NSUInteger kUnnamedShelves = 2, kCoversPerShelf = 2;
     _back.hidden = _middle.hidden = !stack;
     _record.hidden = _detail.hidden = !sleeve;
     _shade.hidden = !poster;
-    _bar.backgroundColor = poster ? UIColor.whiteColor : SGRPrimary();
+    _bar.backgroundColor = poster || _colored ? UIColor.whiteColor : SGRPrimary();
+    _detail.backgroundColor = _colored ? SGRStockSecondary() : SGRSecondary();
     _cover.layer.cornerRadius = stack || sleeve ? pad : 0;
     if (sleeve) {
         CGFloat art = h * 0.7, inset = w * 0.12;
@@ -87,8 +90,7 @@ static const NSUInteger kUnnamedShelves = 2, kCoversPerShelf = 2;
 // Home from the top: the title, Top picks, the shortcuts, the DJ, the song suggestions and previews while they are
 // asked for, then the shelves Home has shown lately, each gone while switched off and the one Top picks draws moved
 // up into it; the tab bar over the foot.
-static SGRPagePreview *homePreview(NSArray<NSString *> *shelves, NSDictionary<NSString *, NSString *> *names) {
-    SGRPagePreview *card = [[SGRPagePreview alloc] initWithLabel:SGL(@"settings.home.preview.a11y", @"Preview of Home")];
+static void buildHome(SGRPagePreview *card, NSArray<NSString *> *shelves, NSDictionary<NSString *, NSString *> *names) {
     SGRPreviewTitle *title = SGRPreviewAddTitle(card, SGL(@"settings.home.title", @"Home"));
 
     NSMutableArray<UIView *> *customPills = [NSMutableArray array];
@@ -196,8 +198,8 @@ static SGRPagePreview *homePreview(NSArray<NSString *> *shelves, NSDictionary<NS
     UIView *djCard = SGRPreviewGradient(@[SGRPreviewColor(kDJColor), SGRFieldColorFor(SGRPreviewColor(kDJColor))], CGPointZero, CGPointMake(1, 1));
     djCard.clipsToBounds = YES;
     djCard.layer.cornerCurve = kCACornerCurveContinuous;
-    UILabel *djLabel = SGRPreviewLabel(names[SGRKeyHomeHideDJ], SGRPrimary());
-    UIView *djBar = SGRPreviewBar(SGRSecondary());
+    UILabel *djLabel = SGRPreviewLabel(names[SGRKeyHomeHideDJ], UIColor.whiteColor);
+    UIView *djBar = SGRPreviewBar(SGRStockSecondary());
     [djCard addSubview:djLabel];
     [djCard addSubview:djBar];
     UIView *dj = [card addPartWithLayout:^CGFloat(UIView *part, CGFloat width, CGFloat unit) {
@@ -288,6 +290,7 @@ static SGRPagePreview *homePreview(NSArray<NSString *> *shelves, NSDictionary<NS
             [large enumerateObjectsUsingBlock:^(SGRTopPickMiniature *body, NSUInteger i, BOOL *stop) {
                 UIColor *color = SGRPreviewColor(topFirstCover + i);
                 body.cover.image = SGRPreviewArt(topFirstCover + i);
+                body.colored = colour && style != SGRHomeTopPicksStyleStacked;
                 body.backgroundColor = style == SGRHomeTopPicksStyleStacked ? UIColor.clearColor :
                     colour ? SGRFieldColorFor(color) : SGRElevated(UIColor.blackColor);
             }];
@@ -295,7 +298,9 @@ static SGRPagePreview *homePreview(NSArray<NSString *> *shelves, NSDictionary<NS
         // The page's color, from the first large card's cover, behind the title in the Home look (HomeHeader.x); gone
         // with the cards' colors, as HomeTopPicks.x clears both.
         preview.topTint = topShown && colour ? SGRFieldColorFor(SGRPreviewColor(topFirstCover)) : nil;
-        preview.fieldColor = on(SGRKeyPageAmbient) ? SGRFieldColorFor(SGRPreviewColor(kDJColor)) : UIColor.blackColor;
+        // The ambient colors only add light, which a light canvas does not show.
+        BOOL ambient = on(SGRKeyPageAmbient) && SGPageColors.style != UIUserInterfaceStyleLight;
+        preview.fieldColor = ambient ? SGRFieldColorFor(SGRPreviewColor(kDJColor)) : SGPageBackground();
         BOOL customShown = [state[SGRKeyHomeCustomShortcuts] unsignedIntegerValue] > 0 && !on(SGRKeyHomeHideCustomShortcuts);
         [preview setPart:customShortcuts shown:customShown];
         [preview setPart:shortcuts shown:!on(SGRKeyHomeHideShortcuts)];
@@ -306,7 +311,11 @@ static SGRPagePreview *homePreview(NSArray<NSString *> *shelves, NSDictionary<NS
             [preview setPart:shelf shown:!shelfHidden(identities[i]) && !(topShown && i == source)];
         }];
     };
-    return card;
+}
+
+static SGRPagePreview *homePreview(NSArray<NSString *> *shelves, NSDictionary<NSString *, NSString *> *names) {
+    return [[SGRPagePreview alloc] initWithLabel:SGL(@"settings.home.preview.a11y", @"Preview of Home")
+                                           build:^(SGRPagePreview *card) { buildHome(card, shelves, names); }];
 }
 
 UIViewController *SGRHomeSettingsPage(void) {

@@ -90,6 +90,7 @@ void SGRUIKitTabBarLoaded(UITabBarController *container);
 void SGRUIKitTabBarMinimizeChanged(void);
 NSArray *SGRSystemTabGroups(NSArray *visible);
 void SGRRefreshSystemTabBar(void);
+void SGRUpdateSystemTabProminence(void);
 UIImage *SGRSystemTabGlyph(NSString *title, BOOL active);
 UIControl *SGRNavbarLinkControl(NSDictionary *entry);
 void SGRWatchTabReturnToTop(UIViewController *page);

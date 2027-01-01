@@ -407,7 +407,7 @@ static void askForKey(void) {
     }, ^BOOL { return SGDeepLKeySet(); }, ^{ if (storeKey(nil)) SGLyricsTranslationServiceSettingsChanged(); else SGLyricsAlertKeyNotRemoved(); });
 }
 SGModRow *SGDeepLKeyRow(void) {
-    return SGStatActionRow(SGL(@"settings.translation.deeplkey.title", @"DeepL API key"),
+    return SGKeyRow(SGL(@"settings.translation.deeplkey.title", @"DeepL API key"),
         SGL(@"settings.translation.deeplkey.subtitle", @"Translate any song with your own DeepL key"),
-        ^NSString *{ return SGDeepLKeySet() ? SGL(@"settings.translation.deeplkey.set", @"Set") : SGL(@"common.off", @"Off"); }, ^{ askForKey(); });
+        ^BOOL { return SGDeepLKeySet(); }, ^{ askForKey(); });
 }

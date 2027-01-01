@@ -302,7 +302,9 @@ Přímo v zařízení odděluje vokály pomocí AI a zvládá výstup 44,1, 48, 
 
 Na jedné stránce spravuje nastavení Automixu a prolínání ve Spotify (potřebuje Premium nebo Předstírat Premium).
 
-- **Možnosti:** `AutoMix` (výchozí: vypnuto), `Styl` (výchozí `Sladění do rytmu` / `Prolínání`), `Délka prolnutí` (1 až 12 s; převezme současnou délku ze Spotify, jinak 5 s), `Přechody v ukazateli průběhu` (vypnuto), `Přechody ve frontě` (vypnuto) a `Cover art se hýbe s mixem` (vypnuto).
+- **Možnosti:** `AutoMix` (výchozí: vypnuto), `Styl` (výchozí `Sladění do rytmu` / `Prolínání` / `V zařízení`), `Délka prolnutí` (1 až 12 s; převezme současnou délku ze Spotify, jinak 5 s), `Přechody v ukazateli průběhu` (vypnuto), `Přechody ve frontě` (vypnuto) a `Cover art se hýbe s mixem` (vypnuto).
+- **Přechody podle skladeb** (ve stylu `V zařízení` standardně zapnuté) vybírají podle rytmu, tóniny a zpěvu začátek, délku a efekt přechodu. `Délka prolnutí` se použije jen bez údajů o skladbě. Uložené přechody mají přednost.
+- **Nejlepší mix** najdeš u všech stylů tady i v nabídce `⋯` přehrávače v Novém vzhledu. Seřadí následující skladby z playlistu nebo alba podle tempa a tóniny a pokud možno prostřídá interprety. Ručně přidané skladby zůstanou na začátku fronty. Playlist se nezmění. Přehrávej na tomto zařízení mimo Jam a režim DJ.
 - Vypnutím volby `AutoMix` se vrátí předchozí nastavení přechodů ve Spotify. `Sladění do rytmu` funguje u podporovaných playlistů Spotify; u vlastních playlistů musíš navíc zapnout Mix ve frontě nebo v nabídce playlistu `⋯`.
 
 ### Přehrávání a místní soubory, bezeztrátový FLAC a statistiky poslechu

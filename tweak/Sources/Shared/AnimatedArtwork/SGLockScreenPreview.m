@@ -326,6 +326,7 @@ static NSCache<NSString *, UIImage *> *screenCache(void) {
     NSString *_shownScreen, *_wantedScreen, *_shownLook;
     NSUInteger _generation;
     BOOL _reloadPending;
+    CGFloat _stripRest;   // the strip's offset with its first chip where the cards start
 }
 
 - (instancetype)initWithLikeDislikeFlag:(NSString *)likeDislikeFlag {
@@ -374,6 +375,7 @@ static NSCache<NSString *, UIImage *> *screenCache(void) {
     _strip = [UIScrollView new];
     _strip.showsHorizontalScrollIndicator = NO;
     _strip.alwaysBounceHorizontal = YES;
+    _strip.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     _strip.accessibilityLabel = SGL(@"settings.lockscreen.preset.a11y", @"Lock screen presets");
     [self addSubview:_strip];
     BOOL available = NO;
@@ -392,6 +394,7 @@ static NSCache<NSString *, UIImage *> *screenCache(void) {
     _phone.accessibilityLabel = SGL(@"settings.lockscreen.preview.a11y.label", @"Preview of the lock screen");
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     [center addObserver:self selector:@selector(defaultsChanged) name:NSUserDefaultsDidChangeNotification object:nil];
+    [center addObserver:self selector:@selector(updatePills) name:SGPageThemeDidChange object:nil];
 #if SG_CLOVER
     [center addObserver:self selector:@selector(defaultsChanged) name:SGLockArtworkOverrideChanged object:nil];
 #endif
@@ -483,8 +486,8 @@ static NSCache<NSString *, UIImage *> *screenCache(void) {
         BOOL chosen = SGLockScreenPresetMatches(preset, _state);
         UIButtonConfiguration *config = chosen ? [UIButtonConfiguration filledButtonConfiguration] : [UIButtonConfiguration grayButtonConfiguration];
         config.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
-        config.baseBackgroundColor = chosen ? SGAccentMark() : white(0.1);
-        config.baseForegroundColor = chosen ? SGOnAccent() : UIColor.whiteColor;
+        config.baseBackgroundColor = chosen ? SGAccentFill() : [SGPagePrimary() colorWithAlphaComponent:0.1];
+        config.baseForegroundColor = chosen ? SGOnAccent() : SGPagePrimary();
         config.image = [UIImage systemImageNamed:presetSymbol(preset) withConfiguration:
                         [UIImageSymbolConfiguration configurationWithPointSize:font.pointSize weight:UIImageSymbolWeightSemibold]];
         config.imagePadding = 5;
@@ -636,14 +639,18 @@ static CGFloat phoneHeightFor(CGFloat phone) {
         x += ceil(fits.width) + kChipGap;
     }
     CGFloat content = MAX(0, x - kChipGap);
+    BOOL resting = content < inner || fabs(_strip.contentOffset.x - _stripRest) < 0.5;
     _strip.frame = CGRectMake(0, CGRectGetMaxY(_phone.frame) + kStripGap, width, strip);
     _strip.contentSize = CGSizeMake(content, strip);
     // Centered under the phone while they fit, else scrolled from the column's edge.
     CGFloat lead = content < inner ? left + (inner - content) / 2 : left;
     _strip.contentInset = UIEdgeInsetsMake(0, lead, 0, content < inner ? 0 : right);
-    if (self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft)
+    _stripRest = -lead;
+    if (self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft) {
         for (UIButton *pill in _pills) pill.frame = CGRectMake(content - CGRectGetMaxX(pill.frame), pill.frame.origin.y, pill.frame.size.width, pill.frame.size.height);
-    if (!_strip.isTracking && !_strip.isDecelerating && content < inner) _strip.contentOffset = CGPointMake(-lead, 0);
+        _stripRest = MAX(-lead, content + _strip.contentInset.right - width);
+    }
+    if (!_strip.isTracking && !_strip.isDecelerating && resting) _strip.contentOffset = CGPointMake(_stripRest, 0);
     [self renderScreen];
 }
 

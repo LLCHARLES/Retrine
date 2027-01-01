@@ -228,6 +228,7 @@ static BOOL readSearchPreferences(void) {
 @property(nonatomic, strong) NSMutableArray<UIView *> *textViews, *buttons;
 @property(nonatomic, strong) UIView *saveSlot;
 @property(nonatomic, strong) UIButton *stock;
+@property(nonatomic, strong) NSMutableArray<CALayer *> *saveLayers;
 @property(nonatomic, strong) UILabel *suggestion;
 @property(nonatomic) BOOL fitted;
 @end
@@ -257,12 +258,27 @@ static SGRSearchRowParts *partsIn(UICollectionViewCell *cell) {
         if (v == card.large || v == card.largeTitle || v == card.subtitle) return;
         NSString *ident = v.accessibilityIdentifier;
         if (!parts.query && ([ident isEqual:kSuggestionRow] || [ident isEqual:kRecentRow])) parts.query = v;
-        if (!parts.row && [ident containsString:@"RowSearch"]) parts.row = v;
-        if ([ident isEqual:@"Components.TrackRowSearch.SaveButton"] &&
-            [parts.row.accessibilityIdentifier isEqual:@"Components.UI.TrackRowSearch"] &&
-            [v isDescendantOfView:parts.row]) parts.saveSlot = v;
-        if (parts.saveSlot && [ident isEqual:@"Components.UI.AddToButton"] && [v isKindOfClass:UIButton.class] &&
-            [v isDescendantOfView:parts.saveSlot]) parts.stock = (UIButton *)v;
+        if (!parts.row && [ident containsString:@"RowSearch"]) {
+            parts.row = v;
+            if (!parts.query) parts.saveLayers = [NSMutableArray array];
+        }
+        if (parts.saveLayers && !parts.stock && [v isDescendantOfView:parts.row]) [parts.saveLayers addObject:v.layer];
+        if (parts.row && [ident isEqual:@"Components.UI.AddToButton"] && [v isKindOfClass:UIButton.class] &&
+            [v isDescendantOfView:parts.row]) {
+            NSString *kind = parts.row.accessibilityIdentifier;
+            UIView *slot = v.superview;
+            while (slot != parts.row && ![slot.accessibilityIdentifier isEqual:@"Components.TrackRowSearch.SaveButton"])
+                slot = slot.superview;
+            if (slot != parts.row) {
+                if ([kind isEqual:@"Components.UI.TrackRowSearch"]) {
+                    parts.saveSlot = slot;
+                    parts.stock = (UIButton *)v;
+                }
+            } else if ([kind hasPrefix:@"Components."] && ([kind hasSuffix:@"RowSearch"] ||
+                       [kind hasSuffix:@"RowSearchComplex"] || [kind hasSuffix:@"RowSearchOffline"])) {
+                parts.stock = (UIButton *)v;
+            }
+        }
         if (sg_hideRecents && [ident.lowercaseString containsString:@"clearrecent"]) parts.clearRecents = v;
         if (sg_hiddenKinds && !parts.identifier && ([ident hasSuffix:@"RowSearch"] || [ident containsString:@"CardSearch"] ||
             [ident containsString:@"EditorialCard"] || [ident containsString:@"FeaturingCard"])) parts.identifier = ident;
@@ -287,6 +303,10 @@ static SGRSearchRowParts *partsIn(UICollectionViewCell *cell) {
             [parts.icons addObject:v];
         }
     });
+    if (parts.stock) {
+        [parts.saveLayers removeAllObjects];
+        for (UIView *v = parts.stock; v && v != cell.contentView; v = v.superview) [parts.saveLayers addObject:v.layer];
+    }
     objc_setAssociatedObject(cell, &kParts, parts, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     return parts;
 }
@@ -1322,6 +1342,14 @@ static NSHashTable<UICollectionView *> *resultLists;
 
 %hook _TtC12Element_List18CollectionViewCell
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    SGRSearchSave *save = objc_getAssociatedObject(self, &kSave);
+    if (save.stock && !save.superview && SGShownUnder(save.stock, (UIView *)self)) {
+        // The shifted circle reaches past the ElementView and its stack slot on opposite sides.
+        CGPoint p = [save.plate convertPoint:point fromView:(UIView *)self];
+        CGFloat radius = CGRectGetWidth(save.plate.bounds) / 2;
+        if (hypot(p.x - radius, p.y - radius) <= radius)
+            return %orig([save.plate convertPoint:CGPointMake(radius, radius) toView:(UIView *)self], event);
+    }
     SGRSearchWash *wash = objc_getAssociatedObject(self, &kRow);
     UIButton *add = wash.row == (id)self && wash.card.holding ? wash.card.add : nil;
     if (!add || !SGShownUnder(add, (UIView *)self)) return %orig;
@@ -1363,6 +1391,7 @@ static NSHashTable<UICollectionView *> *resultLists;
     objc_setAssociatedObject(cell, &kTopKey, top ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     BOOL enlarge = top && result.size.height <= kTallestRow && parts.row != nil;
     objc_setAssociatedObject(cell, &kCardNatural, enlarge ? @(result.size.height) : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    watchSave(cell, !enlarge && !query && result.size.height <= kRowHeight ? parts : nil);
     if (sg_suggestionsMode == SGRSearchSuggestionsChips && suggestion && autocomplete(list) && path.section == 0 && parts.suggestion && searchField(list)) {
         objc_setAssociatedObject(cell, &kPillNatural, @(MAX(1, result.size.height)), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         result.size = CGSizeMake(result.size.width, path.item == 0 ? kPillsHeight : 0);
@@ -1400,7 +1429,7 @@ static NSHashTable<UICollectionView *> *resultLists;
     UICollectionView *list = (UICollectionView *)cell.superview;
     if ([list isKindOfClass:sg_listClass] && resultList(list)) {
         SGRSearchRowParts *parts = objc_getAssociatedObject(cell, &kParts);
-        if (!parts.fitted) forgetParts(cell);
+        if (!parts.fitted || (parts.stock && ![parts.stock isDescendantOfView:parts.row])) forgetParts(cell);
         parts.fitted = NO;
         NSNumber *hiddenNatural = objc_getAssociatedObject(cell, &kHiddenResultKey);
         if (hiddenNatural) {

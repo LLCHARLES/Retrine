@@ -11,6 +11,7 @@ trap cleanup EXIT
 OUT="$WORK/build" sh "$HERE/build.sh"
 UDID=$(python3 "$HERE/../sim-pool.py" create "Drawer-$$")
 xcrun simctl install "$UDID" "$WORK/build/ModSettingsHarness.app"
+python3 -B "$HERE/../sim-launch.py" "$UDID" com.retrine.modsettingsharness -AppleLanguages '(en)' -AppleLocale en_US preset
 for look in keep redesign; do
     log=$(xcrun simctl launch --console-pty --terminate-running-process "$UDID" com.retrine.modsettingsharness \
         -AppleLanguages '(en)' -AppleLocale en_US "$look" rows 2>&1) || { printf '%s\n' "$log"; exit 1; }

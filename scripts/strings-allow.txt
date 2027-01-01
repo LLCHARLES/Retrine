@@ -13,3 +13,4 @@ App/About/Licenses.m	spoti.pw
 WDL
 EeveeSpotify
 AutoEq
+App/About/Licenses.m	Oxify

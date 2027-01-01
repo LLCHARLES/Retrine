@@ -177,6 +177,7 @@ type relay struct {
 	tokens map[[32]byte]*room
 	ips map[netip.Addr]*bucket
 	connections, maxConnections, maxRooms int
+	roomlessTimeout, heartbeatInterval time.Duration
 	trustProxy bool
 	now func() time.Time
 }
@@ -186,6 +187,7 @@ func newRelay() *relay {
 		rooms:make(map[string]*room), tokens:make(map[[32]byte]*room),
 		ips:make(map[netip.Addr]*bucket), now:time.Now,
 		maxConnections:8192, maxRooms:4096,
+		roomlessTimeout:15*time.Second, heartbeatInterval:25*time.Second,
 	}
 }
 
@@ -194,8 +196,11 @@ func (s *relay) address(r *http.Request) netip.Addr {
 	ip := addr.Addr().Unmap()
 	if s.trustProxy && ip.IsLoopback() {
 		if real, err := netip.ParseAddr(r.Header.Get("X-Real-IP")); err == nil && real.Zone() == "" {
-			return real.Unmap()
+			ip = real.Unmap()
 		}
+	}
+	if ip.Is6() {
+		return netip.PrefixFrom(ip, 64).Masked().Addr()
 	}
 	return ip
 }

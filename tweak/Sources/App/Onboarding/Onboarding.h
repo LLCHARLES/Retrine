@@ -46,3 +46,5 @@ void SGCheckEnvironmentOnce(void);
 
 // The tour's prominent glass button, also What's new's Continue.
 UIButton *SGOnboardingButton(NSString *title);
+// SGPresentDark in the appearance of the pages' theme, whose colors these sheets' text takes; dark without one.
+void SGPresentInPageTheme(UIViewController *controller);

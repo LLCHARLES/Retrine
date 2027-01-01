@@ -149,6 +149,8 @@ BOOL SGPlayerSourceSilent(void);
 AudioUnit SGPlayerMusicOutput(void);
 // Control-side snapshot; a connected but stopped output is not running.
 BOOL SGPlayerMusicOutputRunning(void);
+// Within an output watcher: a start of the selected unit, with its connection and both formats unchanged.
+BOOL SGPlayerMusicOutputRestarting(void);
 // Shared processors, including post-render notifies, must hold this admission
 // for their entire access to render-owned state. False means pass through.
 // Nonblocking, no allocation; End only after a successful Begin. No nesting.

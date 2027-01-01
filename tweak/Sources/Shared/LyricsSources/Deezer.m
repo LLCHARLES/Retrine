@@ -331,6 +331,6 @@ static void askForARL(NSString *problem) {
 }
 
 SGModRow *SGDeezerARLRow(void) {
-    return SGStatActionRow(SGL(@"settings.lyricssources.deezer.row.title", @"Deezer ARL"), SGL(@"settings.lyricssources.deezer.row.subtitle", @"Lyrics with your own Deezer login cookie"),
-        ^NSString *{ return SGDeezerARLSet() ? SGL(@"settings.lyricssources.deezer.status.set", @"Set") : SGL(@"settings.lyricssources.deezer.status.off", @"Off"); }, ^{ askForARL(nil); });
+    return SGKeyRow(SGL(@"settings.lyricssources.deezer.row.title", @"Deezer ARL"), SGL(@"settings.lyricssources.deezer.row.subtitle", @"Lyrics with your own Deezer login cookie"),
+        ^BOOL { return SGDeezerARLSet(); }, ^{ askForARL(nil); });
 }

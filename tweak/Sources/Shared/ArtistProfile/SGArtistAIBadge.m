@@ -42,10 +42,29 @@ BOOL SGArtistIsAI(NSString *uri, NSDictionary *overrides, BOOL native, BOOL disc
     return override && SGArtistAIOverrideValid(uri, override) ? override.boolValue : native || disclosed;
 }
 
+static NSMutableDictionary<NSString *, NSNumber *> *answers;
+
+NSNumber *SGArtistAIAnswer(NSString *uri) {
+    return uri ? answers[uri] : nil;
+}
+
+void SGArtistRememberAI(NSString *uri, BOOL detected) {
+    if (!SGSpotifyValidURI(uri, @"artist") || answers[uri].boolValue) return;
+    if (!answers) answers = [NSMutableDictionary dictionary];
+    answers[uri] = @(detected);
+}
+
+void SGArtistPageDetectedAI(NSString *uri) {
+    if (!uri || SGArtistAIAnswer(uri).boolValue) return;
+    SGArtistRememberAI(uri, YES);
+    [NSNotificationCenter.defaultCenter postNotificationName:SGArtistAIChanged object:uri];
+}
+
 void SGArtistSetAIOverride(NSString *uri, BOOL marked) {
     if (!SGSpotifyValidURI(uri, @"artist")) return;
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     NSMutableDictionary *overrides = [[defaults dictionaryForKey:SGKeyArtistAIOverrides] mutableCopy] ?: [NSMutableDictionary dictionary];
     overrides[uri] = @(marked);
     [defaults setObject:overrides forKey:SGKeyArtistAIOverrides];
+    [NSNotificationCenter.defaultCenter postNotificationName:SGArtistAIChanged object:uri];
 }

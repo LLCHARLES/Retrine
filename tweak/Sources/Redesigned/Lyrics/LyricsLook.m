@@ -71,9 +71,9 @@ SGRLyricsLook SGRLyricsLookNow(void) {
     return look;
 }
 
-void SGRSetLyricsLook(SGRLyricsLook look, id changer) {
+NSDictionary *SGRLyricsLookValues(SGRLyricsLook look) {
     SGRLyricsLook kLeast = SGRLyricsLookMin, kMost = SGRLyricsLookMax;
-    [NSUserDefaults.standardUserDefaults setObject:@{
+    return @{
         @"size": @(held(look.size, kLeast.size, kMost.size)),
         @"spacing": @(held(look.spacing, kLeast.spacing, kMost.spacing)),
         @"blur": @(held(look.blur, kLeast.blur, kMost.blur)),
@@ -89,17 +89,24 @@ void SGRSetLyricsLook(SGRLyricsLook look, id changer) {
         @"motion": @(motionChoice(@(look.motion))),
         @"anchor": @(validChoice(@(look.anchor), SGRLyricsAnchorCenter)),
         @"context": @(validChoice(@(look.context), SGRLyricsContextBalanced)),
-    } forKey:SGRKeyLyricsLook];
+    };
+}
+
+void SGRSetLyricsLook(SGRLyricsLook look, id changer) {
+    [NSUserDefaults.standardUserDefaults setObject:SGRLyricsLookValues(look) forKey:SGRKeyLyricsLook];
     [NSNotificationCenter.defaultCenter postNotificationName:SGRLyricsLookDidChangeNotification object:changer];
 }
 
+SGRLyricsLook SGRLyricsLookApplyingPreset(SGRLyricsLook current, NSUInteger index) {
+    SGRLyricsLook preset = SGRLyricsLookPreset(index);
+    preset.motion = current.motion;
+    preset.anchor = current.anchor;
+    preset.context = current.context;
+    return preset;
+}
+
 void SGRResetLyricsLook(id changer) {
-    SGRLyricsLook current = SGRLyricsLookNow();
-    SGRLyricsLook reset = SGRLyricsLookPreset(0);
-    reset.motion = current.motion;
-    reset.anchor = current.anchor;
-    reset.context = current.context;
-    SGRSetLyricsLook(reset, changer);
+    SGRSetLyricsLook(SGRLyricsLookApplyingPreset(SGRLyricsLookNow(), 0), changer);
 }
 
 // Equal to the slider's step, so a look slid back onto a preset's values reads as that preset again.

@@ -626,7 +626,7 @@ static NSString *statusLine(void) {
                 if (index == (NSInteger)i) item.state = UIMenuElementStateOn;
                 [items addObject:item];
             }];
-            SGEndWithMenu(cell, SGMenuButton(row.title, name, NO, items), name);
+            SGEndWithMenu(cell, SGMenuButton(row.title, name, SGValueGoesUnder(table, cell, name, SGMenuEnd, NO), items), name);
             return cell;
         }
         case SGDSPRowPage:
@@ -638,8 +638,7 @@ static NSString *statusLine(void) {
 - (UITableViewCell *)valueCell:(UITableView *)table title:(NSString *)title value:(NSString *)value {
     UITableViewCell *cell = SGDequeueCell(table, @"value");
     [self fillHead:cell title:title subtitle:nil];
-    SGEndWithValue(cell, value.length ? value : nil);
-    cell.accessibilityValue = SGAccessibilityTextSize() ? nil : value;
+    cell.accessibilityValue = SGEndWithValue(table, cell, value.length ? value : nil) ? nil : value;
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     return cell;
 }

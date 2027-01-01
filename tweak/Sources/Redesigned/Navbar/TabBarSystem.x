@@ -4,6 +4,7 @@
 #import "NavbarRadio.h"
 #import "BarTint.h"
 #import "TabBarLegacy.h"
+#import "CollapsedBar.h"
 #import "Redesigned/Radio/RadioBrowser.h"
 #import "Settings/SGPage.h"
 #import "Shared/Gestures/TapActions.h"
@@ -28,6 +29,7 @@ typedef _TtC23NavigationUI_TabBarImpl21NativeTabBarContainer SGRNativeContainer;
 @property (nonatomic, weak) SGRNativeContainer *container;
 @property (nonatomic, copy) NSArray<UITab *> *stock;
 @property (nonatomic, copy) NSString *prominent;
+@property (nonatomic, copy) NSString *expandedIdentifier, *inlineIdentifier;
 @property (nonatomic, copy) NSDictionary<NSString *, UITab *> *added;
 @property (nonatomic, weak) UITab *lastStock;
 @property (nonatomic) BOOL applying, started, leaving, holding;
@@ -183,7 +185,10 @@ static void styleSelection(UITabBarAppearance *appearance, UIColor *color) {
     groups = SGRSystemTabGroups(SGRNavbarWithRadio(groups, &radio));
     NSMutableArray<UITab *> *tabs = [NSMutableArray array];
     NSMutableDictionary *added = [NSMutableDictionary dictionary];
-    NSString *prominent = nil;
+    NSDictionary *trailing = SGRUIKitTabBarOn() && [groups[0] count] + [groups[1] count] > 1
+        ? SGRCollapsedTrailingEntry(groups[0], groups[1]) : nil;
+    self.expandedIdentifier = nil;
+    self.inlineIdentifier = nil;
     UITab *first = nil;
     for (NSArray *group in groups) for (NSDictionary *entry in group) {
         NSString *ident = entry[SGRNavbarID];
@@ -196,7 +201,8 @@ static void styleSelection(UITabBarAppearance *appearance, UIColor *color) {
         [tabs addObject:tab];
         [self dress:tab entry:entry];
         if (!first && pageTab(tab)) first = tab;
-        if (group == groups[1]) prominent = tab.identifier;
+        if (group == groups[1]) self.expandedIdentifier = tab.identifier;
+        if (entry == trailing) self.inlineIdentifier = tab.identifier;
     }
     self.added = added;
     UITab *open = container.selectedTab;
@@ -218,10 +224,7 @@ static void styleSelection(UITabBarAppearance *appearance, UIColor *color) {
     }
     if ([open.identifier isEqual:SGRRadioTabID] && [tabs containsObject:open]) container.selectedTab = open;
     else if (first && (![tabs containsObject:container.selectedTab] || !pageTab(container.selectedTab))) container.selectedTab = first;
-    if (@available(iOS 27.0, *)) {
-        if (prominent != container.prominentTabIdentifier && ![prominent isEqual:container.prominentTabIdentifier])
-            container.prominentTabIdentifier = prominent;
-    }
+    SGRUpdateSystemTabProminence();
     UITabBar *bar = container.tabBar;
     SGRStyleTabBar(bar);
     if (SGRUIKitTabBarOn()) {
@@ -426,6 +429,20 @@ static void styleSelection(UITabBarAppearance *appearance, UIColor *color) {
 
 void SGRRefreshSystemTabBar(void) {
     [current refresh];
+}
+
+void SGRUpdateSystemTabProminence(void) {
+    if (@available(iOS 27.0, *)) {
+        SGRSystemTabs *owner = current;
+        SGRNativeContainer *container = owner.container;
+        BOOL minimized = SGRUIKitTabBarOn() && SGRUIKitTabBarMinimized() && SGEnabled(SGRKeyNavbarMinimize);
+        NSString *identifier = minimized ? owner.inlineIdentifier : owner.expandedIdentifier;
+        if (identifier == container.prominentTabIdentifier || [identifier isEqual:container.prominentTabIdentifier]) return;
+        BOOL applying = owner.applying;
+        owner.applying = YES;
+        container.prominentTabIdentifier = identifier;
+        owner.applying = applying;
+    }
 }
 
 static SGRSystemTabs *state(SGRNativeContainer *container) {

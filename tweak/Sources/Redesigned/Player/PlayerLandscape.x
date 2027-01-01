@@ -186,7 +186,9 @@ static SGRPlayerSides playerSides(UIView *view) {
 static BOOL needsSeparateSides(void) {
     // Expanded iPad players already have live, resizable lyrics/queue columns in PlayerLyrics.x.
     UIView *host = sg_player.viewIfLoaded;
-    return SGRPlayerLyricsOpen() && !SGRPlayerTwoColumns() && playerSides(host.window).two;
+    if (!SGRPlayerLyricsOpen() || SGRPlayerTwoColumns()) return NO;
+    // A portrait panel can share a landscape window with Home.
+    return (!isPad() || playerSides(host).two) && playerSides(host.window).two;
 }
 
 static void followPlayer(void);
@@ -282,7 +284,7 @@ static id<SPTPlayer> player(void) {
 }
 
 - (BOOL)prefersStatusBarHidden {
-    return YES;
+    return !isPad();
 }
 
 - (BOOL)prefersHomeIndicatorAutoHidden {
@@ -774,6 +776,8 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     BOOL lyricsTransport = [self linesOverControls], aside = lyricsTransport && !noArt, headAside = aside && _cinema;
     BOOL artworkRight = !noArt && !_sides.two && _right && !_cinema;
     CGFloat start = artworkRight ? right + kButton : self.view.safeAreaInsets.left;
+    CGFloat closeX = round(start + kButton / 2);
+    CGFloat top = self.view.safeAreaInsets.top + kButton / 2;
     CGFloat end = artworkRight ? width - self.view.safeAreaInsets.right : left - kButton;
     CGFloat barLeft = aside ? start + kRowInset : left, barRight = aside ? end - kRowInset : right;
     _scrubber.bounds = CGRectMake(0, 0, barRight - barLeft, kBarTouch);
@@ -785,6 +789,11 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
         _cover.frame = CGRectZero;
     } else if (_sides.two) {
         CGFloat inset = column * (1 - scale) / 2;
+        if (isPad()) {
+            // Keep the square centered, clearing the close button on either axis.
+            CGFloat clearance = MIN(closeX + kButton / 2 - left, top + kButton / 2 - _sides.coverTop);
+            inset = MAX(inset, clearance);
+        }
         _cover.frame = CGRectInset(CGRectMake(left, _sides.coverTop, column, column), inset, inset);
     } else if (card) {
         // Own layer: m1's still-cover place under the centred style -- left 0.076 of the width, top
@@ -833,11 +842,10 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     CGFloat sung = [SGRProgressLyricLine rowHeight];
     if (_line && !_line.hidden)
         headMiddle = MIN(headMiddle, floor(bar - sung - 2 * kLineGap - (titleHeight + artistHeight) / 2));
-    CGFloat top = self.view.safeAreaInsets.top + kButton / 2;
     if (!noArt && !_cover.framed) top = MAX(top, headAside ? round(kLinesHeadRow * rows) : headMiddle);
     if (noArt && !_clock.hidden)
         headMiddle = MAX(headMiddle, self.view.safeAreaInsets.top + kButton + (titleHeight + artistHeight) / 2);
-    put(_close, start + kButton / 2, top);
+    put(_close, closeX, top);
     // Keep the white controls legible over artwork, including a CD sleeve. Cinema already has a scrim.
     BOOL shade = !noArt && !_cover.framed && !_cinema;
     _close.layer.backgroundColor = _clock.layer.backgroundColor = shade ? _scrim.backgroundColor.CGColor : NULL;
@@ -1005,9 +1013,10 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     _lyrics.landscapePlayerColumn = !_sides.two;
     if (_sides.two) {
         CGFloat foot = _sides.coverTop + _sides.cover + SGRSideFoot + kLyricsButtons;
-        _stage.frame = CGRectMake(_sides.lines - SGRPlayerSideMargin, 0, _sides.linesWidth + 2 * SGRPlayerSideMargin, foot);
+        CGFloat top = isPad() ? self.view.safeAreaInsets.top : 0;
+        _stage.frame = CGRectMake(_sides.lines - SGRPlayerSideMargin, top, _sides.linesWidth + 2 * SGRPlayerSideMargin, foot - top);
         _lyrics.frame = _stage.bounds;
-        _lyrics.anchorTop = round(foot * kSidesAnchor);
+        _lyrics.anchorTop = round(_stage.bounds.size.height * kSidesAnchor);
         _lyrics.anchorInsets = UIEdgeInsetsZero;
         [_lyrics layoutIfNeeded];
         [self placeMixer];
@@ -2071,7 +2080,7 @@ static BOOL sheetStaysSideways(UIViewController *page, BOOL requested) {
     if (player.viewIfLoaded.window && player != sg_dismissingPlayer) {
         sg_dismissingPlayer = nil;
         sg_player = player;
-        if (spotifyTurns() && !sg_window && !sg_shut && needsSeparateSides()) followPlayer();
+        if (isPad() || (spotifyTurns() && !sg_window && !sg_shut && needsSeparateSides())) followPlayer();
     }
 }
 

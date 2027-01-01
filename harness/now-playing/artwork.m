@@ -378,6 +378,9 @@ static BOOL writeFrame(NSURL *file, CGImageRef frame) {
 }
 static NSMutableArray<NSString *> *encodedLines, *stoppedLines;
 static NSMutableDictionary<NSString *, NSString *> *encodedTranslations;
+static NSString *encodedTranslation(NSURL *file) {
+    @synchronized (cacheRoot) { return encodedTranslations[file.path]; }
+}
 static NSString *heldClip;
 static dispatch_semaphore_t clipEntered, clipRelease;
 static dispatch_semaphore_t clipTurnDone;
@@ -2641,7 +2644,9 @@ void artworkChecks(void) {
     check(await(^BOOL { return artwork() != firstReading; }), @"AI pronunciation edit refreshes the paused artwork");
     id replacementReading = artwork();
     video(replacementReading);
-    check([encodedLines containsObject:@"replacement reading"] && video(firstReading) == nil,
+    BOOL encodedReplacement;
+    @synchronized (cacheRoot) { encodedReplacement = [encodedLines containsObject:@"replacement reading"]; }
+    check(encodedReplacement && video(firstReading) == nil,
           @"source pronunciation replacement renders new words and cancels the old clip");
     harnessSongLanguage = @"ja";
     [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsLanguageDidChangeNotification object:@"reading-revision"];
@@ -2774,13 +2779,13 @@ void artworkChecks(void) {
     drainMain();
     id translatedArt = artwork();
     NSURL *translatedFile = video(artwork());
-    check([encodedTranslations[translatedFile.path] isEqual:@"Hello saved"],
+    check([encodedTranslation(translatedFile) isEqual:@"Hello saved"],
           @"paused artwork restores saved translation without a lyrics view");
     harnessTranslations = nil;
     [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsTranslationsDidChangeNotification object:nil];
     HARNESS_AWAIT(!hola.translation.length && artwork() && artwork() != translatedArt);
     NSURL *deletedFile = video(artwork());
-    check([encodedTranslations[deletedFile.path] isEqual:@""],
+    check([encodedTranslation(deletedFile) isEqual:@""],
           @"paused artwork removes deleted translation without a lyrics view");
     [NSUserDefaults.standardUserDefaults setVolatileDomain:@{} forName:NSArgumentDomain];
 

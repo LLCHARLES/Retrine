@@ -8,7 +8,7 @@ rm -rf "$OUT"; mkdir -p "$OUT/AppearancePageHarness.app"
 
 SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
 sh "$(dirname "$0")/../prefs/mode-source.sh" "$SRC" > "$OUT/SGUIMode.m"
-for source in Kit/SGRPlainBar Pages/ModPageBar Pages/PageAppearance Pages/BrowseViewport Pages/ChatComposerGlass Kit/SGRSheetPopups Profile/ProfilePlaylists Playlist/PlaylistAddSongs Playlist/PlaylistBar; do
+for source in Kit/SGRPlainBar Pages/ModPageBar Pages/PageAppearance Pages/BrowseViewport Pages/ChatComposerGlass Kit/SGRSheetPopups Profile/ProfilePlaylists Playlist/PlaylistAddSongs Playlist/PlaylistBar Search/SearchHeader; do
     "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Redesigned/$source.x" > "$OUT/${source##*/}.m"
 done
 xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fobjc-arc -g -O0 \
@@ -21,7 +21,7 @@ xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fo
     "$SRC"/Native/Appearance/AccentHistory.m "$SRC"/Native/Appearance/AccentSheet.m \
     "$SRC"/Redesigned/Kit/SGRAccentHistory.m "$SRC"/Redesigned/Kit/SGRAccentSheet.m \
     "$SRC"/Shared/ContextMenu/MenuLayout.m "$SRC"/Shared/ContextMenu/MenuSettings.m "$SRC"/Shared/ContextMenu/MenuSection.m \
-    "$SRC"/Redesigned/Kit/SGRGlass.m "$SRC"/Redesigned/Kit/SGRChips.m "$OUT/PlaylistAddSongs.m" "$OUT/PlaylistBar.m" "$SRC"/Redesigned/Kit/SGRRestyle.m "$SRC"/Redesigned/Kit/SGRRefinements.m \
+    "$SRC"/Redesigned/Kit/SGRGlass.m "$SRC"/Redesigned/Kit/SGRChips.m "$OUT/PlaylistAddSongs.m" "$OUT/PlaylistBar.m" "$OUT/SearchHeader.m" "$SRC"/Redesigned/Kit/SGRRestyle.m "$SRC"/Redesigned/Kit/SGRRefinements.m \
     "$SRC"/Shared/Fonts/FontLibrary.m "$SRC"/Shared/Fonts/FontLibraryPage.m "$SRC"/Shared/Fonts/FontSelection.m "$SRC"/Core/SGFileHash.m \
     "$SRC"/Settings/SGPage.m "$SRC/Settings/SGRestartBar.m" "$SRC"/Settings/SGPageStyle.m "$SRC"/Settings/SGModPage.m "$SRC/Settings/SGPictureCell.m" "$SRC/Redesigned/Kit/SGRMiniatures.m" "$SRC"/Settings/SGSettingsSearch.m "$SRC"/Settings/SGSettingsIndex.m "$SRC"/Settings/SGGlowSwitch.m \
     "$SRC"/Core/SGLog.m "$SRC"/Core/SGPrefs.m "$SRC"/Core/SGLocalize.m "$SRC"/Core/SGGlass.m "$SRC"/Core/SGBackdropLuma.m "$SRC"/Core/SGViewTree.m "$SRC"/Core/SGFlagForce.m -iquote "$SRC/Core" "$OUT/SGUIMode.m" \

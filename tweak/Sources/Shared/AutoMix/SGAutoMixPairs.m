@@ -6,11 +6,15 @@
 
 static NSString *const pairs = @"spotifyglass.automix.pairs";
 
-NSString *SGAutoMixPairKey(SPTPlayerState *state) {
-    NSString *from = SGURIString(state.track.URI), *to = SGURIString(SGTransitionNext(state).URI);
+static NSString *pairKey(SPTPlayerTrack *track, SPTPlayerTrack *next) {
+    NSString *from = SGURIString(track.URI), *to = SGURIString(next.URI);
     NSString *prefix = @"spotify:track:";
-    if (![from hasPrefix:prefix] || ![to hasPrefix:prefix] || state.options.repeatingTrack) return nil;
+    if (![from hasPrefix:prefix] || ![to hasPrefix:prefix]) return nil;
     return [NSString stringWithFormat:@"%@>%@", [from substringFromIndex:prefix.length], [to substringFromIndex:prefix.length]];
+}
+
+NSString *SGAutoMixPairKey(SPTPlayerState *state) {
+    return state.options.repeatingTrack ? nil : pairKey(state.track, SGTransitionNext(state));
 }
 
 BOOL SGAutoMixPairStored(NSString *key, SGAutoMixPair *pair) {
@@ -42,19 +46,31 @@ double SGAutoMixNextDuration(SPTPlayerState *state) {
     return duration > 0 ? duration : SGAutoMixMap(SGURIString(next.URI)).duration;
 }
 
-BOOL SGAutoMixPlanCurrent(SPTPlayerState *state, const SGAutoMixPair *draft, SGAutoMixPlan *plan) {
+static BOOL planPair(SPTPlayerState *state, const SGAutoMixPair *draft, double position,
+                     uint64_t recent, SGAutoMixPlan *plan) {
     SGTransitionSettings settings;
     if (!SGFlag(SGKeyAutoMix, NO) || !SGTransitionSettingsRead(&settings) || settings.crossfade || settings.automix ||
         SGAutoMixCurrentStyle() != SGAutoMixLocal || !SGPlayerPlaybackIsLocal() || state.options.repeatingTrack) return NO;
     NSString *key = SGAutoMixPairKey(state);
     if (!key) return NO;
     SPTPlayerTrack *next = SGTransitionNext(state);
-    NSDictionary *out = state.track.metadata, *in = next.metadata;
-    SGAutoMixStructure a = {state.duration, number(out[@"automix.fade_out_cuepoint.position"]) / 1000, number(out[@"automix.fade_out_cuepoint.tempo"])};
-    SGAutoMixStructure b = {SGAutoMixNextDuration(state), number(in[@"automix.fade_in_cuepoint.position"]) / 1000, number(in[@"automix.fade_in_cuepoint.tempo"])};
     SGAutoMixPair saved;
     if (!draft && SGAutoMixPairStored(key, &saved)) draft = &saved;
+    double duration = SGAutoMixNextDuration(state);
     double seconds = settings.milliseconds / 1000.;
+    if (!draft && isfinite(position) && SGFlag(SGKeyAutoMixSongAware, YES)) {
+        id following = state.future.count > 1 ? state.future[1] : nil;
+        // Sing can hold six seconds ahead, plus time for skip and seek to land.
+        const double reserveSeconds = 8;
+        BOOL earlyExit = [following isKindOfClass:NSClassFromString(@"SPTPlayerTrack")] &&
+            SGAutoMixPairStored(pairKey(next, following), &saved) && saved.exit - seconds <= duration / 3 + reserveSeconds;
+        if (!earlyExit && SGAutoMixSongPlan(SGURIString(state.track.URI), SGURIString(next.URI),
+                state.duration, duration, recent, plan) &&
+            plan->pair.exit - position >= plan->blend.sourceSeconds) return YES;
+    }
+    NSDictionary *out = state.track.metadata, *in = next.metadata;
+    SGAutoMixStructure a = {state.duration, number(out[@"automix.fade_out_cuepoint.position"]) / 1000, number(out[@"automix.fade_out_cuepoint.tempo"])};
+    SGAutoMixStructure b = {duration, number(in[@"automix.fade_in_cuepoint.position"]) / 1000, number(in[@"automix.fade_in_cuepoint.tempo"])};
     SGAutoMixSongMap *old = SGAutoMixMap(SGURIString(state.track.URI)), *fresh = SGAutoMixMap(SGURIString(next.URI));
     if (!draft && old && fresh) {
         SGAutoMixStructure left = [old structureForExit:YES seconds:seconds], right = [fresh structureForExit:NO seconds:seconds];
@@ -62,4 +78,12 @@ BOOL SGAutoMixPlanCurrent(SPTPlayerState *state, const SGAutoMixPair *draft, SGA
         if (SGAutoMixPlanFor(a, b, seconds, &cues, plan)) return YES;
     }
     return SGAutoMixPlanFor(a, b, seconds, draft, plan);
+}
+
+BOOL SGAutoMixPlanCurrent(SPTPlayerState *state, const SGAutoMixPair *draft, SGAutoMixPlan *plan) {
+    return planPair(state, draft, NAN, 0, plan);
+}
+
+BOOL SGAutoMixPlaybackPlan(SPTPlayerState *state, double position, uint64_t recent, SGAutoMixPlan *plan) {
+    return planPair(state, NULL, position, recent, plan);
 }

@@ -1,4 +1,5 @@
 #import "Shared/Player/PlayerState.h"
+#import "SGAutoMixPlan.h"
 
 static inline BOOL SGTransitionMatches(SPTPlayerTrack *track, NSString *uri, NSString *uid) {
     return uri && [track isKindOfClass:NSClassFromString(@"SPTPlayerTrack")] &&
@@ -21,4 +22,4 @@ static inline SPTPlayerTrack *SGTransitionNext(SPTPlayerState *state) {
 // Lifecycle only, not a second facts API. All calls on main.
 void SGAutoMixStartTransitionObserver(void);
 void SGAutoMixRefreshTransition(void);
-void SGAutoMixSetLocalPlan(SPTPlayerState *state, double exit, double entry, double seconds);
+void SGAutoMixSetLocalPlan(SPTPlayerState *state, const SGAutoMixPlan *mix);

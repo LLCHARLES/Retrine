@@ -19,6 +19,7 @@
 #import "SGFontPreview.h"
 #import "RedesignHelp.h"
 #import "Shared/ArtistBlock/ArtistBlock.h"
+#import "Shared/ArtistProfile/SGArtistAIBadge.h"
 #import "Shared/Gestures/Gestures.h"
 #import "Shared/Gestures/TapActions.h"
 #import "Shared/Lyrics/Lyrics.h"
@@ -431,10 +432,13 @@ UIViewController *SGPlaybackSettingsPage(void) {
     };
     SGModRow *songs = named(SGPageRow(SGL(@"settings.songblock.title", @"Blocked songs"), ^UIViewController *{ return SGSongBlockSettingsPage(); }), @"player.blockedsongs");
     songs.value = ^NSString *{ return @(SGBlockedSongs().count).stringValue; };
+    SGModRow *skipAI = SGAppliesAtOnce(SGOptionRow(SGL(@"settings.player.ai_skip.title", @"Skip AI music"),
+        SGL(@"settings.player.ai_skip.subtitle", @"Checks only the main artist using Spotify’s badge, their bio or your label. Some AI music may still play."), SGKeyArtistAISkip));
+    skipAI.changed = ^(BOOL on) { [NSNotificationCenter.defaultCenter postNotificationName:SGArtistAIChanged object:nil]; };
 
     SGModRow *local = named(SGPageRow(SGL(@"settings.localfiles.title", @"Local files"), ^UIViewController *{ return SGLocalFilesSettingsPage(); }), @"player.localfiles");
     SGPlaybackPage *page = [[SGPlaybackPage alloc] initWithTitle:SGL(@"settings.playback.title", @"Playback & local files") intro:nil sections:@[
-        SGPlaybackRulesSection(blocked, songs),
+        SGPlaybackRulesSection(blocked, songs, skipAI),
         SGNotedSection(SGL(@"settings.playback.local", @"Local audio & lossless"), @[
             SGNeedsRestart(SGOptionRow(SGL(@"settings.lossless.files.title", @"Lossless files"), SGL(@"settings.lossless.files.subtitle", @"Your own FLACs in place of Spotify's stream"), SGKeyLossless)),
             local,

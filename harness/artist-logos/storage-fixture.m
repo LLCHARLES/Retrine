@@ -35,6 +35,10 @@ SGModRow *SGStatActionRow(NSString *title, NSString *subtitle, NSString *(^value
 SGModRow *SGActionRow(NSString *title, NSString *subtitle, dispatch_block_t action) {
     return SGStatActionRow(title,subtitle,nil,action);
 }
+SGModRow *SGWithStyle(SGModRow *row, SGActionStyle style) { row.actionStyle = style; return row; }
+SGModRow *SGEraseRow(NSString *title, NSString *subtitle, dispatch_block_t action) {
+    return SGWithStyle(SGActionRow(title,subtitle,action), SGActionStyleErase);
+}
 SGModSection *SGSection(NSString *title, NSArray *rows) {
     SGModSection *s = [SGModSection new]; s.rows = rows; return s;
 }

@@ -78,7 +78,7 @@ func (s *relay) upgrade(w http.ResponseWriter, r *http.Request) {
 	go func() {
 		defer close(done)
 		defer conn.Close()
-		writeFrames(conn, rw.Writer, p.out)
+		s.writeFrames(conn, rw.Writer, p.out)
 	}()
 	s.readMessages(p, conn, rw.Reader)
 	s.mu.Lock()
@@ -96,8 +96,8 @@ func (s *relay) disconnect(p *peer) {
 	}
 }
 
-func writeFrames(c net.Conn, w *bufio.Writer, out <-chan frame) {
-	heartbeat := time.NewTicker(25 * time.Second)
+func (s *relay) writeFrames(c net.Conn, w *bufio.Writer, out <-chan frame) {
+	heartbeat := time.NewTicker(s.heartbeatInterval)
 	defer heartbeat.Stop()
 	for {
 		var f frame
@@ -204,10 +204,18 @@ func (s *relay) readMessages(p *peer, c net.Conn, r io.Reader) {
 	var used int
 	var fragmented bool
 	var frames bucket
+	roomDeadline := time.Now().Add(s.roomlessTimeout)
 	for {
-		c.SetReadDeadline(time.Now().Add(75 * time.Second))
+		deadline := roomDeadline
+		if deadline.IsZero() {
+			deadline = time.Now().Add(75 * time.Second)
+		}
+		c.SetReadDeadline(deadline)
 		f, code, err := readFrame(r, buf[used:], fragmented)
-		if err != nil {
+		// Buffered frames can still be read after the socket deadline.
+		if !roomDeadline.IsZero() && !time.Now().Before(roomDeadline) {
+			code = 1008
+		} else if err != nil {
 			return
 		}
 		if code == 0 && !frames.take(s.now(), 64, 128) {
@@ -242,6 +250,11 @@ func (s *relay) readMessages(p *peer, c net.Conn, r io.Reader) {
 				p.fail("rate_limited")
 			} else {
 				s.handle(p, data)
+				if p.member != nil {
+						roomDeadline = time.Time{}
+				} else if roomDeadline.IsZero() {
+						roomDeadline = time.Now().Add(s.roomlessTimeout)
+				}
 			}
 			used, fragmented = 0, false
 		}

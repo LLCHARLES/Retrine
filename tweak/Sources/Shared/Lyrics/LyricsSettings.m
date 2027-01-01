@@ -30,12 +30,13 @@
 @end
 
 SGModRow *SGDeleteSavedLyricsRow(dispatch_block_t openOfflineSettings) {
-    SGModRow *deleteSaved = SGActionRow(SGL(@"settings.lyrics.offline.delete", @"Delete saved lyrics"),
-        SGL(@"settings.lyrics.offline.none", @"None"), nil);
+    SGModRow *deleteSaved = SGWithStyle(SGActionRow(SGL(@"settings.lyrics.offline.delete", @"Delete saved lyrics"),
+        SGL(@"settings.lyrics.offline.none", @"None"), nil), SGActionStylePlain);
     __weak SGModRow *weakDelete = deleteSaved;
     void (^showSize)(unsigned long long) = ^(unsigned long long bytes) {
         weakDelete.subtitle = bytes ? [NSByteCountFormatter stringFromByteCount:(long long)bytes countStyle:NSByteCountFormatterCountStyleFile]
             : SGL(@"settings.lyrics.offline.none", @"None");
+        weakDelete.actionStyle = bytes ? SGActionStyleErase : SGActionStylePlain;
         UIViewController *top = SGTopController();
         if ([top isKindOfClass:SGModPage.class]) [((SGModPage *)top).tableView reloadData];
     };

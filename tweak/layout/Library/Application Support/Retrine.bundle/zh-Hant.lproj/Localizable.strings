@@ -1487,6 +1487,17 @@
 "settings.automix.footer.note" = "AutoMix 需要 Premium，或在「Premium、廣告和隱私權」中開啟「偽裝 Premium」。";
 "settings.automix.footer.style" = "節拍相符僅適用於 Spotify 製作的部分播放清單。對於你自己的播放清單，還需在 Spotify 的播放佇列或播放清單的 ⋯ 選單中開啟「混音」。";
 "settings.automix.local" = "裝置端混音";
+"settings.automix.best" = "最佳混音";
+"settings.automix.best_note" = "依速度與調性排列接下來的歌曲。手動加入佇列的歌曲仍會優先播放。";
+"settings.automix.songaware" = "智慧歌曲轉場";
+"settings.automix.songaware_note" = "根據節拍、調性與人聲選擇轉場時機、長度和效果。只有缺少歌曲資料時才會套用設定的混合長度。已儲存的轉場優先。";
+"settings.automix.failed" = "無法調整佇列順序，請再試一次。";
+"settings.automix.insufficient" = "有速度資料的歌曲不足。";
+"settings.automix.reordered" = "已依速度與調性調整佇列順序。";
+"settings.automix.unavailable" = "請退出 Jam 或 DJ 模式，在這部裝置上播放歌單或專輯。";
+"settings.automix.unchanged" = "佇列已依最佳順序排列。";
+"settings.automix.unsupported" = "此版本的 Spotify 不支援最佳混音。";
+"settings.mod.licenses.oxify.subtitle" = "AutoMix · MIT 授權條款";
 "settings.automix.pair" = "%@ → %@";
 "settings.automix.play" = "試聽轉場";
 "settings.automix.player.footer" = "兩種播放器都會在歌曲銜接時點亮進度條並顯示轉場類型。重新設計的播放器還會在佇列中標出轉場，並在進度條和封面上預覽交叉淡入淡出。";
@@ -3129,8 +3140,6 @@
 "settings.lyricssources.deezer.field.placeholder" = "你的 ARL Cookie";
 "settings.lyricssources.deezer.row.subtitle" = "使用你自己的 Deezer 登入 Cookie 取得歌詞";
 "settings.lyricssources.deezer.row.title" = "Deezer ARL";
-"settings.lyricssources.deezer.status.off" = "關閉";
-"settings.lyricssources.deezer.status.set" = "已設定";
 "settings.lyricssources.deezer.subtitle" = "逐字和逐行同步，使用你自己的 ARL";
 "settings.lyricssources.genie.subtitle" = "逐行同步，韓國音樂庫";
 "settings.lyricssources.genius.subtitle" = "無時間軸，其他來源都沒有歌詞時使用";
@@ -3328,6 +3337,12 @@
 "settings.main.live_activity.title" = "即時動態";
 "settings.main.lock_screen.title" = "鎖定畫面";
 "settings.main.look.header" = "外觀與導覽";
+"settings.music_preset.title" = "Apple Music 預設組";
+"settings.music_preset.customized" = "已自訂";
+"settings.music_preset.reapply" = "重新套用";
+"settings.music_preset.restore" = "還原先前的設定";
+"settings.music_preset.confirm" = "首次套用預設組後對這些設定所做的更改將會被覆寫。";
+"settings.music_preset.intro" = "切換為 Apple Music 風格。打勾的設定已與預設組相符。部分更改需要重新啟動 App 才會生效。你可以稍後還原原本的設定。";
 "settings.main.lyrics.title" = "歌詞";
 "settings.main.mod.title" = "Mod";
 "settings.main.optimized.detail" = "裝置發熱或開啟低電量模式時減少視覺效果。音樂播放和歌詞同步不受影響。";
@@ -4472,6 +4487,8 @@
 "settings.player.bg_desc.visualizer" = "以「山巒」「條形」「星雲」或「光暈」呈現歌曲聲音，或以「歌詞」「海報」「剪下」呈現同步歌詞，疊加在靜止的流體背景之上。在下方選擇樣式；暫停或靜音時會靜止下來。";
 "settings.player.bg_suffix" = " 背景";
 "settings.player.bg_visualizer.format" = "可視化背景，%@";
+"settings.player.ai_skip.subtitle" = "僅依據主要藝人的 Spotify 徽章、簡介或你的標記判斷。部分 AI 音樂仍可能播放。";
+"settings.player.ai_skip.title" = "略過 AI 音樂";
 "settings.player.blocked_artists.title" = "已封鎖的藝人";
 "settings.player.bottom_sheets.header" = "底部面板";
 "settings.player.buttons.footer" = "播放器顯示所選的按鈕，重新啟動 Spotify 後生效。";
@@ -4935,7 +4952,7 @@
 "settings.search.pip.keywords" = "子母畫面 懸浮 歌詞 影片";
 "settings.search.placeholder" = "搜尋";
 "settings.search.plan_label.keywords" = "你的方案 Spotify Free Premium 側邊欄 徽章 背景 標籤 帳號 文字 顏色 對比度 隱藏";
-"settings.search.playback.keywords" = "睡眠計時器 已封鎖 藝人 歌曲 無損 匯入 提前載入 預載入";
+"settings.search.playback.keywords" = "睡眠計時器 已封鎖 藝人 歌曲 無損 匯入 提前載入 預載入 略過 AI 音樂 人工智慧";
 "settings.search.player.keywords" = "正在播放 隨機播放 重複 手勢 播放佇列";
 "settings.search.playlists.keywords" = "播放清單 頁面 專輯 封面";
 "settings.search.premium_ads_privacy.keywords" = "廣告 封鎖 遙測 追蹤 隱私權 贊助內容";
@@ -5475,7 +5492,6 @@
 "settings.translation.deepl.error.unreadable" = "無法讀取 DeepL 的回應。請重試。";
 "settings.translation.deeplkey.message" = "使用 DeepL 翻譯會用你在 deepl.com/your-account/keys 取得的金鑰將歌曲歌詞傳送至 DeepL。金鑰僅儲存在此 iPhone 上。";
 "settings.translation.deeplkey.placeholder" = "API 金鑰";
-"settings.translation.deeplkey.set" = "設定";
 "settings.translation.deeplkey.subtitle" = "使用你自己的 DeepL 金鑰翻譯任意歌曲";
 "settings.translation.deeplkey.title" = "DeepL API 金鑰";
 "settings.translation.download.message" = "請在「設定 > App > 翻譯 > 語言」中下載歌曲語言和翻譯目標語言，然後重試。";
@@ -5501,7 +5517,6 @@
 "settings.translation.geminikey.alert.message" = "使用 Gemini 翻譯會用你在 Google AI Studio 取得的金鑰將歌曲歌詞傳送至 Google。金鑰僅儲存在此 iPhone 上。";
 "settings.translation.geminikey.alert.title" = "Gemini API 金鑰";
 "settings.translation.geminikey.placeholder" = "API 金鑰";
-"settings.translation.geminikey.status.set" = "已設定";
 "settings.translation.google.error.busy" = "Google 翻譯目前繁忙。請稍後再試。";
 "settings.translation.google.error.disabled" = "請先在 Mod 設定 › 歌詞 › 翻譯與 AI 中開啟 Google 翻譯。";
 "settings.translation.google.error.language" = "為 Google 翻譯選擇一種有效的語言。";
@@ -5617,7 +5632,6 @@
 "settings.translation.openaikey.baseurl" = "基礎 URL";
 "settings.translation.openaikey.key" = "API 金鑰";
 "settings.translation.openaikey.model" = "模型";
-"settings.translation.openaikey.set" = "已設定";
 "settings.translation.partial.title" = "部分已翻譯";
 "settings.translation.prompt.default" = "預設";
 "settings.translation.prompt.edited" = "已編輯";
@@ -6137,6 +6151,8 @@
 
 "updater.expired" = "簽章憑證或描述檔案已過期。";
 
+"updater.expires" = "%@ 到期";
+
 "updater.files" = "選擇 .p12 及其對應的 .mobileprovision 檔案";
 
 "updater.import_access" = "此 App 無法存取其專用鑰匙圈存取組。請檢查 App 簽章時授予的權限。";
@@ -6167,15 +6183,13 @@
 
 "updater.mismatch" = "此憑證無法為 %@ 簽章。請選擇其他 Bundle ID 或憑證。";
 
-"updater.newer" = "有可用更新 · Spotify %@";
+"updater.newer" = "有可用更新 · %@";
 
 "updater.no_release" = "請先檢查版本更新";
 
 "updater.no_spotify_widget" = "本次安裝將不包含 Spotify 小工具。";
 
-"updater.notes" = "發行說明";
-
-"updater.older" = "舊版本 · Spotify %@";
+"updater.older" = "舊版本 · %@";
 
 "updater.omitted" = "未包含的延伸功能：%@";
 
@@ -6201,7 +6215,7 @@
 
 "updater.removing" = "正在移除憑證…";
 
-"updater.running" = "已安裝 · 正在 Spotify %@ 上執行";
+"updater.running" = "已安裝 · %@";
 
 "updater.sign_error" = "簽章失敗。請檢查憑證、描述檔案和 Bundle ID。";
 
@@ -6230,8 +6244,6 @@
 "updater.store" = "App Store";
 
 "updater.store_error" = "App Store 描述檔案無法直接安裝。";
-
-"updater.whats_new" = "%@ 的新功能";
 
 "updater.widgets" = "不會保留小工具";
 

@@ -8,6 +8,7 @@
 #import "Headers/SPTPlayer.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "LyricsTools.h"
+#import "LyricsLook.h"
 #import "LyricsSourceControl.h"
 
 // The steps the buttons move an offset by, and the most a step can reach either way.
@@ -345,6 +346,7 @@ void SGRShowLyricsSync(NSString *trackID) {
     UIButtonConfiguration *config = [UIButtonConfiguration filledButtonConfiguration];
     config.title = SGL(@"settings.lyricstools.preview.apply", @"Use these lyrics");
     config.baseBackgroundColor = SGRAccent();
+    config.baseForegroundColor = SGRLyricsInkOn(config.baseBackgroundColor);
     config.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
     _apply = [UIButton buttonWithConfiguration:config primaryAction:nil];
     [_apply addTarget:self action:@selector(apply) forControlEvents:UIControlEventTouchUpInside];

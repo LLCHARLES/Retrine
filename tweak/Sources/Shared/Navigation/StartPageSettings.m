@@ -19,11 +19,12 @@ SGModRow *SGStartPageRow(NSArray<NSDictionary *> *shown) {
     return SGSearchIdentified(row, @"page.startpage");
 }
 
-void SGFillStartPageCell(UITableViewCell *cell, NSArray<NSDictionary *> *(*shown)(void)) {
+void SGFillStartPageCell(UITableView *table, UITableViewCell *cell, NSArray<NSDictionary *> *(*shown)(void)) {
     NSArray *tabs = SGBarTabsWithPage(shown());
     NSString *title = SGL(@"settings.startpage.title", @"Start page");
     NSString *picked = pickedAmong(tabs), *name = SGL(@"menu.default", @"Default");
     NSMutableArray *items = [NSMutableArray array];
+    __weak UITableView *weakTable = table;
     __weak UITableViewCell *weakCell = cell;
     for (NSDictionary *tab in [@[@{SGBarTabKeyTitle: name}] arrayByAddingObjectsFromArray:tabs]) {
         NSString *ident = tab[SGBarTabKeyID];
@@ -31,7 +32,7 @@ void SGFillStartPageCell(UITableViewCell *cell, NSArray<NSDictionary *> *(*shown
             SGRestartWillChange(SGKeyStartPage, ^id { return pickedAmong(SGBarTabsWithPage(shown())); });
             [NSUserDefaults.standardUserDefaults setObject:ident forKey:SGKeyStartPage];
             SGPrefsChanged();
-            if (weakCell) SGFillStartPageCell(weakCell, shown);
+            if (weakTable && weakCell) SGFillStartPageCell(weakTable, weakCell, shown);
         }];
         if (ident ? [ident isEqual:picked] : !picked) {
             item.state = UIMenuElementStateOn;
@@ -40,6 +41,6 @@ void SGFillStartPageCell(UITableViewCell *cell, NSArray<NSDictionary *> *(*shown
         [items addObject:item];
     }
     SGFillCell(cell, title, nil, nil, nil);
-    SGEndWithMenu(cell, SGWithInfoText(SGMenuButton(title, name, YES, items), title,
+    SGEndWithMenu(cell, SGWithInfoText(SGMenuButton(title, name, SGValueGoesUnder(table, cell, name, SGMenuEnd, YES), items), title,
         SGL(@"settings.startpage.footer", @"The tab Spotify opens on the next time it starts. A link, a notification, a widget or a shortcut still opens its own page. If you hide or remove the tab, Spotify starts where it normally does.")), name);
 }

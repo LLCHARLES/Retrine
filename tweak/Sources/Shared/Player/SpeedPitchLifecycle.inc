@@ -292,6 +292,12 @@ static void finishRun(Output *output, SGRunCall *call, OSStatus status) {
     }
 }
 
+static AudioUnit announcingRestart;
+
+BOOL SGPlayerMusicOutputRestarting(void) {
+    return announcingRestart && announcingRestart == SGPlayerMusicOutput();
+}
+
 static OSStatus startOutput(AudioUnit unit) {
     if (!isRemoteIO(unit)) return sg_startOutput(unit);
     pthread_mutex_lock(&sg_outputsLock);
@@ -304,7 +310,8 @@ static OSStatus startOutput(AudioUnit unit) {
     if (output) {
         admitRun(output, &call);
         AudioStreamBasicDescription client, hardware;
-        NSString *why = settle(output, &client, &hardware, NULL, NULL);
+        BOOL changed;
+        NSString *why = settle(output, &client, &hardware, &changed, NULL);
         markEvent(output);
         atomic_store(&output->sleepStarting, true);
         bumpControlGen();
@@ -315,7 +322,9 @@ static OSStatus startOutput(AudioUnit unit) {
         if (sg_observesDisposal && !output->runningListened)
             output->runningListened = AudioUnitAddPropertyListener(unit, kAudioOutputUnitProperty_IsRunning, runningChanged, output) == noErr;
         // Every start of the music's output is told, so what holds sound from before the pause starts over.
+        announcingRestart = music() == output && !changed && !why ? unit : NULL;
         reselect(music() == output, @"Spotify started it last");
+        announcingRestart = NULL;
         call.markedOrder = output->event.order;
         AudioUnit source = atomic_load(&output->source);
         SGLog(@"audio: output %p started: Spotify's side %@, the hardware's %@, %@; the processors are on %@", unit, formatText(&client),

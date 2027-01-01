@@ -20,6 +20,7 @@
 #import "Core/SGRebind.h"
 #import "CallerText.h"
 #import "Navbar.h"
+#import "Redesigned/Kit/SGRRepaint.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Redesigned/Theme/AppLook.h"
 #import "Settings/SGPageStyle.h"
@@ -67,7 +68,7 @@ API_AVAILABLE(ios(26.0))
 
 static __weak UIView *sg_place;
 static __weak UITabBarController *sg_uikitContainer;
-static CGRect sg_placed;       // the place in its window as the card last followed it
+static CGRect sg_placed, sg_relative;
 static BOOL sg_wasMinimized;
 
 @implementation SGRAccessoryPlace
@@ -97,18 +98,23 @@ static BOOL sg_wasMinimized;
 
 static void follow(void) {
     UIView *place = sg_place;
+    BOOL minimized = SGRUIKitTabBarMinimized();
+    if (sg_wasMinimized != minimized) {
+        sg_wasMinimized = minimized;
+        SGRUpdateSystemTabProminence();
+        [sg_uikitContainer.view setNeedsLayout];   // UIKit gives the bar new glass, which has to get the color again
+    }
     sg_placed = [place convertRect:place.bounds toView:nil];
     SGRNowPlayingBarFollowTabBar();
-    if (SGRUIKitTabBarMinimized() == sg_wasMinimized) return;
-    sg_wasMinimized = !sg_wasMinimized;
-    [sg_uikitContainer.view setNeedsLayout];   // UIKit gives the bar new glass, which has to get the color again
+    sg_relative = [place convertRect:place.bounds toView:sgr_nowPlayingRoot];
 }
 
-// UIKit does not lay the place out where only a view above it moves, as Spotify's Offline message comes in under the bar.
+// Either hierarchy can move without laying out the accessory, including Spotify's player host during Home scroll.
 void SGRUIKitTabBarLaidOut(void) {
     if (!sg_place) SGRUIKitTabBarMinimizeChanged();
     UIView *place = sg_place;
-    if (place.window && !CGRectEqualToRect([place convertRect:place.bounds toView:nil], sg_placed)) follow();
+    if (place.window && (!CGRectEqualToRect([place convertRect:place.bounds toView:nil], sg_placed) ||
+                         !CGRectEqualToRect([place convertRect:place.bounds toView:sgr_nowPlayingRoot], sg_relative))) follow();
 }
 
 BOOL SGRUIKitTabBarMinimized(void) {
@@ -145,6 +151,7 @@ void SGRUIKitTabBarMinimizeChanged(void) {
             sg_place = nil;
             sg_wasMinimized = NO;
             container.bottomAccessory = nil;
+            SGRUpdateSystemTabProminence();
             return;
         }
         SGRAccessoryPlace *place = [SGRAccessoryPlace new];

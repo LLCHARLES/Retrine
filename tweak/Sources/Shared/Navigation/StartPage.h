@@ -19,4 +19,4 @@ void SGStartPageGiveUp(void);
 
 @class SGModRow;
 SGModRow *SGStartPageRow(NSArray<NSDictionary *> *shown);
-void SGFillStartPageCell(UITableViewCell *cell, NSArray<NSDictionary *> *(*shown)(void));
+void SGFillStartPageCell(UITableView *table, UITableViewCell *cell, NSArray<NSDictionary *> *(*shown)(void));

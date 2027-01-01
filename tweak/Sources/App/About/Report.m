@@ -851,7 +851,7 @@ enum {
     }
 }
 
-- (NSString *)tableView:(UITableView *)table titleForHeaderInSection:(NSInteger)section {
+- (NSString *)headerFor:(NSInteger)section {
     switch (section) {
         case SGReportSectionText: return SGL(@"settings.report.what.title", @"What went wrong");
         case SGReportSectionRecordings:
@@ -861,7 +861,7 @@ enum {
     }
 }
 
-- (NSString *)tableView:(UITableView *)table titleForFooterInSection:(NSInteger)section {
+- (NSString *)footerFor:(NSInteger)section {
     switch (section) {
         case SGReportSectionText: return SGL(@"settings.report.what.note", @"What you were doing, which song, and what the screen did. It stays on this phone until you send it.");
         case SGReportSectionRecordings:
@@ -870,6 +870,26 @@ enum {
             return _reports.count ? nil : SGL(@"settings.report.list.empty", @"No reports on this phone yet.");
         default: return nil;
     }
+}
+
+- (UIView *)tableView:(UITableView *)table viewForHeaderInSection:(NSInteger)section {
+    NSString *title = [self headerFor:section];
+    return title ? SGSectionHeader(table, title) : nil;
+}
+
+- (CGFloat)tableView:(UITableView *)table heightForHeaderInSection:(NSInteger)section {
+    if ([self headerFor:section]) return SGSectionHeaderHeight();
+    return [self tableView:table numberOfRowsInSection:section] ? SGSectionGap : CGFLOAT_MIN;
+}
+
+- (UIView *)tableView:(UITableView *)table viewForFooterInSection:(NSInteger)section {
+    NSString *text = [self footerFor:section];
+    return text ? SGSectionFooter(table, text) : nil;
+}
+
+- (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {
+    NSString *text = [self footerFor:section];
+    return text ? SGSectionFooterHeight(table, text) : CGFLOAT_MIN;
 }
 
 - (CGFloat)tableView:(UITableView *)table heightForRowAtIndexPath:(NSIndexPath *)path {
@@ -932,7 +952,7 @@ enum {
     if (record) subtitle = _recordingStatus ?: SGL(@"settings.report.action.record.subtitle",
                                                      @"A red Stop floats over Spotify while it records. The recording is saved into this report.");
     else subtitle = SGL(@"settings.report.action.send.subtitle", @"Share the text, the diagnostics and the recordings.");
-    SGFillCell(cell, title, subtitle, nil, nil);
+    SGFillCell(cell, title, subtitle, record ? nil : SGAccentMark(), nil);
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     cell.accessoryView = nil;
     return cell;

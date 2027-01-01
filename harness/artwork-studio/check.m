@@ -25,6 +25,8 @@ int fixtureRenameat(int fromFD, const char *from, int toFD, const char *to) {
 @implementation SGPage
 @end
 void SGInsetForBars(UITableView *table) {}
+CGFloat SGSectionHeaderHeight(void) { return 38; }
+UIView *SGSectionHeader(UITableView *table, NSString *title) { return [UIView new]; }
 UIColor *SGRAccent(void) { return UIColor.greenColor; }
 NSURL *SGDataRoot(NSSearchPathDirectory directory) { return home; }
 NSString *SGL(NSString *key, NSString *english) { return english; }

@@ -4,6 +4,7 @@
 #import "Redesigned/Kit/SGRModeFinish.h"
 #import "AppLook.h"
 #import "LookKit.h"
+#import "SGRTheme.h"
 
 #pragma mark - the tab bar
 
@@ -169,6 +170,16 @@ void SGRLookDressTabBar(UITabBar *bar, UIView *platter, NSArray<UIView *> *their
 
 #pragma mark - the now playing bar
 
+void SGRLookDressProgress(UIView *line, BOOL inSheet) {
+    if (!line) return;
+    SGRLook *look = SGRLookNow();
+    // Spotify draws white tracks with different opacities. Match the card, not the full player's artwork palette.
+    UIColor *progress = look.progress;
+    if (!look && !SGCurrentVisualMode() && SGRThemeForPage(nil).style == UIUserInterfaceStyleLight)
+        progress = SGRPrimary();
+    SGRLookInkGlyph(line, inSheet ? nil : progress);
+}
+
 void SGRLookDressCard(UIView *glass, UIView *bar, CGFloat radius) {
     SGRLook *look = SGRLookNow();
     if (!SGRLookIsGlass(glass)) return;
@@ -187,8 +198,6 @@ void SGRLookDressCard(UIView *glass, UIView *bar, CGFloat radius) {
     }
     static char kDiscKey;
     SGRLookPlateCard(glass, radius);
-    static char kProgressKey;
-    if (look.progress) SGRLookInkGlyph(SGRFindByIdentifier(bar, @"now-playing-bar-duration", &kProgressKey), look.progress);
 
     if (look.pixels && play) SGRLookCoarsen(play, 1.5);
     if (!look.playDisc || !play) return;

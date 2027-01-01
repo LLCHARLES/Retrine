@@ -236,6 +236,8 @@ void SGLyricsPiPToggle(UIView *from) {}
 UIMenu *SGRLyricsStyleMenu(NSString *title) { return [UIMenu menuWithTitle:title ?: @"" children:@[]]; }
 void SGRPlayerShowQueue(UIView *from, BOOL fromBar) {}
 void SGAlbumQueueInstall(UIViewController *menu) {}
+void SGAlbumQueueClaimSource(UIViewController *menu) {}
+void SGRPlaylistMenuInstall(UIViewController *menu) {}
 void SGArtistProfileInstall(UIViewController *menu) {}
 void SGFolderMenuInstall(UIViewController *menu) {}
 void SGStatsMenuInstall(UIViewController *menu) {}
@@ -244,7 +246,9 @@ SGRMirrorButton *SGRPinnedMoreRecentButton(void) { return nil; }
 void SGRPresentBulkTranslation(UIViewController *presenter, NSString *uri) {}
 static NSString *shownColors;
 void SGShowTrackColors(UIViewController *presenter, NSString *uri) { shownColors = uri; }
-void SGRPinnedMoreTaken(void) {}
+void SGRPinnedMoreTaken(UIViewController *presented, UIViewController *sheet) {}
+void SGRPinnedMoreClosing(UIViewController *sheet) {}
+void SGRPinnedMoreEnded(UIViewController *presented, UIViewController *sheet) {}
 void SGRGlassGroupMenuOpened(UIView *source, id<UIContextMenuInteractionAnimating> animator) {}
 void SGRGlassGroupDropdownOpened(UIView *source, void (*hold)(UIView *, BOOL)) {}
 void SGRHideDropdownPeer(UIView *peer, BOOL hide) {}
@@ -510,12 +514,17 @@ static void checkDeferredRows(dispatch_block_t done) {
     });
 }
 
+static NSString *editorFooter(UITableViewController *page) {
+    UIView *footer = [page.tableView.delegate tableView:page.tableView viewForFooterInSection:1];
+    return ((UILabel *)footer.subviews.firstObject).text;
+}
+
 static void checkSpotifyOptions(void) {
     NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
     NSString *track = @"spotifyglass.redesign.player.menuRows.track";
     for (NSString *key in @[track, SGRKeyPlayerMenuCatalog, SGRKeyPlayerMenuLayout]) [prefs removeObjectForKey:key];
     UITableViewController *page = editor();
-    check([[page.tableView.dataSource tableView:page.tableView titleForFooterInSection:1] containsString:@"⋯"]
+    check([editorFooter(page) containsString:@"⋯"]
           && [editorTitles(page, 0) containsObject:@"Spotify options"], @"empty editor explains song menu discovery");
     NSArray *original = SGRMenuLayoutForKey(SGRKeyPlayerMenuLayout)[@"main"];
     NSArray *titles = editorTitles(page, 0);
@@ -835,7 +844,7 @@ static void checkPageMenus(void) {
         BOOL album = [key isEqual:SGRKeyAlbumMenuLayout];
         UITableViewController *page = (UITableViewController *)SGRMenuSettingsPage(key, album ? @"Album menu" : @"Playlist menu");
         [page loadViewIfNeeded];
-        check([[page.tableView.dataSource tableView:page.tableView titleForFooterInSection:1] containsString:album ? @"album" : @"playlist"],
+        check([editorFooter(page) containsString:album ? @"album" : @"playlist"],
               @"new page editor explains discovery for its own menu");
         TestPlayerSession *session = [TestPlayerSession new];
         session.pageLayoutKey = key;

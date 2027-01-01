@@ -1550,18 +1550,32 @@ static void checkDurationTracking(UIWindow *window) {
     drawn = [card convertRect:[replacement trackRectForBounds:replacement.bounds] fromView:replacement];
     HARNESS_CHECK(fabs(CGRectGetMinX(drawn) - 16) < 0.001 && fabs(CGRectGetMaxX(drawn) - 336) < 0.001 &&
                   fabs(CGRectGetMaxY(drawn) - 48) < 0.001 && fabs(CGRectGetHeight(drawn) - 1) < 0.001);
+    extern __weak UIView *sg_harnessInkedLine;
+    HARNESS_CHECK(sg_harnessInkedLine == duration);
+    UIView *sheet = [[UIView alloc] initWithFrame:host.bounds];
+    sheet.accessibilityIdentifier = @"sheet-view";
+    [host addSubview:sheet];
+    [sheet addSubview:container.view];
+    styleNowPlayingBar(container);
+    HARNESS_CHECK(!sg_harnessInkedLine && !duration.maskView);
+    [host addSubview:container.view];
+    updateBarPresence();
+    HARNESS_CHECK(sg_harnessInkedLine == duration && duration.maskView);
     SGSetEnabled(SGRHideBarProgress, YES);
     SGRNowPlayingBarFollowTabBar();
     HARNESS_CHECK(duration.hidden);
+    [sheet addSubview:container.view];
+    styleNowPlayingBar(container);
+    HARNESS_CHECK(!duration.hidden && !sg_harnessInkedLine && !duration.maskView);
+    [host addSubview:container.view];
+    updateBarPresence();
+    HARNESS_CHECK(duration.hidden && suppressedLine == duration);
     [duration removeFromSuperview];
     UIView *stripe = [[UIView alloc] initWithFrame:CGRectMake(8, 46, 336, 2)];
     [card addSubview:stripe];
     styleNowPlayingBar(container);
     HARNESS_CHECK(!duration.hidden && stripe.hidden && suppressedLine == stripe &&
                   CGRectEqualToRect(stripe.frame, CGRectMake(8, 46, 336, 2)));
-    UIView *sheet = [[UIView alloc] initWithFrame:host.bounds];
-    sheet.accessibilityIdentifier = @"sheet-view";
-    [host addSubview:sheet];
     [sheet addSubview:container.view];
     styleNowPlayingBar(container);
     HARNESS_CHECK(!stripe.hidden);

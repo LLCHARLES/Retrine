@@ -35,6 +35,10 @@ static NSArray<NSNumber *> *buttonPositions(UINavigationBar *bar) {
 }
 @end
 
+typedef NS_ENUM(NSInteger, BarRoute) {
+    BarSynchronous, BarLegacy, BarVisible, BarEarly, BarEarlyRTL, BarRouteCount
+};
+
 @interface BarPop : SPNavigationController
 @end
 
@@ -44,11 +48,20 @@ static NSArray<NSNumber *> *buttonPositions(UINavigationBar *bar) {
     CADisplayLink *_frames;
     UIViewController *_album;
     NSArray<NSNumber *> *_positions;
-    CALayer *_fixtureParent;
-    CATransform3D _original;
+    CALayer *_fixtureParent, *_platter;
+    dispatch_block_t _pendingInset;
+    CATransform3D _original, _platterTransform;
     CGFloat _leading, _top;
     NSInteger _trial;
+    BarRoute _route;
     BOOL _popReturned, _updated, _released, _observed, _completed;
+}
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    dispatch_block_t apply = _pendingInset;
+    _pendingInset = nil;
+    if (apply) apply();
 }
 
 - (void)viewDidAppear:(BOOL)animated {
@@ -69,14 +82,27 @@ static NSArray<NSNumber *> *buttonPositions(UINavigationBar *bar) {
                 return [NSStringFromClass(view.class) isEqual:@"UIKit.NavigationBarPlatterContainer"];
             });
             HARNESS_CHECK(container.superview);
+            self->_platter = container.layer;
+            self->_platterTransform = self->_platter.sublayerTransform;
             self->_fixtureParent = container.superview.layer;
             self->_original = self->_fixtureParent.sublayerTransform;
-            [UIView performWithoutAnimation:^{
-                self->_fixtureParent.sublayerTransform = CATransform3DTranslate(self->_original, -self->_leading, 0, 0);
-            }];
-            HARNESS_CHECK(buttonPositions(bar).firstObject.doubleValue == self->_positions.firstObject.doubleValue - self->_leading);
+            CGFloat shift = self->_route == BarEarlyRTL ? self->_leading : -self->_leading;
+            dispatch_block_t loseInset = ^{
+                [UIView performWithoutAnimation:^{
+                    self->_fixtureParent.sublayerTransform = CATransform3DTranslate(self->_original, shift, 0, 0);
+                }];
+                HARNESS_CHECK(buttonPositions(bar).firstObject.doubleValue == self->_positions.firstObject.doubleValue + shift);
+            };
+            if (((BarRoot *)page).synchronous) {
+                self->_pendingInset = loseInset;
+                [nav.view setNeedsLayout];
+            } else loseInset();
         } completion:nil];
         HARNESS_CHECK(registered);
+    }
+    if (animated && [page isKindOfClass:BarRoot.class] && (_route == BarEarly || _route == BarEarlyRTL)) {
+        [nav setNavigationBarHidden:YES animated:YES];
+        HARNESS_CHECK(nav.navigationBarHidden);
     }
     [super navigationController:nav willShowViewController:page animated:animated];
     if (!animated || ![page isKindOfClass:BarRoot.class]) return;
@@ -89,13 +115,15 @@ static NSArray<NSNumber *> *buttonPositions(UINavigationBar *bar) {
     id<UIViewControllerTransitionCoordinator> transition = nav.transitionCoordinator;
     BOOL registered = [transition animateAlongsideTransition:^(id<UIViewControllerTransitionCoordinatorContext> context) {
         [nav.view layoutIfNeeded];
+        HARNESS_CHECK(!self->_pendingInset);
         CGRect frame = nav.navigationBar.frame;
         fprintf(stderr, "bar trial %ld alongside: interactive=%d bar=%s leading=%g top=%g\n",
                 (long)self->_trial, context.isInteractive, NSStringFromCGRect(frame).UTF8String,
                 nav.navigationBar.directionalLayoutMargins.leading, root.view.safeAreaInsets.top);
         HARNESS_CHECK(context.isInteractive == (self->_driver != nil));
         // UIKit slides the bar for a standard pop but fades it for a custom animator.
-        if (root.hiddenBar && !self->_driver) HARNESS_CHECK(CGRectGetMinX(frame) > 0);
+        if (root.hiddenBar && !self->_driver)
+            HARNESS_CHECK(self->_route == BarEarlyRTL ? CGRectGetMinX(frame) < 0 : CGRectGetMinX(frame) > 0);
         [self checkInFlight:root];
         self->_frames.paused = NO;
     } completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
@@ -130,8 +158,14 @@ static NSArray<NSNumber *> *buttonPositions(UINavigationBar *bar) {
     BOOL tap = _trial % 3 == 0, cancel = _trial % 3 == 1;
     if (!_album) {
         if (self.view.window.windowScene.activationState != UISceneActivationStateForegroundActive) return;
-        root.hiddenBar = _trial < 6;
-        root.synchronous = _trial < 3;
+        // The buttonless root's visible bar can still be animating out the
+        // previous item's platters after the page coordinator has finished.
+        if (!self.navigationBarHidden && buttonPositions(bar).count) return;
+        _route = _trial / 3;
+        root.hiddenBar = _route != BarVisible;
+        root.synchronous = root.hiddenBar && _route != BarLegacy;
+        self.view.semanticContentAttribute = _route == BarEarlyRTL ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
+        bar.semanticContentAttribute = self.view.semanticContentAttribute;
         [self setNavigationBarHidden:NO animated:NO];
         bar.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(0, 3, 0, 4);
         _album = [UIViewController new];
@@ -147,6 +181,7 @@ static NSArray<NSNumber *> *buttonPositions(UINavigationBar *bar) {
     if (!_leading) {
         [self.view layoutIfNeeded];
         _leading = bar.directionalLayoutMargins.leading;
+        HARNESS_CHECK((bar.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft) == (_route == BarEarlyRTL));
         _positions = buttonPositions(bar);
         HARNESS_CHECK(_leading > 3 && bar.backItem && bar.topItem == _album.navigationItem);
         HARNESS_CHECK(_positions.count == 3 && _positions.firstObject.doubleValue >= _leading);
@@ -178,7 +213,8 @@ static NSArray<NSNumber *> *buttonPositions(UINavigationBar *bar) {
             if (transition.percentComplete < progress - tolerance) return;
             HARNESS_CHECK(fabs(transition.percentComplete - progress) < tolerance);
         }
-        if (root.hiddenBar && (!tap || CGRectGetMinX(bar.frame) > 0)) [self checkInFlight:root];
+        BOOL sliding = _route == BarEarlyRTL ? CGRectGetMinX(bar.frame) < 0 : CGRectGetMinX(bar.frame) > 0;
+        if (root.hiddenBar && (!tap || sliding)) [self checkInFlight:root];
         if (!tap && !_released) {
             _released = YES;
             if (cancel) [_driver cancelInteractiveTransition];
@@ -195,6 +231,8 @@ static NSArray<NSNumber *> *buttonPositions(UINavigationBar *bar) {
     HARNESS_CHECK(self.topViewController == (cancel ? _album : root));
     HARNESS_CHECK(self.navigationBarHidden == (!cancel && root.hiddenBar));
     if (_fixtureParent) {
+        HARNESS_CHECK(CATransform3DEqualToTransform(_platter.sublayerTransform, _platterTransform));
+        _platter = nil;
         _fixtureParent.sublayerTransform = _original;
         _fixtureParent = nil;
     }
@@ -212,8 +250,8 @@ static NSArray<NSNumber *> *buttonPositions(UINavigationBar *bar) {
     _album = nil;
     _popReturned = _updated = _released = _observed = _completed = NO;
     _leading = 0;
-    if (++_trial == 9) {
-        fprintf(stderr, "PASS page zoom bar: synchronous, legacy and visible destinations; tap, cancel and finish\n");
+    if (++_trial == BarRouteCount * 3) {
+        fprintf(stderr, "PASS page zoom bar: synchronous, legacy, visible and early hides (LTR/RTL); tap, cancel and finish\n");
         exit(0);
     }
 }

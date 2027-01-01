@@ -19,6 +19,9 @@ UIColor *SGAccentFill(void);
 UIColor *SGRed(void);
 UIColor *SGPageBackground(void);
 UIColor *SGCardBackground(void);
+UIColor *SGFloatingFill(void);   // under the glass of a bar floating over the rows, so its text is not read through theirs
+// Glass under such a control, at its bottom. Panes other than the glass of iOS 26 are a fixed dark material, so a light theme gets a light one.
+UIView *SGFloatingGlass(UIView *host, const void *key);
 extern const CGFloat SGCardRadius;
 void SGDressTable(UITableView *table);
 UIFont *SGBoldTitleFont(void);
@@ -34,8 +37,11 @@ UIFont *SGCategoryCappedFont(UIFontTextStyle style, UIFontWeight weight, UIConte
 // Preserve the chosen face and size, replacing its feature settings with tabular digits; nil stays nil.
 UIFont *SGMonospacedDigitsFont(UIFont *font);
 BOOL SGAccessibilityTextSize(void);   // an accessibility size, where a row's value goes under its title
-// Wider than the end of a row holds, which is less beside an ⓘ: a page's or a menu's value then goes under its title too.
-BOOL SGValueTooWide(NSString *value, BOOL besideInfo);
+// Whether a row's value goes under its title: also where it is wider than the end of a row holds, which is less beside an
+// ⓘ, or would take the title off its one line. The cell is filled first, its separator set; `end` is the width of what
+// stands after the value: a page row's chevron, a menu's arrows, or nothing.
+BOOL SGValueGoesUnder(UITableView *table, UITableViewCell *cell, NSString *value, CGFloat end, BOOL besideInfo);
+extern const CGFloat SGChevronEnd, SGMenuEnd;
 // sizes the title wrapped across the row with the value under it, then the subtitle when it has one. The
 // layout returns the y under the text; the height is the same text measured at the same width.
 CGFloat SGTextHeight(NSString *text, UIFont *font, CGFloat width);   // wrapped at `width`, 0 for no text
@@ -57,8 +63,8 @@ UILabel *SGValueLabel(NSString *value);
 UIView *SGValueAndChevron(NSString *value);
 UIView *SGLabelAndChevron(UILabel *label);
 UIView *SGReadingPair(UIView *first, UIView *second, CGFloat gap);
-void SGEndWithValue(UITableViewCell *cell, NSString *value);
-UIButton *SGMenuButton(NSString *title, NSString *value, BOOL besideInfo, NSArray<UIMenuElement *> *items);
+BOOL SGEndWithValue(UITableView *table, UITableViewCell *cell, NSString *value);   // whether it went under the title
+UIButton *SGMenuButton(NSString *title, NSString *value, BOOL under, NSArray<UIMenuElement *> *items);
 void SGEndWithMenu(UITableViewCell *cell, UIView *end, NSString *value);
 UIView *SGWithInfo(UIView *end, void (^tapped)(void));
 UIView *SGEndWithoutInfo(UIView *end);
@@ -70,7 +76,7 @@ void SGSeparatorFrom(UITableViewCell *cell, CGFloat start);
 CGFloat SGFitSegments(UISegmentedControl *control, CGFloat width);
 CGFloat SGSegmentsHeight(NSArray<NSString *> *titles, CGFloat width);
 void SGDressSearchBar(UISearchBar *bar);
-CGFloat SGSearchBarHeight(void);
+CGFloat SGSearchBarHeight(UISearchBar *bar);
 // The separator inset of a row led by a tile, so the hairline starts under the title as in Settings.
 extern const CGFloat SGTileRowInset;
 // A gray note in a wrapper view, for a table header or footer; SGFitNote sizes it to its text.

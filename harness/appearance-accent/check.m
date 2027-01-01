@@ -299,6 +299,12 @@ int main(void) {
         SGRAccentPublishPageColor(noArt.view, UIColor.grayColor);
         show(noArt);
         rgb(warm, @"neutral page uses the playing cover");
+        field.accentPage = noArt.view;
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRFieldColorDidChangeNotification object:field
+            userInfo:@{@"color": UIColor.grayColor, @"cover": @YES}];
+        rgb(0xEEEEEE, @"a monochrome album owns the page accent over colorful playback");
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRFieldColorDidChangeNotification object:field];
+        rgb(warm, @"clearing the album restores the playing cover");
         trackURI = @"spotify:track:two";
         rgb(warm, @"playback can advance while the same displayed cover supplies the accent");
         coverTrack = trackURI; cover = [UIImage new];
@@ -308,6 +314,14 @@ int main(void) {
         [NSNotificationCenter.defaultCenter postNotificationName:SGRNowPlayingArtworkDidChangeNotification object:nil];
         deliver(0, UIColor.yellowColor);
         rgb(0x123456, @"late previous track palette ignored");
+
+        coverTrack = trackURI; cover = [UIImage new];
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRNowPlayingArtworkDidChangeNotification object:nil];
+        deliver(0, UIColor.blackColor);
+        expect(colorRGB(control.tintColor) == 0xEEEEEE, @"black artwork gives a live control neutral ink");
+        cover = nil;
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRNowPlayingArtworkDidChangeNotification object:nil];
+        rgb(0x123456, @"clearing monochrome artwork restores the pick");
 
         show(a);
         SGRAccentPublishPageColor(a.view, UIColor.blackColor);

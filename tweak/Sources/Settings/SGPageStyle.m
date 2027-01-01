@@ -448,7 +448,9 @@ const CGFloat SGCardRadius = 26;
 
 void SGDressTable(UITableView *table) {
     table.backgroundColor = SGPageBackground();
-    table.separatorColor = SGPageColors.hairline ?: [UIColor colorWithWhite:1 alpha:0.1];
+    // The theme's hairline is an edge's, three times the card's contrast: under every row it reads as a rule.
+    UIColor *edge = UIAccessibilityDarkerSystemColorsEnabled() ? SGPageColors.hairline : nil;
+    table.separatorColor = edge ?: [SGPagePrimary() colorWithAlphaComponent:0.1];
     table.sectionHeaderTopPadding = 0;
 }
 
@@ -458,6 +460,30 @@ UIColor *SGRed(void) {
 }
 UIColor *SGPageBackground(void) { return SGPageColors.canvas ?: UIColor.blackColor; }
 UIColor *SGCardBackground(void) { return SGPageColors.card ?: [UIColor colorWithRed:0x1C / 255.0 green:0x1C / 255.0 blue:0x1E / 255.0 alpha:1]; }
+
+UIColor *SGFloatingFill(void) { return [SGPageBackground() colorWithAlphaComponent:0.8]; }
+
+UIView *SGFloatingGlass(UIView *host, const void *key) {
+    static char kLight;
+    UIUserInterfaceStyle style = SGPageColors.style ?: UIUserInterfaceStyleDark;
+    UIView *light = objc_getAssociatedObject(host, &kLight), *glass;
+    if (style == UIUserInterfaceStyleLight && (SGBelowiOS26() || SGGlassPaneKind() != SGPaneSystem)) {
+        if (!light) {
+            [SGGlassFor(host, key) removeFromSuperview];
+            light = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterialLight]];
+            light.userInteractionEnabled = NO;
+            [host insertSubview:light atIndex:0];
+            objc_setAssociatedObject(host, &kLight, light, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        glass = light;
+    } else {
+        [light removeFromSuperview];
+        objc_setAssociatedObject(host, &kLight, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        glass = SGGlassFor(host, key);
+    }
+    glass.overrideUserInterfaceStyle = style;
+    return glass;
+}
 
 // 29pt with a 7pt continuous corner and the glyph at 16pt, the size Settings draws its own; a row's title
 // starts 13pt after it, as before the tiles grew, so the pages' own separator insets still line up.
@@ -500,8 +526,12 @@ UIImage *SGTileImage(NSString *symbol) {
     return SGTileImageTinted(symbol, [UIColor colorWithRed:0x8E / 255.0 green:0x8E / 255.0 blue:0x93 / 255.0 alpha:1]);
 }
 
+enum { kChevronGap = 6, kChevronBox = 16, kInfoButton = 44 };
+enum { kMenuLead = 12, kMenuGap = 5, kMenuArrows = 14 };   // SGMenuButton's, around its value
+const CGFloat SGChevronEnd = kChevronGap + kChevronBox, SGMenuEnd = kMenuLead + kMenuGap + kMenuArrows;
+
 UIImageView *SGChevronView(void) {
-    UIImageView *chevron = SGSymbolView(@"chevron.forward", 13, UIImageSymbolWeightSemibold, 16);
+    UIImageView *chevron = SGSymbolView(@"chevron.forward", 13, UIImageSymbolWeightSemibold, kChevronBox);
     chevron.tintColor = [SGPagePrimary() colorWithAlphaComponent:UIAccessibilityDarkerSystemColorsEnabled() ? 0.55 : 0.3];
     return chevron;
 }
@@ -540,9 +570,18 @@ UIView *SGReadingPair(UIView *first, UIView *second, CGFloat gap) {
 
 static const CGFloat kValueMaxWidth = 170;
 
-BOOL SGValueTooWide(NSString *value, BOOL besideInfo) {
-    CGFloat room = kValueMaxWidth - (besideInfo ? 50 : 0);   // the ⓘ and its gap
-    return ceil([value sizeWithAttributes:@{NSFontAttributeName: SGTitleFont()}].width) > room;
+BOOL SGValueGoesUnder(UITableView *table, UITableViewCell *cell, NSString *value, CGFloat end, BOOL besideInfo) {
+    if (SGAccessibilityTextSize()) return YES;
+    if (!value.length) return NO;
+    CGFloat width = ceil([value sizeWithAttributes:@{NSFontAttributeName: SGTitleFont()}].width);
+    if (width > kValueMaxWidth - (besideInfo ? 50 : 0)) return YES;   // the ⓘ and its gap
+    // The title's own margin, the 4pt a cell keeps before what stands at its end, and the margin after that.
+    static const CGFloat kBetween = 16 + 4 + 16;
+    UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
+    CGFloat title = content.attributedText ? content.attributedText.size.width
+        : [content.text sizeWithAttributes:@{NSFontAttributeName: content.textProperties.font}].width;
+    CGFloat card = table.bounds.size.width - table.layoutMargins.left - table.layoutMargins.right;
+    return cell.separatorInset.left + ceil(title) + kBetween + width + end + (besideInfo ? kInfoButton : 0) > card;
 }
 
 UILabel *SGValueLabel(NSString *value) {
@@ -558,33 +597,32 @@ UIView *SGLabelAndChevron(UILabel *label) {
     label.lineBreakMode = NSLineBreakByTruncatingTail;
     [label sizeToFit];
     if (label.bounds.size.width > kValueMaxWidth) label.bounds = CGRectMake(0, 0, kValueMaxWidth, label.bounds.size.height);
-    return SGReadingPair(label, SGChevronView(), 6);
+    return SGReadingPair(label, SGChevronView(), kChevronGap);
 }
 
 UIView *SGValueAndChevron(NSString *value) { return SGLabelAndChevron(SGValueLabel(value)); }
 
-void SGEndWithValue(UITableViewCell *cell, NSString *value) {
-    if (!SGAccessibilityTextSize()) {
-        cell.accessoryView = SGValueAndChevron(value);
-        return;
-    }
+BOOL SGEndWithValue(UITableView *table, UITableViewCell *cell, NSString *value) {
+    BOOL under = SGValueGoesUnder(table, cell, value, SGChevronEnd, NO);
+    cell.accessoryView = under ? SGChevronView() : SGValueAndChevron(value);
+    if (!under) return NO;
     UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
     content.secondaryText = content.secondaryText.length ? [NSString stringWithFormat:@"%@\n%@", value, content.secondaryText] : value;
     cell.contentConfiguration = content;
-    cell.accessoryView = SGChevronView();
+    return YES;
 }
 
-UIButton *SGMenuButton(NSString *title, NSString *value, BOOL besideInfo, NSArray<UIMenuElement *> *items) {
+UIButton *SGMenuButton(NSString *title, NSString *value, BOOL under, NSArray<UIMenuElement *> *items) {
     UIButtonConfiguration *look = [UIButtonConfiguration plainButtonConfiguration];
-    NSString *shown = SGAccessibilityTextSize() || SGValueTooWide(value, besideInfo) ? nil : value;   // under the title instead
+    NSString *shown = under ? nil : value;
     look.attributedTitle = shown ? [[NSAttributedString alloc] initWithString:shown attributes:@{NSFontAttributeName: SGTitleFont()}] : nil;
     look.titleLineBreakMode = NSLineBreakByTruncatingTail;
     look.image = [UIImage systemImageNamed:@"chevron.up.chevron.down" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:11 weight:UIImageSymbolWeightSemibold]];
     look.imagePlacement = NSDirectionalRectEdgeTrailing;
-    look.imagePadding = 5;
+    look.imagePadding = kMenuGap;
     look.baseForegroundColor = SGGrey();
     // With the value under the title the arrows are all there is to touch, so they keep about 44pt of width.
-    look.contentInsets = NSDirectionalEdgeInsetsMake(14, shown ? 12 : 32, 14, 0);
+    look.contentInsets = NSDirectionalEdgeInsetsMake(14, shown ? kMenuLead : 32, 14, 0);
     UIButton *button = [UIButton buttonWithConfiguration:look primaryAction:nil];
     button.menu = [UIMenu menuWithChildren:items];
     button.showsMenuAsPrimaryAction = YES;
@@ -598,7 +636,7 @@ UIButton *SGMenuButton(NSString *title, NSString *value, BOOL besideInfo, NSArra
 
 void SGEndWithMenu(UITableViewCell *cell, UIView *end, NSString *value) {
     cell.accessoryView = end;
-    if (!SGAccessibilityTextSize() && !SGValueTooWide(value, end != SGEndWithoutInfo(end))) return;
+    if (((UIButton *)SGEndWithoutInfo(end)).configuration.attributedTitle) return;
     UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
     content.secondaryText = content.secondaryText.length ? [NSString stringWithFormat:@"%@\n%@", value, content.secondaryText] : value;
     cell.contentConfiguration = content;
@@ -616,7 +654,7 @@ UIView *SGWithInfo(UIView *end, void (^tapped)(void)) {
     info.tintColor = SGGrey();
     info.accessibilityLabel = SGL(@"settings.page.info.a11y", @"About this setting");
     [info addAction:[UIAction actionWithHandler:^(UIAction *action) { tapped(); }] forControlEvents:UIControlEventTouchUpInside];
-    info.frame = CGRectMake(0, 0, 44, 44);
+    info.frame = CGRectMake(0, 0, kInfoButton, 44);
     if ([end isKindOfClass:UISwitch.class]) [end sizeToFit];
     SGReadingPairView *box = (SGReadingPairView *)SGReadingPair(info, end, 0);
     box.hasInfo = YES;
@@ -733,7 +771,11 @@ void SGDressSearchBar(UISearchBar *bar) {
     bar.autocorrectionType = UITextAutocorrectionTypeNo;
 }
 
-CGFloat SGSearchBarHeight(void) { return MAX(44, ceil(SGSearchFont().lineHeight) + 22); }
+// iOS 26 draws the field at its own height, three times its type's, past a bar given less.
+CGFloat SGSearchBarHeight(UISearchBar *bar) {
+    static const CGFloat kRoomAround = 20;   // what the bar's own fitting height adds to the field's
+    return MAX(44, ceil([bar sizeThatFits:CGSizeZero].height) - kRoomAround);
+}
 
 void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UIColor *color, NSString *symbolName) {
     UIListContentConfiguration *content = [UIListContentConfiguration subtitleCellConfiguration];

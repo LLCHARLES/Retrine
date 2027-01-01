@@ -296,6 +296,7 @@ static void runOnMainSyncOrAsync(dispatch_block_t work) {
     SGRFluidLayer *_fluidLayer;
     BOOL _watching, _deferredPalette;
     UIColor *_color;          // the color asked for
+    BOOL _coverColor;
     UIColor *_shownColor;     // and the one _solid paints for it (-fieldColor)
     UIColor *_paletteColor;   // the last palette's field color, shown again when the override goes
     BOOL _paletteCurrent;     // _paletteColor is the one of _image
@@ -653,7 +654,9 @@ BOOL SGRArtworkSceneCanPrepare(UIWindow *window) {
 }
 
 - (void)applyColor:(UIColor *)color animated:(BOOL)animated {
-    if (color && (color == _color || [color isEqual:_color])) return;
+    BOOL cover = color && _accentPage && !_artistPhoto && _read;
+    if (cover == _coverColor && color && (color == _color || [color isEqual:_color])) return;
+    _coverColor = cover;
     UIColor *previous = _shownColor;
     BOOL refreshingNeutral = !color && !_color;
     if (refreshingNeutral) [_solid removeAnimationForKey:@"backgroundColor"];
@@ -677,7 +680,7 @@ BOOL SGRArtworkSceneCanPrepare(UIWindow *window) {
     [CATransaction commit];
     if (refreshingNeutral && [_shownColor isEqual:previous]) return;
     [NSNotificationCenter.defaultCenter postNotificationName:SGRFieldColorDidChangeNotification object:self
-                                                    userInfo:color ? @{@"color": color} : nil];
+                                                    userInfo:color ? @{@"color": color, @"cover": @(cover)} : nil];
     if (_backdropChanged && front) _backdropChanged(animated ? SGRCrossfade : 0);
 }
 

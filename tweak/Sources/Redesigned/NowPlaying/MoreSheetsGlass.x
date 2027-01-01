@@ -1,6 +1,7 @@
 #import "Core/SGCore.h"
 #import <objc/runtime.h>
 #import "Redesigned/Kit/SGRSurface.h"
+#import "Redesigned/Pages/SavedInSheet.h"
 #import "Shared/ContextMenu/SGMenuPageURI.h"
 
 static UIViewController *attributionSheet(UIViewController *artist) {
@@ -114,6 +115,13 @@ static SGRAttributionDismissal *attributionDismissal(UIViewController *owner) {
 - (void)preferredContentSizeDidChangeForChildContentContainer:(id<UIContentContainer>)child {
     UIViewController *owner = (UIViewController *)self;
     UIViewController *page = owner.childViewControllers.firstObject;
+    if (child == page && !SGBelowiOS26() && !owner.isBeingPresented && !owner.isBeingDismissed &&
+        !owner.transitionCoordinator.isInteractive && SGRSavedInPresentation(owner.sheetPresentationController)) {
+        [owner.sheetPresentationController animateChanges:^{
+            %orig;
+        }];
+        return;
+    }
     if (child != page || ![owner.viewIfLoaded.accessibilityIdentifier isEqual:@"sheet-view"] || !attributionPage(page)) {
         %orig;
         return;

@@ -52,12 +52,19 @@ static UIScrollView *albumOverlay(UIView *page) {
     });
 }
 
-static UIControl *trackMenuButton(UICollectionView *list, NSString *identifier) {
+static UIControl *trackMenuButton(UICollectionView *list, NSString *identifier, NSMutableSet<NSIndexPath *> *inspected) {
     for (UICollectionViewCell *cell in list.visibleCells) {
+        if (cell.hidden) continue;
+        __block BOOL bound = NO;
         UIControl *button = (id)SGFirstView(cell, ^BOOL(UIView *view) {
-            return [view isKindOfClass:UIControl.class] && [view.accessibilityIdentifier isEqual:identifier];
+            if (![view isKindOfClass:UIControl.class] || view.hidden || !((UIControl *)view).enabled ||
+                ![view.accessibilityIdentifier hasPrefix:SGAlbumQueueButtonPrefix]) return NO;
+            bound = YES;
+            return [view.accessibilityIdentifier isEqual:identifier];
         });
-        if (button.enabled) return button;
+        if (button) return button;
+        NSIndexPath *path = bound && inspected ? [list indexPathForCell:cell] : nil;
+        if (path) [inspected addObject:path];
     }
     return nil;
 }
@@ -75,13 +82,15 @@ static CGFloat scrollEnd(UIScrollView *scroll) {
     return scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.size.height;
 }
 
-// Disc dividers and other components aren't in the track metadata. Walk actual viewports,
-// letting PCFF mirror each offset and UIKit reuse cells before resolving the button again.
-static void scanTrackRows(UIScrollView *scroll, CGFloat y, CGFloat end, CGFloat height, BOOL (^finished)(BOOL last)) {
-    scroll.contentOffset = CGPointMake(scroll.contentOffset.x, y);
+// PCFF mirrors scrolling before layout; newly displayed cells can bind their controls during layout.
+static void scanTrackRows(UIView *page, UICollectionView *list, BOOL (^current)(void), BOOL (^advance)(void)) {
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (!finished(y >= end))
-            scanTrackRows(scroll, MIN(end, y + height), end, height, finished);
+        if (!current()) return;
+        [page layoutIfNeeded];
+        [list layoutIfNeeded];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (current() && advance()) scanTrackRows(page, list, current, advance);
+        });
     });
 }
 
@@ -103,41 +112,44 @@ static void showTrackMenu(SGTrackSearchResults *panel, UIView *page, NSString *a
             !panel.results.hidden && [SGAlbumPageURI(page) isEqual:albumURI] && list && list == albumList(page);
     };
     if (!current()) { failed(); return; }
-    if (openTrackMenu(trackMenuButton(list, identifier))) return;
-    CGFloat height = list.bounds.size.height;
-    if (height <= 0) { failed(); return; }
-    void (^notFound)(void) = ^{
+    if (openTrackMenu(trackMenuButton(list, identifier, nil))) return;
+    if (list.bounds.size.height <= 0) { failed(); return; }
+    NSMutableSet<NSIndexPath *> *inspected = [NSMutableSet set];
+    CGFloat top = -overlay.adjustedContentInset.top;
+    __block BOOL mirroring = overlay && scrollEnd(overlay) > top;
+    __block CGFloat requested = top;
+    if (mirroring) overlay.contentOffset = CGPointMake(overlayOrigin.x, top);
+    __block NSInteger section = 0, item = 0;
+    scanTrackRows(page, list, current, ^BOOL{
+        if (openTrackMenu(trackMenuButton(list, identifier, inspected))) return NO;
+        if (mirroring) {
+            CGFloat next = MIN(scrollEnd(overlay), overlay.contentOffset.y + list.bounds.size.height);
+            if (next > requested) {
+                requested = next;
+                overlay.contentOffset = CGPointMake(overlayOrigin.x, next);
+                return YES;
+            }
+            mirroring = NO;
+        }
+        // A mirrored viewport can include hidden or still-unbound cells. Visit missing
+        // items by live layout position, not pixel coverage or metadata track number.
+        while (section < list.numberOfSections) {
+            if (item >= [list numberOfItemsInSection:section]) {
+                section++;
+                item = 0;
+                continue;
+            }
+            NSIndexPath *path = [NSIndexPath indexPathForItem:item++ inSection:section];
+            if ([inspected containsObject:path]) continue;
+            UICollectionViewLayoutAttributes *attributes = [list layoutAttributesForItemAtIndexPath:path];
+            if (!attributes || attributes.hidden || CGRectIsEmpty(attributes.frame)) continue;
+            [list scrollToItemAtIndexPath:path atScrollPosition:UICollectionViewScrollPositionCenteredVertically animated:NO];
+            return YES;
+        }
         overlay.contentOffset = overlayOrigin;
         list.contentOffset = listOrigin;
         failed();
-    };
-    BOOL (^check)(BOOL) = ^BOOL(BOOL last) {
-        if (!current()) return YES;
-        [page layoutIfNeeded];
-        [list layoutIfNeeded];
-        if (openTrackMenu(trackMenuButton(list, identifier))) return YES;
-        if (!last) return NO;
-        notFound();
-        return YES;
-    };
-    void (^scanList)(void) = ^{
-        CGFloat top = -list.adjustedContentInset.top;
-        scanTrackRows(list, top, scrollEnd(list), height, check);
-    };
-    CGFloat top = -overlay.adjustedContentInset.top;
-    if (!overlay || scrollEnd(overlay) <= top) { scanList(); return; }
-    __block CGFloat firstListY;
-    __block BOOL first = YES;
-    scanTrackRows(overlay, top, scrollEnd(overlay), height, ^BOOL(BOOL last) {
-        if (check(NO)) return YES;
-        if (first) {
-            firstListY = list.contentOffset.y;
-            first = NO;
-        }
-        if (!last) return NO;
-        if (firstListY > -list.adjustedContentInset.top || list.contentOffset.y < scrollEnd(list)) scanList();
-        else notFound();
-        return YES;
+        return NO;
     });
 }
 

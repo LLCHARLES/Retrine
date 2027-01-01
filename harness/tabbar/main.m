@@ -2205,6 +2205,21 @@ static void runSystemTabs(UIWindow *window) {
             HARNESS_CHECK(controller.selectedTab == home && ![controller.tabs containsObject:radio]);
             extern UIColor *sgHarnessAccent;
             sgHarnessAppleBar = YES;
+            NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+            NSArray *keys = @[SGRKeyNavbarMinimize, SGRKeyNavbarCollapsedLink, SGRKeyNavbarCollapsedTrailing, SGRKeyNavbar];
+            NSMutableDictionary *saved = [NSMutableDictionary dictionary];
+            for (NSString *key in keys) saved[key] = [defaults objectForKey:key];
+            NSArray *layout = SGRNavbarLayout(), *split = SGRNavbarSplit();
+            UITab *library = tab(@"Library", @"spotify:collection");
+            NSArray *stock = @[home, search, library];
+            controller.tabs = stock;
+            SGSetEnabled(SGRKeyNavbarMinimize, YES);
+            SGSetEnabled(SGRKeyNavbarCollapsedLink, YES);
+            SGRRefreshTabBar();
+            NSArray *main = @[@{SGRNavbarID:@"Home"}, @{SGRNavbarID:@"Search"}, @{SGRNavbarID:@"Library"}];
+            NSArray *groups = @[main, @[]];
+            HARNESS_CHECK([SGRSystemTabGroups(groups) isEqual:groups] && [controller.tabs isEqual:stock]);
+            if (@available(iOS 27.0, *)) HARNESS_CHECK(![controller valueForKey:@"prominentTabIdentifier"]);
             UITabBar *bar = controller.tabBar;
             bar.scrollEdgeAppearance = [UITabBarAppearance new];
             controller.view.tintAdjustmentMode = UIViewTintAdjustmentModeDimmed;
@@ -2225,7 +2240,6 @@ static void runSystemTabs(UIWindow *window) {
             }
             if (@available(iOS 26.0, *)) {
                 HarnessAccessoryController *fixture = [HarnessAccessoryController new];
-                SGSetEnabled(SGRKeyNavbarMinimize, YES);
                 [window insertSubview:fixture.view atIndex:0];
                 SGRUIKitTabBarLoaded(fixture);
                 HARNESS_CHECK(!fixture.place && fixture.tabBarMinimizeBehavior == UITabBarMinimizeBehaviorNever);
@@ -2261,7 +2275,33 @@ static void runSystemTabs(UIWindow *window) {
                 HARNESS_CHECK(plate.overrideUserInterfaceStyle == UIUserInterfaceStyleDark);
                 for (UIView *untouched in @[content, badge, hidden, child])
                     HARNESS_CHECK(untouched.overrideUserInterfaceStyle == UIUserInterfaceStyleUnspecified);
+                if (@available(iOS 27.0, *)) {
+                    HARNESS_CHECK([[controller valueForKey:@"prominentTabIdentifier"] isEqual:search.identifier]);
+                    HARNESS_CHECK([SGRSystemTabGroups(groups) isEqual:groups] && [controller.tabs isEqual:stock]);
+                    place.traitOverrides.tabAccessoryEnvironment = UITabAccessoryEnvironmentRegular;
+                    [place updateTraitsIfNeeded];
+                    HARNESS_CHECK(![controller valueForKey:@"prominentTabIdentifier"]);
+
+                    SGRSetNavbarLayout(@[main[0], main[1]]);
+                    SGRSetNavbarSplit(@[main[2]]);
+                    SGSetEnabled(SGRKeyNavbar, YES);
+                    SGSetEnabled(SGRKeyNavbarCollapsedLink, NO);
+                    [defaults setObject:@"tab:search" forKey:SGRKeyNavbarCollapsedTrailing];
+                    SGRRefreshTabBar();
+                    HARNESS_CHECK([[controller valueForKey:@"prominentTabIdentifier"] isEqual:library.identifier]);
+                    place.traitOverrides.tabAccessoryEnvironment = UITabAccessoryEnvironmentInline;
+                    [place updateTraitsIfNeeded];
+                    HARNESS_CHECK([[controller valueForKey:@"prominentTabIdentifier"] isEqual:search.identifier]);
+                    place.traitOverrides.tabAccessoryEnvironment = UITabAccessoryEnvironmentRegular;
+                    [place updateTraitsIfNeeded];
+                    HARNESS_CHECK([[controller valueForKey:@"prominentTabIdentifier"] isEqual:library.identifier]);
+                }
             }
+            for (NSString *key in keys) [defaults setObject:saved[key] forKey:key];
+            SGRSetNavbarLayout(layout);
+            SGRSetNavbarSplit(split);
+            controller.tabs = @[home, search, create];
+            SGRRefreshTabBar();
             checkSystemSearch(controller, home, search, dispatcher);
             puts("[harness] PASS system tabs");
             exit(0);
@@ -2894,6 +2934,37 @@ static void checkAccessoryRows(SGHarnessChrome *chrome) {
         HARNESS_CHECK(!CGRectIsEmpty(visible) && CGRectEqualToRect(SGRNowPlayingBarFrameIn(window), visible));
         CGRect expected = CGRectMake(21, visible.origin.y, width - 42, visible.size.height);
         HARNESS_CHECK(CGRectEqualToRect(SGPageAccessoryRow(window), expected));
+        if (minimized) {
+            chrome.npb.transform = CGAffineTransformMakeTranslation(0, -64);
+            SGRUIKitTabBarLaidOut();
+            HARNESS_CHECK(CGRectEqualToRect(SGRNowPlayingBarFrameIn(window), visible));
+            chrome.npb.transform = CGAffineTransformIdentity;
+            SGRUIKitTabBarLaidOut();
+            HARNESS_CHECK(CGRectEqualToRect(SGRNowPlayingBarFrameIn(window), visible));
+
+            SGModRow *controls = nil;
+            for (SGModRow *choice in SGRNowPlayingBarRows(window))
+                if ([choice.menuKey isEqual:SGRKeyBarInlineControls]) controls = choice;
+            HARNESS_CHECK(controls.chosen);
+            UIView *play = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 44, 40)];
+            play.accessibilityIdentifier = @"SPTNowPlayingPlayButton";
+            [play.widthAnchor constraintEqualToConstant:44].active = YES;
+            UIStackView *buttons = [[UIStackView alloc] initWithArrangedSubviews:@[play]];
+            UIStackView *transport = [[UIStackView alloc] initWithArrangedSubviews:@[[UIView new], buttons]];
+            transport.frame = sgr_nowPlayingRoot.bounds;
+            [sgr_nowPlayingRoot addSubview:transport];
+            id saved = [NSUserDefaults.standardUserDefaults objectForKey:controls.menuKey];
+            for (NSNumber *mode in @[@(SGRBarPreviousPlayNext), @(SGRBarPlayNext), @(SGRBarPlayOnly)]) {
+                SGSetInt(controls.menuKey, mode.integerValue);
+                controls.chosen(mode.integerValue);
+                NSArray *ids = [transport.arrangedSubviews valueForKey:@"accessibilityIdentifier"];
+                HARNESS_CHECK([ids containsObject:@"retrine.nowplayingbar.previous"] == (mode.integerValue == SGRBarPreviousPlayNext));
+                HARNESS_CHECK([ids containsObject:@"retrine.nowplayingbar.next"] == (mode.integerValue != SGRBarPlayOnly));
+                HARNESS_CHECK(CGRectEqualToRect(SGRNowPlayingBarFrameIn(window), visible));
+            }
+            [transport removeFromSuperview];
+            [NSUserDefaults.standardUserDefaults setObject:saved forKey:controls.menuKey];
+        }
         CGFloat floating;
         SGBarBottomInsetForView(chrome.view, &floating);
         HARNESS_CHECK(fabs(CGRectGetMaxY(chrome.view.frame) - chrome.view.safeAreaInsets.bottom - floating - visible.origin.y) < .5);

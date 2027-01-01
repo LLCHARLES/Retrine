@@ -5,6 +5,13 @@ extern NSString *SGHarnessPicked;
 extern SGLyricsRequestContext *SGHarnessPreviewRequest;
 extern void (^SGHarnessPreviewReply)(SGLyricsResult *);
 
+@interface NeutralCoverLightPalette : MotionPlayerPalette
+@end
+@implementation NeutralCoverLightPalette
+- (NSDictionary *)requested { return @{@"accent":@0xEEEEEE}; }
+- (UIColor *)accent { return [UIColor colorWithWhite:(SGHarnessContrast.boolValue ? 73 : 101) / 255. alpha:1]; }
+@end
+
 @interface SGRLyricsSearchController : UITableViewController
 - (instancetype)initWithTrack:(NSString *)track;
 @end
@@ -197,6 +204,31 @@ static void vocalChecks(UIWindow *window) {
                   [NSString stringWithFormat:@"%@ automatic %@", identifier, line == other ? @"reply" : @"lead"]);
         }
     }
+    NeutralCoverLightPalette *light = [NeutralCoverLightPalette new];
+    SGRSetTokenTheme(@{@"":(id)light});
+    for (NSNumber *increased in @[@NO, @YES]) {
+        SGHarnessContrast = increased;
+        style.drawingStyle = SGRLyricsDrawingNeon;
+        SGRKaraokeLineView *row = render(lead);
+        row.active = YES;
+        [row showTime:350];
+        check(![[firstMotionWord(row) valueForKey:@"lit"] isHidden] && lyricInk(ink(row, @"lit"), 0xEEEEEE, 1),
+              [NSString stringWithFormat:@"Light neutral cover on dark Neon lyrics, Increase Contrast %@", increased]);
+        style.playerPalette = (id)light;
+        check([ink(render(lead), @"lit") isEqual:light.accent], @"portrait Neon keeps Light ink on Light");
+        style.playerPalette = nil;
+        for (NSNumber *drawing in @[@(SGRLyricsDrawingAurora), @(SGRLyricsDrawingShimmer)]) {
+            style.drawingStyle = drawing.integerValue;
+            UIView *lit = [firstMotionWord(render(lead)) valueForKey:@"lit"];
+            CAGradientLayer *gradient = (id)lit.layer.sublayers.firstObject;
+            check(gradient.colors.count == 3 &&
+                  lyricInk([UIColor colorWithCGColor:(__bridge CGColorRef)gradient.colors.firstObject], 0xEEEEEE, 1) &&
+                  lyricInk([UIColor colorWithCGColor:(__bridge CGColorRef)gradient.colors.lastObject], 0xEEEEEE, 1),
+                  @"Light neutral cover retains readable dark-surface gradient edges");
+        }
+    }
+    SGHarnessContrast = @NO;
+    SGRSetTokenTheme(nil);
     style.drawingStyle = SGRLyricsDrawingAppleMusic;
     SGRSetLyricsColorMode(SGRLyricsColorWhite);
     checkPalette(0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, kExpectedWhiteWaitingAlpha, 0.49);

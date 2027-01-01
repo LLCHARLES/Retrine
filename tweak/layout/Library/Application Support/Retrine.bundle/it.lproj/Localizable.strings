@@ -1612,6 +1612,17 @@
 "settings.automix.title" = "AutoMix";
 "menu.automix_transition" = "Transizione AutoMix";
 "settings.automix.local" = "Sul dispositivo";
+"settings.automix.best" = "Mix ottimale";
+"settings.automix.best_note" = "Ordina i prossimi brani per tempo e tonalità. Quelli che hai aggiunto alla coda restano in cima.";
+"settings.automix.songaware" = "Transizioni in base al brano";
+"settings.automix.songaware_note" = "Ritmo, tonalità e voci determinano inizio, durata ed effetto. La durata impostata vale solo se mancano i dati del brano. Le transizioni salvate hanno la precedenza.";
+"settings.automix.failed" = "Impossibile riordinare la coda. Riprova.";
+"settings.automix.insufficient" = "Troppi pochi brani con dati sul tempo.";
+"settings.automix.reordered" = "Coda ordinata per tempo e tonalità.";
+"settings.automix.unavailable" = "Riproduci una playlist o un album su questo dispositivo senza Jam né DJ.";
+"settings.automix.unchanged" = "La coda è già nell’ordine ottimale.";
+"settings.automix.unsupported" = "Mix ottimale non è disponibile in questa versione di Spotify.";
+"settings.mod.licenses.oxify.subtitle" = "AutoMix · Licenza MIT";
 "settings.automix.edit_note" = "Scegli Sul dispositivo e metti in coda due brani a velocità 1× per modificare la transizione.";
 "settings.automix.time" = "%ld:%02ld,%ld";
 "settings.automix.pair" = "%@ → %@";
@@ -3164,8 +3175,6 @@
 "settings.lyricssources.deezer.field.placeholder" = "Il tuo cookie ARL";
 "settings.lyricssources.deezer.row.subtitle" = "Testi con il tuo cookie di accesso Deezer";
 "settings.lyricssources.deezer.row.title" = "ARL Deezer";
-"settings.lyricssources.deezer.status.off" = "Disattivo";
-"settings.lyricssources.deezer.status.set" = "Impostato";
 "settings.lyricssources.deezer.subtitle" = "Sincronia per parola e riga, il tuo ARL";
 "settings.lyricssources.genie.subtitle" = "Sincronia per riga, catalogo coreano";
 "settings.lyricssources.genius.subtitle" = "Non sincronizzato, quando nessun'altra fonte ha il testo";
@@ -3363,6 +3372,12 @@
 "settings.main.live_activity.title" = "Live Activity";
 "settings.main.lock_screen.title" = "Schermata di blocco";
 "settings.main.look.header" = "Aspetto e navigazione";
+"settings.music_preset.title" = "Preset Apple Music";
+"settings.music_preset.customized" = "Personalizzato";
+"settings.music_preset.reapply" = "Applica di nuovo";
+"settings.music_preset.restore" = "Ripristina le impostazioni precedenti";
+"settings.music_preset.confirm" = "Verranno sovrascritte le modifiche apportate a queste impostazioni dalla prima applicazione del preset.";
+"settings.music_preset.intro" = "Passa allo stile di Apple Music. Le impostazioni con il segno di spunta corrispondono già al preset. Alcune modifiche richiedono un riavvio. Puoi ripristinare le impostazioni originali in seguito.";
 "settings.main.lyrics.title" = "Testi";
 "settings.main.mod.title" = "Mod";
 "settings.main.outside.header" = "Fuori da Spotify e dispositivi";
@@ -4506,6 +4521,8 @@
 "settings.player.bg_desc.visualizer" = "Il suono del brano in Colline, Barre, Nebulosa o Alone, oppure i testi sincronizzati in Testi, Poster o Taglio, sopra Fluido fermo. Scegli uno stile qui sotto; si calma in pausa o silenzio.";
 "settings.player.bg_suffix" = " sfondo";
 "settings.player.bg_visualizer.format" = "Sfondo visualizzatore, %@";
+"settings.player.ai_skip.subtitle" = "Conta solo l’artista principale: il badge di Spotify, la biografia o la tua etichetta. Alcuni brani generati dall’IA potrebbero comunque essere riprodotti.";
+"settings.player.ai_skip.title" = "Salta la musica generata dall’IA";
 "settings.player.blocked_artists.title" = "Artisti bloccati";
 "settings.player.bottom_sheets.header" = "Fogli inferiori";
 "settings.player.buttons.footer" = "Il lettore mostra i pulsanti selezionati. Si applica dopo il riavvio di Spotify.";
@@ -4926,7 +4943,7 @@
 "settings.search.pip.keywords" = "PiP testi flottanti video";
 "settings.search.placeholder" = "Cerca";
 "settings.search.plan_label.keywords" = "tuo piano spotify free premium menu laterale badge sfondo etichetta account colore testo contrasto nascondi";
-"settings.search.playback.keywords" = "timer spegnimento artisti bloccati brani lossless importa precaricamento";
+"settings.search.playback.keywords" = "timer spegnimento artisti bloccati brani lossless importa precaricamento salta musica IA AI";
 "settings.search.player.keywords" = "in riproduzione casuale ripeti gesti coda";
 "settings.search.playlists.keywords" = "pagina playlist copertina album";
 "settings.search.premium_ads_privacy.keywords" = "pubblicità annunci blocca telemetria tracciamento privacy sponsor";
@@ -5455,7 +5472,6 @@
 "settings.translation.deepl.error.unreadable" = "Impossibile leggere la risposta di DeepL. Riprova.";
 "settings.translation.deeplkey.message" = "Traduci con DeepL invia i testi del brano a DeepL, con la tua chiave da deepl.com/your-account/keys. La chiave resta su questo iPhone.";
 "settings.translation.deeplkey.placeholder" = "Chiave API";
-"settings.translation.deeplkey.set" = "Impostata";
 "settings.translation.deeplkey.subtitle" = "Traduci qualsiasi brano con la tua chiave DeepL";
 "settings.translation.deeplkey.title" = "Chiave API DeepL";
 "settings.translation.download.message" = "Scarica la lingua del brano e la lingua di traduzione in Impostazioni > App > Traduci > Lingue, poi riprova.";
@@ -5481,7 +5497,6 @@
 "settings.translation.geminikey.alert.message" = "Traduci con Gemini invia i testi del brano a Google, con la tua chiave da Google AI Studio. La chiave resta su questo iPhone.";
 "settings.translation.geminikey.alert.title" = "Chiave API Gemini";
 "settings.translation.geminikey.placeholder" = "Chiave API";
-"settings.translation.geminikey.status.set" = "Impostata";
 "settings.translation.google.error.busy" = "Google Traduttore è occupato in questo momento. Riprova tra un minuto.";
 "settings.translation.google.error.disabled" = "Attiva prima Google Traduttore in Testi › Traduzione e IA.";
 "settings.translation.google.error.language" = "Scegli una lingua valida per Google Traduttore.";
@@ -5597,7 +5612,6 @@
 "settings.translation.openaikey.baseurl" = "URL di base";
 "settings.translation.openaikey.key" = "Chiave API";
 "settings.translation.openaikey.model" = "Modello";
-"settings.translation.openaikey.set" = "Impostata";
 "settings.translation.partial.title" = "Tradotto parzialmente";
 "settings.translation.prompt.default" = "Predefinito";
 "settings.translation.prompt.edited" = "Modificato";
@@ -6081,6 +6095,8 @@
 
 "updater.expired" = "Il certificato di firma o il profilo è scaduto.";
 
+"updater.expires" = "Scade il %@";
+
 "updater.files" = "Scegli un file .p12 e il relativo .mobileprovision";
 
 "updater.import_access" = "L’app non può accedere al proprio gruppo privato del portachiavi. Controlla le autorizzazioni di firma dell’app.";
@@ -6110,10 +6126,9 @@
 "updater.ipa_error" = "Scegli un file .ipa di Spotify leggibile e decifrato.";
 
 "updater.mismatch" = "Questo certificato non può firmare %@. Scegli un altro ID bundle o certificato.";
-"updater.newer" = "Aggiornamento disponibile · Spotify %@";
-"updater.notes" = "Note di rilascio";
-"updater.older" = "Versione precedente · Spotify %@";
-"updater.running" = "Installato · In esecuzione su Spotify %@";
+"updater.newer" = "Aggiornamento disponibile · %@";
+"updater.older" = "Versione precedente · %@";
+"updater.running" = "Installato · %@";
 
 "updater.no_release" = "Controlla prima le versioni";
 
@@ -6170,8 +6185,6 @@
 "updater.store" = "App Store";
 
 "updater.store_error" = "I profili App Store non possono essere installati direttamente.";
-
-"updater.whats_new" = "Novità della versione %@";
 "updater.widgets" = "I widget non verranno mantenuti";
 "settings.lyricssources.luoyue.subtitle" = "Tempi per parola, traduzione in cinese (落月)";
 "settings.lyricssources.spicy.simplify.subtitle" = "I testi in cinese tradizionale di Spicy Lyrics e BiniLyrics vengono convertiti su questo iPhone";

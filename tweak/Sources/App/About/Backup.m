@@ -3,6 +3,7 @@
 #import <sys/utsname.h>
 #import "Core/SGCore.h"
 #import "Core/SGPowerMode.h"
+#import "App/MusicPreset.h"
 #import "Core/SGVisualMode.h"
 #import "Core/SGAccentWash.h"
 #import "Core/SGDataRoot.h"
@@ -100,13 +101,13 @@ static BOOL isRetrineSetting(NSString *key) {
     if ([key hasPrefix:@"retrine.sing.stage."])
         return [key isEqual:SGKeyStageSeat] || SGStageLayoutRanges()[key] || stagePresetKey(key);
     return [key isEqual:SGRKeyFollowingHideNonReleases] || [key isEqual:SGRKeyFollowingHiddenReleases] ||
-        [key isEqual:SGKeyArtistAIBadge] || [key isEqual:SGKeyArtistAIOverrides];
+        [key isEqual:SGKeyArtistAIBadge] || [key isEqual:SGKeyArtistAISkip] || [key isEqual:SGKeyArtistAIOverrides];
 }
 
 // Install-local state must survive replacement as well as stay out of the exported document.
 static BOOL isSetting(NSString *key) {
     if (![key hasPrefix:@"spotifyglass."] && !isRetrineSetting(key)) return NO;
-    if ([key isEqual:SGKeyTrimSilenceSaved] || [key isEqual:@"spotifyglass.home.savedWithoutPreviews"] ||
+    if ([key isEqual:SGKeyMusicPresetSnapshot] || [key isEqual:SGKeyTrimSilenceSaved] || [key isEqual:@"spotifyglass.home.savedWithoutPreviews"] ||
         [key isEqual:@"spotifyglass.redesign.home.savedWithoutPreviews"] || [key isEqual:@"spotifyglass.redesign.player.menuRows.glyphs"] ||
         [key isEqual:SGRKeyHomeShelvesSeen] || [key isEqual:SGRKeyLibrarySavedFilter] || [key isEqual:SGKeyLastTrack] ||
         [key isEqual:SGKeyAudioOutputBalance] || [key isEqual:SGKeyHiddenVideos]) return NO;
@@ -386,7 +387,7 @@ static Class settingClass(NSString *key, NSDictionary *registered) {
         [key isEqual:SGKeyVitrineDJMatch] || [key isEqual:SGKeyVitrineDJMatchFile]) return NSNumber.class;
     if ([key isEqual:SGKeyVitrineDJRequests] || [key isEqual:SGKeyVitrineDJWords] || [key isEqual:SGKeyVitrineDJPhoneVoice]) return NSString.class;
     if ([key isEqual:SGKeyLegacyGlass] || [key isEqual:SGRKeyPodcast] ||
-        [key isEqual:SGRKeyFollowingHideNonReleases] || [key isEqual:SGKeyArtistAIBadge]) return NSNumber.class;
+        [key isEqual:SGRKeyFollowingHideNonReleases] || [key isEqual:SGKeyArtistAIBadge] || [key isEqual:SGKeyArtistAISkip]) return NSNumber.class;
     if ([key isEqual:SGRKeyFollowingHiddenReleases] || [key isEqual:SGKeyArtistAIOverrides]) return NSDictionary.class;
     if (![key hasPrefix:@"spotifyglass."]) return Nil;
     NSString *name = [key substringFromIndex:@"spotifyglass.".length];
@@ -394,7 +395,7 @@ static Class settingClass(NSString *key, NSDictionary *registered) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         numbers = [NSSet setWithArray:[@"captureReport accent accent.custom adblock.ads adblock.premium adblock.searchVideos adblock.upsells aiBadges albumBackdrop amoled "
-            "artistBlock artistBlock.featured artistFollowHeart artistPhotoFade automix automix.artwork automix.show-progress automix.show-queue automix.style blockTelemetry cleanSharedLinks "
+            "artistBlock artistBlock.featured artistFollowHeart artistPhotoFade automix automix.artwork automix.show-progress automix.show-queue automix.songaware automix.style blockTelemetry cleanSharedLinks "
             "font gestures gestures.hold gestures.hold.speed gestures.split gestures.step haptics.controls haptics.controls.strength haptics.music haptics.music.strength "
             "haptics.music.background haptics.music.follows haptics.music.mode headgestures headgestures.chime headgestures.nod headgestures.sensitivity headgestures.shake "
             "homeGradientTint homeGradientStrength homeGradientHeight redesign.fluid.speed redesign.fluid.warp redesign.fluid.blur redesign.fluid.saturation "
@@ -648,6 +649,7 @@ static BOOL importable(NSString *key, id value, NSDictionary *registered, NSDict
         return [value isEqual:@0] || [value isEqual:@1];
     Class kind = settingClass(key, registered);
     if (!kind || ![value isKindOfClass:kind]) return NO;
+    if ([key isEqual:SGKeyArtistAISkip]) return CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID();
     if ([key isEqual:SGKeyVisualMode]) return SGBackgroundValidNumber(value, SGModeCount - 1);
     if ([key isEqual:SGKeyModePlayerBackground]) return SGBackgroundValidNumber(value, SGRPlayerBackgroundScene);
     if ([key isEqual:SGKeyModeStrengths]) {
@@ -893,6 +895,7 @@ static NSError *importSettings(NSDictionary *settings, NSUserDefaults *store, NS
         else [store removeObjectForKey:SGKeyAutoMixImported];
         SGReloadTrackColors();
         SGDSPReloadTrackPresets();
+        [NSNotificationCenter.defaultCenter postNotificationName:SGArtistAIChanged object:nil];
     }
     SGLog(@"import: set %lu keys, skipped %lu", (unsigned long)(settings.count - skipped), (unsigned long)skipped);
     return nil;

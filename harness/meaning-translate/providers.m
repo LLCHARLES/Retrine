@@ -53,6 +53,7 @@ OSStatus ProseTestKeyDelete(CFDictionaryRef q) { return errSecSuccess; }
 @implementation SGModRow
 @end
 SGModRow *SGStatActionRow(NSString *t, NSString *s, NSString *(^v)(void), void (^a)(void)) { return nil; }
+SGModRow *SGKeyRow(NSString *t, NSString *s, BOOL (^saved)(void), void (^a)(void)) { return nil; }
 SGModRow *SGMenuRow(NSString *t, NSArray *c, NSString *(^v)(void), void (^a)(NSInteger)) { return nil; }
 SGModRow *SGSwitchRow(NSString *t, NSString *s, NSString *key) { return nil; }
 SGModRow *SGOptionRow(NSString *t, NSString *s, NSString *key) { return nil; }

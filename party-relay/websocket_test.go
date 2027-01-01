@@ -173,6 +173,92 @@ func TestFrameRejections(t *testing.T) {
 	}
 }
 
+func (c *client) expectRoomlessClose() {
+	c.t.Helper()
+	if !bytes.Equal(c.frame(0x88), []byte{0x03, 0xf0}) {
+		c.t.Fatal("expected policy close 1008")
+	}
+	if _, err := c.r.ReadByte(); err != io.EOF {
+		c.t.Fatalf("expected socket EOF, got %v", err)
+	}
+}
+
+func TestRoomlessDeadline(t *testing.T) {
+	for _, mode := range []string{"silent", "active"} {
+		t.Run(mode, func(t *testing.T) {
+			s := newRelay()
+			s.maxConnections = 1
+			s.roomlessTimeout = 450 * time.Millisecond
+			if mode == "active" {
+				s.heartbeatInterval = 100 * time.Millisecond
+			}
+			done := make(chan struct{}, 1)
+			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				s.upgrade(w, r)
+				done <- struct{}{}
+			}))
+			t.Cleanup(ts.Close)
+			c := dial(t, ts, 101)
+			c.SetDeadline(time.Now().Add(3 * time.Second))
+			if mode == "active" {
+				for seq := 1; ; seq++ {
+					h, err := c.r.Peek(1)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if h[0] == 0x88 {
+						if seq == 1 {
+							t.Fatal("closed before first heartbeat")
+						}
+						break
+					}
+					c.write(masked(0x8a, string(c.frame(0x89))))
+					c.send(object{"type": "ping", "seq": seq, "clientTimeMs": 1})
+					c.receive("pong")
+				}
+			}
+			c.expectRoomlessClose()
+			select {
+			case <-done:
+			case <-time.After(time.Second):
+				t.Fatal("upgrade handler did not release connection")
+			}
+			dial(t, ts, 101)
+		})
+	}
+}
+
+func TestMemberSurvivesRoomlessDeadline(t *testing.T) {
+	s := newRelay()
+	s.roomlessTimeout = 300 * time.Millisecond
+	s.heartbeatInterval = 100 * time.Millisecond
+	c := dial(t, serve(t, s), 101)
+	create(c)
+	until := time.Now().Add(s.roomlessTimeout)
+	for {
+		c.write(masked(0x8a, string(c.frame(0x89))))
+		if time.Now().After(until) {
+			break
+		}
+	}
+	c.send(object{"type": "ping", "seq": 1, "clientTimeMs": 1})
+	c.receive("pong")
+}
+
+func TestGuestRoomlessAfterLeave(t *testing.T) {
+	s := newRelay()
+	s.roomlessTimeout = 300 * time.Millisecond
+	ts := serve(t, s)
+	w := create(dial(t, ts, 101))
+	g := dial(t, ts, 101)
+	g.SetDeadline(time.Now().Add(3 * time.Second))
+	for range 2 {
+		g.send(object{"type": "join", "roomToken": w["roomToken"], "nickname": "guest"})
+		g.send(auth("leave", g.receive("welcome")))
+	}
+	g.expectRoomlessClose()
+}
+
 func TestUpgradeAndConnectionLimit(t *testing.T) {
 	s := newRelay()
 	s.maxConnections = 1

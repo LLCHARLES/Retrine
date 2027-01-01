@@ -1,7 +1,14 @@
 #import "SGAutoMixStructure.h"
+#import "SGAutoMixPlanner.h"
 #import "AutoMix.h"
+#import "Core/SGPrefs.h"
+#import "Shared/Lyrics/Lyrics.h"
+#import "Shared/LyricsSources/LyricsSourceState.h"
 #import "Shared/SpotifyMetadata/SGSpotifyAlbumIdentity.h"
 #import "Shared/SpotifyMetadata/SGSpotifyMetadata.h"
+#if SG_DRIVER
+#import "Core/SGLog.h"
+#endif
 
 static double value(id number) {
     return [number isKindOfClass:NSNumber.class] ? [number doubleValue] : NAN;
@@ -70,32 +77,119 @@ static double value(id number) {
 }
 @end
 
-static NSMutableDictionary<NSString *, id> *maps;
+@interface SGAutoMixTrack : NSObject
+@property (nonatomic, copy) NSString *identifier;
+@property (nonatomic) SGAutoMixSongMap *map;
+@property (nonatomic) SGAutoMixGrid *grid;
+@property (nonatomic) BOOL requested;
+@end
+@implementation SGAutoMixTrack @end
+
+static NSMutableDictionary<NSString *, SGAutoMixTrack *> *maps;
+static NSArray *plannedInputs;
+static SGAutoMixPlan cached;
 
 SGAutoMixSongMap *SGAutoMixMap(NSString *uri) {
-    id map = uri ? maps[uri] : nil;
-    return map == NSNull.null ? nil : map;
+    return uri ? maps[uri].map : nil;
+}
+
+#if SG_DRIVER
+BOOL SGAutoMixHasGrid(NSString *uri) {
+    return uri && maps[uri].grid;
+}
+#endif
+
+static NSData *sung(NSArray *lines) {
+    NSMutableData *ranges = [NSMutableData data];
+    for (SGKaraokeLine *line in lines) {
+        if (line.timing == SGKaraokeTimingNone || !line.words.count || line.end <= line.start) continue;
+        SGAutoMixSung range = {line.start / 1000., line.end / 1000.};
+        [ranges appendBytes:&range length:sizeof range];
+    }
+    return ranges;
+}
+
+BOOL SGAutoMixSongPlan(NSString *from, NSString *to, double duration, double nextDuration,
+                       uint64_t recent, SGAutoMixPlan *result) {
+    SGAutoMixGrid *a = maps[from].grid, *b = maps[to].grid;
+    if (!a || !b || !(duration > 0 && nextDuration > 0)) return NO;
+    NSArray *lyricsA = SGKaraokeInstalledLines(maps[from].identifier);
+    NSArray *lyricsB = SGKaraokeInstalledLines(maps[to].identifier);
+    NSArray *inputs = @[a, b, @(duration), @(nextDuration), lyricsA ?: NSNull.null, lyricsB ?: NSNull.null, @(recent)];
+    if (![inputs isEqual:plannedInputs]) {
+        plannedInputs = inputs;
+        NSData *left = sung(lyricsA), *right = sung(lyricsB);
+        if (!SGAutoMixChoose((SGAutoMixSong){a, duration, left}, (SGAutoMixSong){b, nextDuration, right}, recent, &cached))
+            cached = (SGAutoMixPlan){0};
+    }
+    if (!cached.seconds) return NO;
+    *result = cached;
+    return YES;
+}
+
+static void requestGrids(NSArray<NSString *> *uris) {
+    NSDictionary *pending = maps.copy;
+    NSData *body = SGSpotifyExtensionRequest(uris, @[@(SGAutoMixGridKind), @(SGAutoMixAttributesKind), @(SGAutoMixWaveKind)]);
+    SGSpotifyMetadataRequest(SGSpotifyExtendedMetadataPath, body, ^(NSData *data, NSInteger status, NSError *error) {
+#if SG_DRIVER
+        if (error || status != 200) SGLog(@"automix probe: metadata HTTP %ld error %ld", (long)status, (long)error.code);
+#endif
+        if (error || status != 200) return;
+        NSDictionary *values = SGAutoMixMetadataValues(data);
+        NSMutableDictionary *grids = [NSMutableDictionary dictionary];
+        for (NSString *uri in uris) {
+            grids[uri] = [SGAutoMixGrid decode:values[uri]];
+#if SG_DRIVER
+            NSDictionary<NSNumber *, NSData *> *fields = values[uri];
+            SGLog(@"automix probe: metadata %@ 217=%lu 222=%lu 237=%lu grid=%d", uri,
+                  (unsigned long)fields[@(SGAutoMixGridKind)].length, (unsigned long)fields[@(SGAutoMixAttributesKind)].length,
+                  (unsigned long)fields[@(SGAutoMixWaveKind)].length, grids[uri] != nil);
+#endif
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            BOOL changed = NO;
+            for (NSString *uri in grids) if (maps[uri] == pending[uri]) {
+                maps[uri].grid = grids[uri];
+                changed = YES;
+            }
+            if (changed) [NSNotificationCenter.defaultCenter postNotificationName:SGTransitionSettingsDidChangeNotification object:nil];
+        });
+    });
 }
 
 void SGAutoMixAskStructure(NSString *from, NSString *to) {
     if (!from || !to) {
         maps = nil;
+        plannedInputs = nil;
         return;
     }
     if (!maps) maps = [NSMutableDictionary dictionary];
     for (NSString *uri in maps.allKeys)
-        if (![uri isEqual:from] && ![uri isEqual:to]) [maps removeObjectForKey:uri];
+        if (![uri isEqual:from] && ![uri isEqual:to]) {
+            [maps removeObjectForKey:uri];
+            plannedInputs = nil;
+        }
+    BOOL aware = SGFlag(SGKeyAutoMixSongAware, YES);
+    NSMutableArray *needed = [NSMutableArray array];
     for (NSString *uri in @[from, to]) {
-        if (maps[uri] || !SGSpotifyValidURI(uri, @"track")) continue;
-        maps[uri] = NSNull.null;
-        NSString *identifier = [uri substringFromIndex:@"spotify:track:".length];
-        NSString *path = [NSString stringWithFormat:@"audio-attributes/v1/audio-analysis/%@?format=json", identifier];
+        SGAutoMixTrack *track = maps[uri];
+        if (!track && !SGSpotifyValidURI(uri, @"track")) continue;
+        if (!track) track = [SGAutoMixTrack new];
+        if (aware && !track.requested) {
+            [needed addObject:uri];
+            track.requested = YES;
+        }
+        if (maps[uri]) continue;
+        maps[uri] = track;
+        track.identifier = [uri substringFromIndex:@"spotify:track:".length];
+        NSString *path = [NSString stringWithFormat:@"audio-attributes/v1/audio-analysis/%@?format=json", track.identifier];
         SGSpotifyJSON(path, ^(id json, NSInteger status) {
-            if (maps[uri] != NSNull.null || status != 200) return;
+            if (maps[uri] != track || status != 200) return;
             SGAutoMixSongMap *map = [SGAutoMixSongMap read:json];
             if (!map) return;
-            maps[uri] = map;
+            track.map = map;
             [NSNotificationCenter.defaultCenter postNotificationName:SGTransitionSettingsDidChangeNotification object:nil];
         });
     }
+    if (needed.count) requestGrids(needed);
 }

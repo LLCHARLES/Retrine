@@ -3,6 +3,7 @@
 #import "Core/SGLocalize.h"
 #import "Settings/SGPage.h"
 #import "Settings/SGPageStyle.h"
+#import "Redesigned/Kit/SGRTokens.h"
 #import "LyricsLook.h"
 #import "SGRKaraokeView.h"
 
@@ -24,6 +25,7 @@
     _nameLabel.numberOfLines = 0;
     _nameLabel.textColor = UIColor.whiteColor;
     _check = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"checkmark.circle.fill"]];
+    _check.clipsToBounds = YES;   // its backing is a circle under the tick, not a square
     [self.contentView addSubview:_nameLabel];
     [self.contentView addSubview:_check];
     return self;
@@ -34,6 +36,7 @@
     CGFloat titleHeight = ceil([_nameLabel sizeThatFits:CGSizeMake(MAX(1, width - 80), CGFLOAT_MAX)].height);
     _nameLabel.frame = CGRectMake(16, 12, MAX(1, width - 80), titleHeight);
     _check.frame = CGRectMake(width - 44, 12, 24, 24);
+    _check.layer.cornerRadius = 12;
     CGFloat top = CGRectGetMaxY(_nameLabel.frame) + 8;
     _preview.frame = CGRectMake(0, top, width, MAX(0, self.contentView.bounds.size.height - top));
 }
@@ -51,11 +54,15 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = SGL(@"settings.lyricsstyle.title", @"Lyrics styles");
-    self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    self.tableView.backgroundColor = UIColor.blackColor;
     [self.tableView registerClass:SGRLyricsStyleCell.class forCellReuseIdentifier:@"style"];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(selectionChanged)
         name:SGRLyricsStyleDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(dressSeparators) name:SGPageThemeDidChange object:nil];
+    [self dressSeparators];
+}
+// The sample cells stay dark in every theme, where a light theme's own hairline does not show.
+- (void)dressSeparators {
+    if (SGPageColors) self.tableView.separatorColor = SGRStockHairline();
 }
 - (void)dealloc {
     [NSNotificationCenter.defaultCenter removeObserver:self];
@@ -69,6 +76,8 @@
 - (void)markCell:(SGRLyricsStyleCell *)cell identifier:(NSString *)identifier {
     BOOL selected = [identifier isEqualToString:SGRLyricsStyleNow()];
     cell.check.hidden = !selected;
+    cell.check.tintColor = SGAccentMark();
+    cell.check.backgroundColor = SGPageBackground();
     cell.accessibilityTraits = UIAccessibilityTraitButton | (selected ? UIAccessibilityTraitSelected : 0);
 }
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {

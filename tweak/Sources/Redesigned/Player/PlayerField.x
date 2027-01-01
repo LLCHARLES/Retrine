@@ -168,7 +168,12 @@ SGRLyricsBackgroundKind SGRLyricsBackground(void) {
 static SGRLyricsBackgroundKind lyricsChoice(void) {
     if (!SGRPlayerLyricsOpen() && !SGRLandscapeLyricsField()) return SGRLyricsBackgroundPlayer;
     SGRLyricsBackgroundKind choice = SGRLyricsBackground();
-    if (choice == SGRLyricsBackgroundAnimated && (SGOptimizedModeActive() || SGRReduceMotion() || SGRMotionHeldForPowerOrHeat()))
+    // A held full-screen still belongs to the thumbnail, not to the field behind the lines.
+    BOOL inheritedStill = choice == SGRLyricsBackgroundPlayer && SGRPlayerLyricsOpen() &&
+        !SGRPlayerTwoColumns() && !SGRLandscapeLyricsField() &&
+        SGRPlayerRenderedBackground() == SGRPlayerBackgroundAnimated && SGRPlayerStillOn();
+    if ((choice == SGRLyricsBackgroundAnimated || inheritedStill) &&
+        (SGOptimizedModeActive() || SGRReduceMotion() || SGRMotionHeldForPowerOrHeat()))
         return SGRLyricsBackgroundStill;
     return choice;
 }
@@ -276,16 +281,26 @@ void SGRSyncLyricsBackground(void) {
     SGRBackdropInkFollow(0);
 }
 
+void SGRPlayerBackgroundStoredChange(SGRPlayerBackgroundKind old) {
+    SGRPlayerBackgroundKind kind = SGRPlayerBackground();
+    if (old == kind) return;
+    if (lyricsChoice() != sg_lyricsBackground) {
+        SGRSyncLyricsBackground();
+        return;
+    }
+    BOOL motionChanged = !sg_lyricsBackground && (kind == SGRPlayerBackgroundAnimated || old == SGRPlayerBackgroundAnimated);
+    if (sg_field.window) reconcileField(motionChanged);
+    else if (motionChanged) SGRPlayerBackgroundDidChange();
+    SGRBackdropInkFollow(0);
+}
+
 static void commitBackground(SGRPlayerBackgroundKind kind, dispatch_block_t changed) {
     SGRPlayerBackgroundKind old = SGRPlayerBackground();
     if (old == kind) return;
     if (!SGRPlayerBackgroundFromArtwork(kind) && SGRPlayerBackgroundFromArtwork(old))
         SGSetInt(SGRKeyPlayerArtworkBackground, old);
     SGSetInt(SGCurrentVisualMode() ? SGKeyModePlayerBackground : SGRKeyPlayerBackground, kind);
-    BOOL motionChanged = !sg_lyricsBackground && (kind == SGRPlayerBackgroundAnimated || old == SGRPlayerBackgroundAnimated);
-    if (sg_field.window) reconcileField(motionChanged);
-    else if (motionChanged) SGRPlayerBackgroundDidChange();
-    SGRBackdropInkFollow(0);
+    SGRPlayerBackgroundStoredChange(old);
     if (changed) changed();
 }
 

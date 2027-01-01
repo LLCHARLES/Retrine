@@ -77,7 +77,8 @@ typedef NS_ENUM(NSInteger, SGActionStyle) {
 // A choice row (SGChoiceRow): its page is the list of its choices, not a page of rows of its own.
 @property (nonatomic) BOOL choice;
 // A choice row's: a line under each name in its list, in the same order, and what runs once one is stored.
-// A picture row shows the picked one's under its cards, in the room of the longest, so a pick moves no row.
+// A picture row shows the picked one's under its cards, in the room of the longest, so a pick moves no row; at the accessibility sizes in
+// its own.
 @property (nonatomic, copy) NSArray<NSString *> *choiceNotes;
 @property (nonatomic, copy) UIImage *(^choiceThumbnail)(NSUInteger index);
 @property (nonatomic, copy) NSString *choiceFooter;   // under a choice row's list
@@ -217,6 +218,8 @@ void SGChooseSheetColor(UIViewController *content, NSInteger rgb);
 UIColor *SGColorRGB(NSInteger rgb);   // 0xRRGGBB, opaque
 SGModRow *SGLinkRow(NSString *title, NSString *subtitle, NSString *url);
 SGModRow *SGStatActionRow(NSString *title, NSString *subtitle, NSString *(^value)(void), void (^action)(void));
+// A key or login cookie of the user's: whether one is saved, and a tap to add, replace or remove it.
+SGModRow *SGKeyRow(NSString *title, NSString *subtitle, BOOL (^saved)(void), void (^action)(void));
 SGModSection *SGSection(NSString *title, NSArray<SGModRow *> *rows);
 SGModSection *SGNotedSection(NSString *title, NSArray<SGModRow *> *rows, NSString *footer);
 // Gives a row its leading symbol, drawn on a gray tile unless the row has a color of its own.

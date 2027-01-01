@@ -3,7 +3,7 @@
 
 // Lays a clear pull-down button over `cell`, which VoiceOver reads as the row. A cell given one must have a reuse
 // identifier of its own, or none: the button and what VoiceOver reads stay with it.
-static inline void SGRowMenu(UITableViewCell *cell, NSString *label, NSString *value, UIMenu *menu) {
+static inline UIButton *SGRowMenu(UITableViewCell *cell, NSString *label, NSString *value, UIMenu *menu) {
     static const NSInteger tag = 0x53474d55;
     UIButton *button = (UIButton *)[cell viewWithTag:tag];
     if (!button) {
@@ -21,4 +21,5 @@ static inline void SGRowMenu(UITableViewCell *cell, NSString *label, NSString *v
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
     cell.isAccessibilityElement = NO;
     cell.accessibilityElements = @[button];
+    return button;
 }

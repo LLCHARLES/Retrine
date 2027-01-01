@@ -29,6 +29,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRFocus.h"
 #import "Redesigned/Kit/SGRPass.h"
+#import "Redesigned/Playlist/Playlist.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SongMenuSheet.h"
@@ -114,6 +115,7 @@ static NSString *createKind(UIView *source) {
 
 @class SGRMenuSession;
 static __weak SGRMenuSession *sg_song;
+static __weak SGRMenuSession *sg_page;
 // The session whose pick is being fired on its hidden sheet, for a page the row pushes inside the sheet.
 static __weak SGRMenuSession *sg_firing;
 // Own the outstanding request after the anchor releases its menu. Adoption transfers ownership to the
@@ -288,6 +290,8 @@ static SGRMenuAnchor *anchorIn(UIView *host);
 @property (nonatomic, weak) UIControl *spotify;
 @property (nonatomic, weak) UIViewController *presenter;
 @property (nonatomic, weak) UIViewController *presented;
+@property (nonatomic, weak) UIViewController *pageSheet;
+@property (nonatomic, weak) SGRMenuSession *pendingSong;
 @property (nonatomic, weak) UIPresentationController *showing;
 @property (nonatomic, weak) UIView *hiddenContainer;
 @property (nonatomic) BOOL boundPresentation;
@@ -315,6 +319,7 @@ static SGRMenuAnchor *anchorIn(UIView *host);
 - (void)menuEnded;
 - (UIView *)container;
 - (void)requestSheet;
+- (void)dispatchRequestedSheet;
 - (void)releaseRequest;
 - (void)bindPlayerButton:(UIControl *)button;
 - (void)adoptSheet:(UIViewController *)presented from:(UIViewController *)presenter completion:(void (^)(void))completion;
@@ -554,7 +559,9 @@ static void lightRow(SGRMenuSession *session, BOOL lit) {
 }
 
 - (UIContextMenuConfiguration *)contextMenuInteraction:(UIContextMenuInteraction *)interaction configurationForMenuAtLocation:(CGPoint)location {
-    if (self.row && (sg_song || sg_requesting)) return nil;
+    SGRMenuSession *page = self.row && sg_page.anchor.window == self.window ? sg_page : nil;
+    if (self.row && (sg_song || sg_requesting || SGRPinnedMoreRecentButton() ||
+                     (page && !page.ended && (!page.opened || page.presented.presentingViewController)))) return nil;
     if (!self.session) {
         [self beginSession];
         UIMenu *menu = [self.session menu];
@@ -638,13 +645,29 @@ static void preparePopover(UIViewController *presented, SGRMenuSession *session,
 static NSMutableArray<SGRSheetCredit *> *sg_playerCredits;
 static char kRetiredCredits;
 
-static void retireDirectOwner(UIViewController *controller, SGRMenuSession *session) {
-    if (!session.direct || !session.ended || objc_getAssociatedObject(controller, &kSessionKey) != session) return;
-    // An outstanding response can still arrive on a different controller, but it
-    // cannot claim a fresh showing of the one that already supplied this sheet.
-    objc_setAssociatedObject(controller, &kRetiredCredits, sg_playerCredits.count ? sg_playerCredits.copy : nil,
-                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+static void retireOwner(UIViewController *controller, SGRMenuSession *session) {
+    if (!session || (session.direct && !session.ended) || objc_getAssociatedObject(controller, &kSessionKey) != session) return;
     objc_setAssociatedObject(controller, &kSessionKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (session.direct) {
+        // An outstanding response cannot claim a fresh showing of the controller that already supplied its sheet.
+        objc_setAssociatedObject(controller, &kRetiredCredits, sg_playerCredits.count ? sg_playerCredits.copy : nil,
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    } else {
+        session.ended = YES;
+        if (session.anchor.session == session) session.anchor.session = nil;
+        if (sg_page == session) sg_page = nil;
+        UIViewController *sheet = session.pageSheet;
+        if (sheet) {
+            SGRPinnedMoreEnded(controller, sheet);
+            SGRPlaylistMenuInstall(sheet);
+        }
+        SGRMenuSession *song = session.pendingSong;
+        // UIKit still links the old presenter during viewDidDisappear:.
+        if (song) dispatch_async(dispatch_get_main_queue(), ^{
+            if (sg_page || SGRPinnedMoreRecentButton() || sg_requesting != song) [song menuEnded];
+            else [song dispatchRequestedSheet];
+        });
+    }
     UIView *container = session.hiddenContainer;
     if (!session.revealed) {
         container.alpha = 1;
@@ -655,10 +678,10 @@ static void retireDirectOwner(UIViewController *controller, SGRMenuSession *sess
 
 static SGRMenuSession *presentationOwner(UIViewController *controller) {
     SGRMenuSession *session = objc_getAssociatedObject(controller, &kSessionKey);
-    if (!session.direct || !session.ended || !session.boundPresentation) return session;
+    if (!session.boundPresentation || (session.direct && !session.ended)) return session;
     UIViewController *outer = outerController(controller);
     if (outer.presentingViewController && session.showing == outer.presentationController) return session;
-    retireDirectOwner(controller, session);
+    retireOwner(controller, session);
     return nil;
 }
 
@@ -666,7 +689,7 @@ static void dismissSheet(UIViewController *presenter, dispatch_block_t completio
     UIViewController *controller = presenter.presentedViewController;
     SGRMenuSession *owner = objc_getAssociatedObject(controller, &kSessionKey);
     [presenter dismissViewControllerAnimated:NO completion:^{
-        if (!controller.presentingViewController) retireDirectOwner(controller, owner);
+        if (!controller.presentingViewController) retireOwner(controller, owner);
         if (completion) completion();
     }];
 }
@@ -779,7 +802,7 @@ static UIViewController *menuSource(UIView *button) {
     NSMutableSet<NSString *> *_liveChecks;
     BOOL _stalePlayer;
     NSTimer *_poll;
-    BOOL _rowsActive, _rowsRequested, _rowsExhausted, _readingRows;
+    BOOL _rowsRequested, _rowsExhausted, _readingRows;
     NSUInteger _rowAttempts;
     CFTimeInterval _openedAt, _askedAt;
     // The menu is asked for while the sheet's presentation is still under way, which UIKit takes only some of
@@ -799,9 +822,9 @@ static UIViewController *menuSource(UIView *button) {
 
 - (instancetype)init {
     if (!(self = [super init])) return nil;
-    _rowsActive = UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
-    [center addObserver:self selector:@selector(rowsResigned) name:UIApplicationWillResignActiveNotification object:nil];
+    [center addObserver:self selector:@selector(pauseRows) name:UIApplicationDidEnterBackgroundNotification object:nil];
+    [center addObserver:self selector:@selector(rowsWillEnterForeground) name:UIApplicationWillEnterForegroundNotification object:nil];
     [center addObserver:self selector:@selector(rowsActivated) name:UIApplicationDidBecomeActiveNotification object:nil];
     return self;
 }
@@ -813,14 +836,38 @@ static UIViewController *menuSource(UIView *button) {
     [NSNotificationCenter.defaultCenter removeObserver:self];
 }
 
-- (void)rowsResigned {
-    _rowsActive = NO;
+- (void)releaseUnshownSheet {
+    if (!self.presented || self.displayed || self.ended || self.revealed) return;
+    if (self.direct) [self menuEnded];
+    else [self reveal];
+}
+
+- (void)pauseRows {
     [_poll invalidate];
     _poll = nil;
+    if (self.song && !_dispatched && sg_requesting == self) {
+        [self releaseRequest];
+        [self menuEnded];
+        return;
+    }
+    [self releaseUnshownSheet];
+}
+
+- (BOOL)continueRowWork {
+    if (UIApplication.sharedApplication.applicationState != UIApplicationStateBackground) return YES;
+    [self pauseRows];
+    return NO;
+}
+
+- (void)rowsWillEnterForeground {
+    // UIKit can still report Background during this notification.
+    if (UIApplication.sharedApplication.applicationState == UIApplicationStateBackground)
+        dispatch_async(dispatch_get_main_queue(), ^{ [self rowsActivated]; });
+    else [self rowsActivated];
 }
 
 - (void)rowsActivated {
-    _rowsActive = YES;
+    if (self.revealed || (self.ended && !_waiting)) return;
     [self rowsChanged];
     if (_rowsRequested) [self pollRows];
 }
@@ -865,6 +912,10 @@ static UIViewController *menuSource(UIView *button) {
 }
 
 - (void)playerTableReloaded:(UITableView *)table {
+    if (self.pageLayoutKey && _awaitingPage) {
+        [self sheetLaidOut];
+        return;
+    }
     if (!self.playerIdentity || table != _table) return;
     _visibleInputs = nil;
     [self sheetLaidOut];
@@ -909,7 +960,7 @@ static UIViewController *menuSource(UIView *button) {
 }
 
 - (UIViewController *)sheet {
-    return sheetIn(self.presented);
+    return self.pageSheet ?: sheetIn(self.presented);
 }
 
 // The presentation's container, which the sheet is hidden in. Asked of the controller UIKit presented: a
@@ -920,8 +971,9 @@ static UIViewController *menuSource(UIView *button) {
 }
 
 - (void)open {
-    if (self.opened) return;
+    if (self.opened || self.ended) return;
     self.opened = YES;
+    _awaitingPage = NO;
     SGRMenuAnchor *anchor = self.anchor;
     if (!anchor.window || !self.presented.presentingViewController) {
         SGLog(@"system menu: the ⋯ left the screen before its menu could open, Spotify's sheet shown");
@@ -957,12 +1009,12 @@ static UIViewController *menuSource(UIView *button) {
         [self reveal];
         return;
     }
+    _awaitingPage = NO;
     if (!self.direct && !_groups && !_rowsExhausted && ![self readRows]) {
         _early = NO;
-        if (self.opened) {
-            _awaitingPage = YES;
-            [self pollRows];
-        }
+        // A page reload can deliver the rows before the sheet finishes presenting.
+        _awaitingPage = self.opened || self.pageLayoutKey != nil;
+        if (_awaitingPage) [self pollRows];
         return;
     }
     if (!_askedAt) _askedAt = CACurrentMediaTime();
@@ -1106,7 +1158,11 @@ static UIViewController *menuSource(UIView *button) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kRequestWindow * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         SGRMenuSession *session = weakSelf;
         // The sheet up in the mod's window, or a newer request, ended this one; its old timeout must do nothing.
-        if (!session || session->_arrived || (!session.libraryCreate && sg_requesting && sg_requesting != session)) return;
+        if (!session || session->_arrived) return;
+        if (!session.libraryCreate && sg_requesting && sg_requesting != session) {
+            if (session.song && !session.displayed && !session.presented) [session menuEnded];
+            return;
+        }
         if (session->_cancelled || session->_groups) {
             [session releaseRequest];
             return;
@@ -1158,9 +1214,14 @@ static BOOL sharesPlayerWindow(UIWindow *source, UIWindow *anchor) {
 
 - (void)dispatchRequestedSheet {
     if (_dispatched || sg_requesting != self || (self.ended && !_waiting && !self.pick)) return;
+    if (self.song && ![self continueRowWork]) return;
     if (self.song && ![self.song isEqual:songOf(self.spotify)]) {
         [self releaseRequest];
         [self menuEnded];
+        return;
+    }
+    if (self.song && sg_page.ended && sg_page.anchor.window == self.anchor.window && sg_page.presented.presentingViewController) {
+        sg_page.pendingSong = self;
         return;
     }
     if (![self acceptPlayerSheet]) {
@@ -2009,30 +2070,31 @@ static BOOL samePlayerGroups(NSArray<NSArray<SGRSheetRow *> *> *before, NSArray<
 #pragma mark the rows
 
 - (void)pollRows {
+    if (_poll || _groups || self.revealed || (self.ended && !_waiting) || _rowAttempts >= (NSUInteger)ceil(kQuickWait / kRowsPoll)) return;
     _rowsRequested = YES;
-    if (_poll || !_rowsActive || UIApplication.sharedApplication.applicationState != UIApplicationStateActive
-        || _groups || self.revealed || (self.ended && !_waiting) || _rowAttempts >= (NSUInteger)ceil(kQuickWait / kRowsPoll)) return;
+    if (![self continueRowWork]) return;
     __weak SGRMenuSession *weakSelf = self;
     // In the common modes, so a scroll through the menu does not hold the rows back.
     _poll = [NSTimer timerWithTimeInterval:kRowsPoll repeats:YES block:^(NSTimer *timer) {
         SGRMenuSession *session = weakSelf;
-        if (session) session->_rowAttempts++;
-        if (!session || !session->_rowsActive || UIApplication.sharedApplication.applicationState != UIApplicationStateActive
-            || session.revealed || (session.ended && !session->_waiting) || [session readRows]
+        if (![session continueRowWork]) {
+            [timer invalidate];
+            return;
+        }
+        session->_rowAttempts++;
+        if (session.revealed || (session.ended && !session->_waiting) || [session readRows]
             || session->_rowAttempts >= (NSUInteger)ceil(kQuickWait / kRowsPoll)) {
             [timer invalidate];
-            if (session) {
-                session->_poll = nil;
-                session->_rowsRequested = NO;
-                if (!session->_groups && session->_rowAttempts >= (NSUInteger)ceil(kQuickWait / kRowsPoll)) {
-                    session->_rowsExhausted = YES;
-                    [session completeRowWaiters];
-                    if ((session.libraryCreate || session.song) && !session.ended) [session reveal];
-                    else if (session->_awaitingPage) {
-                        session->_awaitingPage = NO;
-                        [session present];
-                    } else [session refreshPlayerMenu];
-                }
+            session->_poll = nil;
+            session->_rowsRequested = NO;
+            if (!session->_groups && session->_rowAttempts >= (NSUInteger)ceil(kQuickWait / kRowsPoll)) {
+                session->_rowsExhausted = YES;
+                [session completeRowWaiters];
+                if ((session.libraryCreate || session.song) && !session.ended) [session reveal];
+                else if (session->_awaitingPage) {
+                    session->_awaitingPage = NO;
+                    [session present];
+                } else [session refreshPlayerMenu];
             }
         }
     }];
@@ -2041,7 +2103,7 @@ static BOOL samePlayerGroups(NSArray<NSArray<SGRSheetRow *> *> *before, NSArray<
 
 // Reads the sheet's rows once it has them, and runs what waited for them. Whether they are read.
 - (BOOL)readRows {
-    if (_readingRows || !_rowsActive || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return NO;
+    if (_readingRows || ![self continueRowWork]) return NO;
     if ((self.ended && !_waiting) || ![self acceptPlayerSheet]) return YES;
     if (_groups && !self.playerIdentity) return YES;
     UIViewController *sheet = self.sheet;
@@ -2094,7 +2156,8 @@ static BOOL samePlayerGroups(NSArray<NSArray<SGRSheetRow *> *> *before, NSArray<
         else if (!self.anchor.window || ![self.anchor openDropdown]) [self reveal];
     } else if (_awaitingPage) {
         _awaitingPage = NO;
-        dispatch_async(dispatch_get_main_queue(), ^{ [self present]; });
+        if (self.opened) dispatch_async(dispatch_get_main_queue(), ^{ [self present]; });
+        else dispatch_async(dispatch_get_main_queue(), ^{ [self tryEarly]; });
     } else if (!self.direct && self.displayed && !self.ended) [self refreshPageMenu];
 
     [self completeRowWaiters];
@@ -2105,6 +2168,7 @@ static BOOL samePlayerGroups(NSArray<NSArray<SGRSheetRow *> *> *before, NSArray<
 - (NSArray *)snapshotTable:(UITableView *)table sheet:(UIViewController *)sheet
                nativeCount:(NSUInteger *)read controlCount:(NSUInteger *)mod {
     SGAlbumQueueInstall(sheet);
+    SGRPlaylistMenuInstall(sheet);
     SGArtistProfileInstall(sheet);
     SGFolderMenuInstall(sheet);
     SGStatsMenuInstall(sheet);
@@ -2346,6 +2410,7 @@ static BOOL sameToggle(NSString *cached, NSString *live) {
 - (void)menuEnded {
     if (self.ended) return;
     self.ended = YES;
+    if (self.pageSheet) SGRPinnedMoreClosing(self.pageSheet);
     if (self.playerIdentity) [self expirePlayerCredits];
     if (sg_expiredPlayer == self) sg_expiredPlayer = nil;
     if (sg_song == self) sg_song = nil;
@@ -2441,9 +2506,10 @@ static BOOL sameToggle(NSString *cached, NSString *live) {
 - (void)hide {
     if (self.revealed || (self.ended && sg_firing == self)) return;
     if (self.direct && presentationOwner(self.presented) != self) return;
+    if (!self.displayed && !self.ended && ![self continueRowWork]) return;
     UIPresentationController *presentation = outerController(self.presented).presentationController;
     UIView *container = presentation.containerView;
-    if (self.direct && container && !self.boundPresentation) {
+    if (container && !self.boundPresentation) {
         self.showing = presentation;
         self.hiddenContainer = container;
         self.boundPresentation = YES;
@@ -2509,29 +2575,24 @@ static BOOL sameToggle(NSString *cached, NSString *live) {
 
 @end
 
-// The session on the sheet or a controller it is inside of. With `fresh`, as the sheet appears, a session whose
-// menu has opened is an earlier showing's (a controller Spotify kept and shows again): it is let go, so this
-// showing is looked at afresh rather than left to a session that is over.
-static SGRMenuSession *sessionFor(UIViewController *controller, BOOL fresh) {
+// A wrapper can finish presenting before forwarding viewWillAppear: to a child still waiting for rows.
+static SGRMenuSession *sessionFor(UIViewController *controller) {
     for (UIViewController *vc = controller; vc; vc = vc.parentViewController) {
         SGRMenuSession *session = presentationOwner(vc);
-        if (!session) continue;
-        if (!fresh || !session.opened || session.direct || presentedInTree(outerController(vc))) return session;
-        SGLog(@"system menu: a ⋯ sheet appears again holding an earlier showing's session (on %@), let go", NSStringFromClass(vc.class));
-        objc_setAssociatedObject(vc, &kSessionKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (session) return session;
     }
     return nil;
 }
 
 BOOL SGPlayerMenuReplaced(UIViewController *menu) {
-    SGRMenuSession *session = sessionFor(menu, NO);
+    SGRMenuSession *session = sessionFor(menu);
     return session && !session.revealed;
 }
 
 // Even a batch with unchanged counts can replace offscreen actions. Invalidate
 // after UIKit applies the mutation; nested notifications share one deferred read.
 static void playerTableReloaded(UITableView *table) {
-    [sessionFor(menuSource(table), NO) playerTableReloaded:table];
+    [sessionFor(menuSource(table)) playerTableReloaded:table];
 }
 
 %hook _TtC24ContextMenu_InternalImplP33_8435B466A27588C97AB8E35FE583992A20ContextMenuTableView
@@ -2789,25 +2850,32 @@ static SGRMenuSession *takeOver(UIViewController *presented, NSString *via) {
     session.presented = presented;
     session.anchor = anchorIn(button);
     objc_setAssociatedObject(presented, &kSessionKey, session, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    // The tap's claim is this sheet's: a track row's ⋯ tapped while it still runs gets Spotify's sheet, not this menu.
-    if (!create) SGRPinnedMoreTaken();
+    if (!create && button == SGRPinnedMoreRecentButton()) {
+        sg_page = session;
+        session.pageSheet = sheet;
+        SGRPinnedMoreTaken(presented, sheet);
+        if ([session.pageLayoutKey isEqual:SGRKeyAlbumMenuLayout]) SGAlbumQueueClaimSource(sheet);
+    }
     SGLog(@"system menu: the %@ taken over %@", create ? @"Library +'s Create sheet" : @"⋯ sheet", via);
     return session;
 }
 
-// Should neither appearance call come to a sheet taken over as it laid out, its menu opens once its
-// presentation is over all the same: looked at every tenth of a second for up to 3 s.
+// A wrapper need not forward viewDidAppear: to a child attached during its own presentation.
 static void openWhenUp(SGRMenuSession *session, UIViewController *sheet, int tries) {
     __weak UIViewController *weakSheet = sheet;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         UIViewController *up = weakSheet;
-        if (session.opened || !up) return;
+        if (session.opened) return;
+        if (!up) {
+            [session releaseUnshownSheet];
+            return;
+        }
         UIViewController *outer = outerController(up);
         if ((!up.viewIfLoaded.window || outer.isBeingPresented) && tries < 30) {
             openWhenUp(session, up, tries + 1);
             return;
         }
-        SGLog(@"system menu: the ⋯ sheet taken over as it laid out did not say it appeared, its menu opened anyway");
+        SGLog(@"system menu: the ⋯ sheet did not say it appeared, its menu opened anyway");
         [session open];
     });
 }
@@ -2841,6 +2909,7 @@ static SGRMenuSession *pendingSheetRequest(void) {
 - (void)viewDidDisappear:(BOOL)animated {
     %orig;
     SGRMenuSession *retired = objc_getAssociatedObject(self, &kSessionKey);
+    if (retired.pageSheet && (self.isBeingDismissed || !self.presentingViewController)) retireOwner(self, retired);
     if (retired.libraryCreate && (self.isBeingDismissed || !self.presentingViewController)) {
         [retired restorePresenterDimmers];
         if (retired.direct && !retired.ended && !retired.revealed) {
@@ -2865,8 +2934,18 @@ static SGRMenuSession *pendingSheetRequest(void) {
         %orig;
         return;
     }
-    if (!presented.presentingViewController)
-        retireDirectOwner(presented, objc_getAssociatedObject(presented, &kSessionKey));
+    if (!presented.presentingViewController) {
+        SGRMenuSession *owner = objc_getAssociatedObject(presented, &kSessionKey);
+        // An off-window layout can consume the tap before UIKit creates the first container.
+        if (owner.pageSheet && !owner.boundPresentation && !owner.ended && !owner.revealed && owner.pageSheet == sheetIn(presented)) {
+            %orig(presented, NO, ^{
+                if (completion) completion();
+                [owner open];
+            });
+            return;
+        }
+        retireOwner(presented, owner);
+    }
     UIWindow *in = self.viewIfLoaded.window;
     // The sheet the player's menu asked Spotify for: into the mod's window, unseen.
     SGRMenuSession *requesting = pendingSheetRequest();
@@ -2876,7 +2955,7 @@ static SGRMenuSession *pendingSheetRequest(void) {
         %orig;
         return;
     }
-    BOOL wrapper = (requesting || credit) && [presented isKindOfClass:NSClassFromString(@"NavigationUI_SheetImpl.ContainerViewController")];
+    BOOL wrapper = (requesting || credit || claimRecent()) && [presented isKindOfClass:NSClassFromString(@"NavigationUI_SheetImpl.ContainerViewController")];
     BOOL pending = (requesting || credit) && ![in isKindOfClass:SGRSheetWindow.class];
     BOOL create = pending && requesting.libraryCreate && in && in == requesting.spotify.window;
     UIViewController *player = pending && !requesting.libraryCreate && !isCreateSheet(candidate) &&
@@ -2928,6 +3007,16 @@ static SGRMenuSession *pendingSheetRequest(void) {
             sg_redirecting = previous;
             return;
         }
+    }
+    // Spotify 9.2.10 presents an empty wrapper before installing its page menu.
+    // Keep the unanimated presentation and its completion without claiming unrelated content.
+    if (wrapper && in && SGRPinnedMoreRecentButton().window == in && !sheetIn(presented)) {
+        %orig(presented, NO, ^{
+            if (completion) completion();
+            SGRMenuSession *page = sessionFor(presented);
+            if (page.pageSheet) [page open];
+        });
+        return;
     }
     SGRMenuSession *session = takeOver(presented, @"as it is presented");
     if (!session) {
@@ -2996,7 +3085,7 @@ static SGRMenuSession *claimPresentedPlayerSheet(UIViewController *outer, UIView
 - (void)viewDidLayoutSubviews {
     %orig;
     UIViewController *sheet = (UIViewController *)self;
-    SGRMenuSession *session = sessionFor(sheet, NO);
+    SGRMenuSession *session = sessionFor(sheet);
     // A lazy wrapper can attach its child after presentation without forwarding appearance.
     // Its first layout in the window counts, but not a relayout of a sheet already on screen.
     UIViewController *outer = outerController(sheet);
@@ -3016,16 +3105,19 @@ static SGRMenuSession *claimPresentedPlayerSheet(UIViewController *outer, UIView
 
 - (void)viewWillAppear:(BOOL)animated {
     %orig;
-    SGRMenuSession *session = sessionFor((UIViewController *)self, YES);
+    SGRMenuSession *session = sessionFor((UIViewController *)self);
     if (!session) session = claimPresentedPlayerSheet(outerController((UIViewController *)self), (UIViewController *)self);
-    if (!session) session = takeOver(outerController((UIViewController *)self), @"as it appears");
+    if (!session) {
+        session = takeOver(outerController((UIViewController *)self), @"as it appears");
+        if (session.pageSheet) openWhenUp(session, (UIViewController *)self, 0);
+    }
     if (session && !session.revealed) [session hide];
     if (session && !session.direct) dispatch_async(dispatch_get_main_queue(), ^{ [session tryEarly]; });
 }
 
 - (void)viewDidAppear:(BOOL)animated {
     %orig;
-    SGRMenuSession *session = sessionFor((UIViewController *)self, NO);
+    SGRMenuSession *session = sessionFor((UIViewController *)self);
     if (session && !session.opened) [session open];
 }
 %end
@@ -3036,7 +3128,7 @@ static SGRMenuSession *claimPresentedPlayerSheet(UIViewController *outer, UIView
 // as the ⋯ sheet is; its menu opens once its presentation is over (openWhenUp), the rows read as it lays out. Only a
 // sheet a touch on the + just asked for is taken (takeOver).
 static void passCreateSheet(UIViewController *sheet) {
-    SGRMenuSession *session = sessionFor(sheet, NO);
+    SGRMenuSession *session = sessionFor(sheet);
     UIViewController *outer = outerController(sheet);
     if (!session && sg_requesting.libraryCreate && outer.presentingViewController &&
         outer.presentingViewController.viewIfLoaded.window == sg_requesting.spotify.window &&
@@ -3076,7 +3168,7 @@ static void passCreateSheet(UIViewController *sheet) {
 - (void)viewDidDisappear:(BOOL)animated {
     %orig;
     UIViewController *sheet = (UIViewController *)self;
-    SGRMenuSession *session = sessionFor(sheet, NO);
+    SGRMenuSession *session = sessionFor(sheet);
     if (session.presented == sheet) [session restorePresenterDimmers];
 }
 %end

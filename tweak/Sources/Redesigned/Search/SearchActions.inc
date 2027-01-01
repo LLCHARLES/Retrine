@@ -272,10 +272,13 @@ static void updateRowCompletion(UICollectionView *list, UICollectionViewCell *ce
     }
 }
 
-// The row groups its own accessibility, and its 50x48 save slot forwards touches to an 18pt button.
+// The track groups its own accessibility, and its 50x48 save slot forwards touches to an 18pt button.
 // Expose that action beside the group without getting between SwipeView and its touch forwarder.
+static const CGFloat kTrackSaveWidth = 50;
+
 @interface SGRSearchSave : UIView
 @property(nonatomic, weak) UIButton *stock;
+@property(nonatomic, weak) UIView *row;
 @property(nonatomic, strong) UIView *plate;
 @property(nonatomic) CGFloat nativeTX;
 @property(nonatomic) CGFloat placedTX;
@@ -315,22 +318,71 @@ static void offsetSave(SGRSearchSave *save, CGFloat offset) {
 
 static void alignSave(UIView *row, UIView *card) {
     SGRSearchSave *save = objc_getAssociatedObject(row, &kSave);
-    if (!save) return;
-    UIView *plate = save.plate, *slot = plate.superview;
-    CGRect bounds = slot.bounds;
-    CGPoint center = CGPointMake(CGRectGetMidX(bounds), CGRectGetMidY(bounds));
-    if (card) {
-        CGRect face = SGFrameIn(card, slot);
-        CGFloat radius = CGRectGetWidth(plate.bounds) / 2;
-        // Keep the whole circle inside Spotify's original forwarding area.
-        if (row.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft)
-            center.x = MIN(CGRectGetMaxX(bounds) - radius, MAX(center.x, CGRectGetMinX(face) + kCardPadding + radius));
-        else
-            center.x = MAX(CGRectGetMinX(bounds) + radius, MIN(center.x, CGRectGetMaxX(face) - kCardPadding - radius));
+    if (!save.stock) return;
+    UIView *plate = save.plate, *host = plate.superview;
+    BOOL rtl = row.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    CGRect bounds = host.bounds;
+    if (!save.superview) {
+        // Album and playlist buttons fill a 48pt ElementView. Use the same column as the
+        // track's forwarding slot, not that element's native center, 8pt farther out.
+        bounds = SGFrameIn(save.row, host);
+        if (!rtl) bounds.origin.x = CGRectGetMaxX(bounds) - kTrackSaveWidth;
+        bounds.size.width = kTrackSaveWidth;
     }
+    CGPoint center = save.superview ? CGPointMake(CGRectGetMidX(bounds), CGRectGetMidY(bounds)) : save.stock.center;
+    CGFloat nativeX = center.x;
+    center.x = CGRectGetMidX(bounds);
+    // Without a card the menu highlights the track inset by one grid unit (lightRow).
+    CGRect face = card ? SGFrameIn(card, host) : CGRectInset(SGFrameIn(save.row, host), SGRGrid, 0);
+    CGFloat radius = CGRectGetWidth(plate.bounds) / 2;
+    // Keep the whole circle inside Spotify's original forwarding area.
+    if (rtl)
+        center.x = MIN(CGRectGetMaxX(bounds) - radius, MAX(center.x, CGRectGetMinX(face) + kCardPadding + radius));
+    else
+        center.x = MAX(CGRectGetMinX(bounds) + radius, MIN(center.x, CGRectGetMaxX(face) - kCardPadding - radius));
     plate.center = center;
     // Auto Layout keeps the button centered in the slot, even on a slot-only layout.
-    offsetSave(save, center.x - CGRectGetMidX(bounds));
+    offsetSave(save, center.x - nativeX);
+}
+
+// Element can mount a button or settle its geometry without laying out the collection cell again.
+@interface SGRSearchSaveWatch : NSObject
+@property(nonatomic, weak) UICollectionViewCell *cell;
+@property(nonatomic, copy) NSArray<CALayer *> *layers;
+@property(nonatomic, copy) NSArray<NSString *> *paths;
+@end
+
+@implementation SGRSearchSaveWatch
+- (void)observeValueForKeyPath:(NSString *)path ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
+    UICollectionViewCell *cell = self.cell;
+    if ([path isEqual:@"sublayers"]) {
+        SGRSearchRowParts *parts = objc_getAssociatedObject(cell, &kParts);
+        parts.fitted = NO;
+    }
+    [cell setNeedsLayout];
+}
+- (void)dealloc {
+    for (CALayer *layer in _layers)
+        for (NSString *path in _paths) [layer removeObserver:self forKeyPath:path];
+}
+@end
+
+static char kSaveWatch;
+static void watchSave(UICollectionViewCell *cell, SGRSearchRowParts *parts) {
+    SGRSearchSaveWatch *watch = objc_getAssociatedObject(cell, &kSaveWatch);
+    if (!parts.saveLayers.count) {
+        if (watch) objc_setAssociatedObject(cell, &kSaveWatch, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        return;
+    }
+    NSArray *paths = parts.stock ? @[@"bounds", @"position", @"hidden", @"opacity", @"sublayers"] : @[@"sublayers"];
+    if ([watch.layers isEqualToArray:parts.saveLayers] && [watch.paths isEqualToArray:paths]) return;
+    watch = [SGRSearchSaveWatch new];
+    watch.cell = cell;
+    watch.layers = parts.saveLayers;
+    watch.paths = paths;
+    for (CALayer *layer in watch.layers)
+        for (NSString *path in watch.paths) [layer addObserver:watch forKeyPath:path options:0 context:NULL];
+    objc_setAssociatedObject(cell, &kSaveWatch, watch, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 static void removeSave(UICollectionViewCell *cell) {
@@ -346,7 +398,8 @@ static void updateSave(UICollectionViewCell *cell, BOOL result) {
     SGRSearchRowParts *parts = result ? partsIn(cell) : nil;
     UIView *slot = parts.saveSlot;
     UIButton *stock = parts.stock;
-    if (!stock || !SGShownUnder(stock, cell) || stock.alpha <= 0 || CGRectIsEmpty(slot.bounds)) {
+    watchSave(cell, parts);
+    if (!stock || !SGShownUnder(stock, cell) || stock.alpha <= 0 || CGRectIsEmpty((slot ?: stock).bounds)) {
         removeSave(cell);
         return;
     }
@@ -356,26 +409,34 @@ static void updateSave(UICollectionViewCell *cell, BOOL result) {
         save.plate = [UIView new];
         save.plate.userInteractionEnabled = NO;
         save.plate.accessibilityElementsHidden = YES;
-        [cell.contentView addSubview:save];
         objc_setAssociatedObject(cell, &kSave, save, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
+    UIView *plate = save.plate;
+    CGFloat side = SGRGlassCircleSize - SGRGrid;
+    if (slot) side = MIN(side, MIN(slot.bounds.size.width, slot.bounds.size.height) - SGRGrid);
+    plate.bounds = CGRectMake(0, 0, side, side);
+    plate.layer.cornerRadius = side / 2;
+    plate.backgroundColor = SGRBackgroundCard(nil) ?: cardColor(SGRNeutralField());
     if (save.stock != stock) {
         offsetSave(save, 0);
         save.stock = stock;
         save.nativeTX = save.placedTX = stock.transform.tx;
     }
-    save.frame = SGFrameIn(slot, cell.contentView);
-    UIView *plate = save.plate;
-    if (plate.superview != slot) [slot insertSubview:plate atIndex:0];
-    CGFloat side = MIN(SGRGlassCircleSize, MIN(slot.bounds.size.width, slot.bounds.size.height)) - SGRGrid;
-    plate.bounds = CGRectMake(0, 0, side, side);
-    plate.layer.cornerRadius = side / 2;
-    plate.backgroundColor = SGRBackgroundCard(nil) ?: cardColor(SGRNeutralField());
+    save.row = parts.row;
+    if (slot) {
+        if (!save.superview) [cell.contentView addSubview:save];
+        save.frame = SGFrameIn(slot, cell.contentView);
+        if (plate.superview != slot) [slot insertSubview:plate atIndex:0];
+    } else {
+        [save removeFromSuperview];
+        if (plate.superview != stock.superview) [stock.superview insertSubview:plate belowSubview:stock];
+    }
     SGRSearchWash *wash = objc_getAssociatedObject(cell, &kRow);
     alignSave(cell, wash.card.superview == cell ? wash.card : nil);
 }
 
 static void resetActions(UICollectionViewCell *cell) {
+    objc_setAssociatedObject(cell, &kSaveWatch, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(cell, &kReconfiguredWinner, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     SGRSearchHint *hint = objc_getAssociatedObject(cell, &kHintRow);
     if (hint) removeCompletion(hint.list);

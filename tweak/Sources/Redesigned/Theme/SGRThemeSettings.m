@@ -140,7 +140,7 @@ static NSString *appearanceKey(NSInteger row) { return row == 1 ? SGRThemeLight 
     }
 }
 
-- (NSString *)tableView:(UITableView *)table titleForFooterInSection:(NSInteger)section {
+- (NSString *)footerFor:(NSInteger)section {
     SGVisualMode mode = SGCurrentVisualMode();
     if (section == Presets && mode != SGModeNormal) {
         NSString *title = SGModeFilmStyle(mode) ? SGModeCinema(mode)->film : SGClassicModeTitles()[mode];
@@ -151,6 +151,16 @@ static NSString *appearanceKey(NSInteger row) { return row == 1 ? SGRThemeLight 
     if (section == Colors && _active[@"name"])
         return SGL(@"settings.theme.hint", @"Choose a page in the preview. Swipe a color to inherit it. Colors adjust for contrast.");
     return nil;
+}
+
+- (UIView *)tableView:(UITableView *)table viewForFooterInSection:(NSInteger)section {
+    NSString *text = [self footerFor:section];
+    return text ? SGSectionFooter(table, text) : nil;
+}
+
+- (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {
+    NSString *text = [self footerFor:section];
+    return text ? SGSectionFooterHeight(table, text) : UITableViewAutomaticDimension;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {

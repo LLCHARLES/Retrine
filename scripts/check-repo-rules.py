@@ -30,6 +30,7 @@ KEY_EXCEPTIONS = {
     },
     "Shared/ArtistProfile/SGArtistAIBadge.h": {
         "SGKeyArtistAIBadge": "retrine.artist.aiBadge",
+        "SGKeyArtistAISkip": "retrine.artist.aiSkip",
         "SGKeyArtistAIOverrides": "retrine.artist.aiOverrides",
     },
     "Redesigned/Player/Player.h": {
@@ -433,7 +434,7 @@ def selector_name(code, start, end):
     return "".join(parts) if parts else re.match(r"\w+", code[start:end])[0]
 
 
-DARK_SELF = re.compile(r"\bSGPresentDark\s*\(\s*self\s*\)\s*;")
+STYLED_SELF = re.compile(r"\bSGPresent(?:Dark|InPageTheme)\s*\(\s*self\s*\)\s*;")
 
 
 def without_block_bodies(code):
@@ -453,7 +454,7 @@ def without_block_bodies(code):
 
 def styles_returned_self(body):
     body = without_block_bodies(body)
-    if not DARK_SELF.search(body):
+    if not STYLED_SELF.search(body):
         return False
     unstyled_return = False
 
@@ -488,7 +489,7 @@ def styles_returned_self(body):
                 continue
             after = statement_end(body, i)
             stmt = body[i:after]
-            if DARK_SELF.fullmatch(stmt):
+            if STYLED_SELF.fullmatch(stmt):
                 return set()
             returned = re.fullmatch(r"return\b(.*);", stmt, re.S)
             if returned:
@@ -506,8 +507,8 @@ def styles_returned_self(body):
     return not walk(0, len(body), {True, False}) and not unstyled_return
 
 
-def dark_initializers(code):
-    if not DARK_SELF.search(code):
+def styled_initializers(code):
+    if not STYLED_SELF.search(code):
         return
     for impl in re.finditer(r"@implementation\s+(SG\w+)\b(.*?)@end\b", code, re.S):
         body = impl[2]
@@ -985,8 +986,8 @@ def check(root, *, tweak_only=False):
                         if not scopes or code[scopes[-1]] != "[":
                             continue
                     report(m.start(), "use preferredFrameRateRange")
-            if "SGPresentDark" in code:
-                styled.update(dark_initializers(code))
+            if "SGPresentDark" in code or "SGPresentInPageTheme" in code:
+                styled.update(styled_initializers(code))
             if "presentViewController:" in code:
                 modals.append((file, code))
             dynamic_alloc(code, uncommented, report)

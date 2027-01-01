@@ -73,10 +73,11 @@ UIColor *SGRAccentColor(void) {
     return live;
 }
 
-// Resolve the vivid hue before the destination surface decides whether to lighten or darken it.
-static NSInteger vivid(UIColor *color) {
+static NSInteger automaticInk(UIColor *color, BOOL artwork) {
     CGFloat h, s, a, r, g, b;
-    if (![color getHue:&h saturation:&s brightness:NULL alpha:&a] || a == 0 || s < SGRCoverMinimumSaturation) return -1;
+    if (![color getHue:&h saturation:&s brightness:NULL alpha:&a] || a == 0) return -1;
+    // Keep neutral artwork distinct from white control glyphs and from a colorless page.
+    if (s < SGRCoverMinimumSaturation) return artwork ? 0xEEEEEE : -1;
     UIColor *ink = [UIColor colorWithHue:h saturation:MIN(1, MAX(0.45, s)) brightness:1 alpha:1];
     [ink getRed:&r green:&g blue:&b alpha:NULL];
     r = MIN(1, MAX(0, r));
@@ -86,7 +87,7 @@ static NSInteger vivid(UIColor *color) {
 }
 
 @interface SGRAccentContext : NSObject
-@property (nonatomic, strong) NSMapTable<UIView *, id> *pages;
+@property (nonatomic, strong) NSMapTable<UIView *, NSNumber *> *pages;
 @property (nonatomic, weak) UIView *front;
 @property (nonatomic, weak) id<UIViewControllerTransitionCoordinator> transition;
 @property (nonatomic) BOOL navigating;
@@ -130,9 +131,9 @@ static SGRAccentContext *owner(void) {
         NSInteger page = -1;
         // The closest registered ancestor owns the front, not whichever field most recently laid out.
         for (UIView *view = self.front; view; view = view.superview) {
-            id color = [self.pages objectForKey:view];
+            NSNumber *color = [self.pages objectForKey:view];
             if (!color) continue;
-            page = color == NSNull.null ? -1 : vivid(color);
+            page = color.integerValue;
             break;
         }
         automatic = page >= 0 ? page : self.cover;
@@ -174,18 +175,20 @@ static SGRAccentContext *owner(void) {
     NSUInteger generation = ++self.generation;
     [SGRPalette paletteForImage:image request:(SGRPaletteRequest){.mainColor = YES} completion:^(SGRPalette *palette) {
         if (generation != self.generation) return;
-        self.cover = vivid(palette.fieldColor);
+        self.cover = automaticInk(palette.fieldColor, YES);
         [self apply];
     }];
 }
 @end
 
-void SGRAccentPublishPageColor(UIView *page, UIColor *color) {
+static void publishPage(UIView *page, UIColor *color, BOOL artwork) {
     if (!page) return;
     SGRAccentContext *accent = owner();
-    [accent.pages setObject:color ?: NSNull.null forKey:page];
+    [accent.pages setObject:@(automaticInk(color, artwork)) forKey:page];
     [accent refresh];
 }
+
+void SGRAccentPublishPageColor(UIView *page, UIColor *color) { publishPage(page, color, NO); }
 
 void SGRAccentRefreshContext(void) { [owner() refresh]; }
 NSInteger SGRInheritedAccentRGB(void) { return context ? context.inheritedAccent : SGRPickedAccentRGB(); }
@@ -234,7 +237,7 @@ void SGRAccentStart(void) {
     [center addObserverForName:SGRFieldColorDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         SGRArtworkField *field = note.object;
         // Only SGRPageFieldIn supplies an accentPage. A player field is not a browsing page.
-        if (field.accentPage) SGRAccentPublishPageColor(field.accentPage, note.userInfo[@"color"]);
+        if (field.accentPage) publishPage(field.accentPage, note.userInfo[@"color"], [note.userInfo[@"cover"] boolValue]);
     }];
     [center addObserverForName:SGRNowPlayingArtworkDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         [accent artwork];

@@ -10,6 +10,7 @@ BOOL SGAlbumDownloadMoves(UIView *more, UIView *download);
 
 // Records the album of a tapped header ⋯, checked against Spotify's Creative Work page.
 void SGAlbumQueueMarkSource(UIView *view);
+void SGAlbumQueueClaimSource(UIViewController *menu);
 void SGAlbumQueueInstall(UIViewController *menu);
 // Resolves the album, then uses Spotify's bulk queue command. Completion is on main.
 void SGAlbumQueueAdd(NSString *uri, void (^done)(NSUInteger count, NSString *error));

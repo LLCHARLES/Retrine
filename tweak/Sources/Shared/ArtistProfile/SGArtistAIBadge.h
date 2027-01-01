@@ -2,6 +2,8 @@
 #import "Shared/SpotifyMetadata/SGSpotifyAlbumIdentity.h"
 
 #define SGKeyArtistAIBadge @"retrine.artist.aiBadge"
+#define SGKeyArtistAISkip @"retrine.artist.aiSkip"
+#define SGArtistAIChanged @"SGArtistAIChanged"
 #define SGKeyArtistAIOverrides @"retrine.artist.aiOverrides"
 
 static inline BOOL SGArtistAIOverrideValid(NSString *uri, id value) {
@@ -19,3 +21,7 @@ BOOL SGArtistAINativeMarker(NSString *marker);
 BOOL SGArtistAIDisclosed(NSString *text);
 BOOL SGArtistIsAI(NSString *uri, NSDictionary *overrides, BOOL native, BOOL disclosed);
 void SGArtistSetAIOverride(NSString *uri, BOOL marked);
+// Main queue, in memory only. A missing answer is distinct from a negative one.
+NSNumber *SGArtistAIAnswer(NSString *uri);
+void SGArtistRememberAI(NSString *uri, BOOL detected);
+void SGArtistPageDetectedAI(NSString *uri);

@@ -74,13 +74,13 @@ static void checkCache(BOOL legacy) {
     SGCheckForUpdate(NO);
     HARNESS_CHECK([SGUpdateStatus() isEqualToString:@"Up to date"]);
     NSDictionary *equal = entry(@"1.0-beta.35", @"Build fix");
-    checkPage(@[old], @"Older version · Spotify 1.0");
-    checkPage(@[equal, old], @"Installed · Running on Spotify 1.0");
-    checkPage(@[entry(@"1.0.0-beta.36", @"New fix"), equal, old], @"Update available · Spotify 1.0");
+    checkPage(@[old], @"Older version · Beta");
+    checkPage(@[equal, old], @"Installed · Beta");
+    checkPage(@[entry(@"1.0.0-beta.36", @"New fix"), equal, old], @"Update available · Beta");
     checkPage(@[], @"Check for releases first");
     checkPage(@[@{@"version":@"1.0.0-beta.34", @"kitDigests":@{SGUpdateKitArchive:@"bad"}}], @"checking…");
     HARNESS_AWAIT(landed == 2);
-    checkPage([store arrayForKey:@"spotifyglass.update.releases"], @"Older version · Spotify 1.0");
+    checkPage([store arrayForKey:@"spotifyglass.update.releases"], @"Older version · Beta");
     HARNESS_CHECK(!SGCheckForUpdate(NO));
     [store setDouble:NSDate.distantFuture.timeIntervalSince1970 forKey:@"spotifyglass.update.checked"];
     HARNESS_CHECK(SGCheckForUpdate(NO));

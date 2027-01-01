@@ -17,6 +17,23 @@ __attribute__((objc_runtime_name("Tome_PageLoaderViewImpl.SpinnerLoadingView")))
 @end
 @implementation AttributionHost @end
 
+@interface _TtC34PlaylistCuration_AddToPlaylistImpl26ATPContainerViewController : UIViewController @end
+@implementation _TtC34PlaylistCuration_AddToPlaylistImpl26ATPContainerViewController @end
+
+@interface _TtC22NavigationUI_SheetImpl27SheetPresentationController : UISheetPresentationController
+@property(nonatomic) BOOL animating, animatedResize;
+@end
+@implementation _TtC22NavigationUI_SheetImpl27SheetPresentationController
+- (void)animateChanges:(void (NS_NOESCAPE ^)(void))changes {
+    self.animating = YES;
+    changes();
+    self.animating = NO;
+}
+- (void)invalidateDetents {
+    self.animatedResize = self.animating;
+}
+@end
+
 __attribute__((objc_runtime_name("NavigationUI_SheetImpl.ContainerViewController")))
 @interface AttributionContainer : UIViewController
 @property(nonatomic) BOOL dismissing;
@@ -28,6 +45,7 @@ __attribute__((objc_runtime_name("NavigationUI_SheetImpl.ContainerViewController
 @property(nonatomic, copy) void (^completion)(id);
 @property(nonatomic) CGFloat detentHeight;
 @property(nonatomic) BOOL animatedResize;
+@property(nonatomic, strong) UISheetPresentationController *customSheet;
 @end
 
 @implementation AttributionContainer
@@ -38,6 +56,7 @@ __attribute__((objc_runtime_name("NavigationUI_SheetImpl.ContainerViewController
     self.view.backgroundColor = UIColor.whiteColor;
 }
 - (UISheetPresentationController *)sheetPresentationController {
+    if (self.customSheet) return self.customSheet;
     if (self.realSheet) return super.sheetPresentationController;
     return self.popover ? nil : (id)self;
 }
@@ -219,6 +238,19 @@ void SGRHarnessCheckAttributionSheet(UIViewController *root, dispatch_block_t do
     HARNESS_CHECK([other.view.backgroundColor isEqual:UIColor.whiteColor]);
     page.preferredContentSize = CGSizeMake(0, 240);
     HARNESS_CHECK(other.detentHeight == 240 && !other.animatedResize);
+
+    AttributionContainer *saved = [AttributionContainer new];
+    saved.presented = YES;
+    [saved loadViewIfNeeded];
+    saved.view.traitOverrides.displayScale = 3;
+    UIViewController *atp = [_TtC34PlaylistCuration_AddToPlaylistImpl26ATPContainerViewController new];
+    [saved addChildViewController:atp];
+    _TtC22NavigationUI_SheetImpl27SheetPresentationController *custom =
+        [[_TtC22NavigationUI_SheetImpl27SheetPresentationController alloc] initWithPresentedViewController:saved presentingViewController:root];
+    saved.customSheet = custom;
+    atp.preferredContentSize = CGSizeMake(0, 344);
+    HARNESS_CHECK(saved.detentHeight == 344 && custom.animatedResize);
+    saved.customSheet = nil;
 
     AttributionContainer *sheet = [AttributionContainer new];
     sheet.realSheet = YES;

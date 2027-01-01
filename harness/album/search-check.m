@@ -355,6 +355,8 @@ static void sortBy(UIButton *sort, NSString *title) {
 
 @interface AlbumDiscs : NSObject <UICollectionViewDataSource, UIScrollViewDelegate>
 @property (nonatomic, weak) AlbumList *list;
+@property (nonatomic, weak) UICollectionViewCell *hiddenCell;
+@property (nonatomic, strong) NSIndexPath *coldPath;
 @property (nonatomic, strong) NSIndexPath *opened;
 @property (nonatomic) NSUInteger openings;
 @end
@@ -378,7 +380,19 @@ static void sortBy(UIButton *sort, NSString *title) {
 }
 - (void)scrollViewDidScroll:(UIScrollView *)scroll {
     CGPoint offset = scroll.contentOffset;
-    dispatch_async(dispatch_get_main_queue(), ^{ self.list.contentOffset = offset; });
+    dispatch_async(dispatch_get_main_queue(), ^{
+        self.hiddenCell.hidden = NO;
+        ((UIControl *)self.hiddenCell.contentView.subviews.firstObject).enabled = YES;
+        self.hiddenCell = nil;
+        self.list.contentOffset = offset;
+        [self.list layoutIfNeeded];
+        if (self.coldPath && [self.list.indexPathsForVisibleItems containsObject:self.coldPath]) {
+            self.hiddenCell = [self.list cellForItemAtIndexPath:self.coldPath];
+            self.hiddenCell.hidden = YES;
+            ((UIControl *)self.hiddenCell.contentView.subviews.firstObject).enabled = NO;
+            self.coldPath = nil;
+        }
+    });
 }
 @end
 
@@ -409,6 +423,9 @@ static void offscreenOptions(AlbumList *list, UIScrollView *overlay, UISearchTex
     [button sendAction:action];
     if (!above) {
         HARNESS_CHECK(!discs.opened && finishBatch && [table numberOfRowsInSection:0] == 500);
+        // Self-sizing moves the second disc beyond the initial estimated scroll range.
+        layout.itemSize = CGSizeMake(list.bounds.size.width, list.bounds.size.height / 2);
+        [layout invalidateLayout];
         finishBatch();
         finishBatch = nil;
     }
@@ -418,6 +435,16 @@ static void offscreenOptions(AlbumList *list, UIScrollView *overlay, UISearchTex
     if (!above) HARNESS_CHECK([table numberOfRowsInSection:0] == 502);
     HARNESS_CHECK(!above || CGPointEqualToPoint(overlay.contentOffset, list.contentOffset));
     HARNESS_CHECK(field.window && top(field) == start && [field.text isEqual:(above ? @"ZOE" : @"Lead")] && table.window && !table.hidden);
+    if (above) {
+        overlay.contentOffset = CGPointZero;
+        await(^BOOL{ return list.contentOffset.y == 0; }, @"return to first disc");
+        discs.coldPath = target;
+        discs.opened = nil;
+        [button sendAction:menuItems(button)[@"More options"]];
+        await(^BOOL{ return discs.opened || notice; }, @"cold row skipped by mirrored viewport");
+        HARNESS_CHECK(!discs.coldPath && !notice && discs.openings == 2 && [discs.opened isEqual:target] &&
+                      [list.indexPathsForVisibleItems containsObject:target]);
+    }
     overlay.delegate = nil;
     overlay.contentOffset = CGPointZero;
     list.contentOffset = CGPointZero;

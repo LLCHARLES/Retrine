@@ -340,18 +340,20 @@ void SGAlbumQueueInstall(UIViewController *menu) {
     }
 }
 
+void SGAlbumQueueClaimSource(UIViewController *menu) {
+    if (objc_getAssociatedObject(menu, &kSeenKey)) return;
+    objc_setAssociatedObject(menu, &kSeenKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    SGAlbumMenuSource *source = CACurrentMediaTime() - sg_markedAt <= 1.5 ? sg_pending : nil;
+    sg_pending = nil;
+    if (source) {
+        objc_setAssociatedObject(menu, &kSourceKey, source, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        SGAlbumQueueInstall(menu);
+    }
+}
+
 %hook _TtC24ContextMenu_InternalImpl25ContextMenuViewController
 - (void)viewWillAppear:(BOOL)animated {
-    // Only the first appearance takes the marker; coming back from a page pushed in the sheet keeps the row.
-    if (!objc_getAssociatedObject(self, &kSeenKey)) {
-        objc_setAssociatedObject(self, &kSeenKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        SGAlbumMenuSource *source = CACurrentMediaTime() - sg_markedAt <= 1.5 ? sg_pending : nil;
-        sg_pending = nil;
-        if (source) {
-            objc_setAssociatedObject(self, &kSourceKey, source, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            SGAlbumQueueInstall((UIViewController *)self);
-        }
-    }
+    SGAlbumQueueClaimSource((UIViewController *)self);
     %orig;
 }
 - (void)viewDidLayoutSubviews {

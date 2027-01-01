@@ -111,6 +111,12 @@ UIColor *SGCardBackground(void) { return UIColor.blackColor; }
 UIFont *SGTitleFont(void) { return [UIFont preferredFontForTextStyle:UIFontTextStyleBody]; }
 UIImageView *SGChevronView(void) { return nil; }
 void SGInsetForBars(UITableView *table) {}
+const CGFloat SGSectionGap = 12;
+CGFloat SGSectionHeaderHeight(void) { return 38; }
+UIView *SGSectionHeader(UITableView *table, NSString *title) { return [UIView new]; }
+CGFloat SGSectionFooterHeight(UITableView *table, NSString *text) { return 30; }
+UIView *SGSectionFooter(UITableView *table, NSString *text) { return [UIView new]; }
+UIColor *SGAccentMark(void) { return UIColor.greenColor; }
 void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UIColor *color, NSString *symbol) {
     cell.accessibilityValue = subtitle;
 }
@@ -375,7 +381,7 @@ static void trimExportAndRecordings(void) {
             HARNESS_CHECK(duration >= 1.8 && duration <= 2.2);
             HARNESS_CHECK(!trimPage.exporting);
             HARNESS_CHECK([page tableView:page.tableView numberOfRowsInSection:SGReportSectionRecordings] == 1);
-            HARNESS_CHECK([page tableView:page.tableView titleForHeaderInSection:SGReportSectionRecordings] != nil);
+            HARNESS_CHECK([page tableView:page.tableView viewForHeaderInSection:SGReportSectionRecordings] != nil);
             UITableViewCell *cell = [page tableView:page.tableView cellForRowAtIndexPath:recPath];
             HARNESS_CHECK([cell.accessibilityValue containsString:@"0:0"]);
             checkCache(movieURL, ^{ trimExports(page, movieURL, recPath, duration); });

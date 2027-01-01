@@ -206,13 +206,6 @@ void SGRPresentLyricsStyleSheet(UIViewController *owner) {
 
 #pragma mark - the page
 
-// Black text on a light accent, white on a dark one.
-static UIColor *readableOn(UIColor *color) {
-    CGFloat r = 0, g = 0, b = 0, a = 0;
-    [color getRed:&r green:&g blue:&b alpha:&a];
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 ? UIColor.blackColor : UIColor.whiteColor;
-}
-
 // The least scroll from where the strip is that shows rect between its insets, kept within the range the insets allow.
 // scrollRectToVisible: does not keep to that range: it took the first preset's gap past the inset, and the strip
 // bounced back after (issue #41).
@@ -237,7 +230,7 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
     }
     config.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
     if (chosen) config.baseBackgroundColor = SGRAccent();
-    config.baseForegroundColor = chosen ? readableOn(SGRAccent()) : UIColor.whiteColor;
+    config.baseForegroundColor = chosen ? SGRLyricsInkOn(SGRAccent()) : SGPagePrimary();
     config.contentInsets = NSDirectionalEdgeInsetsMake(0, 14, 0, 14);
     config.attributedTitle = [[NSAttributedString alloc] initWithString:title attributes:@{
         NSFontAttributeName: chipFont()}];
@@ -307,6 +300,7 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
     [self leadWithPreview:_card below:@[_strip, _drawingStyle, _motion]];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(showLook) name:SGRLyricsLookDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(showLook) name:SGRLyricsStyleDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(showLook) name:SGPageThemeDidChange object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(tick) name:SGRLyricsStyleDidChangeNotification object:nil];
 }
 
@@ -358,11 +352,7 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
     SGRLyricsLook current = SGRLyricsLookNow();
     if (SGRLyricsLookPresetIndex(current) == (NSInteger)i) return;
     [_feedback selectionChanged];
-    SGRLyricsLook preset = SGRLyricsLookPreset(i);
-    preset.motion = current.motion;
-    preset.anchor = current.anchor;
-    preset.context = current.context;
-    SGRSetLyricsLook(preset, self);
+    SGRSetLyricsLook(SGRLyricsLookApplyingPreset(current, i), self);
 }
 
 - (void)adjustTapped {

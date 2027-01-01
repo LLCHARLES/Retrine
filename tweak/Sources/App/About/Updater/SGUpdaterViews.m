@@ -1,6 +1,5 @@
 #import "SGUpdaterViews.h"
-#import "Core/SGGlass.h"
-#import "Core/SGLocalize.h"
+#import "Core/SGCore.h"
 #import "Settings/SGPageStyle.h"
 
 UILabel *SGUpdateLabel(NSString *text, CGFloat size, UIFontWeight weight, UIColor *color) {
@@ -54,170 +53,339 @@ UIButton *SGUpdateClose(id target, SEL action) {
     return button;
 }
 
-static CAGradientLayer *spectrum(NSArray *colors) {
-    CAGradientLayer *layer = [CAGradientLayer layer];
-    layer.colors = colors;
-    layer.startPoint = CGPointMake(0, 0.5);
-    layer.endPoint = CGPointMake(1, 0.5);
-    return layer;
+UIColor *SGUpdateFill(void) { return [SGPagePrimary() colorWithAlphaComponent:0.14]; }
+
+static const CGFloat kSide = 16, kTile = 29, kTileGap = 14, kRowPad = 9, kLeastRow = 54;
+
+static UILabel *pageLabel(UIFont *font) {
+    UILabel *label = [UILabel new];
+    label.font = font;
+    label.adjustsFontForContentSizeCategory = YES;
+    label.numberOfLines = 0;
+    return label;
 }
 
-@implementation SGVersionTimeline {
-    NSArray<NSString *> *_versions;
-    UIStackView *_ticks;
-    UIView *_thumb;
-    CAGradientLayer *_track, *_glow;
-    NSUInteger _first;
-    UIPanGestureRecognizer *_pan;
+@implementation SGUpdateRow {
+    UIImageView *_icon;
+    UILabel *_name, *_detail, *_reading;
+    UIStackView *_texts;
+    UILayoutGuide *_room;
+    NSLayoutConstraint *_share, *_whole;
+    NSArray<NSLayoutConstraint *> *_beside;
+}
+
+- (instancetype)initWithTitle:(NSString *)title symbol:(NSString *)symbol end:(UIView *)end {
+    if (!(self = [super initWithFrame:CGRectZero])) return nil;
+    _enabled = YES;
+    _symbol = symbol.copy;
+    _icon = [UIImageView new];
+    _icon.contentMode = UIViewContentModeCenter;
+    _name = pageLabel(SGTitleFont());
+    _name.text = title;
+    _detail = pageLabel(SGSubtitleFont());
+    _detail.hidden = YES;
+    _reading = pageLabel(SGTitleFont());
+    _reading.translatesAutoresizingMaskIntoConstraints = NO;
+    _reading.lineBreakMode = _truncation = NSLineBreakByTruncatingTail;
+    [_reading setContentCompressionResistancePriority:UILayoutPriorityDefaultHigh - 1 forAxis:UILayoutConstraintAxisHorizontal];
+    [_reading setContentHuggingPriority:UILayoutPriorityDefaultHigh forAxis:UILayoutConstraintAxisHorizontal];
+    _texts = SGUpdateStack(@[_name, _detail], 2);
+    _end = end;
+    if (end.bounds.size.width == 0) [end sizeToFit];
+    _room = [UILayoutGuide new];
+    [self addLayoutGuide:_room];
+    for (UIView *view in end ? @[_icon, _texts, end] : @[_icon, _texts]) {
+        view.translatesAutoresizingMaskIntoConstraints = NO;
+        [self addSubview:view];
+    }
+    NSLayoutConstraint *least = [self.heightAnchor constraintEqualToConstant:kLeastRow];
+    least.priority = UILayoutPriorityDefaultLow;
+    [NSLayoutConstraint activateConstraints:@[
+        least,
+        [self.heightAnchor constraintGreaterThanOrEqualToConstant:kLeastRow],
+        [_icon.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:kSide],
+        [_icon.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
+        [_icon.widthAnchor constraintEqualToConstant:kTile],
+        [_icon.heightAnchor constraintEqualToConstant:kTile],
+        [_room.leadingAnchor constraintEqualToAnchor:_icon.trailingAnchor constant:kTileGap],
+        [_room.trailingAnchor constraintEqualToAnchor:end ? end.leadingAnchor : self.trailingAnchor constant:end ? -6 : -kSide],
+        [_texts.leadingAnchor constraintEqualToAnchor:_room.leadingAnchor],
+        [_texts.trailingAnchor constraintLessThanOrEqualToAnchor:_room.trailingAnchor],
+        [_texts.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
+        [_texts.topAnchor constraintGreaterThanOrEqualToAnchor:self.topAnchor constant:kRowPad],
+    ]];
+    if (end) [NSLayoutConstraint activateConstraints:@[
+        [end.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-kSide],
+        [end.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
+        [end.widthAnchor constraintEqualToConstant:end.bounds.size.width],
+        [end.heightAnchor constraintEqualToConstant:end.bounds.size.height],
+    ]];
+    _share = [_texts.widthAnchor constraintLessThanOrEqualToAnchor:_room.widthAnchor multiplier:0.6];
+    _whole = [_texts.trailingAnchor constraintEqualToAnchor:_room.trailingAnchor];
+    [self arrange];
+    [self restyle];
+    return self;
+}
+
+- (void)arrange {
+    BOOL stacked = SGAccessibilityTextSize();
+    [NSLayoutConstraint deactivateConstraints:_beside ?: @[]];
+    [_reading removeFromSuperview];
+    _reading.numberOfLines = stacked ? 0 : 1;
+    if (stacked) {
+        [_texts insertArrangedSubview:_reading atIndex:1];
+        _beside = nil;
+    } else {
+        [self addSubview:_reading];
+        _beside = @[
+            [_reading.leadingAnchor constraintGreaterThanOrEqualToAnchor:_texts.trailingAnchor constant:12],
+            [_reading.trailingAnchor constraintEqualToAnchor:_room.trailingAnchor],
+            [_reading.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
+        ];
+        [NSLayoutConstraint activateConstraints:_beside];
+    }
+    [self fitValue];
+    [self fitHeading];
+}
+
+- (void)fitValue {
+    BOOL stacked = SGAccessibilityTextSize();
+    // An identifier, cut in its middle on one line, has no words to wrap by.
+    _reading.lineBreakMode = !stacked ? _truncation : _truncation == NSLineBreakByTruncatingMiddle ? NSLineBreakByCharWrapping : NSLineBreakByWordWrapping;
+    _reading.hidden = !_reading.text.length;
+    BOOL shared = !stacked && _reading.text.length;
+    [NSLayoutConstraint deactivateConstraints:@[shared ? _whole : _share]];
+    (shared ? _share : _whole).active = YES;
+}
+
+// A heading keeps a long version on one line, down to three quarters of its size.
+- (void)fitHeading {
+    BOOL one = _statusColor && !SGAccessibilityTextSize();
+    _name.numberOfLines = one ? 1 : 0;
+    _name.adjustsFontSizeToFitWidth = one;
+    _name.minimumScaleFactor = one ? 0.75 : 0;
+}
+
+- (void)traitCollectionDidChange:(UITraitCollection *)previous {
+    [super traitCollectionDidChange:previous];
+    if (previous && ![previous.preferredContentSizeCategory isEqual:self.traitCollection.preferredContentSizeCategory]) [self arrange];
+}
+
+- (NSString *)title { return _name.text; }
+- (void)setTitle:(NSString *)title { _name.text = title; }
+- (NSString *)subtitle { return _detail.text; }
+- (void)setSubtitle:(NSString *)subtitle {
+    _detail.text = subtitle;
+    _detail.hidden = !subtitle.length;
+}
+- (NSString *)value { return _reading.text; }
+- (void)setValue:(NSString *)value {
+    _reading.text = value;
+    [self fitValue];
+}
+- (void)setTruncation:(NSLineBreakMode)mode {
+    _truncation = mode;
+    [self fitValue];
+}
+- (void)setSymbol:(NSString *)symbol {
+    if ([_symbol isEqual:symbol]) return;
+    _symbol = symbol.copy;
+    [self restyle];
+}
+- (void)setTitleColor:(UIColor *)color {
+    _titleColor = color;
+    [self restyle];
+}
+- (void)setValueColor:(UIColor *)color {
+    _valueColor = color;
+    [self restyle];
+}
+- (void)setStatusColor:(UIColor *)color {
+    if ([_statusColor isEqual:color]) return;
+    if (!_statusColor) _name.font = SGPageFont(16, YES);
+    _statusColor = color;
+    [self fitHeading];
+    [self restyle];
+}
+- (void)setEnabled:(BOOL)enabled {
+    _enabled = enabled;
+    self.alpha = enabled ? 1 : SGWaitingAlpha;
+    if ([_end isKindOfClass:UIControl.class]) ((UIControl *)_end).enabled = enabled;
+}
+
+- (void)restyle {
+    _name.textColor = _titleColor ?: SGPagePrimary();
+    _detail.textColor = _statusColor ?: SGGrey();
+    _reading.textColor = _valueColor ?: SGGrey();
+    _icon.tintColor = _statusColor;
+    _icon.image = !_statusColor ? SGTileImage(_symbol) : [UIImage systemImageNamed:_symbol withConfiguration:
+        [UIImageSymbolConfiguration configurationWithPointSize:24 weight:UIImageSymbolWeightRegular]];
+    if ([_end isKindOfClass:UISwitch.class]) ((UISwitch *)_end).onTintColor = SGAccentFill();
+    else _end.tintColor = SGChevronView().tintColor;
+}
+@end
+
+@implementation SGUpdateButton
+
+- (instancetype)initWithRow:(SGUpdateRow *)row {
+    if (!(self = [super initWithFrame:CGRectZero])) return nil;
+    _row = row;
+    _opens = YES;
+    row.userInteractionEnabled = NO;
+    row.translatesAutoresizingMaskIntoConstraints = NO;
+    [self addSubview:row];
+    [NSLayoutConstraint activateConstraints:@[
+        [row.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
+        [row.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
+        [row.topAnchor constraintEqualToAnchor:self.topAnchor],
+        [row.bottomAnchor constraintEqualToAnchor:self.bottomAnchor],
+    ]];
+    return self;
+}
+
+- (void)setOpens:(BOOL)opens {
+    _opens = opens;
+    self.userInteractionEnabled = opens;
+    _row.end.hidden = !opens;
+}
+
+- (void)setEnabled:(BOOL)enabled {
+    [super setEnabled:enabled];
+    _row.enabled = enabled;
+}
+
+- (void)setHighlighted:(BOOL)highlighted {
+    [super setHighlighted:highlighted];
+    self.backgroundColor = highlighted ? SGUpdateFill() : nil;
+}
+
+- (UIAccessibilityTraits)accessibilityTraits {
+    if (!_opens) return UIAccessibilityTraitStaticText;
+    return UIAccessibilityTraitButton | (self.enabled ? 0 : UIAccessibilityTraitNotEnabled);
+}
+@end
+
+@implementation SGUpdateCard {
+    NSArray<UIView *> *_rows, *_lines;
+    NSArray<NSLayoutConstraint *> *_hairs;
+}
+
+- (instancetype)initWithRows:(NSArray<UIView *> *)rows {
+    if (!(self = [super initWithFrame:CGRectZero])) return nil;
+    _rows = rows;
+    self.axis = UILayoutConstraintAxisVertical;
+    self.clipsToBounds = YES;
+    self.layer.cornerRadius = SGBelowiOS26() ? 10 : SGCardRadius;
+    self.layer.cornerCurve = kCACornerCurveContinuous;
+    // Where a cell's own separator ends, as SGSeparatorFrom has it.
+    CGFloat tail = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil].separatorInset.right;
+    NSMutableArray<UIView *> *lines = [NSMutableArray array];
+    NSMutableArray<NSLayoutConstraint *> *hairs = [NSMutableArray array];
+    for (UIView *row in rows) {
+        if (row != rows.firstObject) {
+            UIView *line = [UIView new];
+            [hairs addObject:[line.heightAnchor constraintEqualToConstant:0]];
+            line.translatesAutoresizingMaskIntoConstraints = NO;
+            UIView *strip = [UIView new];
+            [strip addSubview:line];
+            [NSLayoutConstraint activateConstraints:@[
+                [line.leadingAnchor constraintEqualToAnchor:strip.leadingAnchor constant:SGTileRowInset],
+                [line.trailingAnchor constraintEqualToAnchor:strip.trailingAnchor constant:-tail],
+                [line.topAnchor constraintEqualToAnchor:strip.topAnchor],
+                [line.bottomAnchor constraintEqualToAnchor:strip.bottomAnchor],
+            ]];
+            [lines addObject:line];
+            [self addArrangedSubview:strip];
+        }
+        [self addArrangedSubview:row];
+    }
+    _lines = lines;
+    _hairs = hairs;
+    [NSLayoutConstraint activateConstraints:hairs];
+    [self drawHairs];
+    return self;
+}
+
+// One pixel, as a table draws its separators.
+- (void)drawHairs {
+    for (NSLayoutConstraint *hair in _hairs) hair.constant = 1 / MAX(1, self.traitCollection.displayScale);
+}
+
+- (void)traitCollectionDidChange:(UITraitCollection *)previous {
+    [super traitCollectionDidChange:previous];
+    if (previous.displayScale != self.traitCollection.displayScale) [self drawHairs];
+}
+
+- (void)restyleWithSeparator:(UIColor *)color {
+    self.backgroundColor = SGCardBackground();
+    for (UIView *line in _lines) line.backgroundColor = color;
+    for (UIView *row in _rows) [[row isKindOfClass:SGUpdateButton.class] ? ((SGUpdateButton *)row).row : (SGUpdateRow *)row restyle];
+}
+@end
+
+@implementation SGUpdateNote {
+    UIImageView *_icon;
+    UILabel *_label;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
-    self.isAccessibilityElement = YES;
-    self.accessibilityLabel = SGL(@"updater.release", @"Retrine version");
-    NSArray *colors = @[(id)UIColor.systemOrangeColor.CGColor, (id)UIColor.systemMintColor.CGColor,
-                        (id)UIColor.systemBlueColor.CGColor];
-    _glow = spectrum(colors);
-    _glow.opacity = 0.24;
-    CAGradientLayer *fade = [CAGradientLayer layer];
-    fade.type = kCAGradientLayerRadial;
-    fade.startPoint = CGPointMake(0.5, 0.5);
-    fade.endPoint = CGPointMake(1, 1);
-    fade.colors = @[(id)UIColor.whiteColor.CGColor, (id)UIColor.clearColor.CGColor];
-    _glow.mask = fade;
-    [self.layer addSublayer:_glow];
-    _track = spectrum(colors);
-    _track.cornerRadius = 7;
-    _track.borderColor = [UIColor colorWithWhite:1 alpha:0.25].CGColor;
-    _track.borderWidth = 1;
-    [self.layer addSublayer:_track];
-    _ticks = [UIStackView new];
-    _ticks.alignment = UIStackViewAlignmentTop;
-    _ticks.distribution = UIStackViewDistributionFillEqually;
-    _ticks.userInteractionEnabled = NO;
-    _ticks.translatesAutoresizingMaskIntoConstraints = NO;
-    [self addSubview:_ticks];
+    _icon = [UIImageView new];
+    [_icon setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [_icon setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    _label = pageLabel(SGSubtitleFont());
+    for (UIView *view in @[_icon, _label]) {
+        view.translatesAutoresizingMaskIntoConstraints = NO;
+        [self addSubview:view];
+    }
+    // The text alone sets the height; a stack aligned by baseline can settle on the symbol's.
     [NSLayoutConstraint activateConstraints:@[
-        [_ticks.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
-        [_ticks.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
-        [_ticks.topAnchor constraintEqualToAnchor:self.topAnchor constant:19],
-        [_ticks.bottomAnchor constraintEqualToAnchor:self.bottomAnchor constant:-10]
+        [_icon.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
+        [_icon.firstBaselineAnchor constraintEqualToAnchor:_label.firstBaselineAnchor],
+        [_label.leadingAnchor constraintEqualToAnchor:_icon.trailingAnchor constant:6],
+        [_label.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
+        [_label.topAnchor constraintEqualToAnchor:self.topAnchor],
+        [_label.bottomAnchor constraintEqualToAnchor:self.bottomAnchor],
     ]];
-    _thumb = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 52, 34)];
-    _thumb.userInteractionEnabled = NO;
-    SGUpdateGlass(_thumb, 17);
-    _thumb.backgroundColor = [UIColor.systemMintColor colorWithAlphaComponent:0.55];
-    _thumb.layer.borderColor = [UIColor colorWithRed:0.65 green:1 blue:0.9 alpha:0.9].CGColor;
-    [self addSubview:_thumb];
-    _pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(move:)];
-    [self addGestureRecognizer:_pan];
-    [self addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(move:)]];
+    self.hidden = YES;
     return self;
 }
 
-- (void)setVersions:(NSArray<NSString *> *)versions selection:(NSUInteger)index {
-    _versions = versions;
-    _selection = index;
-    NSUInteger shown = MIN(versions.count, 3u);
-    _first = MIN(index ? index - 1 : 0, versions.count - shown);
-    self.accessibilityValue = versions.count ? versions[index] : nil;
-    self.accessibilityTraits = versions.count > 1 ? UIAccessibilityTraitAdjustable : UIAccessibilityTraitStaticText;
-    for (UIView *tick in _ticks.arrangedSubviews) [tick removeFromSuperview];
-    for (NSUInteger i = _first; i < _first + shown; ++i) {
-        UIView *dot = [UIView new];
-        dot.layer.cornerRadius = 3;
-        dot.backgroundColor = [UIColor colorWithWhite:0 alpha:0.35];
-        [dot.widthAnchor constraintEqualToConstant:6].active = YES;
-        [dot.heightAnchor constraintEqualToConstant:6].active = YES;
-        UILabel *text = SGUpdateLabel(versions[i], 11, i == index ? UIFontWeightBold : UIFontWeightRegular,
-                                      i == index ? UIColor.whiteColor : UIColor.secondaryLabelColor);
-        text.textAlignment = NSTextAlignmentCenter;
-        UIStackView *tick = SGUpdateStack(@[dot, text], 24);
-        tick.alignment = UIStackViewAlignmentCenter;
-        [_ticks addArrangedSubview:tick];
-        [text.widthAnchor constraintEqualToAnchor:tick.widthAnchor constant:-4].active = YES;
-    }
-    [self setNeedsLayout];
+- (void)showText:(NSString *)text symbol:(NSString *)symbol mark:(UIColor *)mark ink:(UIColor *)ink {
+    _label.text = text;
+    _label.textColor = ink;
+    _icon.image = [UIImage systemImageNamed:symbol withConfiguration:[UIImageSymbolConfiguration configurationWithFont:SGSubtitleFont()]];
+    _icon.tintColor = mark;
+    self.hidden = !text.length;
 }
-
-- (CGPoint)pointAt:(NSUInteger)column {
-    UIStackView *tick = (UIStackView *)_ticks.arrangedSubviews[column];
-    return [tick.arrangedSubviews.firstObject convertPoint:CGPointMake(3, 3) toView:self];
-}
-
-- (void)layoutSubviews {
-    [super layoutSubviews];
-    if (!_versions.count) return;
-    [_ticks layoutIfNeeded];
-    CGRect bounds = self.bounds;
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    _glow.frame = CGRectInset(bounds, -14, -14);
-    _glow.mask.frame = _glow.bounds;
-    _track.frame = CGRectMake(12, 15, MAX(0, CGRectGetWidth(bounds) - 24), 14);
-    [CATransaction commit];
-    if (_pan.state != UIGestureRecognizerStateChanged) _thumb.center = [self pointAt:_selection - _first];
-}
-
-- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gesture {
-    if (!self.enabled || _versions.count < 2) return NO;
-    if (gesture != _pan) return YES;
-    CGPoint velocity = [_pan velocityInView:self];
-    return fabs(velocity.x) > fabs(velocity.y);
-}
-
-- (void)move:(UIGestureRecognizer *)gesture {
-    if (_ticks.arrangedSubviews.count < 2) return;
-    CGFloat x = [gesture locationInView:self].x;
-    NSUInteger last = _ticks.arrangedSubviews.count - 1;
-    CGFloat start = [self pointAt:0].x, end = [self pointAt:last].x;
-    if (end == start) return;
-    CGFloat t = MIN(1, MAX(0, (x - start) / (end - start)));
-    if (gesture.state == UIGestureRecognizerStateEnded) {
-        [self snapTo:_first + (NSUInteger)round(t * last)];
-    } else if (gesture.state == UIGestureRecognizerStateCancelled) {
-        [self snapTo:_selection];
-    } else {
-        _thumb.center = CGPointMake(start + t * (end - start), _thumb.center.y);
-    }
-}
-
-- (void)snapTo:(NSUInteger)index {
-    if (!self.enabled || index >= _versions.count) return;
-    [UIView animateWithDuration:UIAccessibilityIsReduceMotionEnabled() ? 0 : 0.22 animations:^{
-        self->_selection = index;
-        [self sendActionsForControlEvents:UIControlEventValueChanged];
-        [self layoutIfNeeded];
-    }];
-}
-
-- (void)accessibilityIncrement { [self snapTo:_selection + 1]; }
-- (void)accessibilityDecrement { if (_selection) [self snapTo:_selection - 1]; }
 @end
 
+static const CGFloat kKnob = 48, kKnobInset = 4;
+
 @implementation SGInstallSlider {
-    CAGradientLayer *_gradient;
     UILabel *_caption;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     self.minimumTrackTintColor = self.maximumTrackTintColor = UIColor.clearColor;
-    _gradient = spectrum(@[(id)UIColor.systemPinkColor.CGColor, (id)UIColor.systemOrangeColor.CGColor]);
-    _gradient.opacity = 0.78;
-    [self.layer insertSublayer:_gradient atIndex:0];
-    _caption = SGUpdateLabel(nil, 15, UIFontWeightSemibold, UIColor.whiteColor);
+    self.layer.cornerCurve = kCACornerCurveContinuous;
+    [self setContentHuggingPriority:UILayoutPriorityFittingSizeLevel forAxis:UILayoutConstraintAxisVertical];
+    _caption = pageLabel(SGPageFont(15, YES));
     _caption.textAlignment = NSTextAlignmentCenter;
     _caption.translatesAutoresizingMaskIntoConstraints = NO;
-    [self insertSubview:_caption atIndex:0];
+    // Under the knob, which UISlider adds when it first lays out.
+    _caption.layer.zPosition = -1;
+    [self addSubview:_caption];
     [NSLayoutConstraint activateConstraints:@[
-        [self.heightAnchor constraintGreaterThanOrEqualToConstant:56],
+        [self.heightAnchor constraintGreaterThanOrEqualToConstant:kKnob + 2 * kKnobInset],
         [_caption.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
         [_caption.centerXAnchor constraintEqualToAnchor:self.centerXAnchor],
-        [_caption.widthAnchor constraintEqualToAnchor:self.widthAnchor constant:-116],
+        [_caption.widthAnchor constraintEqualToAnchor:self.widthAnchor constant:-2 * (kKnob + 3 * kKnobInset)],
         [_caption.topAnchor constraintGreaterThanOrEqualToAnchor:self.topAnchor constant:8]
     ]];
     [self addTarget:self action:@selector(fadeTitle) forControlEvents:UIControlEventValueChanged];
+    [self restyle];
     return self;
 }
 
@@ -230,18 +398,34 @@ static CAGradientLayer *spectrum(NSArray *colors) {
 - (void)fadeTitle { _caption.alpha = 1 - self.value; }
 
 - (void)setEnabled:(BOOL)enabled {
+    BOOL changed = enabled != self.enabled;
     [super setEnabled:enabled];
-    self.alpha = enabled ? 1 : 0.48;
+    if (changed) [self restyle];
 }
+
+- (void)restyle {
+    UIColor *fill = self.enabled ? SGAccentFill() : SGUpdateFill();
+    UIColor *ink = self.enabled ? SGOnAccent() : SGGrey();
+    self.backgroundColor = fill;
+    _caption.textColor = ink;
+    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    UIImage *arrow = [[UIImage systemImageNamed:rtl ? @"arrow.left" : @"arrow.right" withConfiguration:
+        [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightSemibold]]
+        imageWithTintColor:self.enabled ? fill : SGPageBackground() renderingMode:UIImageRenderingModeAlwaysOriginal];
+    UIImage *knob = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(kKnob, kKnob)] imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        [ink setFill];
+        [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(0, 0, kKnob, kKnob)] fill];
+        [arrow drawAtPoint:CGPointMake((kKnob - arrow.size.width) / 2, (kKnob - arrow.size.height) / 2)];
+    }];
+    for (NSNumber *state in @[@(UIControlStateNormal), @(UIControlStateHighlighted), @(UIControlStateDisabled)])
+        [self setThumbImage:knob forState:state.unsignedIntegerValue];
+}
+
+- (CGRect)trackRectForBounds:(CGRect)bounds { return CGRectInset(bounds, kKnobInset, kKnobInset); }
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    CGFloat radius = CGRectGetHeight(self.bounds) / 2;
-    SGUpdateGlass(self, radius);
-    _gradient.frame = self.bounds;
-    _gradient.cornerRadius = radius;
-    _gradient.zPosition = -0.5;
-    _caption.layer.zPosition = -0.25;
+    self.layer.cornerRadius = MIN(CGRectGetHeight(self.bounds), kKnob + 2 * kKnobInset) / 2;
     [self fadeTitle];
 }
 
@@ -258,21 +442,6 @@ static CAGradientLayer *spectrum(NSArray *colors) {
 
 - (void)didMoveToWindow {
     [super didMoveToWindow];
-    if (!self.window) return;
-    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(50, 50)];
-    UIImage *knob = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
-        UIBezierPath *circle = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(1, 1, 48, 48)];
-        [[UIColor colorWithWhite:1 alpha:0.24] setFill];
-        [circle fill];
-        [[UIColor colorWithWhite:1 alpha:0.55] setStroke];
-        [circle stroke];
-        BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-        UIImage *arrow = [UIImage systemImageNamed:rtl ? @"arrow.left" : @"arrow.right" withConfiguration:
-            [UIImageSymbolConfiguration configurationWithPointSize:19 weight:UIImageSymbolWeightBold]];
-        [[arrow imageWithTintColor:UIColor.whiteColor] drawAtPoint:CGPointMake(25 - arrow.size.width / 2, 25 - arrow.size.height / 2)];
-    }];
-    [self setThumbImage:knob forState:UIControlStateNormal];
-    [self setThumbImage:knob forState:UIControlStateHighlighted];
-    [self setThumbImage:knob forState:UIControlStateDisabled];
+    if (self.window) [self restyle];
 }
 @end

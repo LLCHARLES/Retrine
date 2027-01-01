@@ -152,12 +152,10 @@ enum { kSaveRow, kImportRow, kActionRows };
     UITableViewCell *cell = SGDequeueCell(table, @"preset");
     if (path.section == 2) {
         if (path.row == kImportRow) {
-            SGFillCell(cell, SGL(@"settings.audioeffects.presets.import.title", @"Import preset file…"), SGL(@"settings.audioeffects.presets.import.subtitle", @"A preset someone shared, from Files"), nil, @"tray.and.arrow.down");
+            SGFillActionCell(cell, SGL(@"settings.audioeffects.presets.import.title", @"Import preset file…"), SGL(@"settings.audioeffects.presets.import.subtitle", @"A preset someone shared, from Files"), NO);
         } else {
             SGFillActionCell(cell, SGL(@"settings.audioeffects.presets.savecurrent.title", @"Save current settings…"), SGL(@"settings.audioeffects.presets.savecurrent.subtitle", @"Every effect as it is now, under a name"), NO);
         }
-        cell.selectionStyle = UITableViewCellSelectionStyleDefault;
-        cell.accessibilityTraits = UIAccessibilityTraitButton;
         return cell;
     }
     if (path.section == 1 && !_mine.count) {
@@ -385,9 +383,8 @@ UIViewController *SGDSPPresetsPage(void) {
 @interface SGDSPHeadphoneList : SGPage <UISearchBarDelegate>
 @end
 
-// The glass search field can extend past the bar's bounds.
-static const CGFloat kFormGap = 16;
-static const CGFloat kFormHeight = 32;
+static const CGFloat kFormGap = 10;
+static const CGFloat kFormHeight = 44;   // a touch target; more where the type needs it
 
 typedef NS_ENUM(NSInteger, SGDSPHeadphoneSection) {
     SGDSPHeadphoneOutput,       // Use for <output>, while an output is known and no search is on
@@ -409,7 +406,9 @@ enum { kUseRow, kPresetRow, kOutputRows };
     NSString *_applying;         // the path being downloaded
     NSArray<NSDictionary<NSString *, id> *> *_remembered;
     UISearchBar *_search;
+    NSArray<NSString *> *_forms;
     UISegmentedControl *_formControl;
+    NSLayoutConstraint *_searchHeight, *_formHeight;
     SGAutoEqForm _form;          // All each time the page opens: it is not kept
     UIView *_searchHeader, *_header, *_footer;
     BOOL _searching;             // the field in use, so only the list shows under it
@@ -436,23 +435,24 @@ enum { kUseRow, kPresetRow, kOutputRows };
     _search.translatesAutoresizingMaskIntoConstraints = NO;
     [_searchHeader addSubview:_search];
     // The form filter, in the order of SGAutoEqForm.
-    _formControl = [[UISegmentedControl alloc] initWithItems:@[
+    _forms = @[
         SGL(@"settings.audioeffects.headphones.form.all", @"All"), SGL(@"settings.audioeffects.headphones.form.inear", @"In-ear"),
-        SGL(@"settings.audioeffects.headphones.form.overear", @"Over-ear"), SGL(@"settings.audioeffects.headphones.form.earbuds", @"Earbuds")]];
+        SGL(@"settings.audioeffects.headphones.form.overear", @"Over-ear"), SGL(@"settings.audioeffects.headphones.form.earbuds", @"Earbuds")];
+    _formControl = [[UISegmentedControl alloc] initWithItems:_forms];
     _formControl.selectedSegmentIndex = _form;
-    _formControl.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     _formControl.translatesAutoresizingMaskIntoConstraints = NO;
     [_formControl addTarget:self action:@selector(formChanged) forControlEvents:UIControlEventValueChanged];
     [_searchHeader addSubview:_formControl];
+    _searchHeight = [_search.heightAnchor constraintEqualToConstant:SGSearchBarHeight(_search)];
+    _formHeight = [_formControl.heightAnchor constraintEqualToConstant:kFormHeight];
     [NSLayoutConstraint activateConstraints:@[
         [_search.leadingAnchor constraintEqualToAnchor:_searchHeader.leadingAnchor constant:-8],
         [_search.trailingAnchor constraintEqualToAnchor:_searchHeader.trailingAnchor constant:8],
         [_search.topAnchor constraintEqualToAnchor:_searchHeader.topAnchor constant:SGSectionGap],
-        [_search.heightAnchor constraintEqualToConstant:SGSearchBarHeight()],
+        _searchHeight, _formHeight,
         [_formControl.leadingAnchor constraintEqualToAnchor:_searchHeader.leadingAnchor],
         [_formControl.trailingAnchor constraintEqualToAnchor:_searchHeader.trailingAnchor],
         [_formControl.topAnchor constraintEqualToAnchor:_search.bottomAnchor constant:kFormGap],
-        [_formControl.heightAnchor constraintEqualToConstant:kFormHeight],
     ]];
     _header = SGNote(SGL(@"settings.audioeffects.headphones.header", @"Corrections that make your headphones sound neutral, measured by AutoEq. Picking one turns Audio effects and the Graphic EQ on with it."));
     table.tableHeaderView = _header;
@@ -483,6 +483,13 @@ enum { kUseRow, kPresetRow, kOutputRows };
     [super viewWillLayoutSubviews];
     SGFitNote(self.tableView, _header, 24, 0);
     SGFitNote(self.tableView, _footer, 8, 24);
+    _searchHeight.constant = SGSearchBarHeight(_search);
+    _formHeight.constant = MAX(kFormHeight, SGFitSegments(_formControl, self.cardWidth));
+}
+
+- (CGFloat)cardWidth {
+    UIEdgeInsets margins = self.tableView.layoutMargins;
+    return self.tableView.bounds.size.width - margins.left - margins.right;
 }
 
 - (void)viewDidLayoutSubviews {
@@ -576,7 +583,7 @@ enum { kUseRow, kPresetRow, kOutputRows };
 }
 
 - (CGFloat)tableView:(UITableView *)table heightForHeaderInSection:(NSInteger)section {
-    if (section == SGDSPHeadphoneSearch) return SGSectionGap + SGSearchBarHeight() + kFormGap + kFormHeight;
+    if (section == SGDSPHeadphoneSearch) return SGSectionGap + SGSearchBarHeight(_search) + kFormGap + MAX(kFormHeight, SGSegmentsHeight(_forms, self.cardWidth));
     if ([self tableView:table numberOfRowsInSection:section] == 0) return CGFLOAT_MIN;
     return section == SGDSPHeadphoneRemembered ? SGSectionHeaderHeight() : SGSectionGap;
 }
@@ -613,7 +620,7 @@ static UIAction *presetAction(id selection, NSString *title, id current, void (^
     return action;
 }
 
-static void presetButton(UITableViewCell *cell, id current, void (^choose)(id)) {
+static void presetButton(UITableView *table, UITableViewCell *cell, id current, void (^choose)(id)) {
     NSString *none = SGL(@"settings.audioeffects.headphones.none", @"None");
     NSMutableArray *items = [NSMutableArray arrayWithObject:presetAction(nil, none, current, choose)];
     NSMutableArray *factory = [NSMutableArray array], *mine = [NSMutableArray array];
@@ -624,21 +631,8 @@ static void presetButton(UITableViewCell *cell, id current, void (^choose)(id)) 
     [items addObject:[UIMenu menuWithTitle:SGL(@"settings.audioeffects.output.factory", @"Factory") image:nil identifier:nil options:UIMenuOptionsDisplayInline children:factory]];
     if (mine.count)
         [items addObject:[UIMenu menuWithTitle:SGL(@"settings.audioeffects.output.yours", @"Your presets") image:nil identifier:nil options:UIMenuOptionsDisplayInline children:mine]];
-    UIButtonConfiguration *configuration = [UIButtonConfiguration plainButtonConfiguration];
-    NSString *value = outputPresetTitle(current) ?: none;
-    configuration.title = SGAccessibilityTextSize() || SGValueTooWide(value, NO) ? nil : value;
-    configuration.baseForegroundColor = SGGrey();
-    configuration.image = [UIImage systemImageNamed:@"chevron.up.chevron.down"];
-    configuration.imagePlacement = NSDirectionalRectEdgeTrailing;
-    configuration.imagePadding = 6;
-    UIButton *button = [UIButton buttonWithConfiguration:configuration primaryAction:nil];
-    button.menu = [UIMenu menuWithChildren:items];
-    button.showsMenuAsPrimaryAction = YES;
-    button.accessibilityLabel = ((UIListContentConfiguration *)cell.contentConfiguration).text;
-    button.accessibilityValue = value;
-    button.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    [button sizeToFit];
-    SGEndWithMenu(cell, button, value);
+    NSString *title = ((UIListContentConfiguration *)cell.contentConfiguration).text, *value = outputPresetTitle(current) ?: none;
+    SGEndWithMenu(cell, SGMenuButton(title, value, SGValueGoesUnder(table, cell, value, SGMenuEnd, NO), items), value);
 }
 
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
@@ -649,7 +643,7 @@ static void presetButton(UITableViewCell *cell, id current, void (^choose)(id)) 
         SGFillCell(cell, SGL(@"settings.audioeffects.preset.title", @"Preset"),
                    [NSString stringWithFormat:SGL(@"settings.audioeffects.headphones.preset.subtitle.format", @"Applied while %@ plays"), SGAutoEqOutputName()], nil, nil);
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
-        presetButton(cell, SGAutoEqOutputPreset(SGAutoEqOutputUID()), ^(id pick) { SGAutoEqSetOutputPreset(pick); });
+        presetButton(table, cell, SGAutoEqOutputPreset(SGAutoEqOutputUID()), ^(id pick) { SGAutoEqSetOutputPreset(pick); });
         cell.accessibilityTraits = UIAccessibilityTraitNone;
         return cell;
     }
@@ -933,7 +927,7 @@ enum { kSwitch, kPlaying, kGenres, kTracks, kTrackSections };
         SGFillCell(cell, genre, adding ? SGL(@"settings.audioeffects.tracks.choose", @"Choose a preset") : nil, nil, nil);
     }
     __weak typeof(self) weak = self;
-    presetButton(cell, track ? track[@"preset"] : _rules[genre], ^(id pick) {
+    presetButton(table, cell, track ? track[@"preset"] : _rules[genre], ^(id pick) {
         SGDSPTrackPresetList *self = weak;
         if (!self) return;
         if (adding) self->_draft = nil;

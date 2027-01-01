@@ -417,6 +417,10 @@ static NSArray<UIMenuElement *> *playerItems(__weak UIButton *button) {
         edit.subtitle = SGAutoMixEditorSubtitle();
         [items addObject:edit];
     }
+    if (SGHidden(SGKeyAutoMix)) {
+        [items addObject:[UIAction actionWithTitle:SGL(@"settings.automix.best", @"Best mix") image:SGAutoMixMark()
+            identifier:@"automix.best" handler:^(UIAction *action) { SGAutoMixBestMix(); }]];
+    }
     UIAction *device = SGRPlayerSkinDeviceItem();
     if (device) [items addObject:device];
     SPTPlayerTrack *track = SGPlayerState().track;

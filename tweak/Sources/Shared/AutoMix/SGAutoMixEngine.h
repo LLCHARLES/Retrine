@@ -7,7 +7,8 @@ typedef enum {
     SGAutoMixIdle, SGAutoMixScheduled, SGAutoMixGathering, SGAutoMixReady, SGAutoMixMixing, SGAutoMixDraining
 } SGAutoMixPhase;
 
-void SGAutoMixEngineGather(UInt32 frames, uint64_t delayFrames);
+void SGAutoMixEngineGather(UInt32 frames, uint64_t delayFrames, const SGAutoMixPlan *plan, double rate);
+uint64_t SGAutoMixEngineRecent(void);
 bool SGAutoMixEngineUnschedule(void);
 SGAutoMixPhase SGAutoMixEnginePhase(void);
 void SGAutoMixEngineBegin(double rate, bool buffered);

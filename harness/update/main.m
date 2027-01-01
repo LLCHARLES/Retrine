@@ -44,6 +44,8 @@ NSString *SGSpotifyVersion(void) {
 - (UIColor *)hairline { return UIColor.grayColor; }
 @end
 
+#import "capture.inc"
+
 static void checkContrast(UIView *view, UIColor *ink) {
     HARNESS_CHECK(view.window && !view.hidden && !CGRectIsEmpty(view.bounds));
     UIView *surface = view.superview;
@@ -66,19 +68,15 @@ static void checkAppearance(UITableViewController *page, BOOL light) {
               page.view.class, page.view.backgroundColor, table.backgroundColor, expected, SGOnGlassSheet(page));
     HARNESS_CHECK(opaqueRGB(table.backgroundColor, table) == (light ? 0xF2F4F8 : 0));
     UILabel *hero = visibleNote(page.view, @"Retrine 1.0.0-beta.37");
-    UILabel *status = visibleNote(page.view, @"Update available · Spotify 1.0");
-    UIImageView *badge = (id)SGFirstView(status.superview, ^BOOL(UIView *view) {
+    UILabel *status = visibleNote(page.view, @"Update available · Beta");
+    UIImageView *badge = (id)SGFirstView(control(page.view, @"Retrine version"), ^BOOL(UIView *view) {
         return [view isKindOfClass:UIImageView.class] && ((UIImageView *)view).image;
     });
-    UILabel *tick = (id)SGFirstView(page.view, ^BOOL(UIView *view) {
-        return [view isKindOfClass:UILabel.class] && [((UILabel *)view).text isEqual:@"1.0.0-beta.37"];
-    });
-    UILabel *certificate = visibleNote(page.view, @"Certificate");
+    UILabel *bundle = visibleNote(page.view, @"Bundle ID");
     checkContrast(hero, hero.textColor);
     checkContrast(status, status.textColor);
     checkContrast(badge, badge.tintColor);
-    checkContrast(tick, tick.textColor);
-    checkContrast(certificate, certificate.textColor);
+    checkContrast(bundle, bundle.textColor);
 }
 
 static void checkCommunity(UITableView *table) {
@@ -162,7 +160,8 @@ static UIViewController *plainScreen(void) {
     BOOL community = [arguments containsObject:@"community"];
     BOOL installer = [arguments containsObject:@"installer"];
     BOOL layoutCheck = [arguments containsObject:@"layout-check"];
-    if (community || installer || layoutCheck || [arguments containsObject:@"footers"] || [arguments containsObject:@"background-check"]) {
+    BOOL shots = [arguments containsObject:@"capture"];
+    if (community || shots || installer || layoutCheck || [arguments containsObject:@"footers"] || [arguments containsObject:@"background-check"]) {
         // Fresh cached releases keep SGUpdatePage's normal check offline, over what the launch arguments set.
         NSMutableDictionary *domain = [[NSUserDefaults.standardUserDefaults volatileDomainForName:NSArgumentDomain] mutableCopy];
         [domain addEntriesFromDictionary:@{
@@ -170,6 +169,17 @@ static UIViewController *plainScreen(void) {
             @"spotifyglass.update.checked": @(NSDate.date.timeIntervalSince1970),
             @"spotifyglass.update.releases": @[entry(@"99.0.0", @"A cached fix")],
         }];
+        if (layoutCheck) {
+            domain[SGKeyUpdateBetas] = @YES;
+            domain[@"spotifyglass.update.releases"] = @[entry(@"1.0.5-beta.9", @"Preview")];
+        }
+        if (shots) {
+            domain[SGKeyUpdateBetas] = @YES;
+            NSArray *versions = @[@"1.0.5-beta.10", @"1.0.5-beta.9", @"1.0.4", @"1.0.3", @"1.0.3-beta.2"];
+            NSMutableArray *releases = [NSMutableArray array];
+            for (NSString *version in versions) [releases addObject:entry(version, @"A cached fix")];
+            domain[@"spotifyglass.update.releases"] = releases;
+        }
         if (installer) {
             interceptChecks();
             [domain removeObjectForKey:@"spotifyglass.update.releases"];
@@ -187,12 +197,13 @@ static UIViewController *plainScreen(void) {
             exit(0);
         }
         UITableView *table = page.tableView;
-        if (community || installer || layoutCheck) {
+        if (community || installer || layoutCheck || shots) {
             self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
             self.window.traitOverrides.displayScale = 2;
             self.window.rootViewController = [[UINavigationController alloc] initWithRootViewController:page];
             [self.window makeKeyAndVisible];
-            if (installer) checkInstaller(table);
+            if (shots) capture(table);
+            else if (installer) checkInstaller(table);
             else if (layoutCheck) checkSettingsCardLayout(table);
             else checkCommunityOnScreen(table);
             return YES;

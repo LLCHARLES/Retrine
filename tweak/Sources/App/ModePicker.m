@@ -200,8 +200,25 @@ static UILabel *caption(UIFontTextStyle style, UIColor *ink) {
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     self.view.backgroundColor = UIColor.blackColor;
     self.title = SGL(@"settings.visual_mode.title", @"Visual mode");
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:SGL(@"common.save", @"Save")
+    UIBarButtonItem *save = [[UIBarButtonItem alloc] initWithTitle:SGL(@"common.save", @"Save")
         style:UIBarButtonItemStyleDone target:self action:@selector(save)];
+    BOOL light = SGPageColors.style == UIUserInterfaceStyleLight;
+    if (@available(iOS 26.0, *)) {
+        // A done button is a fill of its tint there, and only its title before.
+        save.tintColor = SGAccentFill();
+        for (NSNumber *state in @[@(UIControlStateNormal), @(UIControlStateHighlighted)])
+            [save setTitleTextAttributes:@{NSForegroundColorAttributeName: SGOnAccent()} forState:state.unsignedIntegerValue];
+    } else save.tintColor = light ? UIColor.whiteColor : SGAccentMark();
+    self.navigationItem.rightBarButtonItem = save;
+    if (light) {
+        // The stack takes the theme's appearance, and this page stays dark.
+        UINavigationBarAppearance *bar = [UINavigationBarAppearance new];
+        [bar configureWithOpaqueBackground];
+        bar.backgroundColor = UIColor.blackColor;
+        bar.shadowColor = nil;
+        bar.titleTextAttributes = @{NSForegroundColorAttributeName: UIColor.whiteColor};
+        self.navigationItem.standardAppearance = self.navigationItem.scrollEdgeAppearance = bar;
+    }
     _bundle = SGResourceBundle();
     _images = [NSOperationQueue new];
     _images.maxConcurrentOperationCount = 1;

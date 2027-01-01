@@ -25,7 +25,6 @@ NSArray<NSString *> *SGLayoutChoiceNames(void) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.view.backgroundColor = SGPageBackground();
     self.view.accessibilityViewIsModal = self.firstLaunch;
     _choice = SGRStoredLayout();
     _samples = layoutSamples();
@@ -76,8 +75,6 @@ NSArray<NSString *> *SGLayoutChoiceNames(void) {
         option.accessibilityValue = notes[i];
         option.titleLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
         option.titleLabel.adjustsFontForContentSizeCategory = YES;
-        [option setTitleColor:SGGrey() forState:UIControlStateNormal];
-        [option setTitleColor:SGAccentMark() forState:UIControlStateSelected];
         [option setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
         [option addTarget:self action:@selector(pick:) forControlEvents:UIControlEventTouchUpInside];
         [option.widthAnchor constraintGreaterThanOrEqualToConstant:44].active = YES;
@@ -107,7 +104,6 @@ NSArray<NSString *> *SGLayoutChoiceNames(void) {
     _note.font = [UIFont preferredFontForTextStyle:UIFontTextStyleCallout];
     _hint = [UILabel new];
     _hint.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
-    _hint.textColor = SGGrey();
     for (UILabel *label in @[_note, _hint]) {
         label.adjustsFontForContentSizeCategory = YES;
         label.numberOfLines = 0;
@@ -136,7 +132,37 @@ NSArray<NSString *> *SGLayoutChoiceNames(void) {
         [_confirm.widthAnchor constraintEqualToAnchor:column.widthAnchor],
         [_confirm.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-12],
     ]];
+    [self restyle];
     [self refresh];
+    if (!self.firstLaunch) [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(restyle) name:SGPageThemeDidChange object:nil];
+}
+
+- (void)restyle {
+    self.view.backgroundColor = SGPageBackground();
+    for (UIButton *option in _options) {
+        [option setTitleColor:SGGrey() forState:UIControlStateNormal];
+        [option setTitleColor:SGAccentMark() forState:UIControlStateSelected];
+    }
+    _hint.textColor = SGGrey();
+    if (self.firstLaunch) return;
+    self.overrideUserInterfaceStyle = SGPageColors.style ?: UIUserInterfaceStyleDark;
+    _note.textColor = SGPagePrimary();
+    UIButtonConfiguration *confirm = _confirm.configuration;
+    confirm.baseBackgroundColor = SGAccentFill();
+    confirm.baseForegroundColor = SGOnAccent();
+    _confirm.configuration = confirm;
+    // The bar of the pages around this one (Settings/SGPage.m), which only a table page inherits.
+    UINavigationBarAppearance *bar = nil;
+    if (SGPageColors) {
+        bar = [UINavigationBarAppearance new];
+        bar.backgroundEffect = nil;
+        bar.backgroundColor = SGPageBackground();
+        bar.shadowColor = SGPageTrack();
+        bar.titleTextAttributes = @{NSForegroundColorAttributeName: SGPagePrimary()};
+        UIImage *back = [bar.backIndicatorImage imageWithTintColor:SGAccentMark() renderingMode:UIImageRenderingModeAlwaysOriginal];
+        [bar setBackIndicatorImage:back transitionMaskImage:bar.backIndicatorTransitionMaskImage];
+    }
+    self.navigationItem.standardAppearance = self.navigationItem.scrollEdgeAppearance = bar;
 }
 
 - (void)viewDidLayoutSubviews {

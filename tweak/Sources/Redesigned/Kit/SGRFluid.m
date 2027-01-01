@@ -413,7 +413,8 @@ static void runFluidOnMain(dispatch_block_t work) {
 - (instancetype)init {
     if (!(self = [super init])) return nil;
     self.masksToBounds = YES;
-    self.backgroundColor = SGRElevated(UIColor.blackColor).CGColor;
+    // Stock in every theme: the shade and the ink over the copies are made for a dark ground.
+    self.backgroundColor = SGRStockElevated(UIColor.blackColor).CGColor;
     _canvas = [CALayer layer];
     _canvas.transform = CATransform3DMakeScale(kHeldZoom, kHeldZoom, 1);
     _canvas.backgroundColor = self.backgroundColor;

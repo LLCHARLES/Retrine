@@ -37,10 +37,9 @@ static NSString *cellLabel(SGGestureAction action) {
     _frame.layer.cornerRadius = 18;
     _frame.layer.cornerCurve = kCACornerCurveContinuous;
     _frame.layer.borderWidth = 1;
-    _frame.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.22].CGColor;
-    _frame.backgroundColor = [UIColor colorWithWhite:1 alpha:0.05];
     _frame.clipsToBounds = YES;
     [self addSubview:_frame];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(reload) name:SGPageThemeDidChange object:nil];
     [self reload];
     return self;
 }
@@ -48,6 +47,9 @@ static NSString *cellLabel(SGGestureAction action) {
 - (void)reload {
     self.userInteractionEnabled = SGFlag(SGKeyGestures, NO);
     self.alpha = self.userInteractionEnabled ? 1 : SGWaitingAlpha;
+    UIColor *primary = SGPagePrimary();
+    _frame.layer.borderColor = [primary colorWithAlphaComponent:0.22].CGColor;
+    _frame.backgroundColor = [primary colorWithAlphaComponent:0.05];
     NSArray<NSNumber *> *zones = SGGestureZones();
     while (_labels.count > zones.count) {
         [_labels.lastObject removeFromSuperview];
@@ -57,11 +59,9 @@ static NSString *cellLabel(SGGestureAction action) {
     }
     while (_labels.count < zones.count) {
         UILabel *label = [UILabel new];
-        label.textColor = UIColor.whiteColor;
         label.textAlignment = NSTextAlignmentCenter;
         label.numberOfLines = 0;
         label.layer.borderWidth = 0.5;
-        label.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.18].CGColor;
         label.isAccessibilityElement = NO;   // its button says it
         [_frame addSubview:label];
         [_labels addObject:label];
@@ -76,7 +76,8 @@ static NSString *cellLabel(SGGestureAction action) {
         UILabel *label = self->_labels[index];
         SGGestureAction value = (SGGestureAction)action.integerValue;
         label.text = cellLabel(value);
-        label.textColor = value == SGGestureNothing ? SGGrey() : UIColor.whiteColor;
+        label.textColor = value == SGGestureNothing ? SGGrey() : primary;
+        label.layer.borderColor = [primary colorWithAlphaComponent:0.18].CGColor;
         UIButton *button = self->_buttons[index];
         // The place names the cell, as two cells can do the same.
         button.accessibilityLabel = [NSString stringWithFormat:SGL(@"settings.gestures.grid.cell_accessibility", @"Row %ld, column %ld"), (long)(index / columns + 1), (long)(index % columns + 1)];

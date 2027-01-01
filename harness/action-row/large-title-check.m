@@ -218,7 +218,33 @@ static void artistBarTransitions(void) {
     [search viewWillAppear:YES];
     CHECK(background.superview == nav.navigationBar && !background.layer.mask);
     nav.swipe = nil;
-    puts("PASS shared backdrop concealed only during animated artist pops");
+    puts("PASS shared backdrop concealed during animated artist pops, not pushes or unrelated pops");
+
+    album.restorationIdentifier = @"spotify:album:fixture";
+    album.view.accessibilityIdentifier = @"CreativeWorkPlatform.CreativeWorkTemplateView";
+    [nav setViewControllers:@[search, artist] animated:NO];
+    artist.navigationItem.standardAppearance = opaque;
+    Swipe *cancel = [Swipe new], *retry = [Swipe new], *tap = [Swipe new];
+    cancel.initiallyInteractive = retry.initiallyInteractive = YES;
+    cancel.isCancelled = YES;
+    for (Swipe *pop in @[cancel, retry, tap]) {
+        pop.from = album;
+        pop.to = artist;
+        pop.isAnimated = YES;
+        nav.swipe = pop;
+        [artist viewWillAppear:YES];
+        CHECK(background.layer.mask && !nav.navigationBar.layer.mask && pop.finish);
+        if (pop == retry) continue;
+        if (pop == tap) {
+            retry.finish(retry);
+            CHECK(background.layer.mask);
+        }
+        nav.swipe = nil;
+        pop.finish(pop);
+        CHECK(!background.layer.mask && [background.backgroundColor isEqual:UIColor.blackColor]);
+        CHECK([artist.navigationItem.standardAppearance.backgroundColor isEqual:UIColor.blackColor]);
+    }
+    puts("PASS Album to Artist restores opaque backdrop on cancel and finish, even across overlapping pops");
 }
 
 static void toggle(BOOL show) {

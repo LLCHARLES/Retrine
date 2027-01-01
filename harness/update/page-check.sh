@@ -29,8 +29,12 @@ launch 'PASS update page refresh stops in background' background-check -spotifyg
 launch 'PASS new release sheet opens Updates' notice-cache-check -spotifyglass.language 1
 launch 'PASS installer controls and lifecycle' installer -spotifyglass.language 1
 for language in 1 2; do
-    launch 'PASS installer settings card layout' layout-check -spotifyglass.language "$language"
+    launch 'PASS installer layout' layout-check -spotifyglass.language "$language"
+    launch 'PASS installer layout' layout-check long-certificate -spotifyglass.language "$language"
     launch 'PASS Updates community section' community -spotifyglass.language "$language"
+done
+for certificate in long-certificate no-certificate; do
+    launch 'PASS installer layout' layout-check accessible "$certificate" -spotifyglass.language 2 -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
 done
 launch 'PASS cached page and one build-change request' cache-check -spotifyglass.language 1
 launch 'PASS cached page and one build-change request' cache-check legacy -spotifyglass.language 1

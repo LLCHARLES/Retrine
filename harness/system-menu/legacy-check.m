@@ -279,6 +279,53 @@ static void testDeferredCommand(UIWindow *window, UIButton *anchor) {
     });
 }
 
+__attribute__((objc_runtime_name("_TtC14Queue_ViewImpl9QueueCell")))
+@interface FixtureQueueCell : UITableViewCell
+@property(nonatomic, strong) UIColor *rowColor;
+@end
+@implementation FixtureQueueCell
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat leading = self.editing ? 36 : 0;
+    self.contentView.frame = CGRectMake(leading, 0, 304 - leading, 60);
+    self.accessoryView.frame = CGRectMake(304, 0, 58, 60);
+    self.contentView.backgroundColor = self.rowColor;
+}
+@end
+
+static void testQueueRow(UIView *host) {
+    FixtureQueueCell *cell = [[FixtureQueueCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"track"];
+    cell.frame = CGRectMake(0, 0, 362, 60);
+    UIColor *dark = [UIColor colorWithWhite:0.12 alpha:1];
+    UIImageView *art = [[UIImageView alloc] initWithFrame:CGRectMake(0, 0, 48, 48)];
+    art.backgroundColor = dark;
+    [cell.contentView addSubview:art];
+    UIView *feedback = [UIView new];
+    feedback.backgroundColor = [UIColor colorWithWhite:1 alpha:0.15];
+    cell.selectedBackgroundView = feedback;
+    [host addSubview:cell];
+    UIButton *pause = [UIButton new];
+    pause.backgroundColor = dark;
+    cell.accessoryView = pause;
+    cell.rowColor = dark;
+    for (NSNumber *editing in @[@NO, @YES, @NO]) {
+        [cell setEditing:editing.boolValue animated:NO];
+        cell.backgroundColor = dark;
+        [cell setNeedsLayout];
+        [cell layoutIfNeeded];
+        check([cell.backgroundColor isEqual:UIColor.clearColor] && [cell.contentView.backgroundColor isEqual:UIColor.clearColor],
+              @"queue row and trailing column must share the sheet surface");
+        check([art.backgroundColor isEqual:dark] && [pause.backgroundColor isEqual:dark] &&
+              [feedback.backgroundColor isEqual:[UIColor colorWithWhite:1 alpha:0.15]], @"queue row lost artwork, control or selection color");
+        cell.accessoryView = [UIImageView new];
+    }
+    cell.rowColor = UIColor.systemBlueColor;
+    [cell setNeedsLayout];
+    [cell layoutIfNeeded];
+    check([cell.contentView.backgroundColor isEqual:UIColor.systemBlueColor], @"queue row lost its theme color");
+    [cell removeFromSuperview];
+}
+
 @interface SGRQueueControls : NSObject
 - (void)styleIn:(UIView *)root;
 @end
@@ -532,6 +579,7 @@ void runLegacyCheck(UIWindow *window) {
     watchDisplayLinks();
     testRedrawnInk(host);
     testDetentFilm(host);
+    testQueueRow(host);
     testQueueControls();
     testControls(host);
     testDJ(host);

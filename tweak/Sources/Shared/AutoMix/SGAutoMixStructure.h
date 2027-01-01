@@ -10,3 +10,8 @@
 
 void SGAutoMixAskStructure(NSString *from, NSString *to);
 SGAutoMixSongMap *SGAutoMixMap(NSString *uri);
+#if SG_DRIVER
+BOOL SGAutoMixHasGrid(NSString *uri);
+#endif
+BOOL SGAutoMixSongPlan(NSString *from, NSString *to, double duration, double nextDuration,
+                       uint64_t recent, SGAutoMixPlan *result);

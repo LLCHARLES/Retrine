@@ -18,7 +18,8 @@ static CGPoint centerInWindow(UIView *view) {
             }
             SGPrefsChanged();
         });
-        SGSetInt(SGRKeyLyricsAutoHide, [scenario() hasSuffix:@"title"] ? SGRLyricsHideControls : SGRLyricsHideAll);
+        BOOL keepTitle = [scenario() hasSuffix:@"title"];
+        SGSetInt(SGRKeyLyricsAutoHide, keepTitle ? SGRLyricsHideControls : SGRLyricsHideAll);
         SGSetEnabled(SGKeySingButton, YES);
         SGSetEnabled(SGRKeyLyricsKeepMic, YES);
         SGRPlayerToggleLyrics();
@@ -52,7 +53,11 @@ static CGPoint centerInWindow(UIView *view) {
                 return nil;
             };
             void (^seek)(BOOL) = ^(BOOL bottom) {
-                HARNESS_AWAIT(row(bottom));
+                if (!HarnessRunUntil(^BOOL { return row(bottom) != nil; }))
+                    HARNESS_FAIL(@"no %@ seek row: controls %.2f, normal %@, scroll %@, offset %@, top %@",
+                                 bottom ? @"lower" : @"upper", controls.alpha, NSStringFromCGRect(normal),
+                                 NSStringFromCGRect([scroll convertRect:scroll.bounds toView:window]),
+                                 NSStringFromCGPoint(scroll.contentOffset), NSStringFromClass(SGTopController().class));
                 UIView *view = row(bottom);
                 NSInteger expected = [(SGKaraokeLine *)[view valueForKey:@"line"] start];
                 SGHarnessTap(window, centerInWindow(view));
@@ -71,15 +76,26 @@ static CGPoint centerInWindow(UIView *view) {
             UIView *mic = [lines valueForKey:@"sing"];
             CGPoint micPoint = centerInWindow(mic);
             before = SGKaraokePositionMs();
+            void (^dismissExplanation)(void) = ^{
+                HARNESS_AWAIT([SGTopController() isKindOfClass:UIAlertController.class] && !SGTopController().isBeingPresented);
+                __block BOOL dismissed = NO;
+                [SGTopController() dismissViewControllerAnimated:NO completion:^{ dismissed = YES; }];
+                HARNESS_AWAIT(dismissed);
+            };
             SGHarnessTap(window, micPoint);
-            HARNESS_AWAIT([SGTopController() isKindOfClass:UIAlertController.class]);
+            dismissExplanation();
             HARNESS_CHECK(controls.alpha == 0 && SGKaraokePositionMs() == before);
-            [SGTopController() dismissViewControllerAnimated:NO completion:nil];
-            // Sing cannot run here: a swipe on the mic says why as the tap does, and leaves the lines alone.
-            SGHarnessDrag(window, micPoint, CGPointMake(micPoint.x, micPoint.y - 60), 0.25);
-            HARNESS_AWAIT([SGTopController() isKindOfClass:UIAlertController.class]);
+            // Sing presents the alert at pan begin, before the shared synthetic finger is free for the lyrics.
+            UITouch *finger = SGHarnessTouchDown(window, micPoint);
+            CGPoint end = CGPointMake(micPoint.x, micPoint.y - 60);
+            __block BOOL lifted = NO;
+            moveVolumeFinger(finger, end, ^{
+                SGHarnessTouchUp(finger, end);
+                lifted = YES;
+            });
+            HARNESS_AWAIT(lifted);
+            dismissExplanation();
             HARNESS_CHECK(controls.alpha == 0 && SGKaraokePositionMs() == before && ![[mic valueForKey:@"expanded"] boolValue]);
-            [SGTopController() dismissViewControllerAnimated:NO completion:nil];
 
             HARNESS_AWAIT(row(YES));
             CGPoint from = centerInWindow(row(YES));
@@ -108,6 +124,12 @@ static CGPoint centerInWindow(UIView *view) {
             [parent insertSubview:tilt atIndex:index];
             [self layOut];
             HARNESS_CHECK(!CGRectIsNull(SGRPlayerArtworkAreaIn(self->_host)));
+
+            if (keepTitle) HARNESS_AWAIT(controls.alpha == 0);
+            UIView *thumb = [overlay valueForKey:@"thumb"];
+            HARNESS_CHECK(thumb.window && thumb.alpha == 1 && SGRPlayerLyricsOpen());
+            SGHarnessTap(window, centerInWindow(thumb));
+            HARNESS_AWAIT(!SGRPlayerLyricsOpen() && !overlay.window && controls.alpha == 1);
         }
         NSLog(@"[harness] %@ checks: 1 of 1 right -- PASS", scenario());
         exit(0);

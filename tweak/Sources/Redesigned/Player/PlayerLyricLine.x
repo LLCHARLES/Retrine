@@ -84,7 +84,8 @@ static CGFloat visibleChipTop(UIView *host, CGRect area);
 static void watchLineChip(CALayer *root);
 static CALayer *floatingWatchRootFor(UIView *host);
 static void watchVideoSurfaces(UIView *host, BOOL needed);
-static BOOL reconcileFloatingControls(UIView *host);
+static void reconcileFloatingControls(UIView *host);
+static BOOL floatingStripHasVisibleControl(UIView *host);
 static void refreshFloatingHost(void);
 static void scheduleFloatingHostRefresh(void);
 
@@ -151,14 +152,17 @@ static BOOL previewOccupies(UIView *preview, UIView *root) {
     return previewAllocated(preview) && showsIn(preview, root);
 }
 
-NSArray<CALayer *> *SGRPlayerPreviewLayers(UIView *column, BOOL *showing) {
+static char kPreviewMaskKey;      // on a preview the line hid: the empty mask that hides it
+
+NSArray<CALayer *> *SGRPlayerPreviewLayers(UIView *column, BOOL includeMasked, BOOL *showing) {
     NSMutableArray *layers = [NSMutableArray array];
     *showing = NO;
     for (UIView *sibling in column.subviews) if (isPreview(sibling)) {
         [layers addObject:sibling.layer];
         // Both pictures move/hide with the column; only the preview's own
         // visibility decides their relative sizes when the page returns.
-        if (previewOccupies(sibling, sibling)) *showing = YES;
+        CALayer *mask = objc_getAssociatedObject(sibling, &kPreviewMaskKey);
+        if ((includeMasked || !mask || sibling.layer.mask != mask) && previewOccupies(sibling, sibling)) *showing = YES;
     }
     return layers;
 }
@@ -170,7 +174,6 @@ static BOOL previewShowing(UIView *tilt, UIView *host) {
     return NO;
 }
 
-static char kPreviewMaskKey;      // on a preview the line hid: the empty mask that hides it
 static char kPreviewOwnMaskKey;   // and the mask of Spotify's that one replaced, if it had one
 static BOOL sg_takesPreview;      // the line takes the previews' place
 static NSHashTable<UIView *> *sg_hiddenPreviews;   // every preview the line hid, wherever it is now
@@ -239,15 +242,38 @@ static void settlePreview(UIView *host, UIView *tilt, BOOL takes) {
     }
 }
 
-static BOOL floatingStripHasVisibleControl(UIView *host) {
+BOOL SGRPlayerRetainedStripIn(UIView *host) {
     UIView *unit = resolveLiveFloatingUnit(host);
     if (!floatingUnitAttached(host, unit)) return NO;
     UIView *stack = SGRFindByIdentifier(host, @"npv.bottomStackView", &kStackKey);
     if (!stack || ![unit isDescendantOfView:stack]) return NO;
     CGRect strip = [host convertRect:unit.bounds fromView:unit];
     if (CGRectIsEmpty(strip) || !CGRectContainsRect([host convertRect:stack.bounds fromView:stack], strip)) return NO;
+    if (SGVideoSwitchHidden() || ((SGRPlayerPageOpen() || SGRPlayerOverlayFaded(unit)) && sg_pageRestoredFloating.count)) return YES;
+    for (UIView *view in sg_suppressedFloating) if ([view isDescendantOfView:unit]) return YES;
+    return NO;
+}
+
+static BOOL floatingStripHasVisibleControl(UIView *host) {
+    UIView *unit = resolveLiveFloatingUnit(host);
+    if (!floatingUnitAttached(host, unit)) return NO;
+    UIView *stack = SGRFindByIdentifier(host, @"npv.bottomStackView", &kStackKey);
+    if (!stack || ![unit isDescendantOfView:stack]) return NO;
+    CGRect clip = unit.bounds;
+    for (UIView *v = unit.superview; v && v != host; v = v.superview)
+        if (!chipVisibleThrough(v, unit, &clip, YES)) return NO;
     UIView *winner = nil;
-    return chipTopInBranch(unit, unit, unit.bounds, &winner, NO, YES) != CGFLOAT_MAX;
+    return chipTopInBranch(unit, unit, clip, &winner, NO, YES) != CGFLOAT_MAX;
+}
+
+UIView *SGRPlayerNativeCoverHost(UIView *tilt, BOOL *floating) {
+    UIView *host = tilt.superview;
+    while (host && ![host.accessibilityIdentifier isEqualToString:@"SPTNowPlayingView"]) host = host.superview;
+    if (!host || !SGRFindByIdentifier(host, @"npv.bottomStackView", &kStackKey)) return nil;
+    SGRLyricLineView *line = objc_getAssociatedObject(host, &kLineKey);
+    if (line.fits && !line.aboveBar && !line.overClip && line.superview == host) return nil;
+    *floating = floatingStripHasVisibleControl(host);
+    return host;
 }
 
 // With the line off or above the bar the cover can fill a hidden preview's space.

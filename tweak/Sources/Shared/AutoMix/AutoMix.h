@@ -12,6 +12,7 @@
 #import "SGTransitionFacts.h"
 
 #define SGKeyAutoMix @"spotifyglass.automix"
+#define SGKeyAutoMixSongAware @"spotifyglass.automix.songaware"
 // SGAutoMixStyle, applied as the switch goes on and kept while it is off.
 #define SGKeyAutoMixStyle @"spotifyglass.automix.style"
 // Suffixed with the account key: Spotify's [automix, crossfade, crossfade time] before the switch went on.
@@ -60,6 +61,7 @@ UIViewController *SGAutoMixSettingsPage(void);
 BOOL SGAutoMixEditorAvailable(void);
 NSString *SGAutoMixEditorSubtitle(void);
 void SGAutoMixShowEditor(void);
+void SGAutoMixBestMix(void);
 @class UIImage;
 UIImage *SGAutoMixMark(void);
 void SGAutoMixStartDriver(void);

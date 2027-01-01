@@ -93,7 +93,7 @@ static SGModRow *menuRow(NSString *title, NSString *subtitle, NSString *value, U
     row.cell = ^UITableViewCell *(UITableView *table) {
         UITableViewCell *cell = SGDequeueCell(table, @"djMenu");
         SGFillCell(cell, title, subtitle, nil, nil);
-        UIButton *end = SGMenuButton(title, value ?: @"", NO, @[]);
+        UIButton *end = SGMenuButton(title, value ?: @"", SGValueGoesUnder(table, cell, value, SGMenuEnd, NO), @[]);
         end.userInteractionEnabled = NO;   // the whole row opens the menu
         if (value) SGEndWithMenu(cell, end, value);
         else cell.accessoryView = end;

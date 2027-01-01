@@ -124,6 +124,21 @@ static void moveVolumeFinger(UITouch *finger, CGPoint to, dispatch_block_t arriv
             UIView *wall = firstOfClass(field, @"SGRPlayerBackdropView");
             HARNESS_CHECK(wall.window && field.backdropCovered &&
                 [colorName([(UIImageView *)firstOfClass(wall, @"UIImageView") image]) isEqual:@"blue"]);
+            SGSetInt(SGRKeyPlayerCoverShape, 2);
+            serve(imageURI(@"cccc"), solid(UIColor.redColor), 0, NO);
+            [self playTrack:@"spotify:track:fullwidth" image:imageURI(@"cccc")];
+        }],
+        @[PLAYER_GATE(SGRPlayerCoverReplaced() && [colorName(SGRNowPlayingArtwork(NULL, NULL)) isEqual:@"red"]), ^{
+            for (NSNumber *kind in @[@(SGRPlayerBackgroundBlack), @(SGRPlayerBackgroundPhoto)]) {
+                pick(kind.integerValue);
+                [self layOut];
+                [self layOut];
+                UIView *wall = firstOfClass(field, @"SGRPlayerBackdropView");
+                UIView *cover = field.subviews.lastObject;
+                HARNESS_CHECK(wall && [cover isKindOfClass:SGRPlayerMotionView.class] &&
+                              [(CALayer *)[cover valueForKey:@"_still"] contents] == (__bridge id)SGRNowPlayingArtwork(NULL, NULL).CGImage);
+            }
+            SGSetInt(SGRKeyPlayerCoverShape, 0);
             NSLog(@"[harness] %@ checks: 1 of 1 right -- PASS", scenario());
             exit(0);
         }],

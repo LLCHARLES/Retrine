@@ -197,6 +197,10 @@ static BOOL flagRowOn(SGModRow *row) {
     return value && [value boolValue] != row.forceOff;
 }
 
+static BOOL preferenceSwitchOn(SGModRow *row) {
+    return row.readSwitch ? row.readSwitch() : SGFlag(row.key, row.defaultOn) != row.inverted;
+}
+
 // A flag something of the mod's forces (Core/SGFlagForce.h: the redesign, the ad blocking): its row
 // shows what is forced and takes no touch, so the flag has one place to change.
 static BOOL flagRowLocked(SGModRow *row) {
@@ -796,15 +800,21 @@ static void markRestartRows(NSArray<SGModSection *> *sections, BOOL page) {
     [_header addSubview:_header.lead];
     // Behind the preview, and on up over what the bar leaves clear.
     _cover = [UIView new];
-    _cover.backgroundColor = SGPageBackground();
     [_header.lead addSubview:_cover];
     _fade = [CAGradientLayer layer];
-    _fade.colors = @[(id)SGPageBackground().CGColor, (id)[SGPageBackground() colorWithAlphaComponent:0].CGColor];
     _fade.opacity = 0;
-    _fade.actions = @{@"position": NSNull.null, @"bounds": NSNull.null, @"opacity": NSNull.null};
+    _fade.actions = @{@"position": NSNull.null, @"bounds": NSNull.null, @"opacity": NSNull.null, @"colors": NSNull.null};
     [_header.lead.layer addSublayer:_fade];
     [_header.lead addSubview:preview];
     self.tableView.tableHeaderView = _header;
+    [self colorLead];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(colorLead) name:SGPageThemeDidChange object:nil];
+}
+
+- (void)colorLead {
+    UIColor *page = SGPageBackground();
+    _cover.backgroundColor = page;
+    _fade.colors = @[(id)page.CGColor, (id)[page colorWithAlphaComponent:0].CGColor];
 }
 
 - (CGFloat)layOutHeaderForWidth:(CGFloat)width {
@@ -924,6 +934,10 @@ static void markRestartRows(NSArray<SGModSection *> *sections, BOOL page) {
         [self tick];
         // Search can visit a page without tapping its row, even one prefetched just outside the screen.
         for (NSArray *rows in _shown) for (SGModRow *row in rows) {
+            if (row.key && !row.flag) {
+                UISwitch *toggle = [self switchOf:row];
+                if (toggle) toggle.on = preferenceSwitchOn(row);
+            }
             if (row.markedNewAs && !isNew(row.markedNewAs))
                 dropNew([self.tableView cellForRowAtIndexPath:[self pathOfRow:row]], row);
         }
@@ -961,6 +975,8 @@ static void markRestartRows(NSArray<SGModSection *> *sections, BOOL page) {
         SGModRow *row = [self rowAt:path];
         if ([cell isKindOfClass:SGPictureCell.class]) {
             [(SGPictureCell *)cell readSegment];
+            if (SGAccessibilityTextSize())   // its height is the picked note's
+                resize |= fabs([self tableView:self.tableView heightForRowAtIndexPath:path] - cell.bounds.size.height) >= 1;
             continue;
         }
         if ([cell isKindOfClass:SGModSliderCell.class]) {
@@ -975,15 +991,15 @@ static void markRestartRows(NSArray<SGModSection *> *sections, BOOL page) {
         }
         if (!row.value || row.number) continue;
         NSString *value = row.value();
+        BOOL under = valueGoesUnder(row, value, self.tableView, cell);
+        NSNumber *laid = objc_getAssociatedObject(cell, &kUnderKey);
+        BOOL moved = laid && laid.boolValue != under;
         UIButton *menu = nil;
         if (row.menu) {
             UIButton *button = (UIButton *)end;
-            if (![button isKindOfClass:UIButton.class] || button.tracking || sameText(button.accessibilityValue, value)) continue;
-            menu = [self menuButtonFor:row value:value];
+            if (![button isKindOfClass:UIButton.class] || button.tracking || (!moved && sameText(button.accessibilityValue, value))) continue;
+            menu = [self menuButtonFor:row value:value under:under];
         }
-        BOOL under = valueGoesUnder(row, value, menu);
-        NSNumber *laid = objc_getAssociatedObject(cell, &kUnderKey);
-        BOOL moved = laid && laid.boolValue != under;
         if (moved) {
             objc_setAssociatedObject(cell, &kUnderKey, @(under), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             resize = YES;
@@ -1092,11 +1108,6 @@ static void markRestartRows(NSArray<SGModSection *> *sections, BOOL page) {
     UITableViewCell *cell = SGDequeueCell(table, row.checked ? @"checked" : @"row");
     SGFillCell(cell, row.title, row.subtitle, titleColor(row), row.symbol);
     UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
-    NSString *value = row.value ? row.value() : nil;
-    UIButton *menu = row.menu ? [self menuButtonFor:row value:value] : nil;
-    BOOL under = valueGoesUnder(row, value, menu);
-    objc_setAssociatedObject(cell, &kUnderKey, @(under), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    if (under) content.secondaryText = stackedValue(row, value);
     if (row.color) content.secondaryTextProperties.color = row.color;
     BOOL tile = row.symbol && !row.color && self.tiles;
     if (tile) content.image = row.tileImage ?: (row.tint ? SGTileImageTinted(row.symbol, row.tint) : SGTileImage(row.symbol));
@@ -1117,6 +1128,15 @@ static void markRestartRows(NSArray<SGModSection *> *sections, BOOL page) {
     showNew(cell, row, content);
     cell.contentConfiguration = content;
     SGSeparatorFrom(cell, inset);
+    NSString *value = row.value ? row.value() : nil;
+    BOOL under = valueGoesUnder(row, value, table, cell);
+    objc_setAssociatedObject(cell, &kUnderKey, @(under), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (under) {
+        content.secondaryText = stackedValue(row, value);
+        cell.contentConfiguration = content;
+        speakNew(cell, row, content);
+    }
+    UIButton *menu = row.menu ? [self menuButtonFor:row value:value under:under] : nil;
 
     if (row.key || row.readSwitch) {
         BOOL locked = flagRowLocked(row);
@@ -1124,8 +1144,8 @@ static void markRestartRows(NSArray<SGModSection *> *sections, BOOL page) {
         BOOL beats = NO;
         if (locked) SGLockedFlagValue(row.key, &beats);
         BOOL showsLock = locked && (beats || !SGFlagOverride(row.key));
-        BOOL on = row.readSwitch ? row.readSwitch()
-            : (row.flag ? (showsLock ? lockedRowOn(row) : flagRowOn(row)) : SGFlag(row.key, row.defaultOn)) != row.inverted;
+        BOOL on = row.flag && !row.readSwitch ? (showsLock ? lockedRowOn(row) : flagRowOn(row)) != row.inverted
+                                               : preferenceSwitchOn(row);
         UIControl *toggle;
         if (row.glows) {
             SGGlowSwitch *glow = [SGGlowSwitch new];
@@ -1204,7 +1224,7 @@ static void markRestartRows(NSArray<SGModSection *> *sections, BOOL page) {
 // A menu row's value as a pop-up button, the way Settings draws one: the name in gray over the up and down
 // chevrons, the menu opening on the first touch and anchored to the button, so it points at the row on iPad.
 // A pick runs the row's block and every row is read again, the ones that follow from it with it.
-- (UIButton *)menuButtonFor:(SGModRow *)row value:(NSString *)current {
+- (UIButton *)menuButtonFor:(SGModRow *)row value:(NSString *)current under:(BOOL)under {
     NSMutableArray<UIAction *> *items = [NSMutableArray array];
     __weak typeof(self) weakSelf = self;
     [row.menu enumerateObjectsUsingBlock:^(NSString *name, NSUInteger i, BOOL *stop) {
@@ -1220,7 +1240,7 @@ static void markRestartRows(NSArray<SGModSection *> *sections, BOOL page) {
         item.state = [name isEqualToString:current] ? UIMenuElementStateOn : UIMenuElementStateOff;
         [items addObject:item];
     }];
-    return SGMenuButton(spokenTitle(row), current, hasInfo(row), items);
+    return SGMenuButton(spokenTitle(row), current, under, items);
 }
 
 - (void)setEnd:(UIView *)end of:(UITableViewCell *)cell row:(SGModRow *)row {
@@ -1287,7 +1307,7 @@ static void markRestartRows(NSArray<SGModSection *> *sections, BOOL page) {
 - (UISwitch *)switchOf:(SGModRow *)row {
     NSIndexPath *path = [self pathOfRow:row];
     UITableViewCell *cell = path ? [self.tableView cellForRowAtIndexPath:path] : nil;
-    return cell ? (UISwitch *)controlsIn(cell).lastObject : nil;
+    return (UISwitch *)SGEndWithoutInfo(cell.accessoryView);
 }
 
 // A UISwitch or an SGGlowSwitch, both answering isOn.

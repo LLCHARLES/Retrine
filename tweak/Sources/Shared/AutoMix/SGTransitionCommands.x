@@ -24,9 +24,9 @@ static SGCommandIntent sg_latest;
 static dispatch_block_t sg_activity;
 static void (*sg_artwork)(uint64_t, uint64_t);
 static atomic_bool sg_enabled;
-static void (*sg_local)(void);
+static void (*sg_local)(uint64_t);
 
-void SGTransitionTrackLocalCommands(void (*handler)(void)) {
+void SGTransitionTrackLocalCommands(void (*handler)(uint64_t)) {
     sg_local = handler;
     atomic_store(&sg_enabled, sg_local || sg_activity || sg_artwork);
 }
@@ -164,7 +164,7 @@ static void command(double position, long long relative) {
         os_unfair_lock_unlock(&sg_clockLock);
         if (deliverArtwork) sg_artwork(issued.epoch, issued.serial);
         if (current && sg_activity) sg_activity();
-        if (current && sg_local) sg_local();
+        if (current && sg_local) sg_local(issued.serial);
     };
     if (NSThread.isMainThread) apply();
     else dispatch_async(dispatch_get_main_queue(), apply);

@@ -136,7 +136,7 @@ UIView *SGRFindByIdentifier(UIView *view, NSString *identifier, const void *key)
 }
 
 static BOOL vp_previewShown = NO;
-NSArray<CALayer *> *SGRPlayerPreviewLayers(UIView *column, BOOL *showing) {
+NSArray<CALayer *> *SGRPlayerPreviewLayers(UIView *column, BOOL includeMasked, BOOL *showing) {
     *showing = vp_previewShown;
     return @[];
 }
@@ -595,7 +595,7 @@ int main(void) {
         vp_previewShown = YES;
         [audioTilt setNeedsLayout];
         [audioTilt layoutIfNeeded];
-        HARNESS_CHECK(audioCover.bounds.size.width == 311);
+        HARNESS_CHECK(CGRectEqualToRect([audioCover convertRect:audioCover.bounds toView:vp_screen], CGRectMake(28, 80, 334, 334)));
         [audioPage removeFromSuperview];
         vp_previewShown = NO;
         [tilt setNeedsLayout];

@@ -57,8 +57,10 @@ UIColor *SGColorRGB(NSInteger rgb) {
 #import "Shared/AppBackground/SGAppBackgroundStore.h"
 #import "power.inc"
 BOOL SGRReduceTransparency(void) { return NO; }
-static BOOL lines, reduced;
+static BOOL lines, reduced, still;
 BOOL SGRPlayerLyricsOpen(void) { return lines; }
+BOOL SGRPlayerStillOn(void) { return still; }
+BOOL SGRPlayerTwoColumns(void) { return NO; }
 SGRArtworkField *SGRLandscapeLyricsField(void) { return nil; }
 BOOL SGRReduceMotion(void) { return reduced; }
 #define standardUserDefaults visualModeDefaults
@@ -101,6 +103,14 @@ static void checkLyrics(void) {
     HARNESS_CHECK(lyricsChoice() == SGRLyricsBackgroundStill);
     Conditions.processInfo.lowPowerModeEnabled = NO;
     HARNESS_CHECK(lyricsChoice() == SGRLyricsBackgroundAnimated);
+    SGSetInt(key, SGRPlayerBackgroundAnimated);
+    SGSetInt(SGRKeyLyricsBackground, SGRLyricsBackgroundPlayer);
+    still = YES;
+    Conditions.processInfo.thermalState = NSProcessInfoThermalStateCritical;
+    HARNESS_CHECK(lyricsChoice() == SGRLyricsBackgroundStill);
+    Conditions.processInfo.thermalState = NSProcessInfoThermalStateNominal;
+    HARNESS_CHECK(lyricsChoice() == SGRLyricsBackgroundPlayer);
+    still = NO;
     lines = NO;
     store.values = saved.mutableCopy;
     SGPrefsChanged();

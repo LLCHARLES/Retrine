@@ -2,6 +2,12 @@
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 
+static inline UIColor *SGRLyricsInkOn(UIColor *color) {
+    CGFloat r = 0, g = 0, b = 0, a = 0;
+    [color getRed:&r green:&g blue:&b alpha:&a];
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 ? UIColor.blackColor : UIColor.whiteColor;
+}
+
 typedef NS_ENUM(NSInteger, SGRLyricsMotion) {
     SGRLyricsMotionDefault,
     SGRLyricsMotionNatural,
@@ -84,6 +90,7 @@ UIMenu *SGRLyricsStyleMenu(NSString *title);
 UIViewController *SGRLyricsStylesSettingsPage(void);
 
 SGRLyricsLook SGRLyricsLookNow(void);
+NSDictionary *SGRLyricsLookValues(SGRLyricsLook look);
 void SGRSetLyricsLook(SGRLyricsLook look, id changer);
 void SGRResetLyricsLook(id changer);
 
@@ -109,6 +116,7 @@ NSString *SGRLyricsPoints(CGFloat points);
 // The presets, by name, Apple Music's first.
 NSArray<NSString *> *SGRLyricsLookPresetNames(void);
 SGRLyricsLook SGRLyricsLookPreset(NSUInteger index);
+SGRLyricsLook SGRLyricsLookApplyingPreset(SGRLyricsLook current, NSUInteger index);
 // The preset the look is, or -1 for a look of the sliders' own.
 NSInteger SGRLyricsLookPresetIndex(SGRLyricsLook look);
 // The name of the preset the look is now, or Custom.

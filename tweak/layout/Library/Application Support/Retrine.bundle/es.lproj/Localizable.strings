@@ -1672,6 +1672,17 @@
 "settings.automix.title" = "AutoMix";
 "menu.automix_transition" = "Transición de AutoMix";
 "settings.automix.local" = "En el dispositivo";
+"settings.automix.best" = "Mejor mezcla";
+"settings.automix.best_note" = "Ordena las próximas canciones por tempo y tonalidad. Las que añadiste a la cola siguen primero.";
+"settings.automix.songaware" = "Transiciones según la canción";
+"settings.automix.songaware_note" = "El ritmo, la tonalidad y las voces determinan el inicio, la duración y el efecto. La duración que elijas solo se usa si faltan datos. Las transiciones guardadas tienen prioridad.";
+"settings.automix.failed" = "No se pudo reordenar la cola. Inténtalo de nuevo.";
+"settings.automix.insufficient" = "No hay suficientes canciones con datos de tempo.";
+"settings.automix.reordered" = "Cola ordenada por tempo y tonalidad.";
+"settings.automix.unavailable" = "Reproduce una playlist o un álbum en este dispositivo, sin Jam ni DJ.";
+"settings.automix.unchanged" = "La cola ya está en el mejor orden.";
+"settings.automix.unsupported" = "Mejor mezcla no está disponible en esta versión de Spotify.";
+"settings.mod.licenses.oxify.subtitle" = "AutoMix · Licencia MIT";
 "settings.automix.edit_note" = "Elige En el dispositivo y pon dos canciones en la cola a velocidad 1× para editar su transición.";
 "settings.automix.time" = "%ld:%02ld,%ld";
 "settings.automix.pair" = "%@ → %@";
@@ -2969,8 +2980,6 @@
 "settings.lyricssources.deezer.field.placeholder" = "Tu cookie ARL";
 "settings.lyricssources.deezer.row.subtitle" = "Letras con tu propia cookie de sesión de Deezer";
 "settings.lyricssources.deezer.row.title" = "ARL de Deezer";
-"settings.lyricssources.deezer.status.off" = "Desactivado";
-"settings.lyricssources.deezer.status.set" = "Configurado";
 "settings.lyricssources.deezer.subtitle" = "Por palabra y línea, tu propio ARL";
 "settings.lyricssources.genie.subtitle" = "Por línea, catálogo coreano";
 "settings.lyricssources.genius.subtitle" = "Sin sincronizar, cuando ninguna otra tiene letra";
@@ -3166,6 +3175,12 @@
 "settings.main.live_activity.title" = "Actividad en directo";
 "settings.main.lock_screen.title" = "Pantalla de bloqueo";
 "settings.main.look.header" = "Aspecto y navegación";
+"settings.music_preset.title" = "Preajuste de Apple Music";
+"settings.music_preset.customized" = "Personalizado";
+"settings.music_preset.reapply" = "Volver a aplicar";
+"settings.music_preset.restore" = "Restaurar ajustes anteriores";
+"settings.music_preset.confirm" = "Se reemplazarán los cambios que hayas hecho en estos ajustes desde la primera vez que aplicaste el preajuste.";
+"settings.music_preset.intro" = "Cambia al aspecto de Apple Music. Los ajustes marcados ya coinciden. Algunos cambios requieren reiniciar la app. Puedes restaurar los ajustes originales más adelante.";
 "settings.main.lyrics.title" = "Letras";
 "settings.main.mod.title" = "Mod";
 "settings.main.outside.header" = "Fuera de Spotify y dispositivos";
@@ -4315,6 +4330,8 @@ Portado de él, en la página Premium, anuncios y privacidad: Ocultar anuncios (
 "settings.player.bg_desc.visualizer" = "El sonido de la canción en Colinas, Barras, Nebulosa o Halo, o su letra sincronizada en Letras, Póster o Corte, sobre Fluido fijo. Elige un estilo abajo; se detiene en pausa o en silencio.";
 "settings.player.bg_suffix" = " de fondo";
 "settings.player.bg_visualizer.format" = "Fondo visualizador, %@";
+"settings.player.ai_skip.subtitle" = "Solo se comprueba al artista principal según la insignia de Spotify, su biografía o tu etiqueta. Puede que suene música de IA.";
+"settings.player.ai_skip.title" = "Saltar música de IA";
 "settings.player.blocked_artists.title" = "Artistas bloqueados";
 "settings.player.bottom_sheets.header" = "Hojas inferiores";
 "settings.player.buttons.footer" = "El reproductor muestra los botones seleccionados. Se aplica tras reiniciar Spotify.";
@@ -4686,7 +4703,7 @@ Portado de él, en la página Premium, anuncios y privacidad: Ocultar anuncios (
 "settings.search.pip.keywords" = "PiP letras flotantes vídeo";
 "settings.search.placeholder" = "Buscar";
 "settings.search.plan_label.keywords" = "tu plan spotify free premium panel lateral insignia fondo etiqueta cuenta color contraste ocultar";
-"settings.search.playback.keywords" = "temporizador artistas bloqueados canciones sin pérdida importar precargar";
+"settings.search.playback.keywords" = "temporizador artistas bloqueados canciones sin pérdida importar precargar saltar música de IA AI";
 "settings.search.player.keywords" = "reproduciendo ahora aleatorio repetir gestos cola";
 "settings.search.playlists.keywords" = "página playlist portada álbum";
 "settings.search.premium_ads_privacy.keywords" = "anuncios bloquear telemetría rastreo privacidad patrocinadores";
@@ -5114,7 +5131,6 @@ Portado de él, en la página Premium, anuncios y privacidad: Ocultar anuncios (
 "settings.translation.deepl.error.unreadable" = "No se pudo leer la respuesta de DeepL. Inténtalo de nuevo.";
 "settings.translation.deeplkey.message" = "Traducir con DeepL envía la letra de la canción a DeepL, con tu propia clave de deepl.com/your-account/keys. La clave se queda en este iPhone.";
 "settings.translation.deeplkey.placeholder" = "Clave de API";
-"settings.translation.deeplkey.set" = "Configurada";
 "settings.translation.deeplkey.subtitle" = "Traduce cualquier canción con tu propia clave de DeepL";
 "settings.translation.deeplkey.title" = "Clave de API de DeepL";
 "settings.translation.download.message" = "Descarga el idioma de la canción y tu idioma de traducción en Configuración > Apps > Traducir > Idiomas, e inténtalo de nuevo.";
@@ -5140,7 +5156,6 @@ Portado de él, en la página Premium, anuncios y privacidad: Ocultar anuncios (
 "settings.translation.geminikey.alert.message" = "Traducir con Gemini envía la letra de la canción a Google, con tu propia clave de Google AI Studio. La clave se queda en este iPhone.";
 "settings.translation.geminikey.alert.title" = "Clave de API de Gemini";
 "settings.translation.geminikey.placeholder" = "Clave de API";
-"settings.translation.geminikey.status.set" = "Configurada";
 "settings.translation.google.error.busy" = "El Traductor de Google está ocupado ahora. Inténtalo de nuevo en un minuto.";
 "settings.translation.google.error.disabled" = "Activa primero el Traductor de Google en Letras › Traducción e IA.";
 "settings.translation.google.error.language" = "Elige un idioma válido para el Traductor de Google.";
@@ -5256,7 +5271,6 @@ Portado de él, en la página Premium, anuncios y privacidad: Ocultar anuncios (
 "settings.translation.openaikey.baseurl" = "URL base";
 "settings.translation.openaikey.key" = "Clave de API";
 "settings.translation.openaikey.model" = "Modelo";
-"settings.translation.openaikey.set" = "Configurada";
 "settings.translation.partial.title" = "Traducida parcialmente";
 "settings.translation.prompt.default" = "Predeterminado";
 "settings.translation.prompt.edited" = "Editado";
@@ -5762,6 +5776,7 @@ Portado de él, en la página Premium, anuncios y privacidad: Ocultar anuncios (
 "updater.development" = "Development";
 "updater.enterprise" = "Enterprise";
 "updater.expired" = "El certificado de firma o el perfil ha caducado.";
+"updater.expires" = "Caduca el %@";
 "updater.files" = "Elige un archivo .p12 y su .mobileprovision";
 "updater.import_access" = "La app no puede acceder a su grupo privado del llavero. Comprueba los permisos de firma de la app.";
 "updater.import_certificate" = "Elige un .p12 con un único certificado de firma válido que coincida con este perfil.";
@@ -5777,10 +5792,9 @@ Portado de él, en la página Premium, anuncios y privacidad: Ocultar anuncios (
 "updater.invalid" = "Usa un ID con puntos como com.example.app. Solo se permiten letras, números y guiones en cada parte.";
 "updater.ipa_error" = "Elige un .ipa de Spotify legible y descifrado.";
 "updater.mismatch" = "Este certificado no permite firmar %@. Elige otro ID de paquete u otro certificado.";
-"updater.newer" = "Actualización disponible · Spotify %@";
-"updater.notes" = "Notas de la versión";
-"updater.older" = "Versión anterior · Spotify %@";
-"updater.running" = "Instalado · En ejecución en Spotify %@";
+"updater.newer" = "Actualización disponible · %@";
+"updater.older" = "Versión anterior · %@";
+"updater.running" = "Instalado · %@";
 "updater.no_release" = "Comprueba las versiones primero";
 "updater.package_error" = "No se pudo abrir el IPA firmado. Comprueba el espacio libre e inténtalo de nuevo.";
 "updater.packaging" = "Empaquetando Retrine…";
@@ -5813,7 +5827,6 @@ Portado de él, en la página Premium, anuncios y privacidad: Ocultar anuncios (
 "updater.stage_error" = "No se pudo preparar esta versión. Comprueba la conexión y el espacio libre, o prueba otra versión.";
 "updater.store" = "App Store";
 "updater.store_error" = "Los perfiles de App Store no se pueden instalar directamente.";
-"updater.whats_new" = "Novedades de %@";
 "updater.widgets" = "No se conservarán los widgets";
 "updater.continue" = "Continuar sin estas funciones";
 "updater.no_spotify_widget" = "Esta instalación no incluirá el widget de Spotify.";

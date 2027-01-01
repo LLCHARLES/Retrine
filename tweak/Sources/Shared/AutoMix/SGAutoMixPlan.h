@@ -3,10 +3,23 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-enum { SGAutoMixMaxSeconds = 12, SGAutoMixMaxRate = 96000 };
+enum { SGAutoMixMaxSeconds = 12, SGAutoMixMaxRate = 96000, SGAutoMixSongSeconds = 24,
+       SGAutoMixMaxBars = 16, SGAutoMixMaxMeter = 12, SGAutoMixHistory = 5 };
 typedef struct { double exit, entry; } SGAutoMixPair;
 typedef struct { double duration, cue, tempo; } SGAutoMixStructure;
-typedef struct { SGAutoMixPair pair; double seconds; } SGAutoMixPlan;
+typedef enum {
+    SGAutoMixFixed, SGAutoMixSmooth, SGAutoMixBass, SGAutoMixEQ, SGAutoMixHighPass,
+    SGAutoMixLowPass, SGAutoMixWash, SGAutoMixBuild, SGAutoMixEcho, SGAutoMixTechniqueCount
+} SGAutoMixTechnique;
+typedef struct { float source, destination; } SGAutoMixBeat;
+typedef struct {
+    SGAutoMixTechnique technique;
+    unsigned pulses, perBar;
+    bool handoff;
+    double sourceSeconds, beatSeconds;
+    SGAutoMixBeat beats[SGAutoMixMaxBars * SGAutoMixMaxMeter + 1];
+} SGAutoMixBlendPlan;
+typedef struct { SGAutoMixPair pair; double seconds; SGAutoMixBlendPlan blend; } SGAutoMixPlan;
 
 static inline bool SGAutoMixPlanFor(SGAutoMixStructure a, SGAutoMixStructure b, double seconds,
                                      const SGAutoMixPair *manual, SGAutoMixPlan *result) {
@@ -27,7 +40,7 @@ static inline bool SGAutoMixPlanFor(SGAutoMixStructure a, SGAutoMixStructure b, 
             b.cue - before >= 0 && b.cue - before <= lastEntry)
             pair = (SGAutoMixPair){a.cue - before, b.cue - before};
     }
-    *result = (SGAutoMixPlan){pair, seconds};
+    *result = (SGAutoMixPlan){.pair = pair, .seconds = seconds};
     return true;
 }
 

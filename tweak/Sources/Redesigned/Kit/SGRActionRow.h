@@ -170,14 +170,14 @@ BOOL SGRLayoutNavigationTitle(UINavigationController *navigation, UIView *contro
 
 // A sheet opening within this long of a tap on a pinned ⋯ is that page's context menu.
 static const NSTimeInterval SGRPinnedMoreWindow = 3;
-// The page whose pinned ⋯ was tapped within that window, or nil: for a screen that puts rows of its own on
-// Spotify's context menu sheet and has to know which page the sheet belongs to.
+// The page of a pending tap, before its sheet is taken.
 UIView *SGRPinnedMoreRecentPage(void);
 void SGRPinnedMoreNoteTap(UIView *button);
 // The pinned ⋯ itself, tapped within that window, or nil: what the redesign's system menu opens from
 // (Redesigned/ContextMenu).
 SGRMirrorButton *SGRPinnedMoreRecentButton(void);
-// The redesign's system menu has taken the sheet a tap on the pinned ⋯ asked for: the button's claim ends there, so the
-// next sheet in the window (a track row's ⋯) is not taken for the page's too. The page's claim stays for the window:
-// the playlist's rows on that same sheet read it as the sheet lays out (SGRPinnedMoreRecentPage).
-void SGRPinnedMoreTaken(void);
+// The outer presentation blocks repeat taps. Only its context menu child owns the page's rows.
+void SGRPinnedMoreTaken(UIViewController *presented, UIViewController *sheet);
+void SGRPinnedMoreClosing(UIViewController *sheet);
+void SGRPinnedMoreEnded(UIViewController *presented, UIViewController *sheet);
+UIView *SGRPinnedMorePageForSheet(UIViewController *sheet);

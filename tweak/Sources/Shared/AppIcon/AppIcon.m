@@ -298,9 +298,18 @@ static BOOL matchesIcon(NSString *label, NSString *collection, NSArray<NSString 
     return (NSInteger)_groups.count;
 }
 
-- (NSString *)tableView:(UITableView *)table titleForHeaderInSection:(NSInteger)section {
+- (NSString *)headerFor:(NSInteger)section {
     NSArray *group = section == 0 && _showsDefault ? _allGroups.firstObject : _groups[section];
     return group.count ? SGAppIconCollectionTitle(group) : nil;
+}
+
+- (UIView *)tableView:(UITableView *)table viewForHeaderInSection:(NSInteger)section {
+    NSString *title = [self headerFor:section];
+    return title ? SGSectionHeader(table, title) : nil;
+}
+
+- (CGFloat)tableView:(UITableView *)table heightForHeaderInSection:(NSInteger)section {
+    return [self headerFor:section] ? SGSectionHeaderHeight() : SGSectionGap;
 }
 
 - (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {

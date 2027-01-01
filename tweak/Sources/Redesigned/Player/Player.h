@@ -71,6 +71,10 @@ SGRArtworkField *SGRLandscapeLyricsField(void);
 void SGRPlayerRefreshControlsBlur(void);
 void SGRPlayerPlaceControlsBlur(UIView *background, CGFloat titleTop, CGFloat bottom);
 void SGRSelectPlayerBackground(SGRPlayerBackgroundKind kind, UIViewController *host, dispatch_block_t changed);
+void SGRPlayerBackgroundStoredChange(SGRPlayerBackgroundKind old);
+extern NSString *const SGRKeyPlayerMusicClose;
+extern NSString *const SGRKeyPlayerShrinkOnPause;
+void SGRPlayerRefreshCoverScale(void);
 // Whether the kind is drawn from the artwork (Still to Visualizer), not black or a photo.
 static inline BOOL SGRPlayerBackgroundFromArtwork(SGRPlayerBackgroundKind kind) {
     return kind <= SGRPlayerBackgroundVisualiser;

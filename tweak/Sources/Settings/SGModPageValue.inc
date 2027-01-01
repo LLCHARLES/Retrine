@@ -12,12 +12,13 @@ static BOOL showsChevron(SGModRow *row) {
     return row.page || (row.action && row.actionStyle == SGActionStyleEdit);
 }
 
-static BOOL valueGoesUnder(SGModRow *row, NSString *value, UIButton *menu) {
+static const CGFloat kSwatch = 16, kSwatchGap = 8;
+
+static BOOL valueGoesUnder(SGModRow *row, NSString *value, UITableView *table, UITableViewCell *cell) {
     if (!row.value) return NO;
-    // SGMenuButton already measured the value and omitted its title when the value didn't fit.
-    if (menu) return value ? menu.configuration.attributedTitle == nil : SGAccessibilityTextSize();
-    if (SGAccessibilityTextSize()) return YES;
-    return !row.key && !row.readSwitch && SGValueTooWide(value, hasInfo(row));
+    if (!row.menu && (row.key || row.readSwitch)) return SGAccessibilityTextSize();   // the switch stands there
+    CGFloat end = row.menu ? SGMenuEnd : showsChevron(row) ? SGChevronEnd : row.swatch ? kSwatch + kSwatchGap : 0;
+    return SGValueGoesUnder(table, cell, value, end, hasInfo(row));
 }
 
 static UIColor *titleColor(SGModRow *row) {
@@ -39,7 +40,7 @@ static UIView *valueView(SGModRow *row, NSString *value, BOOL under) {
     if (under) return nil;
     UILabel *label = SGValueLabel(value);
     if (!row.swatch) return label;
-    CGFloat side = 16;
+    CGFloat side = kSwatch;
     UIColor *fill = row.swatch();
     UIImage *image = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(side, side)] imageWithActions:^(UIGraphicsImageRendererContext *context) {
         [fill setFill];
@@ -51,5 +52,5 @@ static UIView *valueView(SGModRow *row, NSString *value, BOOL under) {
     swatch.layer.cornerCurve = kCACornerCurveContinuous;
     swatch.layer.borderWidth = 1 / UIScreen.mainScreen.scale;
     swatch.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.3].CGColor;
-    return SGReadingPair(swatch, label, 8);
+    return SGReadingPair(swatch, label, kSwatchGap);
 }

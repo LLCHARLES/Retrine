@@ -1499,6 +1499,17 @@
 "settings.automix.title" = "AutoMix";
 "menu.automix_transition" = "Přechod AutoMix";
 "settings.automix.local" = "V zařízení";
+"settings.automix.best" = "Nejlepší mix";
+"settings.automix.best_note" = "Seřadí další skladby podle tempa a tóniny. Ručně přidané skladby zůstanou na začátku fronty.";
+"settings.automix.songaware" = "Přechody podle skladeb";
+"settings.automix.songaware_note" = "Rytmus, tónina a zpěv určují začátek, délku a efekt přechodu. Délka prolnutí platí jen bez údajů o skladbě. Uložené přechody mají přednost.";
+"settings.automix.failed" = "Pořadí ve frontě se nepodařilo změnit. Zkus to znovu.";
+"settings.automix.insufficient" = "Málo skladeb s údaji o tempu.";
+"settings.automix.reordered" = "Fronta je seřazená podle tempa a tóniny.";
+"settings.automix.unavailable" = "Pusť si na tomto zařízení playlist nebo album mimo Jam a režim DJ.";
+"settings.automix.unchanged" = "Fronta už je v nejlepším pořadí.";
+"settings.automix.unsupported" = "Nejlepší mix není v této verzi Spotify k dispozici.";
+"settings.mod.licenses.oxify.subtitle" = "AutoMix · Licence MIT";
 "settings.automix.edit_note" = "Vyber V zařízení, přidej do fronty dvě skladby a přehrávej je rychlostí 1×. Pak jde přechod upravit.";
 "settings.automix.time" = "%ld:%02ld,%ld";
 "settings.automix.pair" = "%@ → %@";
@@ -2905,8 +2916,6 @@
 "settings.lyricssources.deezer.field.placeholder" = "Tvoje cookie ARL";
 "settings.lyricssources.deezer.row.subtitle" = "Texty s vlastní přihlašovací cookie z Deezeru";
 "settings.lyricssources.deezer.row.title" = "Deezer ARL";
-"settings.lyricssources.deezer.status.off" = "Vypnuto";
-"settings.lyricssources.deezer.status.set" = "Nastaveno";
 "settings.lyricssources.deezer.subtitle" = "Časování slov i řádků, vlastní ARL";
 "settings.lyricssources.genie.subtitle" = "Časování řádků, korejský katalog";
 "settings.lyricssources.genius.subtitle" = "Bez časování, když text nemá nikdo jiný";
@@ -3104,6 +3113,12 @@
 "settings.main.live_activity.title" = "Živá aktivita";
 "settings.main.lock_screen.title" = "Zamykací obrazovka";
 "settings.main.look.header" = "Vzhled a navigace";
+"settings.music_preset.title" = "Předvolba Apple Music";
+"settings.music_preset.customized" = "Upraveno";
+"settings.music_preset.reapply" = "Použít znovu";
+"settings.music_preset.restore" = "Obnovit předchozí nastavení";
+"settings.music_preset.confirm" = "Tím se přepíšou všechny změny těchto nastavení od prvního použití předvolby.";
+"settings.music_preset.intro" = "Přepněte na vzhled Apple Music. Zaškrtnutá nastavení už odpovídají předvolbě. Některé změny vyžadují restart. Původní nastavení můžete později obnovit.";
 "settings.main.lyrics.title" = "Texty";
 "settings.main.mod.title" = "Mod";
 "settings.main.outside.header" = "Mimo Spotify a zařízení";
@@ -4260,6 +4275,8 @@ Copyright (c) GD Studio (README neuvádí rok)
 "settings.player.bg_desc.visualizer" = "Zvuk skladby ve stylech Kopce, Sloupce, Mlhovina nebo Halo, nebo její synchronizovaný text ve stylech Text, Plakát nebo Střih, přes nehybné Tekuté pozadí. Styl vyber níže; při pozastavení nebo tichu se uklidní.";
 "settings.player.bg_suffix" = " pozadí";
 "settings.player.bg_visualizer.format" = "Pozadí Vizualizér, %@";
+"settings.player.ai_skip.subtitle" = "U hlavního interpreta se bere v úvahu označení ze Spotify, životopis nebo tvoje označení. Některá hudba vytvořená AI se může přesto přehrát.";
+"settings.player.ai_skip.title" = "Přeskakovat hudbu vytvořenou AI";
 "settings.player.blocked_artists.title" = "Blokovaní interpreti";
 "settings.player.bottom_sheets.header" = "Spodní okna";
 "settings.player.buttons.footer" = "Přehrávač zobrazí vybraná tlačítka. Projeví se po restartu Spotify.";
@@ -4668,7 +4685,7 @@ Copyright (c) GD Studio (README neuvádí rok)
 "settings.search.pip.keywords" = "PiP plovoucí text video";
 "settings.search.placeholder" = "Hledat";
 "settings.search.plan_label.keywords" = "tarif spotify free premium postranní panel odznak pozadí označení účet barva textu kontrast skrýt";
-"settings.search.playback.keywords" = "časovač spánku blokovaní interpreti skladby bezeztrátový import načítat napřed";
+"settings.search.playback.keywords" = "časovač spánku blokovaní interpreti skladby bezeztrátový import načítat napřed přeskakovat hudbu AI";
 "settings.search.player.keywords" = "právě hraje náhodně opakovat gesta fronta";
 "settings.search.playlists.keywords" = "playlist stránka album obal cover art";
 "settings.search.premium_ads_privacy.keywords" = "reklamy blokovat telemetrie sledování soukromí sponzoři";
@@ -5104,7 +5121,6 @@ Copyright (c) GD Studio (README neuvádí rok)
 "settings.translation.deepl.error.unreadable" = "Odpověď DeepL se nepodařilo přečíst. Zkus to znovu.";
 "settings.translation.deeplkey.message" = "Přeložit přes DeepL odesílá text skladby do DeepL s tvým klíčem z deepl.com/your-account/keys. Klíč zůstává v tomto iPhonu.";
 "settings.translation.deeplkey.placeholder" = "Klíč API";
-"settings.translation.deeplkey.set" = "Nastaveno";
 "settings.translation.deeplkey.subtitle" = "Přeloží každou skladbu s tvým klíčem DeepL";
 "settings.translation.deeplkey.title" = "Klíč API pro DeepL";
 "settings.translation.download.message" = "Stáhni jazyk skladby a jazyk překladu v Nastavení > Aplikace > Překladač > Jazyky a zkus to znovu.";
@@ -5130,7 +5146,6 @@ Copyright (c) GD Studio (README neuvádí rok)
 "settings.translation.geminikey.alert.message" = "Přeložit přes Gemini odesílá text skladby do Googlu s tvým klíčem z Google AI Studio. Klíč zůstává v tomto iPhonu.";
 "settings.translation.geminikey.alert.title" = "Klíč API pro Gemini";
 "settings.translation.geminikey.placeholder" = "Klíč API";
-"settings.translation.geminikey.status.set" = "Nastaveno";
 "settings.translation.google.error.busy" = "Překladač Google je teď vytížený. Zkus to za minutu.";
 "settings.translation.google.error.disabled" = "Nejdřív zapni Překladač Google v Texty › Překlad a AI.";
 "settings.translation.google.error.language" = "Vyber platný jazyk pro Překladač Google.";
@@ -5246,7 +5261,6 @@ Copyright (c) GD Studio (README neuvádí rok)
 "settings.translation.openaikey.baseurl" = "Základní URL";
 "settings.translation.openaikey.key" = "Klíč API";
 "settings.translation.openaikey.model" = "Model";
-"settings.translation.openaikey.set" = "Nastaveno";
 "settings.translation.partial.title" = "Přeloženo částečně";
 "settings.translation.prompt.default" = "Výchozí";
 "settings.translation.prompt.edited" = "Upraveno";
@@ -5824,6 +5838,7 @@ Copyright (c) GD Studio (README neuvádí rok)
 "updater.development" = "Development";
 "updater.enterprise" = "Enterprise";
 "updater.expired" = "Platnost podpisového certifikátu nebo profilu vypršela.";
+"updater.expires" = "Vyprší %@";
 "updater.files" = "Vyber soubor .p12 a k němu .mobileprovision";
 "updater.import_access" = "Aplikace nemá přístup ke své soukromé skupině v Klíčence. Zkontroluj oprávnění v podpisu aplikace.";
 "updater.import_certificate" = "Vyber soubor .p12 s jediným platným podpisovým certifikátem, který odpovídá tomuto profilu.";
@@ -5839,10 +5854,9 @@ Copyright (c) GD Studio (README neuvádí rok)
 "updater.invalid" = "Použij ID s tečkami, například com.example.app. Každá část smí obsahovat jen písmena, číslice a spojovníky.";
 "updater.ipa_error" = "Vyber čitelnou dešifrovanou .ipa Spotify.";
 "updater.mismatch" = "Tímto certifikátem nelze podepsat %@. Vyber jiné ID balíčku nebo jiný certifikát.";
-"updater.newer" = "Dostupná aktualizace · Spotify %@";
-"updater.notes" = "Poznámky k vydání";
-"updater.older" = "Starší verze · Spotify %@";
-"updater.running" = "Nainstalováno · Běží ve Spotify %@";
+"updater.newer" = "Dostupná aktualizace · %@";
+"updater.older" = "Starší verze · %@";
+"updater.running" = "Nainstalováno · %@";
 "updater.no_release" = "Nejdřív zkontroluj vydání";
 "updater.package_error" = "Podepsanou IPA se nepodařilo otevřít. Zkontroluj volné místo a zkus to znovu.";
 "updater.packaging" = "Balení Retrine…";
@@ -5875,7 +5889,6 @@ Copyright (c) GD Studio (README neuvádí rok)
 "updater.stage_error" = "Toto vydání se nepodařilo připravit. Zkontroluj připojení a volné místo, nebo zkus jinou verzi.";
 "updater.store" = "App Store";
 "updater.store_error" = "Profily App Store nelze instalovat přímo.";
-"updater.whats_new" = "Novinky ve verzi %@";
 "updater.widgets" = "Widgety se nezachovají";
 "updater.continue" = "Pokračovat bez těchto funkcí";
 "updater.no_spotify_widget" = "Tato instalace nebude obsahovat widget Spotify.";

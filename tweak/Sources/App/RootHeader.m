@@ -28,14 +28,19 @@ static NSString *statusSentence(BOOL dj, BOOL mix) {
     _word.minimumScaleFactor = 0.5;
     _sentence = [UILabel new];
     _sentence.numberOfLines = 0;
-    _sentence.textColor = SGGrey();
     for (UIView *view in @[_word, _sentence, _mark]) [self addSubview:view];
     self.isAccessibilityElement = YES;
     self.accessibilityTraits = UIAccessibilityTraitHeader | UIAccessibilityTraitStaticText;
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(defaultsChanged:)
         name:NSUserDefaultsDidChangeNotification object:NSUserDefaults.standardUserDefaults];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(restyle) name:SGPageThemeDidChange object:nil];
     [self refresh];
     return self;
+}
+
+- (void)restyle {
+    _sentence.textColor = SGGrey();
+    _mark.tintColor = _dj || _mix ? SGAccentMark() : SGGrey();
 }
 
 - (void)defaultsChanged:(NSNotification *)note {
@@ -50,7 +55,7 @@ static NSString *statusSentence(BOOL dj, BOOL mix) {
     _mix = mix;
     _sentence.text = statusSentence(dj, mix);
     _mark.image = [UIImage systemImageNamed:dj ? @"waveform.circle.fill" : mix ? @"shuffle.circle.fill" : @"music.note.list"];
-    _mark.tintColor = dj || mix ? SGAccentMark() : SGGrey();
+    [self restyle];
     self.accessibilityLabel = [NSString stringWithFormat:@"%@. %@", _word.text, _sentence.text];
     [self setNeedsLayout];
     for (UIView *v = self.superview; v; v = v.superview) {

@@ -93,7 +93,7 @@ void SGLyricsPostJSONTransformIn(SGLyricsRequestContext *context, NSURL *url, NS
 
 // The settings row is linked but never opened. Credentials and network answers are made up here.
 NSString *SGL(NSString *key, NSString *english) { return english; }
-SGModRow *SGStatActionRow(NSString *title, NSString *subtitle, NSString *(^value)(void), void (^action)(void)) { return nil; }
+SGModRow *SGKeyRow(NSString *title, NSString *subtitle, BOOL (^saved)(void), void (^action)(void)) { return nil; }
 UIViewController *SGTopController(void) { return nil; }
 NSArray *SGLyricsOrder(void) { return @[]; }
 void SGLyricsSetOrder(NSArray *keys) {}

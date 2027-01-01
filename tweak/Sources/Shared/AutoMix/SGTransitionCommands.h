@@ -19,7 +19,7 @@ uint64_t SGTransitionLatestCommand(void);
 BOOL SGTransitionCommandConfirmed(uint64_t serial, SPTPlayerState *state, double reportedPosition, double before);
 void SGTransitionObserveActivityClock(SPTPlayerState *state);
 void SGTransitionWatchCommands(dispatch_block_t handler);
-void SGTransitionTrackLocalCommands(void (*handler)(void));
+void SGTransitionTrackLocalCommands(void (*handler)(uint64_t serial));
 
 // Artwork consumes its own restart authorization independently of the activity indicator.
 void SGTransitionWatchArtworkCommands(void (*handler)(uint64_t epoch, uint64_t serial));

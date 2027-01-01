@@ -55,9 +55,32 @@ runs:
       env:
         BIN: retrine-${{ github.run_id }}
       run: |
-        echo "### filebin.net download" >> "$GITHUB_STEP_SUMMARY"
-        for f in out/*.ipa; do
-          curl -fsS -X POST -H "Content-Type: application/octet-stream" --data-binary "@$f" "https://filebin.net/$BIN/$(basename "$f")" >/dev/null
-          echo "- https://filebin.net/$BIN/$(basename "$f")" >> "$GITHUB_STEP_SUMMARY"
+        shopt -s nullglob
+        files=(out/*.ipa)
+        if (( ${#files[@]} == 0 )); then
+          echo "No out/*.ipa files found" >&2
+          exit 1
+        fi
+        BIN="$BIN-$(python3 -c 'import secrets; print(secrets.token_hex(8))')"
+        links=()
+        for f in "${files[@]}"; do
+          name=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1]))' "${f##*/}")
+          url="https://filebin.net/$BIN/$name"
+          digest=$(python3 - "$f" <<'PY'
+        import hashlib, sys
+        sha = hashlib.sha256()
+        with open(sys.argv[1], "rb") as ipa:
+            for chunk in iter(lambda: ipa.read(1024 * 1024), b""):
+                sha.update(chunk)
+        print(sha.hexdigest())
+        PY
+          )
+          curl -fsS -X POST -H "Content-Type: application/octet-stream" -T "$f" "$url" >/dev/null
+          links+=("- <$url> — SHA-256: \`$digest\`")
         done
-        echo "- _filebin deletes bins after a few days of inactivity, download promptly._" >> "$GITHUB_STEP_SUMMARY"
+        curl -fsS -X PUT "https://filebin.net/$BIN" >/dev/null
+        {
+          echo "### filebin.net download"
+          printf '%s\n' "${links[@]}"
+          echo "- _filebin deletes bins after a few days of inactivity, download promptly._"
+        } >> "$GITHUB_STEP_SUMMARY"

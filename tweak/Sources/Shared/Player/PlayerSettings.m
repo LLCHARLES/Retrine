@@ -40,7 +40,7 @@ SGModRow *SGEpisodeStepRow(void) {
 
 // The sleep timer's fade, under either look and on every iOS: the Live Activity's Timer tab, the Sleep Timer
 // shortcut and its control fade by it, and so does Spotify's own timer (Shared/Player/SpotifySleepTimer.m).
-SGModSection *SGPlaybackRulesSection(SGModRow *blockedArtists, SGModRow *blockedSongs) {
+SGModSection *SGPlaybackRulesSection(SGModRow *blockedArtists, SGModRow *blockedSongs, SGModRow *skipAI) {
     NSArray<NSString *> *fades = SGSleepTimerFadeNames();
     SGModRow *fade = SGMenuRow(SGL(@"settings.playback.timer_fade", @"Sleep timer fade-out"), fades,
                               ^NSString *{ return fades[(NSUInteger)SGSleepTimerFadeChoice()]; },
@@ -51,7 +51,7 @@ SGModSection *SGPlaybackRulesSection(SGModRow *blockedArtists, SGModRow *blocked
                                        SGL(@"settings.player.keep_paused.subtitle", @"Keep playback paused when skipping on this device"),
                                        SGKeyKeepPausedOnSkip);
     keepPaused.storeSwitch = ^(BOOL on) { SGSetKeepPausedOnSkip(on); };
-    return SGNotedSection(SGL(@"settings.playback.rules", @"Playback"), @[keepPaused, fade, blockedArtists, blockedSongs],
+    return SGNotedSection(SGL(@"settings.playback.rules", @"Playback"), @[keepPaused, fade, blockedArtists, blockedSongs, skipAI],
                           SGL(@"settings.liveactivity.sleeptimer.footer", @"How long the sound fades before a sleep timer pauses Spotify: the one set from the Timer tab, the Sleep Timer shortcut or Control Center, and Spotify's own from the player's ⋯ menu."));
 }
 

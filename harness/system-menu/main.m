@@ -41,6 +41,8 @@ void (*SGRThemeStyle)(UIView *, UIColor *, UIColor *);
 // The album footer is exercised by harness/album-queue and the Spotify simulator test. These
 // player-menu fixtures do not provide an album page or the shared album footer.
 void SGAlbumQueueInstall(UIViewController *menu) {}
+void SGAlbumQueueClaimSource(UIViewController *menu) {}
+void SGRPlaylistMenuInstall(UIViewController *menu) {}
 void SGArtistProfileInstall(UIViewController *menu) {}
 void SGFolderMenuInstall(UIViewController *menu) {}
 void SGStatsMenuInstall(UIViewController *menu) {}
@@ -106,6 +108,14 @@ static void resetMenuPrefs(void);
 
 static BOOL is(NSString *run) {
     return [scenario() isEqualToString:run];
+}
+
+static dispatch_block_t holdInactive(void) {
+    Method state = class_getInstanceMethod(UIApplication.class, @selector(applicationState));
+    IMP original = method_setImplementation(state, imp_implementationWithBlock(^UIApplicationState(UIApplication *app) {
+        return UIApplicationStateInactive;
+    }));
+    return ^{ imp_removeBlock(method_setImplementation(state, original)); };
 }
 
 BOOL SGRStarAddOn(void) { return is(@"star"); }
@@ -295,7 +305,9 @@ static __weak UIView *sg_pinnedMore;
 UIView *SGRPinnedMoreRecentButton(void) { return sg_pinnedMore; }
 void SGRPresentBulkTranslation(UIViewController *presenter, NSString *uri) {}
 void SGShowTrackColors(UIViewController *presenter, NSString *uri) {}
-void SGRPinnedMoreTaken(void) { sg_pinnedMore = nil; }
+void SGRPinnedMoreTaken(UIViewController *presented, UIViewController *sheet) { sg_pinnedMore = nil; }
+void SGRPinnedMoreClosing(UIViewController *sheet) {}
+void SGRPinnedMoreEnded(UIViewController *presented, UIViewController *sheet) {}
 void SGRAnimate(NSInteger motion, void (^animations)(void), void (^completion)(BOOL finished)) {
     [UIView animateWithDuration:0.2 animations:animations completion:completion];
 }
@@ -555,6 +567,7 @@ static SGHarnessPlayer *sg_player;
 
 - (NSArray<NSArray<NSString *> *> *)rows {
     if (self.sleepOptions) return @[@[@"timer", @"1 minute", @"s1"], @[@"timer", @"5 minutes", @"s5"]];
+    if (is(@"pinned-icons") && self.uri) return @[@[@"music.note", @"Track only", @"22"]];
     return spotifyRows();
 }
 
@@ -654,15 +667,20 @@ static SGHarnessPlayer *sg_player;
 __attribute__((objc_runtime_name("NavigationUI_SheetImpl.ContainerViewController")))
 @interface SGHarnessWrapper : UIViewController
 @property (nonatomic, strong) UINavigationController *inner;
+@property (nonatomic, copy) dispatch_block_t onDismiss;
 - (void)attachSheet;
 @end
 @implementation SGHarnessWrapper
 - (BOOL)shouldAutomaticallyForwardAppearanceMethods {
-    return !is(@"legacy-reopen-late") && [super shouldAutomaticallyForwardAppearanceMethods];
+    return !is(@"legacy-reopen-late") && !is(@"pinned-icons") && [super shouldAutomaticallyForwardAppearanceMethods];
 }
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     if (!is(@"legacy-reopen-late")) [self attachSheet];
+}
+- (void)viewWillDisappear:(BOOL)animated {
+    [super viewWillDisappear:animated];
+    if (self.isBeingDismissed && self.onDismiss) self.onDismiss();
 }
 - (void)attachSheet {
     if (self.inner.parentViewController) return;
@@ -671,6 +689,10 @@ __attribute__((objc_runtime_name("NavigationUI_SheetImpl.ContainerViewController
     self.inner.view.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [self.view addSubview:self.inner.view];
     [self.inner didMoveToParentViewController:self];
+    if (is(@"pinned-icons")) {
+        [self.inner.topViewController.view setNeedsLayout];
+        [self.inner.topViewController.view layoutIfNeeded];
+    }
 }
 @end
 
@@ -1058,6 +1080,7 @@ static void pick(NSString *title) {
 - (void)presentMenuSheet {
     UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:[_TtC24ContextMenu_InternalImpl25ContextMenuViewController new]];
     self.sheet = navigation;
+    if (is(@"pinned-icons") && self.song) self.mockSheet.uri = @"spotify:track:0000000000000000000002";
     if (is(@"songs") || is(@"songcredits")) {
         BOOL search = [self.song.superview.accessibilityIdentifier isEqual:@"Components.UI.TrackRowSearch"];
         self.mockSheet.uri = search ? @"spotify:track:0000000000000000000002" : @"spotify:track:0000000000000000000001";
@@ -1081,9 +1104,24 @@ static void pick(NSString *title) {
         navigation.popoverPresentationController.sourceItem = self.more;
         navigation.popoverPresentationController.delegate = self;
     }
-    if (is(@"wrapped") || [scenario() hasPrefix:@"delayed-wrapped-"] || [scenario() hasPrefix:@"legacy-reopen-"]) {
+    if (is(@"wrapped") || is(@"pinned-icons") || [scenario() hasPrefix:@"delayed-wrapped-"] || [scenario() hasPrefix:@"legacy-reopen-"]) {
         SGHarnessWrapper *wrapper = [SGHarnessWrapper new];
         wrapper.inner = navigation;
+        if (is(@"legacy-reopen-album")) {
+            [wrapper attachSheet];
+            [self.mockSheet.view setNeedsLayout];
+            [self.mockSheet.view layoutIfNeeded];
+            check(!self.sheetWindow && SGRSystemMenuHolds(wrapper), @"album layout claims the wrapper before presentation");
+        }
+        if (is(@"pinned-icons")) {
+            // Spotify's hidden wrapper leaves the presenting page in the window and hittable.
+            wrapper.modalPresentationStyle = UIModalPresentationOverFullScreen;
+            [self presentViewController:wrapper animated:YES completion:^{
+                check(SGRSystemMenuHolds(wrapper), @"layout claimed the empty album sheet before wrapper completion");
+                sg_sheetCompletedAt = CACurrentMediaTime();
+            }];
+            return;
+        }
         if (is(@"legacy-reopen-late")) {
             [self presentViewController:wrapper animated:NO completion:^{ [wrapper attachSheet]; }];
             return;
@@ -1413,8 +1451,20 @@ static BOOL noIcons(UIMenuElement *item) {
 }
 
 - (void)songTapped:(UIButton *)more {
+    if (is(@"pinned-icons")) check(!self.presentedViewController, @"Spotify receives the track request only after the album sheet has left");
     self.song = more;
     [self moreTapped];
+}
+
+- (UIButton *)addSongButtonTo:(UIView *)row {
+    UIButton *more = [_TtC19LegacyUI_ECMCoreKitP33_7AC6ABDB5A3E514EA5239D6986C3C90912EncoreButton buttonWithType:UIButtonTypeCustom];
+    more.frame = CGRectMake(row.bounds.size.width - 56, 8, 48, 48);
+    more.accessibilityIdentifier = @"Components.UI.ContextMenuButton";
+    more.accessibilityLabel = @"More options";
+    more.isAccessibilityElement = YES;
+    [more addTarget:self action:@selector(songTapped:) forControlEvents:UIControlEventTouchUpInside];
+    [row addSubview:more];
+    return more;
 }
 
 - (void)runSongs:(dispatch_block_t)finish {
@@ -1449,14 +1499,7 @@ static BOOL noIcons(UIMenuElement *item) {
             }
             row.accessibilityIdentifier = @"Track.Row";
         } else [self.view addSubview:row];
-        UIButton *more = [_TtC19LegacyUI_ECMCoreKitP33_7AC6ABDB5A3E514EA5239D6986C3C90912EncoreButton buttonWithType:UIButtonTypeCustom];
-        more.frame = CGRectMake(row.bounds.size.width - 56, 8, 48, 48);
-        more.accessibilityIdentifier = @"Components.UI.ContextMenuButton";
-        more.accessibilityLabel = @"More options";
-        more.isAccessibilityElement = YES;
-        [more addTarget:self action:@selector(songTapped:) forControlEvents:UIControlEventTouchUpInside];
-        [row addSubview:more];
-        [buttons addObject:more];
+        [buttons addObject:[self addSongButtonTo:row]];
     }
     UIButton *one = buttons[0], *two = buttons[1];
     UIView *(^target)(UIButton *) = ^UIView *(UIButton *button) {
@@ -1470,6 +1513,8 @@ static BOOL noIcons(UIMenuElement *item) {
     check(target(buttons[2]) == buttons[2], @"an unrelated ⋯ keeps its own action");
     check(target(one).isAccessibilityElement && [target(one).accessibilityLabel isEqual:@"More options"], @"VoiceOver retains the song's action");
     sg_rowsHeld = YES;
+    dispatch_block_t restore = nil;
+    if (is(@"songs")) restore = holdInactive();
     [self touch:one];
     [self touch:two];
     HarnessWhen(@"hidden song sheet", ^BOOL { return self.sheetWindow && !self.sheet.isBeingPresented; }, ^{
@@ -1540,6 +1585,7 @@ static BOOL noIcons(UIMenuElement *item) {
             giveSong = nil;
         });
         HarnessWhen(@"Spotify's live song rows", ^BOOL { return menuShows(@"Go to album"); }, ^{
+            if (restore) restore();
             void (^checkOrder)(void) = ^{
                 NSMutableArray *titles = [NSMutableArray array];
                 for (UIMenuElement *child in visibleMenu((UIButton *)sg_groupOpened).children) flatten(child, titles);
@@ -1586,6 +1632,177 @@ static BOOL noIcons(UIMenuElement *item) {
     });
 }
 
+- (UIButton *)requestTrackDuringDismissal:(UIButton *)track {
+    check(self.presentedViewController.isBeingDismissed, @"track tap overlaps album dismissal");
+    UIButton *front = (id)[track hitTest:CGPointMake(24, 24) withEvent:nil];
+    check([NSStringFromClass(front.class) isEqual:@"SGRMenuFront"], @"track still has its menu front");
+    // Exercise the callback the tap reached without starting another UIKit interaction mid-animation.
+    id<UIContextMenuInteractionDelegate> delegate = (id)front;
+    [delegate contextMenuInteraction:front.contextMenuInteraction configurationForMenuAtLocation:CGPointMake(24, 24)];
+    return front;
+}
+
+- (void)checkTrackAfterAlbum:(UIButton *)pinned anchor:(UIButton *)anchor track:(UIButton *)track finish:(dispatch_block_t)finish {
+    sg_rowsHeld = NO;
+    sg_pinnedMore = pinned;
+    [self presentMenuSheet];
+    HarnessWhen(@"reopened album menu", ^BOOL { return openMenu() && [shownOrder(anchor) containsObject:@"Sleep timer"]; }, ^{
+        SGHarnessWrapper *album = (id)self.presentedViewController;
+        check([album isKindOfClass:SGHarnessWrapper.class], @"the page sheet still owns the presenter");
+        __block UIButton *front;
+        album.onDismiss = ^{
+            front = [self requestTrackDuringDismissal:track];
+            check(!sg_spotifyTaps, @"no track request while the page presenter is occupied");
+        };
+        [anchor.contextMenuInteraction dismissMenu];
+        HarnessWhen(@"live track action after album dismissal", ^BOOL { return menuShows(@"Track only"); }, ^{
+            check(sg_spotifyTaps == 1 && self.song == track && !self.sheetShown && !menuShows(@"Sleep timer"),
+                  @"one track menu with its own rows and no native sheet");
+            [((UIButton *)sg_groupOpened).contextMenuInteraction dismissMenu];
+            HarnessWhen(@"track menu closed", ^BOOL { return self.sheetGone && !openMenu(); }, ^{
+                sg_sheetHeld = YES;
+                [self touch:track];
+                HarnessWhen(@"unanswered track request released", ^BOOL {
+                    return sg_spotifyTaps == 2 && track.superview.subviews.count == 1 && ![front valueForKey:@"session"];
+                }, ^{
+                    sg_sheetHeld = NO;
+                    [self touch:track];
+                    HarnessWhen(@"track opens after a missing response", ^BOOL { return menuShows(@"Track only"); }, ^{
+                        check(sg_spotifyTaps == 3 && !self.sheetShown, @"retry requested one hidden track sheet");
+                        finish();
+                    });
+                });
+            });
+        });
+    });
+}
+
+- (void)checkBackgroundBeforeTrackDispatch {
+    sg_rowsHeld = sg_rowsNever = NO;
+    NSUInteger before = sg_spotifyTaps;
+    PinnedMenuButton *pinned = [PinnedMenuButton new];
+    pinned.menuLayoutKey = SGRKeyAlbumMenuLayout;
+    pinned.frame = CGRectMake(self.view.bounds.size.width - 60, 62, 44, 44);
+    [self.view addSubview:pinned];
+    UIView *row = [_TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow new];
+    row.accessibilityLabel = @"Song 0";
+    row.frame = CGRectMake(0, 180, self.view.bounds.size.width, 64);
+    [self.view addSubview:row];
+    UIButton *track = [self addSongButtonTo:row];
+    SGHarnessWrapper *album = [SGHarnessWrapper new];
+    album.inner = [[UINavigationController alloc] initWithRootViewController:[_TtC24ContextMenu_InternalImpl25ContextMenuViewController new]];
+    album.modalPresentationStyle = UIModalPresentationOverFullScreen;
+    sg_pinnedMore = pinned;
+    [self presentViewController:album animated:NO completion:nil];
+    HarnessWhen(@"album menu before background", ^BOOL { return openMenu() && sg_groupOpened && !album.isBeingPresented; }, ^{
+        NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+        __block BOOL entered = NO;
+        album.onDismiss = ^{
+            UIButton *front = [self requestTrackDuringDismissal:track];
+            check(sg_spotifyTaps == before && row.subviews.count > 1 && [front valueForKey:@"session"],
+                  @"highlighted track is waiting for the album presenter");
+            SGHarnessBeginBackgroundWork();
+            sg_testAppState = UIApplicationStateBackground;
+            [center postNotificationName:UIApplicationDidEnterBackgroundNotification object:nil];
+            check(![front valueForKey:@"session"] && !SGHarnessLiveTimers(), @"background ends the unsent track request");
+            entered = YES;
+        };
+        HarnessWhen(@"album and deferred track highlight gone", ^BOOL {
+            return entered && !album.presentingViewController && !openMenu() && row.subviews.count == 1;
+        }, ^{
+            check(sg_spotifyTaps == before && !SGHarnessLiveTimers(), @"no track dispatch after background dismissal");
+            sg_testAppState = UIApplicationStateInactive;
+            [center postNotificationName:UIApplicationWillEnterForegroundNotification object:nil];
+            sg_testAppState = UIApplicationStateActive;
+            [center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                check(sg_spotifyTaps == before && !openMenu() && row.subviews.count == 1 && !SGHarnessLiveTimers(),
+                      @"foreground does not revive the cancelled track");
+                SGHarnessEndBackgroundWork();
+                [self touch:track];
+                HarnessWhen(@"fresh tap opens the same track", ^BOOL { return menuShows(@"Go to album"); }, ^{
+                    check(self.song == track && sg_spotifyTaps == before + 1 && !self.sheetShown, @"only the fresh tap dispatched");
+                    NSLog(@"[harness] background PASS");
+                    exit(0);
+                });
+            });
+        });
+        [((UIButton *)sg_groupOpened).contextMenuInteraction dismissMenu];
+    });
+}
+
+- (void)checkUnshownPage:(BOOL)page arrivingInBackground:(BOOL)late done:(dispatch_block_t)done {
+    NSString *name = [NSString stringWithFormat:@"%@ sheet %@", page ? @"page" : @"track",
+                      late ? @"arriving in background" : @"waiting at background entry"];
+    PinnedMenuButton *pinned = [PinnedMenuButton new];
+    pinned.menuLayoutKey = SGRKeyAlbumMenuLayout;
+    pinned.frame = CGRectMake(self.view.bounds.size.width - 60, 62, 44, 44);
+    UIView *row = [_TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow new];
+    row.accessibilityLabel = @"Song 0";
+    row.frame = CGRectMake(0, 180, self.view.bounds.size.width, 64);
+    UIView *source = page ? pinned : row;
+    [self.view addSubview:source];
+    if (page) sg_pinnedMore = pinned;
+    else {
+        sg_sheetHeld = YES;
+        [self touch:[self addSongButtonTo:row]];
+    }
+    HarnessWhen([name stringByAppendingString:@" requested"], ^BOOL {
+        return page || self.song.superview == row;
+    }, ^{
+        sg_sheetHeld = NO;
+        NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+        dispatch_block_t background = ^{
+            sg_testAppState = UIApplicationStateBackground;
+            [center postNotificationName:UIApplicationDidEnterBackgroundNotification object:nil];
+        };
+        _TtC24ContextMenu_InternalImpl25ContextMenuViewController *sheet = [_TtC24ContextMenu_InternalImpl25ContextMenuViewController new];
+        UINavigationController *outer = [[UINavigationController alloc] initWithRootViewController:sheet];
+        outer.modalPresentationStyle = UIModalPresentationOverFullScreen;
+        __block BOOL arrived = NO;
+        // Register the observer before capturing common-mode timers so it can still run.
+        HarnessWhen([name stringByAppendingString:@" released"], ^BOOL {
+            if (!arrived) return NO;
+            if (sg_testAppState != UIApplicationStateBackground) {
+                if (!SGHarnessLiveTimers()) return NO;
+                check(SGHarnessLiveTimers() == 1 && SGRSystemMenuHolds(outer) && !openMenu() &&
+                      outer.presentationController.containerView.alpha == 0, [name stringByAppendingString:@" hidden with pending rows"]);
+                background();
+            }
+            if (!page) return !outer.presentingViewController && !outer.view.window;
+            UIView *container = outer.presentationController.containerView;
+            return container.window && container.alpha == 1 && container.userInteractionEnabled && !SGRSystemMenuHolds(outer);
+        }, ^{
+            check(!openMenu() && !SGHarnessLiveTimers(), [name stringByAppendingString:@" left no poll or menu"]);
+            sg_testAppState = UIApplicationStateInactive;
+            [center postNotificationName:UIApplicationWillEnterForegroundNotification object:nil];
+            check(!SGHarnessLiveTimers(), [name stringByAppendingString:@" did not restart polling"]);
+            [sheet giveRows];
+            [sheet viewDidLayoutSubviews];
+            sg_testAppState = UIApplicationStateActive;
+            [center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                UIView *container = outer.presentationController.containerView;
+                BOOL released = page ? container.window && container.alpha == 1 && container.userInteractionEnabled
+                                     : !outer.presentingViewController && !outer.view.window;
+                check(released && !openMenu() && !sg_groupOpened && !SGHarnessLiveTimers(),
+                      [name stringByAppendingString:@" stayed released after foreground and late rows"]);
+                SGHarnessEndBackgroundWork();
+                [source removeFromSuperview];
+                if (page) [outer dismissViewControllerAnimated:NO completion:done];
+                else done();
+            });
+        });
+        SGHarnessBeginBackgroundWork();
+        if (late) background();
+        [self presentViewController:outer animated:NO completion:^{
+            check(page ? !sg_pinnedMore && outer.presentingViewController == self : outer.view.window != self.view.window,
+                  [name stringByAppendingString:@" reached its intended presenter"]);
+            arrived = YES;
+        }];
+    });
+}
+
 - (void)run:(NSString *)run {
     if ([run isEqual:@"background"]) {
         sg_rowsHeld = sg_rowsNever = YES;
@@ -1596,26 +1813,37 @@ static BOOL noIcons(UIMenuElement *item) {
         _TtC24ContextMenu_InternalImpl25ContextMenuViewController *sheet = [_TtC24ContextMenu_InternalImpl25ContextMenuViewController new];
         [session shown];
         [session adoptSheet:sheet from:self completion:^{
+            SGHarnessBeginBackgroundWork();
         dispatch_async(dispatch_get_main_queue(), ^{
         NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
-        [center postNotificationName:UIApplicationWillResignActiveNotification object:nil];
-        SGHarnessBeginBackgroundWork();
-        [center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
         check(SGHarnessLiveTimers() == 1, @"unresolved rows arm one poll");
         MenuProvider provider = deferredProvider(session);
         __block NSArray<UIMenuElement *> *received;
         __block NSUInteger completions = 0;
         provider(^(NSArray<UIMenuElement *> *elements) { received = elements; completions++; });
         [center postNotificationName:UIApplicationWillResignActiveNotification object:nil];
-        check(SGHarnessLiveTimers() == 0, @"resign-active stops row polling before app state changes");
+        sg_testAppState = UIApplicationStateInactive;
+        [sg_testTimers.lastObject fire];
+        check(SGHarnessLiveTimers() == 1 && !completions, @"foreground inactivity keeps the pending row poll alive");
         sg_testAppState = UIApplicationStateBackground;
+        [center postNotificationName:UIApplicationDidEnterBackgroundNotification object:nil];
+        check(SGHarnessLiveTimers() == 0 && !completions && sheet.presentationController.containerView.alpha == 0,
+              @"background pauses polling without revealing a displayed menu's backing sheet");
+        sg_testAppState = UIApplicationStateInactive;
+        [center postNotificationName:UIApplicationWillEnterForegroundNotification object:nil];
+        check(SGHarnessLiveTimers() == 1, @"foreground resumes unresolved rows before activation");
+        sg_testAppState = UIApplicationStateBackground;
+        [sg_testTimers.lastObject fire];
         [session pollRows];
         check(SGHarnessLiveTimers() == 0, @"background cannot restart row polling");
         sg_testAppState = UIApplicationStateActive;
         [center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
         check(SGHarnessLiveTimers() == 1, @"foreground resumes unresolved rows");
         NSTimer *poll = sg_testTimers.lastObject;
-        for (NSUInteger attempt = 0; attempt < 50; attempt++) [poll fire];
+        const NSUInteger foregroundBudget = 40;
+        for (NSUInteger fired = 1; fired < foregroundBudget - 1; fired++) [poll fire];
+        check(SGHarnessLiveTimers() == 1 && !completions, @"background did not spend a row attempt");
+        [poll fire];
         check(SGHarnessLiveTimers() == 0, @"unresolved rows exhaust a finite polling budget");
         BOOL completedAtExpiry = completions == 1 && received.count > 0;
         provider(^(NSArray<UIMenuElement *> *elements) { received = elements; completions++; });
@@ -1631,8 +1859,17 @@ static BOOL noIcons(UIMenuElement *item) {
         check(completedAtExpiry && completedAfterExpiry && shareArrived && completions == 2 && SGHarnessLiveTimers() == 0,
               @"expiry completes deferred rows; late layout accepts Spotify rows without polling or duplicate completion");
         SGHarnessEndBackgroundWork();
-        NSLog(@"[harness] background PASS");
-        exit(0);
+        [sheet dismissViewControllerAnimated:NO completion:^{
+            [self checkUnshownPage:NO arrivingInBackground:NO done:^{
+                [self checkUnshownPage:YES arrivingInBackground:NO done:^{
+                    [self checkUnshownPage:NO arrivingInBackground:YES done:^{
+                        [self checkUnshownPage:YES arrivingInBackground:YES done:^{
+                            [self checkBackgroundBeforeTrackDispatch];
+                        }];
+                    }];
+                }];
+            }];
+        }];
         });
         }];
         return;
@@ -1645,15 +1882,24 @@ static BOOL noIcons(UIMenuElement *item) {
         sg_state = [SPTPlayerState new];
         sg_state.track = [SPTPlayerTrack new];
         sg_state.track.URI = @"spotify:track:0000000000000000000003";
+        dispatch_block_t restore = holdInactive();
+        sg_rowsHeld = YES;
         [self touch:self.front];
+        HarnessWhen(@"player menu waiting for rows while inactive", ^BOOL {
+            return openMenu() && self.sheetWindow && !self.mockSheet.loaded && !self.sheet.isBeingPresented;
+        }, ^{ [self.mockSheet giveRows]; });
         HarnessWhen(@"player menu falls back to track credits while loading", ^BOOL {
             return self.mockSheet.loaded && giveSong && [visibleMenu(self.front).title isEqual:@"Leader, Guest • Player"];
         }, ^{
             giveSong();
             giveSong = nil;
-            HarnessWhen(@"player menu drops the track-only guest", ^BOOL {
-                return [visibleMenu(self.front).title isEqual:@"Leader • Player"];
+            HarnessWhen(@"inactive player menu receives live rows and drops the track-only guest", ^BOOL {
+                UIMenu *menu = visibleMenu(self.front);
+                if (![menu.title isEqual:@"Leader • Player"]) return NO;
+                for (UIMenuElement *item in menu.children) if (laidOut(item, @"Row 8")) return YES;
+                return NO;
             }, ^{
+                restore();
                 [self.front.contextMenuInteraction dismissMenu];
                 HarnessWhen(@"player menu dismissed", ^BOOL { return !openMenu() && self.sheetGone; }, finish);
             });
@@ -1705,13 +1951,17 @@ static BOOL noIcons(UIMenuElement *item) {
         }, ^{
             BOOL animations = UIView.areAnimationsEnabled;
             [UIView setAnimationsEnabled:NO];
+            UIViewController *reuse = is(@"legacy-reopen-album") ? self.presentedViewController : nil;
             CFTimeInterval pickedAt = CACurrentMediaTime();
             [dropdownRow(window, queueTitle) sendActionsForControlEvents:UIControlEventTouchUpInside];
             HarnessWhen(@"queue action dismissed its backing sheet", ^BOOL {
                 return sg_selectionCount && self.sheetGone && !self.presentedViewController && !SGRDropdownSource(window);
             }, ^{
                 check([sg_selected isEqual:@"Add to queue"], @"the first menu queued the item");
-                open();
+                if (reuse) {
+                    sg_pinnedMore = pinned;
+                    [self presentViewController:reuse animated:YES completion:nil];
+                } else open();
                 [UIView setAnimationsEnabled:animations];
                 check(CACurrentMediaTime() - pickedAt < 1, @"reopened before the prior pick settled");
                 HarnessWhen(@"second menu or original sheet", ^BOOL {
@@ -1721,7 +1971,7 @@ static BOOL noIcons(UIMenuElement *item) {
                            (self.sheetWindow && dropdownRow(window, @"Go to album"));
                 }, ^{
                     check(self.sheetAlpha == 0 && dropdownRow(window, @"Go to album").enabled && sg_selectionCount == 1,
-                          @"immediate reopen shows a usable menu over a new hidden sheet without repeating the pick");
+                          @"immediate reopen shows a usable menu over a hidden sheet without repeating the pick");
                     finish();
                 });
             });
@@ -1909,17 +2159,39 @@ static BOOL noIcons(UIMenuElement *item) {
         pinned.menuURI = @"spotify:album:0000000000000000000001";
         pinned.frame = CGRectMake(self.view.bounds.size.width - 60, 62, 44, 44);
         [self.view addSubview:pinned];
+        UIButton *track = nil;
+        dispatch_block_t restore = nil;
+        if (is(@"pinned-icons")) {
+            restore = holdInactive();
+            UIView *row = [_TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow new];
+            row.accessibilityLabel = @"Song 0";
+            row.frame = CGRectMake(0, 180, self.view.bounds.size.width, 64);
+            [self.view addSubview:row];
+            track = [self addSongButtonTo:row];
+            sg_rowsHeld = YES;
+        }
         sg_pinnedMore = pinned;
-        if (is(@"pinned-icons")) sg_rowsHeld = YES;
         CFTimeInterval tapped = CACurrentMediaTime();
         [self presentMenuSheet];
         if (is(@"pinned-icons")) HarnessWhen(@"album sheet presented without rows", ^BOOL {
-            return self.sheetWindow && !self.sheet.isBeingPresented;
+            return sg_sheetCompletedAt && self.sheetWindow && !self.presentedViewController.isBeingPresented && self.sheetAlpha == 0;
         }, ^{
             check(!openMenu(), @"album takeover does not present a short loading menu");
+            [self.mockSheet viewWillAppear:NO];
+            check(SGRSystemMenuHolds(self.presentedViewController), @"delayed appearance keeps the album owner while rows are pending");
+            CGPoint center = CGPointMake(24, 24);
+            UIView *front = [track hitTest:center withEvent:nil];
+            check([NSStringFromClass(front.class) isEqual:@"SGRMenuFront"], @"the track button hosts a menu front");
+            UINavigationController *album = self.sheet;
+            CGPoint point = [track convertPoint:center toView:nil];
+            UITouch *touch = SGHarnessTouchDown(track.window, point);
+            check(touch.view == front, @"the track front receives the tap under the hidden album sheet");
+            SGHarnessTouchUp(touch, point);
+            check(!self.song && self.sheet == album, @"a track tap cannot stack another sheet while the page menu waits for rows");
             [self.mockSheet giveRows];
         });
         waitFor(^BOOL { return openMenu() != nil; }, 3, ^{
+            if (restore) restore();
             check(openMenu() && !self.sheetShown, @"the pinned ⋯'s sheet is taken over: its menu is up, the sheet unseen");
             UIButton *anchor = nil;
             for (UIView *view in pinned.subviews) if ([NSStringFromClass(view.class) isEqualToString:@"SGRMenuAnchor"]) anchor = (UIButton *)view;
@@ -1927,7 +2199,9 @@ static BOOL noIcons(UIMenuElement *item) {
                 waitFor(^BOOL { return [shownOrder(anchor) containsObject:@"Sleep timer"]; }, 3, ^{
                     check(noIcons(visibleMenu(anchor)), @"pinned page list has no icons");
                     pick(@"Add to queue");
-                    [self gone:@"queued from the pinned album menu" selected:@"Add to queue" from:CACurrentMediaTime() finish:finish];
+                    [self gone:@"queued from the pinned album menu" selected:@"Add to queue" from:CACurrentMediaTime() finish:^{
+                        [self checkTrackAfterAlbum:pinned anchor:anchor track:track finish:finish];
+                    }];
                 });
                 return;
             }

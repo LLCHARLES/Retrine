@@ -18,7 +18,38 @@
 //
 // Threading: main thread only.
 #import <UIKit/UIKit.h>
+#import "Shared/ContextMenu/SGMenuPageURI.h"
 
+static inline BOOL SGRSavedInPage(UIViewController *page, Class atp, BOOL allowURI) {
+    if ([page isKindOfClass:atp]) return YES;
+    if (allowURI) {
+        NSString *uri = SGRPageURI(page, @"spt_pageURI") ?: SGRPageURI(page, @"URI");
+        NSString *route = [uri componentsSeparatedByString:@"?"].firstObject;
+        if ([route isEqual:@"spotify:add-to-playlist"] || [route hasPrefix:@"spotify:add-to-playlist:"]) return YES;
+    }
+    for (UIViewController *child in page.childViewControllers) {
+        if (SGRSavedInPage(child, atp, allowURI)) return YES;
+    }
+    return NO;
+}
+
+static inline BOOL SGRSavedInMatches(UISheetPresentationController *sheet, BOOL allowURI) {
+    if (![sheet isKindOfClass:NSClassFromString(@"_TtC22NavigationUI_SheetImpl27SheetPresentationController")]) return NO;
+    UIViewController *owner = sheet.presentedViewController;
+    if (![owner.viewIfLoaded.accessibilityIdentifier isEqual:@"sheet-view"]) return NO;
+    Class atp = NSClassFromString(@"_TtC34PlaylistCuration_AddToPlaylistImpl26ATPContainerViewController");
+    return SGRSavedInPage(owner, atp, allowURI);
+}
+
+static inline BOOL SGRSavedInPresentation(UISheetPresentationController *sheet) {
+    return SGRSavedInMatches(sheet, NO);
+}
+
+static inline BOOL SGRSavedInSurfacePresentation(UISheetPresentationController *sheet) {
+    return SGRSavedInMatches(sheet, YES);
+}
+
+void SGRSavedInStylePresentation(UISheetPresentationController *presentation);
 // Sheet Liquid Glass backing, wash clearing, Apple Music top bar controls, and child ATPMainView.
 void SGRSavedInStyleContainer(UIView *container);
 // Header buttons (including legacy glass), hidden Done pill, search bar, New playlist row, and child ATPTableView.

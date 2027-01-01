@@ -517,6 +517,17 @@ NSString *text = @"if (%orig)";
         self.mutations(SRC + "Shared/TrackSheet.m", good,
                        (9, good.replace("if (!track) return nil;", "if (!track) return self;")))
 
+    def test_page_theme_initializer_must_always_style_the_sheet(self):
+        good = ("@implementation SGTrackSheet\n- (instancetype)init {\n"
+                "if (!(self = [super init])) return nil;\nSGPresentInPageTheme(self);\nreturn self;\n}\n@end\n"
+                "void show(id owner) {\nSGTrackSheet *sheet = [SGTrackSheet new];\n"
+                "[owner presentViewController:sheet animated:YES completion:nil];\n}")
+        self.mutations(SRC + "Shared/TrackSheet.m", good,
+                       (10, good.replace("SGPresentInPageTheme(self);", "")),
+                       (10, good.replace("SGPresentInPageTheme(self);", "SGPresentInPageTheme(other);")),
+                       (10, good.replace("SGPresentInPageTheme(self);", "if (flag) SGPresentInPageTheme(self);")),
+                       (11, good.replace("SGPresentInPageTheme(self);", "if (flag) return self;\nSGPresentInPageTheme(self);")))
+
     def test_callback_return_does_not_exit_sheet_initializer(self):
         sheet = SRC + "Shared/TrackSheet.m"
         menu = SRC + "Shared/PlayerMenu.m"

@@ -4,6 +4,7 @@
 #import <objc/runtime.h>
 #import "../download-mock.h"
 #import "Core/SGPrefs.h"
+#import "Shared/ContextMenu/MenuLayout.h"
 #import "Shared/ArtistProfile/SGArtistProfileStore.h"
 #import "Shared/ImageFraming/SGImageFraming.h"
 #import "Redesigned/Kit/SGRHeaderInfo.h"
@@ -300,6 +301,7 @@ extern void SetPlaylistArtistPoster(UIImage *poster);
 - (void)sgr_pillFired:(UIView *)pill;
 @end
 static NSInteger sg_selectFired;
+static NSUInteger sg_menuRequests;
 static BOOL sg_selectUnderSheet;
 static void check(BOOL ok, NSString *what) { NSLog(@"[harness] %@ %@", ok ? @"PASS" : @"FAIL", what); }
 
@@ -648,6 +650,9 @@ static UIView *actionButton(UIView *row, CGRect frame, NSString *identifier, NSS
     BOOL tertiary = [identifier isEqualToString:@"Components.UI.ContextMenuButton"];
     UIImage *symbol = [UIImage systemImageNamed:glyphs[identifier] ?: @"circle"];
     if (tertiary) {
+        [(UIButton *)button addAction:[UIAction actionWithHandler:^(UIAction *action) {
+            sg_menuRequests++;
+        }] forControlEvents:UIControlEventTouchUpInside];
         UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:symbol.size];
         symbol = [[renderer imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
             [[UIColor colorWithWhite:0.70 alpha:1] set];
@@ -2127,6 +2132,7 @@ static void tabletPlaylist(UIWindow *window, UIViewController *page, BOOL liked,
                 SGRMirrorButton *download, *more;
                 pinnedOn(root, &download, &more);
                 HARNESS_CHECK(more && !more.hidden && !download);
+                HARNESS_CHECK([more.menuLayoutKey isEqual:SGRKeyPlaylistMenuLayout]);
                 UINavigationBar *bar = page.navigationController.navigationBar;
                 UILabel *name = [info valueForKey:@"title"];
                 CGFloat distance = [name convertPoint:CGPointZero toView:root].y - CGRectGetMaxY(compact.frame);
@@ -2264,14 +2270,18 @@ static void tabletPlaylist(UIWindow *window, UIViewController *page, BOOL liked,
     // Sort and Mix into its table's header (issue #53). Then Sort is tapped, which has to fire Spotify's own
     // pill even though its cell is closed up to nothing.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        UIControl *pinnedMore = nil;
-        for (UIView *sub in page.view.subviews) {
-            if ([NSStringFromClass(sub.class) isEqualToString:@"SGRMirrorButton"]) pinnedMore = (UIControl *)sub;
-        }
-        [pinnedMore sendActionsForControlEvents:UIControlEventTouchDown];
-        [pinnedMore sendActionsForControlEvents:UIControlEventTouchUpInside];
+        SGRMirrorButton *download, *pinnedMore;
+        pinnedOn(page.view, &download, &pinnedMore);
+        dispatch_block_t tapMore = ^{
+            [pinnedMore sendActionsForControlEvents:UIControlEventTouchDown];
+            [pinnedMore sendActionsForControlEvents:UIControlEventTouchUpInside];
+        };
+        tapMore();
+        tapMore();
+        HARNESS_CHECK(sg_menuRequests == 1);
         _TtC24ContextMenu_InternalImpl25ContextMenuViewController *menu =
             [_TtC24ContextMenu_InternalImpl25ContextMenuViewController new];
+        SGRPinnedMoreTaken(menu, menu);
         [page presentViewController:menu animated:NO completion:^{
             [menu.view setNeedsLayout];
             [menu.view layoutIfNeeded];
@@ -2298,10 +2308,12 @@ static void tabletPlaylist(UIWindow *window, UIViewController *page, BOOL liked,
                     check(sg_selectFired == (shown ? 0 : 1), [NSString stringWithFormat:@"Spotify's Select fired %ld times", (long)sg_selectFired]);
                     if (!select) return;
                     check(!sg_selectUnderSheet, @"it fired once the sheet had gone");
-                    [pinnedMore sendActionsForControlEvents:UIControlEventTouchDown];
-                    [pinnedMore sendActionsForControlEvents:UIControlEventTouchUpInside];
+                    SGRPinnedMoreEnded(menu, menu);
+                    tapMore();
+                    HARNESS_CHECK(sg_menuRequests == 2);
                     _TtC24ContextMenu_InternalImpl25ContextMenuViewController *again =
                         [_TtC24ContextMenu_InternalImpl25ContextMenuViewController new];
+                    SGRPinnedMoreTaken(again, again);
                     [page presentViewController:again animated:NO completion:^{
                         [again.view setNeedsLayout];
                         [again.view layoutIfNeeded];

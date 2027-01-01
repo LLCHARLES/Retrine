@@ -36,6 +36,8 @@
 #import "Shared/ShaderPort/SGShaderPort.h"
 #endif
 #import "PlayerLyricLine.h"
+#import "Shared/LyricsSources/LyricsSources.h"
+extern BOOL SGKaraokeLookupEnded(NSString *trackID);
 
 NSString *const SGRKeyPlayerShrinkOnPause = @"spotifyglass.redesign.player.shrinkOnPause";
 extern BOOL SGRPlayerTransportPaused(void);
@@ -55,12 +57,21 @@ static CGFloat sg_reservedSide;
 static BOOL sg_reservedAnimated;
 static BOOL sg_reservingCover;
 static __weak UIView *sg_emptyStripHost;
+static BOOL sg_retainedStrip;
 static char kStripFillKey;
 static NSHashTable<UIView *> *sg_tilts;
 static BOOL sg_artworkInactive, sg_artworkForegrounding, sg_styleDeferred;
 static BOOL coverActive(void) {
     return SGRArtworkAppCanPrepare(sg_artworkInactive, sg_artworkForegrounding) &&
         SGRArtworkSceneCanPrepare(SGRPlayerField().window);
+}
+// UIKit can deliver live layouts and transport reports before didBecomeActive.
+// Keep the sleeve in sync without starting artwork discovery or CD playback.
+static BOOL canScaleCover(void) {
+    if (coverActive()) return YES;
+    UIWindow *window = SGRPlayerField().window;
+    return !sg_artworkInactive && window && UIApplication.sharedApplication.applicationState == UIApplicationStateInactive &&
+        SGRArtworkSceneCanPrepare(window);
 }
 // The cover of each tilt view once found. A frame Spotify sets on a scaled view becomes its scaled
 // size, leaving bounds that no longer match the tilt view's, so the cover is not looked for by size again.
@@ -237,6 +248,13 @@ void SGRPlayerStackWithoutVolume(UIView *player, BOOL without) {
     }
 }
 
+static CGFloat restingTop(UIView *view, UIView *ancestor) {
+    CGFloat top = 0;
+    for (; view && view != ancestor; view = view.superview)
+        top += view.center.y - view.bounds.size.height / 2 - view.superview.bounds.origin.y;
+    return top;
+}
+
 // How far up from the top of its tilt view the cover is drawn, so its top stands kCoverTopUnderSafeArea under the
 // window's safe area as the Music app's does, where Spotify's tilt view stands lower (118 pt on a 402x874 iPhone, the
 // Music app's 95), but never above the bottom of a live header row in the cover's own player where the row is now
@@ -250,12 +268,10 @@ void SGRPlayerStackWithoutVolume(UIView *player, BOOL without) {
 static CGFloat coverLift(UIView *tilt, UIView *cell) {
     UIWindow *window = cell.window;
     if (!window || cell.traitCollection.userInterfaceIdiom != UIUserInterfaceIdiomPhone || cell.bounds.size.width >= cell.bounds.size.height) return 0;
-    CGFloat top = 0;
-    for (UIView *view = tilt; view && view != cell; view = view.superview) {
-        top += view.center.y - view.bounds.size.height / 2 - view.superview.bounds.origin.y;
-    }
+    CGFloat top = restingTop(tilt, cell);
     BOOL preview = NO;
-    SGRPlayerPreviewLayers(tilt.superview, &preview);
+    // The lyric line's fit decides its mask, so the mask must not change the measured top.
+    SGRPlayerPreviewLayers(tilt.superview, YES, &preview);
     return MAX(0, top - coverTop(cell, preview));
 }
 
@@ -269,7 +285,8 @@ CGRect SGRPlayerNormalCover(UIView *host, UIView *tilt, CGFloat maxSide) {
     UIView *cell = audioCoverCellOf(tilt);
     UIView *column = tilt.superview;
     CGFloat side = CGRectGetWidth(column.bounds);
-    if (!cell || ![tilt isDescendantOfView:host] || tilt.bounds.size.width < kCoverMinWidth ||
+    if (!cell || ![tilt isDescendantOfView:host] || !trackableTilt(tilt) ||
+        (tilt.bounds.size.width < kCoverMinWidth && (sg_cdEnabled || SGRPlayerCoverFills())) ||
         host.traitCollection.userInterfaceIdiom != UIUserInterfaceIdiomPhone ||
         fabs(tilt.bounds.size.width - tilt.bounds.size.height) > 1 ||
         fabs(side - maxSide) > 1 || tilt.bounds.size.width > side + 1 ||
@@ -281,7 +298,9 @@ CGRect SGRPlayerNormalCover(UIView *host, UIView *tilt, CGFloat maxSide) {
 
 void SGRPlayerEmptyStripIn(UIView *host) {
     UIView *prior = sg_emptyStripHost;
-    if (prior == host) return;
+    BOOL retained = host && SGRPlayerRetainedStripIn(host);
+    if (prior == host && sg_retainedStrip == retained) return;
+    sg_retainedStrip = retained;
     sg_emptyStripHost = host;
     for (UIView *tilt in playerTilts()) {
         if ((prior && [tilt isDescendantOfView:prior]) || (host && [tilt isDescendantOfView:host]))
@@ -388,17 +407,45 @@ void SGRPlayerReserveCover(UIView *tilt, CGFloat side, BOOL animated) {
 // or the tilt transform. The observation belongs to the reusable tilt.
 @interface SGRCoverLiftWatch : NSObject
 @property (nonatomic, weak) UIView *tilt;
-@property (nonatomic, copy) NSArray<CALayer *> *layers;
-- (BOOL)stripOnlyIn:(UIView *)column;
+@property (nonatomic, copy) NSString *nativePreviewURI;
+- (void)followArtworkIn:(UIView *)cell;
+- (void)followTitle:(UIView *)title in:(UIView *)host;
+- (BOOL)waitingForWrapper;
+- (BOOL)stripOnlyIn:(UIView *)column includeMasked:(BOOL)includeMasked;
 - (void)stop;
 @end
 
 @implementation SGRCoverLiftWatch {
     CALayer *_column;
-    NSArray<CALayer *> *_previews;
+    NSArray<CALayer *> *_previews, *_artworkLayers, *_titleLayers;
 }
 static char kPreviewChange;
-- (BOOL)stripOnlyIn:(UIView *)column {
+- (NSArray<CALayer *> *)followGeometryFrom:(UIView *)view to:(UIView *)ancestor replacing:(NSArray<CALayer *> *)layers {
+    NSUInteger count = 0;
+    for (UIView *v = view; v && v != ancestor; v = v.superview) {
+        if (count == layers.count || layers[count++] != v.layer) break;
+        if (v.superview == ancestor && count == layers.count) return layers;
+    }
+    for (CALayer *layer in layers) {
+        [layer removeObserver:self forKeyPath:@"position"];
+        [layer removeObserver:self forKeyPath:@"bounds"];
+    }
+    if (!view) return nil;
+    NSMutableArray *chain = [NSMutableArray array];
+    for (UIView *v = view; v && v != ancestor; v = v.superview) {
+        [chain addObject:v.layer];
+        for (NSString *path in @[@"position", @"bounds"])
+            [v.layer addObserver:self forKeyPath:path options:NSKeyValueObservingOptionOld|NSKeyValueObservingOptionNew context:NULL];
+    }
+    return chain;
+}
+- (void)followArtworkIn:(UIView *)cell {
+    _artworkLayers = [self followGeometryFrom:self.tilt to:cell replacing:_artworkLayers];
+}
+- (void)followTitle:(UIView *)title in:(UIView *)host {
+    _titleLayers = [self followGeometryFrom:title to:host replacing:_titleLayers];
+}
+- (BOOL)stripOnlyIn:(UIView *)column includeMasked:(BOOL)includeMasked {
     if (!_column && !column) return NO;
     if (_column != column.layer) {
         [_column removeObserver:self forKeyPath:@"sublayers" context:&kPreviewChange];
@@ -406,13 +453,18 @@ static char kPreviewChange;
         [_column addObserver:self forKeyPath:@"sublayers" options:0 context:&kPreviewChange];
     }
     BOOL showing = NO;
-    NSArray *layers = column ? SGRPlayerPreviewLayers(column, &showing) : nil;
+    NSArray *layers = column ? SGRPlayerPreviewLayers(column, includeMasked, &showing) : nil;
     for (CALayer *layer in _previews) if (![layers containsObject:layer])
-        for (NSString *key in @[@"bounds", @"hidden", @"opacity"]) [layer removeObserver:self forKeyPath:key context:&kPreviewChange];
+        for (NSString *key in @[@"bounds", @"hidden", @"opacity", @"mask"]) [layer removeObserver:self forKeyPath:key context:&kPreviewChange];
     for (CALayer *layer in layers) if (![_previews containsObject:layer])
-        for (NSString *key in @[@"bounds", @"hidden", @"opacity"]) [layer addObserver:self forKeyPath:key options:0 context:&kPreviewChange];
+        for (NSString *key in @[@"bounds", @"hidden", @"opacity", @"mask"]) [layer addObserver:self forKeyPath:key options:0 context:&kPreviewChange];
     _previews = layers;
     return column && !showing;
+}
+- (BOOL)waitingForWrapper {
+    for (CALayer *layer in _previews)
+        if (!layer.hidden && layer.opacity >= .01) return NO;
+    return _previews.count != 0;
 }
 - (void)observeValueForKeyPath:(NSString *)path ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
     if (context != &kPreviewChange) {
@@ -426,12 +478,9 @@ static char kPreviewChange;
 }
 - (void)stop {
     self.tilt = nil;
-    [self stripOnlyIn:nil];
-    for (CALayer *layer in _layers) {
-        [layer removeObserver:self forKeyPath:@"position"];
-        [layer removeObserver:self forKeyPath:@"bounds"];
-    }
-    _layers = nil;
+    [self stripOnlyIn:nil includeMasked:YES];
+    [self followArtworkIn:nil];
+    [self followTitle:nil in:nil];
 }
 @end
 
@@ -455,25 +504,14 @@ static SGRCoverLiftWatch *followTilt(UIView *tilt, UIView *cell) {
         if (binding) objc_setAssociatedObject(tilt, &key, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         return nil;
     }
-    NSArray<CALayer *> *layers = binding.watch.layers;
-    NSUInteger count = 0;
-    for (UIView *v = tilt; v && v != cell; v = v.superview) {
-        if (count == layers.count || layers[count++] != v.layer) break;
-        if (v.superview == cell && count == layers.count) return binding.watch;
+    if (!binding) {
+        binding = [SGRCoverLiftBinding new];
+        binding.watch = [SGRCoverLiftWatch new];
+        binding.watch.tilt = tilt;
+        objc_setAssociatedObject(tilt, &key, binding, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    SGRCoverLiftWatch *watch = [SGRCoverLiftWatch new];
-    watch.tilt = tilt;
-    NSMutableArray *chain = [NSMutableArray array];
-    for (UIView *v = tilt; v && v != cell; v = v.superview) {
-        [chain addObject:v.layer];
-        for (NSString *path in @[@"position", @"bounds"])
-            [v.layer addObserver:watch forKeyPath:path options:NSKeyValueObservingOptionOld|NSKeyValueObservingOptionNew context:NULL];
-    }
-    watch.layers = chain;
-    binding = [SGRCoverLiftBinding new];
-    binding.watch = watch;
-    objc_setAssociatedObject(tilt, &key, binding, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    return watch;
+    [binding.watch followArtworkIn:cell];
+    return binding.watch;
 }
 
 void SGRPlayerCoverUnderRow(UIView *row, BOOL live, UIView *player) {
@@ -727,6 +765,164 @@ static BOOL playerDepth(UIScrollView *pager) {
 static SPTPlayerTrack *trackOnTilt(UIView *tilt) {
     id<SGRConfiguredCoverCell> cell = (id)coverCellOf(tilt);
     return [cell respondsToSelector:@selector(currentTrack)] ? cell.currentTrack : nil;
+}
+
+// Next collapses the outgoing preview before the pager starts. Both pages then
+// receive a provisional, larger square until the incoming page gets its lyrics.
+static void beginPreviewHandoff(void);
+static char kPreviewPan;
+@interface SGRPreviewHandoff : NSObject
+@property(nonatomic, weak, readonly) UIScrollView *pager;
+@property(nonatomic, readonly) CGFloat side;
+- (void)invalidatePages;
+@end
+
+@implementation SGRPreviewHandoff {
+    CALayer *_layer;
+}
+- (instancetype)initWithPager:(UIScrollView *)pager side:(CGFloat)side {
+    if (!(self = [super init])) return nil;
+    _pager = pager;
+    _side = side;
+    _layer = pager.layer;
+    [_layer addObserver:self forKeyPath:@"bounds" options:0 context:NULL];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(linesChanged:) name:SGKaraokeLinesKeptNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(linesChanged:) name:SGLyricsPlaybackRequestsDidIdleNotification object:nil];
+    return self;
+}
+- (void)dealloc {
+    [_layer removeObserver:self forKeyPath:@"bounds"];
+    [NSNotificationCenter.defaultCenter removeObserver:self];
+}
+- (void)invalidatePages {
+    for (UIView *tilt in sg_tilts.allObjects)
+        if ([tilt isDescendantOfView:_pager]) [tilt setNeedsLayout];
+}
+- (void)linesChanged:(NSNotification *)note { [self invalidatePages]; }
+- (void)observeValueForKeyPath:(NSString *)path ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
+    for (UIView *tilt in sg_tilts.allObjects)
+        if (centeredCell(coverCellOf(tilt), _pager)) [tilt setNeedsLayout];
+}
+@end
+
+static SGRPreviewHandoff *sg_handoff;
+static void endPreviewHandoff(void) {
+    SGRPreviewHandoff *handoff = sg_handoff;
+    sg_handoff = nil;
+    [handoff invalidatePages];
+}
+
+static void endDetachedPreviewHandoff(void) {
+    if (sg_handoff && !sg_handoff.pager.window) endPreviewHandoff();
+}
+
+// A reverse swipe can uncover a prefetched page before the track report.
+// Keep only the last measured preview for a return from a song without one.
+@interface SGRPreviewPan : NSObject
+@property(nonatomic, copy) NSString *uri;
+@property(nonatomic) CGFloat side;
+@property(nonatomic) CGFloat previewInset;
+@end
+@implementation SGRPreviewPan
+- (void)moved:(UIPanGestureRecognizer *)pan {
+    if (pan.state == UIGestureRecognizerStateBegan) beginPreviewHandoff();
+    if (pan.state == UIGestureRecognizerStateEnded || pan.state == UIGestureRecognizerStateCancelled)
+        [sg_handoff invalidatePages];
+}
+@end
+
+static SGRPreviewPan *previewPan(UIScrollView *pager) {
+    UIPanGestureRecognizer *pan = pager.panGestureRecognizer;
+    SGRPreviewPan *target = objc_getAssociatedObject(pan, &kPreviewPan);
+    if (pan && !target) {
+        target = [SGRPreviewPan new];
+        [pan addTarget:target action:@selector(moved:)];
+        objc_setAssociatedObject(pan, &kPreviewPan, target, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    return target;
+}
+
+static BOOL awaitingPreview(SGRCoverLiftWatch *watch, NSString *uri) {
+    if (![uri hasPrefix:@"spotify:track:"] || ![watch waitingForWrapper] || SGRPlayerLyricsSwitchedOff()) return NO;
+    // A retained sheet (including imported LRC) isn't a pending native preview.
+    NSString *key = SGKaraokePlayingTrack();
+    return key && SGLyricsSpotifyHas(key) != 0 && !SGKaraokeLookupEnded(key) &&
+        (SGKaraokeLooking(key) || SGLyricsFetching(key));
+}
+
+static void beginPreviewHandoff(void) {
+    if (sg_artworkInactive || SGRPlayerTwoColumns() || sg_lease) return;
+    UIView *tilt = showingTilt();
+    UIScrollView *pager = coverPagerOf(tilt);
+    // On a second skip even the centered page may already have lost its preview.
+    if (sg_handoff.pager.window && (!pager || sg_handoff.pager == pager)) {
+        [sg_handoff invalidatePages];
+        return;
+    }
+    endPreviewHandoff();
+    if (!pager || !coverCellOf(tilt) || sg_cdEnabled || SGRPlayerCoverFills()) return;
+    BOOL floating = NO;
+    if (!SGRPlayerNativeCoverHost(tilt, &floating)) return;
+    BOOL preview = NO;
+    SGRPlayerPreviewLayers(tilt.superview, NO, &preview);
+    SGRPreviewPan *pan = previewPan(pager);
+    CGFloat side = coverIn(tilt).bounds.size.width;
+    if (preview) {
+        pan.uri = SGURIString(trackOnTilt(tilt).URI);
+        pan.side = side;
+        pan.previewInset = CGRectGetHeight(tilt.superview.bounds) - CGRectGetHeight(tilt.bounds);
+    } else if (!pan.uri || SGRPlayerLyricsSwitchedOff()) return;
+    sg_handoff = [[SGRPreviewHandoff alloc] initWithPager:pager side:side];
+    [sg_handoff invalidatePages];
+}
+
+// Spotify can advertise its preview before laying it out. The redesigned
+// player gets the original has_lyrics flag, independent of Retrine's sheet.
+static CGFloat nativePreviewSide(UIView *tilt, SGRCoverLiftWatch *watch, CGFloat side, CGFloat lift) {
+    if (!watch.nativePreviewURI) return side;
+    UIScrollView *pager = coverPagerOf(tilt);
+    if (![watch waitingForWrapper] || !centeredCell(coverCellOf(tilt), pager) ||
+        ![watch.nativePreviewURI isEqualToString:SGURIString(trackOnTilt(tilt).URI)] ||
+        sg_artworkInactive || sg_lease || SGRPlayerLyricsSwitchedOff()) {
+        watch.nativePreviewURI = nil;
+        return side;
+    }
+    CGFloat projected = CGRectGetHeight(tilt.superview.bounds) - previewPan(pager).previewInset + lift;
+    return projected > 0 ? MIN(side, projected) : side;
+}
+
+static CGFloat handoffSide(UIView *tilt, SGRCoverLiftWatch *watch, CGFloat side, CGFloat lift) {
+    UIScrollView *pager = sg_handoff.pager;
+    if (!pager || ![tilt isDescendantOfView:pager]) return nativePreviewSide(tilt, watch, side, lift);
+    watch.nativePreviewURI = nil;
+    NSString *uri = SGURIString(trackOnTilt(tilt).URI);
+    SGRPreviewPan *pan = previewPan(pager);
+    CGFloat source = [pan.uri isEqual:uri] ? pan.side : sg_handoff.side;
+    if (!pager.dragging && centeredCell(coverCellOf(tilt), pager) &&
+        [uri isEqualToString:SGURIString(SGPlayerState().track.URI)] && !awaitingPreview(watch, uri)) {
+        endPreviewHandoff();
+        if ([uri hasPrefix:@"spotify:track:"] && [watch waitingForWrapper] && pan.previewInset > 0 &&
+            [@"true" isEqual:trackOnTilt(tilt).metadata[@"has_lyrics"]] &&
+            SGLyricsSpotifyHas(SGKaraokePlayingTrack()) != 0) {
+            watch.nativePreviewURI = uri;
+            side = nativePreviewSide(tilt, watch, side, lift);
+        }
+        // Grow the sleeve and plate together from the held top, independently
+        // of the pause spring on their transforms and Spotify's tilt.
+        if (side > source && !SGRReduceMotion()) {
+            CGFloat scale = source / side;
+            CATransform3D start = CATransform3DMakeScale(scale, scale, 1);
+            start.m42 = -(CGRectGetHeight(tilt.bounds) / 2 + lift) * (1 - scale);
+            CABasicAnimation *grow = [CABasicAnimation animationWithKeyPath:@"sublayerTransform"];
+            grow.fromValue = [NSValue valueWithCATransform3D:start];
+            grow.toValue = [NSValue valueWithCATransform3D:CATransform3DIdentity];
+            grow.duration = SGRMotionToken(SGRMotionLayout, SGRCurrentMotion()).duration;
+            grow.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+            [tilt.layer addAnimation:grow forKey:@"retrine.previewArrival"];
+        }
+        return side;
+    }
+    return MIN(source, side);
 }
 
 static UILabel *trackLabel(UIView *metadata, NSString *identifier) {
@@ -1424,6 +1620,7 @@ SGRArtworkLease *SGRPlayerAcquireArtwork(SGRMixPage *page, UIView *stage) {
     SGRArtworkLease *lease = [SGRArtworkLease new];
     SGRPlayerCancelTrackMotion();
     sg_lease = lease;
+    endPreviewHandoff();
     lease.originalCover = page.cover;
     lease.pager = pager;
     lease.uri = page.configuration.uri;
@@ -1541,7 +1738,10 @@ void SGRPlayerBindColumnCover(UIImageView *cover) {
         SGRShadowPlateIn(thumb, NULL).cornerRadius = SGRRadiusArtwork;
     }
     sg_columnCover = cover;
-    if (cover) applyColumnAppearance(SGRPlayerCoverScale());
+    if (cover) {
+        endPreviewHandoff();
+        applyColumnAppearance(SGRPlayerCoverScale());
+    }
 }
 
 static void applyCoverAppearance(UIView *tilt, CGFloat scale, const SGRCoverSpring *spring) {
@@ -1561,7 +1761,7 @@ static void applyCoverAppearance(UIView *tilt, CGFloat scale, const SGRCoverSpri
 }
 
 static void scaleEveryCover(BOOL animated) {
-    if (!coverActive()) return;
+    if (!canScaleCover()) return;
     CGFloat scale = SGRPlayerCoverScale();
     const SGRCoverSpring *spring = animated && !SGRReduceMotion() ? (shrunk() ? &kShrink : &kGrow) : NULL;
     NSArray<UIView *> *tilts = sg_tilts.allObjects;
@@ -1580,7 +1780,7 @@ static void scaleEveryCover(BOOL animated) {
 }
 
 void SGRPlayerRefreshCoverScale(void) {
-    if (!coverActive()) return;
+    if (!canScaleCover()) return;
     // A report can precede the first cell or follow a native transform reset without
     // changing playback identity. Compare the model target, not the last reported flag.
     CGFloat scale = SGRPlayerCoverScale(), alpha = restingAlpha();
@@ -1701,6 +1901,7 @@ static char kHoldKey, kBadgeGlassKey;
 @end
 
 static void watchHold(UIView *tilt) {
+    previewPan(coverPagerOf(tilt));
     SGRCoverHold *existing = objc_getAssociatedObject(tilt, &kHoldKey);
     SGRCoverHold *hold = existing.view == tilt ? existing : nil;
     for (SGRCoverHold *attached in tilt.gestureRecognizers) {
@@ -1731,10 +1932,11 @@ static void watchHold(UIView *tilt) {
 
 static char kPlaceholderStyleKey;
 
-// Where the cover of a player's tilt view stands in it, its paused shrink left out; CGRectNull for any other tilt view.
+// The CD's two-piece group keeps its original sleeve hit area during a pause.
 static CGRect coverPlaceIn(UIView *tilt) {
     UIView *cover = ([sg_tilts containsObject:tilt] || [sg_placeholderTilts containsObject:tilt]) ? coverIn(tilt) : nil;
     if (!cover) return CGRectNull;
+    if (!cdIn(tilt)) return [tilt convertRect:cover.bounds fromView:cover];
     CGSize size = cover.bounds.size;
     return CGRectMake(cover.center.x - size.width / 2, cover.center.y - size.height / 2, size.width, size.height);
 }
@@ -1835,6 +2037,7 @@ static void retirePlaceholderTilt(UIView *tilt) {
     %orig;
     if (((UIView *)self).window) [(UIView *)self setNeedsLayout];
     else {
+        endDetachedPreviewHandoff();
         if (sg_landedCover.superview.superview == (UIView *)self) [sg_landedCover removeFromSuperview];
         followTilt((UIView *)self, nil);
         if ([settledHost isDescendantOfView:(UIView *)self]) {
@@ -1930,19 +2133,41 @@ static void retirePlaceholderTilt(UIView *tilt) {
     // The cover fills the tilt view (01.txt:37), lifted to the Music app's top; bounds and center, unlike a frame, hold
     // under the scale.
     CGRect bounds = CGRectMake(0, 0, tilt.bounds.size.width, tilt.bounds.size.height);
-    CGPoint middle = CGPointMake(CGRectGetMidX(tilt.bounds), CGRectGetMidY(tilt.bounds) - coverLift(tilt, cell));
+    CGFloat lift = coverLift(tilt, cell);
+    CGPoint middle = CGPointMake(CGRectGetMidX(tilt.bounds), CGRectGetMidY(tilt.bounds) - lift);
     CGFloat side = sg_reservedTilt == tilt ? sg_reservedSide : 0;
     UIView *host = sg_emptyStripHost;
-    BOOL stripFill = NO;
     CGRect normal = CGRectNull;
-    if (!side && host && tilt.bounds.size.width < tilt.superview.bounds.size.width)
+    BOOL ordinary = watch && !placeholder && !sg_cdEnabled && !SGRPlayerCoverFills();
+    BOOL floating = NO;
+    if (ordinary) {
+        host = SGRPlayerNativeCoverHost(tilt, &floating);
+        ordinary = host != nil;
+    }
+    if (!side && host && (ordinary || (sg_retainedStrip && tilt.bounds.size.width < tilt.superview.bounds.size.width)))
         normal = SGRPlayerNormalCover(host, tilt, fullCoverSide(host));
     // Watched whatever the strip: the preview coming or going moves the cover too (coverLift).
-    if ([watch stripOnlyIn:tilt.superview] && !CGRectIsNull(normal)) {
-        side = normal.size.width;
-        stripFill = YES;
+    BOOL noPreview = [watch stripOnlyIn:tilt.superview includeMasked:!ordinary];
+    if (!CGRectIsNull(normal)) {
+        if (ordinary && (floating || !noPreview)) side = MIN(normal.size.width, bounds.size.width + lift);
+        else if (noPreview) side = normal.size.width;
     }
-    if (!!objc_getAssociatedObject(tilt, &kStripFillKey) != stripFill)
+    UIView *title = nil;
+    if (ordinary && side && !(sg_reservedTilt == tilt && sg_reservedAnimated)) {
+        // The title can move under a track or lyrics transform. Measure its resting
+        // position, just as coverLift measures the tilt, in the player's coordinates.
+        static char titleKey;
+        title = SGRFindByIdentifier(host, @"now-playing-title-label", &titleKey);
+        if (!CGRectIsEmpty(title.bounds)) {
+            CGFloat room = restingTop(title, host) - restingTop(tilt, host) + lift;
+            if (room > 0) side = MIN(side, room);
+        }
+        side = handoffSide(tilt, watch, side, lift);
+    }
+    [watch followTitle:title in:host];
+    BOOL stripFill = sg_reservedTilt != tilt && side > 0 && side != bounds.size.width;
+    BOOL wasFilling = objc_getAssociatedObject(tilt, &kStripFillKey) != nil;
+    if (wasFilling != stripFill)
         objc_setAssociatedObject(tilt, &kStripFillKey, stripFill ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if (side > 0) {
         middle.y += (side - bounds.size.height) / 2;
@@ -1971,6 +2196,9 @@ static void retirePlaceholderTilt(UIView *tilt) {
     SGRShadowPlate *plate = SGRShadowPlateIn(tilt, &kPlateKey);
     plate.bounds = cover.bounds;
     plate.center = cover.center;
+    if (ordinary && (stripFill || wasFilling) && !(sg_reservingCover && sg_reservedAnimated) &&
+        !sg_lease && !SGRPlayerMotionOwnsSlot(cover))
+        settleCoverSlot(tilt);
     if (sg_coverKeptHidden) [UIView performWithoutAnimation:^{ concealMorphTilt(tilt); }];
     // Spotify owns the placeholder's transform and gestures through the switch to video.
     if (placeholder) {
@@ -2014,6 +2242,7 @@ static void retirePlaceholderTilt(UIView *tilt) {
     config.coverURLs = SGRPlayerNativeCoverURLs(track);
     objc_setAssociatedObject(self, &kConfiguration, config, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     %orig;
+    if (sg_handoff && centeredCell((id)self, sg_handoff.pager)) [sg_handoff invalidatePages];
     if (coverActive() && ((UIView *)self).window && centeredCell((id)self, coverPagerOf((id)self))) bindPlayerHost();
     SGRPlayerMixCoverLaidOut();
 }
@@ -2210,15 +2439,18 @@ static void checkSlotSelection(UIView *parent) {
 }
 
 - (void)playerStateDidReport:(SPTPlayerState *)state {
-    if (!coverActive()) return;
-    bindPlayerHost();
-    SGRPlayerRefreshCoverSpin();
+    if (coverActive()) {
+        bindPlayerHost();
+        SGRPlayerRefreshCoverSpin();
+    }
     SGRPlayerRefreshCoverScale();
 }
 
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     NSString *uri = SGURIString(state.track.URI);
     if (![uri isEqual:SGURIString(_track.URI)]) {
+        if (_track && uri) beginPreviewHandoff();
+        else endPreviewHandoff();
         [sg_landedCover removeFromSuperview];
         BOOL interrupted = trackChange.oldCover != nil;
         cancelEntry();
@@ -2268,6 +2500,7 @@ void SGRPlayerCoverLookChanged(void) {
             if (!foregrounding && !active) {
                 SGRPlayerCancelTrackMotion();
                 sg_artworkInactive = YES;
+                endPreviewHandoff();
                 return;
             }
             if (active) sg_artworkInactive = NO;

@@ -101,6 +101,9 @@ static void artists(void) {
     HARNESS_CHECK(!SGArtistAIOverridesValid(@{@"spotify:artist:short":@NO}));
     HARNESS_CHECK(SGArtistIsAI(uri, @{uri:@YES}, NO, NO));
     HARNESS_CHECK(!SGArtistIsAI(uri, @{uri:@NO}, YES, YES));
+    SGArtistPageDetectedAI(uri);
+    SGArtistRememberAI(uri, NO);
+    HARNESS_CHECK(SGArtistAIAnswer(uri).boolValue);
     puts("PASS artist AI disclosures and overrides");
 }
 

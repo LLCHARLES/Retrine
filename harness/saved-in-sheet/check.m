@@ -32,7 +32,7 @@
 
 static NSUInteger sg_checks;
 static NSString *sg_mode, *sg_mark;
-static BOOL sg_contrast, sg_reduceMotion, sg_reduceTransparency, sg_lowPower;
+static BOOL sg_contrast, sg_reduceMotion, sg_reduceTransparency, sg_lowPower, sg_opening;
 static NSProcessInfoThermalState sg_thermalState = NSProcessInfoThermalStateNominal;
 static NSUInteger sg_flatBoxes, sg_addBoxes, sg_identifiedControls, sg_sheetPaneSurfaces, sg_surfacesIn, sg_glassEffects, sg_glassInsides;
 
@@ -108,11 +108,15 @@ UIFont *SGCategoryCappedFont(UIFontTextStyle style, UIFontWeight weight, UIConte
     return [UIFont systemFontOfSize:sizes[style].doubleValue weight:weight];
 }
 UIVisualEffect *SGRGlassEffect(void) {
+    if (sg_opening) CHECK(!UIView.areAnimationsEnabled, @"glass inherited the presentation animation");
     sg_glassEffects++;
     if (@available(iOS 26.0, *)) {
         if (!SGBelowiOS26()) return [UIGlassEffect effectWithStyle:UIGlassEffectStyleRegular];
     }
     return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterialDark];
+}
+UIView *SGRGlassPane(void) {
+    return [[UIVisualEffectView alloc] initWithEffect:SGRGlassEffect()];
 }
 void SGShapeGlass(UIView *glass, CGFloat radius, BOOL capsule) {
     if (!glass) return;
@@ -360,6 +364,167 @@ void **mockCheckAltFillAddressor(void) { return &mockCheckAltFill; }
 - (void)viewDidLayoutSubviews { [super viewDidLayoutSubviews]; }
 @end
 
+@interface _TtC22NavigationUI_SheetImpl27SheetPresentationController : UISheetPresentationController
+@property(nonatomic) BOOL animating, animatedExpansion;
+@property(nonatomic, copy) NSString *selection;
+@end
+@implementation _TtC22NavigationUI_SheetImpl27SheetPresentationController
+- (void)containerViewDidLayoutSubviews {}
+- (NSString *)selectedDetentIdentifier { return self.selection; }
+- (void)animateChanges:(void (NS_NOESCAPE ^)(void))changes {
+    BOOL outer = self.animating;
+    self.animating = YES;
+    changes();
+    self.animating = outer;
+}
+- (void)setDetents:(NSArray<UISheetPresentationControllerDetent *> *)detents {
+    self.animatedExpansion = self.animating;
+}
+@end
+
+@interface _TtC22NavigationUI_SheetImpl20TransitionController : NSObject
+- (void)sheetPresentationControllerDidChangeSelectedDetentIdentifier:(UISheetPresentationController *)sheet;
+@end
+@implementation _TtC22NavigationUI_SheetImpl20TransitionController
+- (void)sheetPresentationControllerDidChangeSelectedDetentIdentifier:(UISheetPresentationController *)sheet {
+    sheet.detents = @[UISheetPresentationControllerDetent.largeDetent];
+    [sheet animateChanges:^{
+        ((_TtC22NavigationUI_SheetImpl27SheetPresentationController *)sheet).selection = UISheetPresentationControllerDetentIdentifierLarge;
+    }];
+}
+@end
+
+static void checkDetentExpansion(void) {
+    UIViewController *owner = [UIViewController new];
+    owner.view.accessibilityIdentifier = @"sheet-view";
+    _TtC22NavigationUI_SheetImpl27SheetPresentationController *sheet =
+        [[_TtC22NavigationUI_SheetImpl27SheetPresentationController alloc] initWithPresentedViewController:owner presentingViewController:nil];
+    _TtC22NavigationUI_SheetImpl20TransitionController *transition = [_TtC22NavigationUI_SheetImpl20TransitionController new];
+    sheet.selection = @"expansionThreshold";
+    [transition sheetPresentationControllerDidChangeSelectedDetentIdentifier:sheet];
+    CHECK(!sheet.animatedExpansion, @"unrelated sheet changed detent behavior");
+    UIViewController *loader = [UIViewController new];
+    [owner addChildViewController:loader];
+    [loader addChildViewController:[UIViewController new]];
+    [loader addChildViewController:[_TtC34PlaylistCuration_AddToPlaylistImpl26ATPContainerViewController new]];
+    CHECK(SGRSavedInPresentation(sheet) && SGRSavedInSurfacePresentation(sheet), @"missed ATP behind loading sibling");
+    sheet.selection = @"expansionThreshold";
+    [transition sheetPresentationControllerDidChangeSelectedDetentIdentifier:sheet];
+    CHECK(sheet.animatedExpansion == SGRedesignAvailable() && [sheet.selection isEqual:UISheetPresentationControllerDetentIdentifierLarge],
+          @"Save in dropped its selected detent outside the expansion transaction or lost the selection");
+}
+
+@interface SGHarnessDropShadowView : UIView @end
+@implementation SGHarnessDropShadowView @end
+
+@interface SGHarnessSheetOwner : UIViewController
+@property(nonatomic, weak) UISheetPresentationController *presentation;
+@end
+@implementation SGHarnessSheetOwner
+- (UISheetPresentationController *)sheetPresentationController { return self.presentation; }
+@end
+
+@interface SGHarnessLoadingPage : UIViewController
+@property(nonatomic, copy) NSString *spt_pageURI;
+@property(nonatomic, strong) NSURL *URI;
+@end
+@implementation SGHarnessLoadingPage @end
+
+@interface SGHarnessMountedContainer : UIView
+@property(nonatomic, weak) UIWindow *fixtureWindow;
+@end
+@implementation SGHarnessMountedContainer
+- (UIWindow *)window { return self.fixtureWindow ?: super.window; }
+@end
+
+static void checkSheetBacking(UIWindow *window) {
+    SGHarnessSheetOwner *owner = [SGHarnessSheetOwner new];
+    owner.view.accessibilityIdentifier = @"sheet-view";
+    UIView *host = [[SGHarnessDropShadowView alloc] initWithFrame:window.bounds];
+    owner.view.frame = host.bounds;
+    host.traitOverrides.displayScale = 3;
+    host.backgroundColor = UIColor.whiteColor;
+    owner.view.backgroundColor = UIColor.clearColor;
+    [host addSubview:owner.view];
+    CALayer *group = [CALayer layer], *glass = [CALayer layer];
+    group.delegate = host;
+    [group addSublayer:host.layer];
+    [group addSublayer:glass];
+    UISheetPresentationController *presentation = [[_TtC22NavigationUI_SheetImpl27SheetPresentationController alloc]
+        initWithPresentedViewController:owner presentingViewController:nil];
+    owner.presentation = presentation;
+    SGHarnessLoadingPage *loading = [SGHarnessLoadingPage new];
+    [owner addChildViewController:loading];
+    UIView *wrapper = [[UIView alloc] initWithFrame:owner.view.bounds];
+    UIColor *wash = [UIColor colorWithWhite:31.0 / 255.0 alpha:0.35];
+    wrapper.backgroundColor = wash;
+    [owner.view addSubview:wrapper];
+    [wrapper addSubview:loading.view];
+    for (NSString *route in @[@"spotify:artist-attribution", @"spotify:now-playing:queue", @"spotify:add-to-playlist-other"]) {
+        loading.spt_pageURI = route;
+        [presentation containerViewDidLayoutSubviews];
+        CHECK(!SGRSavedInSurfacePresentation(presentation) && !glass.hidden && [host.backgroundColor isEqual:UIColor.whiteColor] &&
+              owner.view.subviews.firstObject == wrapper && [wrapper.backgroundColor isEqual:wash],
+              @"unrelated sheet restyled: %@", route);
+    }
+    loading.spt_pageURI = nil;
+    loading.URI = [NSURL URLWithString:@"spotify:add-to-playlist:track"];
+    CHECK(SGRSavedInSurfacePresentation(presentation), @"missed fallback URI");
+    loading.URI = nil;
+    loading.spt_pageURI = @"spotify:add-to-playlist?item=spotify:track:1";
+    CHECK(SGRSavedInSurfacePresentation(presentation) && !SGRSavedInPresentation(presentation),
+          @"URI-only sheet must receive backing but not detent changes");
+    wrapper.frame = CGRectZero;
+    [presentation containerViewDidLayoutSubviews];
+    wrapper.frame = owner.view.bounds;
+    CABasicAnimation *rise = [CABasicAnimation animationWithKeyPath:@"position.y"];
+    rise.duration = 0.5;
+    CABasicAnimation *fill = [CABasicAnimation animationWithKeyPath:@"backgroundColor"];
+    fill.fromValue = (__bridge id)UIColor.whiteColor.CGColor;
+    fill.toValue = (__bridge id)UIColor.clearColor.CGColor;
+    fill.duration = rise.duration;
+    [owner.view.layer addAnimation:rise forKey:@"position.y"];
+    [owner.view.layer addAnimation:fill forKey:@"backgroundColor"];
+    [presentation containerViewDidLayoutSubviews];
+    CHECK(glass.hidden == SGRedesignAvailable() && !host.layer.hidden && !owner.view.layer.hidden,
+          @"medium sheet hid content or left duplicate glass");
+    UIView *surface = owner.view.subviews.firstObject;
+    if (SGRedesignAvailable()) {
+        CHECK(CGColorGetAlpha(wrapper.backgroundColor.CGColor) == 0 && !wrapper.opaque,
+              @"loading wrapper wash remained visible before ATP mounted");
+        CHECK([surface.accessibilityIdentifier isEqual:@"SGR.SavedIn.GlassSurface"] &&
+              CGColorGetAlpha(host.backgroundColor.CGColor) == 0 && ![owner.view.layer animationForKey:@"backgroundColor"] &&
+              [owner.view.layer animationForKey:@"position.y"], @"URI-only presentation flashed or lost its rise");
+        UIViewController *atp = [_TtC34PlaylistCuration_AddToPlaylistImpl26ATPContainerViewController new];
+        SGHarnessMountedContainer *container = [[SGHarnessMountedContainer alloc] initWithFrame:host.bounds];
+        atp.view = container;
+        [owner addChildViewController:atp];
+        [wrapper addSubview:container];
+        [atp didMoveToParentViewController:owner];
+        container.fixtureWindow = window;
+        loading.spt_pageURI = nil;
+        glass.hidden = NO;
+        SGRSavedInStyleContainer(container);
+        CHECK(glass.hidden && owner.view.subviews.firstObject == surface,
+              @"ATP mount replaced the early surface or left the native backing visible");
+    }
+    [glass removeFromSuperlayer];
+    [presentation containerViewDidLayoutSubviews];
+    [host.layer addAnimation:rise forKey:@"position.y"];
+    fill.fromValue = (__bridge id)UIColor.clearColor.CGColor;
+    fill.toValue = (__bridge id)UIColor.whiteColor.CGColor;
+    [host.layer addAnimation:fill forKey:@"backgroundColor"];
+    host.backgroundColor = UIColor.whiteColor;
+    CHECK(CGColorGetAlpha(host.backgroundColor.CGColor) == (SGRedesignAvailable() ? 0 : 1) &&
+          [host.layer animationForKey:@"position.y"] && (!SGRedesignAvailable() || ![host.layer animationForKey:@"backgroundColor"]),
+          @"late large-detent fill was visible or sheet motion was interrupted");
+    [owner.view removeFromSuperview];
+    host.backgroundColor = UIColor.blackColor;
+    CHECK([host.backgroundColor isEqual:UIColor.blackColor], @"detached sheet cleared a reused wrapper");
+    [host.layer removeFromSuperlayer];
+    group.delegate = nil;
+}
+
 @interface _TtC34PlaylistCuration_AddToPlaylistImpl12ATPTableView : UITableView
 @property (nonatomic) NSUInteger visibleReads;
 @property (nonatomic) NSUInteger layoutPasses;
@@ -592,8 +757,16 @@ static UIButton *makeAddToButton(UIView **animationOut) {
 @interface SGHarnessTransitionView : UIView @end
 @implementation SGHarnessTransitionView @end
 
-@interface SGHarnessDropShadowView : UIView @end
-@implementation SGHarnessDropShadowView @end
+@interface SGHarnessSheetView : UIView @end
+@implementation SGHarnessSheetView
+- (void)didAddSubview:(UIView *)view {
+    [super didAddSubview:view];
+    if (!sg_opening || ![view.accessibilityIdentifier isEqual:@"SGR.SavedIn.GlassSurface"]) return;
+    UIVisualEffectView *surface = (id)view;
+    CHECK(!UIView.areAnimationsEnabled && surface.effect && surface.overrideUserInterfaceStyle == sg_pagePalette.style &&
+          CGRectContainsRect(surface.frame, self.bounds), @"mounted an unprepared sheet surface");
+}
+@end
 
 @interface SGHarnessDropShadowClippingView : UIView @end
 @implementation SGHarnessDropShadowClippingView @end
@@ -971,7 +1144,7 @@ static SGHarnessSheet buildSheet(UIWindow *window, NSArray<NSArray<NSDictionary 
     UIView *dropShadowClipping = [[SGHarnessDropShadowClippingView alloc] initWithFrame:dropShadow.bounds];
     dropShadowClipping.backgroundColor = [UIColor colorWithRed:0x1C / 255.0 green:0x1C / 255.0 blue:0x1E / 255.0 alpha:0.4];
 
-    UIView *sheetView = [[UIView alloc] initWithFrame:dropShadowClipping.bounds];
+    UIView *sheetView = [[SGHarnessSheetView alloc] initWithFrame:dropShadowClipping.bounds];
     sheetView.accessibilityIdentifier = @"sheet-view";
     sheetView.backgroundColor = [UIColor colorWithRed:0x18 / 255.0 green:0x18 / 255.0 blue:0x18 / 255.0 alpha:1];
     sheetView.clipsToBounds = YES;
@@ -1922,6 +2095,124 @@ static void tapInSheet(SGHarnessSheet sheet, UIControl *control, NSString *what)
     CHECK(taps == 1, @"%@: no action delivered to %@", what, control);
 }
 
+static void checkOpeningGlass(UIVisualEffectView *glass, UIColor *color, BOOL circle, NSString *tag) {
+    CHECK([glass isKindOfClass:UIVisualEffectView.class] && glass.overrideUserInterfaceStyle == expectedStyle() &&
+          glass.effect && ![glass.layer animationForKey:@"backgroundColor"] &&
+          ![glass.contentView.layer animationForKey:@"backgroundColor"], @"%@: animated or missing glass", tag);
+    UIColor *tint = glass.contentView.backgroundColor;
+    CGFloat alpha = circle ? (SGBelowiOS26() ? 0.96 : 0.45) : 0.52;
+    if (@available(iOS 26.0, *)) {
+        if ([glass.effect isKindOfClass:UIGlassEffect.class]) {
+            tint = ((UIGlassEffect *)glass.effect).tintColor;
+            BOOL light = expectedStyle() == UIUserInterfaceStyleLight;
+            alpha = circle ? (light ? 0.40 : 0.30) : (light ? 0.52 : 0.44);
+        }
+    }
+    CHECK([tint isEqual:[color colorWithAlphaComponent:alpha]], @"%@: opening tint %@ instead of %@", tag, tint, color);
+}
+
+static void checkInitialPresentation(UIWindow *window, BOOL rtl, BOOL light) {
+    window.traitOverrides.layoutDirection = rtl ? UITraitEnvironmentLayoutDirectionRightToLeft : UITraitEnvironmentLayoutDirectionLeftToRight;
+    [window updateTraitsIfNeeded];
+    [window layoutIfNeeded];
+    SGHarnessPalette *previousPalette = sg_palette, *previousPagePalette = sg_pagePalette;
+    __typeof__(SGRThemeForView) previousThemeForView = SGRThemeForView;
+    sg_pagePalette = [SGHarnessPalette new];
+    sg_pagePalette.style = light ? UIUserInterfaceStyleLight : UIUserInterfaceStyleDark;
+    sg_pagePalette.primary = light ? UIColor.blackColor : UIColor.whiteColor;
+    sg_pagePalette.glass = light ? [UIColor colorWithRed:0.91 green:0.93 blue:0.96 alpha:1]
+                                 : [UIColor colorWithRed:0.25 green:0.16 blue:0.46 alpha:1];
+    sg_pagePalette.card = light ? UIColor.whiteColor : UIColor.darkGrayColor;
+    sg_palette = sg_pagePalette;
+    if (light) {
+        sg_palette = [SGHarnessPalette new];
+        sg_palette.style = UIUserInterfaceStyleDark;
+        sg_palette.glass = UIColor.darkGrayColor;
+        sg_palette.primary = UIColor.whiteColor;
+    }
+    SGRThemeForView = paletteForView;
+    NSString *tag = [NSString stringWithFormat:@"opening/%@/%@", light ? @"light" : @"purple", rtl ? @"rtl" : @"ltr"];
+    SGHarnessSheet sheet = buildSheet(window, @[@[
+        @{@"kind": @"Playlist", @"title": @"First", @"indicator": @"add", @"saved": @NO}
+    ]], NO);
+    sheet.data.hideSearchHeader = YES;
+    _TtC34PlaylistCuration_AddToPlaylistImpl11ATPMainView *main = (id)sheet.sheet;
+    UIView *header = main.header;
+    main.header = nil;
+    main.headerTop = 80;
+    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[header]];
+    stack.axis = UILayoutConstraintAxisVertical;
+    stack.frame = CGRectMake(0, 48, kWidth, 32);
+    [main insertSubview:stack belowSubview:main.list];
+    findById(header, @"SavedInHeaderAddToPlaylist.NewPlaylistButton").translatesAutoresizingMaskIntoConstraints = NO;
+    findById(header, @"SavedInHeaderAddToPlaylist.ManageDefaultsButton").translatesAutoresizingMaskIntoConstraints = NO;
+    UIView *search = [[UIView alloc] initWithFrame:CGRectMake(0, 32, kWidth, 52)];
+    search.hidden = YES;
+    [stack addSubview:search];
+    UIView *bar = [[UIView alloc] initWithFrame:search.bounds];
+    bar.accessibilityIdentifier = @"Components.SearchBar";
+    [search addSubview:bar];
+    UITextField *field = [[UITextField alloc] initWithFrame:CGRectInset(bar.bounds, 16, 8)];
+    field.placeholder = @"Find playlist";
+    [bar addSubview:field];
+    [sheet.list reloadData];
+    sg_opening = YES;
+    [UIView animateWithDuration:0.5 animations:^{
+        CHECK(UIView.areAnimationsEnabled && UIView.inheritedAnimationDuration > 0, @"%@: missing presentation animation", tag);
+        [window.rootViewController.view addSubview:sheet.transitionView];
+        CHECK(sheet.container.effectiveUserInterfaceLayoutDirection ==
+              (rtl ? UIUserInterfaceLayoutDirectionRightToLeft : UIUserInterfaceLayoutDirectionLeftToRight),
+              @"%@: wrong container direction at presentation", tag);
+        [sheet.container layoutIfNeeded];
+    }];
+    sg_opening = NO;
+    checkSheetSurface(sheet, tag);
+    for (UIView *wash in @[sheet.dropShadowView, sheet.dropShadowClippingView, sheet.sheetView,
+                           sheet.washWrapper, sheet.container, main, main.list]) {
+        CHECK(![wash.layer animationForKey:@"backgroundColor"], @"%@: animated wash %@", tag, wash);
+    }
+    UIColor *fill = expectedPalette().glass;
+    if (SGBelowiOS26()) {
+        UIView *plate = findById(sheet.sheetView, @"SGR.Harness.LegacyPlate");
+        CHECK([plate.backgroundColor isEqual:fill] && ![plate.layer animationForKey:@"backgroundColor"],
+              @"%@: wrong legacy plate %@", tag, plate.backgroundColor);
+    } else {
+        checkOpeningGlass((id)findById(sheet.sheetView, @"SGR.SavedIn.GlassSurface"), fill, NO, tag);
+    }
+    for (NSString *identifier in @[@"SGR.SavedIn.CloseButton", @"SGR.SavedIn.DoneButton"]) {
+        checkOpeningGlass((id)findById(sheet.container, identifier).subviews.firstObject, fill, YES, identifier);
+    }
+    NSUInteger parentPasses = main.layoutPasses;
+    search.hidden = NO;
+    CHECK(findById(field, @"SGR.SavedIn.SearchGlass"), @"%@: unstyled search on reveal", tag);
+    stack.frame = CGRectOffset(stack.frame, 0, 12);
+    [stack setNeedsLayout];
+    [stack layoutIfNeeded];
+    CHECK(CGRectGetMinY(main.list.frame) >= CGRectGetMaxY([search convertRect:search.bounds toView:main]),
+          @"%@: stack moved over the list", tag);
+    search.frame = CGRectMake(0, 32, kWidth, 60);
+    [search setNeedsLayout];
+    [search layoutIfNeeded];
+    CHECK(CGRectGetMinY(main.list.frame) >= CGRectGetMaxY([search convertRect:search.bounds toView:main]),
+          @"%@: search expanded over the list", tag);
+    header.frame = CGRectOffset(header.frame, rtl ? -16 : 16, 0);
+    [header setNeedsLayout];
+    [header layoutIfNeeded];
+    UIView *manage = findById(header, @"SGR.SavedIn.ManageDefaultsButton");
+    CGRect action = [manage convertRect:manage.bounds toView:main];
+    CHECK(manage && !manage.hidden && (rtl ? CGRectGetMinX(action) : kWidth - CGRectGetMaxX(action)) == 16,
+          @"%@: Manage shifted with its header %@", tag, NSStringFromCGRect(action));
+    UITableViewCell *first = [main.list cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]];
+    CGRect row = [first convertRect:first.bounds toView:main];
+    CGRect toolbar = [search convertRect:search.bounds toView:main];
+    CHECK(main.layoutPasses == parentPasses && first && CGRectGetMaxY(toolbar) > CGRectGetMaxY(stack.frame) &&
+          CGRectGetMinY(row) >= CGRectGetMaxY(toolbar), @"%@: first row %@ vs search %@", tag,
+          NSStringFromCGRect(row), NSStringFromCGRect(toolbar));
+    SGRThemeForView = previousThemeForView;
+    sg_palette = previousPalette;
+    sg_pagePalette = previousPagePalette;
+}
+
 static void checkNewPlaylistNonOverlap(UIWindow *window, BOOL rtl) {
     window.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     window.traitOverrides.layoutDirection = rtl ? UITraitEnvironmentLayoutDirectionRightToLeft : UITraitEnvironmentLayoutDirectionLeftToRight;
@@ -2092,7 +2383,13 @@ static void checkNewPlaylistNonOverlap(UIWindow *window, BOOL rtl) {
     sibSearchField.placeholder = @"플레이리스트에서 찾기";
     [sibSearchWrap addSubview:sibSearchField];
     sibMain.siblingSearchContainer = sibSearchWrap;
+    sibSearchWrap.hidden = YES;
     [sibMain insertSubview:sibSearchWrap belowSubview:sibMain.list];
+    layOut(sibSheet);
+    sibSearchWrap.hidden = NO;
+    CHECK(findById(sibSearchField, @"SGR.SavedIn.SearchGlass") &&
+          CGRectGetMinY(sibMain.list.frame) >= CGRectGetMaxY(sibSearchWrap.frame),
+          @"%@: sibling search not reconciled on reveal", dir);
     layOut(sibSheet);
     HARNESS_AWAIT(sibSheet.list.visibleCells.count == 2);
     NSString *sibTag = [NSString stringWithFormat:@"overlap/%@/sibling-search", dir];
@@ -2729,6 +3026,53 @@ static void checkEmbeddedNavigation(UIWindow *window, CGFloat width) {
     window.rootViewController.view.frame = window.bounds;
 }
 
+static void checkIPadActionMargins(UIWindow *window, BOOL rtl) {
+    CGRect savedFrame = window.frame;
+    window.frame = CGRectMake(0, 0, 580, 844);
+    window.rootViewController.view.frame = window.bounds;
+    window.traitOverrides.layoutDirection = rtl ? UITraitEnvironmentLayoutDirectionRightToLeft : UITraitEnvironmentLayoutDirectionLeftToRight;
+    SGHarnessSheet sheet = buildSheet(window, @[@[
+        @{@"kind": @"Playlist", @"title": @"좋아요 표시한 곡", @"indicator": @"add", @"saved": @NO}
+    ]], NO);
+    sheet.dropShadowView.frame = CGRectMake(0, 47, 580, 660);
+    for (UIView *part in @[sheet.dropShadowClippingView, sheet.sheetView, sheet.washWrapper, sheet.container])
+        part.frame = part.superview.bounds;
+    _TtC34PlaylistCuration_AddToPlaylistImpl11ATPMainView *main = (id)sheet.sheet;
+    UIView *header = main.header;
+    main.header = nil;
+    UIView *shared = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 580, 636)];
+    [main addSubview:shared];
+    header.frame = CGRectMake(0, 48, 580, 32);
+    [shared addSubview:header];
+    [shared addSubview:sheet.list];
+    sheet.action.text = @"새 플레이리스트";
+    sheet.manageLabel.text = @"관리";
+    UIView *newSource = findById(header, @"SavedInHeaderAddToPlaylist.NewPlaylistButton");
+    UIView *manageSource = findById(header, @"SavedInHeaderAddToPlaylist.ManageDefaultsButton");
+    newSource.translatesAutoresizingMaskIntoConstraints = manageSource.translatesAutoresizingMaskIntoConstraints = NO;
+    [window.rootViewController.view addSubview:sheet.transitionView];
+    layOut(sheet);
+    UIView *manage = findById(header, @"SGR.SavedIn.ManageDefaultsButton");
+    UIView *create = findById(header, @"SGR.SavedIn.HeaderNewPlaylistButton");
+    CHECK(manage && create && !manage.hidden && !create.hidden, @"missing iPad header actions");
+    for (UIView *moved in @[header, shared]) {
+        moved.frame = CGRectOffset(moved.frame, rtl ? -16 : 16, 0);
+        CGRect m = [manage convertRect:manage.bounds toView:sheet.container];
+        CGRect n = [create convertRect:create.bounds toView:sheet.container];
+        CHECK((rtl ? CGRectGetMinX(m) : 580 - CGRectGetMaxX(m)) == 16 &&
+              (rtl ? CGRectGetMinX(n) - CGRectGetMaxX(m) : CGRectGetMinX(m) - CGRectGetMaxX(n)) == 12,
+              @"iPad actions shifted with %@: %@ / %@", moved, NSStringFromCGRect(m), NSStringFromCGRect(n));
+    }
+    manageSource.hidden = YES;
+    SGRSavedInStyleSheet(main);
+    shared.frame = CGRectOffset(shared.frame, rtl ? 16 : -16, 0);
+    CGRect alone = [create convertRect:create.bounds toView:sheet.container];
+    CHECK(manage.hidden && !create.hidden && (rtl ? CGRectGetMinX(alone) : 580 - CGRectGetMaxX(alone)) == 16,
+          @"standalone New playlist shifted with shared parent: %@", NSStringFromCGRect(alone));
+    window.frame = savedFrame;
+    window.rootViewController.view.frame = window.bounds;
+}
+
 static void checkIPadSecondOpenShift(UIWindow *window, BOOL rtl) {
     CGRect savedWindowFrame = window.frame;
     CGFloat iPadSheetWidth = 540, iPadSheetHeight = 300;
@@ -2881,13 +3225,19 @@ static void run(UIWindow *window) {
     CHECK([image containsString:symbol] && (wantMark == SGRSavedMarkSpotify || ![image containsString:@"checkmark.circle"]),
           @"%@ saved badge: got %@, want %@", sg_mark, image, symbol);
     checkFirstSave(window);
+    checkDetentExpansion();
+    checkSheetBacking(window);
     checkOutsideSheetUnchanged(window);
     checkSheet(window, NO);
     checkSheet(window, YES);
+    checkInitialPresentation(window, NO, YES);
+    checkInitialPresentation(window, YES, NO);
     checkNewPlaylistNonOverlap(window, NO);
     checkNewPlaylistNonOverlap(window, YES);
     checkEmbeddedNavigation(window, kWidth);
     checkEmbeddedNavigation(window, 540);
+    checkIPadActionMargins(window, NO);
+    checkIPadActionMargins(window, YES);
     checkIPadSecondOpenShift(window, NO);
     checkIPadSecondOpenShift(window, YES);
     BOOL legacy = [sg_mode isEqualToString:@"legacy"];

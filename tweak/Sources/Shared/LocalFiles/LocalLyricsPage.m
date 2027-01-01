@@ -111,7 +111,7 @@ static NSString *refusalText(NSError *error) {
     if (path.section == 1) {
         UITableViewCell *cell = SGDequeueCell(table, @"import");
         if (path.row == SGLRCImportByName) {
-            SGFillActionCell(cell, SGL(@"settings.locallyrics.importbyname.title", @"Import lyrics…"), SGL(@"settings.locallyrics.importbyname.subtitle", @"Matched by title and artist"), NO);
+            SGFillCell(cell, SGL(@"settings.locallyrics.importbyname.title", @"Import lyrics…"), SGL(@"settings.locallyrics.importbyname.subtitle", @"Matched by title and artist"), SGAccentMark(), @"folder");
         } else {
             NSString *uri = playingSong();
             BOOL paste = path.row == SGLRCImportPasted, remove = path.row == SGLRCRemoveForTrack;

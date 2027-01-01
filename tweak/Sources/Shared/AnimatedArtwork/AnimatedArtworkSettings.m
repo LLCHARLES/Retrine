@@ -174,7 +174,7 @@ SGModRow *SGArtworkCacheRow(void) {
     }
     NSUInteger count = SGAlbumLogoRevisions(nil).count;
     NSString *logos = count ? [NSString stringWithFormat:SGL(@"studio.storage", @"Album logos (%lu) are kept. Manage them in Appearance → Cover & Logo Studio."), (unsigned long)count] : nil;
-    return SGStatActionRow(SGL(@"settings.artwork_clear.title", @"Clear Downloaded Covers and Artist Photos"), logos, ^NSString *{ return cacheDetail(); }, ^{ confirmClearCache(); });
+    return SGWithStyle(SGStatActionRow(SGL(@"settings.artwork_clear.title", @"Clear Downloaded Covers and Artist Photos"), logos, ^NSString *{ return cacheDetail(); }, ^{ confirmClearCache(); }), SGActionStyleErase);
 }
 
 // Show the fallback and the OS requirement without making people open the alert.

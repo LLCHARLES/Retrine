@@ -201,16 +201,23 @@ enum { kControlCount = sizeof(controlPrefixes) / sizeof(controlPrefixes[0]) };
 }
 %end
 
+static void clearQueueRow(UITableViewCell *cell) {
+    SGRClearSheetBands(cell, cell.bounds.size.width);
+    // Editing and trailing controls reserve space outside the content's own bands.
+    UIView *content = cell.contentView;
+    if (content.bounds.size.width < cell.bounds.size.width)
+        SGRClearSheetBands(content, content.bounds.size.width);
+}
+
 %hook _TtC14Queue_ViewImpl9QueueCell
 - (void)layoutSubviews {
     %orig;
-    UIView *cell = (UIView *)self;
-    SGRClearSheetBands(cell, cell.bounds.size.width);
+    clearQueueRow((id)self);
 }
 - (void)didMoveToWindow {
     %orig;
-    UIView *cell = (UIView *)self;
-    if (cell.window) SGRClearSheetBands(cell, cell.bounds.size.width);
+    UITableViewCell *cell = (id)self;
+    if (cell.window) clearQueueRow(cell);
 }
 %end
 

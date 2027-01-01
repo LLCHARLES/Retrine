@@ -10,7 +10,8 @@
 // one drawn, with the redesign's layout motion (SGRAnimate; at once under Reduce Motion). Out of sight a change is
 // only noted, and read and drawn at once when the card is back in sight (SGRPagePreviewPage tells it as the page
 // scrolls). Coming into a window it draws at once, from the top of the page. Nothing runs in between: no timer, and
-// no observer while it has no window.
+// nothing read or drawn while it has no window. When the theme's colors change the card is built again in the new ones,
+// scrolled where it was.
 //
 // The page is taller than the card: a change to a part below the card's foot scrolls the mock to it, as does one a
 // page names with -revealPart: (a part that shows or hides is followed by itself), so a switch far down the
@@ -49,13 +50,14 @@ typedef NS_ENUM(NSUInteger, SGRPreviewTab) {
 };
 
 @interface SGRPagePreview : UIView
-// `label` says which page the card previews, for VoiceOver.
-- (instancetype)initWithLabel:(NSString *)label;
+// `label` says which page the card previews, for VoiceOver. `build` adds the parts and sets `state` and `apply`, drawing in
+// the theme's colors; it runs again on the emptied card when they change, so it keeps nothing of the card or its parts.
+- (instancetype)initWithLabel:(NSString *)label build:(void (^)(SGRPagePreview *card))build;
 // The scale of the mock's text and of the sizes laid out around it: 1 at the default text size.
 @property (nonatomic, readonly) CGFloat unit;
 // The card's height, from its text size.
 @property (nonatomic, readonly) CGFloat preferredHeight;
-// The page's background, black unless set; the foot of the mock fades into it.
+// The page's background, the settings pages' own (black, or the theme's canvas) unless set; the foot of the mock fades into it.
 @property (nonatomic, strong) UIColor *fieldColor;
 // A color washed over the top of the page and fading into the field (Home's page color), nil for none.
 @property (nonatomic, strong) UIColor *topTint;
@@ -111,7 +113,7 @@ SGRPreviewTitle *SGRPreviewAddTitle(SGRPagePreview *card, NSString *title);
 extern const CGFloat SGRPreviewTitleTop, SGRPreviewTitleRowHeight, SGRPreviewTitleFontSize, SGRPreviewAvatarSide;
 
 // The header of the playlist, album and artist pages (Kit/SGRHeaderInfo.h): the artwork in `cover`'s color full
-// bleed at the top, dissolving into the page's field (which takes the cover's color), the title and two lines of
+// bleed at the top, dissolving into the page's field (the cover's color, or a theme's canvas), the title and two lines of
 // detail centered under it, and the row of glass controls with the white Play between `leading` (shuffle, the artist's
 // Info) and `trailing`, in reading order. A glass badge of `badge` sits over
 // the artwork's lower leading corner, hidden until its alpha is set.
@@ -120,7 +122,7 @@ extern const CGFloat SGRPreviewTitleTop, SGRPreviewTitleRowHeight, SGRPreviewTit
 @property (nonatomic) BOOL badgeOnDisc;
 @property (nonatomic, weak, readonly) UIView *part;
 @property (nonatomic, readonly) UIView *badge;
-// The cover the artwork is drawn in, and the page's field and the artwork's dissolve take their color from.
+// The cover the artwork is drawn in, and without a theme the page's field and the artwork's dissolve take their color from.
 @property (nonatomic) NSUInteger cover;
 // A logo (an artist's wordmark) in place of the title's bar, the detail under it moved clear of it; NO until set.
 @property (nonatomic) BOOL showsLogo;

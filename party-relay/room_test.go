@@ -287,6 +287,39 @@ func TestProxyTrust(t *testing.T) {
 	}
 }
 
+func TestRateLimitNetworks(t *testing.T) {
+	s, _ := frozen()
+	s.trustProxy = true
+	r := httptest.NewRequest("GET", "/ws", nil)
+	allow := func(remote, real string) bool {
+		r.RemoteAddr = remote
+		r.Header.Set("X-Real-IP", real)
+		return s.allowIP(s.address(r), s.now())
+	}
+	for range 80 {
+		if !allow("[2001:db8:0:a::1]:80", "") || !allow("192.0.2.1:80", "") {
+			t.Fatal("independent buckets exhausted early")
+		}
+	}
+	for _, tc := range []struct {
+		remote, real string
+		want bool
+	}{
+		{"[2001:db8:0:a:ffff::2]:80", "", false},
+		{"[::1]:80", "2001:db8:0:a::3", false},
+		{"127.0.0.1:80", "2001:db8:0:a::4", false},
+		{"[::1]:80", "2001:db8:0:b::1", true},
+		{"[::ffff:192.0.2.1]:80", "", false},
+		{"[::1]:80", "::ffff:192.0.2.1", false},
+		{"[::ffff:192.0.2.2]:80", "", true},
+		{"[::2]:80", "", true},
+	} {
+		if allow(tc.remote, tc.real) != tc.want {
+			t.Errorf("remote %s, real %q: want allowed=%t", tc.remote, tc.real, tc.want)
+		}
+	}
+}
+
 func TestConcurrentJoin(t *testing.T) {
 	ts := serve(t, newRelay())
 	h := dial(t, ts, 101)

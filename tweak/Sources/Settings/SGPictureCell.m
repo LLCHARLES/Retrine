@@ -61,10 +61,17 @@ static CGFloat namesHeight(SGModRow *row, CGSize picture) {
     return height;
 }
 
-// The longest note's, with the gap over it; nothing without notes.
+static NSString *pickedNote(SGModRow *row) {
+    NSInteger picked = row.segmentIndex();
+    return picked >= 0 && picked < (NSInteger)row.choiceNotes.count ? row.choiceNotes[(NSUInteger)picked] : nil;
+}
+
+// The longest note's, with the gap over it; nothing without notes. At the accessibility sizes, where that would leave
+// several empty lines under a short one, the picked note's.
 static CGFloat noteRoom(SGModRow *row, CGFloat width) {
     CGFloat height = 0;
-    for (NSString *note in row.choiceNotes) height = MAX(height, SGTextHeight(note, SGSubtitleFont(), width - 2 * kSide));
+    if (SGAccessibilityTextSize()) height = SGTextHeight(pickedNote(row), SGSubtitleFont(), width - 2 * kSide);
+    else for (NSString *note in row.choiceNotes) height = MAX(height, SGTextHeight(note, SGSubtitleFont(), width - 2 * kSide));
     return height ? kNoteGap + height : 0;
 }
 
@@ -188,13 +195,10 @@ static CGFloat noteRoom(SGModRow *row, CGFloat width) {
     SGSeparatorFrom(self, kSide);
     _value = [UILabel new];
     _title = [UILabel new];
-    _title.textColor = SGPagePrimary();
     _title.numberOfLines = 0;
     _subtitle = [UILabel new];
-    _subtitle.textColor = SGGrey();
     _subtitle.numberOfLines = 0;
     _note = [UILabel new];
-    _note.textColor = SGGrey();
     _note.numberOfLines = 0;
     _strip = [SGPictureStrip new];
     _strip.showsHorizontalScrollIndicator = NO;
@@ -222,12 +226,13 @@ static CGFloat noteRoom(SGModRow *row, CGFloat width) {
 - (void)showRow:(SGModRow *)row waiting:(BOOL)waiting {
     [self discardCards];
     _row = row;
+    _title.textColor = SGPagePrimary();
+    _subtitle.textColor = _value.textColor = _note.textColor = SGGrey();
     _title.font = SGTitleFont();
     _title.text = row.title;
     _subtitle.font = SGSubtitleFont();
     _subtitle.text = row.subtitle;
     _value.font = SGTitleFont();
-    _value.textColor = SGGrey();
     _value.text = nil;
     if (_preview != row.preview && _preview.superview == self.contentView) [_preview removeFromSuperview];
     _preview = row.preview;
@@ -361,8 +366,7 @@ static CGFloat noteRoom(SGModRow *row, CGFloat width) {
         }
     }
     NSInteger selected = _row.segmentIndex();
-    NSArray<NSString *> *notes = _row.choiceNotes;
-    NSString *note = selected >= 0 && selected < (NSInteger)notes.count ? notes[(NSUInteger)selected] : nil;
+    NSString *note = pickedNote(_row);
     if (note != _note.text && ![note isEqualToString:_note.text]) {
         _note.text = note;
         [self placeNote];
@@ -395,9 +399,9 @@ static CGFloat noteRoom(SGModRow *row, CGFloat width) {
     NSInteger index = card.tag;
     [_strip scrollRectToVisible:CGRectInset(card.frame, -kSide, 0) animated:YES];
     if (index != get()) {
-        // The row has no key, so it is counted under its title and choices.
+        // Identified settings share their restart baseline with bulk changes.
         if (_row.needsRestart) {
-            SGRestartWillChange([NSString stringWithFormat:@"picture.%@.%@", _row.title, [_row.segments componentsJoinedByString:@"."]],
+            SGRestartWillChange(_row.searchIdentifier ?: [NSString stringWithFormat:@"picture.%@.%@", _row.title, [_row.segments componentsJoinedByString:@"."]],
                                 ^id { return @(get()); });
         }
         _row.setSegmentIndex(index);

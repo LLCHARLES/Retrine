@@ -40,24 +40,11 @@ static const CFTimeInterval kSettle = 0.8;
 - (void)refreshAppearance:(NSNotification *)note {
     self.overrideUserInterfaceStyle = SGPageColors.style ?: UIUserInterfaceStyleDark;
     _label.textColor = SGPagePrimary();
-    BOOL lightBlur = self.overrideUserInterfaceStyle == UIUserInterfaceStyleLight;
-    if (@available(iOS 26.0, *)) lightBlur &= SGGlassPaneKind() != SGPaneSystem;
-    // The shared legacy panes use a fixed dark material.
-    if (!_glass || _glass.overrideUserInterfaceStyle != self.overrideUserInterfaceStyle) {
-        [_glass removeFromSuperview];
-        if (lightBlur) {
-            _glass = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterialLight]];
-            _glass.userInteractionEnabled = NO;
-            [self insertSubview:_glass atIndex:0];
-        } else {
-            static char glassKey;
-            _glass = SGGlassFor(self, &glassKey);
-        }
-        _glass.overrideUserInterfaceStyle = self.overrideUserInterfaceStyle;
-    }
+    static char glassKey;
+    _glass = SGFloatingGlass(self, &glassKey);
     BOOL solid = UIAccessibilityIsReduceTransparencyEnabled();
     _glass.hidden = solid;
-    self.backgroundColor = solid ? (SGPageColors.card ?: UIColor.systemGray5Color) : nil;
+    self.backgroundColor = solid ? (SGPageColors.card ?: UIColor.systemGray5Color) : SGFloatingFill();
     self.layer.borderColor = (SGPageColors.hairline ?: [UIColor colorWithWhite:1 alpha:0.2]).CGColor;
     self.layer.borderWidth = solid ? 1 : 0;
     _fitted = 0;

@@ -356,8 +356,21 @@ static UIImage *sg_motionPoster;
 NSNotificationName const SGRPlayerMotionDidChangeNotification = @"SGRPlayerMotionDidChange";
 static BOOL sg_motionCanvas;
 
+BOOL SGRPlayerMotionShowing(void) {
+    return sg_motion && !sg_motion.fullWidth;
+}
+
+BOOL SGRPlayerCoverReplaced(void) {
+    return sg_motion != nil;
+}
+
 static void setClip(NSURL *file, UIImage *poster, BOOL canvas) {
-    if (sg_motionFile == file && sg_motionPoster == poster && sg_motionCanvas == canvas) return;
+    // Both still presentations replace the sleeve without a clip file or poster.
+    static BOOL replaced, fullWidth;
+    if (replaced == SGRPlayerCoverReplaced() && fullWidth == sg_motion.fullWidth &&
+        sg_motionFile == file && sg_motionPoster == poster && sg_motionCanvas == canvas) return;
+    replaced = SGRPlayerCoverReplaced();
+    fullWidth = sg_motion.fullWidth;
     sg_motionCanvas = canvas;
     sg_motionFile = file;
     sg_motionPoster = poster;
@@ -610,7 +623,7 @@ void SGRPlayerLyricStageTakesCover(BOOL takes) {
 
 void SGRPlayerMotionFieldLaidOut(void) {
     static BOOL misfit;
-    BOOL fits = stillFits(SGRPlayerField());
+    BOOL fits = !SGRActiveLyricsBackground() && stillFits(SGRPlayerField());
     // Also a cover that came in while the player was closed and had no size to be judged by.
     if (SGRPlayerCoverFills() && (fits == misfit || (!fits && sg_motion.fullWidth) || (fits && !sg_motion && !sg_coverClip && consumerVisible()))) {
         misfit = !fits;
@@ -647,14 +660,6 @@ static void attachCoverClip(void) {
     }
     if (!CGRectEqualToRect(clip.frame, holder.bounds)) clip.frame = holder.bounds;
     startSelectedClipIfNeeded();
-}
-
-BOOL SGRPlayerMotionShowing(void) {
-    return sg_motion && !sg_motion.fullWidth;
-}
-
-BOOL SGRPlayerCoverReplaced(void) {
-    return sg_motion != nil;
 }
 
 BOOL SGRPlayerMotionMoving(void) {
@@ -1075,6 +1080,7 @@ static void restFullWidth(void) {
     sg_motion = [[SGRPlayerMotionView alloc] initWithFrame:CGRectZero];
     sg_shown = playing;
     [sg_motion showFullWidth:cover animated:NO];
+    setClip(nil, nil, NO);
     layOut();
     SGRPlayerVisualiserUpdate();   // its hills stay in front
     [sg_motion setBlurred:SGRPlayerPageOpen() animated:NO];
@@ -1090,6 +1096,10 @@ void SGRPlayerMotionFollowCover(void) {
     BOOL current = [playing isEqualToString:sg_shown];
     // This song's clip (full-screen or square) or full-screen still stays, and so does the last song's picture while beginTrack waits for this one's clip or cover.
     if ((current && sg_motionFile) || (sg_coverClip && (current || sg_walking))) return;
+    if (sg_motion.fullWidth && SGRActiveLyricsBackground()) {
+        clear(YES);
+        return;
+    }
     if (sg_motion && (current ? !sg_motion.fullWidth : sg_walking || (fullWidthWanted() && !fullWidthCover()))) return;
     restFullWidth();
 }
@@ -1156,6 +1166,7 @@ static BOOL showStill(void) {
 }
 
 void SGRPlayerStillChanged(void) {
+    SGRSyncLyricsBackground();
     if (SGRActiveLyricsBackground()) return;
     BOOL reserved = sg_mix.reserved;
     if (sg_mix) SGRPlayerMixStageLostCover();
@@ -1537,7 +1548,10 @@ void SGRPlayerBackgroundDidChange(void) {
     BOOL keep = (animatedSelected() && sg_motion && sg_motionFile && alreadyShowing(sg_track, sg_motionFile))
         || (sg_motion.fullWidth && fullWidthWanted());
     if (!keep && (sg_motion || sg_coverClip || sg_motionFile)) clear(SGRActiveLyricsBackground() || SGRPlayerBackgroundFromArtwork(SGRPlayerBackground()));
-    if (keep) [sg_motion setBlurred:SGRPlayerPageOpen() || SGRActiveLyricsBackground() animated:seen(sg_motion)];
+    if (keep) {
+        [sg_motion setBlurred:SGRPlayerPageOpen() || SGRActiveLyricsBackground() animated:seen(sg_motion)];
+        if (SGRPlayerMotionShowing()) [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerMotionDidChangeNotification object:nil];
+    }
     if (!animatedSelected()) sg_follower = nil;
     else if (!sg_follower) startFollower();
     [sg_follower restart];

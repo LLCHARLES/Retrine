@@ -1672,6 +1672,17 @@
 "settings.automix.title" = "AutoMix";
 "menu.automix_transition" = "AutoMix 过渡";
 "settings.automix.local" = "设备端混音";
+"settings.automix.best" = "最佳混音";
+"settings.automix.best_note" = "按速度和调性排列接下来的歌曲。手动加入队列的歌曲仍会优先播放。";
+"settings.automix.songaware" = "智能歌曲过渡";
+"settings.automix.songaware_note" = "根据节拍、调性和人声选择过渡时机、时长和效果。仅在缺少歌曲数据时使用设定的混合时长。已保存的过渡优先。";
+"settings.automix.failed" = "无法调整队列顺序，请重试。";
+"settings.automix.insufficient" = "有速度数据的歌曲不足。";
+"settings.automix.reordered" = "已按速度和调性调整队列顺序。";
+"settings.automix.unavailable" = "请退出 Jam 或 DJ 模式，在本设备上播放歌单或专辑。";
+"settings.automix.unchanged" = "队列已按最佳顺序排列。";
+"settings.automix.unsupported" = "此版本的 Spotify 不支持最佳混音。";
+"settings.mod.licenses.oxify.subtitle" = "AutoMix · MIT 许可证";
 "settings.automix.edit_note" = "选择“设备端混音”，将两首歌曲加入队列并设为 1× 播放，即可编辑过渡。";
 "settings.automix.time" = "%ld:%02ld.%ld";
 "settings.automix.pair" = "%@ → %@";
@@ -2969,8 +2980,6 @@
 "settings.lyricssources.deezer.field.placeholder" = "你的 ARL Cookie";
 "settings.lyricssources.deezer.row.subtitle" = "使用你自己的 Deezer 登录 Cookie 获取歌词";
 "settings.lyricssources.deezer.row.title" = "Deezer ARL";
-"settings.lyricssources.deezer.status.off" = "关";
-"settings.lyricssources.deezer.status.set" = "已设置";
 "settings.lyricssources.deezer.subtitle" = "逐字和逐行同步，使用你自己的 ARL";
 "settings.lyricssources.genie.subtitle" = "逐行同步，韩国曲库";
 "settings.lyricssources.genius.subtitle" = "无时间轴，仅当其他来源没有歌词时使用";
@@ -3166,6 +3175,12 @@
 "settings.main.live_activity.title" = "实时活动";
 "settings.main.lock_screen.title" = "锁屏";
 "settings.main.look.header" = "外观与导航";
+"settings.music_preset.title" = "Apple Music 预设";
+"settings.music_preset.customized" = "已自定义";
+"settings.music_preset.reapply" = "重新应用";
+"settings.music_preset.restore" = "恢复之前的设置";
+"settings.music_preset.confirm" = "首次应用预设后对这些设置所做的更改将被覆盖。";
+"settings.music_preset.intro" = "切换为 Apple Music 风格。带勾的设置已与预设一致。部分更改需要重启应用才能生效。你可以稍后恢复原来的设置。";
 "settings.main.lyrics.title" = "歌词";
 "settings.main.mod.title" = "Mod";
 "settings.main.outside.header" = "Spotify 之外与设备";
@@ -4315,6 +4330,8 @@
 "settings.player.bg_desc.visualizer" = "以“山峦”“条形”“星云”或“光晕”呈现歌曲声音，或以“歌词”“海报”“剪切”呈现同步歌词，叠加在静止的流体背景之上。在下方选择样式；暂停或静音时会静止下来。";
 "settings.player.bg_suffix" = " 背景";
 "settings.player.bg_visualizer.format" = "可视化背景，%@";
+"settings.player.ai_skip.subtitle" = "仅根据主要艺人的 Spotify 徽章、简介或你的标记判断。部分 AI 音乐仍可能播放。";
+"settings.player.ai_skip.title" = "跳过 AI 音乐";
 "settings.player.blocked_artists.title" = "已屏蔽的艺人";
 "settings.player.bottom_sheets.header" = "底部面板";
 "settings.player.buttons.footer" = "播放器显示所选的按钮，重启 Spotify 后生效。";
@@ -4686,7 +4703,7 @@
 "settings.search.pip.keywords" = "画中画 悬浮 歌词 视频";
 "settings.search.placeholder" = "搜索";
 "settings.search.plan_label.keywords" = "你的套餐 Spotify Free Premium 侧边栏 徽章 背景 标签 账户 文字 颜色 对比度 隐藏";
-"settings.search.playback.keywords" = "睡眠定时器 已屏蔽 艺人 歌曲 无损 导入 提前加载 预加载";
+"settings.search.playback.keywords" = "睡眠定时器 已屏蔽 艺人 歌曲 无损 导入 提前加载 预加载 跳过 AI 音乐 人工智能";
 "settings.search.player.keywords" = "正在播放 随机播放 重复 手势 播放队列";
 "settings.search.playlists.keywords" = "歌单 页面 专辑 封面";
 "settings.search.premium_ads_privacy.keywords" = "广告 屏蔽 遥测 跟踪 隐私 赞助内容";
@@ -5114,7 +5131,6 @@
 "settings.translation.deepl.error.unreadable" = "无法读取 DeepL 的响应。请重试。";
 "settings.translation.deeplkey.message" = "使用 DeepL 翻译会用你在 deepl.com/your-account/keys 获取的密钥将歌曲歌词发送至 DeepL。密钥仅保存在此 iPhone 上。";
 "settings.translation.deeplkey.placeholder" = "API 密钥";
-"settings.translation.deeplkey.set" = "设置";
 "settings.translation.deeplkey.subtitle" = "使用你自己的 DeepL 密钥翻译任意歌曲";
 "settings.translation.deeplkey.title" = "DeepL API 密钥";
 "settings.translation.download.message" = "请在“设置 > App > 翻译 > 语言”中下载歌曲语言和翻译目标语言，然后重试。";
@@ -5140,7 +5156,6 @@
 "settings.translation.geminikey.alert.message" = "使用 Gemini 翻译会用你在 Google AI Studio 获取的密钥将歌曲歌词发送至 Google。密钥仅保存在此 iPhone 上。";
 "settings.translation.geminikey.alert.title" = "Gemini API 密钥";
 "settings.translation.geminikey.placeholder" = "API 密钥";
-"settings.translation.geminikey.status.set" = "已设置";
 "settings.translation.google.error.busy" = "Google 翻译当前繁忙。请稍后再试。";
 "settings.translation.google.error.disabled" = "请先在 Mod 设置 › 歌词 › 翻译与 AI 中开启 Google 翻译。";
 "settings.translation.google.error.language" = "为 Google 翻译选择一种有效的语言。";
@@ -5256,7 +5271,6 @@
 "settings.translation.openaikey.baseurl" = "基础 URL";
 "settings.translation.openaikey.key" = "API 密钥";
 "settings.translation.openaikey.model" = "模型";
-"settings.translation.openaikey.set" = "已设置";
 "settings.translation.partial.title" = "部分已翻译";
 "settings.translation.prompt.default" = "默认";
 "settings.translation.prompt.edited" = "已编辑";
@@ -5762,6 +5776,7 @@
 "updater.development" = "Development";
 "updater.enterprise" = "Enterprise";
 "updater.expired" = "签名证书或描述文件已过期。";
+"updater.expires" = "%@ 过期";
 "updater.files" = "选择 .p12 及其对应的 .mobileprovision 文件";
 "updater.import_access" = "此 App 无法访问其专用钥匙串访问组。请检查 App 签名时授予的权限。";
 "updater.import_certificate" = "请选择仅含一个与此描述文件匹配的有效签名证书的 .p12 文件。";
@@ -5777,10 +5792,9 @@
 "updater.invalid" = "请使用点分格式的 ID，例如 com.example.app。每部分仅允许字母、数字和连字符。";
 "updater.ipa_error" = "请选择可读且已解密的 Spotify .ipa。";
 "updater.mismatch" = "此证书无法为 %@ 签名。请选择其他 Bundle ID 或证书。";
-"updater.newer" = "有可用更新 · Spotify %@";
-"updater.notes" = "发行说明";
-"updater.older" = "旧版本 · Spotify %@";
-"updater.running" = "已安装 · 正在 Spotify %@ 上运行";
+"updater.newer" = "有可用更新 · %@";
+"updater.older" = "旧版本 · %@";
+"updater.running" = "已安装 · %@";
 "updater.no_release" = "请先检查版本更新";
 "updater.package_error" = "无法打开已签名的 IPA。请检查可用空间并重试。";
 "updater.packaging" = "正在打包 Retrine…";
@@ -5813,7 +5827,6 @@
 "updater.stage_error" = "无法准备此版本。请检查网络连接和可用空间，或尝试其他版本。";
 "updater.store" = "App Store";
 "updater.store_error" = "App Store 描述文件无法直接安装。";
-"updater.whats_new" = "%@ 的新功能";
 "updater.widgets" = "不会保留小组件";
 "updater.continue" = "不使用这些功能继续";
 "updater.no_spotify_widget" = "本次安装将不包含 Spotify 小组件。";

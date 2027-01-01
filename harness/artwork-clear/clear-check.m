@@ -33,6 +33,7 @@ SGModRow *SGStatActionRow(NSString *title, NSString *subtitle, NSString *(^value
     row.title = title; row.subtitle = subtitle; row.value = value; row.action = action;
     return row;
 }
+SGModRow *SGWithStyle(SGModRow *row, SGActionStyle style) { row.actionStyle = style; return row; }
 @interface Presenter : UIViewController
 @property (nonatomic, strong) UIAlertController *alert;
 @end

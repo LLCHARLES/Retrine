@@ -101,12 +101,12 @@ static void showAppSource(void) {
 - (NSArray<SGModSection *> *)build {
     __weak typeof(self) weakSelf = self;
     SGModRow *check = SGActionRow(SGL(@"settings.mod.update.check_now.title", @"Check now"), nil, ^{ [weakSelf checkNow]; });
-    NSMutableArray<SGModRow *> *top = [NSMutableArray arrayWithObject:check];
-    if (SGRepoURL) [top addObject:SGLinkRow(SGL(@"settings.mod.update.all_releases.title", @"All releases"), SGL(@"settings.mod.update.all_releases.subtitle", @"Every version, this one and the ones before it"),
-                                            [SGRepoURL stringByAppendingString:@"/releases"])];
-    [top addObject:SGActionRow(SGL(@"settings.mod.update.app_source.title", @"Add the app source"),
-                               SGL(@"settings.mod.update.app_source.subtitle", @"Updates in SideStore, AltStore, Feather or RyukSign"),
-                               ^{ showAppSource(); })];
+    NSMutableArray<SGModRow *> *top = [NSMutableArray arrayWithObject:SGWithSymbol(check, @"arrow.clockwise")];
+    if (SGRepoURL) [top addObject:SGWithSymbol(SGLinkRow(SGL(@"settings.mod.update.all_releases.title", @"All releases"), SGL(@"settings.mod.update.all_releases.subtitle", @"Every version, this one and the ones before it"),
+                                                         [SGRepoURL stringByAppendingString:@"/releases"]), @"list.bullet")];
+    [top addObject:SGWithSymbol(SGActionRow(SGL(@"settings.mod.update.app_source.title", @"Add the app source"),
+                                            SGL(@"settings.mod.update.app_source.subtitle", @"Updates in SideStore, AltStore, Feather or RyukSign"),
+                                            ^{ showAppSource(); }), @"square.and.arrow.down")];
     return @[SGSection(nil, @[]), SGSection(nil, top), SGSection(SGL(@"settings.community.header", @"Community"), @[
         SGWithSymbol(SGLinkRow(@"Discord", SGL(@"settings.community.beta_help", @"Questions, setup help, and beta news"), SGDiscordURL), @"bubble.left.and.bubble.right"),
         SGWithSymbol(SGLinkRow(@"Telegram", SGL(@"settings.community.release_help", @"Questions, setup help, and release news"), SGTelegramURL), @"paperplane"),

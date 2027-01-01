@@ -31,9 +31,7 @@ static const CGFloat kSortRow = 22, kSortGlyph = 12, kSortBar = 7, kSortBarWidth
 // The items pool: up to 8 covers (4x2 small grid, 3x2 grid, 6 compact rows, or 5 standard rows).
 static const NSUInteger kItemPool = 8, kListRows = 5, kCompactRows = 6, kFirstCover = 2;
 
-static SGRPagePreview *libraryPreview(NSString *title, NSString *menuName, NSString *chipsName, NSString *sortName) {
-    SGRPagePreview *card = [[SGRPagePreview alloc] initWithLabel:SGL(@"settings.library.preview.a11y", @"Preview of Your Library")];
-
+static void buildLibrary(SGRPagePreview *card, NSString *title, NSString *menuName, NSString *chipsName, NSString *sortName) {
     // Where the menu's glyph goes on a page `width` wide: before the avatar, on the title row's middle.
     CGRect (^menuFrame)(CGFloat, CGFloat) = ^CGRect(CGFloat width, CGFloat unit) {
         CGFloat middle = (SGRPreviewTitleTop + SGRPreviewTitleRowHeight / 2) * unit, glyph = kMenuGlyph * unit;
@@ -277,7 +275,11 @@ static SGRPagePreview *libraryPreview(NSString *title, NSString *menuName, NSStr
         if (compactChanged) [preview revealPart:titlePart];
         else if (itemsChanged) [preview revealPart:itemsPart];
     };
-    return card;
+}
+
+static SGRPagePreview *libraryPreview(NSString *title, NSString *menuName, NSString *chipsName, NSString *sortName) {
+    return [[SGRPagePreview alloc] initWithLabel:SGL(@"settings.library.preview.a11y", @"Preview of Your Library")
+                                           build:^(SGRPagePreview *card) { buildLibrary(card, title, menuName, chipsName, sortName); }];
 }
 
 SGRPagePreview *SGRLibraryPreview(void) {

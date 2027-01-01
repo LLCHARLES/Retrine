@@ -302,7 +302,9 @@ Runs on-device AI vocal separation supporting 44.1, 48, 88.2, and 96 kHz output.
 
 Manages Spotify’s Automix and Crossfade settings from one page (requires Premium or Spoof Premium).
 
-- **Options:** `AutoMix` (default Off), `Style` (default `Beat-matched` / `Crossfade`), `Blend length` (1–12 s; reads Spotify’s current duration or falls back to 5 s), `Transitions in the progress bar` (Off), `Transitions in the queue` (Off), and `Artwork moves with the mix` (Off).
+- **Options:** `AutoMix` (default Off), `Style` (default `Beat-matched` / `Crossfade` / `On-device`), `Blend length` (1–12 s; reads Spotify’s current duration or falls back to 5 s), `Transitions in the progress bar` (Off), `Transitions in the queue` (Off), and `Artwork moves with the mix` (Off).
+- **Song-aware transitions** (On by default under `On-device`) use beats, key and vocals to choose when to blend, for how long and with which effect. `Blend length` applies only when song data is missing. Saved transitions take priority.
+- **Best mix** works with any style, here or in the redesigned player’s `⋯` menu. It orders upcoming playlist or album songs by tempo and key, spacing out songs by the same artist when possible. Songs you queued stay first. The playlist itself never changes. Play on this device, outside a Jam or DJ session.
 - Turning `AutoMix` off restores Spotify’s previous transition settings. `Beat-matched` works on supported Spotify playlists; personal playlists also require enabling Mix in the queue or playlist `⋯` menu.
 
 ### Playback & Local Files, Lossless FLAC & Listening Stats
@@ -310,6 +312,7 @@ Manages Spotify’s Automix and Crossfade settings from one page (requires Premi
 **Path:** `Mod Settings → Playback & local files` / `Listening stats` (both looks)
 
 - **Playback rules:** `Stay paused on skip` (Off, local device only), `Sleep timer fade-out` (default `30 s` / Off, 10 s, 1 min, 2 min), `Blocked artists` (`Skip blocked artists` Off, `The main artist` or `Main or featured`), and `Blocked songs` (Player `⋯ → Block This Song`; stops skipping after 5 skips in 10 s to prevent loops).
+  - `Skip AI music` is off by default. It skips songs if Spotify labels the main artist as AI, even when Spotify considers it only likely, or if the artist discloses AI use in their bio. Your own labels take precedence. Choose `Unmark as AI artist` on the artist’s page to keep their songs playing. It doesn’t analyze individual songs, so some AI music may still play. It works even with artist badges and artist blocking off.
 - **Local files:** `Import audio files` copies files into Spotify’s Local Files, with `Imported files` and `Local Library` views. Enable Spotify’s own device-audio setting to see them. **Direct playback and queueing inside Local Library work only on Spotify 9.1.90 and 9.2.0**; on 9.2.6 and other builds it is browse-only, so play imported files from Spotify’s Local Files instead. Use Player `⋯ → Edit info` to adjust metadata or cover art without modifying the file.
 - **Lossless files** (default Off, restart required): Place stereo FLAC or ALAC files (`.flac`, `.m4a`, `.caf` — not AAC) in `Files › Spotify › Lossless`. When title, length, and audio match, your local file takes over ~4 s after start or seek while Spotify continues streaming. Karaoke or any speed other than 1× keeps Spotify’s stream.
 - **Data & prefetch:** `Load ahead` (On; pauses in Low Power Mode, serious heat, offline, or Low Data Mode), `Download in Low Data Mode` (Off, up to ~7 MB per song for animated artwork), and `Artwork sources` (Album cover default `Spotify Canvas → Apple Music`; Artist photo default `Spotify` only).

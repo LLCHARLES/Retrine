@@ -70,8 +70,16 @@
     return MAX((NSInteger)_rows.count, 1);
 }
 
-- (NSString *)tableView:(UITableView *)table titleForFooterInSection:(NSInteger)section {
+static NSString *hiddenReleasesFooter(void) {
     return SGL(@"settings.artist.hidden_releases.footer", @"Touch and hold a release on an artist’s page or its Show all list to hide it there. Swipe one here to show it again.");
+}
+
+- (UIView *)tableView:(UITableView *)table viewForFooterInSection:(NSInteger)section {
+    return SGSectionFooter(table, hiddenReleasesFooter());
+}
+
+- (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {
+    return SGSectionFooterHeight(table, hiddenReleasesFooter());
 }
 
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
@@ -252,8 +260,7 @@ static void showEffect(UIImageView *mark, SGRLogoEffect effect) {
 // is (Kit/SGRHeaderInfo.h); the Music, Video and Merch strip, the Release countdown and the Artist pick while they are
 // kept; the popular tracks; the videos while kept; the discography; About while kept; over them the back button and
 // the ⋯.
-static SGRPagePreview *artistPreview(NSDictionary<NSString *, NSString *> *names) {
-    SGRPagePreview *card = [[SGRPagePreview alloc] initWithLabel:SGL(@"settings.artist.preview.a11y", @"Preview of an artist")];
+static void buildArtist(SGRPagePreview *card, NSDictionary<NSString *, NSString *> *names) {
     SGRPreviewHeader *header = SGRPreviewAddHeader(card, kPhoto, @"livephoto", @"info", SGArtistFollowSymbol(NO, NO));
     UIView *trailing = previewPlay(header.part).superview.subviews.lastObject;
     UIImageView *follow = (UIImageView *)trailing.subviews.lastObject;
@@ -351,7 +358,11 @@ static SGRPagePreview *artistPreview(NSDictionary<NSString *, NSString *> *names
         [preview setPart:videos shown:!on(SGRKeyArtistHideVideos)];
         [preview setPart:about shown:!on(SGRKeyArtistHideAbout)];
     };
-    return card;
+}
+
+static SGRPagePreview *artistPreview(NSDictionary<NSString *, NSString *> *names) {
+    return [[SGRPagePreview alloc] initWithLabel:SGL(@"settings.artist.preview.a11y", @"Preview of an artist")
+                                           build:^(SGRPagePreview *card) { buildArtist(card, names); }];
 }
 
 static void fanartPrompt(void) {
@@ -481,12 +492,13 @@ UIViewController *SGRArtistSettingsPage(void) {
     SGModRow *logos = SGAppliesAtOnce(SGSwitchRow(SGL(@"settings.artist.fanart.title", @"Fanart.tv logos"),
         SGL(@"settings.artist.fanart.lookup", @"Find missing logos using the artist’s public Spotify link, MusicBrainz and fanart.tv."), SGKeyFanartLogos));
     logos.changed = ^(BOOL on) { [NSNotificationCenter.defaultCenter postNotificationName:SGFanartKeyDidChange object:nil]; };
-    SGModRow *keyRow = SGStatActionRow(SGL(@"settings.artist.fanart.placeholder", @"Personal API key"),
+    SGModRow *keyRow = SGKeyRow(SGL(@"settings.artist.fanart.placeholder", @"Personal API key"),
         SGL(@"settings.artist.fanart.subtitle", @"Find a logo when there’s no custom or Apple Music logo."),
-        ^NSString *{
-            if (SGFanartHasPersonalKey()) return SGL(@"common.on", @"On");
-            return SGFanartProjectKey() ? SGL(@"settings.artist.fanart.optional", @"Optional") : SGL(@"common.off", @"Off");
-        }, ^{ fanartPrompt(); });
+        ^BOOL { return SGFanartHasPersonalKey(); }, ^{ fanartPrompt(); });
+    NSString *(^keyStatus)(void) = keyRow.value;
+    keyRow.value = ^NSString *{
+        return !SGFanartHasPersonalKey() && SGFanartProjectKey() ? SGL(@"settings.artist.fanart.optional", @"Optional") : keyStatus();
+    };
     keyRow.waitsOn = SGKeyFanartLogos;
     SGModRow *listenersInAbout = SGOptionRow(SGL(@"settings.artist.listeners_in_about.title", @"Monthly listeners in About"),
         SGL(@"settings.artist.listeners_in_about.subtitle", @"Spotify’s About shows the count. Hide About to keep it under the artist’s name."), SGRKeyArtistListenersInAbout);

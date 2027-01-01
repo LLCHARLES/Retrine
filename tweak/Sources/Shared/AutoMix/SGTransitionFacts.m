@@ -132,13 +132,15 @@ static BOOL sameFacts(SGTransitionFacts *a, SGTransitionFacts *b) {
            a.inStart == b.inStart && a.inEnd == b.inEnd;
 }
 
-void SGAutoMixSetLocalPlan(SPTPlayerState *state, double exit, double entry, double seconds) {
+void SGAutoMixSetLocalPlan(SPTPlayerState *state, const SGAutoMixPlan *mix) {
     SPTPlayerTrack *track = state.track, *next = SGTransitionNext(state);
     SGTransitionFacts *plan = nil;
-    if (seconds > 0 && track && next) {
+    if (mix && mix->seconds > 0 && track && next) {
+        double exit = mix->pair.exit, entry = mix->pair.entry;
+        double source = mix->blend.technique ? mix->blend.sourceSeconds : mix->seconds;
         NSArray *identity = @[SGURIString(track.URI), SGTrackUID(track) ?: NSNull.null, SGURIString(next.URI), SGTrackUID(next) ?: NSNull.null];
         plan = [[SGTransitionFacts alloc] initWithIdentity:identity kind:SGTransitionKindCrossfade timesKnown:YES
-            outStart:exit outEnd:exit + seconds inStart:entry inEnd:entry + seconds];
+            outStart:exit outEnd:exit + source inStart:entry inEnd:entry + mix->seconds];
     }
     if (sameFacts(plan, sg_localPlan)) return;
     sg_localPlan = plan;

@@ -1490,6 +1490,17 @@
 "settings.automix.title" = "AutoMix";
 "menu.automix_transition" = "Перехід AutoMix";
 "settings.automix.local" = "На пристрої";
+"settings.automix.best" = "Найкращий мікс";
+"settings.automix.best_note" = "Упорядкувати наступні треки за темпом і тональністю. Додані вручну залишаться на початку черги.";
+"settings.automix.songaware" = "Переходи з урахуванням треку";
+"settings.automix.songaware_note" = "Ритм, тональність і вокал визначають початок, тривалість та ефект переходу. Вибрана тривалість діє лише за браку даних. Збережені переходи мають пріоритет.";
+"settings.automix.failed" = "Не вдалося змінити чергу. Спробуйте ще раз.";
+"settings.automix.insufficient" = "Замало треків із даними про темп.";
+"settings.automix.reordered" = "Чергу впорядковано за темпом і тональністю.";
+"settings.automix.unavailable" = "Увімкніть плейліст або альбом на цьому пристрої без Jam і DJ.";
+"settings.automix.unchanged" = "Треки вже в найкращому порядку.";
+"settings.automix.unsupported" = "Найкращий мікс недоступний у цій версії Spotify.";
+"settings.mod.licenses.oxify.subtitle" = "AutoMix · Ліцензія MIT";
 "settings.automix.edit_note" = "Виберіть «На пристрої», додайте дві пісні до черги й установіть швидкість 1×, щоб змінити перехід.";
 "settings.automix.time" = "%ld:%02ld,%ld";
 "settings.automix.pair" = "%@ → %@";
@@ -2871,8 +2882,6 @@
 "settings.lyricssources.deezer.field.placeholder" = "Ваш cookie ARL";
 "settings.lyricssources.deezer.row.subtitle" = "Тексти з вашим власним cookie входу Deezer";
 "settings.lyricssources.deezer.row.title" = "Deezer ARL";
-"settings.lyricssources.deezer.status.off" = "Вимкнено";
-"settings.lyricssources.deezer.status.set" = "Задано";
 "settings.lyricssources.deezer.subtitle" = "Послівна й порядкова синхронізація, ваш власний ARL";
 "settings.lyricssources.genie.subtitle" = "Порядкова синхронізація, корейський каталог";
 "settings.lyricssources.genius.subtitle" = "Без синхронізації, коли жодне інше не має текстів";
@@ -3067,6 +3076,12 @@
 "settings.main.live_activity.title" = "Live Activity";
 "settings.main.lock_screen.title" = "Екран блокування";
 "settings.main.look.header" = "Вигляд і навігація";
+"settings.music_preset.title" = "Пресет Apple Music";
+"settings.music_preset.customized" = "Змінено";
+"settings.music_preset.reapply" = "Застосувати знову";
+"settings.music_preset.restore" = "Відновити попередні налаштування";
+"settings.music_preset.confirm" = "Усі зміни цих налаштувань після першого застосування пресета буде скасовано.";
+"settings.music_preset.intro" = "Перейдіть на оформлення Apple Music. Позначені налаштування вже збігаються. Деякі зміни потребують перезапуску. Згодом можна відновити початкові налаштування.";
 "settings.main.lyrics.title" = "Тексти пісень";
 "settings.main.mod.title" = "Мод";
 "settings.main.outside.header" = "Поза Spotify і пристрої";
@@ -4217,6 +4232,8 @@ Copyright (c) GD Studio (у README рік не вказано)
 "settings.player.bg_desc.visualizer" = "Звук пісні в стилях «Пагорби», «Смуги», «Туманність» або «Ореол», або її синхронізовані тексти в «Текстах», «Постері» чи «Вирізі», поверх завмерлого «Плинного». Виберіть стиль нижче; на паузі або в тиші він заспокоюється.";
 "settings.player.bg_suffix" = " фон";
 "settings.player.bg_visualizer.format" = "Фон-візуалізатор, %@";
+"settings.player.ai_skip.subtitle" = "Враховується лише основний виконавець: значок Spotify, біографія або ваша позначка. Деякі треки, створені ШІ, усе ж можуть звучати.";
+"settings.player.ai_skip.title" = "Пропускати музику ШІ";
 "settings.player.blocked_artists.title" = "Заблоковані виконавці";
 "settings.player.bottom_sheets.header" = "Нижні панелі";
 "settings.player.buttons.footer" = "Плеєр показує вибрані кнопки. Застосовується після перезапуску Spotify.";
@@ -4620,7 +4637,7 @@ Copyright (c) GD Studio (у README рік не вказано)
 "settings.search.pip.keywords" = "PiP плаваючі тексти відео";
 "settings.search.placeholder" = "Пошук";
 "settings.search.plan_label.keywords" = "ваш тариф spotify free premium бічна панель значок фон позначка акаунт текст колір контраст приховати";
-"settings.search.playback.keywords" = "таймер сну заблоковані виконавці пісні lossless імпорт завантажувати наперед попереднє завантаження";
+"settings.search.playback.keywords" = "таймер сну заблоковані виконавці пісні lossless імпорт завантажувати наперед попереднє завантаження пропускати музику ШІ AI";
 "settings.search.player.keywords" = "зараз грає перемішати повтор жести черга";
 "settings.search.playlists.keywords" = "плейлист сторінка альбом обкладинка";
 "settings.search.premium_ads_privacy.keywords" = "реклама блокування телеметрія відстеження приватність спонсори";
@@ -5044,7 +5061,6 @@ Copyright (c) GD Studio (у README рік не вказано)
 "settings.translation.deepl.error.unreadable" = "Не вдалося прочитати відповідь DeepL. Спробуйте ще раз.";
 "settings.translation.deeplkey.message" = "«Перекласти через DeepL» надсилає тексти пісні в DeepL на вашому власному ключі з deepl.com/your-account/keys. Ключ залишається на цьому iPhone.";
 "settings.translation.deeplkey.placeholder" = "API-ключ";
-"settings.translation.deeplkey.set" = "Задати";
 "settings.translation.deeplkey.subtitle" = "Перекладайте будь-яку пісню власним ключем DeepL";
 "settings.translation.deeplkey.title" = "API-ключ DeepL";
 "settings.translation.download.message" = "Завантажте мову пісні та мову перекладу в Налаштування > Програми > Переклад > Мови, потім спробуйте ще раз.";
@@ -5070,7 +5086,6 @@ Copyright (c) GD Studio (у README рік не вказано)
 "settings.translation.geminikey.alert.message" = "«Перекласти через Gemini» надсилає тексти пісні в Google на вашому власному ключі з Google AI Studio. Ключ залишається на цьому iPhone.";
 "settings.translation.geminikey.alert.title" = "API-ключ Gemini";
 "settings.translation.geminikey.placeholder" = "API-ключ";
-"settings.translation.geminikey.status.set" = "Задано";
 "settings.translation.google.error.busy" = "Google Translate зараз зайнятий. Спробуйте за хвилину.";
 "settings.translation.google.error.disabled" = "Спершу увімкніть Google Translate у Тексти пісень › Переклад і ШІ.";
 "settings.translation.google.error.language" = "Виберіть дійсну мову для Google Translate.";
@@ -5186,7 +5201,6 @@ Copyright (c) GD Studio (у README рік не вказано)
 "settings.translation.openaikey.baseurl" = "Базова URL";
 "settings.translation.openaikey.key" = "API-ключ";
 "settings.translation.openaikey.model" = "Модель";
-"settings.translation.openaikey.set" = "Задати";
 "settings.translation.partial.title" = "Перекладено частково";
 "settings.translation.prompt.default" = "Типовий";
 "settings.translation.prompt.edited" = "Змінений";
@@ -5733,6 +5747,7 @@ Copyright (c) GD Studio (у README рік не вказано)
 "updater.development" = "Development";
 "updater.enterprise" = "Enterprise";
 "updater.expired" = "Термін дії сертифіката підпису або профілю минув.";
+"updater.expires" = "Дійсний до %@";
 "updater.files" = "Виберіть файл .p12 і відповідний .mobileprovision";
 "updater.import_access" = "Програма не має доступу до своєї приватної групи у В’язці ключів. Перевірте права, надані під час підписання програми.";
 "updater.import_certificate" = "Виберіть файл .p12 з одним чинним сертифікатом підпису, що відповідає цьому профілю.";
@@ -5748,10 +5763,9 @@ Copyright (c) GD Studio (у README рік не вказано)
 "updater.invalid" = "Використовуйте ID з крапками, наприклад com.example.app. У кожній частині дозволені лише літери, цифри та дефіси.";
 "updater.ipa_error" = "Виберіть читабельний розшифрований .ipa Spotify.";
 "updater.mismatch" = "Цим сертифікатом не можна підписати %@. Виберіть інший Bundle ID або сертифікат.";
-"updater.newer" = "Доступне оновлення · Spotify %@";
-"updater.notes" = "Опис релізу";
-"updater.older" = "Старіша версія · Spotify %@";
-"updater.running" = "Встановлено · Працює в Spotify %@";
+"updater.newer" = "Доступне оновлення · %@";
+"updater.older" = "Старіша версія · %@";
+"updater.running" = "Встановлено · %@";
 "updater.no_release" = "Спочатку перевірте релізи";
 "updater.package_error" = "Не вдалося відкрити підписаний IPA. Перевірте вільне місце та спробуйте ще раз.";
 "updater.packaging" = "Пакування Retrine…";
@@ -5784,7 +5798,6 @@ Copyright (c) GD Studio (у README рік не вказано)
 "updater.stage_error" = "Не вдалося підготувати цей реліз. Перевірте з’єднання та вільне місце або спробуйте іншу версію.";
 "updater.store" = "App Store";
 "updater.store_error" = "Профілі App Store не можна встановлювати напряму.";
-"updater.whats_new" = "Що нового у %@";
 "updater.widgets" = "Віджети не збережуться";
 "updater.continue" = "Продовжити без цих функцій";
 "updater.no_spotify_widget" = "Це встановлення не включатиме віджет Spotify.";

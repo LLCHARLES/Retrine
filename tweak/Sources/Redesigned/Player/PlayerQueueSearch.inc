@@ -22,6 +22,10 @@ static const CGFloat kQueueSearchHeight = 48;
     [_searchBar addSubview:_search];
     [_searchBar addSubview:_jump];
     if (!_musicStyle) {
+        if (self.embedded) {
+            _searchBar.layer.cornerRadius = kMusicControlsHeight / 2;
+            _searchBar.clipsToBounds = YES;
+        }
         [table addSubview:_searchBar];
         _searchBar.layer.zPosition = 100;
     }
@@ -163,7 +167,12 @@ static const CGFloat kQueueSearchHeight = 48;
     UITableView *table = self.tableView;
     if (!_musicStyle) {
         CGFloat y = table.contentOffset.y + table.adjustedContentInset.top - kQueueSearchHeight;
-        _searchBar.frame = CGRectMake(0, y, table.bounds.size.width, kQueueSearchHeight);
+        CGRect span = (CGRect){CGPointZero, table.bounds.size};
+        if (self.embedded) {
+            UITableViewCell *card = table.visibleCells.firstObject;
+            span = card ? [card convertRect:card.bounds toView:table] : UIEdgeInsetsInsetRect(span, table.layoutMargins);
+        }
+        _searchBar.frame = CGRectMake(span.origin.x, y, span.size.width, kQueueSearchHeight);
         if (_searchBar && table.subviews.lastObject != _searchBar) [table bringSubviewToFront:_searchBar];
     }
     BOOL away = _query.length > 0;
@@ -177,7 +186,7 @@ static const CGFloat kQueueSearchHeight = 48;
         }
     }
     _jump.hidden = !away || _reordering;
-    CGFloat margin = _musicStyle ? SGRPlayerSideMargin : table.layoutMargins.left;
+    CGFloat margin = _musicStyle ? SGRPlayerSideMargin : (self.embedded ? 0 : table.layoutMargins.left);
     CGFloat width = MAX(0, _searchBar.bounds.size.width - 2 * margin);
     CGFloat button = _jump.hidden ? 0 : kQueueSearchHeight;
     BOOL rtl = _searchBar.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;

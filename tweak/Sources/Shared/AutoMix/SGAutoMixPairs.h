@@ -5,5 +5,6 @@ NSString *SGAutoMixPairKey(SPTPlayerState *state);
 BOOL SGAutoMixPairStored(NSString *key, SGAutoMixPair *pair);
 void SGAutoMixPairSave(NSString *key, const SGAutoMixPair *pair);
 BOOL SGAutoMixPlanCurrent(SPTPlayerState *state, const SGAutoMixPair *draft, SGAutoMixPlan *plan);
+BOOL SGAutoMixPlaybackPlan(SPTPlayerState *state, double position, uint64_t recent, SGAutoMixPlan *plan);
 double SGAutoMixNextDuration(SPTPlayerState *state);
 BOOL SGAutoMixPlayTransition(NSString *key, SGAutoMixPair pair);

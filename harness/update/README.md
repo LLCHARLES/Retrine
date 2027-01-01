@@ -1,7 +1,7 @@
 # Updates harness
 
 `SGUpdatePage()` and the launch notice on the simulator, running the real check against the repo's
-GitHub Releases: the version timeline, the selected release's changelog, the page
+GitHub Releases: the version menu, the selected release's changelog, the page
 rebuilding itself when a check lands, and the sheet `SGWatchForUpdates()` brings up over a plain
 screen. `page-check.sh` also drives the install controls with cached releases and stand-ins for
 the Keychain, staging, signing and delivery; it never downloads or signs an app. Nothing of
@@ -16,7 +16,7 @@ Settings takes off Spotify's own list at runtime.
 `notice` puts a plain screen up and watches for updates over it, the way the settings %ctor does
 inside Spotify, and the sheet follows about seven seconds in -- a second run without `wipe` stays
 quiet, because a release is told about once; `recheck` taps Check now five seconds in. A version behind the newest release (`0.18.0`)
-shows the update. Select a version on the timeline to see its status and open its notes.
+shows the update. Pick a version from the first row to see its status and open its notes.
 
 `releases` checks, without the network, what a reply and a stored list leave for the build: run it
 built as `1.0.0` and as `1.0.0-beta.1`. A release build keeps no beta, neither from GitHub's reply
@@ -42,5 +42,16 @@ Run again with `cache-check legacy` for a cache with no recorded build.
 
 `notice-cache-check` offers a new release after an already announced one and opens Updates from the sheet.
 
+`layout-check` measures the installer's rows over a cached release: shared edges and columns, nothing cut or
+overlapping, at 320 to 430 points, left to right and right to left. `long-certificate` gives it a certificate with a
+long name and `accessible` expects an accessibility text size, which the launch arguments set. It also goes through
+one, two, three and seven releases, and the slider's caption on pale and dark accents.
+
+`capture` writes the page as PNGs into the folder named by `SIMCTL_CHILD_UPDATE_SHOTS`, one per width:
+
+    -shotTag ko -shotWidths 393,320 -spotifyglass.language 2 [long-certificate] [states] [light] [rtl]
+
+`states` adds an install under way, a failed one, the certificate sheet and the version menu (iOS 17.4 and up).
+
 `sh harness/update/page-check.sh` builds into a temporary directory and runs `footers`, `background-check`,
-`notice-cache-check`, `installer`, `community` in both languages and both `cache-check`s on its own simulator.
+`notice-cache-check`, `installer`, `layout-check`, `community` in both languages and both `cache-check`s on its own simulator.

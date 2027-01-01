@@ -1216,6 +1216,7 @@ static void finishLineMove(void);
 static void moveGlass(UIView *glass, CGRect frame, UIView *card, UIView *line) {
     static NSUInteger moves;
     if (![line isDescendantOfView:glass.superview]) line = nil;
+    SGRLookDressProgress(line, NO);
     sg_lineOverhangs = line && sg_inline && frame.size.height > card.bounds.size.height;
     if (line && (sg_lineOverhangs || sg_unclipped.count)) unclipLine(line, glass.superview);
     BOOL holding = sg_unclipped.count != 0;
@@ -1825,7 +1826,10 @@ static void updateBarPresence(void) {
     // These are siblings of Spotify's child, so hiding or removing it doesn't hide them.
     UIView *glass = objc_getAssociatedObject(host, &kGlassKey);
     // Returning from the DJ sheet can reparent the same bar without another layout.
-    if (window && glass && !glass.superview && !SGBarInSheet(host)) glass = sg_cardGlass = cardPane(host);
+    if (window && glass && !glass.superview && !SGBarInSheet(host)) {
+        glass = sg_cardGlass = cardPane(host);
+        if (previous == window) styleNowPlayingBar(sg_container);
+    }
     UIView *strip = objc_getAssociatedObject(host, &kStripGlassKey);
     UIView *dim = objc_getAssociatedObject(host, &kDimKey);
     glass.hidden = strip.hidden = dim.hidden = !window;
@@ -2852,11 +2856,20 @@ void SGRNowPlayingBarFollowTabBar(void) {
 // the bar's full width on it reads as a frame round the track. It is left as Spotify draws it, its device button
 // too (BarConnect.x), and it must not become the bar this file tracks (sg_container, sg_cardGlass,
 // sgr_nowPlayingRoot): the player takes its card frame from those.
+static void restoreSheetLine(UIView *line) {
+    line.maskView = nil;
+    SGRLookDressProgress(line, YES);
+}
+
 static void restoreSheetProgress(UIView *bar) {
-    if ([sg_progress isDescendantOfView:bar]) sg_progress.maskView = nil;
-    if ([sg_durationFollower.duration isDescendantOfView:bar]) sg_durationFollower.duration.maskView = nil;
-    if ([sgr_hiddenBarProgress isDescendantOfView:bar] && SGHideBarLine(&sgr_hiddenBarProgress, nil))
-        SGRProgressVisibilityChanged();
+    UIView *hidden = sgr_hiddenBarProgress;
+    if (sg_progress != hidden && [sg_progress isDescendantOfView:bar]) restoreSheetLine(sg_progress);
+    UIView *duration = sg_durationFollower.duration;
+    if (duration != hidden && [duration isDescendantOfView:bar]) restoreSheetLine(duration);
+    if ([hidden isDescendantOfView:bar]) {
+        restoreSheetLine(hidden);
+        if (SGHideBarLine(&sgr_hiddenBarProgress, nil)) SGRProgressVisibilityChanged();
+    }
     // The card or its content can be another one by now, the glass another bar's.
     if ([sg_outlined isDescendantOfView:bar] || [sg_cardGlass isDescendantOfView:bar]) {
         sg_lineOverhangs = NO;

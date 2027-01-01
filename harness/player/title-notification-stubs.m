@@ -88,7 +88,8 @@ NSString *SGLyricsTranslatedTitle(NSString *track, NSString *title, NSString *ar
     return answer.firstObject;
 }
 SGAppFont SGAppFontDrawn(void) { return SGAppFontSystem; }
-BOOL SGRPlayerTwoColumns(void) { return NO; }
+BOOL SGTitleHarnessTwoColumns;
+BOOL SGRPlayerTwoColumns(void) { return SGTitleHarnessTwoColumns; }
 BOOL SGRStarAddOn(void) { return NO; }
 BOOL SGRPlainCheckOn(void) { return SGRSavedMarkChosen() == SGRSavedMarkPlainCheck; }
 UIView *SGRFindByIdentifier(UIView *root, NSString *identifier, const void *key) { return SGFindIdentifier(root, identifier, key); }

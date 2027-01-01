@@ -288,7 +288,22 @@ void SGRPlayerBackdropLaidOut(SGRArtworkField *field) {
     }
     sg_backdrop = view;
     if (view.kind != SGRPlayerBackground()) [view reload];   // switched between black and the photo
-    if (view.superview != field || field.subviews.lastObject != view) [field addSubview:view];
+    // A full-width sleeve lives on the field even when the field itself is covered.
+    UIView *picture = nil;
+    if (SGRPlayerCoverReplaced() && !SGRPlayerMotionShowing()) {
+        Class motion = objc_lookUpClass("SGRPlayerMotionView");
+        for (UIView *child in field.subviews.reverseObjectEnumerator) {
+            if (![child isKindOfClass:motion]) continue;
+            picture = child;
+            break;
+        }
+    }
+    if (picture) {
+        if (field.subviews.lastObject != picture) [field bringSubviewToFront:picture];
+        NSArray *layers = field.subviews;
+        if (layers.count < 2 || layers[layers.count - 2] != view)
+            [field insertSubview:view belowSubview:picture];
+    } else if (view.superview != field || field.subviews.lastObject != view) [field addSubview:view];
     // The field under it holds still from now on (PlayerField.x's fieldHeld).
     if (made) SGRPlayerHoldField();
     UIEdgeInsets bleed = field.bleed;

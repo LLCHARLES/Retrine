@@ -83,6 +83,7 @@ void SGRLookDressTabBar(UITabBar *bar, UIView *platter, NSArray<UIView *> *butto
 // NowPlayingBar/NowPlayingBar.x: `glass` is the card's pane. Without a look it only inks Spotify's white play, device
 // and add glyphs, which take no tint, on Aero Day's light card.
 void SGRLookDressCard(UIView *glass, UIView *bar, CGFloat radius);
+void SGRLookDressProgress(UIView *line, BOOL inSheet);
 // BarTransition.x: an effectless stand-in for a plated card, nil for an ordinary pane.
 UIVisualEffectView *SGRLookCarryPlate(UIView *glass);
 void SGRLookShapePlate(UIView *copy, CGFloat radius);

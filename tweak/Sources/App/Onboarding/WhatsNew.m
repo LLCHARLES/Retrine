@@ -67,7 +67,7 @@ static UIButton *communityButton(NSString *title, NSString *symbol, NSString *ur
     else config = [UIButtonConfiguration grayButtonConfiguration];
     config.buttonSize = UIButtonConfigurationSizeSmall;
     config.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
-    config.baseForegroundColor = UIColor.whiteColor;
+    config.baseForegroundColor = SGPagePrimary();
     config.contentInsets = NSDirectionalEdgeInsetsMake(12, 12, 12, 12);
     config.title = title;
     config.titleLineBreakMode = NSLineBreakByTruncatingTail;
@@ -88,7 +88,7 @@ static UIButton *communityButton(NSString *title, NSString *symbol, NSString *ur
 - (instancetype)init {
     if (!(self = [super initWithNibName:nil bundle:nil])) return nil;
     self.modalPresentationStyle = UIModalPresentationPageSheet;
-    SGPresentDark(self);
+    SGPresentInPageTheme(self);
     self.sheetPresentationController.prefersGrabberVisible = YES;
     return self;
 }
@@ -98,7 +98,7 @@ static UIButton *communityButton(NSString *title, NSString *symbol, NSString *ur
     icon.tintColor = SGAccentMark();
     // Commit titles start in lower case; a sentence on a sheet does not.
     NSString *line = change.text.length ? [[change.text substringToIndex:1].uppercaseString stringByAppendingString:[change.text substringFromIndex:1]] : @"";
-    UILabel *text = label(line, UIFontTextStyleBody, UIFontWeightRegular, UIColor.whiteColor);
+    UILabel *text = label(line, UIFontTextStyleBody, UIFontWeightRegular, SGPagePrimary());
     [text setContentHuggingPriority:UILayoutPriorityDefaultLow - 1 forAxis:UILayoutConstraintAxisHorizontal];
     UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[icon, text]];
     row.alignment = UIStackViewAlignmentFirstBaseline;
@@ -112,7 +112,7 @@ static UIButton *communityButton(NSString *title, NSString *symbol, NSString *ur
     // iOS 26 gives a sheet its own material; before it the sheet takes the mod's page color.
     if (@available(iOS 26.0, *)) {} else self.view.backgroundColor = SGPageBackground();
 
-    UILabel *title = label(SGL(@"settings.whatsnew.title", @"What's New in Retrine"), UIFontTextStyleLargeTitle, UIFontWeightBold, UIColor.whiteColor);
+    UILabel *title = label(SGL(@"settings.whatsnew.title", @"What's New in Retrine"), UIFontTextStyleLargeTitle, UIFontWeightBold, SGPagePrimary());
     title.textAlignment = NSTextAlignmentCenter;
     title.accessibilityTraits = UIAccessibilityTraitHeader;
     UILabel *version = label([NSString stringWithFormat:SGL(@"settings.whatsnew.version", @"Version %s"), SG_VERSION], UIFontTextStyleSubheadline, UIFontWeightRegular, SGGrey());
@@ -126,7 +126,7 @@ static UIButton *communityButton(NSString *title, NSString *symbol, NSString *ur
     for (SGUpdateChange *change in SGWhatsNewChanges()) {
         if (![change.kind isEqualToString:kind]) {
             kind = change.kind;
-            UILabel *heading = label(titleFor(kind), UIFontTextStyleTitle3, UIFontWeightSemibold, UIColor.whiteColor);
+            UILabel *heading = label(titleFor(kind), UIFontTextStyleTitle3, UIFontWeightSemibold, SGPagePrimary());
             heading.accessibilityTraits = UIAccessibilityTraitHeader;
             if (column.arrangedSubviews.count > 2) [column setCustomSpacing:28 afterView:column.arrangedSubviews.lastObject];
             [column addArrangedSubview:heading];

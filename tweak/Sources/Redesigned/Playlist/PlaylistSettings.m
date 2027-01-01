@@ -21,8 +21,7 @@ static const CGFloat kPill = 24, kPillPad = 9, kPillGlyph = 11, kPillWord = 18, 
 // A playlist as the redesign lays it out, from the top: the cover with its header and controls (a badge on the
 // cover while a tap opens it full screen), the pills, the tracks, and over them the back button, the pinned ⋯ and
 // its menu, Sort and Mix at its top while they are on it.
-static SGRPagePreview *playlistPreview(NSString *coverName, NSString *pillsName, NSString *sortMixName) {
-    SGRPagePreview *card = [[SGRPagePreview alloc] initWithLabel:SGL(@"settings.playlist.preview.a11y", @"Preview of a playlist")];
+static void buildPlaylist(SGRPagePreview *card, NSString *coverName, NSString *pillsName, NSString *sortMixName) {
     SGRPreviewHeader *header = SGRPreviewAddHeader(card, kCover, @"arrow.up.left.and.arrow.down.right", @"shuffle", @"plus");
     SGRDiscView *disc = [SGRDiscView new];
     disc.covered = YES;
@@ -89,7 +88,11 @@ static SGRPagePreview *playlistPreview(NSString *coverName, NSString *pillsName,
         [menu setRow:1 shown:sortMix];
         menu.overlay.accessibilityLabel = sortMix ? sortMixName : nil;
     };
-    return card;
+}
+
+static SGRPagePreview *playlistPreview(NSString *coverName, NSString *pillsName, NSString *sortMixName) {
+    return [[SGRPagePreview alloc] initWithLabel:SGL(@"settings.playlist.preview.a11y", @"Preview of a playlist")
+                                           build:^(SGRPagePreview *card) { buildPlaylist(card, coverName, pillsName, sortMixName); }];
 }
 
 UIViewController *SGRPlaylistSettingsPage(void) {
@@ -158,8 +161,7 @@ UIViewController *SGRPlaylistSettingsPage(void) {
 static const NSUInteger kLikedCover = 4, kLikedTracks = 4;
 static const CGFloat kLikedPillHeight = 22, kLikedPillGap = 6, kLikedFindHeight = 24;
 
-static SGRPagePreview *likedPreview(NSDictionary<NSString *, NSString *> *names) {
-    SGRPagePreview *card = [[SGRPagePreview alloc] initWithLabel:SGL(@"settings.liked.preview.a11y", @"Preview of Liked Songs")];
+static void buildLiked(SGRPagePreview *card, NSDictionary<NSString *, NSString *> *names) {
     SGRPreviewHeader *header = SGRPreviewAddHeader(card, kLikedCover, nil, @"shuffle", @"arrow.down.circle");
 
     UIView *findBar = SGRPreviewGlass();
@@ -225,7 +227,11 @@ static SGRPagePreview *likedPreview(NSDictionary<NSString *, NSString *> *names)
         [preview setPart:tracksWithArt.part shown:!hideCovers];
         [preview setPart:tracksNoArt.part shown:hideCovers];
     };
-    return card;
+}
+
+static SGRPagePreview *likedPreview(NSDictionary<NSString *, NSString *> *names) {
+    return [[SGRPagePreview alloc] initWithLabel:SGL(@"settings.liked.preview.a11y", @"Preview of Liked Songs")
+                                           build:^(SGRPagePreview *card) { buildLiked(card, names); }];
 }
 
 UIViewController *SGRLikedSettingsPage(void) {

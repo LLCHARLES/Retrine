@@ -550,6 +550,14 @@ static BOOL styled(UITextField *field, UIColor *color, UIUserInterfaceStyle styl
     return [field.tintColor isEqual:color] && field.overrideUserInterfaceStyle == style;
 }
 
+// The magnifier beside the field and the words in it are drawn in the theme's own ink.
+static BOOL inked(UITextField *field, UIColor *primary, UIColor *secondary) {
+    UIImageView *magnifier = nil;
+    for (UIView *view in field.superview.subviews) if ([view isKindOfClass:UIImageView.class]) magnifier = (UIImageView *)view;
+    UIColor *placeholder = [field.attributedPlaceholder attribute:NSForegroundColorAttributeName atIndex:0 effectiveRange:NULL];
+    return [magnifier.tintColor isEqual:primary] && [field.textColor isEqual:primary] && [placeholder isEqual:secondary];
+}
+
 static UIButton *clearButton(UIView *view) {
     if ([view isKindOfClass:UIButton.class] && [((UIButton *)view).currentTitle isEqual:@"Clear"]) return (UIButton *)view;
     for (UIView *child in view.subviews) {
@@ -826,7 +834,44 @@ static void checkLiveRows(UIWindow *window) {
     HARNESS_CHECK([((UIListContentConfiguration *)cell(1).contentConfiguration).secondaryText isEqual:@"A value too wide to display inline"]);
     HARNESS_CHECK([cell(2).accessoryView.accessibilityValue isEqual:@"Two"]);
     HARNESS_CHECK([((UILabel *)cell(3).accessoryView.subviews.firstObject).text isEqual:@"New"]);
-    [table removeFromSuperview];
+    [page.tableView removeFromSuperview];
+}
+
+// The same short value stands at the end of a short title and goes under one that would break beside it.
+static void checkCrowdedTitle(UIWindow *window) {
+    const CGFloat width = 440;
+    NSString *(^value)(void) = ^{ return @"Double tap"; };
+    // Measured, as the text styles are smaller on the Mac than on a phone.
+    NSDictionary *font = @{NSFontAttributeName: SGTitleFont()};
+    CGFloat room = width - [value() sizeWithAttributes:font].width;
+    NSString *title = @"Long";
+    while ([title sizeWithAttributes:font].width < room) title = [title stringByAppendingString:@" title"];
+    SGModPage *page = pageOf(@"Titles", @[SGStatRow(@"Short", value), SGStatRow(title, value)]);
+    UITableView *table = page.tableView;
+    table.frame = CGRectMake(0, 0, width, 600);
+    [window addSubview:table];
+    [table layoutIfNeeded];
+    UITableViewCell *shortTitle = [table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]];
+    UITableViewCell *longTitle = [table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:0]];
+    HARNESS_CHECK([((UILabel *)shortTitle.accessoryView).text isEqual:@"Double tap"]);
+    HARNESS_CHECK(!longTitle.accessoryView);
+    HARNESS_CHECK([((UIListContentConfiguration *)longTitle.contentConfiguration).secondaryText isEqual:@"Double tap"]);
+    [page.tableView removeFromSuperview];
+}
+
+static void checkNoResults(SGSettingsResults *search) {
+    search.field.text = @"zzzzzz";
+    [search.field sendActionsForControlEvents:UIControlEventEditingChanged];
+    HARNESS_AWAIT(search.tableView.backgroundView != nil);
+    [search.tableView layoutIfNeeded];
+    UILabel *message = search.tableView.backgroundView.subviews.firstObject;
+    CGFloat middle = CGRectGetMidY([message convertRect:message.bounds toView:nil]);
+    CGRect field = [search.field convertRect:search.field.bounds toView:nil];
+    HARNESS_CHECK(message.window && message.text.length);
+    HARNESS_CHECK(middle > 0 && middle < CGRectGetMinY(field) - 44);
+    search.field.text = @"";
+    [search.field sendActionsForControlEvents:UIControlEventEditingChanged];
+    HARNESS_CHECK(!search.tableView.backgroundView);
 }
 
 @interface SearchScene : UIResponder <UIWindowSceneDelegate>
@@ -889,6 +934,7 @@ static void checkLiveRows(UIWindow *window) {
         [NSNotificationCenter.defaultCenter postNotificationName:SGPageThemeDidChange object:SGPageColors];
         HARNESS_CHECK(styled(search.field, UIColor.blueColor, UIUserInterfaceStyleLight));
         HARNESS_CHECK(styled(bar, UIColor.blueColor, UIUserInterfaceStyleLight));
+        HARNESS_CHECK(inked(bar, UIColor.blackColor, UIColor.darkGrayColor));
         HARNESS_AWAIT([clearButton(results).tintColor isEqual:UIColor.blueColor]);
         SGPageColors = nil;
         [NSNotificationCenter.defaultCenter postNotificationName:SGPageThemeDidChange object:nil];
@@ -898,6 +944,13 @@ static void checkLiveRows(UIWindow *window) {
         HARNESS_CHECK(search.active && results.window);
         checkRebuilds(page, YES);
         checkRebuilds(cached, NO);
+        [nav pushViewController:[UIViewController new] animated:NO];
+        HARNESS_AWAIT(!search.field.window && !nav.transitionCoordinator);
+        [nav popViewControllerAnimated:YES];
+        HARNESS_AWAIT(search.field.window && nav.transitionCoordinator);
+        search.active = YES;
+        HARNESS_AWAIT(!nav.transitionCoordinator);
+        checkNoResults(search);
         search.active = NO;
         HARNESS_AWAIT(!results.window && !search.transitionCoordinator);
         checkSearchMargins(page);
@@ -906,6 +959,7 @@ static void checkLiveRows(UIWindow *window) {
             checkSnapshots(self.window);
             checkPictures();
             checkLiveRows(self.window);
+            checkCrowdedTitle(self.window);
         }
         printf("PASS settings search tint: %s, cached and active, preferences and theme, Clear\n", key.UTF8String);
         exit(0);

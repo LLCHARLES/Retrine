@@ -381,8 +381,7 @@ static SGLyricsRequestContext *fixtureTranslationsIn(SGLyricsRequestContext *con
 static NSArray *fixtureTranslatedLines(NSArray *lines, NSDictionary *byLine) {
     return sg_realCommunity ? SGMusixmatchTranslatedLines(lines, byLine) : sg_translatedLines;
 }
-SGModRow *SGStatActionRow(NSString *title, NSString *subtitle, NSString *(^value)(void), void (^action)(void)) { return nil; }
-SGModRow *SGWithStyle(SGModRow *row, SGActionStyle style) { return row; }
+SGModRow *SGKeyRow(NSString *title, NSString *subtitle, BOOL (^saved)(void), void (^action)(void)) { return nil; }
 UIViewController *SGTopController(void) { return nil; }
 static NSArray<SGModRow *> *pageActions;
 static NSArray<SGSource *> *pageSources;

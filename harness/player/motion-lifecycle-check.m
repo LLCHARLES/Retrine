@@ -61,7 +61,8 @@ static BOOL SGRLandscapeCoverUsesClip(void) { return landscapeCover; }
 static SGRPlayerBackgroundKind storedNoClip = SGRPlayerBackgroundColours;
 static BOOL stillOn, visualiserOn;
 static SGRPlayerBackgroundKind SGRPlayerArtworkBackground(void) { return SGRPlayerBackgroundAnimated; }
-static SGRPlayerBackgroundKind SGRPlayerBackground(void) { return SGRPlayerBackgroundAnimated; }
+static SGRPlayerBackgroundKind playerBackground = SGRPlayerBackgroundAnimated;
+static SGRPlayerBackgroundKind SGRPlayerBackground(void) { return playerBackground; }
 static SGRPlayerBackgroundKind SGRPlayerNoClipBackground(void) { return storedNoClip; }
 static BOOL SGRPlayerStillOn(void) { return stillOn; }
 static BOOL SGRPlayerAnimatedVisualiserOn(void) { return visualiserOn; }
@@ -1021,8 +1022,14 @@ static void foregroundMemoryWarning(void) {
     evict();
     HARNESS_CHECK(!showStill() && !list.layer.mask);
     harnessArtwork = imageOf(300, 300);
+    __block BOOL fullScreen = NO;
+    id observer = [NSNotificationCenter.defaultCenter addObserverForName:SGRPlayerMotionDidChangeNotification
+        object:nil queue:nil usingBlock:^(NSNotification *note) { fullScreen = SGRPlayerMotionShowing(); }];
     HARNESS_CHECK(showStill() && sg_motion.stillImage == harnessArtwork && list.layer.mask);
+    HARNESS_CHECK(fullScreen);
     evict();
+    HARNESS_CHECK(!fullScreen);
+    [NSNotificationCenter.defaultCenter removeObserver:observer];
     post(SGRPlayerVisibilityDidChangeNotification);
     HARNESS_CHECK(list.layer.mask && !sg_motion);
     evict();
@@ -1838,6 +1845,8 @@ int main(void) { @autoreleasepool { @try {
     {
         id savedFollower = sg_follower;
         sg_follower = nil;   // non-animated background: no motion follower
+        playerBackground = SGRPlayerBackgroundStill;
+        harnessAnimated = NO;
         harnessCoverFills = YES;
         harnessPlayingURI = @"spotify:track:fullwidth";
         UIGraphicsImageRendererFormat *fmt = [UIGraphicsImageRendererFormat preferredFormat];
@@ -1851,15 +1860,29 @@ int main(void) { @autoreleasepool { @try {
         nativeMask.frame = fixtureSleeve.bounds;
         nativeMask.backgroundColor = UIColor.blackColor.CGColor;
         fixtureSleeve.layer.mask = nativeMask;
+        __block BOOL replaced = NO;
+        id observer = [NSNotificationCenter.defaultCenter addObserverForName:SGRPlayerMotionDidChangeNotification
+            object:nil queue:nil usingBlock:^(NSNotification *note) { replaced = SGRPlayerCoverReplaced(); }];
         field_viewWillAppear();
         field_viewDidAppear();
         SGRPlayerMotionFieldLaidOut();
+        HARNESS_CHECK(replaced && !SGRPlayerMotionShowing());
         HARNESS_CHECK(sg_motion && sg_motion.fullWidth && sg_motion.stillImage == bigCover);
         HARNESS_CHECK(SGRPlayerCoverHidden() && fixtureSleeve.layer.mask && fixtureSleeve.layer.mask.opacity == 0);
+        for (NSNumber *choice in @[@(SGRLyricsBackgroundStill), @(SGRLyricsBackgroundColours)]) {
+            lyricsBackground = choice.integerValue;
+            SGRPlayerMotionFieldLaidOut();
+            HARNESS_CHECK(!replaced && !SGRPlayerCoverReplaced());
+            lyricsBackground = SGRLyricsBackgroundPlayer;
+            SGRPlayerMotionFieldLaidOut();
+            HARNESS_CHECK(replaced && sg_motion.fullWidth && sg_motion.stillImage == bigCover);
+        }
         // Dismiss player: clears sg_motion.
         field_viewWillDisappear();
         field_viewDidDisappear();
         HARNESS_CHECK(!sg_motion && fixtureSleeve.layer.mask == nativeMask && nativeMask.opacity == 1);
+        HARNESS_CHECK(!replaced);
+        [NSNotificationCenter.defaultCenter removeObserver:observer];
         // Reopen player on the same song with unchanged dimensions and no new artwork publication.
         field_viewWillAppear();
         field_viewDidAppear();
@@ -1891,6 +1914,8 @@ int main(void) { @autoreleasepool { @try {
         HARNESS_CHECK(sg_coverClip == square && !sg_motion);
         sg_coverClip = nil;
         harnessCoverFills = NO;
+        harnessAnimated = YES;
+        playerBackground = SGRPlayerBackgroundAnimated;
         sg_follower = savedFollower;
         puts("motion lifecycle: full-width cover restores on reopen and preserves square clip");
     }

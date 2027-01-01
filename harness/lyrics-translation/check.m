@@ -171,6 +171,7 @@ SGLyricsResult *SGLyricsPlainResult(NSArray<NSString *> *rows) { return nil; }
 static NSString *testLanguage;
 NSString *SGLyricsTranslationLanguage(void) { return testLanguage; }
 SGModRow *SGStatActionRow(NSString *t, NSString *s, NSString *(^v)(void), void (^a)(void)) { SGModRow *r = [SGModRow new]; r.title = t; r.subtitle = s; r.value = v; r.action = a; return r; }
+SGModRow *SGKeyRow(NSString *t, NSString *s, BOOL (^saved)(void), void (^a)(void)) { return SGStatActionRow(t, s, ^NSString *{ return saved() ? @"Saved" : @"Add"; }, a); }
 SGModRow *SGOptionRow(NSString *t, NSString *s, NSString *k) { return nil; }
 SGModRow *SGSwitchRow(NSString *t, NSString *s, NSString *k) { SGModRow *r = [SGModRow new]; r.title = t; r.subtitle = s; r.key = k; return r; }
 id SGKaraokeTrackFor(NSString *trackID) { return nil; }

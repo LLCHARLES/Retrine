@@ -1672,6 +1672,17 @@
 "settings.automix.title" = "AutoMix";
 "menu.automix_transition" = "Переход AutoMix";
 "settings.automix.local" = "На устройстве";
+"settings.automix.best" = "Лучший микс";
+"settings.automix.best_note" = "Упорядочить следующие треки по темпу и тональности. Добавленные вручную останутся в начале очереди.";
+"settings.automix.songaware" = "Переходы с учётом трека";
+"settings.automix.songaware_note" = "Ритм, тональность и вокал определяют начало, длительность и эффект перехода. Заданная длительность используется только при нехватке данных. Сохранённые переходы в приоритете.";
+"settings.automix.failed" = "Не удалось изменить очередь. Попробуйте ещё раз.";
+"settings.automix.insufficient" = "Слишком мало треков с данными о темпе.";
+"settings.automix.reordered" = "Очередь отсортирована по темпу и тональности.";
+"settings.automix.unavailable" = "Включите плейлист или альбом на этом устройстве без Jam и DJ.";
+"settings.automix.unchanged" = "Треки уже в оптимальном порядке.";
+"settings.automix.unsupported" = "Лучший микс недоступен в этой версии Spotify.";
+"settings.mod.licenses.oxify.subtitle" = "AutoMix · Лицензия MIT";
 "settings.automix.edit_note" = "Выберите «На устройстве», добавьте две песни в очередь и установите скорость 1×, чтобы изменить переход.";
 "settings.automix.time" = "%ld:%02ld,%ld";
 "settings.automix.pair" = "%@ → %@";
@@ -2970,8 +2981,6 @@
 "settings.lyricssources.deezer.field.placeholder" = "Ваш cookie ARL";
 "settings.lyricssources.deezer.row.subtitle" = "Тексты с вашим cookie входа Deezer";
 "settings.lyricssources.deezer.row.title" = "Deezer ARL";
-"settings.lyricssources.deezer.status.off" = "Выкл.";
-"settings.lyricssources.deezer.status.set" = "Задан";
 "settings.lyricssources.deezer.subtitle" = "Пословный и построчный тайминг, ваш ARL";
 "settings.lyricssources.genie.subtitle" = "Построчный тайминг, корейский каталог";
 "settings.lyricssources.genius.subtitle" = "Без синхронизации, когда нигде больше нет текста";
@@ -3167,6 +3176,12 @@
 "settings.main.live_activity.title" = "Live Activity";
 "settings.main.lock_screen.title" = "Экран блокировки";
 "settings.main.look.header" = "Вид и навигация";
+"settings.music_preset.title" = "Пресет Apple Music";
+"settings.music_preset.customized" = "Изменён";
+"settings.music_preset.reapply" = "Применить снова";
+"settings.music_preset.restore" = "Восстановить прежние настройки";
+"settings.music_preset.confirm" = "Все изменения этих настроек после первого применения пресета будут отменены.";
+"settings.music_preset.intro" = "Переключитесь на оформление Apple Music. Галочкой отмечены настройки, которые уже совпадают. Некоторые изменения требуют перезапуска. Позже можно восстановить исходные настройки.";
 "settings.main.lyrics.title" = "Текст песни";
 "settings.main.mod.title" = "Мод";
 "settings.main.outside.header" = "Вне Spotify и устройства";
@@ -4319,6 +4334,8 @@
 "settings.player.bg_desc.visualizer" = "Звучание песни в стилях «Холмы», «Полосы», «Туманность» или «Ореол», либо синхронизированный текст в «Текст», «Постер» или «Кадр» поверх неподвижного живого фона. Выберите стиль ниже; на паузе и в тишине движение затихает.";
 "settings.player.bg_suffix" = " фон";
 "settings.player.bg_visualizer.format" = "Фон визуализатора, %@";
+"settings.player.ai_skip.subtitle" = "Учитывается только основной исполнитель: значок Spotify, биография или ваша отметка. Некоторые ИИ-треки всё же могут прозвучать.";
+"settings.player.ai_skip.title" = "Пропускать музыку ИИ";
 "settings.player.blocked_artists.title" = "Заблокированные исполнители";
 "settings.player.bottom_sheets.header" = "Нижние панели";
 "settings.player.buttons.footer" = "В плеере отображаются выбранные кнопки. Применяется после перезапуска Spotify.";
@@ -4690,7 +4707,7 @@
 "settings.search.pip.keywords" = "PiP картинка в картинке плавающий текст видео";
 "settings.search.placeholder" = "Поиск";
 "settings.search.plan_label.keywords" = "ваш тариф spotify free premium боковое меню значок фон метка аккаунт цвет текста контраст скрыть";
-"settings.search.playback.keywords" = "таймер сна заблокированные исполнители песни lossless импорт предзагрузка";
+"settings.search.playback.keywords" = "таймер сна заблокированные исполнители песни lossless импорт предзагрузка пропускать музыку ИИ AI";
 "settings.search.player.keywords" = "сейчас играет перемешать повтор жесты очередь";
 "settings.search.playlists.keywords" = "страница плейлиста обложка альбома";
 "settings.search.premium_ads_privacy.keywords" = "реклама блокировка телеметрия отслеживание конфиденциальность спонсоры";
@@ -5119,7 +5136,6 @@
 "settings.translation.deepl.error.unreadable" = "Не удалось прочитать ответ DeepL. Попробуйте снова.";
 "settings.translation.deeplkey.message" = "«Перевести через DeepL» отправляет текст песни в DeepL с вашим ключом с deepl.com/your-account/keys. Ключ остаётся на этом iPhone.";
 "settings.translation.deeplkey.placeholder" = "API-ключ";
-"settings.translation.deeplkey.set" = "Задан";
 "settings.translation.deeplkey.subtitle" = "Перевод любой песни с вашим ключом DeepL";
 "settings.translation.deeplkey.title" = "API-ключ DeepL";
 "settings.translation.download.message" = "Загрузите язык песни и ваш язык перевода в Настройки > Приложения > Перевод > Языки и попробуйте снова.";
@@ -5145,7 +5161,6 @@
 "settings.translation.geminikey.alert.message" = "«Перевести через Gemini» отправляет текст песни в Google с вашим ключом из Google AI Studio. Ключ остаётся на этом iPhone.";
 "settings.translation.geminikey.alert.title" = "API-ключ Gemini";
 "settings.translation.geminikey.placeholder" = "API-ключ";
-"settings.translation.geminikey.status.set" = "Задан";
 "settings.translation.google.error.busy" = "Google Переводчик сейчас перегружен. Попробуйте через минуту.";
 "settings.translation.google.error.disabled" = "Сначала включите Google Переводчик в Текст песни › Перевод и ИИ.";
 "settings.translation.google.error.language" = "Выберите допустимый язык для Google Переводчика.";
@@ -5261,7 +5276,6 @@
 "settings.translation.openaikey.baseurl" = "Базовый URL";
 "settings.translation.openaikey.key" = "API-ключ";
 "settings.translation.openaikey.model" = "Модель";
-"settings.translation.openaikey.set" = "Задан";
 "settings.translation.partial.title" = "Переведено частично";
 "settings.translation.prompt.default" = "По умолчанию";
 "settings.translation.prompt.edited" = "Изменён";
@@ -5767,6 +5781,7 @@
 "updater.development" = "Development";
 "updater.enterprise" = "Enterprise";
 "updater.expired" = "Срок действия сертификата подписи или профиля истёк.";
+"updater.expires" = "Истекает %@";
 "updater.files" = "Выберите файл .p12 и соответствующий .mobileprovision";
 "updater.import_access" = "У приложения нет доступа к своей частной группе в Связке ключей. Проверьте права, указанные при подписи приложения.";
 "updater.import_certificate" = "Выберите файл .p12 с одним действующим сертификатом подписи, соответствующим этому профилю.";
@@ -5782,10 +5797,9 @@
 "updater.invalid" = "Используйте ID с точками, например com.example.app. В каждой части допустимы только буквы, цифры и дефисы.";
 "updater.ipa_error" = "Выберите читаемый расшифрованный файл .ipa Spotify.";
 "updater.mismatch" = "Этим сертификатом нельзя подписать %@. Выберите другой Bundle ID или сертификат.";
-"updater.newer" = "Доступно обновление · Spotify %@";
-"updater.notes" = "Описание релиза";
-"updater.older" = "Старая версия · Spotify %@";
-"updater.running" = "Установлено · Работает в Spotify %@";
+"updater.newer" = "Доступно обновление · %@";
+"updater.older" = "Старая версия · %@";
+"updater.running" = "Установлено · %@";
 "updater.no_release" = "Сначала проверьте релизы";
 "updater.package_error" = "Не удалось открыть подписанный IPA. Проверьте свободное место и попробуйте снова.";
 "updater.packaging" = "Упаковка Retrine…";
@@ -5818,7 +5832,6 @@
 "updater.stage_error" = "Не удалось подготовить этот релиз. Проверьте подключение и свободное место или выберите другую версию.";
 "updater.store" = "App Store";
 "updater.store_error" = "Профили App Store нельзя установить напрямую.";
-"updater.whats_new" = "Что нового в %@";
 "updater.widgets" = "Виджеты не сохранятся";
 "updater.continue" = "Продолжить без этих функций";
 "updater.no_spotify_widget" = "В эту установку не войдёт виджет Spotify.";

@@ -36,6 +36,7 @@ BOOL SGRPlayerLandscapeCovers(UIWindow *window) { return NO; }
 BOOL SGRPlayerSkinShowing(void) { return NO; }
 SGRLook *SGRLookNow(void) { return nil; }
 void SGRLookDressCard(UIView *glass, UIView *bar, CGFloat radius) {}
+void SGRLookDressProgress(UIView *line, BOOL inSheet) {}
 UIFont *SGRLookFont(UIFont *font) { return font; }
 CGRect SGRTabBarGlassRow(UIView *host) { return CGRectNull; }
 BOOL SGRUIKitTabBarOn(void) { return NO; }

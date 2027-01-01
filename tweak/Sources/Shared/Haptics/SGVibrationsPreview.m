@@ -4,7 +4,7 @@
 // crest and the further it carries; at the lowest it dies out a few rings in. Music Haptics' taps, while it
 // is on and the page shows, send out a low crest of their own that fades within the inner rings.
 //
-// Each ring is a CAReplicatorLayer copying one white dot and one accent dot around it, so a ring is
+// Each ring is a CAReplicatorLayer copying one dot in the page's ink and one accent dot around it, so a ring is
 // animated by animating its two dots. The animations are additive keyframes that start and end at nothing,
 // so a crest sent while another runs passes through it instead of cutting it off, and nothing runs between
 // taps: no display link, no animation left over. With Reduce Motion nothing moves: every ring lights up at
@@ -92,7 +92,6 @@ static CAKeyframeAnimation *keyframes(NSString *path, NSArray *values, NSArray<N
     _dots = [NSMutableArray array];
     _crests = [NSMutableArray array];
     CGPoint centre = CGPointMake(kField / 2, kField / 2);
-    UIColor *accent = SGAccentMark();
     for (NSInteger ring = 0; ring < kRings; ring++) {
         CGFloat radius = kFirstRadius + ring * kRingGap;
         NSInteger count = MAX(6, lround(2 * M_PI * radius / kDotGap));
@@ -104,10 +103,10 @@ static CAKeyframeAnimation *keyframes(NSString *path, NSArray *values, NSArray<N
         replicator.transform = CATransform3DMakeRotation(ring % 2 ? M_PI / count : 0, 0, 0, 1);
         // Fainter outward, so the field has no hard edge.
         CGFloat rest = 0.46 - 0.34 * ring / (kRings - 1);
-        CALayer *dot = [self dotOfSize:kDot colour:UIColor.whiteColor];
+        CALayer *dot = [self dotOfSize:kDot];
         dot.position = CGPointMake(centre.x + radius, centre.y);
         dot.opacity = rest;
-        CALayer *crest = [self dotOfSize:kDot colour:accent];
+        CALayer *crest = [self dotOfSize:kDot];
         crest.position = dot.position;
         crest.opacity = 0;
         [replicator addSublayer:dot];
@@ -116,13 +115,12 @@ static CAKeyframeAnimation *keyframes(NSString *path, NSArray *values, NSArray<N
         [_dots addObject:dot];
         [_crests addObject:crest];
     }
-    _middle = [self dotOfSize:kMiddle colour:accent];
+    _middle = [self dotOfSize:kMiddle];
     _middle.position = centre;
     _middle.opacity = 0.9;
     [_field addSublayer:_middle];
 
     _caption = [UILabel new];
-    _caption.textColor = SGGrey();
     _caption.textAlignment = NSTextAlignmentCenter;
     _caption.numberOfLines = 0;
     [self addSubview:_caption];
@@ -131,15 +129,27 @@ static CAKeyframeAnimation *keyframes(NSString *path, NSArray *values, NSArray<N
     self.isAccessibilityElement = YES;
     self.accessibilityTraits = UIAccessibilityTraitButton;
     self.accessibilityLabel = SGL(@"settings.vibrations.preview.a11y", @"Vibrations preview, rings of dots that ripple out from the middle with each tap");
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(restyle) name:SGPageThemeDidChange object:nil];
+    [self restyle];
     [self reload];
     return self;
 }
 
-- (CALayer *)dotOfSize:(CGFloat)size colour:(UIColor *)colour {
+- (void)restyle {
+    CGColorRef ink = SGPagePrimary().CGColor, accent = SGAccentMark().CGColor;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    for (CALayer *dot in _dots) dot.backgroundColor = ink;
+    for (CALayer *crest in _crests) crest.backgroundColor = accent;
+    _middle.backgroundColor = accent;
+    [CATransaction commit];
+    _caption.textColor = SGGrey();
+}
+
+- (CALayer *)dotOfSize:(CGFloat)size {
     CALayer *dot = [CALayer layer];
     dot.bounds = CGRectMake(0, 0, size, size);
     dot.cornerRadius = size / 2;
-    dot.backgroundColor = colour.CGColor;
     return dot;
 }
 

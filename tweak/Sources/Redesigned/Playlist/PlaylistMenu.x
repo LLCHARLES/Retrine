@@ -20,9 +20,7 @@
 // language that goes stale the day Spotify adds a row -- the same trap the album's footer and the artist's
 // sections are written to avoid. Spotify keeps its rows; the mod adds to them.
 //
-// Which sheet is the playlist's: the ⋯ that opened it is the redesign's own pinned button
-// (Kit/SGRActionRow.h), so it records its page as it is tapped and a sheet that appears within
-// SGRPinnedMoreWindow of that belongs to it. Under the native look nothing pins a ⋯ and nothing here runs.
+// The pinned ⋯ hands its page to the exact sheet taken over by the system menu.
 //
 // What each row does is fire Spotify's own pill, so the action, the sheet Sort opens and the state Mix
 // keeps are all Spotify's; the words are read off the pills for the same reason. The pills sit in a list
@@ -398,26 +396,26 @@ static UIView *curationIn(UIView *page) {
     return found;
 }
 
-// The page this sheet belongs to, decided once and only from the ⋯ that opened it. What the page has to
-// show is decided pass by pass below, never here: a sheet turned down because the page was not ready yet
-// would stay turned down for as long as it was open.
-static UIView *pageFor(UIViewController *menu) {
-    id decided = objc_getAssociatedObject(menu, &kDecidedKey);
-    if (decided) return decided == NSNull.null ? nil : decided;
-    UIView *page = SGRPinnedMoreRecentPage();
-    objc_setAssociatedObject(menu, &kDecidedKey, page ?: (id)NSNull.null, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    return page;
-}
-
-static void install(UIViewController *menu) {
+void SGRPlaylistMenuInstall(UIViewController *menu) {
     UIView *root = menu.viewIfLoaded;
-    UIView *page = root ? pageFor(menu) : nil;
-    if (!page) return;
+    UIView *page = SGRPinnedMorePageForSheet(menu);
+    SGRMenuBlock *block = objc_getAssociatedObject(menu, &kBlockKey);
+    if (!page) {
+        if (block) {
+            UITableView *table = tableIn(root, 0);
+            if (table.tableHeaderView == block) table.tableHeaderView = nil;
+            if (table.tableFooterView == block) table.tableFooterView = nil;
+            objc_setAssociatedObject(menu, &kBlockKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        if (objc_getAssociatedObject(menu, &kDecidedKey))
+            objc_setAssociatedObject(menu, &kDecidedKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        return;
+    }
+    if (!root || objc_getAssociatedObject(menu, &kDecidedKey)) return;
     UITableView *table = tableIn(root, 0);
     CGFloat width = table.bounds.size.width;
     if (!table || width <= 0) return;
     // Spotify already uses the header on some sheets; there the rows go under its own instead.
-    SGRMenuBlock *block = objc_getAssociatedObject(menu, &kBlockKey);
     BOOL inFooter = block ? [objc_getAssociatedObject(block, &kBlockKey) boolValue] : NO;
     if (!block) {
         BOOL headerFree = !table.tableHeaderView || table.tableHeaderView.bounds.size.height < 1;
@@ -469,7 +467,7 @@ static void install(UIViewController *menu) {
 %hook _TtC24ContextMenu_InternalImpl25ContextMenuViewController
 - (void)viewDidLayoutSubviews {
     %orig;
-    install((UIViewController *)self);
+    SGRPlaylistMenuInstall((UIViewController *)self);
 }
 %end
 

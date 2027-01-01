@@ -381,8 +381,7 @@ NSArray<SGModRow *> *SGOnDeviceTranslatorRows(void) {
 }
 
 SGModRow *SGGeminiKeyRow(void) {
-    return SGStatActionRow(SGL(@"settings.translation.ai.key.title", @"API key"), nil,
-                           ^NSString *{ return SGGeminiKeySet() ? SGL(@"settings.translation.geminikey.status.set", @"Set") : SGL(@"common.off", @"Off"); }, ^{ askForKey(); });
+    return SGKeyRow(SGL(@"settings.translation.ai.key.title", @"API key"), nil, ^BOOL { return SGGeminiKeySet(); }, ^{ askForKey(); });
 }
 
 // Up to 1000 models a page; a reply with nextPageToken asks for the following one.

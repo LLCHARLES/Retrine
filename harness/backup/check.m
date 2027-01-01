@@ -604,6 +604,7 @@ static void checkHiddenReleaseBackups(NSUserDefaults *store, NSString *suite) {
     NSDictionary *retrine = @{SGRKeyFollowingHideNonReleases: @YES,
                               SGRKeyFollowingHiddenReleases: @{album: @[@"Live Killers", @"Queen"]},
                               SGKeyArtistAIBadge: @NO,
+                              SGKeyArtistAISkip: @YES,
                               SGKeyArtistAIOverrides: @{artist: @YES}};
     NSDictionary *retrineExported = exportSettings(retrine);
     HARNESS_CHECK([retrineExported isEqual:retrine]);
@@ -615,6 +616,7 @@ static void checkHiddenReleaseBackups(NSUserDefaults *store, NSString *suite) {
                                 @{SGRKeyFollowingHiddenReleases: @{artist: @[@"Live Killers", @"Queen"]}},
                                 @{SGRKeyFollowingHiddenReleases: @{album: @[@"Only Title"]}},
                                 @{SGKeyArtistAIBadge: @"yes"},
+                                @{SGKeyArtistAISkip: @1},
                                 @{SGKeyArtistAIOverrides: @{album: @YES}},
                                 @{SGKeyArtistAIOverrides: @{artist: @1}}]) {
         NSString *badKey = bad.allKeys.firstObject;
@@ -625,6 +627,8 @@ static void checkHiddenReleaseBackups(NSUserDefaults *store, NSString *suite) {
         HARNESS_CHECK([[store objectForKey:badKey] isEqual:retrine[badKey]] && [[store objectForKey:SGKeySponsorBlock] isEqual:@YES]);
         HARNESS_CHECK(!exportSettings(bad)[badKey]);
     }
+    importSettings(@{SGKeyArtistAISkip: @NO}, store, retrine);
+    HARNESS_CHECK([[store objectForKey:SGKeyArtistAISkip] isEqual:@NO]);
     [store removePersistentDomainForName:suite];
     puts("backup: hidden releases round-trip; a malformed list is skipped alone");
 }

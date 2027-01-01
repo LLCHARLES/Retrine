@@ -575,7 +575,7 @@ typedef NS_ENUM(NSInteger, SGAddTabSection) {
         SGFillActionCell(cell, SGL(@"settings.addtab.automatic_icon", @"Use automatic icon"), nil, NO);
     } else if (!_stock && path.row == 0) {
         SGFillCell(cell, SGL(@"settings.addtab.link.title", @"Link"), _draft.uri ? nil : SGL(@"settings.addtab.link.placeholder", @"Choose a page or paste a link"), nil, @"link");
-        if (_draft.uri) SGEndWithValue(cell, _draft.uri);
+        if (_draft.uri) SGEndWithValue(table, cell, _draft.uri);
         else cell.accessoryView = SGChevronView();
     } else {
         SGFillCell(cell, SGL(@"settings.addtab.icon.title", @"Icon"), _draft.icon ? iconSummary(_draft) : SGL(@"settings.addtab.automatic", @"Automatic"), nil, @"square.grid.2x2");

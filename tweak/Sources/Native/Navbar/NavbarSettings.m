@@ -263,7 +263,7 @@ typedef NS_ENUM(NSInteger, SGNavbarSection) {
             break;
         case SGNavbarSectionSplit:
             if (path.row == 1) {
-                SGFillStartPageCell(cell, SGNavbarShownTabs);
+                SGFillStartPageCell(table, cell, SGNavbarShownTabs);
                 break;
             }
             else if (path.row == 2) SGFillCell(cell, SGL(@"settings.taps.title", @"Double tap and hold"), SGL(@"settings.taps.subtitle", @"On the tabs and the mini player"), nil, @"hand.tap");

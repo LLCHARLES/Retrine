@@ -982,6 +982,7 @@ void SGRArtistSupplyBiography(UIView *page, NSString *biography) {
     SGRArtistHeaderReference *reference = objc_getAssociatedObject(page, &kPageHeaderKey);
     if (![reference.artist isEqual:SGRArtistPageArtist(page, NULL)]) return;
     BOOL disclosed = SGArtistAIDisclosed(biography);
+    if (disclosed) SGArtistPageDetectedAI(reference.artist);
     if (disclosed == reference.disclosed) return;
     reference.disclosed = disclosed;
     [reference.header setNeedsLayout];
@@ -1147,9 +1148,10 @@ static void applyHeader(UIView *header, BOOL full) {
     full |= !info.rowFound;
     if (full) {
         BOOL enabled = SGEnabled(SGKeyArtistAIBadge);
-        BOOL nativeBadge = enabled && SGFirstView(header, ^BOOL(UIView *part) {
+        BOOL nativeBadge = SGFirstView(header, ^BOOL(UIView *part) {
             return SGArtistAINativeMarker(part.accessibilityIdentifier) || SGArtistAINativeMarker(part.accessibilityLabel);
         }) != nil;
+        if (nativeBadge) SGArtistPageDetectedAI(pageArtist);
         info.showsArtistAI = enabled && SGArtistIsAI(pageArtist, [NSUserDefaults.standardUserDefaults dictionaryForKey:SGKeyArtistAIOverrides],
             nativeBadge, reference.disclosed);
         if (enabled && info.chooseLogo && !info.titleMenu) {

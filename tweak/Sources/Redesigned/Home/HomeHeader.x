@@ -146,6 +146,7 @@ static NSString *const kMusicChip = @"home-feed-music-chip";
 static NSString *const kFollowingChip = @"home-feed-music-following-chip";
 static NSString *const kDefaultChip = @"home-feed-default";
 static NSString *const kPodcastsChip = @"home-feed-podcasts-chip";
+static NSString *const kPodcastFollowingChip = @"home-feed-podcasts-following-chip";
 static NSString *const kAudiobooksChip = @"home-feed-audiobooks-chip";
 static NSString *sg_followingLabel;
 
@@ -197,6 +198,10 @@ static NSArray<UIControl *> *chips(UIStackView *stack) {
         UIControl *chip = (UIControl *)v, *previous = byID[identifier];
         if (!previous || preferChip(chip, previous)) byID[identifier] = chip;
     });
+    // Spotify can leave Podcasts' Following control mounted after switching feeds.
+    if (byID[kPodcastFollowingChip] && (!filterChosen(byID[kPodcastsChip]) || filterChosen(byID[kDefaultChip]) ||
+        filterChosen(byID[kMusicChip]) || filterChosen(byID[kAudiobooksChip])))
+        [byID removeObjectForKey:kPodcastFollowingChip];
     NSString *label = byID[kFollowingChip].accessibilityLabel;
     if (label.length) sg_followingLabel = [label copy];
     NSArray *order = @[kDefaultChip, kMusicChip, kFollowingChip, kPodcastsChip, kAudiobooksChip];

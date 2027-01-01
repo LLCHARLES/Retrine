@@ -109,8 +109,8 @@ static const CGFloat kControlWidth = 144;
 - (void)viewWillLayoutSubviews {
     [super viewWillLayoutSubviews];
     UIEdgeInsets margins = self.tableView.layoutMargins;
-    CGFloat height = SGSearchBarHeight();
     _search.searchTextField.font = SGSearchFont();
+    CGFloat height = SGSearchBarHeight(_search);
     _search.frame = CGRectMake(margins.left - 8, 4, self.tableView.bounds.size.width - margins.left - margins.right + 16, height);
     SGFitNote(self.tableView, _header, height + 12, 0);
 }

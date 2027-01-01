@@ -59,7 +59,7 @@ static char kDoneHostKey, kDoneButtonKey, kLabelStyleKey, kLabelObservedKey;
 static char kSheetSurfaceKey, kTopBarKey, kTopCloseGlassKey, kTopDoneGlassKey, kCircleStateKey;
 static char kHeaderTitleSourceKey, kHeaderTitleSyncedKey, kSearchGlassKey, kToggleObservedKey, kPendingTapKey;
 static char kHeaderNewPlaylistKey, kManageKey, kDoneObservedKey, kListPresentationKey;
-static char kMainVisibilityKey, kTopSourceVisibilityKey, kTopSourceMaskKey;
+static char kMainVisibilityKey, kTopSourceVisibilityKey, kTopSourceMaskKey, kSearchVisibilityKey;
 static BOOL sg_stylingContainer = NO, sg_layingOutActions = NO;
 @interface SGRSavedInLabelStyle : NSObject
 @property (nonatomic, strong) UIFont *font;
@@ -171,6 +171,8 @@ static void dismissSheetFrom(UIView *view) {
 }
 @end
 
+static void reconcileHeader(UIView *mainView);
+
 @interface SGRSavedInTopBar : NSObject
 @property (nonatomic, weak) UIView *container;
 @property (nonatomic, weak) UINavigationController *navigation;
@@ -190,6 +192,9 @@ static void dismissSheetFrom(UIView *view) {
 @property (nonatomic, strong) SGRSavedInSelection *selection;
 @property (nonatomic) BOOL stylingList;
 @property (nonatomic, weak) UITableView *observedList;
+@property (nonatomic, weak) UIView *observedHeader, *observedHeaderHost, *observedSearch;
+@property (nonatomic, weak) UIView *actionMain;
+@property (nonatomic, strong) NSMutableArray<CALayer *> *actionLayers;
 @end
 @implementation SGRSavedInTopBar
 - (instancetype)init {
@@ -204,7 +209,31 @@ static void dismissSheetFrom(UIView *view) {
     return self;
 }
 - (void)dealloc {
+    for (CALayer *layer in _actionLayers) [layer removeObserver:self forKeyPath:@"position"];
     [NSNotificationCenter.defaultCenter removeObserver:self];
+}
+// Moving a header or its shared stack without resizing it does not trigger layoutSubviews.
+- (void)observeActionPositions:(UIView *)header inMain:(UIView *)main {
+    _actionMain = main;
+    if (header && !_actionLayers) _actionLayers = [NSMutableArray array];
+    NSUInteger index = 0;
+    for (UIView *view = header; view && view != main; view = view.superview, index++) {
+        CALayer *layer = view.layer;
+        if (index < _actionLayers.count) {
+            if (_actionLayers[index] == layer) continue;
+            [_actionLayers[index] removeObserver:self forKeyPath:@"position"];
+        }
+        _actionLayers[index] = layer;
+        [layer addObserver:self forKeyPath:@"position" options:NSKeyValueObservingOptionOld | NSKeyValueObservingOptionNew context:NULL];
+    }
+    while (_actionLayers.count > index) {
+        [_actionLayers.lastObject removeObserver:self forKeyPath:@"position"];
+        [_actionLayers removeLastObject];
+    }
+}
+- (void)observeValueForKeyPath:(NSString *)path ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
+    if ([change[NSKeyValueChangeOldKey] CGPointValue].x != [change[NSKeyValueChangeNewKey] CGPointValue].x)
+        reconcileHeader(_actionMain);
 }
 - (void)environmentChanged:(NSNotification *)note {
     dispatch_block_t refresh = ^{
@@ -410,6 +439,26 @@ static BOOL isSheetWash(UIView *view) {
         return w <= kWashMaxWhite || a >= 0.99;
     }
     return NO;
+}
+
+static void applyImmediately(dispatch_block_t changes) {
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    [UIView performWithoutAnimation:changes];
+    [CATransaction commit];
+}
+
+static void clearWash(UIView *view) {
+    if (!view) return;
+    if (isSheetWash(view)) {
+        applyImmediately(^{
+            view.backgroundColor = UIColor.clearColor;
+            view.opaque = NO;
+        });
+    } else if (view.layer.backgroundColor && CGColorGetAlpha(view.layer.backgroundColor) > 0) {
+        return;
+    }
+    if ([view.layer animationForKey:@"backgroundColor"]) [view.layer removeAnimationForKey:@"backgroundColor"];
 }
 
 static void applyLabelStyle(UILabel *label, UIFont *font, UIColor *ink) {
@@ -643,10 +692,7 @@ static void styleDividers(UITableView *list, SGRSavedInInk ink, CGFloat thicknes
     CGFloat width = list.bounds.size.width;
     for (UIView *header in list.subviews) {
         if ([header isKindOfClass:UITableViewCell.class]) continue;
-        if (header.bounds.size.width >= width * kWashWidthShare && isSheetWash(header)) {
-            header.backgroundColor = UIColor.clearColor;
-            header.opaque = NO;
-        }
+        if (header.bounds.size.width >= width * kWashWidthShare) clearWash(header);
         BOOL controls = SGFirstView(header, ^BOOL(UIView *v) { return [v isKindOfClass:UIControl.class]; }) != nil;
         UIView *line = controls ? nil : SGFindRemembered(header, &kDividerKey, ^BOOL(UIView *v) {
             CGSize size = v.bounds.size;
@@ -669,10 +715,7 @@ static void clearSheetWashes(UIView *view, UIView *stopAt, CGFloat sheetWidth) {
         [view isKindOfClass:UIImageView.class] || [view isKindOfClass:UITableViewCell.class] ||
         [view.accessibilityIdentifier isEqualToString:kArtworkIdentifier] || SGKeepsColor(view) ||
         isOwnedTopBarView(view)) return;
-    if (view.bounds.size.width >= sheetWidth * kWashWidthShare && isSheetWash(view)) {
-        view.backgroundColor = UIColor.clearColor;
-        view.opaque = NO;
-    }
+    if (view.bounds.size.width >= sheetWidth * kWashWidthShare) clearWash(view);
     for (UIView *child in view.subviews) clearSheetWashes(child, stopAt, sheetWidth);
 }
 
@@ -776,15 +819,32 @@ static void styleCellInList(UITableViewCell *cell, UITableView *list, SGRSavedIn
     }
 }
 
-static void styleCircleGlass(UIButton *button, const void *glassKey, BOOL accentTinted,
-                             SGRSavedInInk ink, UIUserInterfaceStyle style, SGRThemePalette *palette) {
-    UIView *shape = SGRGlassInside(button, glassKey, SGRGlassCircleSize);
-    if (!shape) return;
-    if (shape.overrideUserInterfaceStyle != style) shape.overrideUserInterfaceStyle = style;
+static void configureCircleGlass(UIButton *button, const void *glassKey, BOOL accentTinted,
+                                 SGRSavedInInk ink, UIUserInterfaceStyle style, SGRThemePalette *palette) {
     BOOL solid = SGRReduceTransparency() || SGOptimizedModeActive();
     BOOL legacy = SGBelowiOS26();
-    BOOL solidShape = solid || ![shape isKindOfClass:UIVisualEffectView.class];
+    UIView *shape = objc_getAssociatedObject(button, glassKey);
     SGRSavedInGlassState *state = objc_getAssociatedObject(shape, &kCircleStateKey);
+    if (shape && ((state.palette != nil) != (palette != nil) || (palette && !legacy && state.solid != solid))) {
+        [shape removeFromSuperview];
+        objc_setAssociatedObject(button, glassKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        shape = nil;
+    }
+    if (!palette) {
+        shape = SGRGlassInside(button, glassKey, SGRGlassCircleSize);
+    } else if (!shape) {
+        // A stock pane forwards presses to its button without subscribing to the sheet's dark-panel theme.
+        shape = legacy || solid ? [UIVisualEffectView new] : SGRGlassPane();
+        shape.frame = button.bounds;
+        shape.userInteractionEnabled = NO;
+        shape.accessibilityElementsHidden = YES;
+        shape.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        objc_setAssociatedObject(button, glassKey, shape, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (!shape) return;
+    if (shape.overrideUserInterfaceStyle != style) shape.overrideUserInterfaceStyle = style;
+    BOOL solidShape = solid || ![shape isKindOfClass:UIVisualEffectView.class];
+    state = objc_getAssociatedObject(shape, &kCircleStateKey);
     BOOL effectMissing = !solidShape && [shape isKindOfClass:UIVisualEffectView.class] && ((UIVisualEffectView *)shape).effect == nil;
     BOOL changed = !state || state.solid != solid || state.accent != accentTinted || state.legacy != legacy ||
                    state.style != style || state.palette != palette || effectMissing ||
@@ -862,8 +922,16 @@ static void styleCircleGlass(UIButton *button, const void *glassKey, BOOL accent
             ev.clipsToBounds = YES;
         }
     }
+    if (palette && button.subviews.firstObject != shape) [button insertSubview:shape atIndex:0];
     UIColor *glyphInk = accentTinted ? contrastInkFor(ink.accent) : ink.primary;
     if (![button.tintColor isEqual:glyphInk]) button.tintColor = glyphInk;
+}
+
+static void styleCircleGlass(UIButton *button, const void *glassKey, BOOL accentTinted,
+                             SGRSavedInInk ink, UIUserInterfaceStyle style, SGRThemePalette *palette) {
+    applyImmediately(^{
+        configureCircleGlass(button, glassKey, accentTinted, ink, style, palette);
+    });
 }
 
 static void styleSearchPill(UIView *pill, SGRSavedInInk ink, UIUserInterfaceStyle style, SGRThemePalette *palette) {
@@ -1329,19 +1397,25 @@ static SGRSavedInActionButton *headerProxy(SGRSavedInActionButton *proxy, UIView
     return proxy;
 }
 
-static UIView *siblingSearchIn(UIView *parent, UIView *header, UITableView *list) {
+static UIView *siblingSearchIn(UIView *parent, UIView *header, UITableView *list, UIView **hiddenSearch) {
     for (UIView *child in parent.subviews) {
-        if (child == header || child == list || child.hidden || child.alpha < kShownAlpha) continue;
-        if ([child.accessibilityIdentifier isEqualToString:kSearchFieldIdentifier] ||
-            [child isKindOfClass:UISearchBar.class] || [child isKindOfClass:UITextField.class]) return child;
-        UIView *found = siblingSearchIn(child, header, list);
-        if (found) return found;
+        if (child == header || child == list) continue;
+        BOOL field = [child.accessibilityIdentifier isEqualToString:kSearchFieldIdentifier] ||
+                     [child.accessibilityIdentifier isEqualToString:@"Components.SearchBar"] ||
+                     [child isKindOfClass:UISearchBar.class] || [child isKindOfClass:UITextField.class];
+        UIView *found = field ? child : siblingSearchIn(child, header, list, hiddenSearch);
+        if (!found) continue;
+        if (!child.hidden && child.alpha >= kShownAlpha) return found;
+        if (!*hiddenSearch) *hiddenSearch = found;
     }
     return nil;
 }
 
-static UIView *siblingSearchHostIn(UIView *mainView, UIView *header, UITableView *list) {
-    UIView *searchView = siblingSearchIn(mainView, header, list);
+static UIView *siblingSearchHostIn(UIView *mainView, UIView *header, UITableView *list, BOOL *visible) {
+    UIView *hiddenSearch = nil;
+    UIView *searchView = siblingSearchIn(mainView, header, list, &hiddenSearch);
+    *visible = searchView != nil;
+    if (!searchView) searchView = hiddenSearch;
     if (!searchView) return nil;
     UIView *host = searchView;
     while (host.superview && host.superview != mainView &&
@@ -1349,7 +1423,7 @@ static UIView *siblingSearchHostIn(UIView *mainView, UIView *header, UITableView
            (!list || ![list isDescendantOfView:host.superview])) {
         host = host.superview;
     }
-    return CGRectIsEmpty(host.bounds) ? nil : host;
+    return host;
 }
 
 static CGRect headerRestingRectInContainer(UIView *header, UITableView *list, UIView *container) {
@@ -1479,6 +1553,30 @@ static CGFloat navigationOffsetY(SGRSavedInTopBar *bar, UIView *mainView) {
     return CGRectGetMaxY(navigation.frame) - CGRectGetMaxY(bar.container.bounds);
 }
 
+static void observeHeaderLayout(SGRSavedInTopBar *bar, UIView *mainView, UIView *header, UIView *host, UIView *search) {
+    if (bar.observedHeader == header && bar.observedHeaderHost == host && bar.observedSearch == search) return;
+    __weak UIView *weakMain = mainView;
+    __weak SGRSavedInTopBar *weakBar = bar;
+    void (^laidOut)(UIView *) = ^(UIView *view) {
+        SGRSavedInTopBar *current = weakBar;
+        if (view == current.observedHeader || view == current.observedHeaderHost || view == current.observedSearch) {
+            reconcileHeader(weakMain);
+        }
+    };
+    if (header && bar.observedHeader != header) SGRObserveLayout(header, laidOut);
+    if (host && host != header && bar.observedHeaderHost != host) SGRObserveLayout(host, laidOut);
+    if (bar.observedSearch != search) {
+        if (bar.observedSearch) SGRObserveVisibilityForKey(bar.observedSearch, &kSearchVisibilityKey, nil);
+        if (search) {
+            SGRObserveLayout(search, laidOut);
+            SGRObserveVisibilityForKey(search, &kSearchVisibilityKey, ^{ reconcileHeader(weakMain); });
+        }
+    }
+    bar.observedHeader = header;
+    bar.observedHeaderHost = host;
+    bar.observedSearch = search;
+}
+
 static void layoutHeaderActions(UIView *container, UIView *mainView, UITableView *list,
                                 SGRSavedInTopBar *bar, SGRSavedInInk ink, BOOL rtl) {
     if (!container || !bar || sg_layingOutActions) return;
@@ -1510,6 +1608,7 @@ static void layoutHeaderActions(UIView *container, UIView *mainView, UITableView
     bar.manageProxy = headerProxy(bar.manageProxy, manageVisible ? manage : nil, header, kManageProxyIdentifier, ink, rtl);
     if (bar.headerNewProxy && !bar.headerNewProxy.hidden) headerNew = bar.headerNewProxy;
     if (bar.manageProxy && !bar.manageProxy.hidden) manage = bar.manageProxy;
+    [bar observeActionPositions:(headerNewVisible || manageVisible) ? header : nil inMain:mainView];
 
     UIView *topAction = topNewVisible ? bar.topNewPlaylistSource : nil;
     if (!topAction) {
@@ -1542,7 +1641,10 @@ static void layoutHeaderActions(UIView *container, UIView *mainView, UITableView
            (!headerHost || (headerHost.superview != listHost.superview && ![headerHost isDescendantOfView:listHost.superview]))) {
         listHost = listHost.superview;
     }
-    UIView *searchHost = siblingSearchHostIn(mainView, header, list);
+    BOOL searchVisible;
+    UIView *searchHost = siblingSearchHostIn(mainView, header, list, &searchVisible);
+    observeHeaderLayout(bar, mainView, headerInList ? nil : header, headerInList ? nil : headerHost, searchHost);
+    if (!searchVisible || CGRectIsEmpty(searchHost.bounds)) searchHost = nil;
 
     BOOL topNewPlaced = NO;
     // 1. Stationary header (outside UITableView) carrying visible actions clears the circular top bar.
@@ -1555,10 +1657,11 @@ static void layoutHeaderActions(UIView *container, UIView *mainView, UITableView
         } else if (headerHost.superview) {
             CGRect hf = headerHost.frame;
             BOOL needsY = CGRectGetMinY(headerRect) < contentMinY;
-            BOOL needsH = hf.size.height < kActionMinHeight || (needsY && hf.size.height > kActionMaxHeaderHeight);
+            BOOL compact = needsY && hf.size.height > kActionMaxHeaderHeight && ![headerHost isKindOfClass:UIStackView.class];
+            BOOL needsH = hf.size.height < kActionMinHeight || compact;
             if (needsY) hf.origin.y = round(hf.origin.y + (contentMinY - CGRectGetMinY(headerRect)));
             if (hf.size.height < kActionMinHeight) hf.size.height = kActionMinHeight;
-            else if (needsY && hf.size.height > kActionMaxHeaderHeight) hf.size.height = kActionCompactHeight;
+            else if (compact) hf.size.height = kActionCompactHeight;
             if ((needsY || needsH) && !CGRectEqualToRect(headerHost.frame, hf)) {
                 headerHost.frame = hf;
                 if (header != headerHost && header.translatesAutoresizingMaskIntoConstraints && !CGRectEqualToRect(header.frame, headerHost.bounds)) {
@@ -1787,7 +1890,7 @@ static void layoutTopBarFrames(SGRSavedInTopBar *bar, UIView *mainView, UITableV
 }
 
 static void applyModernSheetSurface(UIView *surfaceRoot, UIUserInterfaceStyle style, SGRThemePalette *palette) {
-    if (!surfaceRoot || CGRectIsEmpty(surfaceRoot.bounds)) return;
+    if (!surfaceRoot) return;
     CGFloat radius = surfaceRoot.layer.cornerRadius > 0 ? surfaceRoot.layer.cornerRadius : kDefaultSheetRadius;
     if (surfaceRoot.layer.cornerRadius != radius) surfaceRoot.layer.cornerRadius = radius;
     if (![surfaceRoot.layer.cornerCurve isEqualToString:kCACornerCurveContinuous]) surfaceRoot.layer.cornerCurve = kCACornerCurveContinuous;
@@ -1800,10 +1903,6 @@ static void applyModernSheetSurface(UIView *surfaceRoot, UIUserInterfaceStyle st
         surface = [[SGRSavedInGlassSurface alloc] initWithFrame:surfaceRoot.bounds];
         objc_setAssociatedObject(surfaceRoot, &kSheetSurfaceKey, surface, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    if (surface.superview != surfaceRoot || surfaceRoot.subviews.firstObject != surface) {
-        [surfaceRoot insertSubview:surface atIndex:0];
-    }
-
     BOOL solid = SGRReduceTransparency() || SGOptimizedModeActive();
     BOOL changed = !surface.configured || surface.solid != solid || surface.appearanceStyle != style || surface.palette != palette;
     if (changed) {
@@ -1858,6 +1957,7 @@ static void applyModernSheetSurface(UIView *surfaceRoot, UIUserInterfaceStyle st
         if (surface.layer.maskedCorners != topCorners) surface.layer.maskedCorners = topCorners;
         if (!CGRectEqualToRect(surface.frame, surfaceRoot.bounds)) surface.frame = surfaceRoot.bounds;
     }
+    if (surfaceRoot.subviews.firstObject != surface) [surfaceRoot insertSubview:surface atIndex:0];
 }
 
 static UIView *mainViewIn(UIView *container) {
@@ -1872,43 +1972,113 @@ static UITableView *listIn(UIView *sheet) {
     return [table isKindOfClass:UITableView.class] ? (UITableView *)table : nil;
 }
 
-void SGRSavedInStyleContainer(UIView *container) {
-    if (!container.window || sg_stylingContainer) return;
-    sg_stylingContainer = YES;
-    static NSMutableSet<NSString *> *logged;
-    if (SGLogFirst(&logged, @"container")) SGLog(@"redesign saved in: styling container %@", NSStringFromClass(container.class));
-    UIView *mainView = mainViewIn(container);
-    UIView *sheet = SGRSheetAround(container);
-    UIView *surfaceRoot = sheet ?: container;
-    CGFloat width = CGRectGetWidth(surfaceRoot.bounds);
+static void reconcileHeader(UIView *mainView) {
+    if (!mainView.window || sg_stylingContainer || sg_layingOutActions) return;
+    UIView *container = containerFor(mainView);
+    SGRSavedInTopBar *bar = objc_getAssociatedObject(container, &kTopBarKey);
+    if (!bar || bar.stylingList || rootIsCovered(bar) || bar.closeButton.hidden) return;
+    applyImmediately(^{
+        SGRThemePalette *palette = paletteFor(mainView);
+        UIUserInterfaceStyle style = effectiveStyleFor(mainView, palette);
+        SGRSavedInInk ink = inkFor(mainView, palette, style);
+        layoutHeaderActions(container, mainView, listIn(mainView), bar, ink, SGRRightToLeft(container));
+        styleSearchBars(bar.observedSearch, ink, style, palette);
+    });
+}
 
-    SGRSavedInTopBar *existingBar = objc_getAssociatedObject(container, &kTopBarKey);
-    if (existingBar && existingBar.lastSurfaceRoot != surfaceRoot) {
-        existingBar.selection = [SGRSavedInSelection new];
-        existingBar.lastSurfaceRoot = surfaceRoot;
-    }
+static char kBackingKey;
 
-    SGRThemePalette *palette = paletteFor(container);
-    UIUserInterfaceStyle style = effectiveStyleFor(container, palette);
-    SGRSavedInInk ink = inkFor(container, palette, style);
-    objc_setAssociatedObject(container, sel_registerName("sgr_savedInPalette"), palette, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    objc_setAssociatedObject(container, sel_registerName("sgr_savedInAccent"), ink.accent, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    if (surfaceRoot.overrideUserInterfaceStyle != style) {
-        surfaceRoot.overrideUserInterfaceStyle = style;
-        if (@available(iOS 17.0, *)) [surfaceRoot updateTraitsIfNeeded];
+@interface SGRSavedInBackingObserver : NSObject
+@property(nonatomic, weak) UIView *sheet, *host;
+@end
+
+@implementation SGRSavedInBackingObserver
+- (void)dealloc {
+    [_host removeObserver:self forKeyPath:@"backgroundColor" context:&kBackingKey];
+}
+- (void)observeValueForKeyPath:(NSString *)path ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
+    if (context != &kBackingKey) {
+        [super observeValueForKeyPath:path ofObject:object change:change context:context];
+        return;
     }
-    if (container != surfaceRoot && container.overrideUserInterfaceStyle != style) {
-        container.overrideUserInterfaceStyle = style;
-        if (@available(iOS 17.0, *)) [container updateTraitsIfNeeded];
-    }
-    // Strip opaque gray fills on sheet drop-shadow/clipping ancestors (UIDropShadowView -> _UIDropShadowClippingView -> sheet-view)
-    // without touching UITransitionView or modal dimming views.
+    if (![self.sheet isDescendantOfView:object]) return;
+    // Large detents replace the native glass with an animated system fill after layout.
+    clearWash(object);
+}
+@end
+
+static void applySheetStyle(UIView *view, UIUserInterfaceStyle style) {
+    if (view.overrideUserInterfaceStyle == style) return;
+    view.overrideUserInterfaceStyle = style;
+    if (@available(iOS 17.0, *)) [view updateTraitsIfNeeded];
+}
+
+static void clearSheetAncestors(UIView *sheet) {
     for (UIView *ancestor = sheet.superview; ancestor && ![ancestor isKindOfClass:UIWindow.class]; ancestor = ancestor.superview) {
         if (SGClassNamed(ancestor.class, @"TransitionView") || SGClassNamed(ancestor.class, @"Dimming")) break;
-        if (SGClassNamed(ancestor.class, @"DropShadow") && isSheetWash(ancestor)) {
-            ancestor.backgroundColor = UIColor.clearColor;
-            ancestor.opaque = NO;
+        if (SGClassNamed(ancestor.class, @"DropShadow")) clearWash(ancestor);
+    }
+}
+
+static void suppressSheetBacking(UISheetPresentationController *presentation, UIView *sheet) {
+    CALayer *boundary = presentation.containerView.layer;
+    SGRSavedInBackingObserver *watch = objc_getAssociatedObject(presentation, &kBackingKey);
+    BOOL matchedHost = NO;
+    NSUInteger hiddenSiblings = 0;
+    for (CALayer *branch = sheet.layer; branch.superlayer && branch.superlayer != boundary; branch = branch.superlayer) {
+        CALayer *parent = branch.superlayer;
+        // The wrapper owns both its view layer and the enclosing material group.
+        UIView *host = (id)branch.delegate;
+        if (![host isKindOfClass:UIView.class] || host.layer != branch || parent.delegate != host) continue;
+        matchedHost = YES;
+        if (watch.host != host || watch.sheet != sheet) {
+            watch = [SGRSavedInBackingObserver new];
+            watch.host = host;
+            watch.sheet = sheet;
+            [host addObserver:watch forKeyPath:@"backgroundColor" options:NSKeyValueObservingOptionInitial context:&kBackingKey];
+            objc_setAssociatedObject(presentation, &kBackingKey, watch, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
+        for (CALayer *layer in parent.sublayers) {
+            if (layer == branch) continue;
+            if (!layer.hidden) layer.hidden = YES;
+            hiddenSiblings++;
+        }
+        break;
+    }
+    if (!matchedHost && watch) objc_setAssociatedObject(presentation, &kBackingKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    static NSMutableSet<NSString *> *logged;
+    if (SGLogFirst(&logged, @"presentation"))
+        SGLog(@"redesign saved in: presentation matchedHost=%d hiddenSiblings=%lu match=%@", matchedHost,
+              (unsigned long)hiddenSiblings, SGRSavedInPresentation(presentation) ? @"atp" : @"uri");
+}
+
+void SGRSavedInStylePresentation(UISheetPresentationController *presentation) {
+    UIView *sheet = presentation.presentedViewController.viewIfLoaded;
+    applyImmediately(^{
+        SGRThemePalette *palette = paletteFor(sheet);
+        UIUserInterfaceStyle style = effectiveStyleFor(sheet, palette);
+        applySheetStyle(sheet, style);
+        clearSheetAncestors(sheet);
+        clearWash(sheet);
+        UIView *mainView = mainViewIn(sheet);
+        CGFloat width = CGRectGetWidth(sheet.bounds);
+        for (UIView *child in sheet.subviews) clearSheetWashes(child, mainView, width);
+        applyModernSheetSurface(sheet, style, palette);
+        suppressSheetBacking(presentation, sheet);
+    });
+}
+
+static void styleSheetSurface(UIView *container, UIView *mainView, UIView *sheet,
+                              UIUserInterfaceStyle style, SGRThemePalette *palette) {
+    UIView *surfaceRoot = sheet ?: container;
+    CGFloat width = CGRectGetWidth(surfaceRoot.bounds);
+    applySheetStyle(surfaceRoot, style);
+    if (container != surfaceRoot) applySheetStyle(container, style);
+    clearSheetAncestors(sheet);
+    // The wrapper chain may not have a width yet at didMoveToWindow.
+    for (UIView *v = container; v; v = v.superview) {
+        if ((width <= 0 || CGRectIsEmpty(v.bounds)) && !SGKeepsColor(v)) clearWash(v);
+        if (v == surfaceRoot) break;
     }
     clearSheetWashes(surfaceRoot, mainView, width);
 
@@ -1920,10 +2090,49 @@ void SGRSavedInStyleContainer(UIView *container) {
         }
         if (sheet) SGRSheetPaneSurface(sheet);
         else if (width > 0) SGRSurfaceIn(container, container.layer.cornerRadius ?: kDefaultSheetRadius);
+        UIView *plate = surfaceRoot.subviews.firstObject;
+        if (SGClassIs(plate.class, @"SGRSurfacePlate")) {
+            [plate layoutIfNeeded];
+        } else if (sheet && sheet != container && CGRectIsEmpty(sheet.bounds)) {
+            __weak UIView *weakContainer = container;
+            SGRObserveLayout(sheet, ^(UIView *view) {
+                if (CGRectIsEmpty(view.bounds)) return;
+                SGRObserveLayout(view, nil);
+                if ([weakContainer isDescendantOfView:view]) SGRSavedInStyleContainer(weakContainer);
+            });
+        }
         if (surfaceRoot.overrideUserInterfaceStyle != style) surfaceRoot.overrideUserInterfaceStyle = style;
     } else {
         applyModernSheetSurface(surfaceRoot, style, palette);
+        UIViewController *owner = (id)sheet.nextResponder;
+        if ([owner isKindOfClass:UIViewController.class]) {
+            UISheetPresentationController *presentation = owner.sheetPresentationController;
+            if (SGRSavedInSurfacePresentation(presentation)) SGRSavedInStylePresentation(presentation);
+        }
     }
+}
+
+void SGRSavedInStyleContainer(UIView *container) {
+    if (!container.window || sg_stylingContainer) return;
+    sg_stylingContainer = YES;
+    static NSMutableSet<NSString *> *logged;
+    if (SGLogFirst(&logged, @"container")) SGLog(@"redesign saved in: styling container %@", NSStringFromClass(container.class));
+    UIView *mainView = mainViewIn(container);
+    UIView *sheet = SGRSheetAround(container);
+    UIView *surfaceRoot = sheet ?: container;
+    SGRSavedInTopBar *existingBar = objc_getAssociatedObject(container, &kTopBarKey);
+    if (existingBar && existingBar.lastSurfaceRoot != surfaceRoot) {
+        existingBar.selection = [SGRSavedInSelection new];
+        existingBar.lastSurfaceRoot = surfaceRoot;
+    }
+    SGRThemePalette *palette = paletteFor(container);
+    UIUserInterfaceStyle style = effectiveStyleFor(container, palette);
+    SGRSavedInInk ink = inkFor(container, palette, style);
+    objc_setAssociatedObject(container, sel_registerName("sgr_savedInPalette"), palette, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(container, sel_registerName("sgr_savedInAccent"), ink.accent, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    applyImmediately(^{
+        styleSheetSurface(container, mainView, sheet, style, palette);
+    });
 
     layoutTopBar(container, mainView);
     SGRSavedInTopBar *bar = objc_getAssociatedObject(container, &kTopBarKey);
@@ -1969,10 +2178,7 @@ void SGRSavedInStyleSheet(UIView *sheet) {
     }
     static NSMutableSet<NSString *> *logged;
     if (SGLogFirst(&logged, @"sheet")) SGLog(@"redesign saved in: styling sheet %@", NSStringFromClass(sheet.class));
-    if (isSheetWash(sheet)) {
-        sheet.backgroundColor = UIColor.clearColor;
-        sheet.opaque = NO;
-    }
+    clearWash(sheet);
     SGRThemePalette *palette = paletteFor(sheet);
     UIUserInterfaceStyle style = effectiveStyleFor(sheet, palette);
     SGRSavedInInk ink = inkFor(sheet, palette, style);
@@ -1988,14 +2194,16 @@ void SGRSavedInStyleSheet(UIView *sheet) {
     if (hasTopBar && (sg_stylingContainer || bar.navigation)) layoutTopBarFrames(bar, sheet, list);
     clearSheetWashes(sheet, list, CGRectGetWidth(sheet.bounds));
     UIControl *doneBottom = hideDoneButtonView(sheet, list);
-    if (hasTopBar) {
-        if (doneBottom) bar.doneBottomSource = doneBottom;
-        layoutHeaderActions(container, sheet, list, bar, ink, SGRRightToLeft(container));
-    } else {
-        styleActionControl(SGRFindByIdentifier(sheet, kHeaderNewPlaylistIdentifier, &kHeaderNewPlaylistKey), ink);
-        styleActionControl(SGRFindByIdentifier(sheet, kManageDefaultsIdentifier, &kManageKey), ink);
-    }
-    styleSearchBars(sheet, ink, style, palette);
+    applyImmediately(^{
+        if (hasTopBar) {
+            if (doneBottom) bar.doneBottomSource = doneBottom;
+            layoutHeaderActions(container, sheet, list, bar, ink, SGRRightToLeft(container));
+        } else {
+            styleActionControl(SGRFindByIdentifier(sheet, kHeaderNewPlaylistIdentifier, &kHeaderNewPlaylistKey), ink);
+            styleActionControl(SGRFindByIdentifier(sheet, kManageDefaultsIdentifier, &kManageKey), ink);
+        }
+        styleSearchBars(sheet, ink, style, palette);
+    });
     UIView *row = SGRFindByIdentifier(sheet, kNewPlaylistRowIdentifier, &kNewRowKey);
     UIView *owner = row;
     while (owner && owner != list && ![owner isKindOfClass:UITableViewCell.class]) owner = owner.superview;
@@ -2024,14 +2232,8 @@ void SGRSavedInStyleList(UITableView *list) {
 
 static void styleList(UITableView *list, UIView *sheet, SGRSavedInTopBar *bar, BOOL fromSheet) {
     bar.stylingList = YES;
-    if (isSheetWash(list)) {
-        list.backgroundColor = UIColor.clearColor;
-        list.opaque = NO;
-    }
-    if (list.backgroundView && isSheetWash(list.backgroundView)) {
-        list.backgroundView.backgroundColor = UIColor.clearColor;
-        list.backgroundView.opaque = NO;
-    }
+    clearWash(list);
+    clearWash(list.backgroundView);
     SGRThemePalette *palette = paletteFor(list);
     UIUserInterfaceStyle style = effectiveStyleFor(list, palette);
     SGRSavedInInk ink = inkFor(list, palette, style);
@@ -2046,7 +2248,7 @@ static void styleList(UITableView *list, UIView *sheet, SGRSavedInTopBar *bar, B
     selection.visibleSaved = nil;
     styleDividers(list, ink, thickness);
     if (!fromSheet) {
-        styleSearchBars(list, ink, style, palette);
+        applyImmediately(^{ styleSearchBars(list, ink, style, palette); });
         syncTopBarState(bar, sheet, ink, style, palette);
     }
     bar.stylingList = NO;

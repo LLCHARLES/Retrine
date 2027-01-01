@@ -12,7 +12,7 @@ static BOOL SGEnabled(NSString *key) {
 // The cover's lift (PlayerArtwork.x) over a column with Spotify's lyric preview shown or not.
 static NSHashTable<UIView *> *sg_tilts;
 static BOOL sg_previewShown;
-static NSArray<CALayer *> *SGRPlayerPreviewLayers(UIView *column, BOOL *showing) {
+static NSArray<CALayer *> *SGRPlayerPreviewLayers(UIView *column, BOOL includeMasked, BOOL *showing) {
     *showing = sg_previewShown;
     return @[];
 }

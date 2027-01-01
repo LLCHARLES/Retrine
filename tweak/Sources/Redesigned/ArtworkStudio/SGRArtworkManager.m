@@ -113,8 +113,11 @@ static NSArray *filters(void) {
     [self buttons];
 }
 - (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section { return _visible.count; }
-- (NSString *)tableView:(UITableView *)table titleForHeaderInSection:(NSInteger)section {
-    return _visible.count ? [NSString stringWithFormat:@"%@ · %lu", filters()[_filter], (unsigned long)_visible.count] : nil;
+- (UIView *)tableView:(UITableView *)table viewForHeaderInSection:(NSInteger)section {
+    return _visible.count ? SGSectionHeader(table, [NSString stringWithFormat:@"%@ · %lu", filters()[_filter], (unsigned long)_visible.count]) : nil;
+}
+- (CGFloat)tableView:(UITableView *)table heightForHeaderInSection:(NSInteger)section {
+    return _visible.count ? SGSectionHeaderHeight() : CGFLOAT_MIN;
 }
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
     UITableViewCell *cell = [table dequeueReusableCellWithIdentifier:@"artwork"];

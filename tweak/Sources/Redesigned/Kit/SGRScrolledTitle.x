@@ -38,7 +38,7 @@ static BOOL contentRoot(UIView *view) {
 }
 
 @interface SGRPageClassification : NSObject
-@property (nonatomic, weak) UIView *root, *match;
+@property (nonatomic, weak) UIView *root, *match, *creativeWork;
 @property (nonatomic, weak) UINavigationController *navigation;
 @property (nonatomic, strong) NSHashTable<CALayer *> *layers;
 @property (nonatomic) BOOL dirty;
@@ -47,6 +47,9 @@ static BOOL contentRoot(UIView *view) {
 @implementation SGRPageClassification
 - (UIView *)findContent:(UIView *)view {
     if (contentRoot(view)) return view;
+    // Episodes share the album's full-page field but keep their native title.
+    Class templateView = SGClassOnce(NSClassFromString(@"_TtC28CreativeWorkPlatform_PageKit24CreativeWorkTemplateView"));
+    if ([view isKindOfClass:templateView]) _creativeWork = view;
     [_layers addObject:view.layer];
     for (UIView *child in view.subviews) {
         UIView *match = [self findContent:child];
@@ -136,15 +139,15 @@ static void preserveInheritedTitle(UIViewController *page) {
     item.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
 }
 
-@interface SGRArtistPopMask : CALayer
+@interface SGRContentPopMask : CALayer
 @property (nonatomic, weak) id coordinator;
 @end
-@implementation SGRArtistPopMask
+@implementation SGRContentPopMask
 @end
 
 // UIKit inserts an opaque image into the shared backdrop on both Back and swipe.
 // Leave the items and their glass platters alone until UIKit settles the pop.
-static void updateArtistPopBackground(UINavigationController *navigation, id<UIViewControllerTransitionCoordinator> transition) {
+static void updateContentPopBackground(UINavigationController *navigation, id<UIViewControllerTransitionCoordinator> transition) {
     if (SGBelowiOS26()) return;
     UIView *background = nil;
     for (UIView *sub in navigation.navigationBar.subviews) {
@@ -156,17 +159,19 @@ static void updateArtistPopBackground(UINavigationController *navigation, id<UIV
     if (!background) return;
     CALayer *prior = background.layer.mask;
     if (prior) {
-        if (![prior isKindOfClass:SGRArtistPopMask.class]) return;
-        if (transition && ((SGRArtistPopMask *)prior).coordinator == transition) return;
+        if (![prior isKindOfClass:SGRContentPopMask.class]) return;
+        if (transition && ((SGRContentPopMask *)prior).coordinator == transition) return;
         background.layer.mask = nil;
     }
     if (!transition.isAnimated) return;
     UIViewController *from = [transition viewControllerForKey:UITransitionContextFromViewControllerKey];
     UIViewController *to = [transition viewControllerForKey:UITransitionContextToViewControllerKey];
-    if (to != navigation.topViewController || [navigation.viewControllers containsObject:from] || !isContentPage(from)) return;
-    SGRPageClassification *page = objc_getAssociatedObject(from, &kPageKey);
-    if (!SGRArtistPageOf(page.match)) return;
-    SGRArtistPopMask *mask = [SGRArtistPopMask layer];
+    if (to != navigation.topViewController || [navigation.viewControllers containsObject:from]) return;
+    if (!isContentPage(from)) {
+        SGRPageClassification *page = objc_getAssociatedObject(from, &kPageKey);
+        if (![page.creativeWork isDescendantOfView:from.viewIfLoaded]) return;
+    }
+    SGRContentPopMask *mask = [SGRContentPopMask layer];
     mask.coordinator = transition;
     background.layer.mask = mask;
     __weak UIView *weakBackground = background;
@@ -230,7 +235,7 @@ static void applyTitle(UIView *title) {
     if (sg_showTitles && SGBelowiOS26() && !objc_getAssociatedObject(title, &kTitleStateKey)) return;
     UINavigationController *navigation = navigationOf(title);
     id<UIViewControllerTransitionCoordinator> transition = navigation.transitionCoordinator;
-    updateArtistPopBackground(navigation, transition);
+    updateContentPopBackground(navigation, transition);
     BOOL owned = !SGBelowiOS26() && SGRLayoutNavigationTitle(navigation, title);
     SGRRefusedTransition *refused = objc_getAssociatedObject(title, &kRefusedKey);
     if (refused && refused.coordinator != transition)
@@ -267,7 +272,7 @@ static void applyTitle(UIView *title) {
     %orig;
     objc_setAssociatedObject(self, &kPageKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if ([self.parentViewController isKindOfClass:UINavigationController.class])
-        updateArtistPopBackground(self.navigationController, self.navigationController.transitionCoordinator);
+        updateContentPopBackground(self.navigationController, self.navigationController.transitionCoordinator);
     if ([self.parentViewController isKindOfClass:UINavigationController.class] &&
         self.navigationController.navigationBar.prefersLargeTitles && !suppressLargeTitle(self))
         preserveInheritedTitle(self);

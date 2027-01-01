@@ -395,8 +395,7 @@ static void askForKey(void) {
     }, ^BOOL { return SGOpenAIKeySet(); }, ^{ if (storeKey(nil, host)) SGLyricsTranslationServiceSettingsChanged(); else SGLyricsAlertKeyNotRemoved(); });
 }
 SGModRow *SGOpenAIKeyRow(void) {
-    return SGStatActionRow(SGL(@"settings.translation.ai.key.title", @"API key"), nil,
-        ^NSString *{ return SGOpenAIKeySet() ? SGL(@"settings.translation.openaikey.set", @"Set") : SGL(@"common.off", @"Off"); }, ^{ askForKey(); });
+    return SGKeyRow(SGL(@"settings.translation.ai.key.title", @"API key"), nil, ^BOOL { return SGOpenAIKeySet(); }, ^{ askForKey(); });
 }
 
 // Each preset changes the address and model; only a key saved for its host can be used.

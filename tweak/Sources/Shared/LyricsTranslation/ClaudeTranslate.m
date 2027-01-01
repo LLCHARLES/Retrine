@@ -169,8 +169,7 @@ static void askForKey(void) {
     }, ^BOOL { return SGClaudeKeySet(); }, ^{ if (storeKey(nil)) SGLyricsTranslationServiceSettingsChanged(); else SGLyricsAlertKeyNotRemoved(); });
 }
 SGModRow *SGClaudeKeyRow(void) {
-    return SGStatActionRow(SGL(@"settings.translation.ai.key.title", @"API key"), nil,
-        ^NSString *{ return SGClaudeKeySet() ? SGL(@"settings.translation.openaikey.set", @"Set") : SGL(@"common.off", @"Off"); }, ^{ askForKey(); });
+    return SGKeyRow(SGL(@"settings.translation.ai.key.title", @"API key"), nil, ^BOOL { return SGClaudeKeySet(); }, ^{ askForKey(); });
 }
 
 // Anthropic lists up to 1000 models a page, newest first.
