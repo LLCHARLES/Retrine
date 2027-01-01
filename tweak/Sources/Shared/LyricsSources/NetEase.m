@@ -104,6 +104,99 @@ NSArray<SGKaraokeLine *> *SGNetEaseLines(NSString *yrc, NSString *lrc) {
     return SGKaraokeSpacedLines(lines, texts, NO) ?: lines;
 }
 
+// The reply's Chinese translation (tlyric, or ytlrc beside a yrc) and romanisation (romalrc, or
+// yromalrc) are LRC sheets of their own — ytlrc/yromalrc are stamped by the line like the rest, not
+// by the word. A sheet row is lined up with the closest line by start time, as Luoyue lines its
+// translation up, but no further than this from it, so a sheet timed for another cut of the song
+// cannot put its words under the wrong line; each row is spent on one line.
+static const NSInteger kSheetSlackMs = 1000;
+
+// A sheet's stamped rows with words on them, as @{@"ms", @"text"} in the order they came. The tags
+// a sheet opens with ([by:…]) and the "//" NetEase marks an absent row with fall out.
+static NSArray<NSDictionary *> *sheetRows(NSString *sheet) {
+    static NSRegularExpression *stamp;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        stamp = [NSRegularExpression regularExpressionWithPattern:@"\\[(\\d{1,3}):(\\d{1,2})(?:[.:](\\d{1,3}))?\\]" options:0 error:nil];
+    });
+    NSMutableArray<NSDictionary *> *rows = [NSMutableArray array];
+    for (NSString *row in [sheet componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet]) {
+        NSArray<NSTextCheckingResult *> *found = [stamp matchesInString:row options:0 range:NSMakeRange(0, row.length)];
+        NSUInteger end = 0;
+        NSMutableArray<NSNumber *> *at = [NSMutableArray array];
+        for (NSTextCheckingResult *match in found) {
+            if (match.range.location != end) break;
+            end = NSMaxRange(match.range);
+            NSInteger minutes = [row substringWithRange:[match rangeAtIndex:1]].integerValue;
+            NSInteger seconds = [row substringWithRange:[match rangeAtIndex:2]].integerValue;
+            NSInteger fraction = 0;
+            NSRange part = [match rangeAtIndex:3];
+            if (part.location != NSNotFound) {
+                NSString *digits = [row substringWithRange:part];
+                fraction = digits.integerValue * (digits.length == 1 ? 100 : digits.length == 2 ? 10 : 1);
+            }
+            [at addObject:@((minutes * 60 + seconds) * 1000 + fraction)];
+        }
+        if (!at.count) continue;
+        NSString *text = [[row substringFromIndex:end] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        if (!text.length || [text isEqualToString:@"//"]) continue;
+        // A copyright notice over the translation is not a sung line.
+        if ([text containsString:@"文曲大模型"] || [text containsString:@"享有本翻译作品的著作权"]) continue;
+        for (NSNumber *ms in at) [rows addObject:@{@"ms": ms, @"text": text}];
+    }
+    return rows;
+}
+
+// The sheet hangs on the lines: as each line's translation, tagged `tag`, or as its pronunciation
+// when `spoken`. A row reading the same as its line is the line again and is left off.
+static void applySheet(NSArray<SGKaraokeLine *> *lines, NSString *sheet, BOOL spoken, NSString *tag) {
+    NSArray<NSDictionary *> *rows = sheetRows(sheet);
+    if (!rows.count) return;
+    NSMutableIndexSet *spent = [NSMutableIndexSet indexSet];
+    for (SGKaraokeLine *line in lines) {
+        NSUInteger best = NSNotFound;
+        NSInteger minDiff = NSIntegerMax;
+        for (NSUInteger i = 0; i < rows.count; i++) {
+            if ([spent containsIndex:i]) continue;
+            NSInteger diff = labs(line.start - [rows[i][@"ms"] integerValue]);
+            if (diff < minDiff) { minDiff = diff; best = i; }
+        }
+        if (best == NSNotFound || minDiff > kSheetSlackMs) continue;
+        [spent addIndex:best];
+        NSString *text = rows[best][@"text"];
+        if (spoken) {
+            SGKaraokeLine *pronunciation = SGLyricsPronunciation(nil, text, line);
+            if (pronunciation) line.pronunciation = pronunciation;
+        } else if (![text isEqualToString:SGKaraokeLineText(line)]) {
+            line.translation = text;
+            line.translationLanguage = tag;
+        }
+    }
+}
+
+// One of the reply's sheets: the word-timed reply's own (ytlrc/yromalrc) where it has words, the
+// plain one (tlyric/romalrc) otherwise. nil for neither.
+static NSString *sheetIn(NSDictionary *root, NSString *first, NSString *second) {
+    for (NSString *key in @[first, second]) {
+        id sheet = SGLyricsField(root[key], @"lyric");
+        if ([sheet isKindOfClass:NSString.class] && [sheet length]) return sheet;
+    }
+    return nil;
+}
+
+// The translation NetEase ships is Chinese, so it is hung only when Chinese (or Any) is asked for,
+// and tagged with what was asked, as Luoyue tags its own. The romanisation hangs either way; it
+// shows only with the Pronunciation switch on.
+static void decorate(SGLyricsResult *result, NSDictionary *root) {
+    if (!result.karaokeLines.count) return;
+    NSString *lang = SGLyricsTranslationLanguage();
+    NSString *trans = sheetIn(root, @"ytlrc", @"tlyric");
+    if (trans && (!lang.length || [lang hasPrefix:@"zh"]))
+        applySheet(result.karaokeLines, trans, NO, lang.length ? lang : @"zh");
+    NSString *roma = sheetIn(root, @"yromalrc", @"romalrc");
+    if (roma) applySheet(result.karaokeLines, roma, YES, nil);
+}
+
 static void tryLyrics(SGLyricsRequestContext *context, NSString *title, NSString *artist, NSArray<NSDictionary *> *songs, NSUInteger index,
                       SGLyricsResult *fallback, void (^done)(SGLyricsResult *)) {
     if (context.cancelled) return;
@@ -116,7 +209,7 @@ static void tryLyrics(SGLyricsRequestContext *context, NSString *title, NSString
     [context onCancel:^{ [attempt cancelRequests]; }];
     BOOL hasFallback = fallback != nil;
     __block BOOL malformedYrc = NO;
-    get(attempt, @"song/lyric/v1", @{@"id": songs[index][@"id"], @"lv": @"1", @"yv": @"1", @"tv": @"-1"}, ^id(NSDictionary *root) {
+    get(attempt, @"song/lyric/v1", @{@"id": songs[index][@"id"], @"lv": @"1", @"yv": @"1", @"tv": @"-1", @"rv": @"-1", @"ytv": @"-1", @"yrv": @"-1"}, ^id(NSDictionary *root) {
         id yrc = [root[@"yrc"] isKindOfClass:NSDictionary.class] ? root[@"yrc"][@"lyric"] : nil;
         id lrcText = SGLyricsField(root[@"lrc"], @"lyric");
         NSArray<SGKaraokeLine *> *lines = [yrc isKindOfClass:NSString.class] ? SGNetEaseLines(yrc, [lrcText isKindOfClass:NSString.class] ? lrcText : nil) : nil;
@@ -125,11 +218,13 @@ static void tryLyrics(SGLyricsRequestContext *context, NSString *title, NSString
             SGLyricsResult *result = [SGLyricsResult new];
             result.wordTimed = result.synced = YES;
             result.karaokeLines = lines;
+            decorate(result, root);
             result = SGLyricsWithoutCredits(result, title, artist, NULL);
             if (result) return result;
         }
         if (hasFallback) return nil;
         SGLyricsResult *lrc = SGLyricsLRCResult(lrcText);
+        decorate(lrc, root);
         return lrc.synced ? SGLyricsWithoutCredits(lrc, title, artist, NULL) : nil;
     }, ^(NSDictionary *root, SGLyricsResult *parsed, NSURLResponse *response, NSError *error) {
         [attempt finishRequests];

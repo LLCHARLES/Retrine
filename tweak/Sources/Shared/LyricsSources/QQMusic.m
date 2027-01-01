@@ -1,5 +1,8 @@
 // QQ Music, for the Mandarin, Cantonese and other Asian songs the rest have no timed lyrics for.
 // QRC supplies real word clocks; when it cannot be read, the existing plain LRC request remains.
+// The same reply carries a Chinese translation (trans, a base64 LRC sheet) and, for CJK songs, a
+// romanisation (roma, a second QRC sheet in the lyric's own hex envelope); both are lined up with
+// the sung lines by start time, as Luoyue.m lines up its own.
 // Searched by title and artist, and a recording is only taken when its title
 // is the track's, one of its singers is the track's artist and its length is about the track's, so a
 // cover or a namesake by someone else is passed over.
@@ -291,9 +294,86 @@ static NSData *decryptQRCHex(NSString *encoded) {
     return plain;
 }
 
-static NSArray<SGKaraokeLine *> *qrcLines(NSString *text) {
+// One QRC sheet's rows, "[start,duration]word(start,duration)..." a line. The sung sheet is read
+// strictly: a row that does not read whole rejects the sheet, and the plain LRC request is the
+// fallback. The romanisation sheet is read tolerantly instead — it pads the intro and the breaks
+// with rows whose pieces carry no text ("[0,529](496,33)"), and a row that does not read is only
+// that line's pronunciation lost, never the lyrics'.
+static NSArray<SGKaraokeLine *> *qrcContentLines(NSString *content, BOOL tolerant) {
+    static NSRegularExpression *header, *clock, *tag;
+    static NSCharacterSet *nonDigits;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        header = [NSRegularExpression regularExpressionWithPattern:@"^\\[(\\d+),(\\d+)\\]" options:0 error:nil];
+        // Recognize clock tuples before validating their fields; skipping a malformed tuple would
+        // silently turn it into the next timed word's text.
+        clock = [NSRegularExpression regularExpressionWithPattern:@"\\(([^(),]*),([^()]*)\\)" options:0 error:nil];
+        nonDigits = [NSCharacterSet characterSetWithCharactersInString:@"0123456789"].invertedSet;
+        tag = [NSRegularExpression regularExpressionWithPattern:@"^\\[[A-Za-z]+:.*\\]$" options:0 error:nil];
+    });
+    NSMutableArray *lines = [NSMutableArray array];
+    for (NSString *row in [content componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet]) {
+        if (!row.length || [tag firstMatchInString:row options:0 range:NSMakeRange(0, row.length)]) continue;
+        NSTextCheckingResult *head = [header firstMatchInString:row options:0 range:NSMakeRange(0, row.length)];
+        double start = 0, duration = 0;
+        if (!head || !SGLyricsNumber([row substringWithRange:[head rangeAtIndex:1]], &start) ||
+            !SGLyricsNumber([row substringWithRange:[head rangeAtIndex:2]], &duration) ||
+            start + duration > SGKaraokeMaxTimeMs) {
+            if (tolerant) continue;
+            return nil;
+        }
+        NSUInteger cursor = NSMaxRange(head.range);
+        NSArray *clocks = [clock matchesInString:row options:0 range:NSMakeRange(cursor, row.length - cursor)];
+        NSMutableArray *pieces = [NSMutableArray array];
+        double previous = start;
+        BOOL broken = NO;
+        for (NSTextCheckingResult *match in clocks) {
+            NSString *raw = [row substringWithRange:NSMakeRange(cursor, match.range.location - cursor)];
+            NSString *atText = [row substringWithRange:[match rangeAtIndex:1]];
+            NSString *lengthText = [row substringWithRange:[match rangeAtIndex:2]];
+            double at, length;
+            if ([atText rangeOfCharacterFromSet:nonDigits].location != NSNotFound ||
+                [lengthText rangeOfCharacterFromSet:nonDigits].location != NSNotFound ||
+                !SGLyricsNumber(atText, &at) || !SGLyricsNumber(lengthText, &length) ||
+                at < previous || at + length > SGKaraokeMaxTimeMs) { broken = YES; break; }
+            NSString *text = [raw stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+            if (!raw.length && !tolerant) { broken = YES; break; }
+            if (!text.length && tolerant) {
+                // A piece with no text is a break the romanisation times, not a word it sings.
+                // The sung sheet keeps it: there a textless piece is a space (SGKaraokePieceLine).
+            } else if (raw.length) {
+                SGKaraokePiece *piece = [SGKaraokePiece new];
+                piece.text = text;
+                piece.spaceBefore = [NSCharacterSet.whitespaceCharacterSet characterIsMember:[raw characterAtIndex:0]];
+                piece.spaceAfter = [NSCharacterSet.whitespaceCharacterSet characterIsMember:[raw characterAtIndex:raw.length - 1]];
+                piece.start = (NSInteger)at;
+                piece.end = (NSInteger)(at + length);
+                [pieces addObject:piece];
+            }
+            previous = at;
+            cursor = NSMaxRange(match.range);
+        }
+        if (broken || cursor != row.length || !pieces.count) {
+            if (tolerant) continue;
+            return nil;
+        }
+        SGKaraokeLine *line = SGKaraokePieceLine(pieces, (NSInteger)start, (NSInteger)(start + duration));
+        if (!line) {
+            if (tolerant) continue;
+            return nil;
+        }
+        line.timing = SGKaraokeTimingWords;
+        [lines addObject:line];
+    }
+    return lines.count ? lines : nil;
+}
+
+static NSArray<SGKaraokeLine *> *qrcLines(NSString *text, BOOL tolerant) {
     NSRange marker = [text rangeOfString:@"LyricContent=\""];
-    if (marker.location == NSNotFound) return nil;
+    if (marker.location == NSNotFound) {
+        // A romanisation may also arrive as the bare rows, without the XML around them.
+        return tolerant ? qrcContentLines(text, YES) : nil;
+    }
     NSUInteger from = NSMaxRange(marker);
     // QQ leaves sung quotes unescaped. Only the quote closing the tag ends the sheet.
     NSRange end = [text rangeOfString:@"\"\\s*/?>" options:NSRegularExpressionSearch range:NSMakeRange(from, text.length - from)];
@@ -308,59 +388,12 @@ static NSArray<SGKaraokeLine *> *qrcLines(NSString *text) {
     xml.delegate = reader;
     xml.shouldResolveExternalEntities = NO;
     if (![xml parse] || !reader.content.length) return nil;
-    static NSRegularExpression *header, *clock, *tag;
-    static NSCharacterSet *nonDigits;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        header = [NSRegularExpression regularExpressionWithPattern:@"^\\[(\\d+),(\\d+)\\]" options:0 error:nil];
-        // Recognize clock tuples before validating their fields; skipping a malformed tuple would
-        // silently turn it into the next timed word's text.
-        clock = [NSRegularExpression regularExpressionWithPattern:@"\\(([^(),]*),([^()]*)\\)" options:0 error:nil];
-        nonDigits = [NSCharacterSet characterSetWithCharactersInString:@"0123456789"].invertedSet;
-        tag = [NSRegularExpression regularExpressionWithPattern:@"^\\[[A-Za-z]+:.*\\]$" options:0 error:nil];
-    });
-    NSMutableArray *lines = [NSMutableArray array];
-    for (NSString *row in [reader.content componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet]) {
-        if (!row.length || [tag firstMatchInString:row options:0 range:NSMakeRange(0, row.length)]) continue;
-        NSTextCheckingResult *head = [header firstMatchInString:row options:0 range:NSMakeRange(0, row.length)];
-        if (!head) return nil;
-        double start, duration;
-        if (!SGLyricsNumber([row substringWithRange:[head rangeAtIndex:1]], &start) ||
-            !SGLyricsNumber([row substringWithRange:[head rangeAtIndex:2]], &duration) ||
-            start + duration > SGKaraokeMaxTimeMs) return nil;
-        NSUInteger cursor = NSMaxRange(head.range);
-        NSArray *clocks = [clock matchesInString:row options:0 range:NSMakeRange(cursor, row.length - cursor)];
-        NSMutableArray *pieces = [NSMutableArray array];
-        double previous = start;
-        for (NSTextCheckingResult *match in clocks) {
-            NSString *raw = [row substringWithRange:NSMakeRange(cursor, match.range.location - cursor)];
-            NSString *atText = [row substringWithRange:[match rangeAtIndex:1]];
-            NSString *lengthText = [row substringWithRange:[match rangeAtIndex:2]];
-            double at, length;
-            if (!raw.length || [atText rangeOfCharacterFromSet:nonDigits].location != NSNotFound ||
-                [lengthText rangeOfCharacterFromSet:nonDigits].location != NSNotFound ||
-                !SGLyricsNumber(atText, &at) || !SGLyricsNumber(lengthText, &length) ||
-                at < previous || at + length > SGKaraokeMaxTimeMs) return nil;
-            SGKaraokePiece *piece = [SGKaraokePiece new];
-            piece.text = [raw stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
-            piece.spaceBefore = [NSCharacterSet.whitespaceCharacterSet characterIsMember:[raw characterAtIndex:0]];
-            piece.spaceAfter = [NSCharacterSet.whitespaceCharacterSet characterIsMember:[raw characterAtIndex:raw.length - 1]];
-            piece.start = (NSInteger)at;
-            piece.end = (NSInteger)(at + length);
-            [pieces addObject:piece];
-            previous = at;
-            cursor = NSMaxRange(match.range);
-        }
-        if (cursor != row.length || !pieces.count) return nil;
-        SGKaraokeLine *line = SGKaraokePieceLine(pieces, (NSInteger)start, (NSInteger)(start + duration));
-        if (!line) return nil;
-        line.timing = SGKaraokeTimingWords;
-        [lines addObject:line];
-    }
-    return lines.count ? lines : nil;
+    return qrcContentLines(reader.content, tolerant);
 }
 
-SGLyricsResult *SGQQMusicResult(id payload) {
+// A crypt=0 field's text: the lyric, the translation and the romanisation all arrive in the one
+// envelope, hex-encrypted zlib for a QRC sheet and base64 UTF-8 (or zlib) for an LRC one.
+static NSString *qqText(id payload) {
     NSString *encoded = SGLyricsString(payload, 2 * kQRCMaxBytes);
     if (!encoded.length) return nil;
     static NSCharacterSet *nonHex;
@@ -390,23 +423,129 @@ SGLyricsResult *SGQQMusicResult(id payload) {
         text = [[NSString alloc] initWithData:expanded encoding:NSUTF8StringEncoding];
     } else if (hex) return nil;
     else text = [[NSString alloc] initWithData:bytes encoding:NSUTF8StringEncoding];
-    if (!text.length) return nil;
-    if ([text containsString:@"LyricContent="]) return SGLyricsResultWithLines(qrcLines(text), nil);
+    return text.length ? text : nil;
+}
+
+SGLyricsResult *SGQQMusicResult(id payload) {
+    NSString *text = qqText(payload);
+    if (!text) return nil;
+    if ([text containsString:@"LyricContent="]) return SGLyricsResultWithLines(qrcLines(text, NO), nil);
     return SGLyricsLRCResult(text);
 }
 
+// How far a translation or romanisation row may sit from the line it is lined up with. The sheets
+// share the lyric's own stamps (a sung line sits within a few ms of its row; the credit rows the
+// sheets pad with sit hundreds of ms from any row), so a row further off than this belongs to
+// another line, and leaving the line bare beats a wrong one.
+static const NSInteger kAlignSlackMs = 1000;
+
+// The translation sheet's sung rows, @{@"ms", @"text"} in time order. QQ marks a line it has no
+// translation for with "//" and pads the breaks with empty rows; neither is a translation, and
+// neither is the copyright line some sheets open with.
+static NSArray<NSDictionary *> *translationRows(NSString *lrc) {
+    if (!lrc.length) return nil;
+    NSRegularExpression *stamp = SGLyricsLRCStamp();
+    NSArray<NSString *> *rows = [lrc componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet];
+    NSInteger offsetMs = SGLyricsLRCOffsetMs(rows);
+    NSMutableArray<NSDictionary *> *stamped = [NSMutableArray array];
+    for (NSString *raw in rows) {
+        NSString *row = [raw stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        NSUInteger end = 0;
+        NSMutableArray<NSNumber *> *at = [NSMutableArray array];
+        for (NSTextCheckingResult *match in [stamp matchesInString:row options:0 range:NSMakeRange(0, row.length)]) {
+            if (!SGLyricsLRCContinuesPrefix(row, end, match)) break;
+            end = NSMaxRange(match.range);
+            [at addObject:@(SGLyricsLRCStampMs(row, match))];
+        }
+        if (!at.count) continue;
+        NSString *text = [[row substringFromIndex:end] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        if (!text.length || [text isEqual:@"//"] ||
+            [text containsString:@"享有本翻译作品的著作权"] || [text containsString:@"文曲大模型"]) continue;
+        for (NSNumber *ms in at) {
+            NSInteger start = MAX(0, ms.integerValue - offsetMs);
+            if (start <= SGKaraokeMaxTimeMs) [stamped addObject:@{@"ms": @(start), @"text": text}];
+        }
+        if (stamped.count > 4000) return nil;
+    }
+    [stamped sortWithOptions:NSSortStable usingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
+        return [a[@"ms"] compare:b[@"ms"]];
+    }];
+    return stamped.count ? stamped : nil;
+}
+
+// The translation is Chinese; it is set on each line only when Chinese (or Any) is asked for, as
+// Luoyue.m sets its own, and tagged so a specific language selection can tell what it is.
+static void applyTranslation(SGLyricsResult *result, id payload) {
+    NSString *lang = SGLyricsTranslationLanguage();
+    if (lang.length && ![lang hasPrefix:@"zh"]) return;
+    NSArray<NSDictionary *> *rows = translationRows(qqText(payload));
+    if (!rows.count) return;
+    NSString *tag = lang.length ? lang : @"zh";
+    for (SGKaraokeLine *line in result.karaokeLines) {
+        NSDictionary *best = nil;
+        NSInteger minDiff = NSIntegerMax;
+        for (NSDictionary *row in rows) {
+            NSInteger diff = labs(line.start - [row[@"ms"] integerValue]);
+            if (diff < minDiff) { minDiff = diff; best = row; }
+        }
+        NSString *text = best[@"text"];
+        if (minDiff <= kAlignSlackMs && text.length && ![text isEqual:SGKaraokeLineText(line)]) {
+            line.translation = text;
+            line.translationLanguage = tag;
+        }
+    }
+}
+
+// The romanisation is a QRC sheet spelt in the Latin alphabet, the sound of a CJK line, its pieces
+// timed as the lyric's are. Each of its lines is lined up with the closest sung line and its words
+// become that line's pronunciation, which shows only when the Pronunciation switch is on.
+static void applyPronunciation(SGLyricsResult *result, id payload) {
+    NSString *text = qqText(payload);
+    NSArray<SGKaraokeLine *> *roma = text ? qrcLines(text, YES) : nil;
+    if (!roma.count) return;
+    for (SGKaraokeLine *line in result.karaokeLines) {
+        SGKaraokeLine *best = nil;
+        NSInteger minDiff = NSIntegerMax;
+        for (SGKaraokeLine *candidate in roma) {
+            NSInteger diff = labs(line.start - candidate.start);
+            if (diff < minDiff) { minDiff = diff; best = candidate; }
+        }
+        NSString *said = best ? SGKaraokeLineText(best) : nil;
+        if (minDiff > kAlignSlackMs || !said.length || [said isEqual:SGKaraokeLineText(line)]) continue;
+        SGKaraokeLine *spoken = [SGKaraokeLine new];
+        spoken.words = best.words;
+        spoken.start = line.start;
+        spoken.end = MAX(line.end, best.end);
+        spoken.align = line.align;
+        line.pronunciation = spoken;
+    }
+}
+
 static void lyricsFor(SGLyricsRequestContext *context, NSString *title, NSString *artist, NSNumber *song, BOOL qrc, void (^done)(SGLyricsResult *)) {
+    // trans/roma ride along on both requests: the reply carries the same two sheets whether the
+    // lyric itself is asked for as QRC or as plain LRC, so the fallback keeps them too.
     ask(context, kLyricRequest, @{@"module": @"music.musichallSong.PlayLyricInfo", @"method": @"GetPlayLyricInfo",
-        @"param": @{@"crypt": @0, @"qrc": qrc ? @1 : @0, @"songID": song}},
+        @"param": @{@"crypt": @0, @"qrc": qrc ? @1 : @0, @"songID": song,
+                    @"trans": @1, @"trans_t": @0, @"roma": @1, @"roma_t": @0}},
         ^id(id data) {
             id payload = data[@"lyric"];
             SGLyricsResult *result = SGQQMusicResult(payload);
             if (result) result = SGLyricsWithoutCredits(result, title, artist, NULL);
+            if (result) {
+                applyTranslation(result, data[@"trans"]);
+                applyPronunciation(result, data[@"roma"]);
+            }
             if (!qrc && payload && payload != NSNull.null && ![payload isEqual:@""] && !result) [context noteFailure:YES];
             return result;
         }, ^(SGLyricsResult *result) {
             if (!result && qrc) { lyricsFor(context, title, artist, song, NO, done); return; }
-            SGLog(@"qqmusic: %lu timed lines", (unsigned long)result.karaokeLines.count);
+            NSUInteger translated = 0, romanised = 0;
+            for (SGKaraokeLine *line in result.karaokeLines) {
+                if (line.translation) translated++;
+                if (line.pronunciation) romanised++;
+            }
+            SGLog(@"qqmusic: %lu timed lines, %lu translated, %lu romanised",
+                  (unsigned long)result.karaokeLines.count, (unsigned long)translated, (unsigned long)romanised);
             done(result);
         });
 }

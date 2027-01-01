@@ -15,7 +15,8 @@ static const NSUInteger kTriedSongs = 3;
 static const NSUInteger kMostBytes = 1 << 20;
 static const uint8_t kKey[16] = {64, 71, 97, 119, 94, 50, 116, 71, 81, 54, 49, 45, 206, 210, 110, 105};
 
-NSArray<SGKaraokeLine *> *SGKuGouLines(NSString *content) {
+// A download's content unpacked to its KRC text, nil for anything that is not KRC.
+static NSString *krcText(NSString *content) {
     if (![content isKindOfClass:NSString.class] || content.length > 4 * ((kMostBytes + 2) / 3)) return nil;
     NSData *packed = [[NSData alloc] initWithBase64EncodedString:content options:NSDataBase64DecodingIgnoreUnknownCharacters];
     if (packed.length <= 4 || packed.length > kMostBytes || memcmp(packed.bytes, "krc1", 4) != 0) return nil;
@@ -26,8 +27,77 @@ NSArray<SGKaraokeLine *> *SGKuGouLines(NSString *content) {
     uLongf length = kMostBytes;
     if (uncompress(text.mutableBytes, &length, bytes, zipped.length) != Z_OK) return nil;
     text.length = length;
-    NSString *krc = [[NSString alloc] initWithData:text encoding:NSUTF8StringEncoding];
+    return [[NSString alloc] initWithData:text encoding:NSUTF8StringEncoding];
+}
+
+NSArray<SGKaraokeLine *> *SGKuGouLines(NSString *content) {
+    NSString *krc = krcText(content);
     return krc ? SGLyricsPieceLines(krc, YES) : nil;
+}
+
+// A KRC may carry a [language:…] tag: base64 JSON whose content entries hold one lyricContent row
+// per timed line of the KRC, credits and all — type 1 the Chinese translation, type 0 how the line
+// sounds (romanisation, or a Chinese spelling of a Korean line), each row in fragments that join
+// into the row's text. "//" and an empty row mark a line with none. The rows are lined up with
+// every timed row first, so a credit or a row with no sung pieces cannot shift the rest, and only
+// then are those rows dropped, as SGLyricsPieceLines drops them. An entry whose rows do not count
+// the KRC's timed lines is not trusted to line up and is left off.
+static NSArray<SGKaraokeLine *> *linesWithLanguage(NSString *content) {
+    NSString *krc = krcText(content);
+    NSArray<SGKaraokeLine *> *lines = krc ? SGLyricsPieceLines(krc, YES) : nil;
+    if (!lines) return nil;
+    static NSRegularExpression *header;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        header = [NSRegularExpression regularExpressionWithPattern:@"^\\[(-?\\d+),(-?\\d+)\\]" options:0 error:nil];
+    });
+    NSMutableArray *aligned = [NSMutableArray array];   // a line per timed row, NSNull where it sings nothing
+    NSString *language = nil;
+    for (NSString *row in [krc componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet]) {
+        if ([row hasPrefix:@"[language:"] && [row hasSuffix:@"]"])
+            language = [row substringWithRange:NSMakeRange(10, row.length - 11)];
+        else if ([header firstMatchInString:row options:0 range:NSMakeRange(0, row.length)])
+            [aligned addObject:SGLyricsPieceLines(row, YES).firstObject ?: NSNull.null];
+    }
+    NSMutableArray<SGKaraokeLine *> *kept = [NSMutableArray array];
+    for (id line in aligned) if (line != NSNull.null) [kept addObject:line];
+    if (!language.length || kept.count != lines.count) return lines;
+    NSData *json = [[NSData alloc] initWithBase64EncodedString:language options:NSDataBase64DecodingIgnoreUnknownCharacters];
+    id root = json ? [NSJSONSerialization JSONObjectWithData:json options:0 error:nil] : nil;
+    id entries = [root isKindOfClass:NSDictionary.class] ? root[@"content"] : nil;
+    if (![entries isKindOfClass:NSArray.class]) return lines;
+    // The translation KuGou ships is Chinese, so it is hung only when Chinese (or Any) is asked
+    // for, and tagged with what was asked, as Luoyue tags its own. How a line sounds hangs either
+    // way; it shows only with the Pronunciation switch on.
+    NSString *lang = SGLyricsTranslationLanguage();
+    NSString *tag = !lang.length || [lang hasPrefix:@"zh"] ? (lang.length ? lang : @"zh") : nil;
+    for (NSDictionary *entry in entries) {
+        if (![entry isKindOfClass:NSDictionary.class]) continue;
+        id type = entry[@"type"], rows = entry[@"lyricContent"];
+        if (![type isKindOfClass:NSNumber.class] || ![rows isKindOfClass:NSArray.class]) continue;
+        if (rows.count != aligned.count) continue;
+        BOOL spoken = [type integerValue] == 0;
+        if (!spoken && [type integerValue] != 1) continue;
+        if (!spoken && !tag) continue;
+        for (NSUInteger i = 0; i < rows.count; i++) {
+            if (aligned[i] == NSNull.null || ![rows[i] isKindOfClass:NSArray.class]) continue;
+            NSMutableString *joined = [NSMutableString string];
+            for (id fragment in rows[i]) if ([fragment isKindOfClass:NSString.class]) [joined appendString:fragment];
+            NSString *text = [joined stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+            if (!text.length || [text isEqualToString:@"//"]) continue;
+            // A copyright notice over the translation is not a sung line.
+            if ([text containsString:@"文曲大模型"] || [text containsString:@"享有本翻译作品的著作权"]) continue;
+            SGKaraokeLine *line = aligned[i];
+            if (spoken) {
+                SGKaraokeLine *pronunciation = SGLyricsPronunciation(nil, text, line);
+                if (pronunciation) line.pronunciation = pronunciation;
+            } else if (![text isEqualToString:SGKaraokeLineText(line)]) {
+                line.translation = text;
+                line.translationLanguage = tag;
+            }
+        }
+    }
+    return kept;
 }
 
 // KuGou writes its ids as strings and its lengths as numbers, but either may come as the other.
@@ -58,7 +128,7 @@ static void tryLyrics(SGLyricsRequestContext *context, NSArray *candidates, NSUI
         if (root && ![status isEqual:@200] && ![status isEqual:@404]) [context noteFailure:YES];
         if (![status isEqual:@200]) return nil;
         id payload = root[@"content"];
-        NSArray *lines = SGKuGouLines(payload);
+        NSArray *lines = linesWithLanguage(payload);
         if (payload && payload != NSNull.null && ![payload isEqual:@""] && !lines) [context noteFailure:YES];
         return lines;
     }, ^(NSArray<SGKaraokeLine *> *lines) {

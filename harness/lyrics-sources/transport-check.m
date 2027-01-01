@@ -292,7 +292,7 @@ static void checkAMLL(void) {
         requests++;
         CHECK(SGLyricsRequestIsMarked(request) && [request.URL.host isEqual:@"api.amll.dev"]);
         CHECK(!request.HTTPBody.length);
-        // Own layer: an id miss (or a local file) falls back to a name search, which finds nothing here.
+        // Own layer: the id request and the name search run in parallel; the search finds nothing here.
         if ([request.URL.path isEqual:@"/v1/lyrics/search"]) return json(@{@"data": @{@"items": @[]}});
         CHECK([request.URL.path isEqual:@"/v1/lyrics/get"] && request.URL.query.length == 32 &&
             [request.URL.query hasPrefix:@"spotifyId="]);
@@ -304,16 +304,16 @@ static void checkAMLL(void) {
     CHECK(got.karaokeLines[0].words.count == 2 && [got.karaokeLines[0].translation isEqual:@"编的"]);
     CHECK(got.karaokeLines[0].pronunciation && got.karaokeLines[0].backing);
     CHECK(got.karaokeLines[0].align != got.karaokeLines[1].align);
-    CHECK(!amllAnswer(@"aaaaaaaaaaaaaaaaaaaaa2", 1) && !amllAnswer(@"aaaaaaaaaaaaaaaaaaaaa2", 1) && requests == 3);
+    CHECK(!amllAnswer(@"aaaaaaaaaaaaaaaaaaaaa2", 1) && !amllAnswer(@"aaaaaaaaaaaaaaaaaaaaa2", 1) && requests == 4);
     CHECK(amllAnswer(@"aaaaaaaaaaaaaaaaaaaaa3", 0));
-    CHECK(!amllAnswer(@"spotify:local:a:b:c:1", 200) && requests == 9);
+    CHECK(!amllAnswer(@"spotify:local:a:b:c:1", 200) && requests == 7);
     NSString *missing = @"bbbbbbbbbbbbbbbbbbbbb1";
     replyStatus = 404;
-    CHECK(!amllAnswer(missing, 200) && !amllAnswer(missing, 200) && requests == 7);
+    CHECK(!amllAnswer(missing, 200) && !amllAnswer(missing, 200) && requests == 9);
     SGAMLLForget(missing);
     replyStatus = 200;
     xml = @"<tt><body><p begin=";
-    CHECK(!amllAnswer(missing, 200) && !amllAnswer(missing, 200) && requests == 5);
+    CHECK(!amllAnswer(missing, 200) && !amllAnswer(missing, 200) && requests == 11);
     xml = ttml;
     for (NSNumber *status in @[@429, @503]) {
         replyStatus = status.integerValue;
@@ -321,8 +321,8 @@ static void checkAMLL(void) {
         SGLyricsResetHostRateLimits();
     }
     replyStatus = 200;
-    CHECK(amllAnswer(@"ccccccccccccccccccccc1", 200) && requests == 12);
-    puts("AMLL: marked id request with name-search fallback, TTML voices and extras, duration, remembered misses, forget and transient errors passed");
+    CHECK(amllAnswer(@"ccccccccccccccccccccc1", 200) && requests == 17);
+    puts("AMLL: marked id request with parallel name search, TTML voices and extras, duration, remembered misses, forget and transient errors passed");
 }
 
 static void checkUpstream404(void) {
