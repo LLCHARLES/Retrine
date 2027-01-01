@@ -75,6 +75,7 @@ static const CGFloat kArtworkShadePadding = 12;
 static const CGFloat kArtworkShadeOpacity = 0.62;
 static const CGFloat kButton = 44, kBarTouch = 52, kVolumeHeight = 32, kHeadGap = 46, kCloseDrag = 60;
 static const CGFloat kFooterGap = 4;
+static const CGFloat kTransportBarGap = 12;   // own layer: between the transport row and the card scrubber's touch area
 static const CGFloat kPlaySize = 38, kSkipSize = 28, kJumpSize = 26, kModeSize = 18, kFootSize = 20, kMoreSize = 20, kAddSize = 22;
 static const NSTimeInterval kLandscapeRest = 4, kProgressTick = 0.5;
 static const double kJump = 15;   // seconds, an episode's two buttons
@@ -890,7 +891,10 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     if (lyricsTransport) {
         if (aside) middle = (start + end) / 2;
         step = kButton * 1.5;
-        play = aside ? footTop - kButton / 2 : foot;
+        // Own layer: over the still-cover card the scrubber sits at the card's foot, below where
+        // footTop puts this row, so the row stands clear above the scrubber's touch area instead.
+        play = aside && card ? CGRectGetMinY(_scrubber.frame) - kTransportBarGap - kButton / 2
+                             : aside ? footTop - kButton / 2 : foot;
     } else {
         play = _sides.two ? coverFoot + (_volume ? SGRSidePlay : SGRSidePlayAlone) : row(_volume ? kPlayRow : kPlayRowAlone);
         put(_shuffle, left + kModeSize / 2, play);
