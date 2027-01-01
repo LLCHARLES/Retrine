@@ -406,7 +406,7 @@ static Class settingClass(NSString *key, NSDictionary *registered) {
             "lockscreen.dimArtwork lockscreen.keepWidgetCover lockscreen.lyricsLayout lockscreen.lyricsSize lockscreen.lyricsStyle lockscreen.star lockscreen.star.back lockscreen.translation lossless lyrics.appleIntelligence "
             "lyrics.askMode lyrics.besideEevee lyrics.bingTranslate lyrics.culturalNotes lyrics.googleTranslate lyrics.offline lyrics.pip lyrics.pip.alignment lyrics.pip.info "
             "lyrics.pip.layout lyrics.pip.verticalPosition lyrics.pronunciationNotation lyrics.translateEverySong lyrics.translateOnDevice lyrics.translateTitles lyricsAllTracks lyricsCard lyricsCredit "
-            "lyrics.spicy.simplifyChinese lyricsDelay lyricsFillWords lyricsFurigana lyricsJapaneseKana lyricsMeanings lyricsMusixmatchOnNetEase lyricsPreferWordTiming lyricsPronunciationHangul lyricsRomanised lyricsSimulateWords lyricsTranslationLanguage "
+            "lyrics.spicy.simplifyChinese lyricsDelay lyricsFillTranslation lyricsFillWords lyricsFurigana lyricsJapaneseKana lyricsMeanings lyricsMusixmatchOnNetEase lyricsPreferWordTiming lyricsPronunciationHangul lyricsRomanised lyricsSimulateWords lyricsTranslationLanguage "
             "motion.lowdata navbar planLabel.backgroundColor planLabel.color planLabel.disableTap planLabel.mode player player.audioQuality playerBackdrop playlistBackdrop redesign redesign.accent redesign.accent.auto redesign.accent.custom redesign.accentPlay "
             "redesign.album.adaptiveCover redesign.album.artistPicture redesign.album.compactMetadata redesign.album.countdown redesign.album.genre "
             "redesign.album.disc redesign.album.fullCover redesign.album.motion redesign.album.notesPlace redesign.album.playCounts "
@@ -443,7 +443,7 @@ static Class settingClass(NSString *key, NSDictionary *registered) {
         strings = [NSSet setWithArray:[@"font.family font.library lyrics.pip.font lyrics.openai.model lyrics.claude.model lyrics.gemini.model "
             "lyrics.openai.thinking lyrics.claude.thinking lyrics.gemini.thinking lyrics.translationPrompt planLabel.text redesign.home.topPicksFrom dsp.eq.gains dsp.compander.gains dsp.geq.nodes "
             "dsp.geq.headphone startPage redesign.lyricsStyle visualizer.shader visualizer.shuffle.home shaderport.tabbar redesign.navbar.collapsedTrailing" componentsSeparatedByString:@" "]];
-        stringLists = [NSSet setWithArray:@[@"motion.sources", @"motion.artistSources", @"lyricsProviders", @"lyrics.knownProviders", @"redesign.lyricsTextOrder", @"navbar.split", @"redesign.navbar.split", @"appicon.hidden", @"shaderport.favorites"]];
+        stringLists = [NSSet setWithArray:@[@"motion.sources", @"motion.artistSources", @"lyricsProviders", @"lyrics.knownProviders", @"lyricsFillTranslationOrder", @"redesign.lyricsTextOrder", @"navbar.split", @"redesign.navbar.split", @"appicon.hidden", @"shaderport.favorites"]];
         numberLists = [NSSet setWithArray:@[@"accent.recent", @"redesign.accent.recent", @"redesign.lyrics.autoTranslationOrder"]];
     });
     if (SGIsMenuLayoutKey(key)) return NSDictionary.class;

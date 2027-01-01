@@ -6451,3 +6451,11 @@
 "party.title" = "一起听";
 "party.unavailable" = "曲目不可用";
 "party.waiting" = "正在等待曲目";
+
+"settings.lyrics.fill_translation.title" = "跨源补齐翻译";
+
+"settings.lyrics.fill_translation.subtitle" = "歌词译文不足时，从落月、网易云、QQ、酷狗借中文译文补齐";
+
+"settings.lyrics.fill_translation.order.title" = "补齐翻译顺序";
+
+"settings.lyrics.fill_translation.order.footer" = "显示的歌词中文译文不足时，从上到下逐个问：一个源没译到的行，再问下一个。";

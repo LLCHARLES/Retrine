@@ -249,6 +249,7 @@ void SGLyricsWaitForWords(NSString *track, SGLyricsResult *result, NSTimeInterva
 @property (nonatomic, strong) SGLyricsWalk *walk;
 @property (nonatomic, strong) SGLyricsPinStamp *generation;
 @property (nonatomic, strong) SGLyricsRequestContext *request;
+@property (nonatomic, copy) NSArray<NSString *> *order;
 @property (nonatomic) NSUInteger index, waits;
 @property (nonatomic, copy) NSString *waitingKey;
 @property (nonatomic) BOOL unsure, applied;
@@ -259,6 +260,24 @@ void SGLyricsWaitForWords(NSString *track, SGLyricsResult *result, NSTimeInterva
 
 static NSMutableDictionary<NSString *, SGTranslationFill *> *sg_translationFills;
 static NSArray<NSString *> *const kTranslationDonors = @[@"luoyue", @"netease", @"qqmusic", @"kugou"];
+
+static NSArray<NSString *> *validatedDonorOrder(id raw) {
+    NSMutableArray<NSString *> *order = [NSMutableArray array];
+    if ([raw isKindOfClass:NSArray.class]) for (id value in raw) {
+        if ([value isKindOfClass:NSString.class] && [kTranslationDonors containsObject:value] &&
+            ![order containsObject:value]) [order addObject:value];
+    }
+    for (NSString *key in kTranslationDonors) if (![order containsObject:key]) [order addObject:key];
+    return order;
+}
+
+NSArray<NSString *> *SGLyricsTranslationDonorOrder(void) {
+    return validatedDonorOrder([NSUserDefaults.standardUserDefaults objectForKey:SGKeyLyricsFillTranslationOrder]);
+}
+
+void SGLyricsSetTranslationDonorOrder(NSArray<NSString *> *order) {
+    [NSUserDefaults.standardUserDefaults setObject:validatedDonorOrder(order) forKey:SGKeyLyricsFillTranslationOrder];
+}
 
 static BOOL chineseWanted(void) {
     NSString *language = SGLyricsTranslationLanguage();
@@ -292,6 +311,7 @@ BOOL SGLyricsNeedsTranslation(SGLyricsResult *result) {
 static BOOL translationWanted(SGTranslationFill *fill) {
     return sg_translationFills[fill.track] == fill && SGLyricsKeptAnswer(fill.track) == fill.result &&
         [fill.generation isEqual:SGLyricsPinGeneration(fill.track)] && chineseWanted() &&
+        SGFlag(SGKeyLyricsFillTranslation, YES) && [fill.order isEqual:SGLyricsTranslationDonorOrder()] &&
         SGLyricsEnabled() && !SGLyricsRemotePathBlocked() && SGLyricsMayStartRequest();
 }
 
@@ -490,8 +510,8 @@ static void takeDonor(SGTranslationFill *fill, SGLyricsResult *reply, BOOL faile
 static void nextDonor(SGTranslationFill *fill) {
     if (!translationWanted(fill)) { endTranslationFill(fill); return; }
     SGLyricsWalk *walk = fill.walk;
-    while (fill.index < kTranslationDonors.count) {
-        NSString *key = kTranslationDonors[fill.index++];
+    while (fill.index < fill.order.count) {
+        NSString *key = fill.order[fill.index++];
         if (![fill.waitingKey isEqual:key]) { fill.waitingKey = key; fill.waits = 0; }
         BOOL own = [key isEqual:fill.result.lineSource] || [key isEqual:fill.result.sourceChoice];
         if (own) continue;
@@ -535,7 +555,8 @@ static void nextDonor(SGTranslationFill *fill) {
 
 void SGLyricsFillTranslation(NSString *track, SGLyricsResult *result, SGLyricsWalk *walk) {
     if ((result.provisional && walk && !walk.finished) || sg_translationFills[track].result == result ||
-        !SGLyricsNeedsTranslation(result) || !SGLyricsEnabled() || !SGLyricsMayStartRequest() ||
+        !SGFlag(SGKeyLyricsFillTranslation, YES) || !SGLyricsNeedsTranslation(result) ||
+        !SGLyricsEnabled() || !SGLyricsMayStartRequest() ||
         SGLyricsRemotePathBlocked()) return;
     SGLyricsCancelTranslationFill(track);
     SGTranslationFill *fill = SGTranslationFill.new;
@@ -548,6 +569,7 @@ void SGLyricsFillTranslation(NSString *track, SGLyricsResult *result, SGLyricsWa
     if (!fill.query.album.length) fill.query.album = walk.query.album;
     if (!fill.query.seconds) fill.query.seconds = walk.query.seconds;
     fill.generation = SGLyricsPinGeneration(track);
+    fill.order = SGLyricsTranslationDonorOrder();
     if (!sg_translationFills) sg_translationFills = [NSMutableDictionary dictionary];
     sg_translationFills[track] = fill;
     dispatch_async(dispatch_get_main_queue(), ^{ nextDonor(fill); });

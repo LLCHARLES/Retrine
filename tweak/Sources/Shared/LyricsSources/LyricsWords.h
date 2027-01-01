@@ -11,6 +11,8 @@ void SGLyricsWaitForWords(NSString *track, SGLyricsResult *result, NSTimeInterva
 void SGLyricsUseWords(NSString *track, SGLyricsResult *result);
 void SGKaraokeTakeWords(NSString *track, NSArray *before, SGLyricsResult *result, BOOL save);
 BOOL SGLyricsNeedsTranslation(SGLyricsResult *result);
+NSArray<NSString *> *SGLyricsTranslationDonorOrder(void);
+void SGLyricsSetTranslationDonorOrder(NSArray<NSString *> *order);
 void SGLyricsFillTranslation(NSString *track, SGLyricsResult *result, SGLyricsWalk *walk);
 void SGLyricsCancelTranslationFill(NSString *track);
 void SGKaraokeTakeTranslations(NSString *track, NSArray *before, SGLyricsResult *result, BOOL save);

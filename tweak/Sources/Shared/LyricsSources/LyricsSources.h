@@ -24,6 +24,11 @@
 // Names the source the shown lines came from, on the full screen page.
 #define SGKeyLyricsCredit @"spotifyglass.lyricsCredit"
 #define SGKeyLyricsFillWords @"spotifyglass.lyricsFillWords"
+// Borrow a Chinese translation from Luoyue, NetEase, QQ Music or KuGou when the shown sheet
+// has too little of one; on until switched off. The order they are asked in is stored as
+// their keys, unset meaning Luoyue, NetEase, QQ Music, KuGou.
+#define SGKeyLyricsFillTranslation @"spotifyglass.lyricsFillTranslation"
+#define SGKeyLyricsFillTranslationOrder @"spotifyglass.lyricsFillTranslationOrder"
 void SGLyricsFillWordsChanged(void);
 void SGLyricsWordTimingChanged(void);
 // The language a line's translation is asked for in, as an index into SGLyricsTranslationLanguages;

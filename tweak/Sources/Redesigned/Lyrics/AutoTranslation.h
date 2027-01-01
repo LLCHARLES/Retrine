@@ -21,6 +21,8 @@ SGRAutoTranslationState SGRAutoTranslationStateOf(SGRAutoTranslator provider, NS
 BOOL SGRAutoTranslationAvailable(SGRAutoTranslator provider, NSString *language);
 SGModRow *SGRAutoTranslationRow(void);
 SGModRow *SGRAutoTranslationOrderRow(void);
+SGModRow *SGRFillTranslationRow(void);
+SGModRow *SGRFillTranslationOrderRow(void);
 // Explicit toggle/order change: cancel old automatic jobs, allow attempts again, notify views.
 void SGRAutoTranslationSettingsChanged(void);
 extern NSNotificationName const SGRAutoTranslationDidChangeNotification;

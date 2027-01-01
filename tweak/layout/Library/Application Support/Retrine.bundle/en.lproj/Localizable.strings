@@ -395,6 +395,7 @@
 "home.welcome.morning" = "Good morning";
 
 "library.filter.singles" = "Singles";
+
 "library.pin.move_earlier" = "Move earlier";
 "library.pin.move_later" = "Move later";
 
@@ -407,6 +408,7 @@
 "liked.confirm" = "Remove from Liked Songs? (%lu)";
 
 "liked.failed" = "Couldn’t update the selected songs.";
+
 "liked.filters" = "Custom filters";
 "liked.filters.add" = "Add filter";
 "liked.filters.cached" = "Show saved results";
@@ -3241,6 +3243,10 @@
 "settings.lyrics.display.header" = "Display";
 "settings.lyrics.drawing_style.title" = "Drawing style";
 "settings.lyrics.files.header" = "Offline & imported lyrics";
+"settings.lyrics.fill_translation.order.footer" = "When the shown lyrics have too little Chinese translation, each source is asked once, from the top: lines one leaves untranslated go on to the next.";
+"settings.lyrics.fill_translation.order.title" = "Translation fill order";
+"settings.lyrics.fill_translation.subtitle" = "When lyrics come without a Chinese translation, borrow one from Luoyue, NetEase, QQ Music or KuGou";
+"settings.lyrics.fill_translation.title" = "Fill in translations from other sources";
 "settings.lyrics.fill_words.subtitle" = "Use other enabled sources to fill in words hidden by asterisks or dashes";
 "settings.lyrics.fill_words.title" = "Fill in censored words";
 "settings.lyrics.fine_tune.title" = "Fine-tune style";

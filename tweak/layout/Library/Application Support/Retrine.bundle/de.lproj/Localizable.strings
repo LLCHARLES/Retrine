@@ -6690,3 +6690,11 @@
 "settings.player.simplify_chinese.subtitle" = "Song- und Künstlernamen in deiner Bibliothek, Suche, im Player und auf dem Sperrbildschirm";
 
 "settings.player.simplify_chinese.title" = "Oberflächentext in vereinfachtem Chinesisch";
+
+"settings.lyrics.fill_translation.title" = "Fill in translations from other sources";
+
+"settings.lyrics.fill_translation.subtitle" = "When lyrics come without a Chinese translation, borrow one from Luoyue, NetEase, QQ Music or KuGou";
+
+"settings.lyrics.fill_translation.order.title" = "Translation fill order";
+
+"settings.lyrics.fill_translation.order.footer" = "When the shown lyrics have too little Chinese translation, each source is asked once, from the top: lines one leaves untranslated go on to the next.";

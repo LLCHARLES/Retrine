@@ -317,7 +317,7 @@ static UIViewController *translationPage(BOOL redesigned) {
     NSMutableArray *services = [NSMutableArray arrayWithObject:prompt];
     [services addObjectsFromArray:SGOnDeviceTranslatorRows()];
     [services addObjectsFromArray:@[SGBingTranslateRow(), SGGoogleTranslateRow()]];
-    NSMutableArray *language = [NSMutableArray arrayWithObjects:SGLyricsTranslationLanguageRow(), SGRAutoTranslationRow(), SGRAutoTranslationOrderRow(), nil];
+    NSMutableArray *language = [NSMutableArray arrayWithObjects:SGLyricsTranslationLanguageRow(), SGRAutoTranslationRow(), SGRAutoTranslationOrderRow(), SGRFillTranslationRow(), SGRFillTranslationOrderRow(), nil];
     NSMutableArray *options = [NSMutableArray array];
     if (redesigned) {
         [language addObjectsFromArray:@[SGTranslateEverySongRow(), SGLyricsLanguageRulesRow(), SGTranslateTitlesRow()]];

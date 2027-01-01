@@ -4,6 +4,7 @@
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
+#import "Shared/LyricsSources/LyricsWords.h"
 #import "AutoTranslation.h"
 #import "LyricsText.h"
 
@@ -170,5 +171,108 @@ SGModRow *SGRAutoTranslationOrderRow(void) {
         return SGL(@"settings.lyrics.auto_translation.order.none", @"None ready");
     };
     row.waitsOn = SGRKeyLyricsAutoTranslation;
+    return row;
+}
+
+// Drag the four Chinese sources into the order their translations are borrowed in. Every one
+// stays in the list; the shown sheet's own source is passed over when its turn comes.
+@interface SGRFillTranslationOrderPage : SGPage
+@end
+
+@implementation SGRFillTranslationOrderPage {
+    NSMutableArray<NSString *> *_order;
+    UIView *_footer;
+}
+
+- (instancetype)init {
+    if (!(self = [super initWithStyle:UITableViewStyleInsetGrouped])) return nil;
+    self.title = SGL(@"settings.lyrics.fill_translation.order.title", @"Translation fill order");
+    return self;
+}
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    _order = [SGLyricsTranslationDonorOrder() mutableCopy];
+    self.tableView.editing = YES;
+    _footer = SGNote(SGL(@"settings.lyrics.fill_translation.order.footer",
+        @"When the shown lyrics have too little Chinese translation, each source is asked once, from the top: "
+        @"lines one leaves untranslated go on to the next."));
+    self.tableView.tableFooterView = _footer;
+}
+
+- (void)viewWillLayoutSubviews {
+    [super viewWillLayoutSubviews];
+    SGFitNote(self.tableView, _footer, 16, 24);
+}
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    SGInsetForBars(self.tableView);
+}
+
+- (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
+    return (NSInteger)_order.count;
+}
+
+- (UIView *)tableView:(UITableView *)table viewForHeaderInSection:(NSInteger)section {
+    return SGSectionHeader(table, SGL(@"settings.lyrics.auto_translation.order.header", @"Asked top to bottom"));
+}
+
+- (CGFloat)tableView:(UITableView *)table heightForHeaderInSection:(NSInteger)section {
+    return SGSectionHeaderHeight();
+}
+
+- (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {
+    return CGFLOAT_MIN;
+}
+
+- (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
+    UITableViewCell *cell = SGDequeueCell(table, @"donor");
+    SGLyricsProvider *provider = SGLyricsProviderFor(_order[(NSUInteger)path.row]);
+    SGFillCell(cell, provider.name, provider.detail, nil, nil);
+    cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    return cell;
+}
+
+- (BOOL)tableView:(UITableView *)table canMoveRowAtIndexPath:(NSIndexPath *)path {
+    return YES;
+}
+
+- (BOOL)tableView:(UITableView *)table canEditRowAtIndexPath:(NSIndexPath *)path {
+    return YES;
+}
+
+- (UITableViewCellEditingStyle)tableView:(UITableView *)table editingStyleForRowAtIndexPath:(NSIndexPath *)path {
+    return UITableViewCellEditingStyleNone;
+}
+
+- (BOOL)tableView:(UITableView *)table shouldIndentWhileEditingRowAtIndexPath:(NSIndexPath *)path {
+    return NO;
+}
+
+- (void)tableView:(UITableView *)table moveRowAtIndexPath:(NSIndexPath *)from toIndexPath:(NSIndexPath *)to {
+    NSString *key = _order[(NSUInteger)from.row];
+    [_order removeObjectAtIndex:(NSUInteger)from.row];
+    [_order insertObject:key atIndex:(NSUInteger)to.row];
+    SGLyricsSetTranslationDonorOrder(_order);
+}
+
+@end
+
+SGModRow *SGRFillTranslationRow(void) {
+    return SGSwitchRow(SGL(@"settings.lyrics.fill_translation.title", @"Fill in translations from other sources"),
+                       SGL(@"settings.lyrics.fill_translation.subtitle",
+                           @"When lyrics come without a Chinese translation, borrow one from Luoyue, NetEase, QQ Music or KuGou"),
+                       SGKeyLyricsFillTranslation);
+}
+
+// Reads out the source asked first.
+SGModRow *SGRFillTranslationOrderRow(void) {
+    SGModRow *row = SGPageRow(SGL(@"settings.lyrics.fill_translation.order.title", @"Translation fill order"),
+                              ^UIViewController *{ return [SGRFillTranslationOrderPage new]; });
+    row.value = ^NSString *{
+        return SGLyricsProviderFor(SGLyricsTranslationDonorOrder().firstObject).name;
+    };
+    row.waitsOn = SGKeyLyricsFillTranslation;
     return row;
 }

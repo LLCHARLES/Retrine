@@ -6422,3 +6422,11 @@ Copyright (c) GD Studio (у README рік не вказано)
 "party.title" = "Спільне прослуховування";
 "party.unavailable" = "Трек недоступний";
 "party.waiting" = "Очікування треку";
+
+"settings.lyrics.fill_translation.title" = "Fill in translations from other sources";
+
+"settings.lyrics.fill_translation.subtitle" = "When lyrics come without a Chinese translation, borrow one from Luoyue, NetEase, QQ Music or KuGou";
+
+"settings.lyrics.fill_translation.order.title" = "Translation fill order";
+
+"settings.lyrics.fill_translation.order.footer" = "When the shown lyrics have too little Chinese translation, each source is asked once, from the top: lines one leaves untranslated go on to the next.";
