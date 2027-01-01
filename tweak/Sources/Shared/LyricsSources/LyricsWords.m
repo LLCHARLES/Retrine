@@ -235,3 +235,320 @@ void SGLyricsWaitForWords(NSString *track, SGLyricsResult *result, NSTimeInterva
     [fill.waiting addObject:once];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), once);
 }
+
+// Cross-source translation fill: a sheet with no (or too little) Chinese translation borrows
+// one from Luoyue, NetEase, QQ Music and KuGou, in that order, each filling what the ones
+// before it left. The sheet shows first; borrowed lines replace it in place as they land.
+// Donors are asked in preference order rather than raced, so a faster low-preference source
+// never beats a better one to the sheet; a donor already answered by the walk is reused.
+
+@interface SGTranslationFill : NSObject
+@property (nonatomic, copy) NSString *track;
+@property (nonatomic, strong) SGLyricsResult *result;
+@property (nonatomic, strong) SGLyricsQuery *query;
+@property (nonatomic, strong) SGLyricsWalk *walk;
+@property (nonatomic, strong) SGLyricsPinStamp *generation;
+@property (nonatomic, strong) SGLyricsRequestContext *request;
+@property (nonatomic) NSUInteger index, waits;
+@property (nonatomic, copy) NSString *waitingKey;
+@property (nonatomic) BOOL unsure, applied;
+@end
+
+@implementation SGTranslationFill
+@end
+
+static NSMutableDictionary<NSString *, SGTranslationFill *> *sg_translationFills;
+static NSArray<NSString *> *const kTranslationDonors = @[@"luoyue", @"netease", @"qqmusic", @"kugou"];
+
+static BOOL chineseWanted(void) {
+    NSString *language = SGLyricsTranslationLanguage();
+    return !language.length || [language hasPrefix:@"zh"];
+}
+
+static BOOL vocalLine(SGKaraokeLine *line) {
+    NSString *text = SGKaraokeLineText(line);
+    return text.length && ![text isEqualToString:@"♪"];
+}
+
+// Share of sung lines carrying a translation the current language choice keeps.
+static double translationCoverage(NSArray<SGKaraokeLine *> *lines) {
+    NSUInteger sung = 0, translated = 0;
+    for (SGKaraokeLine *line in lines) {
+        if (!vocalLine(line)) continue;
+        sung++;
+        if (line.translation.length && !line.translationMade) translated++;
+    }
+    return sung ? (double)translated / sung : 1;
+}
+
+BOOL SGLyricsNeedsTranslation(SGLyricsResult *result) {
+    return result && !result.instrumental && result.karaokeLines.count &&
+        !result.karaokeLines.firstObject.fileOwned &&
+        ![result.lineSource isEqual:SGImportedLRCKey] && ![result.sourceChoice isEqual:SGImportedLRCKey] &&
+        result.translationAskAgain.timeIntervalSinceNow <= 0 && chineseWanted() &&
+        translationCoverage(result.karaokeLines) < 0.5;
+}
+
+static BOOL translationWanted(SGTranslationFill *fill) {
+    return sg_translationFills[fill.track] == fill && SGLyricsKeptAnswer(fill.track) == fill.result &&
+        [fill.generation isEqual:SGLyricsPinGeneration(fill.track)] && chineseWanted() &&
+        SGLyricsEnabled() && !SGLyricsRemotePathBlocked() && SGLyricsMayStartRequest();
+}
+
+static void endTranslationFill(SGTranslationFill *fill) {
+    if (sg_translationFills[fill.track] != fill) return;
+    [sg_translationFills removeObjectForKey:fill.track];
+    [fill.request cancelRequests];
+    // Borrowed lines are already on the sheet; this only writes them to the store, and
+    // holds off asking again for a sheet no donor could translate.
+    fill.result.translationAskAgain = [NSDate dateWithTimeIntervalSinceNow:
+        fill.applied || !fill.unsure ? SGLyricsRefreshSeconds : 24 * 60 * 60];
+    SGKaraokeTakeTranslations(fill.track, fill.result.karaokeLines, fill.result, YES);
+}
+
+void SGLyricsCancelTranslationFill(NSString *track) {
+    SGTranslationFill *fill = sg_translationFills[track];
+    if (fill) endTranslationFill(fill);
+}
+
+// Letters and digits alone, lowercased: punctuation, spacing and case never decide a match.
+static NSString *bareText(NSString *text) {
+    NSMutableString *bare = [NSMutableString stringWithCapacity:text.length];
+    NSCharacterSet *keep = NSCharacterSet.alphanumericCharacterSet;
+    NSString *lower = text.lowercaseString;
+    for (NSUInteger i = 0; i < lower.length; i++) {
+        unichar c = [lower characterAtIndex:i];
+        if ([keep characterIsMember:c]) [bare appendFormat:@"%C", c];
+    }
+    return bare;
+}
+
+// Longest-common-subsequence share of the longer text; line texts are short.
+static double textSimilarity(NSString *a, NSString *b) {
+    if (!a.length || !b.length) return 0;
+    if ([a isEqualToString:b]) return 1;
+    NSUInteger n = a.length, m = b.length;
+    if (n > 400 || m > 400) return [a containsString:b] || [b containsString:a] ? 0.8 : 0;
+    NSMutableData *rows = [NSMutableData dataWithLength:(m + 1) * sizeof(NSUInteger) * 2];
+    NSUInteger *above = rows.mutableBytes, *here = above + m + 1;
+    for (NSUInteger i = 1; i <= n; i++) {
+        here[0] = 0;
+        unichar ca = [a characterAtIndex:i - 1];
+        for (NSUInteger j = 1; j <= m; j++)
+            here[j] = ca == [b characterAtIndex:j - 1] ? above[j - 1] + 1 : MAX(above[j], here[j - 1]);
+        NSUInteger *swap = above; above = here; here = swap;
+    }
+    return (double)above[m] / MAX(n, m);
+}
+
+// How well donor lines [j, j+donorCount) say recipient lines [i, i+oursCount), or -1 for no
+// match: the words must mostly agree, and lines far apart in time only match word for word.
+static double groupScore(NSArray<NSString *> *ours, NSArray<NSNumber *> *ourStarts,
+                         NSArray<NSString *> *theirs, NSArray<NSNumber *> *theirStarts,
+                         NSUInteger i, NSUInteger oursCount, NSUInteger j, NSUInteger donorCount) {
+    NSMutableString *a = [NSMutableString string], *b = [NSMutableString string];
+    for (NSUInteger k = 0; k < oursCount; k++) [a appendString:ours[i + k]];
+    for (NSUInteger k = 0; k < donorCount; k++) [b appendString:theirs[j + k]];
+    double similarity = textSimilarity(a, b);
+    if (similarity < 0.6) return -1;
+    NSInteger drift = labs(ourStarts[i].integerValue - theirStarts[j].integerValue);
+    if (drift > 2500 && similarity < 0.95) return -1;
+    return similarity - MIN(drift, 10000) / 20000.0;
+}
+
+static NSString *joinedTexts(NSArray<NSString *> *texts) {
+    NSMutableString *joined = [NSMutableString string];
+    for (NSString *text in texts) {
+        if (!text.length) continue;
+        if (joined.length) {
+            unichar last = [joined characterAtIndex:joined.length - 1];
+            unichar first = [text characterAtIndex:0];
+            BOOL flush = (last >= 0x2E80 && last <= 0x9FFF) || (first >= 0x2E80 && first <= 0x9FFF);
+            if (!flush) [joined appendString:@" "];
+        }
+        [joined appendString:text];
+    }
+    return joined.length ? joined : nil;
+}
+
+// Graft one donor sheet's translations (and pronunciations, where ours has none) onto copies
+// of our lines. The two sheets are aligned by their own words and times with a small DP that
+// allows one donor line over two of ours (its translation rides the first) and two donor
+// lines over one of ours (their translations join); unmatched lines stay untranslated.
+static NSArray<SGKaraokeLine *> *graftedLines(NSArray<SGKaraokeLine *> *lines, NSArray<SGKaraokeLine *> *donor) {
+    NSMutableArray<NSNumber *> *ourIndex = [NSMutableArray array], *donorIndex = [NSMutableArray array];
+    NSMutableArray<NSString *> *ours = [NSMutableArray array], *theirs = [NSMutableArray array];
+    NSMutableArray<NSNumber *> *ourStarts = [NSMutableArray array], *theirStarts = [NSMutableArray array];
+    for (NSUInteger i = 0; i < lines.count; i++) {
+        if (!vocalLine(lines[i])) continue;
+        [ourIndex addObject:@(i)];
+        [ours addObject:bareText(SGKaraokeLineText(lines[i]))];
+        [ourStarts addObject:@(lines[i].start)];
+    }
+    for (NSUInteger j = 0; j < donor.count; j++) {
+        if (!vocalLine(donor[j]) || (!donor[j].translation.length && !donor[j].pronunciation)) continue;
+        [donorIndex addObject:@(j)];
+        [theirs addObject:bareText(SGKaraokeLineText(donor[j]))];
+        [theirStarts addObject:@(donor[j].start)];
+    }
+    NSUInteger n = ours.count, m = theirs.count;
+    if (!n || !m) return lines;
+    // score[i][j]: best total aligning ours[i:] with theirs[j:]; step records the move taken.
+    NSMutableData *scores = [NSMutableData dataWithLength:(n + 1) * (m + 1) * sizeof(double)];
+    NSMutableData *steps = [NSMutableData dataWithLength:(n + 1) * (m + 1)];
+    double *score = scores.mutableBytes;
+    uint8_t *step = steps.mutableBytes;
+    for (NSInteger i = (NSInteger)n; i >= 0; i--) {
+        for (NSInteger j = (NSInteger)m; j >= 0; j--) {
+            if (i == (NSInteger)n && j == (NSInteger)m) continue;
+            double best = -1e9;
+            uint8_t move = 0;
+            if (i < (NSInteger)n) {   // our line goes untranslated
+                double value = score[(i + 1) * (m + 1) + j] - 0.01;
+                if (value > best) { best = value; move = 1; }
+            }
+            if (j < (NSInteger)m) {   // donor line unused
+                double value = score[i * (m + 1) + j + 1] - 0.01;
+                if (value > best) { best = value; move = 2; }
+            }
+            const struct { NSUInteger ours, theirs; uint8_t move; } groups[] = {{1, 1, 3}, {2, 1, 4}, {1, 2, 5}};
+            for (NSUInteger g = 0; g < 3; g++) {
+                NSUInteger oc = groups[g].ours, dc = groups[g].theirs;
+                if (i + (NSInteger)oc > (NSInteger)n || j + (NSInteger)dc > (NSInteger)m) continue;
+                double match = groupScore(ours, ourStarts, theirs, theirStarts, i, oc, j, dc);
+                if (match < 0) continue;
+                double value = match + score[(i + oc) * (m + 1) + j + dc];
+                if (value > best) { best = value; move = groups[g].move; }
+            }
+            score[i * (m + 1) + j] = best;
+            step[i * (m + 1) + j] = move;
+        }
+    }
+    NSMutableArray *grafted = nil;
+    NSUInteger i = 0, j = 0;
+    while (i < n || j < m) {
+        uint8_t move = step[i * (m + 1) + j];
+        if (move == 1) { i++; continue; }
+        if (move == 2 || !move) { j++; continue; }
+        NSUInteger oc = move == 4 ? 2 : 1, dc = move == 5 ? 2 : 1;
+        NSUInteger at = ourIndex[i].unsignedIntegerValue;
+        SGKaraokeLine *line = (grafted ?: lines)[at];
+        if (!line.translation.length) {
+            NSMutableArray<NSString *> *translations = [NSMutableArray array];
+            NSMutableArray<NSString *> *spoken = [NSMutableArray array];
+            NSString *tag = nil;
+            for (NSUInteger k = 0; k < dc; k++) {
+                SGKaraokeLine *from = donor[donorIndex[j + k].unsignedIntegerValue];
+                if (from.translation.length) {
+                    [translations addObject:from.translation];
+                    tag = tag ?: from.translationLanguage;
+                }
+                if (from.pronunciation) [spoken addObject:SGKaraokeLineText(from.pronunciation)];
+            }
+            NSString *translation = joinedTexts(translations);
+            NSString *pronunciation = line.pronunciation ? nil : joinedTexts(spoken);
+            if (translation || pronunciation) {
+                if (!grafted) grafted = [lines mutableCopy];
+                SGKaraokeLine *copy = [line copy];
+                if (translation) {
+                    copy.translation = translation;
+                    copy.translationLanguage = tag ?: @"zh";
+                    copy.translationMade = NO;
+                }
+                if (pronunciation) copy.pronunciation = SGLyricsPronunciation(nil, pronunciation, copy) ?: copy.pronunciation;
+                grafted[at] = copy;
+            }
+        }
+        i += oc;
+        j += dc;
+    }
+    return grafted ? [grafted copy] : lines;
+}
+
+static void nextDonor(SGTranslationFill *fill);
+
+static void takeDonor(SGTranslationFill *fill, SGLyricsResult *reply, BOOL failed) {
+    if (!translationWanted(fill)) { endTranslationFill(fill); return; }
+    fill.unsure |= failed;
+    NSArray *from = reply.karaokeLines;
+    if (!from.count && reply.texts.count)
+        from = reply.synced ? SGKaraokeEstimatedLines(reply.starts, reply.texts) : SGKaraokeStaticLines(reply.texts);
+    if (from.count && !reply.doubtful) {
+        NSArray *before = fill.result.karaokeLines;
+        NSArray *grafted = graftedLines(before, from);
+        if (grafted != before) {
+            fill.result.karaokeLines = grafted;
+            fill.applied = YES;
+            SGKaraokeTakeTranslations(fill.track, before, fill.result, NO);
+            if (!translationWanted(fill)) { endTranslationFill(fill); return; }
+        }
+    }
+    if (translationCoverage(fill.result.karaokeLines) >= 0.8) { endTranslationFill(fill); return; }
+    nextDonor(fill);
+}
+
+static void nextDonor(SGTranslationFill *fill) {
+    if (!translationWanted(fill)) { endTranslationFill(fill); return; }
+    SGLyricsWalk *walk = fill.walk;
+    while (fill.index < kTranslationDonors.count) {
+        NSString *key = kTranslationDonors[fill.index++];
+        if (![fill.waitingKey isEqual:key]) { fill.waitingKey = key; fill.waits = 0; }
+        BOOL own = [key isEqual:fill.result.lineSource] || [key isEqual:fill.result.sourceChoice];
+        if (own) continue;
+        id known = walk.answers[key];
+        if (!known) {
+            BOOL pending = NO;
+            known = SGLyricsWordOffer(fill.track, key, &pending);
+            if (!known && (pending || [walk.inFlight containsObject:key])) {
+                // The walk is already asking this donor; wait for its answer instead of
+                // asking twice, then fall through to asking ourselves.
+                fill.index--;
+                if (++fill.waits > 10) { fill.index++; continue; }
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)),
+                               dispatch_get_main_queue(), ^{ nextDonor(fill); });
+                return;
+            }
+        }
+        if (known) {
+            if (known == NSNull.null) continue;
+            takeDonor(fill, known, NO);
+            return;
+        }
+        if ([walk.confirmedMisses containsObject:key] || walk.doubtfulReplies[key]) continue;
+        SGLyricsProvider *provider = SGLyricsProviderFor(key);
+        if (!provider || (provider.needsName && !(fill.query.title.length && fill.query.artist.length))) {
+            fill.unsure = YES;
+            continue;
+        }
+        __block BOOL completed = NO;
+        SGLyricsRequestContext *request = SGLyricsInvoke(provider, fill.query, ^BOOL { return translationWanted(fill); },
+            ^(SGLyricsResult *answer, BOOL failed) {
+                completed = YES;
+                fill.request = nil;
+                takeDonor(fill, answer, failed);
+            });
+        if (!completed) fill.request = request;
+        return;
+    }
+    endTranslationFill(fill);
+}
+
+void SGLyricsFillTranslation(NSString *track, SGLyricsResult *result, SGLyricsWalk *walk) {
+    if ((result.provisional && walk && !walk.finished) || sg_translationFills[track].result == result ||
+        !SGLyricsNeedsTranslation(result) || !SGLyricsEnabled() || !SGLyricsMayStartRequest() ||
+        SGLyricsRemotePathBlocked()) return;
+    SGLyricsCancelTranslationFill(track);
+    SGTranslationFill *fill = SGTranslationFill.new;
+    fill.track = track;
+    fill.result = result;
+    fill.walk = walk;
+    fill.query = SGLyricsQueryFor(track);
+    if (!fill.query.title.length) fill.query.title = walk.query.title;
+    if (!fill.query.artist.length) fill.query.artist = walk.query.artist;
+    if (!fill.query.album.length) fill.query.album = walk.query.album;
+    if (!fill.query.seconds) fill.query.seconds = walk.query.seconds;
+    fill.generation = SGLyricsPinGeneration(track);
+    if (!sg_translationFills) sg_translationFills = [NSMutableDictionary dictionary];
+    sg_translationFills[track] = fill;
+    dispatch_async(dispatch_get_main_queue(), ^{ nextDonor(fill); });
+}

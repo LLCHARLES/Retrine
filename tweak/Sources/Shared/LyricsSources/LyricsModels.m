@@ -21,6 +21,7 @@ SGLyricsResult *SGLyricsSnapshot(SGLyricsResult *result) {
     copy.starts = result.starts; copy.texts = result.texts; copy.karaokeLines = result.karaokeLines;
     copy.sourceTexts = result.sourceTexts; copy.filledTexts = result.filledTexts;
     copy.starsAskAgain = result.starsAskAgain;
+    copy.translationAskAgain = result.translationAskAgain;
     copy.askedAs = result.askedAs;
     copy.pickMissedAt = result.pickMissedAt;
     copy.catalogMiss = result.catalogMiss;

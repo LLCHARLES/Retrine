@@ -465,7 +465,10 @@ static void keepWalkAnswer(NSString *track, id answer) {
     sg_kept[track] = answer;
     if ([answer isKindOfClass:SGLyricsResult.class]) {
         SGLyricsUseWords(track, answer);
-        if (!onlyUpNext(sg_waiting[track] ?: sg_walks[track].waiting)) SGLyricsFillWords(track, answer, sg_walks[track]);
+        if (!onlyUpNext(sg_waiting[track] ?: sg_walks[track].waiting)) {
+            SGLyricsFillWords(track, answer, sg_walks[track]);
+            SGLyricsFillTranslation(track, answer, sg_walks[track]);
+        }
     }
     NSString *oldest = SGLyricsCacheAdmit(&sg_keptOrder, track);
     if (!oldest) return;
@@ -1988,8 +1991,10 @@ void SGLyricsImprove(NSString *track, SGLyricsResult *answer, SGLyricsInterest *
         if (!found) [active.waiting addObject:interest];
     }
     if (answer.offlineCopy && SGFlag(SGKeyLyricsOffline, YES)) checkFreshness(track, answer, NSDate.date, interest);
-    if (!interest.upNext && answer == sg_kept[track] && (!active || active.settled))
+    if (!interest.upNext && answer == sg_kept[track] && (!active || active.settled)) {
         SGLyricsFillWords(track, answer, active);
+        SGLyricsFillTranslation(track, answer, active);
+    }
     if (!answer.offlineCopy && !answer.provisional && answer.selection && answer.fetchedAt &&
         (!active || (active.settled && !active.pending)) && !answer.karaokeLines.firstObject.fileOwned && !answer.picked &&
         !SGLyricsPinnedID(track) && !SGLyricsChosenSource(track) &&

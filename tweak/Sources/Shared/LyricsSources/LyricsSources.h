@@ -167,6 +167,8 @@ void SGLrcLibGetIDIn(SGLyricsRequestContext *context, NSNumber *recordID, void (
 @property (nonatomic, copy) NSArray<SGKaraokeLine *> *karaokeLines;
 @property (nonatomic, copy) NSArray<NSString *> *sourceTexts, *filledTexts;
 @property (nonatomic, copy) NSDate *starsAskAgain;
+// When a sheet with too little Chinese translation may borrow from the Chinese sources again.
+@property (nonatomic, copy) NSDate *translationAskAgain;
 @property (nonatomic, copy) NSArray *askedAs;
 @property (nonatomic, copy) NSDate *pickMissedAt;
 @property (nonatomic) BOOL catalogMiss;

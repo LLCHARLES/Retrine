@@ -796,6 +796,44 @@ void SGKaraokeTakeWords(NSString *track, NSArray *before, SGLyricsResult *result
     }
 }
 
+
+// Borrowed translations land the same way filled words do: matched to the installed sheet by
+// word arrays, copied lines, a new array and an announcement. Only translation fields move.
+void SGKaraokeTakeTranslations(NSString *track, NSArray *before, SGLyricsResult *result, BOOL save) {
+    id authority = sg_sheetAuthorities[track];
+    if (authority == fileAuthority || sg_storeRequests[track].importedFirst || SGLyricsKeptAnswer(track) != result) return;
+    NSArray<SGKaraokeLine *> *kept = sg_lyrics[track];
+    if (authority != result && (![authority isKindOfClass:SGLyricsResult.class] ||
+        [authority karaokeLines] != before || ![[authority provider] isEqual:result.provider])) return;
+    sg_sheetAuthorities[track] = result;
+    if (save) {
+        if (SGLyricsMayPersist(track, result)) installLines(track, kept, NO, nil);
+        return;
+    }
+    NSMapTable *changes = [NSMapTable mapTableWithKeyOptions:NSPointerFunctionsObjectPointerPersonality
+                                               valueOptions:NSPointerFunctionsStrongMemory];
+    for (NSUInteger i = 0; i < before.count && i < result.karaokeLines.count; i++) {
+        SGKaraokeLine *old = before[i], *line = result.karaokeLines[i];
+        if (old != line && old.words) [changes setObject:line forKey:old.words];
+    }
+    NSMutableArray *updated = nil;
+    for (NSUInteger i = 0; i < kept.count; i++) {
+        SGKaraokeLine *old = kept[i], *line = [changes objectForKey:old.words];
+        if (!line || old.translationMade) continue;
+        SGKaraokeLine *copy = [old copy];
+        copy.translation = line.translation;
+        copy.translationLanguage = line.translationLanguage;
+        copy.translationMade = line.translationMade;
+        if (!old.pronunciation && line.pronunciation) copy.pronunciation = line.pronunciation;
+        if (!updated) updated = [kept mutableCopy];
+        updated[i] = copy;
+    }
+    if (updated) {
+        sg_lyrics[track] = updated.copy;
+        announce(track);
+    }
+}
+
 void SGKaraokeKeepLines(NSString *track, NSArray<SGKaraokeLine *> *lines) {
     if (!track.length) return;
     void (^save)(void) = ^{
