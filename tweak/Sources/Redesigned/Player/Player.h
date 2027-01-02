@@ -10,7 +10,7 @@
 //     PlayerHeader.x     the header's close and more buttons put away for the Music app's grabber (the AI DJ's keep
 //                        their glass)
 //     PlayerControls.x   previous, play and next as bare glyphs, shuffle and repeat hidden on request, monospaced times
-//     PlayerFooter.x     share gone, lyrics, Connect and queue as one row of three glyphs
+//     PlayerFooter.x     lyrics, sound, optional stage, Connect and queue
 //     DJPlayer.x         the AI DJ's player (its own units): skip glyphs, a four glyph footer row, over the shared
 //                        play glyph, lowered row and Connect of PlayerControls.x and PlayerFooter.x
 //     PlayerCards.x      every card under the player collapsed, so the list closes up
@@ -470,6 +470,7 @@ void SGRPlayerMusicIconsChanged(void);
 #define SGRKeyPlayerHideShuffle @"spotifyglass.redesign.player.hideShuffle"
 #define SGRKeyPlayerHideRepeat @"spotifyglass.redesign.player.hideRepeat"
 #define SGRKeyPlayerFooterHideLyrics @"spotifyglass.redesign.player.footer.hideLyrics"
+#define SGRKeyPlayerFooterHideSound @"spotifyglass.redesign.player.footer.hideSound"
 #define SGRKeyPlayerFooterHideDevices @"spotifyglass.redesign.player.footer.hideDevices"
 #define SGRKeyPlayerFooterHideQueue @"spotifyglass.redesign.player.footer.hideQueue"
 #define SGRKeyPlayerFooterShowStage @"retrine.player.footer.showStage"

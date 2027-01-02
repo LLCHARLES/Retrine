@@ -115,7 +115,9 @@ int main(int argc, char **argv) {
         NSURL *app = SGUpdaterStage(version, nil, nil, bundle, YES, YES, clone, progress);
         if (!app) HARNESS_FAIL(@"clone: %@", progress.localizedAdditionalDescription);
         HARNESS_CHECK([progress.userInfo[SGUpdaterSpotifyWidgetKey] boolValue]);
-        HARNESS_CHECK([progress.userInfo[SGUpdaterOmittedPluginsKey] containsObject:@"Unsupported.appex"]);
+        NSArray *invalid = @[@"Unsupported.appex", @"Encrypted.appex", @"Stray.appex", @"Foreign.appex",
+                             @"InvalidLibrary.appex", @"InvalidFramework.appex"];
+        HARNESS_CHECK([[NSSet setWithArray:progress.userInfo[SGUpdaterOmittedPluginsKey]] isEqual:[NSSet setWithArray:invalid]]);
         NSURL *signature = [app URLByAppendingPathComponent:@"_CodeSignature"];
         HARNESS_CHECK([NSFileManager.defaultManager createDirectoryAtURL:signature withIntermediateDirectories:NO attributes:nil error:NULL]);
         HARNESS_CHECK([@"signed" writeToURL:[signature URLByAppendingPathComponent:@"CodeResources"]
@@ -124,7 +126,8 @@ int main(int argc, char **argv) {
         HARNESS_CHECK(SGUpdaterStage(version, nil, nil, @"app.example.player", YES, YES, work(@"changed"), progress));
         HARNESS_CHECK(SGUpdaterStage(version, nil, nil, bundle, YES, NO, work(@"wildcard"), progress));
         HARNESS_CHECK([progress.userInfo[SGUpdaterSpotifyWidgetKey] isEqual:@NO]);
-        HARNESS_CHECK([progress.userInfo[SGUpdaterOmittedPluginsKey] containsObject:@"WidgetExtension.appex"]);
+        HARNESS_CHECK([[NSSet setWithArray:progress.userInfo[SGUpdaterOmittedPluginsKey]]
+            isEqual:[NSSet setWithArray:[invalid arrayByAddingObject:@"WidgetExtension.appex"]]]);
         NSURL *without = SGUpdaterStage(version, nil, nil, bundle, NO, NO, work(@"free"), progress);
         HARNESS_CHECK(without && ![NSFileManager.defaultManager fileExistsAtPath:[without URLByAppendingPathComponent:@"PlugIns"].path]);
         HARNESS_CHECK([progress.userInfo[SGUpdaterSpotifyWidgetKey] isEqual:@NO]);
@@ -162,7 +165,9 @@ int main(int argc, char **argv) {
         NSURL *upgraded = SGUpdaterStage(version, nil, nil, @"app.example.player", YES, NO, work(@"upgrade"), progress);
         method_exchangeImplementations(host, staged);
         if (!upgraded) HARNESS_FAIL(@"upgrade: %@", progress.localizedAdditionalDescription);
+        HARNESS_CHECK(![progress.userInfo[SGUpdaterOmittedPluginsKey] count]);
         HARNESS_CHECK(SGUpdaterStage(version, path(@"local.ipa"), @"9.1.90", bundle, YES, NO, work(@"local-ext"), progress));
+        HARNESS_CHECK([progress.userInfo[SGUpdaterOmittedPluginsKey] containsObject:@"IntentsExtension.appex"]);
         HARNESS_CHECK(!SGUpdaterStage(@"2.0.0", nil, nil, bundle, NO, NO, work(@"unknown"), progress));
         fixture = path(@"replacement");
         HARNESS_CHECK(!SGUpdaterStage(version, nil, nil, bundle, NO, NO, work(@"reject-replaced"), progress));

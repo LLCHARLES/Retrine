@@ -569,6 +569,9 @@ static void exerciseActions(UITableView *table, UISearchTextField *field) {
     UIImageView *down = badge(cell, @"Retrine.Album.Search.Downloaded");
     UIImageView *check = badge(cell, @"Retrine.Album.Search.Saved");
     HARNESS_CHECK([check.image.description containsString:@"checkmark.circle.fill"]);
+    UIImageSymbolConfiguration *status = [UIImageSymbolConfiguration configurationWithPointSize:16 weight:UIImageSymbolWeightMedium];
+    HARNESS_CHECK([down.preferredSymbolConfiguration isEqual:status] && [check.preferredSymbolConfiguration isEqual:status]);
+    HARNESS_CHECK(check.center.x - down.center.x == 24 && down.center.y == check.center.y);
     HARNESS_CHECK([down.tintColor isEqual:UIColor.greenColor] && [check.tintColor isEqual:UIColor.greenColor]);
     HARNESS_CHECK(!CGRectIsEmpty(down.frame) && !CGRectIsEmpty(check.frame) &&
                   CGRectGetMaxX(down.frame) <= CGRectGetMinX(check.frame) &&

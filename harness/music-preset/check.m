@@ -31,9 +31,10 @@ int main(void) {
         HARNESS_CHECK(!SGChangeMusicPreset(NO, NO) && [[store persistentDomainForName:domain] isEqual:before]);
         HARNESS_CHECK(SGChangeMusicPreset(NO, YES) && SGRedesignedUIStored());
         HARNESS_CHECK([store boolForKey:SGKeyRedesignUntested] && SGMusicPresetStatus() == SGMusicPresetOn);
-        HARNESS_CHECK(SGRestartCount() == 9);
+        HARNESS_CHECK(SGRestartCount() == 10);
         HARNESS_CHECK([store integerForKey:SGRKeyAccent] == 0xFA2D48 && ![store boolForKey:SGRKeyAccentAuto]);
         HARNESS_CHECK([store integerForKey:SGRKeySavedMark] == 4 && [store integerForKey:SGRKeyPlayerAddStyle] == 1);
+        HARNESS_CHECK([store integerForKey:SGRKeySavedMarkPosition] == 1 && isSetting(SGRKeySavedMarkPosition));
         HARNESS_CHECK([store integerForKey:SGRKeyPlayerBackground] == 2 && [store integerForKey:SGRKeyPlayerQueueStyle] == 1);
         HARNESS_CHECK([store boolForKey:SGRKeyPlayerVolume] && [store boolForKey:SGRKeyArtistLogo]);
         HARNESS_CHECK(![store objectForKey:SGRKeyLyricsStyle] && SGRLyricsLookNow().size == 30);
@@ -49,7 +50,7 @@ int main(void) {
         HARNESS_CHECK(!SGMusicPresetMatches(SGRKeyLyricsLook));
         HARNESS_CHECK([store integerForKey:SGKeyModePlayerBackground] == 7 && [store boolForKey:SGKeyAutoMix]);
         SGSetEnabled(SGRKeyPlayerVolume, NO);
-        HARNESS_CHECK(SGMusicPresetStatus() == SGMusicPresetCustomized && SGRestartCount() == 8);
+        HARNESS_CHECK(SGMusicPresetStatus() == SGMusicPresetCustomized && SGRestartCount() == 9);
         SGSetInt(SGRKeyPlayerArtworkBackground, 2);
         HARNESS_CHECK(SGChangeMusicPreset(NO, NO) && SGMusicPresetStatus() == SGMusicPresetOn);
         look = SGRLyricsLookNow();

@@ -8,6 +8,7 @@ NSDictionary *SGAlbumCoverPeekRecord(NSString *uri) { return nil; }
 #import "Core/SGCore.h"
 #import "Shared/AlbumQueue/AlbumQueueNotice.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/SGQueueHistory.h"
 #import "Shared/Player/DJQueue.h"
 #import "Shared/Player/SleepTimer.h"
 #import "Redesigned/Player/PlayerMix.h"
@@ -333,6 +334,161 @@ static void waitForInitialPaint(void) {
         [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[nextFrame earlierDate:deadline]];
     }
     HARNESS_FAIL(@"initial queue rows did not render before snapshot check");
+}
+
+@interface BadTitleTrack : SPTPlayerTrack
+@property (nonatomic) id badTitle;
+@end
+@implementation BadTitleTrack
+- (id)trackTitle { return self.badTitle; }
+@end
+
+@interface BadSignaturePlayer : NSObject
+@end
+@implementation BadSignaturePlayer
+- (int)skipToPreviousTrackWithOptions:(int)options track:(int)track { return 0; }
+@end
+
+@interface NonSkippingPlayer : NSObject
+@end
+@implementation NonSkippingPlayer
+@end
+
+static void runTrackerRegressionChecks(void) {
+    // a. SGQueueHistoryTrackURI guards nil / non-track / empty URI.
+    check(SGQueueHistoryTrackURI(nil) == nil, @"SGQueueHistoryTrackURI returns nil for nil track");
+    check(SGQueueHistoryTrackURI((id)[NSObject new]) == nil, @"SGQueueHistoryTrackURI returns nil for object without URI");
+    QueueTrack *uTrack = song(@"uriCheck");
+    check([SGQueueHistoryTrackURI(uTrack) isEqualToString:@"spotify:track:uriCheck"], @"SGQueueHistoryTrackURI returns URI string");
+
+    // b. SGQueueHistorySameSong: pointer equality, duplicate URI with distinct UIDs, missing-UID fallback.
+    QueueTrack *dup1 = [QueueTrack new];
+    [dup1 setValue:@"spotify:track:dup" forKey:@"URI"];
+    dup1.UID = @"uid-1";
+    [dup1 setValue:@"Dup" forKey:@"trackTitle"];
+    QueueTrack *dup2 = [QueueTrack new];
+    [dup2 setValue:@"spotify:track:dup" forKey:@"URI"];
+    dup2.UID = @"uid-2";
+    [dup2 setValue:@"Dup" forKey:@"trackTitle"];
+    QueueTrack *dupNoUID = [QueueTrack new];
+    [dupNoUID setValue:@"spotify:track:dup" forKey:@"URI"];
+    [dupNoUID setValue:@"Dup" forKey:@"trackTitle"];
+    QueueTrack *dup1Copy = [QueueTrack new];
+    [dup1Copy setValue:@"spotify:track:dup" forKey:@"URI"];
+    dup1Copy.UID = @"uid-1";
+    [dup1Copy setValue:@"Dup" forKey:@"trackTitle"];
+
+    check(SGQueueHistorySameSong(dup1, dup1), @"SameSong pointer fast path returns YES");
+    check(SGQueueHistorySameSong(dup1, dup1Copy), @"SameSong matching URI+UID returns YES");
+    check(!SGQueueHistorySameSong(dup1, dup2), @"SameSong duplicate URI with distinct UIDs returns NO");
+    check(SGQueueHistorySameSong(dup1, dupNoUID), @"SameSong falls back to URI when one track lacks UID");
+    check(SGQueueHistorySameSong(dupNoUID, dup2), @"SameSong falls back to URI when first track lacks UID");
+
+    SGQueueHistoryTracker *redesigned = [[SGQueueHistoryTracker alloc] initForRedesignedQueue];
+    [redesigned updateWithPast:@[dup1] current:dup1Copy holdEmpty:NO];
+    check([redesigned.tracks isEqual:@[dup1]], @"Redesigned raw history retains an earlier repeat");
+    [redesigned updateWithPast:@[] current:dup1 holdEmpty:YES];
+    check([redesigned.tracks isEqual:@[dup1]] && !redesigned.rawPast.count,
+          @"held Redesigned rows do not claim a replayable Spotify past");
+    [redesigned carryTo:dup1 replaying:nil current:song(@"from")];
+    [redesigned notePast:@[] current:dup2 authoritative:YES];
+    [redesigned updateWithPast:@[] current:dup2 holdEmpty:NO];
+    check([names(redesigned.tracks) isEqual:@[@"from"]], @"autoplay UID reassignment excludes the playing URI from carry");
+
+    // c. holdEmpty preserves rawPast, replayability, and still excludes changed current.
+    SGQueueHistoryTracker *tracker = [SGQueueHistoryTracker new];
+    NSArray<QueueTrack *> *past = songs(@"hm", 3);
+    QueueTrack *now = song(@"hmNow");
+    [tracker updateWithPast:past current:now holdEmpty:NO];
+    check([tracker.tracks isEqual:past], @"tracker populates initial history");
+    [tracker updateWithPast:@[] current:past[2] holdEmpty:YES];
+    check(tracker.rawPast.count == 3, @"holdEmpty preserves rawPast instead of wiping it");
+    check([names(tracker.tracks) isEqual:@[@"hm0", @"hm1"]], @"holdEmpty excludes changed current from tracks");
+    BOOL back = NO;
+    SPTPlayerTrack *replay = [tracker replayableTrackFor:past[0] upcoming:@[] player:player back:&back];
+    check(replay == past[0] && back, @"holdEmpty preserves replayability from rawPast");
+
+    // d. Uncarried Repeat-One excludes current while keeping duplicate URI with distinct UID.
+    [tracker reset];
+    [tracker updateWithPast:@[dup1, dup2] current:dup2 holdEmpty:NO];
+    check(tracker.tracks.count == 1 && tracker.tracks[0] == dup1,
+          @"uncarried Repeat-One excludes current while retaining duplicate URI with distinct UID");
+
+    // e. _hiddenKeys filters _carry in combined stream (not just history).
+    [tracker reset];
+    NSArray<QueueTrack *> *hc = songs(@"hc", 4);
+    [tracker updateWithPast:@[hc[0], hc[1]] current:hc[2] holdEmpty:NO];
+    [tracker carryTo:hc[3] replaying:nil current:hc[2]];
+    [tracker hideTracks:@[hc[0]]];
+    [tracker updateWithPast:@[hc[0], hc[1], hc[2]] current:hc[3] holdEmpty:NO];
+    check([names(tracker.tracks) isEqual:@[@"hc1", @"hc2"]], @"_hiddenKeys filters carried rows as well as history");
+
+    // f. Non-authoritative empty notePast preserves _carry & _carryBase; authoritative empty detects rewind.
+    [tracker reset];
+    NSArray<QueueTrack *> *np = songs(@"np", 5);
+    [tracker updateWithPast:@[np[0], np[1]] current:np[2] holdEmpty:NO];
+    [tracker carryTo:np[3] replaying:nil current:np[2]];
+    [tracker notePast:@[np[0], np[1], np[2]] current:np[3] authoritative:YES];
+    // Phase 1 with non-authoritative empty must keep carry and carryBase.
+    [tracker notePast:@[] current:np[3] authoritative:NO];
+    check(tracker.carrying, @"non-authoritative empty notePast in phase 1 preserves carry");
+    // Advance to phase 2 with non-authoritative empty: must NOT trigger rewind reset.
+    [tracker notePast:@[] current:np[4] authoritative:NO];
+    check(tracker.carrying, @"non-authoritative empty notePast in phase 2 preserves carry");
+    // Confirm _carryBase was preserved (np[0..2] still recognized before np[4] advances).
+    [tracker notePast:@[np[0], np[1], np[2], np[3]] current:np[4] authoritative:NO];
+    check(tracker.carrying, @"preserved carryBase keeps carry alive on matching history");
+    // Authoritative empty snapshot detects rewind and resets carry.
+    [tracker notePast:@[] current:np[4] authoritative:YES];
+    check(!tracker.carrying, @"authoritative empty notePast detects rewind and resets carry");
+
+    // g. reset clears tracks, rawPast, hiddenKeys, carry, and caches.
+    [tracker updateWithPast:@[np[0], np[1]] current:np[2] holdEmpty:NO];
+    [tracker hideTracks:@[np[0]]];
+    [tracker carryTo:np[3] replaying:nil current:np[2]];
+    [tracker reset];
+    check(tracker.tracks.count == 0 && tracker.rawPast.count == 0 && !tracker.carrying,
+          @"reset clears tracks, rawPast, and carry");
+    [tracker updateWithPast:@[np[0]] current:np[2] holdEmpty:NO];
+    check([names(tracker.tracks) isEqual:@[@"np0"]], @"reset clears hiddenKeys");
+
+    // h. replayableTrackFor falls back to rawPast URI match when !canSkip even if exact match exists in upcoming.
+    [tracker reset];
+    [tracker updateWithPast:@[dup1] current:now holdEmpty:NO];
+    NonSkippingPlayer *noSkip = [NonSkippingPlayer new];
+    BOOL fellBack = NO;
+    SPTPlayerTrack *resolved = [tracker replayableTrackFor:dup2 upcoming:@[dup2] player:noSkip back:&fellBack];
+    check(resolved == dup1 && fellBack, @"replayableTrackFor falls back to rawPast URI match when player cannot skip");
+
+    // i. SGQueueHistoryFilterTracks guards non-NSString trackTitle.
+    BadTitleTrack *bad = [BadTitleTrack new];
+    [bad setValue:@"spotify:local:something" forKey:@"URI"];
+    bad.badTitle = @12345;
+    NSArray<SPTPlayerTrack *> *filtered = SGQueueHistoryFilterTracks(@[bad, np[0]], 10, NO);
+    check(filtered.count == 1 && filtered[0] == np[0], @"FilterTracks safely skips non-NSString trackTitle");
+
+    // j. SGQueueHistoryCanReplay / ReplayTrack verify method signatures before objc_msgSend.
+    BadSignaturePlayer *badPlayer = [BadSignaturePlayer new];
+    check(!SGQueueHistoryCanReplay(badPlayer), @"CanReplay rejects wrong method signature");
+    check(!SGQueueHistoryReplayTrack(badPlayer, np[0], NULL), @"ReplayTrack refuses to invoke mismatched method signature");
+
+    // k. clear stores immutable copy into carry during phase 0.
+    [tracker reset];
+    [tracker updateWithPast:@[np[0]] current:np[1] holdEmpty:NO];
+    [tracker carryTo:np[2] replaying:nil current:np[1]];
+    [tracker clear];
+    check(tracker.carry && ![tracker.carry isKindOfClass:NSMutableArray.class], @"clear stores immutable copy in carry");
+
+    // l. Latest-10 Spotify window is fixed before hidden filtering so clear never backfills older past tracks.
+    [tracker reset];
+    NSArray<QueueTrack *> *twelve = songs(@"w", 12);
+    [tracker updateWithPast:twelve current:now holdEmpty:NO];
+    check(tracker.tracks.count == 10 && [names(tracker.tracks) isEqual:@[@"w2", @"w3", @"w4", @"w5", @"w6", @"w7", @"w8", @"w9", @"w10", @"w11"]],
+          @"initial 12-track past shows latest 10 (w2..w11)");
+    [tracker clear];
+    [tracker updateWithPast:twelve current:now holdEmpty:NO];
+    check(tracker.tracks.count == 0,
+          @"clearing latest 10 does not backfill older tracks (w0, w1) on subsequent same past");
 }
 
 static void run(void) {
@@ -767,9 +923,42 @@ static void run(void) {
               @"resolved address-only track exposes Go to Album, Go to Artist, and Share");
         check([eTitles containsObject:@"Go to Show"] && [eTitles containsObject:@"Share"],
               @"resolved address-only episode exposes Go to Show and Share");
+
+        [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationDidReceiveMemoryWarningNotification object:nil];
+        check(metaMap[addrTrackURI] != nil && metaMap[addrEpURI] != nil,
+              @"memory warning preserves searchable metadata for address-only rows");
         metadataHandler = nil;
+
+        // Non-fetchQueue player path (reportKey == nil) releases stale carry on empty past rewind.
+        QueuePlayer *savedPlayer = player;
+        NonSkippingPlayer *noFetchPlayer = [NonSkippingPlayer new];
+        player = (id)noFetchPlayer;
+        NSArray<QueueTrack *> *nf = songs(@"nf", 5);
+        QueueState *savedState = state;
+        QueueState *nfState = [QueueState new];
+        [nfState setValue:nf[3] forKey:@"track"];
+        [nfState setValue:@[nf[0], nf[1], nf[2]] forKey:@"reverse"];
+        [nfState setValue:@[nf[4]] forKey:@"future"];
+        [nfState setValue:[NSURL URLWithString:@"spotify:playlist:nofetch"] forKey:@"contextURI"];
+        state = nfState;
+        SGQueueHistoryTracker *listTracker = [list valueForKey:@"historyTracker"];
+        [listTracker reset];
+        [listTracker updateWithPast:@[nf[0], nf[1], nf[2]] current:nf[3] holdEmpty:NO];
+        [listTracker carryTo:nf[4] replaying:nil current:nf[3]];
+        [listTracker notePast:@[nf[0], nf[1], nf[2], nf[3]] current:nf[4] authoritative:YES];
+        QueueState *rewindState = [QueueState new];
+        [rewindState setValue:nf[0] forKey:@"track"];
+        [rewindState setValue:@[] forKey:@"reverse"];
+        [rewindState setValue:@[nf[1], nf[2]] forKey:@"future"];
+        [rewindState setValue:nfState.contextURI forKey:@"contextURI"];
+        state = rewindState;
+        [(id<SGPlayerStateObserver>)list playerStateDidReport:rewindState];
+        check(!listTracker.carrying, @"player without fetchQueue:on: releases stale carry on empty past rewind");
+        player = savedPlayer;
+        state = savedState;
     }
 
+    runTrackerRegressionChecks();
     printf("queue history checks: %d of %d right -- PASS\n", checked, checked);
     fflush(stdout);
     exit(0);

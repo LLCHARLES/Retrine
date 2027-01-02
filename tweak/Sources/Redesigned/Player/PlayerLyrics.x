@@ -1436,7 +1436,7 @@ static void replace(void) {
         leaveWide(host);
     }
     answerLyricsOnOpen(host);
-    SGRLyricsLayout l = layoutIn(host, NO);
+    SGRLyricsLayout l = sg_open ? layoutIn(host, NO) : (SGRLyricsLayout){0};
     if (sg_open && !l.ok) {
         fadeFloating(sg_open && !sg_wide);
         return;

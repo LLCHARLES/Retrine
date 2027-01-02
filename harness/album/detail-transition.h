@@ -96,7 +96,10 @@ static void checkPhotoDissolve(UIView *hero) {
             NSData *shown = edgeRows(hero, [hero valueForKey:@"fieldColor"], scale);
             // A pull here moves the hero above the window, and a scrim that stays behind the status bar down it.
             CGFloat top = CGRectGetMinY([[hero valueForKey:@"scrim"] frame]);
-            for (NSNumber *row in @[@((size_t)((top + 40) * scale)), @(rows - 56 * scale)])
+            // The artist's status bar takes its ink from the photo (photo-hero-check.m, status) rather than a scrim for white.
+            BOOL scrimmed = ![hero isKindOfClass:NSClassFromString(@"SGRArtistHero")];
+            NSNumber *title = @(rows - 56 * scale);
+            for (NSNumber *row in scrimmed ? @[@((size_t)((top + 40) * scale)), title] : @[title])
                 HARNESS_CHECK(edgeWhiteContrast((const double *)shown.bytes + row.unsignedIntegerValue * 3) >= 3);
             if (original && !pull.doubleValue) HARNESS_CHECK([pixels isEqual:original]);
             if (!original) original = pixels;

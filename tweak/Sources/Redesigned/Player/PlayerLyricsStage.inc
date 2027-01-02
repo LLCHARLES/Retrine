@@ -474,8 +474,8 @@ static UIViewController *queueListOf(SGRPlayerLyricsOverlay *overlay) {
     return list;
 }
 
-// The side column shows the lines or the queue, crossfading when animated; the one going leaves the column, so the
-// lines' display link stops while the queue shows.
+// Karaoke saves and restores its siblings' alpha. Detach the outgoing side before fading in the other
+// so the queue can never become a lyrics sibling with a transient alpha.
 static void showSide(SGRPlayerLyricsOverlay *overlay, BOOL lyrics, BOOL animated) {
     UIView *queue = queueListOf(overlay).view;
     UIView *showing = lyrics ? overlay.lines : queue, *going = lyrics ? queue : overlay.madeLyrics;
@@ -483,29 +483,17 @@ static void showSide(SGRPlayerLyricsOverlay *overlay, BOOL lyrics, BOOL animated
     if (sg_open == lyrics && showing.superview == overlay.stage) return;
     abandonStageTurn();
     NSUInteger turn = sg_stageTurn;
-    if (showing.superview != overlay.stage) {
-        showing.alpha = animated ? 0 : 1;
-        [overlay.stage addSubview:showing];
-    }
-    showing.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     BOOL changed = sg_open != lyrics;
     sg_open = lyrics;
+    BOOL fade = animated && going.superview;
+    [going removeFromSuperview];
+    showing.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    showing.alpha = fade ? 0 : 1;
+    [overlay.stage addSubview:showing];
     [overlay updateLooking];
-    void (^swap)(void) = ^{
-        showing.alpha = 1;
-        going.alpha = 0;
-    };
-    void (^gone)(BOOL) = ^(BOOL finished) {
-        if (turn != sg_stageTurn) return;
-        if (animated && lyrics) [overlay.madeLyrics refreshGlass];
-        [going removeFromSuperview];
-        going.alpha = 1;
-    };
-    if (animated && going.superview) SGRAnimate(SGRMotionFade, swap, gone);
-    else {
-        swap();
-        gone(YES);
-    }
+    if (fade) SGRAnimate(SGRMotionFade, ^{ showing.alpha = 1; }, ^(BOOL finished) {
+        if (turn == sg_stageTurn && lyrics) [overlay.madeLyrics refreshGlass];
+    });
     if (!changed) return;
     SGRPlayerLyricsChanged();
     SGLog(@"redesign player: the side column shows the %@", lyrics ? @"lyrics" : @"queue");

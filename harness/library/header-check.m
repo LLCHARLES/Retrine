@@ -87,6 +87,54 @@ static void expectLibrary(Page *page, UIView *header, NSArray<UIView *> *buttons
     HARNESS_CHECK((rtl ? 390 - page.exclusions.right - CGRectGetMaxX(title.frame) : CGRectGetMinX(title.frame) - page.exclusions.left) == 16);
 }
 
+static void checkLibraryCategoryHelpers(void) {
+    HARNESS_CHECK([SGRLibraryCategorySymbolName(SGRLibraryCategoryPlaylists) isEqualToString:@"music.note.list"]);
+    HARNESS_CHECK([SGRLibraryCategorySymbolName(SGRLibraryCategoryArtists) isEqualToString:@"music.mic"]);
+    HARNESS_CHECK([SGRLibraryCategorySymbolName(SGRLibraryCategoryAlbums) isEqualToString:@"square.stack"]);
+    HARNESS_CHECK([SGRLibraryCategorySymbolName(SGRLibraryCategorySongs) isEqualToString:@"music.note"]);
+    HARNESS_CHECK([SGRLibraryCategorySymbolName(SGRLibraryCategoryDownloads) isEqualToString:@"arrow.down.circle"]);
+    HARNESS_CHECK([SGRLibraryCategoryTargetURI(SGRLibraryCategorySongs) isEqualToString:@"spotify:collection:tracks"]);
+    HARNESS_CHECK(SGRLibraryCategoryTargetURI(SGRLibraryCategoryPlaylists) == nil);
+    HARNESS_CHECK([SGRLibraryCategoryFilterChipID(SGRLibraryCategoryDownloads) isEqualToString:@"downloaded"]);
+    HARNESS_CHECK(SGRLibraryCategoryFilterChipID(SGRLibraryCategorySongs) == nil);
+
+    HARNESS_CHECK(SGRLibraryCategoryMatchesChip(SGRLibraryCategoryPlaylists, @"playlists", @"Playlists"));
+    HARNESS_CHECK(SGRLibraryCategoryMatchesChip(SGRLibraryCategoryArtists, @"YourLibraryFilter.artists", @"Artistas"));
+    HARNESS_CHECK(SGRLibraryCategoryMatchesChip(SGRLibraryCategoryAlbums, nil, @"Albums"));
+    HARNESS_CHECK(SGRLibraryCategoryMatchesChip(SGRLibraryCategoryDownloads, @"downloaded", @"Downloaded"));
+    HARNESS_CHECK(!SGRLibraryCategoryMatchesChip(SGRLibraryCategoryDownloads, @"downloaded_albums", @"Albums"));
+    HARNESS_CHECK(!SGRLibraryCategoryMatchesChip(SGRLibraryCategoryAlbums, @"downloaded_albums", @"Albums"));
+    HARNESS_CHECK(!SGRLibraryCategoryMatchesChip(SGRLibraryCategoryArtists, @"playlists", @"Artists"));
+    HARNESS_CHECK(!SGRLibraryCategoryMatchesChip(SGRLibraryCategorySongs, @"songs", @"Songs"));
+
+    HARNESS_CHECK(SGRLibraryCategoryRowHeight(16.0) == 54.0);
+    HARNESS_CHECK(SGRLibraryCategoryRowHeight(30.0) == 60.0);
+    HARNESS_CHECK(SGRLibraryCategoryRowHeight(80.0) == 72.0);
+    HARNESS_CHECK(SGRLibraryCategoryCardHeight(54.0) == 270.0);
+    HARNESS_CHECK(SGRLibraryCategoryHeaderTotalHeight(270.0, 28.0, 12.0, 24.0, 8.0) == 342.0);
+    HARNESS_CHECK(SGRLibraryDynamicTintAlpha(NO, NO) > SGRLibraryDynamicTintAlpha(NO, YES));
+    HARNESS_CHECK(SGRLibraryDynamicTintAlpha(YES, NO) > SGRLibraryDynamicTintAlpha(YES, YES));
+    HARNESS_CHECK(SGRLibraryDynamicTintAlpha(NO, NO) > SGRLibraryDynamicTintAlpha(YES, NO));
+    puts("PASS Library category helpers (symbols, chip matching, geometry, dynamic tint alphas)");
+}
+
+static void expectLibraryCategoryMode(Page *page, UIView *header, UIView *plus, BOOL rtl) {
+    UIView *title = largeTitle(header);
+    HARNESS_CHECK([((UILabel *)title).text isEqualToString:@"Library"]);
+    UIButton *downloads = SGRLibraryToolbarDownloadsButton(header);
+    UIButton *more = SGRLibraryToolbarMoreButton(header);
+    HARNESS_CHECK(downloads.superview == plus.superview && more.superview == plus.superview);
+    HARNESS_CHECK(downloads.accessibilityLabel.length > 0 && more.accessibilityLabel.length > 0);
+    expectRow(page, @[downloads, plus, more], rtl);
+    CGRect glass = pill(plus.superview, page);
+    CGRect ends = CGRectUnion([downloads convertRect:downloads.bounds toView:page], [more convertRect:more.bounds toView:page]);
+    HARNESS_CHECK(CGRectContainsRect(CGRectInset(glass, -1, -1), ends));
+    HARNESS_CHECK(fabs((rtl ? CGRectGetMinX(glass) - page.exclusions.left : 390 - page.exclusions.right - CGRectGetMaxX(glass)) - 16) <= 1.0);
+    CGRect titleFrame = [title convertRect:title.bounds toView:page];
+    HARNESS_CHECK(CGRectGetMinY(titleFrame) >= CGRectGetMaxY(glass) - 2.0);
+    HARNESS_CHECK(fabs((rtl ? 390 - page.exclusions.right - CGRectGetMaxX(titleFrame) : CGRectGetMinX(titleFrame) - page.exclusions.left) - 16) <= 1.0);
+}
+
 static void library(UIEdgeInsets insets, BOOL rtl) {
     Page *page = [[_TtC28YourLibrary_YourLibraryXImpl15YourLibraryView alloc] initWithFrame:CGRectMake(0, 0, 390, 844)];
     page.exclusions = insets;
@@ -113,6 +161,19 @@ static void library(UIEdgeInsets insets, BOOL rtl) {
     NSArray *three = @[search, plus, face], *four = @[recents, search, plus, face];
     [page setNeedsLayout];
     [page layoutIfNeeded];
+    if (SGRLibraryCategoryCardActive()) {
+        expectLibraryCategoryMode(page, header, plus, rtl);
+        HARNESS_CHECK(filters.alpha == 0 && filters.accessibilityElementsHidden);
+        HARNESS_CHECK(face.alpha == 0 && !face.hidden && search.alpha == 0 && !search.hidden && download.alpha == 0 && !download.hidden && recents.alpha == 0);
+        [search setAlpha:1.0];
+        [face setAlpha:1.0];
+        [download setAlpha:1.0];
+        recents.hidden = NO;
+        [recents setAlpha:1.0];
+        [row layoutIfNeeded];
+        HARNESS_CHECK(face.alpha == 0 && search.alpha == 0 && download.alpha == 0 && recents.alpha == 0);
+        return;
+    }
     expectLibrary(page, header, @[download, search, plus, face], rtl);
     CALayer *band = nil;
     for (CALayer *layer in header.layer.sublayers)
@@ -175,6 +236,7 @@ static void library(UIEdgeInsets insets, BOOL rtl) {
 }
 
 static void retiredControl(void) {
+    if (SGRLibraryCategoryCardActive()) return;
     CALayer *layer;
     __weak UIView *retired;
     @autoreleasepool {
@@ -454,6 +516,7 @@ void checkRotation(void);
 
 int main(void) {
     @autoreleasepool {
+        checkLibraryCategoryHelpers();
         checkRotation();
         heldCell();
         footerFade();

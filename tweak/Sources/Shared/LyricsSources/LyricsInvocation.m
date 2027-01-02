@@ -1,6 +1,7 @@
 #import "Core/SGCore.h"
 #import "LyricsInvocation.h"
 #import "LyricsHosts.h"
+#import "LyricsWriters.h"
 #import "Shared/LocalFiles/LocalLyrics.h"
 #import <stdatomic.h>
 
@@ -166,6 +167,7 @@ static SGLyricsRequestContext *invoke(SGLyricsRequestContext *context, SGLyricsP
         dispatch_source_cancel(deadline);
         dispatch_source_set_event_handler(deadline, nil);
         [context finishRequests];
+        if (result && !result.lyricists.count) result.lyricists = SGLyricsWritersFromLines(result.karaokeLines);
         done(result, failed);
     };
     dispatch_source_set_timer(deadline, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kTimeout * NSEC_PER_SEC)),

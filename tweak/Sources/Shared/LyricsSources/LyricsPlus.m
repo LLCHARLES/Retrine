@@ -2,6 +2,8 @@
 // already milliseconds. Keep a source credit and the backing part instead of flattening the voices.
 #import "Core/SGCore.h"
 #import "LyricsSources.h"
+#import "LyricsBacking.h"
+#import "LyricsWriters.h"
 #import "LyricsHosts.h"
 #import "Shared/Haptics/Haptics.h"
 
@@ -70,7 +72,7 @@ SGLyricsResult *SGLyricsPlusResult(id root) {
         id pieces = SGLyricsField(row, @"syllabus");
         if (![pieces isKindOfClass:NSArray.class] || [pieces count] > 1000) return nil;
         SGKaraokeLine *line = wordsIn(pieces, NO, text);
-        SGKaraokeLine *backing = wordsIn(pieces, YES, nil);
+        SGKaraokeLine *backing = SGLyricsCleanBacking(wordsIn(pieces, YES, nil));
         // A row sung only in the background still has words worth showing.
         if (!line) { line = backing; backing = nil; }
         if (!line) return nil;
@@ -96,7 +98,9 @@ SGLyricsResult *SGLyricsPlusResult(id root) {
     id metadata = SGLyricsField(root, @"metadata");
     SGLyricsApplyAgents(lines, SGLyricsField(metadata, @"agents"));
     NSString *source = SGLyricsString(SGLyricsField(metadata, @"source"), 128);
-    return SGLyricsResultWithLines(lines, source.length ? [@"LyricsPlus · " stringByAppendingString:source] : @"LyricsPlus");
+    SGLyricsResult *result = SGLyricsResultWithLines(lines, source.length ? [@"LyricsPlus · " stringByAppendingString:source] : @"LyricsPlus");
+    result.lyricists = SGLyricsMetadataWriters(metadata);
+    return result;
 }
 
 // Mirror selection, starts and completions are confined to main, as is the preference.

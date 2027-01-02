@@ -8,12 +8,14 @@ extern NSNotificationName const SGArtistProfileDidChange;
 @interface SGArtistProfile : NSObject
 @property (nonatomic, readonly) UIImage *poster;
 @property (nonatomic, readonly) NSURL *video;
+@property (atomic, readonly) BOOL keepsOriginalAvatar;
 + (instancetype)forArtist:(NSString *)uri;
-+ (NSArray<NSString *> *)artistsForAccount:(SGAccountScope *)scope;
++ (NSDictionary<NSString *, NSNumber *> *)avatarOverridesForAccount:(SGAccountScope *)scope;
 + (UIImage *)avatarForArtist:(NSString *)uri account:(SGAccountScope *)scope;
 @end
 
 @interface SGArtistProfileEdit : NSObject
++ (BOOL)keepOriginalAvatar:(BOOL)keep forArtist:(NSString *)uri video:(NSURL *)video account:(SGAccountScope *)account;
 + (instancetype)begin:(NSString *)uri account:(SGAccountScope *)account;
 // Synchronous, off main, while the picker still grants access.
 - (BOOL)importFile:(NSURL *)file type:(UTType *)type;

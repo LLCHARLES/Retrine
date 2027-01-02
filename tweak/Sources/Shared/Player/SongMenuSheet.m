@@ -1,6 +1,7 @@
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "Shared/LocalFiles/LocalFiles.h"
+#import "Shared/LocalFiles/LocalReleaseStore.h"
 #import "PlayerState.h"
 #import "SongMenuSheet.h"
 #import "SongMenuAlbum.h"
@@ -61,9 +62,10 @@ NSString *SGSongMenuSheetSubtitle(UIViewController *sheet, SGSongMenuModel *mode
         active.root = root;
         active.original = label.text;
     }
-    NSDictionary *local = SGLocalFileIs(uri) ? SGLocalFileInfo(uri) : nil;
     NSDictionary *metadata = player.metadata;
-    NSString *album = SGSongMenuText(local[@"album"]) ?: SGSongMenuText(model.album);
+    NSDictionary *local = SGLocalFileIs(uri) ? SGLocalTrackMetadata(nil, uri, NO) : nil;
+    NSDictionary *tags = SGLocalFileIs(uri) ? SGLocalFileInfo(uri) : nil;
+    NSString *album = SGSongMenuText(local[@"album_title"]) ?: SGSongMenuText(tags[@"album"]) ?: SGSongMenuText(model.album);
     if (!album && [metadata isKindOfClass:NSDictionary.class]) album = SGSongMenuText(metadata[@"album_title"]);
     if (active && !active.lookup && !SGLocalFileIs(uri)) {
         active.lookup = [SGSongMenuAlbum new];
@@ -80,11 +82,11 @@ NSString *SGSongMenuSheetSubtitle(UIViewController *sheet, SGSongMenuModel *mode
     album = album ?: active.record.album;
     NSString *artist = SGSongMenuCredit(SGSongMenuText(model.artist),
         SGTrackArtists(nil, metadata) ?: SGSongMenuText(player.artistName) ?: SGSongMenuMetadataArtists(metadata));
-    artist = SGSongMenuText(local[@"artist"]) ?: SGSongMenuCredit(active.record.trackArtist, artist);
+    artist = SGSongMenuText(tags[@"artist"]) ?: SGSongMenuCredit(active.record.trackArtist, artist);
     NSString *original = SGSongMenuText(active.original);
     if (album && [original hasSuffix:[@" • " stringByAppendingString:album]])
         original = [original substringToIndex:original.length - album.length - @" • ".length];
-    artist = SGSongMenuCredit(artist, original);
+    artist = SGSongMenuText(SGSongMenuMetadataArtists(local)) ?: SGSongMenuCredit(artist, original);
     NSString *albumArtist = active.record.albumArtist;
     if (albumArtist && (!artist.length || ![albumArtist isEqual:@"Various Artists"])) artist = albumArtist;
     NSString *subtitle = SGSongMenuSubtitle(artist, album);

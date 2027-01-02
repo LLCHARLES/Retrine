@@ -40,6 +40,9 @@ void SGAudioQualityPlaceBadge(UIView *unitView);
 // too. `timesDrop` is how far the redesign lowers the times at rest by a translation of theirs, which the badge
 // follows; a scrub's further drop it does not.
 void SGAudioQualityPlaceRedesignedBadge(UIView *unitView, CGFloat timesDrop);
+// The landscape controller owns layout while the badge follows the scrubber between parents.
+// Returns the visible chip and the centered space available for it and the chorus button.
+UIView *SGAudioQualityPlaceLandscapeBadge(UIView *host, UILabel *played, UILabel *left, BOOL suppressed, CGFloat *room);
 // The badge in `unitView` while it draws (shown, and neither it nor any view above it hidden or faded out), else nil:
 // a tap there is the badge's, not a seek.
 // The redesign's ink and fill colors for the badge's text, glyph and capsule (nil: the standard whites), and whether

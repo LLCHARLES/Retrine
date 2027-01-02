@@ -1,4 +1,5 @@
 #import "../shared/redesigned-page-stubs.m"
+#import "../harness-fail.h"
 #import "../shared/no-music-spectrum.h"
 #define HARNESS_ARTIST_IDENTITY
 #import "../shared/no-artist-profile.h"
@@ -64,7 +65,7 @@ void SGShowQueueConfirmation(UIWindow *window, NSString *detail) {}
 }
 @end
 
-NSDictionary *SGLocalFileTags(NSString *uri) { return nil; }
+void SGLocalEditRelease(UIViewController *host, SGLocalMusicGroup *album) { HARNESS_FAIL(@"Unexpected release editor"); }
 NSNotificationName const SGLocalMusicIndexDidChangeNotification = @"ArtistHarnessIndex";
 SGLocalMusicIndex *artistHarnessIndex;
 NSArray *artistHarnessAlbum;
@@ -83,6 +84,7 @@ NSArray *artistHarnessAlbum;
 @property (nonatomic, copy) NSArray *fixtureAlbum;
 @end
 @implementation SGLocalMusicPage
+- (BOOL)showsAlbum:(SGLocalMusicGroup *)album { return [self.fixtureAlbum isEqual:album.key]; }
 - (instancetype)initWithIndex:(SGLocalMusicIndex *)index kind:(NSString *)kind key:(NSArray *)key {
     if (!(self = [super init])) return nil;
     if (!index && [kind isEqual:@"album"]) self.fixtureAlbum = key;

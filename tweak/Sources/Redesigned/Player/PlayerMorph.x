@@ -12,7 +12,10 @@
 #import "Redesigned/Kit/SGRAnimatedCovers.h"
 #import "Shared/WireGuard/SGWGABI.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Kit/SGRSideways.h"
+#import "Redesigned/Navbar/Navbar.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
+#import "Settings/SGPageStyle.h"
 #import "Player.h"
 #import "Redesigned/Theme/PlayerSkin.h"
 #import "Redesigned/Theme/AppLook.h"
@@ -440,6 +443,9 @@ static CABasicAnimation *openingMatch(CAAnimation *source, NSString *keyPath, id
     _sheet.layer.cornerCurve = kCACornerCurveContinuous;
     _sheet.clipsToBounds = YES;
     UIView *source = SGRInlineGlassSource(&_inlineShift);
+    // Spotify's overlay travels to the untransformed bar, not the inline glass.
+    if (!SGBelowiOS26() && !SGRUIKitTabBarOn() && !SGRSideways(container.window) && SGPlayerBarDrop)
+        _inlineShift = SGPlayerBarDrop();
     if (source) {
         _sheet.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
         _fill = [UIView new];
@@ -923,7 +929,7 @@ static CGPoint headerPosition(CGRect bounds, CGFloat t) {
 // with Spotify's overlay animation so a main-thread stall on cold launch cannot float an
 // unexpanded pill while the stationary landing card stays behind.
 - (void)primeOpeningAnimations:(UIViewPropertyAnimator *)animator {
-    if (!_route.opening || _stage || _inlineShift != 0 || !_placed || !_container || !_overlay) return;
+    if (!_route.opening || _stage || (_fill && _inlineShift != 0) || !_placed || !_container || !_overlay) return;
     if (animator && !animator.isRunning) return;
     CABasicAnimation *position = layerAnimationForKeyPath(_overlay.layer, @"position");
     if (!position) return;

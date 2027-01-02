@@ -1,4 +1,5 @@
 #import "ArtistList.h"
+#import "Shared/LocalFiles/LocalMusicIndex.h"
 #import "ArtistControls.h"
 #import "LikedMarks.h"
 #import "Settings/SGLikedColor.h"
@@ -6,6 +7,7 @@
 #import "Redesigned/Kit/SGRPalette.h"
 #import "Redesigned/Kit/SGRBridges.h"
 #import "Core/SGTopController.h"
+#import "Core/SGScreenAwake.h"
 #import "../harness-fail.h"
 #import "Shared/SpotifyMetadata/SGSpotifyMetadata.h"
 #import "LikedSelection.inc"
@@ -25,6 +27,7 @@ __attribute__((objc_runtime_name("_TtC27CollectionArtist_ArtistImpl31CollectionA
 - (instancetype)initWithURLs:(NSArray *)urls;
 @end
 @interface PlaylistPageFixture : UIViewController
+@property (nonatomic, strong) NSObject *playlistViewModel;
 @property (nonatomic, strong) UITextField *searchTextField;
 - (instancetype)initWithModel:(NSObject *)model urls:(NSArray *)urls;
 - (NSObject *)dataSourceFor:(UICollectionView *)list;
@@ -133,6 +136,9 @@ BOOL SGFlag(NSString *key, BOOL fallback) {
     return [key isEqual:SGRKeyAccentAuto] || (value ? value.boolValue : fallback);
 }
 void SGPrefsChanged(void) {}
+void SGObservePrefs(void (^changed)(void)) {
+    [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) { changed(); }];
+}
 NSString *SGURIString(id uri) { return [uri isKindOfClass:NSURL.class] ? [uri absoluteString] : uri; }
 UIWindow *SGAppWindow(void) { return nil; }
 UIViewController *SGTopControllerInWindow(UIWindow *window, NSMutableArray *path, NSMutableArray *presented) { return front; }
@@ -162,6 +168,22 @@ static void expect(BOOL condition, NSString *reason) {
 @implementation Track
 @end
 
+@interface NumberedTrack : Track
+@property (nonatomic) NSUInteger discNumber, trackNumber;
+@end
+@implementation NumberedTrack
+@synthesize discNumber = _discNumber, trackNumber = _trackNumber;
+@end
+
+static NumberedTrack *albumTrack(NSString *albumURI, NSUInteger disc, NSUInteger number) {
+    NumberedTrack *track = [NumberedTrack new];
+    track.albumName = @"Live";
+    track.albumURL = [NSURL URLWithString:albumURI];
+    track.discNumber = disc;
+    track.trackNumber = number;
+    return track;
+}
+
 static Track *song(NSString *uri, NSString *name, NSString *artist, NSString *album) {
     Track *item = [Track new], *credit = [Track new];
     item.URL = [NSURL URLWithString:uri];
@@ -188,6 +210,16 @@ static void checkList(void) {
     expect([list.displayed isEqual:@[a, b, c, d]], @"artist order");
     list.order = SGArtistAlbum;
     expect([list.displayed isEqual:@[c, a, b, d]], @"album order and stable tie");
+    NSString *first = @"spotify:album:a", *second = @"spotify:album:b";
+    Track *ten = albumTrack(first, 1, 10), *two = albumTrack(first, 1, 2), *discTwo = albumTrack(first, 2, 1);
+    Track *other = albumTrack(second, 1, 1), *last = albumTrack(second, 1, 3);
+    Track *zero = albumTrack(first, 0, 0);
+    Track *local = song(@"spotify:local:Lead:Live:Song:100", @"Song", @"Lead", @"Live");
+    local.albumURL = ten.albumURL;
+    NSArray *mixed = @[last, local, discTwo, other, ten, zero, two];
+    expect([[SGArtistList displayedFrom:mixed query:nil order:SGArtistAlbum]
+        isEqual:@[two, ten, discTwo, local, zero, other, last]],
+        @"same-name releases stay separate, disc then numeric track, unnumbered rows stable last");
     list.query = @"  한글\n";
     expect([list.displayed isEqual:@[a]], @"NFC query on decomposed Hangul guest");
     list.query = @"CAFE";
@@ -1090,6 +1122,12 @@ static NSUInteger libraryURLsOnMain, libraryCreditReads;
 @implementation _TtC25Collection_DataLoaderImpl42CollectionDataLoaderArtistMetadataResponse
 @end
 
+static void expectPositionFields(NSArray *fields) {
+    expect([fields containsObject:objc_getProtocol("_TtP24Collection_DataLoaderAPI31SPTCollectionPlatformDiscNumber_")] &&
+           [fields containsObject:objc_getProtocol("_TtP24Collection_DataLoaderAPI32SPTCollectionPlatformTrackNumber_")],
+           @"artist page requests both album position fields");
+}
+
 __attribute__((objc_runtime_name("_TtC25Collection_DataLoaderImpl29CollectionEsperantoDataLoader")))
 @interface ArtistLoader : NSObject <SGArtistLoader, SGArtistCancellation, SGArtistFetchOptions>
 @property (nonatomic) NSTimeInterval minimumUpdateInterval;
@@ -1108,11 +1146,18 @@ __attribute__((objc_runtime_name("_TtC25Collection_DataLoaderImpl29CollectionEsp
     };
     for (size_t i = 0; i < sizeof(names) / sizeof(*names); i++)
         objc_registerProtocol(objc_allocateProtocol(names[i]));
+    Protocol *disc = objc_allocateProtocol("_TtP24Collection_DataLoaderAPI31SPTCollectionPlatformDiscNumber_");
+    protocol_addMethodDescription(disc, @selector(discNumber), "Q16@0:8", YES, YES);
+    objc_registerProtocol(disc);
+    Protocol *number = objc_allocateProtocol("_TtP24Collection_DataLoaderAPI32SPTCollectionPlatformTrackNumber_");
+    protocol_addMethodDescription(number, @selector(trackNumber), "Q16@0:8", YES, YES);
+    objc_registerProtocol(number);
     if (!getenv("ARTIST_MISSING_TOKEN"))
         objc_registerProtocol(objc_allocateProtocol("SPTCollectionPlatformDataLoaderRequestToken"));
 }
 - (id)subscribeArtistTracksForArtistURL:(NSURL *)artist withPolicyProtocols:(NSArray *)fields
     options:(id<SGArtistFetchOptions>)options completion:(SGTracksUpdate)update onError:(SGArtistError)error {
+    if (self.class == ArtistLoader.class && !getenv("ARTIST_MISSING_TOKEN")) expectPositionFields(fields);
     self.update = update;
     return self;
 }
@@ -1134,6 +1179,7 @@ __attribute__((objc_runtime_name("_TtC25Collection_DataLoaderImpl29CollectionEsp
 @implementation FetchLoader
 - (void)fetchAllTracksWithPolicyProtocols:(NSArray *)fields options:(id<SGArtistFetchOptions>)options
     replyOnMainThread:(BOOL)main completion:(SGTracksUpdate)update onError:(SGArtistError)error {
+    expectPositionFields(fields);
     expect(!main && options != self && options.minimumUpdateInterval == self.minimumUpdateInterval &&
            [fields containsObject:artistsField] && [fields containsObject:urlField] &&
            [fields containsObject:nameField] && [fields containsObject:albumNameField], @"unfiltered library requests credits and searchable fields");
@@ -1147,6 +1193,7 @@ __attribute__((objc_runtime_name("_TtC25Collection_DataLoaderImpl29CollectionEsp
 @implementation LibraryLoader
 - (id<SGArtistCancellation>)subscribeAllTracksWithPolicyProtocols:(NSArray *)fields
     options:(id<SGArtistFetchOptions>)options completion:(SGTracksUpdate)update onError:(SGArtistError)error {
+    if ([fields containsObject:pageFields]) expectPositionFields(fields);
     self.update = update;
     return self;
 }
@@ -1397,6 +1444,30 @@ static void checkArtistResubscribe(UIViewController *page, ArtistTable *table, S
         nav.switchingTabs = NO;
         [token cancel];
     }
+}
+
+static void checkLocalCredits(void) {
+    NSString *primary = @"spotify:artist:0000000000000000000001";
+    NSString *guest = @"spotify:artist:0000000000000000000002";
+    Track *local = song(@"spotify:local:Lead:Cut:Song:100", @"Song", @"Lead", @"Cut");
+    local.isPlayStatePlayable = YES;
+    SGLocalMusicSong *file = [[SGLocalMusicSong alloc] initWithName:@"song.mp3" metadataURI:local.URL.absoluteString
+        tags:nil edit:nil artwork:nil];
+    SGLocalMusicIndex *index = [[SGLocalMusicIndex alloc] initWithSongs:@[file]];
+    SGLocalPublishAlbums(index.albums);
+    expect(SGLocalUpdateTrack(local.URL.absoluteString, @"artists",
+        @[@{@"name":@"Lead"}, @{@"name":@"Guest", @"uri":guest}]), @"link a song guest before its release");
+    expect(SGLocalUpdateRelease(index.albums.firstObject, @"artists", @[@{@"name":@"Lead", @"uri":primary}]),
+           @"link release primary after the song guest");
+    FeedResponse *response = [FeedResponse new];
+    response.items = @[local];
+    SGArtistFeed *feed = [SGArtistFeed new];
+    feed.policy = trackPolicy(@[pageFields]);
+    feed.latest = response;
+    expect([[feed tracksForArtist:primary] firstObject] == local && [[feed tracksForArtist:guest] firstObject] == local,
+           @"both artist lists use the original playable collection row");
+    expect(SGLocalUpdateTrack(local.URL.absoluteString, @"artists", nil), @"remove local performer links");
+    expect(SGLocalUpdateRelease(index.albums.firstObject, @"artists", nil), @"remove release performer links");
 }
 
 static void checkLibraryChanges(void) {
@@ -1960,6 +2031,10 @@ static void checkPull(UIWindowScene *scene) {
 - (CGFloat)minimumHeight { return 105; }
 @end
 
+@interface SGPlaylistIndex (Input)
+- (void)choose:(UIGestureRecognizer *)gesture;
+@end
+
 static void checkIndexJump(void) {
     NSMutableArray *urls = [NSMutableArray array];
     for (int i = 0; i < 1100; i++) [urls addObject:[NSURL URLWithString:[NSString stringWithFormat:@"spotify:track:%022d", i]]];
@@ -2007,7 +2082,147 @@ static void checkIndexJump(void) {
     expect([list.indexPathsForVisibleItems isEqual:@[row(1100)]], @"only the last song is visible");
     [index willDisplay:row(1100)];
     waitFor(^BOOL { return !index.hidden; }, @"the last indexed song restores the index");
+    list.frame = page.view.bounds;
+    list.contentOffset = CGPointMake(0, -450);
+    [page.view layoutIfNeeded];
+    [index accessibilityDecrement];
+    NSArray *letters = UILocalizedIndexedCollation.currentCollation.sectionTitles;
+    CGFloat letterHeight = CGRectGetHeight(index.bounds) / letters.count;
+    CGFloat z = ([letters indexOfObject:@"Z"] + 0.5) * letterHeight;
+    CGPoint overlap = [index convertPoint:CGPointMake(4, z) toView:page.view];
+    CGPoint exposed = CGPointMake(overlap.x - 16, overlap.y);
+    UIButton *menu = [UIButton new];
+    menu.accessibilityIdentifier = @"Components.UI.ContextMenuButton-track";
+    menu.frame = CGRectMake(350, overlap.y - 24, 32, 48);
+    __block BOOL opened = NO;
+    [menu addAction:[UIAction actionWithHandler:^(UIAction *action) { opened = YES; }] forControlEvents:UIControlEventTouchUpInside];
+    [page.view insertSubview:menu belowSubview:index];
+    UIView *hit = [page.view hitTest:overlap withEvent:nil];
+    if ([hit isKindOfClass:UIControl.class]) [(UIControl *)hit sendActionsForControlEvents:UIControlEventTouchUpInside];
+    expect(hit == index && !opened, @"Z captures the overlap instead of opening the row menu");
+    BOOL tap = NO, pan = NO;
+    for (UIGestureRecognizer *gesture in hit.gestureRecognizers) {
+        if (!gesture.enabled) continue;
+        tap |= [gesture isKindOfClass:UITapGestureRecognizer.class];
+        pan |= [gesture isKindOfClass:UIPanGestureRecognizer.class];
+    }
+    expect(tap && pan, @"the hit view handles taps and scrubbing");
+    Press *press = [Press new];
+    press.phase = UIGestureRecognizerStateBegan;
+    press.index = z;
+    [(SGPlaylistIndex *)hit choose:press];
+    expect([index.accessibilityValue isEqual:@"Z"] &&
+           CGRectGetMinY([list layoutAttributesForItemAtIndexPath:row(1001)].frame) - list.contentOffset.y == 105,
+           @"scrubbing over the menu jumps to Z");
+    hit = [page.view hitTest:exposed withEvent:nil];
+    expect(hit == menu, @"the exposed menu remains tappable");
+    [(UIButton *)hit sendActionsForControlEvents:UIControlEventTouchUpInside];
+    expect(opened, @"tapping outside the index opens the menu");
+    [index setCovered:YES];
+    expect([page.view hitTest:overlap withEvent:nil] == menu, @"hidden index passes through");
+    [index setCovered:NO];
+    list.editing = YES;
+    expect(!index.hidden && [page.view hitTest:overlap withEvent:nil] == menu, @"editing passes through even before hiding");
+    list.editing = NO;
     [index detach];
+    expect(!index.superview && !index.gestureRecognizers.count && [page.view hitTest:overlap withEvent:nil] == menu,
+           @"detach removes the index and its gestures and restores menu access");
+}
+
+typedef NS_ENUM(NSInteger, TitleArrival) { NoTitles, DuringCooldown, WhileDeferred };
+static void checkIndexRetry(TitleArrival localArrival) {
+    NSMutableArray *urls = [NSMutableArray array];
+    for (int i = 0; i < 40; i++) [urls addObject:[NSURL URLWithString:[NSString stringWithFormat:@"spotify:track:%022ld", 2000 + 40 * localArrival + i]]];
+    PlaylistPageFixture *page = [[PlaylistPageFixture alloc] initWithModel:[NSObject new] urls:urls];
+    UICollectionView *list = [[UICollectionView alloc] initWithFrame:page.view.bounds collectionViewLayout:[UICollectionViewFlowLayout new]];
+    [page.view addSubview:list];
+    NSObject *source __attribute__((objc_precise_lifetime)) = [page dataSourceFor:list];
+    SGPlaylistIndex *index = [[SGPlaylistIndex alloc] initWithPage:page list:list];
+    [index accessibilityIncrement];
+    [index accessibilityDecrement];
+    waitFor(^BOOL { return source && pending; }, @"index requests missing titles");
+    for (int attempt = 0; attempt <= 3; attempt++) {
+        pending(nil, 503, nil);
+        pending = nil;
+        __block BOOL delivered = NO;
+        dispatch_async(dispatch_get_main_queue(), ^{ delivered = YES; });
+        waitFor(^BOOL { return delivered; }, @"failed title request delivered");
+        NSTimer *retry = [index valueForKey:@"retry"];
+        expect(index.hidden, @"no dead index when all titles failed");
+        if (localArrival != NoTitles) {
+            expect(retry.valid, @"failed title load waiting to retry");
+            if (localArrival == WhileDeferred) {
+                [index setCovered:YES];
+                [retry fire];
+            }
+            page.playlistViewModel = [[LikedFixture alloc] initWithURLs:urls];
+            [index changed];
+            waitFor(^BOOL { return index.accessibilityValue != nil; }, @"same rows gained local titles");
+            expect(!retry.valid && ![[index valueForKey:@"retryDue"] boolValue], @"local titles cancel scheduled and deferred retries");
+            [index setCovered:NO];
+            expect(!index.hidden && !pending, @"local index usable without another request");
+            break;
+        }
+        if (attempt == 3) {
+            expect(!retry.valid && !pending, @"three retries exhaust the title request budget");
+            break;
+        }
+        [index setCovered:YES];
+        [retry fire];
+        expect(!pending, @"covered index defers retry");
+        [index setCovered:NO];
+        expect(pending != nil, @"uncover resumes failed title load");
+    }
+    [index detach];
+}
+
+@interface FilterPresenter : UIViewController
+@property (nonatomic) BOOL rejected;
+@end
+@implementation FilterPresenter
+- (void)presentViewController:(UIViewController *)controller animated:(BOOL)animated completion:(dispatch_block_t)completion {
+    if (!self.rejected) self.rejected = YES;
+    else [super presentViewController:controller animated:animated completion:completion];
+}
+@end
+
+static void checkFilterAwake(UIWindowScene *scene) {
+    UIApplication *app = UIApplication.sharedApplication;
+    BOOL saved = app.idleTimerDisabled;
+    app.idleTimerDisabled = NO;
+    FilterPresenter *page = [FilterPresenter new];
+    UIWindow *window = [[UIWindow alloc] initWithWindowScene:scene];
+    window.rootViewController = page;
+    [window makeKeyAndVisible];
+    UICollectionView *list = [[UICollectionView alloc] initWithFrame:page.view.bounds collectionViewLayout:[UICollectionViewFlowLayout new]];
+    [page.view addSubview:list];
+    NSArray *urls = @[[NSURL URLWithString:@"spotify:track:7777777777777777777777"]];
+    PlaylistPageFixture *model = [[PlaylistPageFixture alloc] initWithModel:[NSObject new] urls:urls];
+    NSObject *source __attribute__((objc_precise_lifetime)) = [model dataSourceFor:list];
+    SGLikedFilters *filters = [[SGLikedFilters alloc] initWithPage:page list:list selection:[SGLikedSelection new]];
+    [filters update];
+    UIAction *open = (id)filters.button.menu.children.firstObject;
+    UIButton *sender = [UIButton new];
+    [sender sendAction:open];
+    waitFor(^BOOL { return source && page.rejected; }, @"progress presentation attempted");
+    expect(!app.idleTimerDisabled, @"rejected progress presentation lets phone lock");
+    [sender sendAction:open];
+    waitFor(^BOOL { return pending != nil; }, @"presented scan resolving metadata");
+    expect(app.idleTimerDisabled, @"scan holds screen while waiting");
+    NSObject *other = [NSObject new];
+    SGHoldAwake(other, YES);
+    [filters detach];
+    expect(app.idleTimerDisabled && !pending, @"other holder outlives detached scan");
+    SGHoldAwake(other, NO);
+    expect(!app.idleTimerDisabled, @"last release restores host timer");
+    app.idleTimerDisabled = YES;
+    SGHoldAwake(other, YES);
+    SGHoldAwake(page, YES);
+    SGHoldAwake(other, NO);
+    SGHoldAwake(page, NO);
+    expect(app.idleTimerDisabled, @"host hold survives overlapping releases");
+    app.idleTimerDisabled = saved;
+    window.hidden = YES;
 }
 
 static SGFilterScan *prepareFilter(NSArray *tracks, BOOL rescan) {
@@ -2026,7 +2241,7 @@ static void startFilter(SGFilterScan *scan, NSDictionary *songs) {
     }];
 }
 
-static void checkFilterScan(void) {
+static void checkFilterScan(UIWindowScene *scene) {
     listener = [SGAccountScope new];
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     NSArray *keys = @[SGKeyLikedFilterNames, SGKeyLikedFilters, SGKeyLikedFilterService];
@@ -2036,6 +2251,7 @@ static void checkFilterScan(void) {
     [defaults removeObjectForKey:SGKeyLikedFilterService];
     expect(!SGLikedService(), @"a translation key alone cannot select a cloud provider");
     [defaults setObject:@"gemini" forKey:SGKeyLikedFilterService];
+    checkFilterAwake(scene);
     NSArray *tracks = @[@"spotify:track:1111111111111111111111", @"spotify:track:2222222222222222222222",
                         @"spotify:track:3333333333333333333333", @"spotify:track:4444444444444444444444"];
     NSMutableDictionary *songs = [NSMutableDictionary dictionary];
@@ -2062,6 +2278,15 @@ static void checkFilterScan(void) {
         scan = prepareFilter(tracks, NO);
         expect([scan.pending isEqual:@[tracks[3]]], @"failed batch is not examined");
     }
+    __block NSString *rescanFailure = nil;
+    scan = prepareFilter(tracks, YES);
+    scan.finished = ^(NSString *error) { rescanFailure = error; };
+    startFilter(scan, songs);
+    answerFilter(nil, @"offline");
+    answerFilter = nil;
+    expect([rescanFailure isEqual:@"offline"], @"a failed scan again reports its error");
+    scan = prepareFilter(tracks, NO);
+    expect([scan.pending isEqual:@[tracks[3]]] && [[scan matchesIn:tracks] count] == 2, @"a failed scan again keeps the saved results");
     finished = NO;
     scan.finished = ^(NSString *error) { expect(!error, @"explicit empty answer"); finished = YES; };
     startFilter(scan, songs);
@@ -2105,6 +2330,52 @@ static void checkFilterScan(void) {
     [defaults setBool:YES forKey:SGKeyLikedFilters];
     [scan cancel];
     expect(filterTask.cancelled && !allowRetry(), @"cancellation stops current task and queued resend");
+    NSMutableArray *library = [NSMutableArray arrayWithObject:tracks[0]];
+    for (int i = 0; i < 31; i++) {
+        NSString *uri = [NSString stringWithFormat:@"spotify:track:%022d", i];
+        [library addObject:uri];
+        songs[uri] = songs[tracks[0]];
+    }
+    [library addObject:tracks[2]];
+    scan = prepareFilter(library, YES);
+    rescanFailure = nil;
+    scan.finished = ^(NSString *error) { rescanFailure = error; };
+    startFilter(scan, songs);
+    answerFilter(@[@"2"], nil);
+    answerFilter = nil;
+    waitFor(^BOOL { return answerFilter != nil; }, @"second rescan batch");
+    answerFilter(nil, @"offline");
+    answerFilter = nil;
+    NSArray *mixed = @[library[1], tracks[2]];
+    expect([rescanFailure isEqual:@"offline"] && [[scan matchesIn:library] isEqual:mixed], @"new positive and negative override saved results");
+    scan = prepareFilter(library, NO);
+    expect([scan.pending isEqual:@[tracks[2]]] && [[scan matchesIn:library] isEqual:mixed], @"resume only outstanding songs without losing old matches");
+    finished = NO;
+    scan.finished = ^(NSString *error) { expect(!error, @"rescan resumed"); finished = YES; };
+    startFilter(scan, songs);
+    answerFilter(@[@"NONE"], nil);
+    answerFilter = nil;
+    waitFor(^BOOL { return finished; }, @"rescan complete");
+    scan = prepareFilter([library arrayByAddingObject:more[5]], NO);
+    expect([scan.pending isEqual:@[more[5]]] && [[scan matchesIn:library] isEqual:@[library[1]]], @"completed rescan discards stale results");
+    NSArray *partial = @[library[1], tracks[0]];
+    [songs removeObjectForKey:library[1]];
+    unavailable = SGPBSerialize(@[SGPBBytes(1, SGPBSerialize(@[SGPBVarint(1, 404)])), SGPBString(2, library[1])]);
+    reply = SGPBSerialize(@[SGPBBytes(2, SGPBSerialize(@[SGPBVarint(2, 10), SGPBBytes(3, unavailable)]))]);
+    scan = prepareFilter(partial, YES);
+    finished = NO;
+    scan.finished = ^(NSString *error) { expect(!error, @"partial metadata permits available classifications"); finished = YES; };
+    startFilter(scan, songs);
+    pending(reply, 200, nil);
+    pending = nil;
+    waitFor(^BOOL { return answerFilter != nil; }, @"classifying available rescan song");
+    answerFilter(@[@"NONE"], nil);
+    answerFilter = nil;
+    waitFor(^BOOL { return finished; }, @"partial metadata rescan completes");
+    expect([[scan matchesIn:partial] isEqual:@[library[1]]], @"unavailable song retains its match");
+    scan = prepareFilter(partial, NO);
+    expect([scan.pending isEqual:@[library[1]]] && [[scan matchesIn:partial] isEqual:@[library[1]]],
+           @"reopening retries only the unavailable song and still shows its old answer");
     scan = prepareFilter(more, NO);
     startFilter(scan, songs);
     listener = [SGAccountScope new];
@@ -2139,6 +2410,7 @@ static void checkFilterScan(void) {
     [defaults removeObjectForKey:SGKeyArtistOrder];
     checkArtistLoader([FetchLoader new]);
     checkFetchFailure();
+    checkLocalCredits();
     checkLibraryChanges();
     [defaults removeObjectForKey:SGKeyArtistOrder];
     checkList();
@@ -2152,7 +2424,10 @@ static void checkFilterScan(void) {
     [defaults setObject:pinned forKey:SGKeyArtistSearchPinned];
     checkPlaylist();
     checkIndexJump();
-    checkFilterScan();
+    checkIndexRetry(NoTitles);
+    checkIndexRetry(DuringCooldown);
+    checkIndexRetry(WhileDeferred);
+    checkFilterScan((UIWindowScene *)scene);
     checkSelection();
     checkPull((UIWindowScene *)scene);
     checkNativeSearch((UIWindowScene *)scene, NO);

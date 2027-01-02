@@ -84,11 +84,12 @@ static void applyScroll(void) {
     BOOL legacy = SGBelowiOS26();
     BOOL minimized = SGRMinimizeStepEx(&sg_track, offset, 0, range, !legacy || SGEnabled(SGRKeyNavbarExpandOnScrollUp));
     BOOL sideways = SGRSideways(scrollView.window);
-    if (minimized == SGRTabBarMinimized() || (minimized ? !sideways && !SGEnabled(SGRKeyNavbarMinimize) : sideways)) {
+    // A dismissal can refit a still-decelerating page without a new touch.
+    if (minimized == SGRTabBarMinimized() || (sg_waitForTouch && (minimized || !legacy)) ||
+        (minimized ? !sideways && !SGEnabled(SGRKeyNavbarMinimize) : sideways)) {
         sg_track.minimized = SGRTabBarMinimized();
         return;
     }
-    if (minimized && sg_waitForTouch) return;
     SGRSetTabBarMinimized(minimized, !legacy || !SGRLegacyNowPlayingHeld());
     // A slot that was not ready is not a tab tap: the rest of the fling still counts.
     sg_track.minimized = SGRTabBarMinimized();
@@ -97,7 +98,8 @@ static void applyScroll(void) {
 static void scrolled(UIScrollView *scrollView) {
     // The bar changed some other way (a tab, the player): the scroll counts from here.
     BOOL minimized = SGRTabBarMinimized();
-    if (scrollView != sg_page || sg_track.minimized != minimized) {
+    if (scrollView != sg_page || sg_track.minimized != minimized ||
+        (minimized && sg_waitForTouch && scrollView.isTracking && !SGBelowiOS26())) {
         CGFloat range;
         CGFloat offset = scrollPosition(scrollView, &range);
         if (scrollView != sg_page && range < kSGRMinimizeRange) return;

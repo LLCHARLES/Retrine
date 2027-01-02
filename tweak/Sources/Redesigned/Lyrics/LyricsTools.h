@@ -10,6 +10,7 @@
 #import <UIKit/UIKit.h>
 
 void SGRShowLyricsSync(NSString *trackID);
+NSArray<UIAction *> *SGRLyricsTimingActions(NSString *trackID);
 void SGRShowLyricsSearch(NSString *trackID);
 // What the menu's Sync item says under its name: the offsets in effect for the song, nil for none.
 NSString *SGRLyricsSyncSummary(NSString *trackID);

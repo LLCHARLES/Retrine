@@ -58,6 +58,7 @@ xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fo
     "$SRC/Shared/AnimatedArtwork/SGFanartKey.m" "$SRC/Core/SGKeychain.m" \
     "$SRC/Shared/WebRemote/WebRemoteSettings.m" "$SRC/Shared/WebRemote/SGRemoteHTTP.m" \
     "$SRC"/Shared/AnimatedArtwork/SGLyricsClipPicture.m "$SRC"/Shared/LockScreenLyrics/SGLyricsClip.m \
+    "$SRC/Shared/LyricsSources/LrcLibSettings.m" "$SRC/Shared/LyricsSources/LyricsHosts.m" \
     "$SRC"/Shared/LockScreenLyrics/SGLyricsClipDrawing.m "$SRC"/Shared/LyricsBackground/LyricsBackground.m \
     "${APP_ICON_SOURCE:-$SRC/Shared/AppIcon/AppIcon.m}" "$SRC"/Shared/ArtistBlock/ArtistBlockSettings.m \
     "$SRC"/Shared/LocalFiles/LocalAudioImport.m \

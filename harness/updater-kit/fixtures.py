@@ -21,6 +21,8 @@ lib = "Frameworks/spotifyglass.dylib"
 groups = "Frameworks/SpotifyGlassAppGroups.dylib"
 shared = "Frameworks/SpotifyShared.framework/SpotifyShared"
 payload = "Payload/Spotify.app/"
+carried = ("IntentsExtension", "NotificationServiceExtension", "NotificationContentExtension",
+           "LocalFilesShareExtension", "AnotherExtension")
 
 
 def write(path, data):
@@ -31,6 +33,7 @@ def write(path, data):
 def image(kind, marker, loads=(), encrypted=False):
     cmds = [struct.pack("<II16s", 0x1b, 24, b"fixture"),
             struct.pack("<6I", 0x2c, 24, 0, 0, int(encrypted), 0),
+            struct.pack("<II16s4Q4I", 0x19, 72, b"__LINKEDIT", 4096, 4096, 4096, len(marker), 1, 1, 0, 0),
             struct.pack("<II16s4Q4I", 0x19, 152, b"__TEXT", 0, 4096, 0, 4096, 5, 5, 1, 0)
             + struct.pack("<16s16sQQ8I", b"__text", b"__TEXT", 4096, 1, 4096, 0, 0, 0, 0, 0, 0, 0)]
     for path in loads:
@@ -109,6 +112,23 @@ def create():
     write(widget / "WidgetExtension", image(2, b"spotify widget", ("@rpath/SpotifyGlassAppGroups.dylib",)))
     write(widget / "_CodeSignature/CodeResources", b"stale")
     write(widget / "embedded.mobileprovision", b"old profile")
+    for name in (*carried, "Encrypted", "Stray", "Foreign", "OpenInRetrine", "InvalidLibrary", "InvalidFramework"):
+        folder = installed / "PlugIns" / (name + ".appex")
+        prefix = "com.other" if name == "Foreign" else "com.spotify.client"
+        write(folder / "Info.plist", plistlib.dumps({
+            "CFBundleIdentifier": prefix + "." + name.lower(), "CFBundleVersion": "2",
+            "CFBundleShortVersionString": "1.0", "CFBundlePackageType": "XPC!", "CFBundleExecutable": name,
+            "NSExtension": {"NSExtensionPointIdentifier": "com.apple.share-services"}}))
+        loads = ("@rpath/SpotifyGlassAppGroups.dylib",) if name in carried[:2] else ()
+        write(folder / name, image(2, b"installed plugin", loads, encrypted=name == "Encrypted"))
+        write(folder / "SPTStrings.bundle/data", image(2, b"unexpected") if name == "Stray" else b"localized")
+        if name == "InvalidLibrary":
+            write(folder / "Frameworks/Bad.dylib", b"not a library")
+        if name in ("InvalidFramework", "AnotherExtension"):
+            framework = folder / "Frameworks/Shared.framework"
+            write(framework / "Info.plist", plistlib.dumps({
+                "CFBundleIdentifier": "com.example.shared", "CFBundleExecutable": "Shared"}))
+            write(framework / "Shared", image(2 if name == "InvalidFramework" else 6, b"library"))
     write(installed / "Retrine.bundle/CloverShaders/test", b"shader")
     write(installed / "Retrine.bundle/flags.plist", b"catalog")
     write(installed / "Metadata.appintents/extract.actionsdata", b'{"actions":["host"]}')
@@ -173,6 +193,15 @@ def verify():
         assert changed["CFBundleVersion"] == "1234" and changed["CFBundleShortVersionString"] == "9.1.90"
         widget = plistlib.loads(z.read(payload + "PlugIns/SpotifyGlassLiveActivity.appex/Info.plist"))
         assert widget["CFBundleIdentifier"] == "com.spotify.client.liveactivity"
+        assert z.read(payload + "PlugIns/OpenInRetrine.appex/OpenInRetrine").endswith(b"widget")
+        for name in carried:
+            folder = "PlugIns/" + name + ".appex/"
+            assert z.read(payload + folder + name) == (installed / folder / name).read_bytes()
+            assert z.read(payload + folder + "SPTStrings.bundle/data") == b"localized"
+            changed = plistlib.loads((root / "changed" / payload / folder / "Info.plist").read_bytes())
+            assert changed["CFBundleIdentifier"] == "app.example.player." + name.lower()
+            assert changed["CFBundleVersion"] == "1234" and changed["CFBundleShortVersionString"] == "9.1.90"
+            assert plistlib.loads((installed / folder / "Info.plist").read_bytes())["CFBundleVersion"] == "2"
         assert json.loads(z.read(payload + "Metadata.appintents/extract.actionsdata"))["actions"] == ["host", "widget"]
     assert (installed / lib).read_bytes() == b"old"
     local = root / "base" / payload
@@ -188,8 +217,10 @@ def verify():
     assert "NSSupportsLiveActivities" not in info
     for case in ("wildcard", "local-ext", "upgrade"):
         staged = root / case / payload
-        assert {p.name for p in (staged / "PlugIns").iterdir()} == {
-            "OpenInRetrine.appex", "OpenInRetrineSafari.appex", "SpotifyGlassLiveActivity.appex"}
+        expected = {"OpenInRetrine.appex", "OpenInRetrineSafari.appex", "SpotifyGlassLiveActivity.appex"}
+        if case == "wildcard":
+            expected.update(name + ".appex" for name in carried)
+        assert {p.name for p in (staged / "PlugIns").iterdir()} == expected
     assert (root / "wildcard" / payload / "Info.plist").read_bytes() == (installed / "Info.plist").read_bytes()
     upgraded = plistlib.loads((root / "upgrade" / payload / "Info.plist").read_bytes())
     assert upgraded.get("NSSupportsLiveActivities") is True, "installed no-extension base missing NSSupportsLiveActivities after wildcard upgrade"

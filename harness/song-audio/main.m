@@ -52,6 +52,9 @@ float SGPlayerPitch(void) { return pitch; }
 float SGPlayerReverb(void) { return reverb; }
 BOOL SGDSPFollowingPreset(void) { return NO; }
 void SGDSPLeaveTrackPreset(void) {}
+void SGDSPFollowSong(NSString *identifier, NSDictionary *beforeStyle, NSDictionary *(^sound)(void)) {}
+NSDictionary *SGDSPCurrentSound(void) { return nil; }
+void SGDSPReloadTrackPresets(void) {}
 void SGDSPRestoreUnderlyingReverb(NSNumber *amount) {}
 BOOL SGPlayerPitchFollowsSpeed(void) { return follows; }
 BOOL SGPlayerSpeedAllowed(void) { return admitted; }

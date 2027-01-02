@@ -153,6 +153,7 @@ static void checkPixieQueue(void) {
     __block void (^playbackMiss)(SGLyricsResult *);
     SGLyricsProvider *provider=SGLyricsProviderFor(@"musixmatch");
     __block NSInteger misses=0,temporary=0;
+    __block SGLyricsRequestContext *heldRequest;
     provider.ask=^(SGLyricsQuery *q,void (^reply)(SGLyricsResult *)) {
         if ([q.trackID isEqual:playing]) {
             q.requestContext.definiteMiss = YES;
@@ -162,7 +163,7 @@ static void checkPixieQueue(void) {
         CHECK([q.title isEqual:@"Named song"] && [q.artist isEqual:@"Artist"]);
         if ([q.trackID isEqual:b]) { misses++; q.requestContext.definiteMiss=YES;reply(nil); }
         else if ([q.trackID isEqual:c]) { temporary++; [q.requestContext noteFailure:YES];reply(nil); }
-        else held=reply;
+        else { heldRequest=q.requestContext; held=reply; }
     };
     SGPixieLyricsSettingsChanged();pumpUntil(^BOOL{return fixtureLibrary()!=nil;});
     void (^staleScan)(NSArray *,NSString *) = fixtureTakeLibrary();
@@ -210,6 +211,13 @@ static void checkPixieQueue(void) {
     setFixturePathStatus(nw_path_status_satisfied);
     pumpUntil(^BOOL{return held!=nil;});
     fixtureAnswerLibrary(@[uri(b),uri(c)],nil); // older scan didn't include the completed song
+    void (^oldEndpoint)(SGLyricsResult *) = held;
+    held = nil;
+    [sg_testDefaults setObject:@"http://mirror.local" forKey:SGKeyLrcLibBaseURL];
+    SGPixieLyricsSettingsChanged();
+    CHECK(heldRequest.cancelled);
+    oldEndpoint(madeUpLyrics(@"Previous endpoint",SGKaraokeTimingWords));
+    pumpUntil(^BOOL{return held!=nil;});
     held(madeUpLyrics(@"Saved by Pixie",SGKaraokeTimingWords));held=nil;
     pumpUntil(^BOOL{return [SGPixieLyricsCounts()[@"saved"] integerValue]==1 && [SGPixieLyricsCounts()[@"deferred"] integerValue]==2;});
     CHECK(misses==1 && temporary==1 && !SGLyricsKeptAnswer(a));
@@ -219,6 +227,19 @@ static void checkPixieQueue(void) {
     SGSetEnabled(SGKeyPixieLyrics,YES);SGPrefsChanged();SGPixieLyricsSettingsChanged();
     pumpUntil(^BOOL{return fixtureLibrary()!=nil;});fixtureAnswerLibrary(@[uri(a),uri(b),uri(c)],nil);
     pumpUntil(^BOOL{return [SGPixieLyricsCounts()[@"saved"] integerValue]==1;});CHECK(misses==1 && temporary==1);
+    __block BOOL loadedMirror = NO;
+    SGLyricsStoreLoad(a, ^(NSArray *lines, NSString *credit, SGLyricsResult *origin) {
+        CHECK([SGKaraokeLineText(lines.firstObject) isEqual:@"Saved by Pixie"]);
+        CHECK(origin.selection.count == 6 && [origin.selection isEqual:SGLyricsSelection()]);
+        loadedMirror = YES;
+    });
+    NSURL *ledger=[base URLByAppendingPathComponent:@"PixieLyrics/queue.plist"];
+    pumpUntil(^BOOL{return loadedMirror && [[[NSDictionary dictionaryWithContentsOfURL:ledger error:nil][@"marks"][b] objectForKey:@"musixmatch"] isEqual:@(-1)];});
+    NSArray *savedOptions = [NSDictionary dictionaryWithContentsOfURL:ledger error:nil][@"options"];
+    CHECK([savedOptions.lastObject isEqual:SGLyricsSelection().lastObject] && ![savedOptions.description containsString:@"mirror.local"]);
+    [sg_testDefaults removeObjectForKey:SGKeyLrcLibBaseURL];
+    SGPixieLyricsSettingsChanged();
+    pumpUntil(^BOOL{return misses==2 && temporary==2 && [SGPixieLyricsCounts()[@"deferred"] integerValue]==2;});
     // A failed scan must not remove a saved track or manufacture a verified empty library.
     SGPixieLyricsDownloadMissing();fixtureAnswerLibrary(nil,@"unavailable");
     CHECK([SGPixieLyricsCounts()[@"failed"] boolValue] && [SGPixieLyricsCounts()[@"saved"] integerValue]==1);
@@ -246,7 +267,6 @@ static void checkPixieQueue(void) {
     SGLyricsStoreConfigureForTests([base URLByAppendingPathComponent:@"Lyrics"],1,30*1024*1024);
     NSUInteger reads=fixtureMetadataReads();
     SGPixieLyricsDownloadMissing();fixtureAnswerLibrary(@[uri(a),uri(b)],nil);
-    NSURL *ledger=[base URLByAppendingPathComponent:@"PixieLyrics/queue.plist"];
     pumpUntil(^BOOL{return [SGPixieLyricsCounts()[@"capacity"] integerValue]==1 &&
         [[NSDictionary dictionaryWithContentsOfURL:ledger error:nil][@"writableBytes"] isEqual:@0];});
     CHECK(fixtureMetadataReads()==reads);

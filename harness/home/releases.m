@@ -1,4 +1,5 @@
 #import "../harness-fail.h"
+#import "Redesigned/Artist/ArtistReleaseSearch.h"
 #import "Redesigned/Album/AlbumCountdown.h"
 #import "Shared/Home/SGFollowingItem.h"
 #import "Shared/SpotifyMetadata/SGSpotifyMetadata.h"
@@ -107,8 +108,21 @@ static void artists(void) {
     puts("PASS artist AI disclosures and overrides");
 }
 
+static void hiddenReleaseSearch(void) {
+    NSString *uri = @"spotify:album:0000000000000000000001";
+    NSString *title = SGRHiddenReleaseTitle(@"Déjà Vu", uri);
+    NSString *detail = @"Following · Beyoncé";
+    for (NSString *query in @[@"", @" \t\n", @"dEJa", @"BEYONCE", @" vu \t following\nDEJA "])
+        HARNESS_CHECK(SGRHiddenReleaseMatches(title, detail, SGRReleaseTokens(query)));
+    HARNESS_CHECK(!SGRHiddenReleaseMatches(title, detail, SGRReleaseTokens(@"vu missing")));
+    HARNESS_CHECK(!SGRHiddenReleaseMatches(title, @"", SGRReleaseTokens(@"beyonce")));
+    HARNESS_CHECK(!SGRHiddenReleaseMatches(title, detail, SGRReleaseTokens(@"spotify:album")));
+    HARNESS_CHECK(SGRHiddenReleaseMatches(SGRHiddenReleaseTitle(@"", uri), @"", SGRReleaseTokens(@"SPOTIFY:album 0001")));
+}
+
 int main(void) {
     @autoreleasepool {
+        hiddenReleaseSearch();
         following();
         dates();
         artists();

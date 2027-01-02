@@ -48,13 +48,15 @@
 #import "Core/SGLocalize.h"
 #import "Shared/LyricsPiP/LyricsPiP.h"
 #import "Shared/CustomVideo/CustomVideo.h"
+#import "Shared/LocalFiles/LocalReleaseEditor.h"
+#import "Core/SGTopController.h"
 #import "PlayerQueue.h"
 #import "ShareCards.h"
 #import "Shared/ArtistBlock/ArtistBlock.h"
 #import "Shared/AudioEffects/AudioEffectsPage.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGROrientation.h"
-#import "Redesigned/Kit/SGRRefinements.h"
+#import "Redesigned/Kit/SGRAddSymbol.h"
 #import "PlayerBackgroundSheet.h"
 #import "PlayerSingStagePanel.h"
 #import "Shared/Sing/Sing.h"
@@ -426,7 +428,12 @@ static NSArray<UIMenuElement *> *playerItems(__weak UIButton *button) {
     SPTPlayerTrack *track = SGPlayerState().track;
     NSArray *identity = SGRPlayerMenuIdentity();
     NSString *uri = identity.firstObject;
-    if ([uri hasPrefix:@"spotify:track:"]) {
+    if ([uri hasPrefix:@"spotify:local:"]) {
+        NSString *canonical = SGSongMenuCanonicalURI(uri);
+        [items addObjectsFromArray:SGLocalSongMenuActions(^(BOOL credits) {
+            if ([identity isEqual:SGRPlayerMenuIdentity()]) SGLocalEditSong(SGTopController(), canonical, credits);
+        })];
+    } else if ([uri hasPrefix:@"spotify:track:"]) {
         // The song as a picture to share: its cover, title and artist (ShareCards.h).
         [items addObject:[UIAction actionWithTitle:SGL(@"settings.player.song_card.menu", @"Share Song Card") image:symbol(@"photo.on.rectangle")
                                         identifier:@"songCard" handler:^(UIAction *action) {
@@ -535,7 +542,7 @@ static UIAction *titleRowAction(UIControl *button, NSString *title, NSString *sy
 // The add button, named for what its tap does: an unsaved song's saves it (where, Spotify decides), a saved one's
 // opens Spotify's Saved in sheet to change where it is saved. Spotify marks a saved song by selecting the button, in
 // any playlist, so the selection is not read as Liked Songs (Spotify's Like row in the menu is its own). Its glyph is
-// Spotify's plus or circled tick. Left out with Star add button on, the button then on the row itself. Then
+// the chosen Saved mark or Spotify's own. Left out with the add button on the row itself. Then
 // Spotify's X, in Spotify's words, while Spotify shows it. Each fires its button, and stands aside for Spotify's row
 // that does the same.
 static NSArray<UIMenuElement *> *titleRowItems(UIButton *button) {
@@ -546,7 +553,8 @@ static NSArray<UIMenuElement *> *titleRowItems(UIButton *button) {
     if (add && !SGRStarAddOn() && shownBySpotify(add, row)) {
         BOOL saved = add.isSelected;
         NSString *title = saved ? SGL(@"player.menu.add.saved", @"Change Where It's Saved") : SGL(@"player.menu.add.save", @"Save to Your Library");
-        [items addObject:titleRowAction(add, title, saved ? @"checkmark.circle.fill" : @"plus.circle", @"save")];
+        NSString *symbol = SGRAddSymbol(SGRPlayerAddGlyph(saved, add.enabled), saved);
+        [items addObject:titleRowAction(add, title, symbol, @"save")];
     }
     if (ban && shownBySpotify(ban, row) && ban.accessibilityLabel.length)
         [items addObject:titleRowAction(ban, ban.accessibilityLabel, @"xmark.circle", @"hide")];

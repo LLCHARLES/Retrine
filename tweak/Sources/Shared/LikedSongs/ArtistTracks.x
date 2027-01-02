@@ -5,6 +5,9 @@
 #import "Shared/SpotifyMetadata/SGSpotifyAlbumIdentity.h"
 #import "ArtistControls.h"
 #import "LikedMarks.h"
+#import "Shared/LocalFiles/LocalReleaseStore.h"
+#import "Shared/LocalFiles/LocalFiles.h"
+#import "Shared/WireGuard/SGWGABI.h"
 
 @protocol SGArtistFetchOptions <NSObject>
 @property (nonatomic) NSTimeInterval minimumUpdateInterval;
@@ -48,6 +51,7 @@ typedef id<SGArtistCancellation> (^SGArtistSubscription)(SGTracksUpdate, SGArtis
 
 static Class responseClass, metadataClass;
 static Protocol *albumFields, *pageFields, *urlField, *artistsField, *offlineField, *nameField, *albumNameField;
+static Protocol *discNumberField, *trackNumberField;
 static char profileKey, pendingPagesKey, feedsKey;
 static NSHashTable *activePages;
 static enum { ArtistOnly, LibraryStream, LibraryFetch } libraryMode;
@@ -86,6 +90,8 @@ static NSArray<Protocol *> *trackPolicy(NSArray<Protocol *> *fields) {
     if ([fields containsObject:pageFields]) {
         appendField(policy, nameField);
         appendField(policy, albumNameField);
+        if (discNumberField) appendField(policy, discNumberField);
+        if (trackNumberField) appendField(policy, trackNumberField);
     }
     return policy.array;
 }
@@ -222,6 +228,35 @@ static SGArtistScope *takePage(id loader, NSString *uri) {
 @property (atomic) NSUInteger generation;
 @end
 
+// Feed the original collection items back to Spotify, including for local rows.
+// Verify the policy's inherited getter ABIs rather than pretending a player track
+// implements CollectionArtistCosmosItem.
+static BOOL supportsLocalPolicy(id item, NSArray<Protocol *> *policy) {
+    Class cls = object_getClass(item);
+    for (Protocol *field in policy) {
+        // Sort-only getters are optional on local rows, not part of the page contract.
+        if (field == discNumberField || field == trackNumberField) continue;
+        unsigned count = 0;
+        struct objc_method_description *methods = protocol_copyMethodDescriptionList(field, YES, YES, &count);
+        BOOL valid = YES;
+        for (unsigned i = 0; valid && i < count; ++i) {
+            Method method = class_getInstanceMethod(cls, methods[i].name);
+            if (!method || !methods[i].types) { valid = NO; break; }
+            NSMethodSignature *required = [NSMethodSignature signatureWithObjCTypes:methods[i].types];
+            NSMethodSignature *actual = [NSMethodSignature signatureWithObjCTypes:method_getTypeEncoding(method)];
+            valid = required.numberOfArguments == actual.numberOfArguments &&
+                !strcmp(required.methodReturnType, actual.methodReturnType);
+            for (NSUInteger j = 0; valid && j < required.numberOfArguments; ++j)
+                valid = !strcmp([required getArgumentTypeAtIndex:j], [actual getArgumentTypeAtIndex:j]);
+        }
+        free(methods);
+        if (!valid) return NO;
+    }
+    if (![policy containsObject:pageFields]) return YES;
+    return SGWGMethodMatches(class_getInstanceMethod(cls, @selector(albumURL)), "@", @[]) &&
+        SGWGMethodMatches(class_getInstanceMethod(cls, @selector(isPlayStatePlayable)), @encode(BOOL), @[]);
+}
+
 @implementation SGArtistFeed
 {
     NSDictionary<NSString *, NSArray *> *_byArtist;
@@ -235,19 +270,49 @@ static SGArtistScope *takePage(id loader, NSString *uri) {
     if (!_byArtist) {
         NSMutableDictionary<NSString *, NSMutableArray *> *index = [NSMutableDictionary dictionary];
         NSMutableSet *seen = [NSMutableSet set];
+        Class trackClass = Nil, creditClass = Nil;
+        BOOL validTrack = NO, validCredit = NO;
         for (id<SGArtistTrack> track in self.latest.items) {
+            if (trackClass != object_getClass(track)) {
+                trackClass = object_getClass(track);
+                validTrack = SGWGMethodMatches(class_getInstanceMethod(trackClass, @selector(URL)), "@", @[]) &&
+                    SGWGMethodMatches(class_getInstanceMethod(trackClass, @selector(artists)), "@", @[]);
+            }
+            if (!validTrack) continue;
+            NSURL *url = track.URL;
+            if (![url isKindOfClass:NSURL.class]) continue;
+            NSString *local = url.absoluteString;
+            NSArray *linked = nil;
+            if (SGLocalFileIs(local)) {
+                if (!supportsLocalPolicy(track, self.policy)) continue;
+                linked = SGLocalArtists(SGSongMenuCanonicalURI(local));
+            }
             NSArray *credits = track.artists;
-            if (credits.count > 1) [seen removeAllObjects];
+            if (credits && ![credits isKindOfClass:NSArray.class]) continue;
+            BOOL multiple = credits.count + linked.count > 1;
+            if (multiple) [seen removeAllObjects];
             for (id<SGArtistTrack> credit in credits) {
-                NSString *uri = SGSongMenuCanonicalURI(credit.URL.absoluteString);
+                if (creditClass != object_getClass(credit)) {
+                    creditClass = object_getClass(credit);
+                    validCredit = SGWGMethodMatches(class_getInstanceMethod(creditClass, @selector(URL)), "@", @[]);
+                }
+                NSURL *artistURL = validCredit ? credit.URL : nil;
+                if (![artistURL isKindOfClass:NSURL.class]) continue;
+                NSString *uri = SGSongMenuCanonicalURI(artistURL.absoluteString);
                 if (!uri) continue;
-                if (credits.count > 1) {
+                if (multiple) {
                     if ([seen containsObject:uri]) continue;
                     [seen addObject:uri];
                 }
                 NSMutableArray *tracks = index[uri];
                 if (!tracks) index[uri] = tracks = [NSMutableArray array];
                 [tracks addObject:track];
+            }
+            for (NSDictionary *person in linked) {
+                NSString *uri = person[@"uri"];
+                if (!uri || (multiple && [seen containsObject:uri])) continue;
+                if (!index[uri]) index[uri] = [NSMutableArray array];
+                [index[uri] addObject:track];
             }
         }
         _byArtist = index;
@@ -303,6 +368,11 @@ static SGArtistScope *takePage(id loader, NSString *uri) {
     [upstream cancel];
 }
 
+- (void)localCreditsChanged:(NSNotification *)note {
+    dispatch_async(self.filterQueue, ^{ self->_byArtist = nil; });
+    for (SGArtistScope *scope in self.listeners.allObjects) [self filterGeneration:self.generation for:scope];
+}
+
 - (void)receiveUpdate:(BOOL)hasSnapshot error:(NSError *)error {
     if (!self.upstream) return;
     NSUInteger generation = ++self.generation;
@@ -343,6 +413,8 @@ static SGArtistScope *takePage(id loader, NSString *uri) {
     feed.watchedArtist = artist;
     feed.interval = interval;
     feed.filterQueue = dispatch_queue_create("spotifyglass.liked.artist", DISPATCH_QUEUE_SERIAL);
+    [NSNotificationCenter.defaultCenter addObserver:feed selector:@selector(localCreditsChanged:)
+        name:SGLocalFileEditsDidChangeNotification object:nil];
     [feeds addObject:feed];
     return feed;
 }
@@ -409,10 +481,14 @@ static SGArtistScope *takePage(id loader, NSString *uri) {
 }
 @end
 
+static BOOL artistPagePolicy(NSArray *fields) {
+    return fields.count == 1 && fields.firstObject == pageFields;
+}
+
 static id<SGArtistCancellation> subscribeArtistTracks(id<SGArtistLoader> loader, NSURL *artist, NSArray *fields,
         id<SGArtistFetchOptions> options, SGTracksUpdate completion, SGArtistError error,
         SGArtistSubscription subscribe) {
-    BOOL page = fields.count == 1 && fields.firstObject == pageFields;
+    BOOL page = artistPagePolicy(fields);
     BOOL profile = libraryMode != ArtistOnly && fields.count == 2 && [fields containsObject:urlField] && [fields containsObject:offlineField];
     if (!artist || (!page && !profile)) return subscribe(completion, error);
     SGArtistScope *scope = [SGArtistScope new];
@@ -427,8 +503,7 @@ static id<SGArtistCancellation> subscribeArtistTracks(id<SGArtistLoader> loader,
         return [SGArtistFeed subscribe:scope loader:loader policy:trackPolicy(fields) options:options
                                  watch:libraryMode == LibraryFetch ? subscribe : NULL];
     }
-    // The native artist policy already includes title, album, credits and playback fields.
-    // Its membership and counts belong to the host, not the library-wide credit filter.
+    // Native artist membership and counts belong to the host, not the library-wide credit filter.
     SGArtistToken *token = [SGArtistToken new];
     scope.tracksToken = token;
     __block id<SGArtistCancellation> native;
@@ -470,7 +545,8 @@ static id<SGArtistCancellation> subscribeArtistTracks(id<SGArtistLoader> loader,
                                options:(id<SGArtistFetchOptions>)options completion:(SGTracksUpdate)completion onError:(SGArtistError)error {
     return subscribeArtistTracks((id)self, artist, fields, options, completion, error,
         ^id<SGArtistCancellation>(SGTracksUpdate update, SGArtistError failed) {
-            return %orig(artist, fields, options, update, failed);
+            NSArray *policy = libraryMode == ArtistOnly && artist && artistPagePolicy(fields) ? trackPolicy(fields) : fields;
+            return %orig(artist, policy, options, update, failed);
         });
 }
 
@@ -599,8 +675,9 @@ static BOOL playArtist(UITableView *table, NSURL *selected) {
         for (id<SGArtistTrack> item in items) {
             if (!item.isPlayStatePlayable || !item.URL) continue;
             NSURL *url = item.URL;
+            BOOL local = SGLocalFileIs(url.absoluteString);
             SPTPlayerTrack *track = [[NSClassFromString(@"SPTPlayerTrack") alloc]
-                initWithURI:url albumURI:item.albumURL artistURI:item.artists.firstObject.URL andUID:nil];
+                initWithURI:url albumURI:local ? nil : item.albumURL artistURI:local ? nil : item.artists.firstObject.URL andUID:nil];
             if (!track) return NO;
             [tracks addObject:track];
             if ([url isEqual:selected]) found = YES;
@@ -667,6 +744,8 @@ static BOOL playArtist(UITableView *table, NSURL *selected) {
     offlineField = objc_getProtocol("_TtP24Collection_DataLoaderAPI38SPTCollectionPlatformTrackOfflineState_");
     nameField = objc_getProtocol("_TtP24Collection_DataLoaderAPI30SPTCollectionPlatformFieldName_");
     albumNameField = objc_getProtocol("_TtP24Collection_DataLoaderAPI35SPTCollectionPlatformTrackAlbumName_");
+    discNumberField = objc_getProtocol("_TtP24Collection_DataLoaderAPI31SPTCollectionPlatformDiscNumber_");
+    trackNumberField = objc_getProtocol("_TtP24Collection_DataLoaderAPI32SPTCollectionPlatformTrackNumber_");
     Class loader = NSClassFromString(@"_TtC25Collection_DataLoaderImpl29CollectionEsperantoDataLoader");
     Protocol *requestToken = objc_getProtocol("SPTCollectionPlatformDataLoaderRequestToken");
     if (!configureArtistLoader(loader, requestToken)) {

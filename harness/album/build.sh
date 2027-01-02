@@ -32,6 +32,7 @@ xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fo
     "$SRC/Shared/AlbumQueue/AlbumQueueContext.m" "$SRC/Shared/GlassNotice/SGGlassNotice.m" \
     "$SRC/Shared/ContextMenu/MenuLayout.m" "$SRC/Shared/ContextMenu/SGRContextMenuRows.m" \
     "$SRC/Redesigned/Kit/SGRPlayingBarsView.m" "$(dirname "$0")/../shared/bars-player.m" \
+    "$SRC/Redesigned/Kit/SGRLeadingStar.m" "$(dirname "$0")/../shared/leading-star.m" \
     "$SRC/Redesigned/Kit/SGRDiscView.m" "$SRC/Redesigned/Kit/SGRDrawnCover.m" "$SRC/Shared/Navigation/TabIcons.m" \
     "$SRC/Redesigned/Album/ShowPage.m" "$SRC/Redesigned/Album/AlbumLocalRows.m" \
     "$SRC/Redesigned/Artist/ArtistReleaseOverrides.m" \

@@ -180,6 +180,10 @@ HARNESSES = [
      "run": "bash harness/visual-modes/check.sh"},
     {"name": "Search result rows", "dir": "search", "theos": True,
      "run": "bash harness/search/result-rows.sh && bash harness/search/cards-check.sh"},
+    {"name": "Explore cards", "dir": "explore-cards",
+     "run": "sh harness/explore-cards/check.sh"},
+    {"name": "Explore cards layout", "dir": "explore-cards", "theos": True, "weight": 8, "simulator": True,
+     "run": "sh harness/explore-cards/sim-check.sh"},
     {"name": "Appearance rows", "dir": "appearance-page",
      "run": "bash harness/appearance-page/rows-check.sh"},
     {"name": "Launch animation", "dir": "launch-animation",
@@ -204,6 +208,10 @@ HARNESSES = [
      "run": "sh harness/home/check.sh"},
     {"name": "Home top picks", "dir": "home-top-picks",
      "run": "sh harness/home-top-picks/check.sh"},
+    {"name": "Home My Mix", "dir": "home-mymix",
+     "run": "sh harness/home-mymix/check.sh"},
+    {"name": "Home My Mix layout", "dir": "home-mymix", "weight": 8, "simulator": True,
+     "run": "sh harness/home-mymix/sim-check.sh"},
     {"name": "Library and page headers", "dir": "library", "theos": True,
      "run": "sh harness/library/header-check.sh"},
     {"name": "M6 page rules", "dir": "m6-pages",
@@ -312,6 +320,10 @@ HARNESSES = [
      "run": "sh harness/lyrics-sources/build.sh"},
     {"name": "Lyrics words", "dir": "lyrics-words",
      "run": "sh harness/lyrics-words/build.sh"},
+    {"name": "AI lyrics timing", "dir": "lyrics-timing",
+     "builders": ["harness/lyrics-timing/build.sh"], "run": "sh harness/lyrics-timing/check.sh"},
+    {"name": "AI lyrics timing cards", "dir": "lyrics-timing", "simulator": True, "weight": 8,
+     "builders": ["harness/lyrics-timing/sim/build.sh"], "run": "sh harness/lyrics-timing/sim/check.sh"},
     {"name": "Genius lyrics", "dir": "genius-lyrics",
      "run": "sh harness/genius-lyrics/build.sh"},
     {"name": "Offline lyrics store", "dir": "lyrics-store",
@@ -348,6 +360,8 @@ HARNESSES = [
      "run": "sh harness/library/action-check.sh"},
     {"name": "Player chorus", "dir": "chorus",
      "run": "sh harness/chorus/build.sh"},
+    {"name": "Player sound sheet", "dir": "player-sound", "weight": 8, "simulator": True,
+     "run": "sh harness/player-sound/check.sh"},
     {"name": "Player title notification", "dir": "player", "theos": True,
      "run": "sh harness/player/title-notification-check.sh"},
     {"name": "Player title style", "dir": "player", "theos": True,
@@ -405,6 +419,8 @@ HARNESSES = [
      "run": "sh harness/bar-at-launch/build.sh"},
     {"name": "Queue history", "dir": "queue-history",
      "run": "sh harness/queue-history/check.sh"},
+    {"name": "Native queue history", "dir": "native-queue-history", "theos": True,
+     "run": "sh harness/native-queue-history/check.sh"},
     {"name": "Queue edit", "dir": "queue-edit",
      "run": "sh harness/queue-edit/build.sh"},
     {"name": "Quality replay", "dir": "replay",
@@ -2074,6 +2090,11 @@ def is_simulator_harness(harness):
     return simulator is True or (isinstance(simulator, str) and os.environ.get(simulator) == "1")
 
 
+@lru_cache
+def simulator_helper():
+    return runpy.run_path(str(REPO / "harness/sim-pool.py"))
+
+
 def order_simulators(harnesses):
     if len(harnesses) < 2:
         return harnesses
@@ -2095,7 +2116,7 @@ def order_simulators(harnesses):
         if name in ("Legacy tab bar", "Legacy sheet menus", "Head gestures",
                     "Artist logo editor", "Artist hidden releases", "Page playing bars"):
             if inventory.get("devicetypes") and versioned:
-                resolve = runpy.run_path(str(REPO / "harness/sim-pool.py"))["iphone_profile"]
+                resolve = simulator_helper()["iphone_profile"]
                 try:
                     device, runtime = resolve(inventory, "17.4" if name == "Legacy sheet menus" else "17.0")
                     return device, runtime, 0
@@ -2368,7 +2389,7 @@ def rewrite_clone(data, template, clone):
 
 
 @contextmanager
-def new_simulator(pool, operation, *args):
+def new_simulator(pool, operation, *args, persistent=False):
     with ExitStack() as cleanup:
         with defer_simulator_interrupt():
             result = subprocess.run(["xcrun", "simctl", operation, *args], text=True,
@@ -2377,12 +2398,14 @@ def new_simulator(pool, operation, *args):
             if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]*", udid) or (
                     operation == "clone" and udid.lower() == args[0].lower()):
                 raise ValueError(f"invalid simctl {operation} result (exit {result.returncode})")
-            cleanup.callback(pool.discard_partial, udid)
+            # A failed deletion of a named pool device must not be retried after its lease
+            # expires: another planner may already have adopted it by name.
+            cleanup.callback(simulator_helper()["delete_simulator"] if persistent else pool.discard_partial, udid)
             result.check_returncode()
         yield udid, cleanup
 
 
-def settled_template(pool, directory, device_type, runtime):
+def simulator_profile(pool, device_type, runtime):
     pool.clone_stage = "runtime lookup"
     runtimes = json.loads(simctl_output("list", "runtimes", "-j"))["runtimes"]
     build = next((item.get("buildversion") for item in runtimes if item["identifier"] == runtime), None)
@@ -2393,25 +2416,87 @@ def settled_template(pool, directory, device_type, runtime):
         raise ValueError("missing runtime or Xcode build")
     key = [device_type, runtime, build, xcode[1]]
     profile = hashlib.sha256(json.dumps(key[:2]).encode()).hexdigest()
+    return key, profile
+
+
+def profile_lock(registry, stack):
+    lock = stack.enter_context(registry.with_suffix(".lock").open("a"))
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return None
+    return lock
+
+
+def cached_profile(registry):
+    try:
+        cached = json.loads(registry.read_text())
+    except (FileNotFoundError, ValueError):
+        return {}
+    return cached if isinstance(cached, dict) else {}
+
+
+def save_profile(registry, key, udid, **fields):
+    pending = registry.with_suffix(".tmp")
+    pending.write_text(json.dumps(dict(fields, key=key, udid=udid)))
+    pending.replace(registry)
+
+
+def profile_devices(prefix, profile=None):
+    inventory = json.loads(simctl_output("list", "devices", "-j"))["devices"]
+    for runtime, devices in inventory.items():
+        for device in devices:
+            name = device.get("name", "")
+            if (name == prefix + profile if profile else re.fullmatch(prefix + "[0-9a-f]{64}", name)):
+                yield runtime, device
+
+
+def reserve_profile(registry, prefix, limit):
+    # The directory lock serializes admission, but a lease outlives that lock.
+    others = {path: 0 for path in registry.parent.glob("*.json")
+              if path != registry and re.fullmatch("[0-9a-f]{64}", path.stem)}
+    for _, device in profile_devices(prefix):
+        path = registry.parent / (device["name"][len(prefix):] + ".json")
+        if path == registry:
+            continue
+        try:
+            # A planner killed before publication leaves only the device's own timestamp.
+            stamp = (path if path.exists() else simulator_data(device)).stat().st_mtime_ns
+        except (OSError, ValueError):
+            stamp = 0
+        others[path] = max(others.get(path, 0), stamp)
+    remaining = len(others)
+    for candidate in sorted(others, key=others.get):
+        if remaining < limit:
+            break
+        with ExitStack() as stack:
+            if not profile_lock(candidate, stack):
+                continue
+            with defer_simulator_interrupt():
+                for _, device in profile_devices(prefix, candidate.stem):
+                    simulator_helper()["delete_simulator"](device["udid"])
+                candidate.unlink(missing_ok=True)
+            remaining -= 1
+    if remaining >= limit:
+        raise BlockingIOError(f"No free {prefix} profile")
+
+
+def settled_template(pool, directory, device_type, runtime):
+    key, profile = simulator_profile(pool, device_type, runtime)
     registry = directory / f"{profile}.json"
+    reserve_profile(registry, "HarnessTemplate-", int(os.environ.get("RETRINE_SIM_MAX_TEMPLATES", 3)))
     name = f"HarnessTemplate-{profile}"
     pool.clone_stage = "cached template lookup"
-    if registry.exists():
-        try:
-            cached = json.loads(registry.read_text())
-        except ValueError:
-            registry.unlink()
-            raise
-        if not isinstance(cached, dict) or not isinstance(cached.get("udid"), str):
-            registry.unlink()
-            raise ValueError(f"invalid template registry: {registry}")
+    cached = cached_profile(registry)
+    devices = list(profile_devices("HarnessTemplate-", profile))
+    if registry.exists() or devices:
         previous = cached.get("key")
         build_changed = (isinstance(previous, list) and len(previous) == len(key)
                          and previous[:2] == key[:2] and previous != key
                          and all(isinstance(build_id, str) and build_id for build_id in previous[2:]))
-        device = simulator_devices(runtime).get(cached["udid"])
-        if device and device.get("name") == name:
-            if (previous == key and device.get("state") == "Shutdown"
+        for version, device in devices:
+            if (previous == key and version == runtime and device.get("name") == name
+                    and device["udid"] == cached.get("udid") and device.get("state") == "Shutdown"
                     and device.get("isAvailable", True)
                     and device.get("deviceTypeIdentifier", device_type) == device_type):
                 try:
@@ -2421,12 +2506,16 @@ def settled_template(pool, directory, device_type, runtime):
                 else:
                     pool.clone_stage = "cached template location cache removal"
                     remove_location_cache(data)
+                    registry.touch()
                     return device["udid"]
-            with defer_simulator_interrupt():
-                simctl_output("delete", device["udid"])
-        registry.unlink()
-        if not build_changed:
-            raise ValueError(f"missing or invalid cached template {cached['udid']}")
+        with defer_simulator_interrupt():
+            for _, device in devices:
+                simulator_helper()["delete_simulator"](device["udid"])
+            registry.unlink(missing_ok=True)
+        renamed = (not devices and isinstance(cached.get("udid"), str)
+                   and cached["udid"] in simulator_devices(runtime))
+        if not build_changed and not renamed:
+            raise ValueError(f"missing or invalid cached template {cached.get('udid')}")
 
     pool.clone_stage = "template create"
     with new_simulator(pool, "create", name, device_type, runtime) as (udid, cleanup):
@@ -2448,12 +2537,81 @@ def settled_template(pool, directory, device_type, runtime):
         except OSError as error:
             print(f"Template checkpoint {data}: {error}", file=sys.stderr)
         pool.clone_stage = "template registry write"
-        pending = registry.with_suffix(".tmp")
-        pending.write_text(json.dumps({"key": key, "udid": udid}))
         with defer_simulator_interrupt():
-            pending.replace(registry)
+            save_profile(registry, key, udid)
             cleanup.pop_all()
     return udid
+
+
+def reset_simulator(udid, retained=False, data=None):
+    if not retained:
+        apps = subprocess.check_output(["xcrun", "simctl", "listapps", udid])
+        xml = subprocess.check_output(["plutil", "-convert", "xml1", "-o", "-", "-"], input=apps)
+        for bundle, info in plistlib.loads(xml).items():
+            if info["ApplicationType"] == "User":
+                subprocess.run(["xcrun", "simctl", "uninstall", udid, bundle], check=True)
+    if data is not None:
+        subprocess.run(["xcrun", "simctl", "pbcopy", udid], input=b"")
+    for option, value in (("appearance", "light"), ("content_size", "large"), ("increase_contrast", "disabled")):
+        subprocess.run(["xcrun", "simctl", "ui", udid, option, value], check=True)
+    if data is not None:
+        tmp = data / "tmp"
+        if tmp.is_symlink():
+            raise ValueError(f"unsafe simulator tmp: {tmp}")
+        if tmp.exists():
+            for child in tmp.iterdir():
+                if not child.is_symlink() and child.is_dir():
+                    shutil.rmtree(child)
+                else:
+                    child.unlink(missing_ok=True)
+
+
+SIMULATOR_ERRORS = (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, plistlib.InvalidFileException)
+
+
+def shutdown_simulator(udid, runtime):
+    if simulator_devices(runtime)[udid]["state"] != "Shutdown":
+        simctl_output("shutdown", udid)
+
+
+def pooled_profile(pool, registry, key):
+    name = f"HarnessPool-{registry.stem}"
+    device_type, runtime = key[:2]
+    cached = cached_profile(registry)
+    selected = None
+    for version, device in profile_devices("HarnessPool-", registry.stem):
+        udid = device["udid"]
+        if (selected is None and device["name"] == name and version == runtime
+                and device.get("isAvailable", True) and device.get("deviceTypeIdentifier") == device_type
+                and (not cached.get("key") or cached["key"] == key)):
+            selected = device
+        else:
+            simulator_helper()["delete_simulator"](udid)
+    if selected is None:
+        registry.unlink(missing_ok=True)
+        with new_simulator(pool, "create", name, device_type, runtime, persistent=True) as (udid, cleanup):
+            with defer_simulator_interrupt():
+                save_profile(registry, key, udid, sessions=1)
+                cleanup.pop_all()
+        return udid, False
+    udid = selected["udid"]
+    sessions = cached.get("sessions")
+    erase = (cached.get("udid") != udid or cached.get("key") != key
+             or type(sessions) is not int or sessions < 0
+             or sessions >= int(os.environ.get("RETRINE_SIM_ERASE_AFTER", 20)))
+    if not erase:
+        try:
+            size = sum(entry.stat(follow_symlinks=False).st_size for entry in simulator_entries(simulator_data(selected)))
+            erase = size > int(os.environ.get("RETRINE_SIM_MAX_DATA_MB", 2500)) * 1024**2
+        except (OSError, ValueError) as error:
+            print(f"Cannot inspect simulator {udid}: {error}; erasing", file=sys.stderr)
+            erase = True
+    if erase:
+        shutdown_simulator(udid, runtime)
+        simctl_output("erase", udid)
+        sessions = 0
+    save_profile(registry, key, udid, sessions=sessions + 1)
+    return udid, True
 
 
 class SimulatorPool:
@@ -2464,14 +2622,37 @@ class SimulatorPool:
         self.devices = {}
         self.pending_deletes = set()
         self.installed = None
+        self.leases = {}
 
     def discard_partial(self, udid):
         with defer_simulator_interrupt():
             try:
-                simctl_output("delete", udid)
+                simulator_helper()["delete_simulator"](udid)
             except (OSError, subprocess.SubprocessError) as error:
                 self.pending_deletes.add(udid)
                 print(f"Cannot delete simulator {udid}: {error}; retained for pool cleanup", file=sys.stderr)
+
+    def reuse_device(self, key):
+        state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
+        directory = Path(os.environ.get("RETRINE_SIM_POOL_DIR") or state / "vitrine/sim-pool")
+        directory.mkdir(parents=True, exist_ok=True)
+        builds, profile = simulator_profile(self, *key)
+        registry = directory / f"{profile}.json"
+        with ExitStack() as lease:
+            if not profile_lock(registry, lease):
+                return
+            with (directory / "lock").open("a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                reserve_profile(registry, "HarnessPool-", int(os.environ.get("RETRINE_SIM_MAX_POOL", 3)))
+                with defer_simulator_interrupt():
+                    udid, reused = pooled_profile(self, registry, builds)
+                    lease.callback(shutdown_simulator, udid, key[1])
+            simctl_output("bootstatus", udid, "-b")
+            if reused:
+                reset_simulator(udid, data=simulator_data(simulator_devices(key[1])[udid]))
+            with defer_simulator_interrupt():
+                self.devices[key] = udid
+                self.leases[udid] = lease.pop_all()
 
     def clone_template(self, key):
         self.clone_stage = "template lock"
@@ -2501,7 +2682,14 @@ class SimulatorPool:
         if key not in self.devices:
             if self.devices:
                 self.clear()
-            if os.environ.get("RETRINE_SIM_CLONE_TEMPLATE") == "1" and not os.environ.get("GITHUB_ACTIONS"):
+            if os.environ.get("RETRINE_SIM_REUSE_POOL") == "1" and "GITHUB_ACTIONS" not in os.environ:
+                with simulator_signals(interrupt_simulator):
+                    try:
+                        self.reuse_device(key)
+                    except SIMULATOR_ERRORS as error:
+                        print(f"Cannot reuse simulator {key}: {error}; falling back", file=sys.stderr)
+            if (key not in self.devices and os.environ.get("RETRINE_SIM_CLONE_TEMPLATE") == "1"
+                    and not os.environ.get("GITHUB_ACTIONS")):
                 with simulator_signals(interrupt_simulator):
                     try:
                         self.clone_template(key)
@@ -2509,23 +2697,17 @@ class SimulatorPool:
                         print(f"Simulator template clone failed at {self.clone_stage}: {error}; falling back to simctl create",
                               file=sys.stderr, flush=True)
             if key not in self.devices:
-                udid = subprocess.check_output(
-                    ["xcrun", "simctl", "create", f"Harness-{os.getpid()}", device_type, runtime],
-                    text=True, start_new_session=True).strip()
-                self.devices[key] = udid
+                with new_simulator(self, "create", f"Harness-{os.getpid()}", device_type, runtime) as (udid, cleanup):
+                    with defer_simulator_interrupt():
+                        self.devices[key] = udid
+                        cleanup.pop_all()
             udid = self.devices[key]
-            print(f"=== Created {device_type} {udid}", flush=True)
-            return udid, True, False
+            print(f"=== Acquired {device_type} {udid}", flush=True)
+            return udid, udid not in self.leases, False
         udid = self.devices[key]
         print(f"=== Resetting {device_type} {udid}", flush=True)
-        if not retained:
-            apps = subprocess.check_output(["xcrun", "simctl", "listapps", udid])
-            xml = subprocess.check_output(["plutil", "-convert", "xml1", "-o", "-", "-"], input=apps)
-            for bundle, info in plistlib.loads(xml).items():
-                if info["ApplicationType"] == "User":
-                    subprocess.run(["xcrun", "simctl", "uninstall", udid, bundle], check=True)
-        for option, value in (("appearance", "light"), ("content_size", "large"), ("increase_contrast", "disabled")):
-            subprocess.run(["xcrun", "simctl", "ui", udid, option, value], check=True)
+        data = simulator_data(simulator_devices(runtime)[udid]) if udid in self.leases else None
+        reset_simulator(udid, retained, data)
         return udid, False, retained
 
     def serve_request(self):
@@ -2537,15 +2719,29 @@ class SimulatorPool:
 
     def clear(self):
         with defer_simulator_interrupt():
-            try:
-                for key, udid in list(self.devices.items()):
-                    # delete accepts both booted and stopped devices, including a failed boot.
-                    subprocess.run(["xcrun", "simctl", "delete", udid], check=True, start_new_session=True)
-                    del self.devices[key]
-            finally:
-                for udid in self.pending_deletes.copy():
-                    simctl_output("delete", udid)
+            failure = None
+            for key, udid in list(self.devices.items()):
+                lease = self.leases.pop(udid, None)
+                try:
+                    if lease:
+                        del self.devices[key]
+                        with lease:
+                            reset_simulator(udid, data=simulator_data(simulator_devices(key[1])[udid]))
+                    else:
+                        simulator_helper()["delete_simulator"](udid)
+                        del self.devices[key]
+                except Exception as error:
+                    print(f"Cannot clean simulator {udid}: {error}", file=sys.stderr)
+                    failure = error
+            for udid in self.pending_deletes.copy():
+                try:
+                    simulator_helper()["delete_simulator"](udid)
                     self.pending_deletes.remove(udid)
+                except Exception as error:
+                    print(f"Cannot delete simulator {udid}: {error}", file=sys.stderr)
+                    failure = error
+            if failure:
+                raise failure
 
 
 @contextmanager
@@ -2617,7 +2813,7 @@ def run_harness(command, *, output=None, cancel_event=None, pool=None, on_failur
         raise
     finally:
         try:
-            if process is not None and returncode != 0:
+            if process is not None and (returncode != 0 or harness_group_exists(process)):
                 terminate_harness(process)
         finally:
             for sig, handler in previous.items():

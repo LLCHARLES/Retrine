@@ -27,7 +27,7 @@ NSInteger SGAccentRGB(void) { return 0x1ED760; }
 UIColor *SGColorRGB(NSInteger rgb) { return UIColor.greenColor; }
 @implementation SGArtistProfile
 + (instancetype)forArtist:(NSString *)artist { return nil; }
-+ (NSArray<NSString *> *)artistsForAccount:(SGAccountScope *)scope { return nil; }
++ (NSDictionary *)avatarOverridesForAccount:(SGAccountScope *)scope { return nil; }
 + (UIImage *)avatarForArtist:(NSString *)uri account:(SGAccountScope *)scope { return nil; }
 @end
 @implementation SGArtistProfileClip

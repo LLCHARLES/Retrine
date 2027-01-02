@@ -29,3 +29,6 @@ The same script checks the still field and the player’s cover accent across in
 out-of-order palette replies. Its second executable runs the production Fluid renderer, checks its drawable
 sizes, and controls when preparation jobs run. Hidden and inactive changes must queue no work, activation
 and uncover must schedule only the latest cover, and a paused, visible layer must still prepare it.
+It also draws flat covers in both the Smooth and the Light renderer at Contrast 50, 100 and 150: a gray's level at
+each, black and white further apart each time, black never near 0, the hue kept, the two renderers within 6 of 255,
+and the Increase Contrast cap held.

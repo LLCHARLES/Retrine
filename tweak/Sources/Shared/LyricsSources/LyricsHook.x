@@ -90,7 +90,7 @@ static atomic_bool sg_appBackground;
 static atomic_bool sg_bgDemandSnapshot;
 
 static void refreshEveryTrackStateOnMain(void) {
-    if (sg_everyTrack || SGFlag(SGKeyLiveActivity, NO)) {
+    if ((sg_everyTrack || SGFlag(SGKeyLiveActivity, NO)) && SGLiveActivityAllowedByInstall()) {
         static dispatch_once_t once;
         dispatch_once(&once, ^{
             if (@available(iOS 17.0, *)) {

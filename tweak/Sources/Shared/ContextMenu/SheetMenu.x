@@ -102,6 +102,7 @@ static NSArray *orderedPaths(NSString *layoutKey, NSArray<NSDictionary *> *items
     for (NSString *key in actions) slots[key] = @[key];
     NSMutableArray *ordered = [NSMutableArray array];
     for (NSString *key in layout[@"main"]) if (slots[key]) [ordered addObjectsFromArray:slots[key]];
+    for (NSString *key in SGLocalMenuKeys()) if (actions[key]) [ordered addObject:key];
     return ordered.count && ![ordered isEqual:paths] ? ordered : nil;
 }
 

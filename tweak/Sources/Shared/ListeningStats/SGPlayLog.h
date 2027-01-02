@@ -63,6 +63,13 @@ SGHistoryImport *SGReadHistoryURLs(NSArray<NSURL *> *urls);
 
 @interface SGPlayLog : NSObject
 - (instancetype)initWithPath:(NSString *)path;
+// The recorder's two journals and paused checkpoints share one ordered writer.
+// Recovery runs before either initial load; recoverIf is evaluated off main.
+- (instancetype)initWithPath:(NSString *)path chosenPath:(NSString *)chosenPath pausedURL:(NSURL *)url recoverIf:(BOOL (^)(void))recover;
+@property (nonatomic, readonly) SGPlayLog *chosenLog;
+- (void)keepPaused:(SGPlay *)play identifier:(NSUUID *)identifier chosen:(BOOL)chosen;
+- (void)resumePaused:(NSUUID *)identifier;
+- (void)record:(SGPlay *)play identifier:(NSUUID *)identifier chosen:(BOOL)chosen;
 // Last published immutable snapshot/error; neither getter performs IO or waits for the IO queue.
 // Before initial loading completes the snapshot contains only newly recorded plays.
 @property (nonatomic, readonly) NSArray<SGPlay *> *plays;

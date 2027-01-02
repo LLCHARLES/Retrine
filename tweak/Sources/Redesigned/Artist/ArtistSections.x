@@ -34,12 +34,13 @@
 #import "ArtistHiddenReleases.h"
 #import "ArtistReleaseOverrides.h"
 #import "Redesigned/Kit/SGRPlayingBarsView.h"
+#import "Redesigned/Kit/SGRLeadingStar.h"
 #import "Shared/Navigation/Links.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/SongStats/Popular.h"
 #import "Shared/SpotifyMetadata/SGSpotifyAlbumIdentity.h"
 
-static char kSettledKey, kKindsKey, kDroppedKey, kInvalidateKey, kMoreMovedKey;
+static char kSettledKey, kKindsKey, kDroppedKey, kInvalidateKey, kMoreMovedKey, kLeadingStar;
 static char kLikedRowOwnerKey, kLikedCardKey, kLikedTapKey, kLikedCoversKey, kPopularChipKey, kHeadingKindKey;
 static NSString *const likedRowID = @"Components.UI.LikedSongs.Row";
 static NSHashTable<UICollectionView *> *sectionLists;
@@ -1092,17 +1093,33 @@ static UIView *itemIdentifier(UIView *view, NSString *identifier) {
 
 #import "ArtistSectionStyle.h"
 
-static NSString *visiblePopularURI(UIView *cell, UIView **listRow, UIView **art, UIView **wrapper, UIView **rank) {
-    UIView *loaded = itemIdentifier(cell, loadedRowID);
-    UIView *row = itemView(loaded, ^BOOL(UIView *v) {
-        return [v.accessibilityIdentifier isEqual:@"Encore.ListRow"] || [NSStringFromClass(v.class) hasSuffix:@"ListRow"];
+static UIView *popularListRow(UIView *element) {
+    return itemView(element, ^BOOL(UIView *v) {
+        return [v.accessibilityIdentifier isEqual:@"Encore.ListRow"] || SGClassEndsWith(v.class, @"ListRow");
     });
+}
+
+static UIView *popularRank(UIView *row) {
     UIView *leading = itemView(row, ^BOOL(UIView *v) {
-        return [NSStringFromClass(v.class) containsString:@"LeadingView"] || [v.accessibilityIdentifier hasSuffix:@".LeadingView"];
+        return SGClassNamed(v.class, @"LeadingView") || [v.accessibilityIdentifier hasSuffix:@".LeadingView"];
     });
     if (!itemView(leading, ^BOOL(UIView *sub) {
         return [sub isKindOfClass:UILabel.class] && ((UILabel *)sub).text.integerValue > 0;
     })) return nil;
+    return leading;
+}
+
+static void popularStar(UICollectionViewCell *cell) {
+    if (!SGRLeadingStarOn()) return;
+    UIView *element = itemIdentifier(cell, loadedRowID) ?: itemIdentifier(cell, @"Components.UI.RetrievalRowElementUI");
+    UIView *row = popularListRow(element) ?: element;
+    SGRSetLeadingStar(cell, &kLeadingStar, popularRank(row) ? row : nil, NO);
+}
+
+static NSString *visiblePopularURI(UIView *cell, UIView **listRow, UIView **art, UIView **wrapper, UIView **rank) {
+    UIView *row = popularListRow(itemIdentifier(cell, loadedRowID));
+    UIView *leading = popularRank(row);
+    if (!leading) return nil;
     *art = itemIdentifier(row, @"Encore.ImageView");
     if (!*art) return nil;
     NSString *prefix = @"Components.UI.ContextMenuButton-";
@@ -1844,6 +1861,7 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
     UICollectionViewCell *cell = (UICollectionViewCell *)parent;
     if (![cell isKindOfClass:%c(_TtC12Element_List18CollectionViewCell)] || !onPageList(cell)) return;
     if (liked || objc_getAssociatedObject(cell, &kLikedCardKey)) updateLikedRow(cell);
+    popularStar(cell);
     if (![row.accessibilityIdentifier isEqual:loadedRowID] &&
         ![row.accessibilityIdentifier isEqual:@"Components.UI.RetrievalRowElementUI"]) return;
     SGRThemeArtistPopularRow(row);
@@ -1985,6 +2003,7 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
             if (SGRThemeStyle) SGRThemeArtistPopularRow(loaded);
             if (SGCurrentVisualMode() && loaded) SGRModeFinishCover(itemIdentifier(loaded, @"Encore.ImageView"));
         }
+        popularStar(cell);
         popularBars(cell);
         // What the cell paints over the field -- the "You liked" row, every carousel's collection and the
         // fade Popular's "See more" draws over its last track (device, trees/continuous/3.txt 2026-09-18).
@@ -1994,6 +2013,7 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
         updatePopularLikedChip(cell);
         placeMore(cell);
     } else {
+        SGRForgetLeadingStar(cell, &kLeadingStar);
         removeLikedDecorations(cell);
         SGRForgetBarsRow(cell, SGRBarsArtist);
     }
@@ -2011,6 +2031,7 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
     if (cell.window && listPage(cell)) [cell setNeedsLayout];
 }
 - (void)prepareForReuse {
+    SGRForgetLeadingStar((UIView *)self, &kLeadingStar);
     SGRArtistLikedSnapshot *snap = objc_getAssociatedObject(self, &kLikedRowOwnerKey);
     if (snap) {
         snap.covers = nil;

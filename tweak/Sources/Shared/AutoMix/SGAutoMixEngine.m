@@ -24,6 +24,7 @@ static double coverAt;
 static bool stalled;
 static float last[2], bridgeFrom[2];
 static bool gathered;
+static bool gatheringPull;
 static uint64_t emitted;
 static _Atomic double progress;
 // A single publication prevents a late render from acknowledging a replacement plan.
@@ -31,6 +32,10 @@ static _Atomic uint64_t command;
 
 SGAutoMixPhase SGAutoMixEnginePhase(void) {
     return atomic_load(&command) & phaseMask;
+}
+
+bool SGAutoMixGatherPull(void) {
+    return gatheringPull;
 }
 
 uint64_t SGAutoMixEngineRecent(void) {
@@ -310,7 +315,9 @@ OSStatus SGAutoMixEngineStage(UInt32 frames, AudioBufferList *data, UInt32 *soun
             for (int c = 0; c < 2; ++c)
                 part.list.mBuffers[c] = (AudioBuffer){1, count * sizeof(float), deck[c] + at};
             UInt32 got = 0;
+            gatheringPull = true;
             status = pull(context, count, &part.list, &got);
+            gatheringPull = false;
             if (status) break;
             UInt32 end = SGAutoMixSoundEnd(deck[0] + at, deck[1] + at, got);
             silentTail = end ? got - end : silentTail + got;

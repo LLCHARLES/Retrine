@@ -116,8 +116,7 @@ UIScrollView *SGRStretchHeroScrollAbove(UIView *view) {
 @implementation SGRStretchScrim
 - (void)layoutSublayers {
     [super layoutSublayers];
-    SGRStretchHero *hero = self.hero;
-    if (hero.scrimColor) SGRHeroPinTopScrim(self, hero);
+    [self.hero sgr_placeScrim];
 }
 @end
 
@@ -216,6 +215,16 @@ static void detach(SGRStretchHero *hero, UIScrollView *list, SGRPageIndicator *i
     [CATransaction commit];
 }
 
+- (void)sgr_placeScrim {
+    if (_scrimColor) SGRHeroPinTopScrim(_scrim, self);
+}
+
+- (void)setDarkStatus:(BOOL)darkStatus {
+    if (_darkStatus == darkStatus) return;
+    _darkStatus = darkStatus;
+    [_statusInfo sgr_updateHeroStatus];
+}
+
 - (void)setDissolveHeight:(CGFloat)dissolveHeight {
     if (_dissolveHeight == dissolveHeight) return;
     _dissolveHeight = dissolveHeight;
@@ -265,12 +274,13 @@ static void detach(SGRStretchHero *hero, UIScrollView *list, SGRPageIndicator *i
         return;
     }
     if (self.pull > 0 || self.stretch > 0) [self sgr_place];
-    if (_scrimColor) [_scrim setNeedsLayout];
+    [_scrim setNeedsLayout];
 }
 
 - (void)didMoveToWindow {
     [super didMoveToWindow];
     [_statusInfo sgr_updateHeroStatus];
+    [_scrim setNeedsLayout];
     UIScrollView *list = self.window ? SGRStretchHeroScrollAbove(self) : nil;
     if (list == _list) return;
     detach(self, _list, _indicator);

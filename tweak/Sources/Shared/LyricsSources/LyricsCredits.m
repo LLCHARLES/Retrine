@@ -1,6 +1,7 @@
 // The lines at the start and the end of a source's lyrics that nobody sings: "Title - Artist", who wrote and made the song, and a
 // rights notice. KuGou and QQ Music send them as timed lines, KuGou's word by word.
 #import "LyricsSources.h"
+#import "LyricsWriters.h"
 #import "LyricsWordMatch.h"
 
 static NSRegularExpression *pattern(NSString *text) {
@@ -104,6 +105,9 @@ SGLyricsResult *SGLyricsWithoutCredits(SGLyricsResult *result, NSString *title, 
     if (kept) *kept = range;
     if (range.length == lines.count) return result;
     if (!range.length) return nil;
+    NSArray *credits = SGLyricsWritersFromCredits(said, range);
+    result.lyricists = result.lyricists.count
+        ? SGLyricsWriterNamesExact([result.lyricists arrayByAddingObjectsFromArray:credits]) : credits;
     result.karaokeLines = [lines subarrayWithRange:range];
     // Another source's text for Spotify's page stays as it is.
     if (!result.starts || (result.pageProvider && ![result.pageProvider isEqualToString:result.provider])) return result;

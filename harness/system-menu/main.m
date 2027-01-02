@@ -16,6 +16,7 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 #import "Redesigned/ContextMenu/ContextMenu.h"
+#import "Redesigned/Kit/SGRAddSymbol.h"
 BOOL SGJamDisabledAtLaunch(void) { return NO; }
 UIAction *SGRPlayerSkinDeviceItem(void) { return nil; }
 BOOL SGRIsLandscapePlayer(UIWindow *window) { return NO; }
@@ -119,6 +120,7 @@ static dispatch_block_t holdInactive(void) {
 }
 
 BOOL SGRStarAddOn(void) { return is(@"star"); }
+SGRAddGlyph SGRPlayerAddGlyph(BOOL saved, BOOL enabled) { return SGRAddGlyphSpotify; }
 static BOOL lyricsOff;
 BOOL SGRPlayerLyricLineOn(void) { return is(@"lyrics-switch") || is(@"lyrics-missing"); }
 BOOL SGRPlayerLyricsSwitchedOff(void) { return lyricsOff; }
@@ -270,6 +272,9 @@ NSString *SGRPlayerSingStageMenuSubtitle(void) { return @"Off"; }
 @end
 BOOL SGLocalFileIs(NSString *uri) { return NO; }
 NSDictionary *SGLocalFileInfo(NSString *uri) { return nil; }
+NSDictionary *SGLocalTrackMetadata(NSDictionary *metadata, NSString *uri, BOOL covers) { return metadata; }
+NSString *SGLocalCreditsLabel(void) { return @"Credits & SongDNA"; }
+void SGLocalEditSong(UIViewController *host, NSString *uri, BOOL credits) { HARNESS_FAIL(@"Unexpected local menu selection"); }
 @interface SGSongMenuModel : NSObject
 @property (nonatomic, copy) NSString *uri;
 @end
@@ -1803,6 +1808,39 @@ static BOOL noIcons(UIMenuElement *item) {
     });
 }
 
+- (void)checkColdPlayerRecovery:(dispatch_block_t)finish {
+    SGSetEnabled(SGKeySongMenuAlbum, NO);
+    sg_state.track.URI = @"spotify:track:0000000000000000000004";
+    sg_groupOpened = nil;
+    sg_sheetHeld = YES;
+    sg_rowsHeld = NO;
+    [self touch:self.front];
+    HarnessWhen(@"changed track reaches the request deadline", ^BOOL {
+        return sg_groupOpened && openMenu() && !self.transitionCoordinator &&
+            [shownOrder((UIButton *)sg_groupOpened) containsObject:@"Spotify's options did not load"];
+    }, ^{
+        UIButton *anchor = (id)sg_groupOpened;
+        check(sg_spotifyTaps == 2 && self.sheetGone, @"one request for the new occurrence, still unanswered");
+        sg_sheetHeld = NO;
+        UINavigationController *sheet = [[UINavigationController alloc] initWithRootViewController:
+            [_TtC24ContextMenu_InternalImpl25ContextMenuViewController new]];
+        self.sheet = sheet;
+        self.mockSheet.uri = SGURIString(sg_state.track.URI);
+        [self presentViewController:sheet animated:NO completion:nil];
+        HarnessWhen(@"late sheet restores the open pull-down", ^BOOL {
+            return self.sheetWindow && [shownOrder(anchor) containsObject:@"Row 8"];
+        }, ^{
+            check(!self.sheetShown && ![shownOrder(anchor) containsObject:@"Spotify's options did not load"],
+                  @"the matching late sheet stays hidden and replaces the fallback");
+            pick(@"Row 8");
+            [self gone:@"late player row" selected:@"Row 8" from:CACurrentMediaTime() finish:^{
+                check(sg_selectionCount == 1 && sg_spotifyTaps == 2, @"the recovered action fires once without another request");
+                finish();
+            }];
+        });
+    });
+}
+
 - (void)run:(NSString *)run {
     if ([run isEqual:@"background"]) {
         sg_rowsHeld = sg_rowsNever = YES;
@@ -1883,25 +1921,49 @@ static BOOL noIcons(UIMenuElement *item) {
         sg_state.track = [SPTPlayerTrack new];
         sg_state.track.URI = @"spotify:track:0000000000000000000003";
         dispatch_block_t restore = holdInactive();
-        sg_rowsHeld = YES;
+        sg_sheetHeld = sg_rowsHeld = YES;
         [self touch:self.front];
-        HarnessWhen(@"player menu waiting for rows while inactive", ^BOOL {
-            return openMenu() && self.sheetWindow && !self.mockSheet.loaded && !self.sheet.isBeingPresented;
-        }, ^{ [self.mockSheet giveRows]; });
-        HarnessWhen(@"player menu falls back to track credits while loading", ^BOOL {
-            return self.mockSheet.loaded && giveSong && [visibleMenu(self.front).title isEqual:@"Leader, Guest • Player"];
+        HarnessWhen(@"player requested its first sheet", ^BOOL { return sg_spotifyTaps == 1; }, ^{
+            check(!sg_groupOpened, @"a cold player does not open a short menu before the sheet arrives");
+            sg_sheetHeld = NO;
+            [self presentMenuSheet];
+        });
+        HarnessWhen(@"player sheet waiting for rows while inactive", ^BOOL {
+            return self.sheetWindow && !self.mockSheet.loaded && !self.sheet.isBeingPresented;
         }, ^{
-            giveSong();
-            giveSong = nil;
-            HarnessWhen(@"inactive player menu receives live rows and drops the track-only guest", ^BOOL {
-                UIMenu *menu = visibleMenu(self.front);
-                if (![menu.title isEqual:@"Leader • Player"]) return NO;
-                for (UIMenuElement *item in menu.children) if (laidOut(item, @"Row 8")) return YES;
-                return NO;
-            }, ^{
-                restore();
-                [self.front.contextMenuInteraction dismissMenu];
-                HarnessWhen(@"player menu dismissed", ^BOOL { return !openMenu() && self.sheetGone; }, finish);
+            check(!sg_groupOpened, @"an empty sheet cannot size the player menu");
+            [self.mockSheet giveRows];
+        });
+        HarnessWhen(@"player opens while the catalog request is held", ^BOOL {
+            return self.mockSheet.loaded && giveSong && sg_groupOpened && openMenu() && !CGRectIsEmpty(openMenu().bounds);
+        }, ^{
+            check(CACurrentMediaTime() - sg_rowsGivenAt < 1, @"live player rows open within one second without the catalog");
+            UIButton *anchor = (id)sg_groupOpened;
+            CGSize first = openMenu().bounds.size;
+            NSMutableArray *titles = [NSMutableArray array];
+            for (UIMenuElement *item in anchor.menu.children) flatten(item, titles);
+            check([anchor.menu.title isEqual:@"Leader, Guest • Player"] && [titles containsObject:@"Row 8"] &&
+                  [titles containsObject:@"Add to Queue"], @"player metadata accompanies live rows and quick actions");
+            HarnessWhen(@"player pull-down settled", ^BOOL { return !self.transitionCoordinator; }, ^{
+                UIMenu *visible = visibleMenu(anchor);
+                NSMutableArray *settled = [NSMutableArray array];
+                for (UIMenuElement *item in visible.children) flatten(item, settled);
+                check([visible.title isEqual:anchor.menu.title] && [settled isEqual:titles] &&
+                      CGSizeEqualToSize(first, openMenu().bounds.size), @"player menu content and size stay fixed through opening");
+                giveSong();
+                giveSong = nil;
+                HarnessWhen(@"album credit arrives on the open menu", ^BOOL {
+                    return [visibleMenu(anchor).title isEqual:@"Leader • Player"];
+                }, ^{
+                    NSMutableArray *enriched = [NSMutableArray array];
+                    for (UIMenuElement *item in visibleMenu(anchor).children) flatten(item, enriched);
+                    check([enriched isEqual:titles], @"the late album credit leaves the live actions intact");
+                    restore();
+                    [anchor.contextMenuInteraction dismissMenu];
+                    HarnessWhen(@"player menu dismissed", ^BOOL {
+                        return !openMenu() && !self.presentedViewController && self.sheetGone;
+                    }, ^{ [self checkColdPlayerRecovery:finish]; });
+                });
             });
         });
         return;
@@ -2505,8 +2567,9 @@ static BOOL noIcons(UIMenuElement *item) {
                 if (selection) pick(@"Add to Queue");
                 else if (modPanel) pick(@"Playing Next");
                 else [self.front.contextMenuInteraction dismissMenu];
-                waitFor(^BOOL { return [self.front valueForKey:@"session"] == nil; }, 1, ^{
+                waitFor(^BOOL { return [self.front valueForKey:@"session"] == nil && !menu.presentingViewController; }, 1, ^{
                     check([self.front valueForKey:@"session"] == nil, @"the ended menu released its session");
+                    if (menu) check(!menu.presentingViewController, @"the pull-down detached before Spotify's late response");
                     // Let menuEnded's queued block finish: neither the harness nor an anchor owns the request.
                     dispatch_async(dispatch_get_main_queue(), ^{
                         if (!modPanel) check(session != nil, @"an outstanding request survives the menu ending");
@@ -2631,6 +2694,8 @@ static BOOL noIcons(UIMenuElement *item) {
             check(self.frontDowns == 0 && !openMenu() && sg_spotifyTaps == 0, @"nothing opened before the finger");
             [self tap:^(CFTimeInterval took) {
                 check(took >= 0, @"a finger on the ⋯ opens the menu");
+                check(laidOut(self.front.menu, @"Go to album") && laidOut(self.front.menu, @"Sleep timer"),
+                      @"cold pull-down includes the available Spotify actions in its first configuration");
                 check(self.frontDowns == 1, [NSString stringWithFormat:@"the mod's ⋯ sent its touch down (%lu)", (unsigned long)self.frontDowns]);
                 // The finger lifted 0.08 s after the touch down; the press holds while the menu is up.
                 after(0.5, ^{
@@ -2745,7 +2810,7 @@ static BOOL noIcons(UIMenuElement *item) {
             [self run:run finish:finish];
             return;
         }
-        // Spotify's sheet is asked for once the menu is up, into the mod's window, under the app's.
+        // Spotify's sheet belongs in the mod's window, under the app's.
         waitFor(^BOOL { return self.sheetWindow != nil; }, 2, ^{
             check(sg_spotifyTaps == 1, [NSString stringWithFormat:@"Spotify's ⋯ action ran once, from code (%lu)", (unsigned long)sg_spotifyTaps]);
             check(sg_marked == 1, @"Speed and pitch was told the sheet is the player's");

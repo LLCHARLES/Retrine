@@ -1106,6 +1106,7 @@ static void markRestartRows(NSArray<SGModSection *> *sections, BOOL page) {
     }
     // A checked row's cells set their own accessory and traits, which no other row resets.
     UITableViewCell *cell = SGDequeueCell(table, row.checked ? @"checked" : @"row");
+    SGViewSetRedactsDiagnosticText(cell, row.redactsDiagnosticText);
     SGFillCell(cell, row.title, row.subtitle, titleColor(row), row.symbol);
     UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
     if (row.color) content.secondaryTextProperties.color = row.color;

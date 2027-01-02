@@ -3,9 +3,37 @@ import argparse
 from contextlib import ExitStack, contextmanager
 import json
 import os
+from pathlib import Path
+import re
+import shutil
 import signal
 import socket
+import stat
 import subprocess
+import sys
+
+
+SIMULATOR_TMP = Path("/private/var/tmp")
+
+
+def cleanup_deleted_simulator_artifacts(udid):
+    if not re.fullmatch(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", udid):
+        return
+    for path, private in ((SIMULATOR_TMP / f"com.apple.CoreSimulator.SimDevice.{udid}", True),
+                          (Path.home() / "Library/Logs/CoreSimulator" / udid, False)):
+        try:
+            info = path.lstat()
+            if stat.S_ISDIR(info.st_mode) and (not private or info.st_uid == os.getuid()):
+                shutil.rmtree(path)
+        except FileNotFoundError:
+            pass
+        except OSError as error:
+            print(f"Cannot clean simulator artifacts {path}: {error}", file=sys.stderr)
+
+
+def delete_simulator(udid):
+    subprocess.run(["xcrun", "simctl", "delete", udid], check=True, start_new_session=True)
+    cleanup_deleted_simulator_artifacts(udid)
 
 
 def simctl(*args, timeout=None):
@@ -92,7 +120,7 @@ def simulator(action, name, device=None, *runtime, timeout=None, handoff=False, 
         finally:
             interruptible = False
             if not transferred:
-                subprocess.run(["xcrun", "simctl", "delete", udid], check=True, start_new_session=True)
+                delete_simulator(udid)
         if pending:
             raise SystemExit(128 + pending)
 
@@ -107,7 +135,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.action == "release":
         if not os.environ.get("HARNESS_SIM_POOL"):
-            simctl("delete", args.name)
+            delete_simulator(args.name)
     else:
         with simulator(args.action, args.name, *args.profile, timeout=args.timeout, handoff=True, minimum=args.minimum) as udid:
             print(udid, flush=True)

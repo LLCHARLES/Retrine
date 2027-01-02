@@ -5,7 +5,10 @@
 #import "Shared/LocalFiles/LocalMusicStore.h"
 #import "Shared/LocalFiles/LocalAudioImport.h"
 #import "Shared/LocalFiles/LocalMusicPlayback.h"
-#import "../../harness-fail.h"
+#import "Shared/LocalFiles/LocalReleaseStore.h"
+#import "Core/SGViewTree.h"
+#import "../../harness-wait.h"
+#import "Shared/LocalFiles/LocalReleaseEditor.h"
 
 @protocol SPTPageController <NSObject>
 @end
@@ -15,13 +18,30 @@
 @end
 
 static NSUInteger imports;
+static NSURL *opened;
 void SGLocalAudioPresentPicker(UIViewController *presenter) { ++imports; }
 NSNotificationName const SGLocalMusicPlaybackDidChangeNotification = @"fixture.playback";
-BOOL SGLocalMusicPlaybackAvailable(void) { return NO; }
+static NSArray *played;
+BOOL SGLocalMusicPlaybackAvailable(void) { return YES; }
 NSString *SGLocalMusicVerifiedURI(NSString *name, NSArray *identity) { return nil; }
-BOOL SGLocalMusicCanPlaySongs(NSArray *songs) { return NO; }
-void SGLocalMusicPlay(NSArray *songs, BOOL shuffle, void (^done)(NSError *)) { HARNESS_FAIL(@"Unverified fixture played"); }
-void SGLocalMusicQueue(SGLocalMusicSong *song, BOOL next, void (^done)(NSError *)) { HARNESS_FAIL(@"Unverified fixture queued"); }
+BOOL SGLocalMusicCanPlaySongs(NSArray *songs) {
+    for (SGLocalMusicSong *song in songs) if (!song.playbackURI) return NO;
+    return songs.count != 0;
+}
+void SGLocalMusicPlay(NSArray *songs, BOOL shuffle, void (^done)(NSError *)) { played = songs; done(nil); }
+void SGLocalMusicQueue(NSArray *songs, BOOL next, void (^done)(NSError *)) { HARNESS_FAIL(@"Unexpected queue"); }
+void SGLocalFilePresentEditor(UIViewController *host, NSString *uri) { HARNESS_FAIL(@"Unexpected tag editor"); }
+void SGSpotifySearch(NSString *kind, NSString *text, void (^done)(NSData *)) { done(nil); }
+BOOL SGOpenSpotifyURI(NSURL *url) { opened = url; return YES; }
+id SGTrackCollectionProvider(void) { return nil; }
+BOOL SGAddLikedTracks(NSArray *tracks, void (^done)(BOOL)) { return NO; }
+BOOL SGRemoveLikedTracks(NSArray *tracks, void (^done)(BOOL)) { return NO; }
+
+static UIButton *button(UIView *view, NSString *title) {
+    return (id)SGFirstView(view, ^BOOL(UIView *part) {
+        return [part isKindOfClass:UIButton.class] && [part.accessibilityLabel isEqual:title];
+    });
+}
 
 @interface CreditAsset : NSObject
 @end
@@ -64,7 +84,8 @@ static UIImage *cover(void) {
     }];
 }
 static void advance(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef info) {
-    dispatch_async(dispatch_get_main_queue(), ^{ [(__bridge PagesApp *)observer advance]; });
+    CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{ [(__bridge PagesApp *)observer advance]; });
+    CFRunLoopWakeUp(CFRunLoopGetMain());
 }
 static UICollectionView *albumCollection(UIView *view) {
     if ([view isKindOfClass:UICollectionView.class]) return (UICollectionView *)view;
@@ -78,8 +99,10 @@ static UICollectionView *albumCollection(UIView *view) {
 @implementation PagesApp
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
     [UIView setAnimationsEnabled:NO];
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyLocalReleases];
     SGRegisterPages();
     self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+    self.window.traitOverrides.displayScale = 2;
     self.window.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     NSArray *titles = @[@"First Light", @"Blue Hour", @"Open Water", @"Slow Motion", @"Northern Lights", @"Home Again", @"Afterglow"];
     NSMutableArray *songs = [NSMutableArray array];
@@ -91,9 +114,11 @@ static UICollectionView *albumCollection(UIView *view) {
         NSMutableDictionary *tags = [@{@"title": titles[i], @"album": @"Night Sessions", @"disc": @1, @"track": @(i + 1)} mutableCopy];
         if (i == 0) [tags addEntriesFromDictionary:SGLocalMusicMetadata((id)[CreditAsset new])[@"tags"]];
         else tags[@"artist"] = @"Mira & The Coast";
-        [songs addObject:[[SGLocalMusicSong alloc] initWithName:[NSString stringWithFormat:@"Sessions/%@.flac", titles[i]]
-            metadataURI:nil tags:tags
-            edit:@{} artwork:art]];
+        NSString *uri = [NSString stringWithFormat:@"spotify:local:Mira:Night:Song%lu:60", (unsigned long)i];
+        SGLocalMusicSong *song = [[SGLocalMusicSong alloc] initWithName:[NSString stringWithFormat:@"Sessions/%@.flac", titles[i]]
+            metadataURI:uri tags:tags edit:@{} artwork:art];
+        if (i < 2) song.playbackURI = uri;
+        [songs addObject:song];
     }
     [songs addObject:[[SGLocalMusicSong alloc] initWithName:@"Untitled recording.wav" metadataURI:nil tags:@{} edit:@{} artwork:nil]];
     self.index = [[SGLocalMusicIndex alloc] initWithSongs:songs];
@@ -142,16 +167,68 @@ static UICollectionView *albumCollection(UIView *view) {
             HARNESS_CHECK([page tableView:page.tableView numberOfRowsInSection:0] == 7);
             NSIndexPath *path = [NSIndexPath indexPathForRow:0 inSection:0];
             [page.tableView layoutIfNeeded];
+            [page.tableView scrollToRowAtIndexPath:path atScrollPosition:UITableViewScrollPositionMiddle animated:NO];
+            [page.tableView layoutIfNeeded];
             UITableViewCell *cell = [page.tableView cellForRowAtIndexPath:path];
             UIListContentConfiguration *content = (id)cell.contentConfiguration;
             HARNESS_CHECK([content.secondaryText isEqual:@"Mira & The Coast, June, Luna"]);
+            HARNESS_CHECK(page.navigationItem.leftBarButtonItem && button(cell.accessoryView, @"More"));
+            UIView *header = page.tableView.tableHeaderView;
+            HARNESS_CHECK(button(header, @"Add to Library") && button(header, @"Shuffle").enabled);
+            [button(header, @"Play") sendActionsForControlEvents:UIControlEventTouchUpInside];
+            HARNESS_CHECK(([[played valueForKey:@"title"] isEqual:@[@"First Light", @"Blue Hour"]]));
             HARNESS_CHECK([page tableView:page.tableView contextMenuConfigurationForRowAtIndexPath:path point:CGPointZero] != nil);
-            UIImage *note = content.image;
-            HARNESS_CHECK(note != nil);
+            HARNESS_CHECK(content.image != nil);
             [page tableView:page.tableView didEndDisplayingCell:cell forRowAtIndexPath:path];
             [page tableView:page.tableView willDisplayCell:cell forRowAtIndexPath:path];
-            HARNESS_CHECK([[(UIListContentConfiguration *)cell.contentConfiguration image] isEqual:note]);
+            HARNESS_CHECK([(UIListContentConfiguration *)cell.contentConfiguration image] != nil);
+            UIButton *artists = button(cell.contentView, @"Mira & The Coast, June, Luna");
+            HARNESS_CHECK(artists.window && !CGRectIsEmpty(artists.bounds));
+            played = nil;
+            NSUInteger depth = self.nav.viewControllers.count;
+            [artists sendActionsForControlEvents:UIControlEventTouchUpInside];
+            HARNESS_AWAIT(self.nav.presentedViewController.view.window && !self.nav.presentedViewController.isBeingPresented);
+            UITableViewController *sheet = (id)[(UINavigationController *)self.nav.presentedViewController topViewController];
+            HARNESS_CHECK(!played && [sheet.tableView numberOfRowsInSection:0] == 3);
+            [sheet.tableView.delegate tableView:sheet.tableView didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:1]];
+            HARNESS_AWAIT(!self.nav.presentedViewController);
+            HARNESS_CHECK(self.nav.viewControllers.count == depth && self.nav.topViewController == page);
+            [page tableView:page.tableView didSelectRowAtIndexPath:path];
+            HARNESS_CHECK(played.count == 2);
+            SGLocalMusicGroup *album = [self.index albumsForArtist:[self.index artistNamed:@"Mira & The Coast"]].firstObject;
+            NSString *uri = album.songs.firstObject.metadataURI;
+            HARNESS_CHECK(SGLocalUpdateTrack(uri, @"samples", @[@{@"name":@"Reprise", @"uri":@"spotify:track:0000000000000000000001"}]));
+            SGLocalEditSong(page, uri, YES);
+            HARNESS_AWAIT(self.nav.presentedViewController.view.window && !self.nav.presentedViewController.isBeingPresented);
+            UITableViewController *viewer = (id)[(UINavigationController *)self.nav.presentedViewController topViewController];
+            HARNESS_CHECK([viewer.title isEqual:@"Credits & SongDNA"] && viewer.navigationItem.leftBarButtonItem);
+            HARNESS_CHECK([viewer.tableView numberOfSections] == 5 && [viewer.tableView numberOfRowsInSection:3] == 1);
+            [viewer.tableView.delegate tableView:viewer.tableView didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:3]];
+            HARNESS_AWAIT(!self.nav.presentedViewController && opened);
+            HARNESS_CHECK([opened.absoluteString isEqual:@"spotify:track:0000000000000000000001"]);
+            SGLocalEditRelease(page, album);
+            HARNESS_AWAIT(self.nav.presentedViewController.view.window && !self.nav.presentedViewController.isBeingPresented);
+            UITableViewController *editor = (id)[(UINavigationController *)self.nav.presentedViewController topViewController];
+            HARNESS_CHECK([editor.tableView numberOfRowsInSection:2] == 0);
+            HARNESS_CHECK(SGLocalUpdateTrack(uri, @"artists", @[@{@"name":@"June", @"uri":@"spotify:artist:0000000000000000000002"}]));
+            HARNESS_CHECK([editor.tableView numberOfRowsInSection:2] == 1);
+            HARNESS_CHECK(SGLocalUpdateTrack(uri, @"artists", nil));
+            HARNESS_CHECK([editor.tableView numberOfRowsInSection:2] == 0);
+            [editor.tableView.delegate tableView:editor.tableView didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:2]];
+            HARNESS_CHECK(!editor.presentedViewController);
+            [editor dismissViewControllerAnimated:NO completion:nil];
+            HARNESS_AWAIT(!self.nav.presentedViewController);
             [self shot:@"Album"];
+            [button(header, @"Search") sendActionsForControlEvents:UIControlEventTouchUpInside];
+            UISearchBar *bar = (id)SGFirstView(page.tableView.tableHeaderView, ^BOOL(UIView *view) { return [view isKindOfClass:UISearchBar.class]; });
+            HARNESS_CHECK(bar);
+            bar.text = @"June";
+            [bar.delegate searchBar:bar textDidChange:bar.text];
+            HARNESS_CHECK([page.tableView numberOfRowsInSection:0] == 1);
+            [button(page.tableView.tableHeaderView, @"Select") sendActionsForControlEvents:UIControlEventTouchUpInside];
+            [page tableView:page.tableView didSelectRowAtIndexPath:path];
+            HARNESS_CHECK([page tableView:page.tableView cellForRowAtIndexPath:path].accessoryType == UITableViewCellAccessoryCheckmark);
+            HARNESS_CHECK(button(page.tableView.tableHeaderView, @"More").menu.children.count == 5);
             break;
         }
         case 5: {

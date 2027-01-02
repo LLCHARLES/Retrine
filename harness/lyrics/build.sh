@@ -23,15 +23,16 @@ sed -n '/^BOOL SGRPlayerLyricsAvailable(void) {/,/^}/p' "$SRC/Redesigned/Player/
 sed '/^%hook /,$d' "$SRC/Shared/Player/PlayerEvents.x" > "$OUT/lyrics-player-events.inc"
 xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fobjc-arc -g ${OPT:--O0} \
     -I"$OUT" -I"$SRC" -I"$SRC/Redesigned/Lyrics" -I"$SRC/Shared/Player" -isysroot "$SDK" -Wall -Wno-deprecated-declarations \
-    "$HERE/main.m" "$HERE/../scene.m" "$HERE/stubs.m" "$HERE/translation-check.m" \
+    "$HERE/main.m" "$HERE/../scene.m" "$HERE/stubs.m" "$HERE/writers-stubs.m" "$HERE/translation-check.m" \
     -DSG_HARNESS_LYRICS_TOOLS "$OUT/tools.m" "$HERE/tools-stubs.m" "$SRC/Shared/Player/PlayerVoice.m" \
+    $( [ -f "$SRC"/Core/SGScreenAwake.m ] && echo "$SRC"/Core/SGScreenAwake.m ) \
     "$SRC"/Redesigned/Lyrics/LyricsSourceControl.m -framework UniformTypeIdentifiers \
     "$SRC"/Shared/LyricsSources/LyricsRequest.m "$SRC"/Shared/LyricsSources/LyricsHosts.m \
     "$SRC"/Redesigned/Lyrics/AutoTranslatorName.m \
     $( [ -f "$SRC"/Redesigned/Lyrics/SGRKaraokeLayout.m ] && echo "$SRC"/Redesigned/Lyrics/SGRKaraokeLayout.m ) \
     $( [ -f "$SRC"/Redesigned/Lyrics/WordStudy.m ] && echo "$SRC"/Redesigned/Lyrics/WordStudy.m "$HERE"/study-stubs.m ) \
     $( [ -f "$SRC"/Redesigned/Lyrics/AutoTranslation.m ] && echo "$HERE"/auto-source.m ) $( [ -f "$SRC"/Redesigned/Lyrics/TranslationStatusView.m ] && echo "$SRC"/Redesigned/Lyrics/TranslationStatusView.m ) "$HERE"/karaoke-source.m $( [ -f "$SRC"/Redesigned/Lyrics/LyricsText.m ] && echo "$SRC"/Redesigned/Lyrics/LyricsText.m ) $( [ -f "$SRC"/Redesigned/Lyrics/LyricsLook.m ] && echo "$SRC"/Redesigned/Lyrics/LyricsLook.m ) $( [ -f "$SRC"/Redesigned/Lyrics/LyricsStyle.m ] && echo "$SRC"/Redesigned/Lyrics/LyricsStyle.m ) "$SRC"/Shared/Lyrics/KaraokeTiming.m $( [ -f "$SRC"/Shared/Lyrics/Romanise.m ] && echo "$SRC"/Shared/Lyrics/Romanise.m ) "$SRC"/Shared/AdBlock/Protobuf.m \
-    "$SRC"/Shared/LyricsSources/SGTTML.m "$SRC"/Redesigned/Kit/SGRTokens.m "$HERE"/download-source.m "$SRC"/Redesigned/Kit/SGRRestyle.m \
+    "$SRC"/Shared/LyricsSources/SGTTML.m "$SRC"/Shared/LyricsSources/LyricsWriterParsing.m "$SRC"/Shared/LyricsSources/LyricsWriters.m "$SRC"/Redesigned/Kit/SGRTokens.m "$HERE"/download-source.m "$SRC"/Redesigned/Kit/SGRRestyle.m \
     "$SRC"/Redesigned/Kit/SGRRollingDigits.m "$SRC"/Redesigned/Kit/SGRRefinements.m \
     "$SRC"/Shared/LyricsSources/SongMatch.m "$SRC/Core/SGBackdropLuma.m" "$HERE/../page-style-with-presenter-stubs.m" "$SRC"/Core/SGViewTree.m \
     $( [ -f "$SRC"/Shared/Lyrics/LyricsLanguage.m ] && echo "$SRC"/Shared/Lyrics/LyricsLanguage.m "$SRC"/Redesigned/Lyrics/SongLanguage.m ) \

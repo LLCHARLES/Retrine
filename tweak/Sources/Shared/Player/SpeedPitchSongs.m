@@ -2,6 +2,7 @@
 #import "SpeedPitch.h"
 #import "SpeedPitchEvents.h"
 #import "Shared/AudioEffects/AudioEffectsPresets.h"
+#import "Shared/AudioEffects/AudioEffects.h"
 #import "Core/SGPrefs.h"
 #import <CommonCrypto/CommonDigest.h>
 #import <math.h>
@@ -70,7 +71,8 @@ static BOOL validRecord(id record) {
     NSUserDefaults *_defaults;
     NSMutableDictionary<NSString *, NSDictionary *> *_records;
     NSString *_rawURI, *_song;
-    NSDictionary *_before;
+    NSDictionary *_before, *_beforeStyle;
+    NSNumber *_beforeStyleFollows;
     NSMutableDictionary<NSString *, NSNumber *> *_beforeEdits;
     NSNumber *_pendingSpeed, *_pendingPitch, *_pendingFollows, *_globalSpeed, *_globalPitch;
     NSNumber *_holdBase;
@@ -102,6 +104,8 @@ static BOOL validRecord(id record) {
         name:SGSpeedPitchOutputReady object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(reverbChanged:)
         name:SGSpeedPitchReverbDidChange object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(effectsChanged:)
+        name:SGSoundEffectsDidChange object:nil];
     return self;
 }
 
@@ -145,6 +149,43 @@ static BOOL validRecord(id record) {
 
 - (BOOL)hasSong { return _song != nil; }
 - (BOOL)kept { return _song && _records[_song] != nil; }
+- (BOOL)soundKept { return self.kept && [_records[_song][@"sound"] isKindOfClass:NSDictionary.class]; }
+
+- (void)beginStyle {
+    if (!self.hasSong || self.soundKept || _beforeStyle) return;
+    _beforeStyle = SGDSPCurrentSound();
+    _beforeStyleFollows = [self values][@"follows"];
+}
+
+- (void)followSound {
+    __weak SGSpeedPitchSongs *weakSelf = self;
+    SGDSPFollowSong(_song, _beforeStyle, ^NSDictionary *{
+        SGSpeedPitchSongs *owner = weakSelf;
+        return owner ? owner->_records[owner->_song][@"sound"] : nil;
+    });
+}
+
+- (void)effectsChanged:(NSNotification *)note {
+    if (_applying || !self.soundKept || SGDSPFollowingPreset()) return;
+    NSString *key = note.object;
+    NSMutableDictionary *record = [_records[_song] mutableCopy];
+    NSMutableDictionary *sound = [record[@"sound"] mutableCopy];
+    if (!key) sound[@"values"] = @{};
+    else if ([key isEqual:SGKeyDSP]) sound[@"master"] = @([_defaults boolForKey:key]);
+    else {
+        NSMutableDictionary *values = [sound[@"values"] mutableCopy];
+        if ([key isEqual:SGKeyDSPGraphicEq] || [key hasPrefix:SGKeyDSPGraphicEq @"."]) {
+            if ([_defaults stringForKey:SGKeyDSPGraphicEqHeadphone].length) return;
+            NSDictionary *current = SGDSPCurrentSound()[@"values"];
+            for (NSString *field in @[SGKeyDSPGraphicEq, SGKeyDSPGraphicEqNodes, SGKeyDSPGraphicEqHeadphone])
+                values[field] = current[field];
+        } else values[key] = [_defaults objectForKey:key];
+        sound[@"values"] = values;
+    }
+    record[@"sound"] = sound;
+    record[@"reverb"] = @(SGPlayerReverb());
+    [self scheduleWrite:record];
+}
 
 - (NSDictionary *)values {
     return @{@"speed": _pendingSpeed ?: _globalSpeed ?: _holdBase ?: @(SGPlayerSpeed()),
@@ -163,6 +204,10 @@ static BOOL validRecord(id record) {
     // A partial restore may be interrupted by another kept song. Preserve the still-outstanding
     // controls and capture the current values of the others before the new record overwrites them.
     NSMutableDictionary *baseline = [[self values] mutableCopy];
+    if (self.soundKept) {
+        [baseline removeObjectForKey:@"reverb"];
+        if (_beforeStyle) baseline[@"follows"] = _beforeStyleFollows;
+    }
     if (_beforeEdits) [baseline addEntriesFromDictionary:_beforeEdits];
     if (_before) [baseline addEntriesFromDictionary:_before];
     [self storeBaseline:baseline];
@@ -222,7 +267,9 @@ static BOOL validRecord(id record) {
     // Keep admission and DSP topology in their existing owners. Only control-side setters run here.
     _pendingFollows = values[@"follows"];
     NSNumber *reverb = values[@"reverb"];
-    if (reverb) {
+    if (self.soundKept) {
+        [self followSound];
+    } else if (reverb) {
         if (![[_defaults dictionaryForKey:SGKeyDSPTrackBaseline][@"uri"] isEqual:_rawURI])
             SGPlayerSetReverb(reverb.floatValue);
         else if (_restoring)
@@ -245,11 +292,14 @@ static BOOL validRecord(id record) {
         _reported = YES;
         [self flush]; // Do not lose the last slider movement on a skip.
         _beforeEdits = nil;
+        _beforeStyle = nil;
         _song = song;
         NSDictionary *record = song ? _records[song] : nil;
         // Kept reverb is underneath the track preset. Uncover it before sampling or changing it,
         // except on a relaunch where the same track already owns the audible reverb.
-        if ((record || _before[@"reverb"]) && ![[_defaults dictionaryForKey:SGKeyDSPTrackBaseline][@"uri"] isEqual:_rawURI])
+        NSDictionary *baseline = [_defaults dictionaryForKey:SGKeyDSPTrackBaseline];
+        if (baseline[@"song"] || (self.soundKept && baseline) ||
+            ((record || _before[@"reverb"]) && ![baseline[@"uri"] isEqual:_rawURI]))
             SGDSPLeaveTrackPreset();
         if (record) {
             _restoring = NO;
@@ -279,8 +329,9 @@ static BOOL validRecord(id record) {
     }
 }
 
-- (void)recordValues {
+- (void)recordValuesWithSound:(NSDictionary *)sound {
     NSMutableDictionary *record = [[self values] mutableCopy];
+    record[@"sound"] = sound;
     record[@"timestamp"] = @(NSDate.date.timeIntervalSince1970);
     _records[_song] = record;
     [self trim];
@@ -295,24 +346,34 @@ static BOOL validRecord(id record) {
 }
 
 - (void)setKept:(BOOL)kept {
-    if (!self.hasSong || kept == self.kept) return;
+    [self setKept:kept includingSound:NO];
+}
+
+- (void)setKept:(BOOL)kept includingSound:(BOOL)include {
+    if (!self.hasSong || (kept == self.kept && !(kept && include && !self.soundKept))) return;
     if (kept) {
         _restoring = NO;
+        NSDictionary *sound = include ? SGDSPCurrentSound() : nil;
         // Sliders edited before enabling Keep now belong only to this song.
+        [self recordValuesWithSound:sound];
         [self saveBaseline];
         if (_beforeEdits && [self remembers]) {
             for (NSString *control in _beforeEdits)
                 [_defaults setObject:_beforeEdits[control] forKey:[control isEqual:@"speed"] ? kRateKey : kPitchKey];
         }
         _beforeEdits = nil;
-        [self recordValues];
+        if (include) [self followSound];
+        _beforeStyle = nil;
     } else {
+        BOOL sound = self.soundKept;
+        if (sound) SGDSPLeaveTrackPreset();
         [_records removeObjectForKey:_song];
         _dirty = YES;
         if (_before) {
             _restoring = YES;
             [self applyValues:_before];
         }
+        if (sound) SGDSPReloadTrackPresets();
     }
     [self flush];
     [NSNotificationCenter.defaultCenter postNotificationName:SGSpeedPitchSongDidChange object:self];
@@ -320,6 +381,7 @@ static BOOL validRecord(id record) {
 
 - (void)valuesChanged:(NSString *)control {
     if (_applying) return;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGSoundControlsDidChange object:self];
     // A successful user setter supersedes a value waiting for an output.
     if ([control isEqualToString:@"speed"]) _pendingSpeed = _globalSpeed = nil;
     if ([control isEqualToString:@"pitch"]) _pendingPitch = _globalPitch = nil;
@@ -335,6 +397,10 @@ static BOOL validRecord(id record) {
     NSNumber *value = [self values][control];
     if ([saved[control] isEqual:value]) return;
     saved[control] = value;
+    [self scheduleWrite:saved];
+}
+
+- (void)scheduleWrite:(NSMutableDictionary *)saved {
     saved[@"timestamp"] = @(NSDate.date.timeIntervalSince1970);
     _records[_song] = saved;
     _dirty = YES;
@@ -362,6 +428,9 @@ void SGSpeedPitchSongsStart(void) {
 BOOL SGPlayerSongCanKeep(void) { return sg_songs.hasSong; }
 BOOL SGPlayerSongKept(void) { return sg_songs.kept; }
 void SGPlayerSongSetKept(BOOL kept) { [sg_songs setKept:kept]; }
+BOOL SGPlayerSongSoundKept(void) { return sg_songs.soundKept; }
+void SGPlayerBeginSoundStyle(void) { [sg_songs beginStyle]; }
+void SGPlayerSongSetSoundKept(BOOL kept) { [sg_songs setKept:kept includingSound:YES]; }
 void SGSpeedPitchSongValuesChanged(NSString *control) { [sg_songs valuesChanged:control]; }
 void SGPlayerEditSpeed(double speed) { [sg_songs edit:@"speed" value:@(speed)]; }
 void SGPlayerEditPitch(float pitch) { [sg_songs edit:@"pitch" value:@(pitch)]; }

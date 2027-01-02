@@ -9,3 +9,4 @@
 @end
 
 void checkLandscapeLifecycle(UIWindowScene *scene);
+void checkLandscapeMixer(UIViewController *screen);

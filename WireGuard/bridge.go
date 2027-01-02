@@ -53,6 +53,7 @@ const (
 	engineUnavailable       = int(C.SGWGEngineUnavailable)
 	engineDestinationFailed = int(C.SGWGEngineDestinationFailed)
 	enginePaused            = int(C.SGWGEnginePaused)
+	engineBindExhausted     = int(C.SGWGEngineBindExhausted)
 )
 
 //export SGWGSetStateCallback

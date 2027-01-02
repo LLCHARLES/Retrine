@@ -74,6 +74,7 @@ static void preview(SGModPage *page) {
             item(SGRKeyAccent, SGL(@"settings.appearance.accent_color.title", @"Accent color"), SGL(@"settings.appearance.swatch.apple_music.spoken", @"Apple Music red")),
             item(SGRKeyAccentAuto, SGL(@"settings.appearance.accent.mode.title", @"Accent source"), SGL(@"settings.appearance.accent.mode.picked", @"Picked")),
             item(SGRKeySavedMark, SGL(@"settings.appearance.saved_mark.title", @"Saved mark"), star),
+            item(SGRKeySavedMarkPosition, SGL(@"settings.appearance.saved_mark.position", @"Star position"), SGL(@"settings.appearance.saved_mark.leading", @"Leading")),
             item(SGRKeyExplicitBadgeStyle, SGL(@"settings.appearance.explicit_badge.title", @"Explicit badge"), SGL(@"settings.appearance.explicit_badge.e", @"E"))
         ]),
         SGSection(SGL(@"settings.main.player.title", @"Player"), @[

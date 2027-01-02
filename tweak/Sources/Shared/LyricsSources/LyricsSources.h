@@ -7,6 +7,7 @@
 // AMLL and Unison serve. It carries a second voice and the (oh, aye) sung under a line, as LyricsPlus can too.
 #import <Foundation/Foundation.h>
 #import <math.h>
+#import "Core/SGPrefs.h"
 #import "Shared/Lyrics/Lyrics.h"
 
 @class UIView, UIViewController;
@@ -46,6 +47,7 @@ void SGLyricsSetSourceTypes(NSString *key, SGLyricsTypes types);
 #define SGKeyLyricsAskMode @"spotifyglass.lyrics.askMode"
 UIViewController *SGLyricsTypesPage(void);
 SGModRow *SGLyricsTypesRow(void);
+SGModRow *SGLrcLibServerRow(void);
 
 @class SGLyricsResult, SGLyricsQuery;
 @interface SGLyricsInterest : NSObject
@@ -112,6 +114,8 @@ extern NSNotificationName const SGLyricsPinDidChangeNotification;
 // synced and instrumental (NSNumber BOOL), and record (the raw LRCLIB dictionary). At most 20,
 // synced first then closest length when seconds > 0. Main queue; an empty array on failure, never nil.
 void SGLrcLibSearch(NSString *title, NSString *artist, NSInteger seconds, void (^done)(NSArray<NSDictionary *> *records));
+void SGLrcLibExactIn(SGLyricsRequestContext *context, NSDictionary<NSString *, NSString *> *names,
+                     NSInteger seconds, BOOL cached, void (^done)(SGLyricsResult *result));
 NSNumber *SGLyricsPinnedID(NSString *trackID);
 // Safe from any thread. Keep the stamp with the request until delivery; compare by value.
 typedef NSArray<NSString *> SGLyricsPinStamp;
@@ -160,6 +164,9 @@ void SGLrcLibGetIDIn(SGLyricsRequestContext *context, NSNumber *recordID, void (
 // show wherever its lines do, Show source or not.
 @property (nonatomic, copy) NSArray<SGLyricsLink *> *creditLinks;
 @property (nonatomic) BOOL creditRequired;
+// The people the sheet credits as lyricists (TTML lyricist metadata, LRC [lr:] tags, opening
+// lyricist rows in QRC or NetEase), shown after the last line. Not its own source.
+@property (nonatomic, copy) NSArray<NSString *> *lyricists;
 // The source of the text Spotify's own page shows, when it is not the one the lines came from.
 @property (nonatomic, copy) NSString *pageProvider;
 @property (nonatomic) BOOL synced;                // the lines have starts of their own
@@ -312,6 +319,7 @@ void SGLyricsFetch(NSString *trackID, void (^done)(SGLyricsResult *result));
 void SGLyricsFetchWithStatus(NSString *trackID, void (^done)(SGLyricsResult *result, BOOL retired));
 BOOL SGLyricsMayStartRequest(void);
 NSArray *SGLyricsSelection(void);
+NSString *SGLrcLibMirrorDigest(void);
 BOOL SGKaraokeReadBeforeWalk(NSString *track, dispatch_block_t miss);
 BOOL SGKaraokeReadingOffline(NSString *track);
 void SGLyricsRevokeChangedRefreshes(void);
@@ -419,14 +427,15 @@ NSArray<SGKaraokeLine *> *SGTTMLLines(NSString *xml);
 // For a file the listener chose: with "Any" on the Lyrics page and no translation in one of the iPhone's languages,
 // its first one is taken, where SGTTMLLines takes none.
 NSArray<SGKaraokeLine *> *SGTTMLLinesForImport(NSString *xml);
-// LyricsCredits.m. The rows of a song that are sung: without the credits it opens with ("Title - Artist", "作词：…", a rights notice)
-// and the roles it ends with. Only an unbroken run at either end goes, and a line with a colon that names no known role is sung.
+// LyricsCredits.m. The rows of a song that are sung: without the credits it opens with ("Title - Artist", credit rows,
+// a rights notice) and the roles it ends with. Only an unbroken run at either end goes, and a line with a colon that
+// names no known role is sung.
 NSRange SGLyricsSungRange(NSArray<NSString *> *texts, NSString *title, NSString *artist);
 // The answer without them, nil when nothing else is left. The first line keeps its time. `kept`, when not NULL, is the lines left.
 SGLyricsResult *SGLyricsWithoutCredits(SGLyricsResult *result, NSString *title, NSString *artist, NSRange *kept);
 void SGLyricsApplyAgents(NSArray<SGKaraokeLine *> *lines, id agents);
 // Provider timing metadata is kept verbatim; page lines retain the parser's order.
-SGLyricsResult *SGTTMLResult(NSString *xml, BOOL wordTimed);
+SGLyricsResult *SGTTMLResult(NSString *xml, BOOL wordTimed, id metadata);
 // SGLyricsBareText and SGLyricsShownTranslation are declared in Lyrics.h, beside the lines they read.
 // Timed `words` take precedence; plain readings follow the source beats or the estimated line.
 SGKaraokeLine *SGLyricsPronunciation(NSArray<SGKaraokeWord *> *words, NSString *plain, SGKaraokeLine *of);
@@ -739,7 +748,7 @@ NSArray<NSDictionary *> *SGLyricsBestFirst(NSArray<NSDictionary *> *records, SGL
 // the track is an instrumental or karaoke version, since Genius files the words under the song.
 #define SGGeniusSearchURL @"https://genius.com/api/search/song"
 NSDictionary<NSString *, NSString *> *SGGeniusSearchQuery(NSString *title, NSString *artist);
-NSNumber *SGGeniusSongIn(NSDictionary *response, NSString *title, NSString *artist);
+NSNumber *SGGeniusSongIn(NSDictionary *response, NSString *title, NSString *artist, BOOL *unreadable);
 
 // SpicyLyrics.m. Its key in the order; whether the user's own API key is in the Keychain; what keeps
 // it from answering, for its row on the sources page ("Needs a key", why the key was refused), nil

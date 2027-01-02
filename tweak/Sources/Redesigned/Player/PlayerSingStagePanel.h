@@ -2,6 +2,7 @@
 
 @interface SGRPlayerSingStagePanelView : UIView
 @property (nonatomic, readonly) UISegmentedControl *tabs;
+@property (nonatomic) BOOL landscapeColumn;
 @property (nonatomic) NSInteger selectedTab; // 0 = Mixer, 1 = Stage
 @property (nonatomic, copy) dispatch_block_t onOpenKaraokeSettings;
 @property (nonatomic, copy) dispatch_block_t onClose;

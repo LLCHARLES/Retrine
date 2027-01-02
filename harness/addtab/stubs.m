@@ -8,6 +8,12 @@ void SGRLookDressTabBar(UITabBar *bar, UIView *platter, NSArray<UIView *> *butto
 #import "Shared/Navigation/StartPage.h"
 #import "../shared/local-audio-open.m"
 #import "Shared/Navigation/TabIcons.h"
+#import "Redesigned/Kit/SGRPlayingColour.h"
+
+@implementation SGRPalette (PlayingColour)
++ (UIColor *)playingColour { return nil; }
++ (NSInteger)playingArtworkRGB { return -1; }
+@end
 
 void SGOpenModSettings(UIView *source) {}
 void SGRRefreshTabBar(void) {}

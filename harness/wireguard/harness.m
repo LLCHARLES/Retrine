@@ -7,7 +7,7 @@
 #import <mach-o/dyld.h>
 #import <fcntl.h>
 #import <sys/socket.h>
-#import "../../tweak/Sources/Shared/WireGuard/SGWGCore.h"
+#import "../../tweak/Sources/Shared/WireGuard/SGWGSettingsState.h"
 
 int SGWGNativeTestConnect(int, const struct sockaddr *, socklen_t);
 ssize_t SGWGNativeTestSendto(int, const void *, size_t, int, const struct sockaddr *, socklen_t);
@@ -76,9 +76,6 @@ void SGWGNotifyRecovery(void) {}
 @end
 
 typedef struct { NSInteger status; NSString *body; NSError *error; NSDictionary *headers; } Result;
-
-// Some tunnel resolvers map www.google.com to a special-use network.
-static NSString *const connectivityURL = @"https://connectivitycheck.gstatic.com/generate_204";
 
 static Result Get(NSURLSession *session, NSString *url, NSString *range) {
     __block Result result = {0};
@@ -221,7 +218,7 @@ static void ListenerRecoveryCheck(NSURLSession *session) {
     enum { DisconnectAll = 2 };
     CHECK(pid_shutdown_sockets(getpid(), DisconnectAll) == 0, "socket invalidation failed: %d", errno);
     // The request itself must trigger repair. Observe the engine passively until it does.
-    Result result = Get(session, connectivityURL, nil);
+    Result result = Get(session, SGWGConnectivityURL, nil);
     NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:10];
     while ([SGWGEngineStatus()[@"bind"][@"relistens"] integerValue] == before && deadline.timeIntervalSinceNow > 0)
         usleep(10000);
@@ -230,7 +227,7 @@ static void ListenerRecoveryCheck(NSURLSession *session) {
         CHECK([result.error.domain isEqual:NSURLErrorDomain] && result.error.code == NSURLErrorNotConnectedToInternet,
               "unexpected first request failure: %ld", (long)result.error.code);
         WaitForEngine();
-        result = Get(session, connectivityURL, nil);
+        result = Get(session, SGWGConnectivityURL, nil);
     }
     CHECK(result.status == 204, "same session after invalidation: HTTP %ld error %ld", (long)result.status, (long)result.error.code);
     CHECK(ProxyPort(NSURLSessionConfiguration.ephemeralSessionConfiguration) == port, "loopback port changed");
@@ -254,7 +251,12 @@ static void LiveChecks(void) {
     CHECK(![ip isEqualToString:Env(@"SGWG_DIRECT_IP")], "tunnel exit equals direct Mac exit");
     printf("PASS live exit country %s; exit differs from direct Mac IP\n", country.UTF8String);
     NSURLSession *shared = NSURLSession.sharedSession;
-    result = Get(shared, connectivityURL, nil);
+    NSURLSession *diagnostic = SGWGTunnelSession(nil);
+    CHECK(diagnostic != nil, "diagnostic tunnel session unavailable");
+    result = Get(diagnostic, SGWGConnectivityURL, nil);
+    CHECK(!result.error && result.status == 204, "diagnostic HTTPS: HTTP %ld error %ld", (long)result.status, (long)result.error.code);
+    [diagnostic finishTasksAndInvalidate];
+    result = Get(shared, SGWGConnectivityURL, nil);
     CHECK(result.status == 204, "shared-session HTTPS: HTTP %ld error %ld", (long)result.status, (long)result.error.code);
     result = Get(session, @"https://www.gstatic.com/images/branding/googlelogo/2x/googlelogo_color_272x92dp.png", @"bytes=0-1023");
     CHECK(result.status == 206 && [result.headers[@"Content-Range"] hasPrefix:@"bytes 0-1023/"],
@@ -324,7 +326,7 @@ static void OfflineBootstrapChecks(void) {
     CHECK([restored writeToFile:Env(@"SGWG_TEST_PROFILE") atomically:YES], "fixture restore failed");
     SGWGRequestRebind(@"path");
     WaitForEngine();
-    CHECK(Get(early, connectivityURL, nil).status == 204,
+    CHECK(Get(early, SGWGConnectivityURL, nil).status == 204,
           "early session failed after bootstrap recovery");
     puts("PASS hostname bootstrap failure followed by recovery on early session");
 }

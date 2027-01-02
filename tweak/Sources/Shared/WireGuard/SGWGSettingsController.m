@@ -950,9 +950,10 @@ static NSString *ErrorText(NSError *error) {
 }
 
 - (void)checkHTTPS:(NSMutableArray<NSString *> *)lines {
-    [self fetch:@"https://www.google.com/generate_204" range:nil completion:^(NSHTTPURLResponse *response, NSData *data, NSError *error, NSTimeInterval seconds) {
+    [self fetch:SGWGConnectivityURL range:nil completion:^(NSHTTPURLResponse *response, NSData *data, NSError *error, NSTimeInterval seconds) {
         BOOL ok = !error && response.statusCode == 204;
-        [lines addObject:[NSString stringWithFormat:@"HTTPS www.google.com: %@ HTTP %ld %@ (%.1f s)", ok ? @"OK" : @"FAIL", (long)response.statusCode, ErrorText(error), seconds]];
+        NSString *host = [NSURL URLWithString:SGWGConnectivityURL].host;
+        [lines addObject:[NSString stringWithFormat:@"HTTPS %@: %@ HTTP %ld %@ (%.1f s)", host, ok ? @"OK" : @"FAIL", (long)response.statusCode, ErrorText(error), seconds]];
         self.checks[@"https.generate_204"] = [NSString stringWithFormat:@"HTTP %ld %@ %.1fs", (long)response.statusCode, ErrorText(error), seconds];
         [self checkRange:@[@"https://www.gstatic.com/images/branding/googlelogo/2x/googlelogo_color_272x92dp.png",
                            @"https://raw.githubusercontent.com/oneulddu/Retrine/main/LICENSE"] index:0 lines:lines];

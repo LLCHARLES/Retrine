@@ -179,7 +179,7 @@ void SGRDrawerPage(UIView *root) {
 }
 
 static void iconWell(UIView *host, CGPoint center, BOOL refreshAccent) {
-    UIView *shape = SGRGlassInsideAt(host, &wellKey, wellSide(), center);
+    UIView *shape = SGRGlassInsideAt(host, &wellKey, wellSide(), center, NO);
     if (refreshAccent) SGRRefreshGlass(shape);
 }
 

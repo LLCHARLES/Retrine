@@ -10,6 +10,7 @@ NSString *SGLyricsRawCreditFor(NSString *trackID);
 NSArray *SGKaraokeInstalledLines(NSString *track);
 SGLyricsResult *SGKaraokeCommunityProjection(NSString *track, SGLyricsResult *answer);
 void SGLyricsSourcesChanged(NSArray *selection);
+void SGLyricsInvalidateMirrorOffers(void);
 void SGLyricsPlayingReport(NSString *track);
 SGLyricsInterest *SGLyricsPlaybackInterest(NSString *track);
 void SGKaraokeForgetMissedPick(NSString *track);

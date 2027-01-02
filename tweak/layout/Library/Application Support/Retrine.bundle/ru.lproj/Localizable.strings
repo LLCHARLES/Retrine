@@ -343,9 +343,24 @@
 "home.welcome.back" = "С возвращением";
 "home.welcome.evening" = "Добрый вечер";
 "home.welcome.morning" = "Доброе утро";
+"library.category.albums" = "Альбомы";
+"library.category.artists" = "Исполнители";
+"library.category.clear_hint" = "Нажмите дважды, чтобы сбросить фильтр";
+"library.category.downloads" = "Скачанные";
+"library.category.playlists" = "Плейлисты";
+"library.category.songs" = "Треки";
 "library.filter.singles" = "Синглы";
 "library.pin.move_earlier" = "Переместить раньше";
 "library.pin.move_later" = "Переместить позже";
+"library.section.clear_filter" = "Сбросить";
+"library.section.recently_added" = "Недавно добавленные";
+"library.toolbar.downloads.a11y" = "Скачанные";
+"library.toolbar.downloads.hint" = "Открыть скачанное или отфильтровать скачанные объекты";
+"library.toolbar.menu.profile" = "Профиль";
+"library.toolbar.menu.recents" = "Недавние";
+"library.toolbar.menu.search" = "Поиск";
+"library.toolbar.more.a11y" = "Ещё";
+"library.toolbar.more.hint" = "Сортировка, смена макета, поиск или открытие профиля";
 "menu.song_options" = "Параметры трека";
 "player.landscape.exit" = "Выйти из полноэкранного режима";
 "player.track.position" = "Позиция трека";
@@ -508,6 +523,8 @@
 "settings.lyrics.join_pair.title" = "Слова Musixmatch с синхронизацией NetEase";
 "settings.lyrics.prefer_words.note" = "При запросе по порядку проверять каждый источник на пословную синхронизацию, прежде чем соглашаться на целые строки.";
 "settings.lyrics.sources.page" = "Источники текстов";
+"settings.lyrics.lrclib.server" = "Сервер LRCLIB";
+"settings.lyrics.lrclib.message" = "Сначала поиск идёт на этом сервере. Если возникнет ошибка или текст не найдётся, поиск продолжится на lrclib.net. Используйте HTTPS. Незашифрованный HTTP разрешён только в локальных сетях и сетях Tailscale.";
 "settings.lyrics.while_open" = "Пока открыт текст";
 "settings.lyricslook.adjust" = "Настроить стиль";
 "settings.lyricstext.order.hint" = "Выберите, что крупнее: текст, произношение или перевод";
@@ -765,6 +782,33 @@
 
 "dj.unavailable" = "Следующий сет DJ недоступен";
 
+"explore.action.copy_link" = "Копировать ссылку";
+"explore.action.more" = "Ещё";
+"explore.action.open_in_spotify" = "Открыть в Spotify";
+"explore.action.pause" = "Пауза";
+"explore.action.play" = "Слушать";
+"explore.action.shuffle" = "Перемешать";
+"explore.filter.hits" = "Хиты";
+"explore.filter.new_this_week" = "Новинки недели";
+"explore.kind.album" = "Альбом";
+"explore.kind.artist" = "Исполнитель";
+"explore.kind.ep" = "EP";
+"explore.kind.playlist" = "Плейлист";
+"explore.kind.single" = "Сингл";
+"explore.kind.track" = "Трек";
+"explore.release.days_ago" = "Вышло %ld дн. назад";
+"explore.release.months_ago" = "Вышло %ld мес. назад";
+"explore.release.one_day" = "Вышло 1 день назад";
+"explore.release.one_week" = "Вышло 1 неделю назад";
+"explore.release.one_year" = "Вышло 1 год назад";
+"explore.release.today" = "Вышло сегодня";
+"explore.release.weeks_ago" = "Вышло %ld нед. назад";
+"explore.release.years_ago" = "Вышло %ld г. назад";
+"explore.section.moods_genres" = "Настроения и жанры";
+"explore.section.top_artists" = "Лучшие исполнители";
+"explore.section.top_artists.subtitle" = "Чаще всего слушаете в вашей медиатеке";
+"explore.section.whats_hot" = "В тренде";
+
 "menu.album" = "Меню альбома";
 
 "menu.album_discover_hint" = "Откройте меню ⋯ на альбоме, чтобы увидеть здесь его пункты Spotify.";
@@ -896,6 +940,24 @@
 "player.menu.add.save" = "Добавить в медиатеку";
 "player.menu.add.saved" = "Изменить, где сохранено";
 
+"player.section.next" = "Следующая часть";
+"player.section.title" = "Часть";
+"player.sound.effects" = "Скорость и эффекты";
+"player.sound.fixed" = "Высота тона не меняется";
+"player.sound.follow" = "Менять высоту тона со скоростью";
+"player.sound.linked" = "Высота тона тоже меняется";
+"player.sound.nightcore" = "Найткор";
+"player.sound.no_song" = "Включите трек, чтобы настроить звук";
+"player.sound.pitch_hint" = "Шаг в полтона, скорость не меняется";
+"player.sound.record" = "Как на пластинке: медленнее — ниже, быстрее — выше";
+"player.sound.room" = "Как будто музыка звучит в комнате";
+"player.sound.slowed" = "Медленнее";
+"player.sound.slowed_reverb" = "Медленнее + реверберация";
+"player.sound.song" = "Только для этого трека";
+"player.sound.song_hint" = "Настройте скорость, высоту тона, эффекты и эквалайзер отдельно для «%@»";
+"player.sound.style" = "Стиль";
+"player.sound.style_hint" = "Популярные настройки в одно касание";
+"player.sound.title" = "Звук";
 "player.speed_pitch.animated_artwork" = "Анимированная обложка";
 "player.speed_pitch.collapsed" = "Свёрнуто";
 "player.speed_pitch.expanded" = "Развёрнуто";
@@ -1031,6 +1093,8 @@
 "settings.album.recommendations" = "Рекомендуемые альбомы";
 "settings.album.recommendations.subtitle" = "Показывать альбомы и мини-альбомы вместо рекомендаций Spotify.";
 "album.recommendations.heading" = "Вам может понравиться";
+"settings.album.hide_playing_saved_mark.subtitle" = "Скрывает отметку о сохранении только у трека, который сейчас играет";
+"settings.album.hide_playing_saved_mark.title" = "Скрыть отметку о сохранении у текущего трека";
 "settings.album.hide_track_artists.title" = "Повторяющиеся исполнители треков";
 "settings.album.neutral_playing_track.subtitle" = "Выделяет строку текущего трека без цвета акцента и индикатора воспроизведения";
 "settings.album.neutral_playing_track.title" = "Нейтральный текущий трек";
@@ -1195,6 +1259,9 @@
 "settings.appearance.saved_mark.spotify" = "Как в Spotify";
 "settings.appearance.saved_mark.subtitle" = "Показывать галочку Spotify в круге у сохранённых песен или галочку, точку либо сердце в цвете акцента";
 "settings.appearance.saved_mark.title" = "Метка сохранения";
+"settings.appearance.saved_mark.position" = "Положение звезды";
+"settings.appearance.saved_mark.trailing" = "В конце строки";
+"settings.appearance.saved_mark.leading" = "В начале строки";
 "settings.appearance.scroll_veil.subtitle" = "Фото альбомов, плейлистов и исполнителей размываются и переходят в цвет страницы при прокрутке, а заголовок скрывается под верхней панелью";
 "settings.appearance.scroll_veil.title" = "Размытие обложек при прокрутке";
 "settings.appearance.scrolled_title.subtitle" = "Показывать компактный заголовок между «Назад» и «Ещё» в плейлистах, альбомах, у исполнителей и в профилях";
@@ -1280,6 +1347,7 @@
 "settings.artist.hidden_releases.hide.selected" = "Скрыть выбранное";
 "settings.artist.hidden_releases.note" = "Удерживайте релиз на странице исполнителя, чтобы скрыть его на этой странице и в списке «Показать все». Сам Spotify не изменяется.";
 "settings.artist.hidden_releases.search" = "Релиз, трек, исполнитель, год или тип";
+"settings.artist.hidden_releases.search.placeholder" = "Поиск по скрытым релизам";
 "settings.artist.hidden_releases.selected_one" = "Выбрано релизов: 1";
 "settings.artist.hidden_releases.show" = "Показать";
 "settings.artist.hidden_releases.title" = "Скрытые релизы";
@@ -1362,6 +1430,8 @@
 "settings.artist.profile.edit" = "Изменить фото или видео исполнителя";
 "settings.artist.profile.error" = "Не удалось обновить оформление. Проверьте файл и свободное место.";
 "settings.artist.profile.hint" = "Только для этого аккаунта на этом устройстве. Видео длиной до 30 секунд повторяется без звука.";
+"settings.artist.profile.original" = "Оставить фото профиля из Spotify";
+"settings.artist.profile.video" = "Использовать кадр из видео как фото профиля";
 "settings.artist.releases.featured.subtitle" = "Показывать релизы с участием исполнителя в новинках на его странице и в разделе «Главная › Подписки».";
 "settings.artist.releases.featured.title" = "Включать гостевые участия";
 "settings.artist.releases.header" = "Релизы";
@@ -2226,6 +2296,8 @@
 "settings.home.library.sort_artists_recent.title" = "Сортировать исполнителей по недавним обновлениям";
 "settings.home.library.sort_playlists_recent.title" = "Сортировать плейлисты по недавним обновлениям";
 "settings.home.look.title" = "Вид Главной";
+"settings.home.my_mix.subtitle" = "Показывать кнопку воспроизведения и живую волну в верхней части Главной";
+"settings.home.my_mix.title" = "Мой микс";
 "settings.home.on_home.header" = "На Главной";
 "settings.home.pill.devices" = "Устройства";
 "settings.home.playing_color.subtitle" = "Использовать цвет обложки текущей песни за заголовком Главной";
@@ -2471,6 +2543,8 @@
 "settings.labs.title" = "Эксперименты";
 "settings.labs.widget.header" = "Виджет на экране «Домой»";
 
+"settings.library.category_card.subtitle" = "Показывать сгруппированную стеклянную карточку категорий и заголовок «Недавно добавленные» над медиатекой";
+"settings.library.category_card.title" = "Карточка категорий";
 "settings.library.compact.note" = "В папках фильтры остаются. Если меню не может обратиться к элементам управления Spotify, фильтры тоже остаются.";
 "settings.library.compact.subtitle" = "Скрывает кнопки фильтров под заголовком. Меню рядом сортирует, переключает вид списка и сетки и сбрасывает фильтр через штатные элементы Spotify.";
 "settings.library.compact.title" = "Компактная медиатека";
@@ -2505,6 +2579,7 @@
 "playlist.liked.release" = "Релизов: %lu";
 "playlist.liked.releases" = "Релизов: %lu";
 "settings.library.preview.a11y" = "Предпросмотр «Моей медиатеки»";
+"settings.library.preview.category_card" = "Карточка категорий";
 "settings.library.preview.chips" = "Кнопки фильтров";
 "settings.library.preview.menu" = "Меню сортировки и вида";
 "settings.library.preview.sort_row" = "Порядок сортировки и вид";
@@ -2634,6 +2709,15 @@
 "settings.localmusic.go_artist" = "Перейти к исполнителю";
 "settings.localmusic.documents" = "Документы";
 "settings.localmusic.library" = "Локальная медиатека";
+"local.release.credits" = "Авторы и SongDNA";
+"local.release.description" = "Описание";
+"local.release.performed" = "Исполнители";
+"local.release.written" = "Авторы";
+"local.release.produced" = "Продюсеры";
+"local.release.samples" = "Семплы";
+"local.release.covers" = "Каверы";
+"local.release.edit_song" = "Изменить трек";
+"local.release.unverified" = "Ещё не проверено";
 "settings.localmusic.loading" = "Загрузка локальных файлов…";
 "settings.localmusic.play" = "Воспроизвести";
 "settings.localmusic.play_next" = "Следующим";
@@ -2741,6 +2825,7 @@
 "settings.lyrics.card.share.label" = "Поделиться карточкой со строками";
 "settings.lyrics.card.title" = "Карточка с текстом";
 "settings.lyrics.credit.from" = "Текст: %@";
+"settings.lyrics.written_by" = "Слова: %@";
 "settings.lyrics.delay.format" = "%ld мс";
 "settings.lyrics.delay.title" = "Общая задержка";
 "settings.lyrics.display.header" = "Отображение";
@@ -2890,6 +2975,19 @@
 "settings.lyrics.timing.footer" = "Показывает текст позже — для Bluetooth-наушников, звук в которых отстаёт от него. Своя задержка заменяет общую каждый раз, когда звук идёт на это устройство.";
 "settings.lyrics.timing.footer.redesigned" = "Особая задержка заменяет общую при воспроизведении через этот вывод. Синхронизация в меню текста добавляет смещения для песни и наушников.";
 "settings.lyrics.timing.header" = "Тайминг";
+"lyrics.ai.title" = "Синхронизация текста с помощью ИИ";
+"lyrics.ai.download" = "Скачать модель (%@) с Hugging Face? Аудио останется на этом устройстве.";
+"lyrics.ai.requires" = "Требуется iOS 17 или новее.";
+"lyrics.ai.remove_model" = "Удалить модель синхронизации";
+"lyrics.ai.auto" = "Автоматически синхронизировать тексты без тайминга";
+"lyrics.ai.note" = "Используется скачанная модель. При потоковом воспроизведении прослушайте весь трек на обычной скорости.";
+"lyrics.ai.clear" = "Очистить кэш синхронизации ИИ";
+"lyrics.ai.start" = "Синхронизировать текст с помощью ИИ";
+"lyrics.ai.cancel" = "Отменить синхронизацию ИИ";
+"lyrics.ai.remove" = "Удалить синхронизацию ИИ";
+"lyrics.ai.downloading" = "Скачивание модели…";
+"lyrics.ai.capture" = "Идёт захват аудио… Прослушайте весь трек на обычной скорости.";
+"lyrics.ai.stage" = "Синхронизация · Этап %ld из 5";
 "settings.lyrics.title" = "Текст песни";
 "settings.lyrics.translation_ai.automatic.header" = "Автоматический перевод";
 "settings.lyrics.translation_ai.options" = "Параметры и хранилище";
@@ -4358,6 +4456,7 @@
 "settings.player.expand_sticky_header.title" = "Разворачивать закреплённую шапку по нажатию";
 "settings.player.fluid.blur" = "Размытие";
 "settings.player.fluid.brightness" = "Яркость";
+"settings.player.fluid.contrast" = "Контраст";
 "settings.player.fluid.footer" = "«Плавный» создаёт текучее движение обложки и плавный переход к следующей, расходуя чуть больше заряда. Яркость выше 100% может ухудшить читаемость белого текста. На паузе фон замирает. «Анимированный» и «Визуализатор» используют эти параметры, когда показывают «Живой» фон.";
 "settings.player.fluid.grain" = "Зернистость";
 "settings.player.fluid.renderer.light" = "Лёгкий";
@@ -4486,6 +4585,8 @@
 "settings.player.queue.menu" = "Далее";
 "settings.player.queue.now" = "Сейчас играет";
 "settings.player.queue.playing_next" = "Далее";
+"settings.player.queue.playlist_failed" = "Не удалось открыть «Добавить в плейлист»";
+"settings.player.queue.recently_played" = "Недавно прослушанные";
 "settings.player.queue.sleep" = "Таймер сна";
 "settings.player.queue.sleep.album" = "В конце альбома или плейлиста";
 "settings.player.queue.sleep.deadline" = "Остановка в %@";
@@ -4721,6 +4822,8 @@
 "settings.search.wireguard.keywords" = "запросы текстов Genius напрямую заблокированные источники туннель прокси VPN";
 
 "settings.search_tab.cards.header" = "Карточки категорий";
+"settings.search_tab.explore_cards.subtitle" = "Карусель стопки альбомов, полка фильтров «В тренде», лучшие исполнители и графические плитки настроений и жанров";
+"settings.search_tab.explore_cards.title" = "Карточки обзора";
 "settings.search_tab.glass_cards.subtitle" = "Каждая карточка как Liquid Glass в своём цвете. Если выкл., карточки остаются стандартными.";
 "settings.search_tab.glass_cards.title" = "Тонированное стекло";
 "settings.search_tab.header.header" = "Шапка";
@@ -5573,7 +5676,15 @@
 "settings.karaoke.breaks.subtitle" = "Меньше нагрев и расход заряда, но пение, которого нет в тексте, там будет слышно";
 "settings.karaoke.breaks.title" = "Отдыхать в долгих проигрышах";
 "settings.karaoke.drums" = "Ударные";
-"settings.karaoke.levels.footer" = "Громкость каждой части, пока включено караоке: 0% убирает её, 100% оставляет как в записи. «Другое» — всё, кроме вокала, ударных и баса.";
+"settings.karaoke.levels.footer" = "0% отключает партию, 100% оставляет исходную громкость. SingSix отделяет гитару и фортепиано. Модели «Инструменты» и «Обе» приближённо выделяют их по полосам частот в партии «Другое».";
+"settings.karaoke.model.short.full" = "Лучшая";
+"settings.karaoke.model.short.light" = "Лёгкая";
+"settings.karaoke.model.short.stems" = "Партии";
+"settings.karaoke.model.short.combined" = "Обе";
+"settings.karaoke.model.six" = "SingSix";
+"settings.karaoke.model.six_note" = "Отделяет вокал, ударные, бас, гитару и фортепиано. Остальные звуки попадают в «Другое».";
+"settings.karaoke.model.unrated" = "Нет оценки";
+"settings.mod.licenses.six" = "BS-RoFormer SW — enerjazzer. Код обучения — ZFTurbo. Лицензия весов модели неизвестна.";
 "settings.karaoke.lyrics.footer" = "Эти настройки следуют тексту песни, поэтому нужен текст со временем строк. Для первых двух в нём также должны быть отмечены голоса или бэк-вокал. Двух людей, поющих одновременно, разделить нельзя.";
 "settings.karaoke.lyrics.header" = "По тексту песни";
 "settings.karaoke.model.clean" = "Чистое";
@@ -5609,7 +5720,7 @@
 "settings.stage.battery" = "Лучше всего в наушниках. Расходует больше заряда и может нагревать iPhone.";
 "settings.stage.club" = "Клуб";
 "settings.stage.drag" = "Перетащите часть туда, где хотите её слышать.";
-"settings.stage.drag_band" = "Перетащите часть туда, где хотите её слышать. Модель «Инструменты» ниже отделяет также ударные и бас.";
+"settings.stage.drag_band" = "Перетащите партию в нужное место. Выберите ниже SingSix, чтобы разместить шесть партий по отдельности.";
 "settings.stage.echo" = "Эхо";
 "settings.stage.enable" = "Включите «Сцену», чтобы расставить части песни вокруг себя.";
 "settings.stage.farther" = "Дальше";
@@ -6238,6 +6349,7 @@
 "settings.library.layout.subtitle" = "Выберите: Список, Компактный, Сетка или Мелкая сетка";
 "settings.library.layout.title" = "Макет";
 "settings.library.preview.pinned_row" = "Ряд закреплённых обложек";
+"settings.library.preview.recently_added" = "Недавно добавленные";
 "settings.library.preview.search_bar" = "Закреплённая строка поиска";
 "settings.library.search.placeholder" = "Поиск в Медиатеке";
 "settings.library.search_stays.subtitle" = "Закрепить стеклянную строку поиска под заголовком Медиатеки";
@@ -6377,7 +6489,7 @@
 "player.mixer.tab.mixer" = "Микшер";
 "player.mixer.title" = "Микшер и сцена";
 "player.mixer.vocals" = "Вокал";
-"player.mixer.voice_only_note" = "Переключитесь на модель «Инструменты» или «Комбинированная» в настройках караоке, чтобы отдельно регулировать ударные, бас, гитару и пианино.";
+"player.mixer.voice_only_note" = "Выберите «Инструменты» или «Обе» в настройках караоке, чтобы отдельно регулировать ударные и бас. SingSix также отделяет гитару и фортепиано.";
 "player.stage.azimuth" = "Азимут";
 "player.stage.radius" = "Дистанция";
 "player.stage.spread" = "Ширина";

@@ -743,22 +743,26 @@ static void watchVideoSurfaces(UIView *host, BOOL needed) {
 static BOOL isChatEntry(UIControl *button) {
     NSString *identifier = button.accessibilityIdentifier;
     if ([identifier isEqual:@"npv_agent_button"] || [identifier isEqual:@"floating_chat_entry_point"]) return YES;
-    if ([NSStringFromClass(button.class) hasPrefix:@"Martini_NPVCardProviderImpl."]) return YES;
+    if (SGClassStartsWith(button.class, @"Martini_NPVCardProviderImpl.")) return YES;
     for (id target in button.allTargets) {
-        if ([NSStringFromClass([target class]) hasPrefix:@"Martini_NPVCardProviderImpl."]) return YES;
+        if (SGClassStartsWith([target class], @"Martini_NPVCardProviderImpl.")) return YES;
     }
     return NO;
+}
+
+static void collectContextButtons(UIView *view, BOOL dislike, BOOL chat, NSMutableSet<UIView *> *buttons) {
+    if ([view isKindOfClass:UIControl.class]) {
+        if ((dislike && [view.accessibilityIdentifier isEqual:SGRPlayerDislikeIdentifier]) ||
+            (chat && isChatEntry((UIControl *)view))) [buttons addObject:view];
+    } else if (SGClassIs(view.class, @"SGRKaraokeView")) return;
+    for (UIView *child in view.subviews) collectContextButtons(child, dislike, chat, buttons);
 }
 
 static NSSet<UIView *> *hiddenContextButtons(UIView *host) {
     BOOL dislike = SGHidden(SGRKeyPlayerHideDislike), chat = SGHidden(SGRKeyPlayerHideAIChat);
     if (!host || (!dislike && !chat)) return nil;
     NSMutableSet *buttons = [NSMutableSet set];
-    SGForEachView(host, ^(UIView *view) {
-        if (![view isKindOfClass:UIControl.class]) return;
-        if ((dislike && [view.accessibilityIdentifier isEqual:SGRPlayerDislikeIdentifier]) ||
-            (chat && isChatEntry((UIControl *)view))) [buttons addObject:view];
-    });
+    collectContextButtons(host, dislike, chat, buttons);
     return buttons;
 }
 

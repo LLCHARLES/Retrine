@@ -86,14 +86,24 @@
 }
 @end
 
+static NSCache<NSURL *, UIImage *> *releaseCovers(void) {
+    static NSCache *covers;
+    if (!covers) {
+        covers = [NSCache new];
+        covers.totalCostLimit = 24 * 1024 * 1024;
+    }
+    return covers;
+}
+
 @implementation SGRReleaseCover {
     NSURLSessionDataTask *_task;
 }
 - (void)dealloc { [_task cancel]; }
 - (void)load:(NSURL *)url {
     [_task cancel];
-    self.image = nil;
-    if (!url) { _task = nil; return; }
+    UIImage *kept = url ? [releaseCovers() objectForKey:url] : nil;
+    self.image = kept;
+    if (!url || kept) { _task = nil; return; }
     __weak SGRReleaseCover *weakSelf = self;
     __block __weak NSURLSessionDataTask *request;
     _task = [NSURLSession.sharedSession dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
@@ -101,7 +111,10 @@
         UIImage *image = [[UIImage imageWithData:data] imageByPreparingForDisplay];
         dispatch_async(dispatch_get_main_queue(), ^{
             SGRReleaseCover *cover = weakSelf;
-            if (cover && cover->_task && cover->_task == request) cover.image = image;
+            if (!cover || !cover->_task || cover->_task != request) return;
+            CGImageRef bitmap = image.CGImage;
+            if (bitmap) [releaseCovers() setObject:image forKey:url cost:CGImageGetBytesPerRow(bitmap) * CGImageGetHeight(bitmap)];
+            cover.image = image;
         });
     }];
     request = _task;

@@ -4,7 +4,7 @@
 
 %ctor {
     if (!SGRedesignedUI()) return;
-    if (!SGBelowiOS26()) return;
+    // Find reserves the expanded player in its frame even when the glass bar minimizes.
     SGRPassController(NSClassFromString(@"ListUXPlatform_FreeTierPlaylistImpl.FTPSearchViewController"), ^(UIViewController *c) {
         static char key, written, added;
         UIView *root = c.viewIfLoaded;
@@ -17,10 +17,12 @@
         UIEdgeInsets inset = list.contentInset;
         NSNumber *last = objc_getAssociatedObject(list, &written);
         if (last && fabs(last.doubleValue - inset.bottom) <= 0.5) inset.bottom -= [objc_getAssociatedObject(list, &added) doubleValue];
+        CGFloat before = list.adjustedContentInset.bottom;
+        list.frame = frame;
+        if (!SGBelowiOS26()) gap -= list.adjustedContentInset.bottom - before;
         inset.bottom += gap;
         objc_setAssociatedObject(list, &added, @(gap), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         objc_setAssociatedObject(list, &written, @(inset.bottom), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        list.frame = frame;
         if (!UIEdgeInsetsEqualToEdgeInsets(inset, list.contentInset)) list.contentInset = inset;
         UIEdgeInsets indicator = list.verticalScrollIndicatorInsets;
         if (indicator.bottom != inset.bottom) {

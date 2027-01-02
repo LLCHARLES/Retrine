@@ -635,6 +635,10 @@ static void checkFailureUI(SGRKaraokeView *view) {
     }];
 }
 
+@interface SGRKaraokeView (HarnessBrowsing)
+- (void)followSong;
+@end
+
 @interface SGHarnessDelegate : UIResponder <UIApplicationDelegate>
 @property (nonatomic, strong) UIWindow *window;
 @end
@@ -839,6 +843,8 @@ static void checkFailureUI(SGRKaraokeView *view) {
                                         SGHarnessStall(NO);
                                         HarnessWhen(@"moving page reacquired awake hold", ^BOOL { return SGHarnessAwake && link.paused; }, ^{
                                             HARNESS_CHECK(SGHarnessAwake && link.paused);
+                                            // The page is still held where it was scrolled: timed lines must end that on their own.
+                                            HARNESS_CHECK([[karaoke valueForKey:@"browsing"] boolValue]);
                                             SGKaraokeKeepLines(@"harness", songNamed(@"duet", nil));
                                             [NSNotificationCenter.defaultCenter postNotificationName:SGKaraokeLinesKeptNotification object:@"harness"];
                                             HarnessWhen(@"timed replacement rendered its visible lines and reacquired awake hold", ^BOOL {

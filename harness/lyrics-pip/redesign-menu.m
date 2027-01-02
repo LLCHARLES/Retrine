@@ -1,6 +1,8 @@
 #import "tests.h"
 #import "../automix/editor-stubs.h"
 #import "../../tweak/Sources/Redesigned/Player/PlayerMenu.m"
+NSString *SGLocalCreditsLabel(void) { return @"Credits & SongDNA"; }
+void SGLocalEditSong(UIViewController *host, NSString *uri, BOOL credits) { SGTestAssert(NO, @"Unexpected local menu selection"); }
 UIAction *SGRPlayerSkinDeviceItem(void) { return nil; }
 BOOL SGRIsLandscapePlayer(UIWindow *window) { return NO; }
 UIView *SGRPlayerSpotifyView(void) { return nil; }
@@ -43,6 +45,7 @@ UIView *SGRFindByIdentifier(UIView *root, NSString *identifier, const void *key)
 SGRThemePalette *SGRThemeForPage(NSString *page) { return nil; }
 void (*SGRThemeStyle)(UIView *, UIColor *, UIColor *);
 BOOL SGRStarAddOn(void) { return NO; }
+SGRAddGlyph SGRPlayerAddGlyph(BOOL saved, BOOL enabled) { return SGRAddGlyphSpotify; }
 UIAction *SGRLyricsSearchAction(NSString *track) {
     return [UIAction actionWithTitle:@"Search Lyrics" image:nil identifier:nil handler:^(UIAction *action) {}];
 }

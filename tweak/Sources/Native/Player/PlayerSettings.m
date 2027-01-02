@@ -52,15 +52,19 @@ UIViewController *SGQueueSettingsPage(void) {
     NSString *key = @"ios-feature-queue.is_play_next_context_menu_enabled";
     SGModRow *playNext = SGFlagRow(SGL(@"settings.player.play_next_menu.title", @"Play next in the context menu"), key);
     playNext.visible = ^BOOL { return SGFlagCatalogContains(SGGetFlagCatalog(), key); };
+    NSString *flagNote = SGL(@"settings.flags.force_note", @"On forces this feature on. Off lets Spotify decide.");
     return [[SGModPage alloc] initWithTitle:SGL(@"settings.player.queue_and_devices.title", @"Queue & devices") intro:SGRestartNote sections:@[
-        SGSection(SGL(@"settings.player.bottom_sheets.header", @"Bottom sheets"), @[
+        SGSection(SGL(@"settings.player.queue.header", @"Queue"), @[
+            SGAppliesAtOnce(SGSwitchRow(SGL(@"settings.player.queue_history.title", @"Show recently played songs in queue"), nil, SGKeyPlayerQueueHistory)),
+        ]),
+        SGNotedSection(SGL(@"settings.player.bottom_sheets.header", @"Bottom sheets"), @[
             SGFlagRow(SGL(@"settings.player.queue_bottom_sheet.title", @"Queue as a bottom sheet"), @"ios-feature-nowplaying.bottom_sheet_queue_enabled"),
             SGFlagRow(SGL(@"settings.player.connect_bottom_sheet.title", @"Connect as a bottom sheet"), @"ios-feature-nowplaying-elements.enable_connect_bottom_sheet"),
             SGFlagRow(SGL(@"settings.player.connect_sheet_switcher.title", @"Connect sheet from the video switcher"), @"ios-playbackcontrol-audiovideoswitcher-impl.enable_connect_bottom_sheet"),
-        ]),
-        SGSection(SGL(@"settings.player.queue.header", @"Queue"), @[
+        ], flagNote),
+        SGNotedSection(SGL(@"settings.artist.spotify_own.header", @"Spotify's own"), @[
             SGFlagRow(SGL(@"settings.player.queue_flip.title", @"Queue flip transition"), @"ios-feature-nowplaying.queue_flip_transition_enabled"),
             playNext,
-        ]),
-    ] footer:SGL(@"settings.flags.force_note", @"On forces this feature on. Off lets Spotify decide.")];
+        ], flagNote),
+    ] footer:nil];
 }

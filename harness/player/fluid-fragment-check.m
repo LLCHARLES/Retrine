@@ -48,8 +48,8 @@ int main(void) {
             if (binding.type == MTLBindingTypeBuffer && binding.index == 0)
                 showUniformSize = ((id<MTLBufferBinding>)binding).bufferDataSize;
         }
-        if (showUniformSize != 64) HARNESS_FAIL(@"ShowU buffer size %lu, expected 64", (unsigned long)showUniformSize);
-        puts("PASS: settled pass reads only the destination; fade reads both; show pipeline links with 64-byte ShowU");
+        if (showUniformSize != 80) HARNESS_FAIL(@"ShowU buffer size %lu, expected 80", (unsigned long)showUniformSize);
+        puts("PASS: settled pass reads only the destination; fade reads both; show pipeline links with 80-byte ShowU");
     }
     return 0;
 }

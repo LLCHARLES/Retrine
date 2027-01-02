@@ -14,6 +14,20 @@ static const int kTries = 3;
 static const double kRetrySeconds = 2;
 static dispatch_queue_t sg_storeQueue;
 
+static dispatch_queue_t losslessStoreQueue(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        sg_storeQueue = dispatch_queue_create("spotifyglass.lossless.store", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0));
+    });
+    return sg_storeQueue;
+}
+
+NSString *SGLosslessAudioPath(NSString *uri, NSString *title, double duration) {
+    __block NSString *path;
+    dispatch_sync(losslessStoreQueue(), ^{ path = SGLosslessStoreFile(uri, title, duration, NULL); });
+    return path;
+}
+
 static BOOL same(id a, id b) { return a == b || [a isEqual:b]; }
 static NSString *resolve(NSArray *request, NSArray **generation) {
     return request.count ? SGLosslessStoreFile(request[0], request[1], [request[2] doubleValue], generation) : nil;
@@ -490,7 +504,7 @@ static NSArray *nextRequest(SPTPlayerState *state) {
 
 %ctor {
     if (!SGHidden(SGKeyLossless)) return;
-    sg_storeQueue = dispatch_queue_create("spotifyglass.lossless.store", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0));
+    losslessStoreQueue();
     dispatch_async(dispatch_get_main_queue(), ^{
         static SGLosslessCoordinator *coordinator;
         coordinator = [SGLosslessCoordinator new];

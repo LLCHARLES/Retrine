@@ -1,5 +1,6 @@
 #import "Core/SGCore.h"
 #import "DJQueue.h"
+#import "SGQueueHistory.h"
 #import "DJPick.h"
 #import "DJQueueHeader.h"
 #import "SpeedPitch.h"
@@ -165,6 +166,12 @@ static NSArray *acceptedPhysical(SPTPlayerState *state) {
 @implementation SGDJPlayableSnapshot
 @end
 NSNotificationName const SGDJQueueDidChangeNotification = @"SGDJQueueDidChange";
+NSNotificationName const SGDJQueueDidSelectTrackNotification = @"SGDJQueueDidSelectTrack";
+NSString *const SGDJQueueSelectedTrackKey = @"track";
+NSString *const SGDJQueueSkippedTracksKey = @"skipped";
+NSString *const SGDJQueuePhysicalSelectionKey = @"physical";
+NSString *const SGDJQueuePreviousTrackKey = @"from";
+BOOL SGDJQueueHandlesSelection(void) { return sDJActive; }
 static SGDJPlayableSnapshot *sPlayable;
 static BOOL sPlayableMissed;
 static BOOL playableCurrent(void) {
@@ -618,6 +625,10 @@ static NSUInteger physicalMatch(NSArray<SPTPlayerTrack *> *next,NSString *uid,NS
     return index;
 }
 BOOL SGDJQueueSelectOccurrence(SGDJPlayableSnapshot *snapshot,NSUInteger index) {
+    return SGDJQueueSelectOccurrenceTracking(snapshot,index,nil,NULL);
+}
+BOOL SGDJQueueSelectOccurrenceTracking(SGDJPlayableSnapshot *snapshot, NSUInteger index,
+                                       void (^landed)(SPTPlayerTrack *), id *physicalCommand) {
     if (!snapshot || snapshot != SGDJQueuePlayableSnapshot() || index >= snapshot.tracks.count) return NO;
     SPTPlayerTrack *display = snapshot.tracks[index];
     NSUInteger live = uniqueRow(sQueue,display.UID);
@@ -625,12 +636,18 @@ BOOL SGDJQueueSelectOccurrence(SGDJPlayableSnapshot *snapshot,NSUInteger index) 
     SPTPlayerTrack *target = originalOf(sQueue[live]);
     SGDJPhysicalIngress *clock = physicalIngress(sessionPlayer);
     if (atomic_load(&clock->pending)) return NO;
-    if (live >= sHandPrefix.count) return advanceTo(target,NO) != nil;
+    if (live >= sHandPrefix.count) {
+        SGDJPlaybackIntent *intent = advanceTo(target,NO);
+        observeArrival(intent, landed);
+        return intent && (!landed || !intent.historyRejected);
+    }
     if (validSource(sSource) && sSource.ingress != atomic_load(&clock->sequence)) return NO;
     NSArray *physical = acceptedPhysical(SGPlayerState());
     NSUInteger at = physicalMatch(physical,display.UID,SGURIString(display.URI));
     if (at == NSNotFound || ![sessionPlayer respondsToSelector:@selector(skipToNextTrackWithOptions:track:)]) return NO;
-    skipForward(physical[at]);
+    id command = skipForward(physical[at]);
+    if (physicalCommand) *physicalCommand = command;
+    if (landed && !command) return NO;
     return YES;
 }
 static void movePrefix(SGDJGesture *g) {
@@ -1113,15 +1130,47 @@ static void presentSource(UIViewController *owner) {
         }
         return;
     }
-    if (g.physical) {
-        %orig;
-        return;
-    }
     NSUInteger i = liveIndex(g);
     if (i == NSNotFound) return;
     SPTPlayerTrack *row = sQueue[i];
-    [table deselectRowAtIndexPath:path animated:YES];
-    advanceTo(originalOf(row),isCardRow(row));
+    if (!g.physical) [table deselectRowAtIndexPath:path animated:YES];
+    BOOL card = isCardRow(row);
+    SPTPlayerTrack *target = originalOf(row);
+    NSMutableArray<SPTPlayerTrack *> *skipped = nil;
+    if (!card) {
+        skipped = [NSMutableArray array];
+        for (NSUInteger j = 0; j < i; j++) {
+            SPTPlayerTrack *earlier = sQueue[j];
+            if (!isCardRow(earlier)) [skipped addObject:originalOf(earlier)];
+        }
+    }
+    SPTPlayerTrack *from = SGPlayerState().track;
+    SGDJPlaybackIntent *intent = g.physical ? nil : advanceTo(target,card);
+    if (card || !target || !from) {
+        if (g.physical) %orig;
+        return;
+    }
+    __weak id owner = self;
+    BOOL physical = g.physical;
+    void (^notify)(SPTPlayerTrack *) = ^(SPTPlayerTrack *playing) {
+        id controller = owner;
+        if (!controller) return;
+        NSDictionary *info = @{
+            SGDJQueueSelectedTrackKey: playing,
+            SGDJQueueSkippedTracksKey: skipped ?: @[],
+            SGDJQueuePhysicalSelectionKey: @(physical),
+            SGDJQueuePreviousTrackKey: from,
+        };
+        [NSNotificationCenter.defaultCenter postNotificationName:SGDJQueueDidSelectTrackNotification
+                                                          object:controller
+                                                        userInfo:info];
+    };
+    if (physical) {
+        notify(target);
+        %orig;
+    } else {
+        observeArrival(intent, notify);
+    }
 }
 %end
 %group SGDJControllerSwipe

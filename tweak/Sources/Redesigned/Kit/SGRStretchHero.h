@@ -14,8 +14,10 @@ void SGRLayoutFeedIndicator(UIScrollView *feed);
 @property (nonatomic, weak) SGRHeaderInfo *statusInfo;
 @property (nonatomic, readonly) UIView *content;
 @property (nonatomic, readonly) CAGradientLayer *scrim;
-// The page's color for the scrim. The artist's hero gives none: its photo and scrim stay free of the page's color.
+// The page's color for the scrim. The artist's hero gives none: it shades its photo only as far as the photo needs.
 @property (nonatomic, copy) UIColor *scrimColor;
+// The picture behind the status bar asks for dark content (SGRHeroTakesDarkStatus); NO unless the hero reads its picture.
+@property (nonatomic) BOOL darkStatus;
 @property (nonatomic) CGFloat restHeight;
 // How far above its host's top the hero starts at rest; part of restHeight, not of the dissolve.
 @property (nonatomic) CGFloat topOverhang;
@@ -29,4 +31,6 @@ void SGRLayoutFeedIndicator(UIScrollView *feed);
 @property (nonatomic) BOOL dissolves;
 @property (nonatomic) CGFloat dissolveHeight;
 - (void)sgr_place;
+// The scrim behind the status bar, on each of its own layouts: after every step of the scroll and in a new window.
+- (void)sgr_placeScrim;
 @end

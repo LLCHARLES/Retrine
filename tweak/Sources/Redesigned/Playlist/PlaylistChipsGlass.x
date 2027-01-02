@@ -365,7 +365,12 @@ static CGFloat buttonX(UIView *button, CGFloat x) {
     sButtonClass = NSClassFromString(@"_TtCCE16Encore_ButtonKitO16EncoreFoundation6Encore6Button9Secondary");
     sRowClass = NSClassFromString(@"_TtCE15Encore_ChipsKitO16EncoreFoundation6Encore15NestedChipsView");
     if (sChipClass && sPillClass && sItemClass && sButtonClass && sRowClass) {
-        [SGFilterChips useGlassLayout:^(UIView *row, dispatch_block_t original) { layoutGenres(row, original); }];
+        [SGFilterChips useGlassLayout:^(UIView *row, dispatch_block_t original) {
+            layoutGenres(row, original);
+        } styleButton:^(UIButton *button) {
+            button.backgroundColor = UIColor.clearColor;
+            SGRGlassCapsuleInside(button, &kPaneKey, button.bounds.size, NO);
+        }];
         %init(PlaylistGenres);
         // The readable container owns the scroll insets, not NestedChipsView's cut-out mask.
         for (NSString *name in @[@"_TtC28CollectionSongs_PlaylistImpl24HorizontalEdgeFadingView",

@@ -1,31 +1,54 @@
 #import "SGRPlayingColour.h"
 #import "SGRBridges.h"
 #import "SGRTokens.h"
+#import "Shared/Player/SGPlayingArtwork.h"
 
 static UIColor *colour;
+static NSInteger artworkRGB = -1;
 static NSString *picture;
 static __weak UIImage *sampledImage;
 static NSUInteger generation;
+static NSTimer *handoff;
 
-static void publish(UIColor *next) {
-    if (colour == next || [colour isEqual:next]) return;
+static void publish(UIColor *next, NSInteger rgb) {
+    if (artworkRGB == rgb && (colour == next || [colour isEqual:next])) return;
     colour = next;
+    artworkRGB = rgb;
     [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayingColourDidChangeNotification object:nil];
 }
 
 static void refresh(void) {
-    NSString *identity = nil;
-    UIImage *image = SGRCurrentTrackArtwork(&identity);
-    if (sampledImage == image && (picture == identity || [picture isEqual:identity])) return;
+    NSString *identity = nil, *owner = nil;
+    UIImage *displayed = SGRNowPlayingArtwork(&owner, &identity);
+    NSString *track = SGURIString(SGPlayerState().track.URI);
+    BOOL matches = [owner isEqual:track];
+    UIImage *image = matches ? SGCurrentArtwork() : nil;
+    if (image && sampledImage == image && (picture == identity || [picture isEqual:identity])) return;
     sampledImage = image;
-    picture = identity;
+    picture = image ? identity : nil;
     NSUInteger expected = ++generation;
-    if (!image) {
-        publish(nil);
+    if (!matches && track.length && owner && displayed && artworkRGB >= 0) {
+        // A failed fetch can leave the last frame displayed indefinitely. Bound the whole
+        // handoff, not each player report, while allowing for a 100–300 ms cover delivery.
+        if (!handoff) {
+            const NSTimeInterval coverGrace = 1;
+            handoff = [NSTimer timerWithTimeInterval:coverGrace repeats:NO block:^(NSTimer *timer) {
+                handoff = nil;
+                publish(nil, -1);
+            }];
+            [NSRunLoop.mainRunLoop addTimer:handoff forMode:NSRunLoopCommonModes];
+        }
+        publish(nil, artworkRGB);
         return;
     }
-    [SGRPalette tintForImage:image surface:SGRElevated(UIColor.blackColor) strong:YES completion:^(UIColor *tint) {
-        if (expected == generation) publish(tint);
+    [handoff invalidate];
+    handoff = nil;
+    if (!image) {
+        publish(nil, -1);
+        return;
+    }
+    [SGRPalette tintForImage:image surface:SGRElevated(UIColor.blackColor) strong:YES colors:^(UIColor *tint, NSInteger rgb) {
+        if (expected == generation) publish(tint, rgb);
     }];
 }
 
@@ -36,14 +59,19 @@ static void refresh(void) {
 @end
 
 @implementation SGRPalette (PlayingColour)
++ (NSInteger)playingArtworkRGB {
+    [self playingColour];
+    return artworkRGB;
+}
 + (UIColor *)playingColour {
     static SGRPlayingColourFollower *follower;
     if (!follower) {
         follower = [SGRPlayingColourFollower new];
         SGAddPlayerStateObserver(follower);
-        [NSNotificationCenter.defaultCenter addObserverForName:SGRNowPlayingArtworkDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
-            refresh();
-        }];
+        for (NSString *name in @[SGRNowPlayingArtworkDidChangeNotification, SGCurrentArtworkDidChange])
+            [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
+                refresh();
+            }];
         refresh();
     }
     return colour;

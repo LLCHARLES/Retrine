@@ -12,5 +12,6 @@
 NSData *SGZDEREntitlements(NSDictionary *entitlements);
 NSData *SGZXML(NSDictionary *plist);
 NSData *SGZHash(NSData *data);
+BOOL SGZCanSignMachO(NSURL *file, BOOL executable, NSProgress *progress);
 BOOL SGZSignMachO(SGZSign *signer, NSURL *file, NSString *identifier,
                   NSData *info, NSData *resources, NSDictionary *entitlements, NSProgress *progress);

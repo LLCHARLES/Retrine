@@ -27,6 +27,7 @@ xcrun simctl install "$UDID" "$APP"
 
 # name, kind (alert or popover), then the launch line's actions.
 SCENARIOS="info:popover:row-checks alerts info
+lrclib:alert:lrclib
 lock:popover:alerts lock
 warn:alert:alerts toggle=0.1
 restart:alert:restart

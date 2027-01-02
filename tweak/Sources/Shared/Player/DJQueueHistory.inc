@@ -299,7 +299,7 @@ static void leaveDJ(void) {
             if (planned.phase != SGDJAwaitJump || !sameTrack(planned.prepared,jump) ||
                 at == NSNotFound || !carries(state.future[at],planned.proof)) return;
             planned.phase = SGDJAwaitLanding;
-            skipForward(state.future[at]); return;
+            planned.command = skipForward(state.future[at]); return;
         }
         if (jump && indexIn(state.future,jump) == NSNotFound) advanceTo(jump,YES);
         else skipForward(jump);

@@ -21,7 +21,7 @@ sed -n '/^typedef void (\^SGRLookChange)/,/^static void presentStyleSheet(/{ /^s
 sed -n '/^static BOOL appleMusicMarks(/,/^}/p' "$HERE/../lyrics-page/main.m" >> "$OUT/lyrics-style.inc"
 xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -g -O0 -isysroot "$SDK" \
     -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" -I"$OUT" -I"$SRC" -I"$SRC/Redesigned/Lyrics" -I"$SRC/Shared/Player" -Wall -Wno-deprecated-declarations \
-    "$HERE/main.m" "$HERE/../scene.m" "$HERE/stubs.m" "$HERE/translation-check.m" "$HERE/../sing/button/sing-stubs.m" \
+    "$HERE/main.m" "$HERE/../scene.m" "$HERE/stubs.m" "$HERE/writers-stubs.m" "$HERE/translation-check.m" "$HERE/../sing/button/sing-stubs.m" \
     "$HERE/../catalyst-start.c" $ACTIVITY -DSG_HARNESS_LYRICS_TOOLS "$OUT/tools.m" "$HERE/tools-stubs.m" "$SRC/Shared/Player/PlayerVoice.m" \
     "$SRC"/Shared/LyricsSources/LyricsRequest.m "$SRC"/Shared/LyricsSources/LyricsHosts.m \
     "$SRC"/Redesigned/Lyrics/LyricsSourceControl.m -framework UniformTypeIdentifiers \
@@ -31,9 +31,9 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -g -O0 -isysroot
     "$HERE"/auto-source.m $( [ -f "$SRC"/Redesigned/Lyrics/TranslationStatusView.m ] && echo "$SRC"/Redesigned/Lyrics/TranslationStatusView.m ) "$HERE"/karaoke-source.m "$SRC"/Redesigned/Lyrics/LyricsText.m "$SRC"/Redesigned/Lyrics/LyricsLook.m "$SRC"/Redesigned/Lyrics/LyricsStyle.m \
     "$SRC"/Redesigned/Lyrics/SongLanguage.m "$SRC"/Redesigned/Lyrics/MeaningSheet.m "$SRC"/Redesigned/Lyrics/SGRSingButton.m \
     "$SRC"/Shared/Lyrics/KaraokeTiming.m "$SRC"/Shared/Lyrics/Romanise.m "$SRC"/Shared/Lyrics/LyricsLanguage.m \
-    "$SRC"/Shared/LyricsMeanings/Meanings.m "$SRC"/Shared/LyricsSources/SongMatch.m "$SRC"/Shared/AdBlock/Protobuf.m "$SRC"/Shared/LyricsSources/SGTTML.m \
+    "$SRC"/Shared/LyricsMeanings/Meanings.m "$SRC"/Shared/LyricsSources/SongMatch.m "$SRC"/Shared/AdBlock/Protobuf.m "$SRC"/Shared/LyricsSources/SGTTML.m "$SRC"/Shared/LyricsSources/LyricsWriterParsing.m "$SRC"/Shared/LyricsSources/LyricsWriters.m \
     "$SRC"/Redesigned/Kit/SGRTokens.m "$SRC"/Redesigned/Kit/SGRGlass.m "$HERE"/download-source.m "$SRC"/Redesigned/Kit/SGRRestyle.m "$SRC"/Redesigned/Kit/SGRRollingDigits.m "$SRC"/Redesigned/Kit/SGRRefinements.m "$SRC/Core/SGBackdropLuma.m" "$HERE/../page-style-with-presenter-stubs.m" "$HERE"/translation-scene.m \
-    "$SRC"/Core/SGLog.m "$SRC"/Core/SGPrefs.m "$SRC"/Core/SGLocalize.m "$SRC"/Core/SG*Glass*.m \
+    "$SRC"/Core/SGScreenAwake.m "$SRC"/Core/SGLog.m "$SRC"/Core/SGPrefs.m "$SRC"/Core/SGLocalize.m "$SRC"/Core/SG*Glass*.m \
     -framework UIKit -framework QuartzCore -framework CoreGraphics -framework CoreText -framework Foundation \
     -framework Symbols -framework NaturalLanguage -o "$APP/Contents/MacOS/Check"
 cat > "$APP/Contents/Info.plist" <<PLIST

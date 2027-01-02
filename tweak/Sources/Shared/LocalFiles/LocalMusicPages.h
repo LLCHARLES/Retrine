@@ -8,4 +8,5 @@ void SGLocalAudioPresentPicker(UIViewController *presenter);
 // A supplied snapshot is useful for previews; live pages use the shared store instead.
 @interface SGLocalMusicPage : SGPage
 - (instancetype)initWithIndex:(SGLocalMusicIndex *)index kind:(NSString *)kind key:(NSArray<NSString *> *)key;
+- (BOOL)showsAlbum:(SGLocalMusicGroup *)album;
 @end

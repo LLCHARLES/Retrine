@@ -17,12 +17,14 @@
 #import "Shared/Player/PlayerState.h"
 #import "Shared/ArtistBlock/ArtistBlock.h"
 #import "Shared/Player/SongMenuSheet.h"
+#import "Shared/LocalFiles/LocalReleaseStore.h"
 #import "Shared/Player/PlayerSettings.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 #import "Shared/Sing/Sing.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Kit/SGRAddSymbol.h"
 #import "Redesigned/ContextMenu/ContextMenu.h"
 #import "Shared/ContextMenu/MenuLayout.h"
 #import "Shared/ContextMenu/MenuSettings.h"
@@ -64,6 +66,7 @@ BOOL SGRedesignAvailable(void) { return !dropdown; }
 SGPaneKind SGGlassPaneKind(void) { return SGPaneSystem; }
 static BOOL starAdd = YES;
 BOOL SGRStarAddOn(void) { return starAdd; }
+SGRAddGlyph SGRPlayerAddGlyph(BOOL saved, BOOL enabled) { return SGRAddGlyphSpotify; }
 BOOL SGRPlayerPageOpen(void) { return NO; }
 NSNotificationName const SGRPlayerVisibilityDidChangeNotification = @"harness.visibility";
 BOOL SGRPlayerLandscapeCovers(UIWindow *window) { return NO; }
@@ -173,8 +176,8 @@ void SGPlayerMenuSetAnimatedArtwork(BOOL on) {}
 void SGPlayerMenuMarkPlayers(void) {}
 static BOOL playerSheet, classified;
 BOOL SGPlayerMenuIsPlayers(UIViewController *menu) { classified = YES; return playerSheet; }
-BOOL SGLocalFileIs(NSString *uri) { return NO; }
-NSDictionary *SGLocalFileInfo(NSString *uri) { return nil; }
+NSString *SGLocalCreditsLabel(void) { return @"Credits & SongDNA"; }
+void SGLocalEditSong(UIViewController *host, NSString *uri, BOOL credits) { HARNESS_FAIL(@"Unexpected local menu selection"); }
 @implementation SGSongMenuModel
 + (id)model:(id)sheet { return [sheet respondsToSelector:@selector(uri)] ? sheet : nil; }
 @end
@@ -286,6 +289,7 @@ NSArray<UIMenuElement *> *SGRAlbumCoverMenuItems(UIViewController *sheet) { retu
 @implementation _TtC20NowPlaying_ModesImpl20FloatingElementsUnit @end
 
 @interface SGRMenuSession : NSObject
+@property (nonatomic, weak) UIButton *anchor;
 @property (nonatomic, copy) NSString *song, *kind;
 @property (nonatomic, copy) NSString *pageLayoutKey;
 @property (nonatomic, copy) NSString *pageURI;
@@ -295,6 +299,8 @@ NSArray<UIMenuElement *> *SGRAlbumCoverMenuItems(UIViewController *sheet) { retu
 @property (nonatomic, weak) UIViewController *presented;
 - (void)present;
 - (void)shown;
+- (void)openingWithAnimator:(id<UIContextMenuInteractionAnimating>)animator;
+- (void)refreshPlayerMenu;
 - (void)requestSheet;
 - (UIDeferredMenuElement *)deferredRows;
 - (void)menuEnded;
@@ -347,6 +353,17 @@ NSArray<UIMenuElement *> *SGRAlbumCoverMenuItems(UIViewController *sheet) { retu
 
 @interface SGInjectedControl : UIControl @end
 @implementation SGInjectedControl @end
+
+@interface MenuOpening : NSObject
+@property (nonatomic, copy) dispatch_block_t finish;
+@property (nonatomic, weak) SGRMenuSession *session;
+@property (nonatomic, strong) UIMenu *menu, *visible;
+@end
+@implementation MenuOpening
+- (void)addCompletion:(dispatch_block_t)completion { self.finish = completion; }
+- (id)contextMenuInteraction { return self; }
+- (void)updateVisibleMenuWithBlock:(UIMenu *(^)(UIMenu *))replace { self.visible = replace(self.visible); }
+@end
 
 static UIAction *findAction(NSArray<UIMenuElement *> *elements, NSString *identifier) {
     for (UIMenuElement *el in elements) {
@@ -1259,6 +1276,7 @@ static void checkPlayerRefresh(SGRMenuAnchor *front, UIView *title, UIControl *h
     check(queue && saved && ban && block && [saved.title isEqual:@"Change Where It's Saved"], @"saved track offers title, block and quick actions");
     __block NSArray *delivered;
     deferredProvider(session)(^(NSArray *rows) { delivered = rows; });
+    MenuOpening *openingAnimation = [MenuOpening new];
     save.selected = NO;
     SGRPlayerMenuWatch(nil);
     SGRPlayerMenuInTitleRow(title);
@@ -1266,6 +1284,11 @@ static void checkPlayerRefresh(SGRMenuAnchor *front, UIView *title, UIControl *h
     check(front.session == session && session.spotify == header && [findAction([session menu].children, @"save").title isEqual:@"Change Where It's Saved"],
           @"layout keeps the requested header and the saved snapshot");
     SGRPlayerMenuWatch(header);
+    openingAnimation.menu = openingAnimation.visible = opening;
+    openingAnimation.session = session;
+    session.anchor = (id)openingAnimation;
+    [session openingWithAnimator:(id)openingAnimation];
+    [session shown];
     SGRSheetRow *credits = liveRow(@"Credits", @"39");
     SGRSheetRow *enqueue = liveRow(@"Add to queue", @"11");
     enqueue.path = [NSIndexPath indexPathForRow:0 inSection:0];
@@ -1274,7 +1297,11 @@ static void checkPlayerRefresh(SGRMenuAnchor *front, UIView *title, UIControl *h
     [session matchQuick];
     [session storeRows];
     [session completeRowWaiters];
-    UIMenu *updated = [session visibleMenu:opening withRows:[session rowElements]];
+    [session refreshPlayerMenu];
+    check(!delivered && openingAnimation.visible == opening, @"Credits cannot replace the opening pull-down in flight");
+    openingAnimation.finish();
+    UIMenu *updated = openingAnimation.visible;
+    session.anchor = front;
     UIAction *liveQueue = findAction(updated.children, @"add to queue");
     check(findAction(delivered, @"spotify.id:39") && liveQueue.state == UIMenuElementStateOn &&
           (liveQueue.attributes & UIMenuElementAttributesDisabled) && [findAction(updated.children, @"save").title isEqual:@"Change Where It's Saved"],
@@ -1298,6 +1325,15 @@ static void checkPlayerRefresh(SGRMenuAnchor *front, UIView *title, UIControl *h
     check(session.pick != nil, @"current occurrence accepts a pending cached pick");
     dispatch_block_t pending = session.pick;
     session.pick = nil;
+    openingAnimation.menu = openingAnimation.visible = cached;
+    openingAnimation.session = session;
+    session.anchor = (id)openingAnimation;
+    [session shown];
+    [session setValue:@[@[credits, enqueue]] forKey:@"groups"];
+    [session matchQuick];
+    [session refreshPlayerMenu];
+    check(openingAnimation.visible == cached, @"identical live actions leave the stored pull-down in place");
+    session.anchor = front;
     gTrack.mockUID = @"two";
     invokeAction(findAction(cached.children, @"save"));
     invokeAction(findAction(cached.children, @"hide"));
@@ -1446,6 +1482,10 @@ static void checkTrackDropdown(void) {
     [playlist storeRows];
     check([actionTitles(playlist.menu.children) isEqual:@[@"View Track Releases"]],
           @"a hidden option repeated across Spotify sections stays hidden in both");
+    sheet.uri = @"spotify:local:Artist:Album:Track:200";
+    NSArray *titles = actionTitles(playlist.menu.children);
+    check([titles containsObject:@"Edit song"] && [titles containsObject:@"Credits & SongDNA"],
+          @"a non-playing local playlist row has both local actions in the customized dropdown");
     for (NSString *key in keys) [prefs removeObjectForKey:key];
 }
 
@@ -1935,10 +1975,16 @@ static void checkExpandedTrackSheet(void) {
     check(!visibleActionRows(table, @"blockSong") && [table numberOfRowsInSection:2] == 4, @"block can be hidden independently");
     [prefs removeObjectForKey:SGKeyTrackMenuLayout];
     sheet.uri = @"spotify:local:Artist:Album:Track:200";
+    check([SGSongMenuSheetSubtitle(sheet, (id)sheet, nil) isEqual:@"Lead, Guest • Late Night"],
+          @"the local sheet uses linked credits and release name instead of URI tags");
+    table.tableHeaderView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 390, 44)];
+    table.frame = CGRectMake(0, 0, 390, 900);
     [table reloadData];
     [table layoutIfNeeded];
-    check([table numberOfRowsInSection:2] == 3 && visibleActionRows(table, @"trackColors") == 1 &&
-          !visibleActionRows(table, @"trackReleases"), @"local files keep colors but have no release lookup");
+    check([table numberOfRowsInSection:2] == 5 && visibleActionRows(table, @"trackColors") == 1 &&
+          !visibleActionRows(table, @"trackReleases") && visibleActionRows(table, @"localEdit") == 1 &&
+          visibleActionRows(table, @"localCredits") == 1, @"Spotify's header leaves both local actions available");
+    table.tableHeaderView = nil;
     sheet.uri = @"spotify:track:0123456789012345678901";
     [table reloadData];
     check([table numberOfRowsInSection:2] == 5, @"reset restores all actions on Spotify tracks");
@@ -2488,6 +2534,9 @@ static void checkDelayedSheet(UIWindowScene *scene, dispatch_block_t done) {
 
 static void runChecks(UIWindowScene *scene) {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    [defaults registerDefaults:@{SGKeyLocalReleases:@{@"local:album\nartist":@{@"title":@"Late Night",
+        @"members":@[@"spotify:local:Artist:Album:Track:200"], @"artists":@[@{@"name":@"Lead", @"uri":@"spotify:artist:0000000000000000000001"},
+            @{@"name":@"Guest", @"uri":@"spotify:artist:0000000000000000000002"}]}}}];
     checkSheet();
     checkExpandedTrackSheet();
     checkTrackDropdown();
@@ -2757,6 +2806,12 @@ static void runChecks(UIWindowScene *scene) {
     check(findAction(buildMenuForMoreButton(moreBtn).children, @"trackReleases") != nil, @"player offers releases for a track with context");
     [defaults setObject:@{@"main":@[@"spotify"], @"more":@[], @"hidden":@[@"trackReleases"]} forKey:SGRKeyPlayerMenuLayout];
     check(!findAction(buildMenuForMoreButton(moreBtn).children, @"trackReleases"), @"hidden player release action is omitted");
+    NSString *playingURI = gTrack.mockURI;
+    gTrack.mockURI = @"spotify:local:Artist:Album:Track:200";
+    UIMenu *localMenu = buildMenuForMoreButton(moreBtn);
+    check(findAction(localMenu.children, @"localEdit") && findAction(localMenu.children, @"localCredits"),
+          @"the redesigned player offers both local actions even with a saved layout");
+    gTrack.mockURI = playingURI;
     NSDictionary *legacyVideo = @{@"main": @[@"spotify"], @"more": @[@"background"]};
     [defaults setObject:legacyVideo forKey:SGRKeyPlayerMenuLayout];
     UITableViewController *videoEditor = editor();

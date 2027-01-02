@@ -182,6 +182,7 @@ static void googleHolds(void) {
 #include "progressive-backing-check.inc"
 #include "motion-check.inc"
 #include "timing-check.inc"
+#include "writers-check.inc"
 #ifdef SG_HARNESS_LYRICS_TOOLS
 #include "tools-check.inc"
 #ifdef SGRKeyLyricsRhymes
@@ -591,6 +592,7 @@ void SGHarnessRunTranslationCheck(UIWindow *window) {
         progressiveBackingChecks(window);
         motionChecks(window);
         timingChecks(window);
+        writersChecks(window);
 #ifdef SG_HARNESS_LYRICS_TOOLS
         toolsChecks(window);
 #ifdef SGRKeyLyricsRhymes

@@ -2,3 +2,5 @@
 // Shared as a literal so standalone audio-effects harnesses need no player implementation to link.
 #import <Foundation/Foundation.h>
 #define SGSpeedPitchReverbDidChange @"spotifyglass.speedPitch.reverbDidChange"
+#define SGSoundEffectsDidChange @"spotifyglass.sound.effectsChanged"
+#define SGSoundControlsDidChange @"spotifyglass.sound.controlsChanged"

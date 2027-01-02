@@ -39,7 +39,7 @@ def setUpModule():
     tmp = TemporaryDirectory()
     unittest.addModuleCleanup(tmp.cleanup)
     env = patch.dict(os.environ, VITRINE_BUILD_LEASE_BIN=os.devnull, VITRINE_BUILD_LEASE_HELD="0",
-                     VITRINE_RECEIPT_DIR=tmp.name, GITHUB_STEP_SUMMARY="")
+                     VITRINE_RECEIPT_DIR=tmp.name, GITHUB_STEP_SUMMARY="", RETRINE_SIM_REUSE_POOL="")
     env.start()
     unittest.addModuleCleanup(env.stop)
     snapshots = patch.object(planner, "receipt_snapshots", return_value={})
@@ -834,8 +834,8 @@ class BuildInputSelection(unittest.TestCase):
         ])
 
     def test_tier_manifest_matches_selected_matrix(self):
-        registered = 211
-        for tier, count in (("full", 203), ("weekly", registered)):
+        registered = 219
+        for tier, count in (("full", 211), ("weekly", registered)):
             with self.subTest(tier=tier), TemporaryDirectory() as tmp, \
                     patch.object(planner, "build_index", return_value=self.index), redirect_stdout(io.StringIO()) as out:
                 path = Path(tmp) / "output"
@@ -1232,6 +1232,9 @@ class SimulatorTemplates(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.registry = self.root / "templates"
+        self.pool_dir = self.root / "pool"
+        self.tmp = self.root / "private/var/tmp"
+        self.erased = []
         self.inventory = {}
         self.runtime_build = "23A1"
         self.xcode_build = "17A1"
@@ -1240,11 +1243,15 @@ class SimulatorTemplates(unittest.TestCase):
         self.sequence = 0
         self.log = io.StringIO()
         for mock in (patch.dict(os.environ, HOME=tmp.name, RETRINE_SIM_TEMPLATE_DIR=str(self.registry),
-                                RETRINE_SIM_CLONE_TEMPLATE="1", GITHUB_ACTIONS=""),
+                                RETRINE_SIM_POOL_DIR=str(self.pool_dir), RETRINE_SIM_CLONE_TEMPLATE="1"),
+                     patch.dict(planner.simulator_helper()["delete_simulator"].__globals__, SIMULATOR_TMP=self.tmp),
                      patch.object(subprocess, "run", self.command),
                      patch.multiple(planner, TEMPLATE_MIN_SECONDS=0, TEMPLATE_IDLE_SECONDS=0)):
             mock.start()
             self.addCleanup(mock.stop)
+        for name in ("GITHUB_ACTIONS", "RETRINE_SIM_ERASE_AFTER", "RETRINE_SIM_MAX_DATA_MB",
+                     "RETRINE_SIM_MAX_POOL", "RETRINE_SIM_MAX_TEMPLATES"):
+            os.environ.pop(name, None)
         self.pool = planner.SimulatorPool(None)
         self.addCleanup(self.pool.clear)
 
@@ -1254,6 +1261,8 @@ class SimulatorTemplates(unittest.TestCase):
             result = f"Xcode 26.0\nBuild version {self.xcode_build}\n"
         elif args == ["ps", "-A", "-o", "pid=,ppid=,%cpu="]:
             result = "12 11 4.0\n13 12 2.0\n14 1 99.0"
+        elif args == ["plutil", "-convert", "xml1", "-o", "-", "-"]:
+            result = kwargs["input"]
         else:
             self.assertEqual(args[:2], ["xcrun", "simctl"])
             op, *params = args[2:]
@@ -1286,6 +1295,23 @@ class SimulatorTemplates(unittest.TestCase):
                     (data / "lower").symlink_to("../" + source.lower())
                     if self.failure == "rewrite":
                         self.inventory[result]["dataPath"] = str(data / "missing")
+            elif op == "bootstatus" and self.inventory[params[0]]["name"].startswith("HarnessPool-"):
+                self.assertEqual(params[1:], ["-b"])
+                self.inventory[params[0]]["state"] = "Booted"
+            elif op in ("listapps", "uninstall", "ui", "pbcopy"):
+                device = self.inventory[params[0]]
+                self.assertEqual(device["state"], "Booted")
+                if op == "listapps":
+                    result = plistlib.dumps(device.get("apps", {}))
+                elif op == "uninstall":
+                    del device["apps"][params[1]]
+                elif op == "ui":
+                    device[params[1]] = params[2]
+                else:
+                    device["pasteboard"] = kwargs["input"].decode()
+            elif op == "erase":
+                self.assertEqual(self.inventory[params[0]]["state"], "Shutdown")
+                self.erased.append(params[0])
             elif op == "bootstatus":
                 udid, flag = params
                 self.assertEqual(flag, "-b")
@@ -1343,6 +1369,182 @@ class SimulatorTemplates(unittest.TestCase):
                 self.assertFalse(self.registry.exists())
                 self.pool.clear()
                 self.assertFalse(self.inventory)
+
+    def test_reuse_disabled_on_actions_even_when_pool_requested(self):
+        with patch.dict(os.environ, GITHUB_ACTIONS="true", RETRINE_SIM_REUSE_POOL="1"):
+            self.assertEqual(self.inventory[self.acquire()]["name"], f"Harness-{os.getpid()}")
+            self.assertFalse(self.pool_dir.exists())
+
+    def test_reuse_resets_on_clear_and_recovers_dirty_booted_device(self):
+        os.environ["RETRINE_SIM_REUSE_POOL"] = "1"
+        udid, _, _ = self.pool.acquire("phone", "ios", "App")
+        device = self.inventory[udid]
+        self.assertTrue(device["name"].startswith("HarnessPool-"))
+        temp = Path(device["dataPath"]) / "tmp/sub"
+        system = {"system": {"ApplicationType": "System"}}
+
+        def dirty():
+            temp.mkdir(parents=True)
+            (temp / "file").touch()
+            device.update(state="Booted", pasteboard="secret", appearance="dark", increase_contrast="enabled",
+                          content_size="small", apps=dict(system, fixture={"ApplicationType": "User"}))
+
+        def check_reset():
+            self.assertFalse(temp.exists())
+            self.assertEqual(device["apps"], system)
+            self.assertEqual((device["appearance"], device["content_size"], device["increase_contrast"],
+                              device["pasteboard"]), ("light", "large", "disabled", ""))
+
+        dirty()
+        self.assertEqual(self.pool.acquire("phone", "ios", "App"), (udid, False, True))
+        self.assertIn("fixture", device["apps"])
+        self.assertFalse(temp.exists())
+        self.assertEqual(device["pasteboard"], "")
+        dirty()
+        self.assertEqual(self.pool.acquire("phone", "ios", "Other"), (udid, False, False))
+        check_reset()
+        dirty()
+        self.pool.clear()
+        self.assertEqual(self.inventory[udid]["state"], "Shutdown")
+        check_reset()
+        dirty()
+        self.assertEqual(self.pool.acquire("phone", "ios", "App"), (udid, False, False))
+        check_reset()
+        self.assertFalse(self.erased)
+
+    def test_busy_profile_falls_back_to_clone_or_disposable_and_survives_eviction(self):
+        os.environ.update(RETRINE_SIM_REUSE_POOL="1", RETRINE_SIM_MAX_POOL="1")
+        active = self.pool.acquire("phone", "ios")[0]
+        next(self.pool_dir.glob("*.json")).unlink()
+        other = planner.SimulatorPool(None)
+        self.addCleanup(other.clear)
+        for model, clone in (("phone", "1"), ("phone", "0"), ("tablet", "0")):
+            os.environ["RETRINE_SIM_CLONE_TEMPLATE"] = clone
+            udid = other.acquire(model, "ios")[0]
+            self.assertEqual(self.inventory[udid]["name"], f"Harness-{os.getpid()}")
+            self.assertEqual((Path(self.inventory[udid]["dataPath"]) / "sub/file").exists(), clone == "1")
+            other.clear()
+            self.assertEqual(self.inventory[active]["state"], "Booted")
+            self.assertFalse(any(d["deviceTypeIdentifier"] == "tablet" for d in self.inventory.values()))
+        self.pool.clear()
+        self.assertEqual(other.acquire("phone", "ios")[0], active)
+
+    def test_lru_evicts_least_recently_used_pool_and_template_profiles(self):
+        os.environ.update(RETRINE_SIM_MAX_POOL="2", RETRINE_SIM_MAX_TEMPLATES="2")
+        for reuse, prefix, directory in (("1", "HarnessPool-", self.pool_dir), ("0", "HarnessTemplate-", self.registry)):
+            os.environ["RETRINE_SIM_REUSE_POOL"] = reuse
+            for model in ("phone", "tablet", "phone", "other"):
+                self.pool.acquire(model, "ios")
+                self.pool.clear()
+                if model == "tablet":
+                    for path in directory.glob("*.json"):
+                        timestamp = 1 if json.loads(path.read_text())["key"][0] == "phone" else 2
+                        os.utime(path, (timestamp, timestamp))
+            self.assertCountEqual([d["deviceTypeIdentifier"] for d in self.inventory.values()
+                                   if d["name"].startswith(prefix)], ["phone", "other"])
+
+    def test_oldest_unregistered_device_counts_toward_each_cap(self):
+        os.environ.update(RETRINE_SIM_MAX_POOL="2", RETRINE_SIM_MAX_TEMPLATES="2")
+        for reuse, prefix, directory in (("1", "HarnessPool-", self.pool_dir), ("0", "HarnessTemplate-", self.registry)):
+            os.environ["RETRINE_SIM_REUSE_POOL"] = reuse
+            for model, timestamp in (("recent", 2), ("old", 1)):
+                self.pool.acquire(model, "ios")
+                self.pool.clear()
+                registry, = directory.glob("*.json")
+                device = self.inventory[json.loads(registry.read_text())["udid"]]
+                registry.unlink()
+                device["state"] = "Booted"
+                os.utime(device["dataPath"], (timestamp, timestamp))
+            self.pool.acquire("other", "ios")
+            self.pool.clear()
+            self.assertCountEqual([d["deviceTypeIdentifier"] for d in self.inventory.values()
+                                   if d["name"].startswith(prefix)], ["recent", "other"])
+
+    def test_renamed_pool_and_template_devices_belong_to_user(self):
+        os.environ.update(RETRINE_SIM_MAX_POOL="1", RETRINE_SIM_MAX_TEMPLATES="1", RETRINE_SIM_ERASE_AFTER="1")
+        for reuse, directory in (("1", self.pool_dir), ("0", self.registry)):
+            os.environ["RETRINE_SIM_REUSE_POOL"] = reuse
+            self.pool.acquire("phone", "ios")
+            self.pool.clear()
+            registry, = directory.glob("*.json")
+            user = json.loads(registry.read_text())["udid"]
+            self.inventory[user].update(name="My simulator", state="Booted")
+            self.pool.acquire("phone", "ios")
+            self.pool.clear()
+            replacement = json.loads(registry.read_text())["udid"]
+            self.assertNotEqual(replacement, user)
+            self.inventory[replacement]["name"] = "Another simulator"
+            self.pool.acquire("tablet", "ios")
+            self.pool.clear()
+            self.assertEqual(self.inventory[user]["state"], "Booted")
+            self.assertEqual(self.inventory[replacement]["name"], "Another simulator")
+            self.assertFalse(registry.exists())
+            self.assertFalse(self.erased)
+
+    def test_erase_after_session_threshold_or_excess_data_keeps_uuid(self):
+        os.environ.update(RETRINE_SIM_REUSE_POOL="1", RETRINE_SIM_ERASE_AFTER="2", RETRINE_SIM_MAX_DATA_MB="1")
+        udid = self.pool.acquire("phone", "ios")[0]
+        for expected in ([], [udid]):
+            self.pool.clear()
+            self.assertEqual(self.pool.acquire("phone", "ios")[0], udid)
+            self.assertEqual(self.erased, expected)
+        self.pool.clear()
+        with (Path(self.inventory[udid]["dataPath"]) / "large").open("wb") as stream:
+            stream.truncate(1024 * 1024 + 1)
+        self.assertEqual(self.pool.acquire("phone", "ios")[0], udid)
+        self.assertEqual(self.erased, [udid, udid])
+
+    def test_pool_repairs_registry_and_replaces_invalid_devices_without_touching_vitrine(self):
+        os.environ["RETRINE_SIM_REUSE_POOL"] = "1"
+        self.inventory["user"] = dict(name="Vitrine", udid="user", state="Booted")
+        for fault in ("corrupt", "missing", "unavailable", "build"):
+            with self.subTest(fault=fault):
+                udid = self.pool.acquire("phone", "ios")[0]
+                self.pool.clear()
+                if fault == "corrupt":
+                    next(self.pool_dir.glob("*.json")).write_text("{")
+                elif fault == "missing":
+                    del self.inventory[udid]
+                elif fault == "unavailable":
+                    self.inventory[udid]["isAvailable"] = False
+                else:
+                    self.xcode_build = "17B2"
+                acquired = self.pool.acquire("phone", "ios")[0]
+                self.assertEqual(set(self.inventory), {"user", acquired})
+                self.assertEqual(self.inventory["user"]["state"], "Booted")
+                self.assertTrue(self.inventory[acquired]["name"].startswith("HarnessPool-"))
+                if fault != "corrupt":
+                    self.assertNotEqual(udid, acquired)
+                self.pool.clear()
+
+    def test_failed_reset_never_hands_out_dirty_device(self):
+        os.environ.update(RETRINE_SIM_REUSE_POOL="1", RETRINE_SIM_CLONE_TEMPLATE="")
+        dirty = self.pool.acquire("phone", "ios")[0]
+        self.pool.clear()
+        self.failure = "listapps"
+        self.assertNotEqual(self.pool.acquire("phone", "ios")[0], dirty)
+        self.assertEqual(self.inventory[dirty]["state"], "Shutdown")
+
+    def test_delete_cleans_only_udid_artifacts_without_following_links(self):
+        os.environ["RETRINE_SIM_CLONE_TEMPLATE"] = ""
+        logs = self.root / "Library/Logs/CoreSimulator"
+        self.tmp.mkdir(parents=True)
+        logs.mkdir(parents=True)
+        for linked in (False, True):
+            udid = self.acquire()
+            paths = [self.tmp / f"com.apple.CoreSimulator.SimDevice.{udid}", logs / udid]
+            for path in paths:
+                if linked:
+                    path.symlink_to(self.root)
+                else:
+                    path.mkdir()
+                    (path / "artifact").touch()
+            self.pool.clear()
+            for path in paths:
+                self.assertEqual(path.exists(), linked)
+        for invalid in ("", ".", "..", "../CoreSimulator"):
+            planner.simulator_helper()["cleanup_deleted_simulator_artifacts"](invalid)
+            self.assertTrue(logs.is_dir())
 
     def test_clone_rewrites_every_encoding_and_only_template_survives_clear(self):
         clone = self.acquire()
@@ -1672,6 +1874,23 @@ class AppBuildCache(unittest.TestCase):
 
 
 class ParallelExecution(unittest.TestCase):
+    def test_exit_zero_still_terminates_live_descendants(self):
+        alive = True
+
+        def signal_group(group, signum):
+            nonlocal alive
+            if not alive:
+                raise ProcessLookupError
+            if signum == signal.SIGTERM:
+                alive = False
+
+        leader = SimpleNamespace(pid=123, poll=lambda: 0, wait=lambda **kwargs: 0)
+        with patch.object(subprocess, "Popen", return_value=leader), \
+                patch.object(subprocess, "check_output", return_value="/SDK"), \
+                patch.object(os, "killpg", signal_group):
+            self.assertEqual(planner.run_harness("true"), 0)
+        self.assertFalse(alive)
+
     def test_termination_handles_eperm_after_leader_exits(self):
         killpg = os.killpg
         denied = {signal.SIGTERM, signal.SIGKILL}
@@ -2179,6 +2398,14 @@ class RegistryLiteral(unittest.TestCase):
     def test_registry_change_can_be_isolated(self):
         source = (ROOT / planner.PLANNER_PATH).read_bytes()
         self.assertEqual(planner.changed_registry_entries(source, source), [])
+
+    def test_native_queue_history_selects_queue_history_logos_source(self):
+        entry = planner.find_harness("Native queue history", planner.HARNESSES)
+        self.assertTrue(entry.get("theos"))
+        index = planner.build_index()
+        selected, _, _ = planner.plan(index, ["tweak/Sources/Native/Player/QueueHistory.x"], False)
+        names = [h["name"] for h in selected]
+        self.assertIn("Native queue history", names)
 
 
 if __name__ == "__main__":

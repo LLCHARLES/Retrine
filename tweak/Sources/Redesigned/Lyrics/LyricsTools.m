@@ -3,6 +3,7 @@
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
 #import "Shared/Lyrics/Lyrics.h"
+#import "Shared/LyricsTiming/SGLyricsTiming.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/LocalFiles/LocalFiles.h"
 #import "Headers/SPTPlayer.h"
@@ -222,15 +223,52 @@ static UIStackView *sheetStack(UIView *view) {
     return stack;
 }
 
+static BOOL timingBusy(SGLyricsTimingState state) {
+    return state == SGTimingDownloading || state == SGTimingCapturing || state == SGTimingAligning;
+}
+
+static NSString *timingButton(SGLyricsTimingState state) {
+    if (timingBusy(state)) return SGL(@"lyrics.ai.cancel", @"Cancel AI Sync");
+    if (state == SGTimingSynced) return SGL(@"lyrics.ai.remove", @"Remove AI Sync");
+    return SGL(@"lyrics.ai.start", @"Sync Lyrics with AI");
+}
+
+static void timingAction(NSString *track, SGLyricsTimingState state) {
+    if (!SGLyricsTimingCanStart(track)) return;
+    if (timingBusy(state)) SGLyricsTimingCancel();
+    else if (state == SGTimingSynced) SGLyricsTimingRemove(track);
+    else SGLyricsTimingStart(track);
+}
+
+NSArray<UIAction *> *SGRLyricsTimingActions(NSString *track) {
+    if (!SGLyricsTimingCanStart(track)) return @[];
+    SGLyricsTimingState state = SGLyricsTimingStatus(track, NULL, NULL);
+    BOOL busy = timingBusy(state);
+    UIAction *sync = [UIAction actionWithTitle:timingButton(busy ? state : SGTimingIdle)
+        image:[UIImage systemImageNamed:busy ? @"xmark.circle" : @"sparkles"] identifier:nil handler:^(UIAction *action) {
+            timingAction(track, busy ? state : SGTimingIdle);
+        }];
+    if (state != SGTimingSynced) return @[sync];
+    UIAction *remove = [UIAction actionWithTitle:timingButton(state) image:[UIImage systemImageNamed:@"trash"]
+        identifier:nil handler:^(UIAction *action) { timingAction(track, state); }];
+    remove.attributes = UIMenuElementAttributesDestructive;
+    return @[sync, remove];
+}
+
 @interface SGRLyricsSyncSheet : UIViewController
 @end
 
 @implementation SGRLyricsSyncSheet {
     NSString *_track;
     UIStackView *_stack;
-    SGROffsetControl *_song;
+    SGROffsetControl *_song, *_route;
+    NSString *_routeName;
     UIView *_routeCard;
     UILabel *_footer;
+    UIView *_aiCard;
+    UILabel *_aiStatus;
+    UIProgressView *_aiProgress;
+    UIButton *_aiButton;
 }
 
 - (instancetype)initWithTrack:(NSString *)track {
@@ -268,12 +306,55 @@ static UIStackView *sheetStack(UIView *view) {
     NSString *track = _track;
     SGRLyricsSourceControl *sources = [[SGRLyricsSourcesControlClass() alloc] initWithTrack:track];
     if (sources) [_stack addArrangedSubview:sources];
+    if (SGLyricsTimingSupported()) {
+        UILabel *heading = label(UIFontTextStyleHeadline, UIFontWeightSemibold, SGRPrimary());
+        heading.text = SGLyricsTimingTitle();
+        _aiStatus = label(UIFontTextStyleSubheadline, UIFontWeightRegular, SGRSecondary());
+        _aiProgress = [UIProgressView new];
+        _aiButton = [UIButton buttonWithConfiguration:UIButtonConfiguration.grayButtonConfiguration primaryAction:nil];
+        [_aiButton.heightAnchor constraintGreaterThanOrEqualToConstant:kButton].active = YES;
+        [_aiButton addTarget:self action:@selector(aiTapped) forControlEvents:UIControlEventTouchUpInside];
+        UIStackView *body = [[UIStackView alloc] initWithArrangedSubviews:@[heading, _aiStatus, _aiProgress, _aiButton]];
+        body.axis = UILayoutConstraintAxisVertical;
+        body.spacing = 10;
+        _aiCard = card(body);
+        [_stack addArrangedSubview:_aiCard];
+        for (NSString *name in @[SGLyricsTimingChanged, SGKaraokeLinesKeptNotification])
+            [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(updateTiming) name:name object:nil];
+        [self updateTiming];
+    }
     _song = songOffsetControl(track);
     [_stack addArrangedSubview:card(_song)];
     _footer = label(UIFontTextStyleFootnote, UIFontWeightRegular, SGRTertiary());
     [self showRoute];
     // Headphones connected or taken off while the sheet is open, or an offset changed elsewhere.
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(offsetsChanged) name:SGLyricsOffsetsDidChangeNotification object:nil];
+}
+
+- (void)aiTapped {
+    timingAction(_track, SGLyricsTimingStatus(_track, NULL, NULL));
+}
+
+- (void)updateTiming {
+    _aiCard.hidden = !SGLyricsTimingCanStart(_track);
+    if (_aiCard.hidden) return;
+    double progress;
+    NSInteger part;
+    SGLyricsTimingState state = SGLyricsTimingStatus(_track, &progress, &part);
+    switch (state) {
+        case SGTimingIdle: _aiStatus.text = SGL(@"lyrics.ai.note", @"Uses the downloaded model. For streaming tracks, play the full song at normal speed."); break;
+        case SGTimingDownloading: _aiStatus.text = SGL(@"lyrics.ai.downloading", @"Downloading model…"); break;
+        case SGTimingCapturing: _aiStatus.text = SGL(@"lyrics.ai.capture", @"Capturing audio… Play the full song at normal speed."); break;
+        case SGTimingAligning: _aiStatus.text = [NSString stringWithFormat:SGL(@"lyrics.ai.stage", @"Syncing · Stage %ld of 5"), (long)part]; break;
+        case SGTimingSynced: _aiStatus.text = SGL(@"settings.lyricstools.search.kind.synced", @"Synced"); break;
+        case SGTimingFailed: _aiStatus.text = SGL(@"settings.dj.model.try_again", @"Failed, try again"); break;
+    }
+    _aiProgress.hidden = !timingBusy(state);
+    _aiProgress.progress = progress;
+    UIButtonConfiguration *look = _aiButton.configuration;
+    look.title = timingButton(state);
+    look.titleLineBreakMode = NSLineBreakByWordWrapping;
+    _aiButton.configuration = look;
 }
 
 - (void)dealloc {
@@ -285,25 +366,34 @@ static UIStackView *sheetStack(UIView *view) {
     [_routeCard removeFromSuperview];
     [_footer removeFromSuperview];
     NSString *name = SGLyricsRouteName();
+    _routeName = [name copy];
+    _route = nil;
     if (name) {
-        SGROffsetControl *route = [[SGROffsetControl alloc] initWithTitle:name symbol:@"headphones"
+        _route = [[SGROffsetControl alloc] initWithTitle:name symbol:@"headphones"
                                                                       get:^NSInteger { return SGLyricsRouteOffsetMs(); }
                                                                       set:^(NSInteger ms) { SGLyricsSetRouteOffsetMs(ms); }];
-        _routeCard = card(route);
+        _routeCard = card(_route);
     } else {
         UILabel *note = label(UIFontTextStyleFootnote, UIFontWeightRegular, SGRSecondary());
         note.text = SGL(@"settings.lyricstools.sync.route.none", @"Playing on this iPhone. Connect headphones or a speaker to give them an offset of their own, kept for every song.");
         _routeCard = card(note);
     }
     [_stack addArrangedSubview:_routeCard];
-    _footer.text = [NSString stringWithFormat:SGL(@"settings.lyricstools.sync.footer.format",
-        @"A positive offset shows the lines later. Both add to the Delay on the Lyrics page, now %@."), offsetText(SGInt(SGKeyLyricsDelay, 0))];
+    [self showFooter];
     [_stack addArrangedSubview:_footer];
+}
+
+- (void)showFooter {
+    _footer.text = [NSString stringWithFormat:SGL(@"settings.lyricstools.sync.footer.format",
+        @"A positive offset shows the lines later. Both add to the Delay on the Lyrics page, now %@."), offsetText(SGLyricsDelayMs())];
 }
 
 - (void)offsetsChanged {
     [_song reload];
-    [self showRoute];
+    NSString *name = SGLyricsRouteName();
+    if (name != _routeName && ![name isEqualToString:_routeName]) { [self showRoute]; return; }
+    [_route reload];
+    [self showFooter];
 }
 @end
 
@@ -725,10 +815,9 @@ void SGRShowLyricsSearch(NSString *trackID) {
 
 #pragma mark - Keep screen on
 
+#import "Core/SGScreenAwake.h"
+
 static BOOL sgr_keepAwake;
-static NSHashTable *sgr_holders;
-static BOOL sgr_holding;   // whether the lyrics hold the screen awake
-static BOOL sgr_wasOff;    // the idle timer was off already when they took it, by someone else (the phone driver)
 
 BOOL SGRLyricsKeepAwakeOn(void) {
     static dispatch_once_t once;
@@ -737,24 +826,7 @@ BOOL SGRLyricsKeepAwakeOn(void) {
 }
 
 void SGRLyricsHoldAwake(id holder, BOOL hold) {
-    if (!holder) return;
-    if (!sgr_holders) sgr_holders = [NSHashTable weakObjectsHashTable];
-    // Asked again every time, not only on a change: a view going away from dealloc is already out of the
-    // weak table, and the screen must still be let go.
-    if (hold) [sgr_holders addObject:holder];
-    else [sgr_holders removeObject:holder];
-    // Only what this set is undone: an idle timer someone else had off when the lyrics took it stays off.
-    BOOL awake = sgr_holders.allObjects.count > 0;
-    UIApplication *app = UIApplication.sharedApplication;
-    if (awake == sgr_holding && (!awake || app.idleTimerDisabled)) return;
-    sgr_holding = awake;
-    if (awake) {
-        sgr_wasOff = app.idleTimerDisabled;
-        app.idleTimerDisabled = YES;
-    } else if (!sgr_wasOff) {
-        app.idleTimerDisabled = NO;
-    }
-    SGLog(@"lyrics: the screen %@", awake ? @"is kept on" : @"may lock again");
+    SGHoldAwake(holder, hold);
 }
 
 SGModRow *SGRLyricsKeepAwakeRow(void) {

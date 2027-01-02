@@ -75,8 +75,11 @@ void SGSingEngineSetLevel(SGSingEngine *engine, float level);
 // level above. Only a model that gives the drums and the bass can tell them apart (SGSingSeparator's stems): with another,
 // all of it is `other`. 1 each until set.
 void SGSingEngineSetInstruments(SGSingEngine *engine, float drums, float bass, float other);
-// Coherent atomic update of all five non-vocal stem gains (0..1); guitar/piano crossover bypasses when equal to `other`.
+// Coherent atomic update of all five non-vocal gains (0..1); only models without guitar/piano use the crossover.
 void SGSingEngineSetSixStems(SGSingEngine *engine, float drums, float bass, float guitar, float piano, float other);
+// The selected model's output count, independent of the audio already buffered. SGStageVoice means no instrument solo.
+void SGSingEngineSetMixRoute(SGSingEngine *engine, int stems, SGStagePlace solo);
+float SGSingEngineHeardLevel(SGSingEngine *engine);
 // Where the parts sound, and the venue: its setters from any thread, the rest is the engine's own.
 SGSingStage *SGSingEngineStage(SGSingEngine *engine);
 
@@ -156,8 +159,8 @@ SGSingEngineStats SGSingEngineReadStats(SGSingEngine *engine);
 // tenths up to what plays now, oldest first; 0 where none was separated. For the Sing page to draw: a few atomic
 // reads, the measuring done on the worker.
 void SGSingEngineReadLevels(SGSingEngine *engine, float *vocals, float *rest, int count);
-// The same for the tenth of a second that plays now, of the vocals, the drums, the bass and the rest apart; NO where none was separated.
+// The same for the tenth of a second that plays now in Stage order; NO where none was separated.
 // For the Stage page's lights.
-BOOL SGSingEngineReadParts(SGSingEngine *engine, float parts[4]);
+BOOL SGSingEngineReadParts(SGSingEngine *engine, float parts[SGStageParts]);
 // The model's last error, nil when its last window went through.
 NSString *SGSingEngineError(SGSingEngine *engine);

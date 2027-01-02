@@ -144,6 +144,13 @@ static void drawBand(void) {
     CGContextRestoreGState(context);
 }
 
+NSString *SGStagePartTitle(SGStagePlace place) {
+    return @[SGL(@"settings.stage.voice", @"Voice"), SGL(@"settings.karaoke.drums", @"Drums"),
+             SGL(@"settings.karaoke.bass", @"Bass"), SGL(@"settings.karaoke.other", @"Other"),
+             SGL(@"settings.karaoke.guitar", @"Guitar"), SGL(@"settings.karaoke.piano", @"Piano"),
+             SGL(@"settings.stage.band", @"Band")][place];
+}
+
 UIImage *SGStagePartImage(SGStagePlace place) {
     UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
     format.scale = MAX(format.scale, 3) * 1.2;   // a part in the hand is drawn larger
@@ -157,7 +164,22 @@ UIImage *SGStagePartImage(SGStagePlace place) {
         switch (place) {
             case SGStageDrums: drawKit(); break;
             case SGStageBass: drawBass(); break;
-            case SGStageOther: drawKeys(-22, -9, 44, 18, 14); break;
+            case SGStageOther:
+                for (int bar = -3; bar <= 3; bar++) {
+                    CGFloat height = 16 + 12 * cos(bar * 2);
+                    thing(box(6 * bar - 2, -height / 2, 4, height, 2));
+                }
+                break;
+            case SGStageGuitar:
+                CGContextRotateCTM(context, M_PI / 4);
+                thing(circle(0, 13, 11));
+                thing(circle(0, 2, 8));
+                thing(box(-2, -21, 4, 25, 1));
+                thing(box(-3, -26, 6, 7, 2));
+                dot(0, 6, 3, white(1));
+                detail(line(-5, 14, 5, 14));
+                break;
+            case SGStagePiano: drawKeys(-22, -9, 44, 18, 14); break;
             case SGStageBand: drawBand(); break;
             default: drawMic();
         }

@@ -68,8 +68,8 @@ frames, so how Spotify's own content takes the narrower card is not shown here.
 
 `names` logs every title the glass bars show and whether UIKit cut it short ("CUT", against the width the text
 needs at the smallest size its label may shrink to): at rest, as the bar starts to expand from minimized, mid-way,
-once expanded, after four turns 0.1 s apart, after a minimize and an expand with no animation (the player opening
-and closing), and after another layout pass. Each line ends with how many are cut, which should be 0; with `strict`
+once expanded, after four turns 0.1 s apart, after a minimize and an expand with no animation,
+and after another layout pass. Each line ends with how many are cut, which should be 0; with `strict`
 a cut name fails the run and the last report ends it with `PASS all names`. `split2`
 sets Create apart as well as Search, `five` adds a fifth tab and `long` gives two tabs long names (`names split2`,
 `names split five long`). The log is read most reliably from the console:

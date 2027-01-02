@@ -96,6 +96,8 @@ static inline NSString *SGRAlbumUnfilteredLabelText(UILabel *label) {
 // album pages alone; off until switched on. AlbumSettings.m posts the notification, and the pages open follow it.
 #define SGRKeyAlbumNeutralPlayingTrack @"spotifyglass.redesign.album.neutralPlayingTrack"
 #define SGRAlbumNeutralPlayingTrackDidChangeNotification @"SGRAlbumNeutralPlayingTrackDidChange"
+#define SGRKeyAlbumHidePlayingSavedMark @"spotifyglass.redesign.album.hidePlayingSavedMark"
+#define SGRAlbumHidePlayingSavedMarkDidChangeNotification @"SGRAlbumHidePlayingSavedMarkDidChange"
 // The album's artist as the header of the page `view` is on shows it, for the rows to compare theirs with. A
 // change lays the page's track rows out again; the same artist again is a no-op.
 void SGRAlbumSetArtist(UIView *view, NSString *artist);

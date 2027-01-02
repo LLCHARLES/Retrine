@@ -20,7 +20,12 @@
 void SGRChooseArtistLogo(UIView *anchor, SGArtistLogoEdit *edit, NSString *name, UIColor *field, BOOL (^current)(void)) {}
 #endif
 BOOL SGOpenSpotifyURI(NSURL *uri) { return NO; }
+@class SGRMirrorButton;
+#if __has_include("ArtistStatusInk.h")
+SGRMirrorButton *SGRPinnedShare(UIView *page, NSString *label, void (^action)(UIView *anchor)) { return nil; }
+#else
 void SGRPinnedShare(UIView *page, NSString *label, void (^action)(UIView *anchor)) {}
+#endif
 // The top bar's Share, never tapped here.
 UIViewController *SGTopController(void) { return nil; }
 void SGPresentDark(UIViewController *controller) {}

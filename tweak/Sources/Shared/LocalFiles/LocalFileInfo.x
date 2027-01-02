@@ -22,6 +22,7 @@
 #import "Shared/Player/PlayerState.h"
 #import "Shared/WireGuard/SGWGABI.h"
 #import "LocalFiles.h"
+#import "LocalReleaseStore.h"
 
 static NSURL *(*sg_coverURL)(id, SEL);
 
@@ -41,24 +42,6 @@ static BOOL directURLGetter(IMP getter, Ivar field) {
     return code[0] == (loadX0FromX0 | ((uint32_t)(offset / 8) << 10)) && code[1] == ret;
 }
 
-// Called for every track in every list many times a second: one prefix check for any other track.
-static NSDictionary *withEdit(NSDictionary *metadata, NSString *uri) {
-    if (metadata && ![metadata isKindOfClass:NSDictionary.class]) return metadata;
-    NSDictionary *edit = SGLocalFileEditFor(uri);
-    if (!edit) return metadata;
-    NSMutableDictionary *edited = metadata ? [metadata mutableCopy] : [NSMutableDictionary dictionary];
-    if ([edit[@"title"] length]) edited[@"title"] = edit[@"title"];
-    if ([edit[@"artist"] length]) edited[@"artist_name"] = edit[@"artist"];
-    if ([edit[@"album"] length]) edited[@"album_title"] = edit[@"album"];
-    NSString *cover = sg_coverURL ? SGLocalFileCoverURL(SGLocalFileCoverPath(edit)) : nil;
-    // Every size, since a reader may take any of them: Spotify's loader, and the redesign's artwork bridge
-    // (Redesigned/Kit/SGRBridges.x), which reads the stored file itself.
-    if (cover) {
-        for (NSString *field in @[@"image_small_url", @"image_url", @"image_large_url", @"image_xlarge_url"]) edited[field] = cover;
-    }
-    return edited;
-}
-
 #pragma mark - the system's now playing artwork
 
 @interface SGLocalFileNowPlaying : NSObject <SGPlayerStateObserver>
@@ -76,9 +59,11 @@ static NSDictionary *withEdit(NSDictionary *metadata, NSString *uri) {
     NSUInteger request = ++_request;
     SGNowPlayingSetExtras(@"localFiles", nil, nil);
     SGNowPlayingSetExtras(@"localFiles.tags", nil, nil);
-    if (!SGLocalFileCoverPath(SGLocalFileEditFor(uri))) return;
-    SGLocalFileLoadCover(uri, ^(UIImage *cover) {
-        if (!cover || request != self->_request || ![uri isEqualToString:self->_track]) return;
+    NSString *path = SGLocalTrackCoverPath(uri);
+    if (!path) return;
+    SGLocalLoadCoverPath(path, ^(UIImage *cover) {
+        if (!cover || request != self->_request || ![uri isEqualToString:self->_track] ||
+            ![path isEqual:SGLocalTrackCoverPath(uri)]) return;
         // This synchronous system callback only returns the already-decoded image; it does no IO.
         MPMediaItemArtwork *artwork = [[MPMediaItemArtwork alloc] initWithBoundsSize:cover.size requestHandler:^UIImage *(CGSize size) {
             return cover;
@@ -111,7 +96,7 @@ static NSDictionary *withEdit(NSDictionary *metadata, NSString *uri) {
 - (NSDictionary *)metadata {
     NSDictionary *metadata = %orig;
     NSString *uri = SGURIString(self.URI);
-    return SGLocalFileIs(uri) ? withEdit(metadata, uri) : metadata;
+    return SGLocalTrackMetadata(metadata, uri, sg_coverURL != NULL);
 }
 %end
 %end

@@ -24,6 +24,8 @@ extern const CGFloat SGRHeaderInfoTitleRise;  // 56, of the content over the pic
 // edges of the column the songs stand in.
 CGFloat SGRHeaderTextWidth(CGFloat width);
 BOOL SGRHeroCoversStatusBar(UIView *hero);
+// The status bar over `hero`, while it covers it, is dark content rather than the page's light.
+BOOL SGRHeroTakesDarkStatus(UIView *hero);
 UIControl *SGRHeaderDownloadControl(UIView *header);
 
 // Independent header layouts; an album's animated cover still fills the hero in Card mode.

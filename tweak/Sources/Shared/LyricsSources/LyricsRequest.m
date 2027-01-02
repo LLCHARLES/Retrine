@@ -27,10 +27,18 @@ static NSString *normalizedHost(NSString *host) {
     return lower.length ? lower : nil;
 }
 
+static NSString *healthHost(NSURL *url) {
+    NSString *host = url.host.lowercaseString;
+    // A different port or path on a built-in host must not cool down its public API.
+    if ([SGLyricsProviderHosts() containsObject:host] && SGLrcLibMirrorURL(url)) return SGLrcLibMirror().lowercaseString;
+    return host;
+}
+
 static void noteHostOutcome(NSString *host, BOOL failed, BOOL slow, NSTimeInterval until, BOOL originUnavailable) {
     NSString *key = normalizedHost(host);
     if (!key) return;
-    BOOL provider = [SGLyricsProviderHosts() containsObject:key];
+    BOOL provider = [SGLyricsProviderHosts() containsObject:key] ||
+        [SGLyricsHostsForProvider(@"lrclib").lastObject.lowercaseString isEqual:key];
     if (!provider && !until) return;
     NSTimeInterval now = NSDate.date.timeIntervalSince1970;
     os_unfair_lock_lock(&sg_hostRateLimitLock);
@@ -103,7 +111,7 @@ BOOL SGLyricsSkipRateLimitedHost(SGLyricsRequestContext *context, NSURL *url) {
     if (context.batch == SGLyricsBatchPixie || context.userInitiated) return NO;
     BOOL originUnavailable = NO;
     NSTimeInterval until = 0;
-    SGLyricsHostState state = hostState(url.host, &until, &originUnavailable);
+    SGLyricsHostState state = hostState(healthHost(url), &until, &originUnavailable);
     if (until <= 0) return NO;
     [context noteFailure:YES];
     context.originUnavailable = originUnavailable;
@@ -213,9 +221,10 @@ BOOL SGLyricsReplyFailed(NSURLResponse *response, NSError *error) {
 }
 - (void)noteResponse:(NSURLResponse *)response error:(NSError *)error URL:(NSURL *)url elapsed:(NSTimeInterval)seconds {
     if (self.cancelled) {
-        if (self.batch != SGLyricsBatchPixie && seconds >= SGLyricsHedgeDelaySeconds &&
+        // A late mirror waits less than the full deadline; earlier skips are not server timeouts.
+        if (self.batch != SGLyricsBatchPixie && seconds >= SGLyricsRequestTimeoutSeconds - 1.5 &&
             [error.domain isEqual:NSURLErrorDomain] && error.code == NSURLErrorCancelled)
-            noteHostOutcome(url.host, YES, YES, 0, NO);
+            noteHostOutcome(healthHost(url), YES, YES, 0, NO);
         return;
     }
     [self noteFailure:SGLyricsReplyFailed(response, error)];
@@ -237,7 +246,7 @@ BOOL SGLyricsReplyFailed(NSURLResponse *response, NSError *error) {
         error.code == NSURLErrorCannotConnectToHost || error.code == NSURLErrorCannotFindHost ||
         error.code == NSURLErrorNetworkConnectionLost);
     if (networkFailure || (!error && (until || (status >= 200 && status < 300) || status == 404)))
-        noteHostOutcome(url.host, networkFailure || until, slow, until, self.originUnavailable);
+        noteHostOutcome(healthHost(url), networkFailure || until, slow, until, self.originUnavailable);
 }
 @end
 

@@ -133,6 +133,62 @@ static void headroomAndBypass(Output *output) {
            "cancelling a fade reverses the envelope on the next buffer");
 }
 
+static float rawSample, postSample;
+static void rawReader(AudioUnitRenderActionFlags *flags, UInt32 frames, AudioBufferList *data) {
+    rawSample = ((float *)data->mBuffers[0].mData)[0];
+}
+static void postReader(AudioUnitRenderActionFlags *flags, UInt32 frames, AudioBufferList *data) {
+    postSample = ((float *)data->mBuffers[0].mData)[0];
+}
+
+static void rawMusicTap(Output *output) {
+    float left[1024], right[1024];
+    atomic_store(&output->source, (AudioUnit)(uintptr_t)3);
+    atomic_store(&output->running, true);
+    SGPlayerSetGain(0);
+    atomic_store(&output->sleepStarting, true);
+    SGPlayerSetOutputProcessing(boost, postReader);
+    SGPlayerSetRawOutputReader(rawReader);
+    rawSample = postSample = -1;
+    renderConstant(output, left, right, YES);
+    expect(rawSample == 1 && postSample == 0 && samplesEqual(left, right, 0),
+           "lyrics receive music before boost and zero gain; visualizer receives silence");
+    SGPlayerSetOutputProcessing(NULL, NULL);
+    SGPlayerSetGain(1);
+    atomic_store(&output->sleepStarting, true);
+    renderConstant(output, left, right, YES);
+    rawSample = -1;
+    renderConstant(output, left, right, YES);
+    expect(rawSample == 1, "lyrics alone request admission on settled output");
+
+    Output *voice = outputFor((AudioUnit)(uintptr_t)2);
+    formatAt(&voice->hardware, 48000);
+    atomic_store(&voice->running, true);
+    atomic_store(&output->running, false);
+    reselect(NO, nil);
+    float speech[] = {0.5f, 0.5f};
+    struct { AudioBufferList list; AudioBuffer second; } data =
+        {{2, {{1, sizeof(float), speech}}}, {1, sizeof(float), speech + 1}};
+    rawSample = -1;
+    renderData(voice, 1, &data.list);
+    expect(music() == voice && speech[0] == 0.5f && rawSample == -1,
+           "selected callback-fed voice search plays without reaching lyrics");
+    atomic_store(&output->running, true);
+    reselect(NO, nil);
+    renderConstant(output, left, right, YES);
+    expect(music() == output && rawSample == 1, "lyrics resume when connected music returns");
+    atomic_store(&voice->running, false);
+    atomic_store(&voice->unit, NULL);
+
+    SGPlayerSetRawOutputReader(NULL);
+    rawSample = -1;
+    renderConstant(output, left, right, YES);
+    expect(rawSample == -1 && !(atomic_load(&sg_workMask) & kWorkPostMask),
+           "clearing the last reader restores idle post-render bypass");
+    atomic_store(&output->running, false);
+    atomic_store(&output->source, NULL);
+}
+
 static atomic_bool stopNonowner, nonownerStarted;
 static void *nonowner(void *context) {
     AudioUnit unit = context;
@@ -361,6 +417,7 @@ static void runTests(void) {
     atomic_store(&output->running, false);
 
     headroomAndBypass(output);
+    rawMusicTap(output);
     outputBalance(output);
 
     output->notified = YES;

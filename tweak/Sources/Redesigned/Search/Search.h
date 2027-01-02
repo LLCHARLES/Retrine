@@ -35,6 +35,9 @@
 #define SGRKeySearchSpotifyCodes @"spotifyglass.redesign.search.spotifyCodes"
 // Subtle ambient Liquid Glass glow behind the search bar / top of Search; default ON.
 #define SGRKeySearchGlow @"spotifyglass.redesign.search.glow"
+// Redesigned Explore / Discover experience on Browse (stacked album carousel, What's hot filter shelf,
+// Top artists, and graphic Moods & genres tiles); default ON, falls back cleanly when OFF or data is empty.
+#define SGRKeySearchExploreCards @"spotifyglass.redesign.search.exploreCards"
 // Suggestions mode while typing (0 Chips, 1 Rows, 2 Off). Falls back to legacy SGRKeySearchCompletion when unset.
 #define SGRKeySearchSuggestions @"spotifyglass.redesign.search.suggestions"
 

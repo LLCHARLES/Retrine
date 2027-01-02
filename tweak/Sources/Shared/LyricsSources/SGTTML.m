@@ -20,6 +20,8 @@
 #import <stdlib.h>
 #import <xlocale.h>
 #import "LyricsSources.h"
+#import "LyricsWriters.h"
+#import "LyricsBacking.h"
 
 static NSString *translationLanguage(NSArray<NSString *> *languages, BOOL any);
 
@@ -131,9 +133,14 @@ typedef NS_ENUM(NSInteger, SGTTMLPart) {
 };
 
 @interface SGTTMLReader : NSObject <NSXMLParserDelegate>
+@property (nonatomic) BOOL cleanBacking;
 @property (nonatomic) BOOL exhausted;
 @property (nonatomic, strong) NSMutableSet<NSString *> *groups;
 @property (nonatomic, strong) NSMutableArray<SGKaraokeLine *> *lines;
+@property (nonatomic, strong) NSMutableArray<NSString *> *lyricists;
+// Apple's lyrics TTML calls the footer's writers songwriters. Keep it apart from explicit
+// lyricist metadata so lrc.red's explicit list still wins when both are present.
+@property (nonatomic, strong) NSMutableArray<NSString *> *songwriters;
 @property (nonatomic, strong) NSMutableArray *keys;   // each line's itunes:key, NSNull where it has none
 // By language, in the order the document lists them, then by the key of the line.
 @property (nonatomic, strong) NSMutableArray<NSString *> *translationLanguages, *pronunciationLanguages;
@@ -157,11 +164,16 @@ typedef NS_ENUM(NSInteger, SGTTMLPart) {
     BOOL _isTranslation;
     NSUInteger _bgDepth, _annotationDepth, _elementDepth, _elements;
     BOOL _byModel, _untimed;
+    NSUInteger _writerDepth;
+    NSMutableString *_writerText;
+    NSMutableArray<NSString *> *_writerList;
 }
 
 - (instancetype)init {
     if (!(self = [super init])) return nil;
     _lines = [NSMutableArray array];
+    _lyricists = [NSMutableArray array];
+    _songwriters = [NSMutableArray array];
     _groups = [NSMutableSet set];
     _keys = [NSMutableArray array];
     _stack = [NSMutableArray array];
@@ -170,6 +182,13 @@ typedef NS_ENUM(NSInteger, SGTTMLPart) {
     _translations = [NSMutableDictionary dictionary];
     _pronunciations = [NSMutableDictionary dictionary];
     return self;
+}
+
+static NSString *attributeEnding(NSDictionary<NSString *, NSString *> *attributes, NSString *name) {
+    NSString *suffix = [@":" stringByAppendingString:name];
+    for (NSString *key in attributes)
+        if ([key isEqualToString:name] || [key hasSuffix:suffix]) return attributes[key];
+    return nil;
 }
 
 // A <p>, or a <text> of the head, starts: both are read into the same containers.
@@ -192,7 +211,19 @@ typedef NS_ENUM(NSInteger, SGTTMLPart) {
         [parser abortParsing];
         return;
     }
-    if (_annotationDepth) return;
+    if (_annotationDepth || _writerDepth) return;
+    if (!_stack.count) {
+        NSString *local = [element componentsSeparatedByString:@":"].lastObject;
+        BOOL meta = [local isEqual:@"meta"];
+        NSString *key = meta ? attributeEnding(attributes, @"key").lowercaseString : local;
+        if ([key isEqual:@"lyricist"] || (meta && [key isEqual:@"lyricists"])) _writerList = _lyricists;
+        if ([key isEqual:@"songwriter"] || (meta && [key isEqual:@"songwriters"])) _writerList = _songwriters;
+        if (_writerList) {
+            _writerDepth = _elementDepth;
+            _writerText = [NSMutableString stringWithString:meta ? attributeEnding(attributes, @"value") ?: @"" : @""];
+            return;
+        }
+    }
     if (_elementDepth == 1 && [element isEqualToString:@"tt"]) {
         _untimed = [attributes[@"lrc:timing"] isEqual:@"None"];
         for (NSString *name in attributes) {
@@ -256,6 +287,11 @@ typedef NS_ENUM(NSInteger, SGTTMLPart) {
 }
 
 - (void)parser:(NSXMLParser *)parser foundCharacters:(NSString *)characters {
+    if (_writerDepth) {
+        if (_writerText.length + characters.length > SGLyricsMaxWriterLength) _writerText = nil;
+        else [_writerText appendString:characters];
+        return;
+    }
     if (!_stack.count) return;
     if (characters.length > 16384 - (_annotationDepth ? _annotation : _plain).length) {
         self.exhausted = YES;
@@ -274,6 +310,17 @@ typedef NS_ENUM(NSInteger, SGTTMLPart) {
 - (void)parser:(NSXMLParser *)parser didEndElement:(NSString *)element namespaceURI:(NSString *)uri
  qualifiedName:(NSString *)qualified {
     _elementDepth--;
+    if (_writerDepth) {
+        if (_elementDepth < _writerDepth) {
+            NSString *name = SGLyricsWriterName(_writerText);
+            if (name && _writerList.count < SGLyricsMaxWriters && ![_writerList containsObject:name])
+                [_writerList addObject:name];
+            _writerDepth = 0;
+            _writerText = nil;
+            _writerList = nil;
+        }
+        return;
+    }
     if (_annotationDepth) {
         if (_elementDepth < _annotationDepth) {
             NSString *text = [_annotation stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
@@ -405,6 +452,7 @@ typedef NS_ENUM(NSInteger, SGTTMLPart) {
             line.backing.timing = line.timing;
         }
     }
+    if (_cleanBacking) SGLyricsCleanBacking(main == _stack.firstObject ? line.backing : line);
     [main applyAnnotations:line];
     [_backing applyAnnotations:line.backing];
     [_lines addObject:line];
@@ -678,7 +726,7 @@ void SGLyricsApplyAgents(NSArray<SGKaraokeLine *> *lines, id agents) {
     SGKaraokeAlignVoices(lines);
 }
 
-static SGTTMLReader *readerOf(NSString *xml, BOOL anyTranslation) {
+static SGTTMLReader *readerOf(NSString *xml, SGTTMLOptions options, BOOL anyTranslation) {
     const NSUInteger maxBytes = 4 * 1024 * 1024;
     if (![xml isKindOfClass:NSString.class] || !xml.length || xml.length > maxBytes ||
         [xml lengthOfBytesUsingEncoding:NSUTF8StringEncoding] > maxBytes ||
@@ -687,6 +735,7 @@ static SGTTMLReader *readerOf(NSString *xml, BOOL anyTranslation) {
     NSData *data = [xml dataUsingEncoding:NSUTF8StringEncoding];
     if (!data) return nil;
     SGTTMLReader *reader = [SGTTMLReader new];
+    reader.cleanBacking = (options & SGTTMLCleanBacking) != 0;
     reader.anyTranslation = anyTranslation;
     NSXMLParser *parser = [[NSXMLParser alloc] initWithData:data];
     parser.delegate = reader;
@@ -713,13 +762,20 @@ static SGTTMLReader *readerOf(NSString *xml, BOOL anyTranslation) {
     return reader;
 }
 
+NSArray<SGKaraokeLine *> *SGTTMLDocument(NSString *xml, SGTTMLOptions options, NSArray **lyricists, NSArray **songwriters) {
+    SGTTMLReader *reader = readerOf(xml, options, NO);
+    // The listener chose this file: a translation in a language that is not the iPhone's is better than none of its own.
+    if ((options & SGTTMLImport) && reader.translated && !SGLyricsTranslationLanguage() && !SGLyricsHasTranslations(reader.lines))
+        reader = readerOf(xml, options, YES);
+    if (lyricists) *lyricists = reader.lyricists;
+    if (songwriters) *songwriters = reader.songwriters;
+    return reader.lines;
+}
+
 NSArray<SGKaraokeLine *> *SGTTMLLines(NSString *xml) {
-    return readerOf(xml, NO).lines;
+    return SGTTMLDocument(xml, NO, NULL, NULL);
 }
 
 NSArray<SGKaraokeLine *> *SGTTMLLinesForImport(NSString *xml) {
-    SGTTMLReader *reader = readerOf(xml, NO);
-    // The listener chose this file: a translation in a language that is not the iPhone's is better than none of its own.
-    if (reader.translated && !SGLyricsTranslationLanguage() && !SGLyricsHasTranslations(reader.lines)) reader = readerOf(xml, YES);
-    return reader.lines;
+    return SGTTMLDocument(xml, SGTTMLImport, NULL, NULL);
 }

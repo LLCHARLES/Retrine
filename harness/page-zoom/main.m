@@ -8,7 +8,30 @@
 #import "../harness-fail.h"
 
 BOOL SGRedesignedUI(void) { return YES; }
-static BOOL optimize;
+// The page is at its own size again when its header is asked for the status bar.
+static __weak UIView *coveredPage;
+static void coverageChanged(UIView *page) {
+    HARNESS_CHECK(CGAffineTransformIsIdentity(page.transform));
+    coveredPage = page;
+}
+void (*SGRThemeHeaderCoverageChanged)(UIView *) = coverageChanged;
+static BOOL optimize, disableZoom;
+static void checkMotionBypass(dispatch_block_t check) {
+    harnessMotion = reduceMotion;
+    check();
+    harnessMotion = allowMotion;
+    Method power = class_getInstanceMethod(object_getClass(NSProcessInfo.processInfo), @selector(isLowPowerModeEnabled));
+    IMP low = imp_implementationWithBlock(^BOOL(id unused) { return YES; });
+    IMP original = method_setImplementation(power, low);
+    optimize = YES;
+    check();
+    optimize = NO;
+    method_setImplementation(power, original);
+    imp_removeBlock(low);
+    disableZoom = YES;
+    check();
+    disableZoom = NO;
+}
 BOOL SGEnabled(NSString *key) {
     return [key isEqual:SGKeyOptimizeLowPower] ? optimize : SGFlag(key, YES);
 }
@@ -30,6 +53,7 @@ UIImageView *SGRHomeLargeCardCover(UIView *card) {
     return objc_getAssociatedObject(card, &largeCoverKey);
 }
 BOOL SGFlag(NSString *key, BOOL fallback) {
+    if (disableZoom && [key isEqual:SGRKeyPageZoom]) return NO;
     id value = [NSUserDefaults.standardUserDefaults objectForKey:key];
     return value ? [value boolValue] : fallback;
 }
@@ -39,9 +63,12 @@ void SGRequireClasses(NSArray *names) {
 
 @interface EdgeGesture : UIScreenEdgePanGestureRecognizer
 @property (nonatomic) UIGestureRecognizerState reportedState;
+@property (nonatomic) CGFloat distance, velocity;
 @end
 @implementation EdgeGesture
 - (UIGestureRecognizerState)state { return self.reportedState; }
+- (CGPoint)translationInView:(UIView *)view { return CGPointMake(self.distance, 0); }
+- (CGPoint)velocityInView:(UIView *)view { return CGPointMake(self.velocity, 0); }
 @end
 
 @interface BarRoot : UIViewController
@@ -253,7 +280,7 @@ void SGRequireClasses(NSArray *names) {
     }
     HARNESS_CHECK(!released);
     HARNESS_CHECK(proxy && nav.delegate == proxy);
-    HARNESS_CHECK(![nav.delegate respondsToSelector:interaction]);
+    HARNESS_CHECK([nav.delegate respondsToSelector:interaction]);
     HARNESS_CHECK([(id)nav.delegate pageProbe] == 73);
     HARNESS_CHECK([nav.delegate navigationController:nav animationControllerForOperation:UINavigationControllerOperationPop
         fromViewController:page toViewController:self] == nil);
@@ -333,7 +360,7 @@ void SGRequireClasses(NSArray *names) {
                       @"spotify:playlist:removed", @"spotify:playlist:reused", @"spotify:playlist:changed",
                       @"spotify:playlist:cancel"];
     if (stage == uris.count) {
-        fprintf(stderr, "PASS page zoom on: album and library push/pop, playlist and collection readiness, motion policy, interactive fallback, cancellation, reuse and delegate restoration\n");
+        fprintf(stderr, "PASS page zoom on: album and library push/pop, playlist and collection readiness, motion policy, native pop fallback, cancellation, reuse and delegate restoration\n");
         fflush(stderr);
         exit(0);
     }
@@ -416,17 +443,7 @@ void SGRequireClasses(NSArray *names) {
         nav.testEdge.reportedState = UIGestureRecognizerStateChanged;
         HARNESS_CHECK(!animation(NO));
         nav.testEdge = nil;
-        harnessMotion = reduceMotion;
-        HARNESS_CHECK(!animation(NO));
-        harnessMotion = allowMotion;
-        Method power = class_getInstanceMethod(object_getClass(NSProcessInfo.processInfo), @selector(isLowPowerModeEnabled));
-        IMP low = imp_implementationWithBlock(^BOOL(id unused) { return YES; });
-        IMP original = method_setImplementation(power, low);
-        optimize = YES;
-        HARNESS_CHECK(!animation(NO) && !animation(YES));
-        optimize = NO;
-        method_setImplementation(power, original);
-        imp_removeBlock(low);
+        checkMotionBypass(^{ HARNESS_CHECK(!animation(NO) && !animation(YES)); });
     }
     PopContext *open = [PopContext new];
     open.containerView = container;
@@ -452,32 +469,35 @@ void SGRequireClasses(NSArray *names) {
         [title removeFromSuperview];
         HARNESS_CHECK(field.superview == (cancelled ? nil : container));
         if (cancelled) { next(); return; }
-        holder.frame = CGRectMake(42, 20, side, side);
-        if (stage == 4) holder.frame = CGRectMake(42, -100, side, side);
-        if (stage == 5) [cell removeFromSuperview];
-        if (stage == 6) [cell prepareForReuse];
-        if (stage == 7) cell.accessibilityValue = @"spotify:playlist:other";
-        PopContext *close = [PopContext new];
-        close.containerView = container;
-        close.from = page;
-        close.to = root;
-        close.cancelled = liked;
-        close.completed = ^{
-            HARNESS_CHECK(field.alpha == 0.75 && field.autoresizingMask == UIViewAutoresizingFlexibleHeight);
-            HARNESS_CHECK(CGAffineTransformIsIdentity(field.transform) && CGRectEqualToRect(field.frame, container.bounds));
-            HARNESS_CHECK(root.view.superview == (liked ? nil : container));
-            next();
-        };
-        id<UIViewControllerAnimatedTransitioning> pop = animation(NO);
-        HARNESS_CHECK(pop);
-        [pop animateTransition:close];
-        UIView *carrier = field.superview;
-        if (stage >= 4) {
-            HARNESS_CHECK(carrier.alpha == 0 && CGRectEqualToRect(carrier.frame, container.bounds));
-        } else {
-            HARNESS_CHECK(CGRectEqualToRect(carrier.frame, CGRectMake(62, 160, side, side)));
-            HARNESS_CHECK(carrier.layer.cornerRadius == radius && field.transform.a == field.transform.d);
-        }
+        // UIKit starts no transition inside another's completeTransition:, even for a pop asked for there.
+        dispatch_async(dispatch_get_main_queue(), ^{
+            holder.frame = CGRectMake(42, 20, side, side);
+            if (stage == 4) holder.frame = CGRectMake(42, -100, side, side);
+            if (stage == 5) [cell removeFromSuperview];
+            if (stage == 6) [cell prepareForReuse];
+            if (stage == 7) cell.accessibilityValue = @"spotify:playlist:other";
+            PopContext *close = [PopContext new];
+            close.containerView = container;
+            close.from = page;
+            close.to = root;
+            close.cancelled = liked;
+            close.completed = ^{
+                HARNESS_CHECK(field.alpha == 0.75 && field.autoresizingMask == UIViewAutoresizingFlexibleHeight);
+                HARNESS_CHECK(CGAffineTransformIsIdentity(field.transform) && CGRectEqualToRect(field.frame, container.bounds));
+                HARNESS_CHECK(root.view.superview == (liked ? nil : container));
+                next();
+            };
+            id<UIViewControllerAnimatedTransitioning> pop = animation(NO);
+            HARNESS_CHECK(pop);
+            [pop animateTransition:close];
+            UIView *carrier = field.superview;
+            if (stage >= 4) {
+                HARNESS_CHECK(carrier.alpha == 0 && CGRectEqualToRect(carrier.frame, container.bounds));
+            } else {
+                HARNESS_CHECK(CGRectEqualToRect(carrier.frame, CGRectMake(62, 160, side, side)));
+                HARNESS_CHECK(carrier.layer.cornerRadius == radius && field.transform.a == field.transform.d);
+            }
+        });
     };
     [push animateTransition:open];
     HARNESS_CHECK(title.alpha == 0);
@@ -639,6 +659,7 @@ void SGRequireClasses(NSArray *names) {
 @end
 
 #import "bar-pop.h"
+#import "edge-pop.h"
 
 @interface _TtC35ListUXPlatform_FreeTierPlaylistImpl23FTPSearchViewController : UIViewController
 @end
@@ -686,6 +707,10 @@ static void checkPlaylistSearchTransition(void) {
     NSLog(@"[harness] page zoom launched");
     self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
     self.window.traitOverrides.displayScale = 3;
+    if ([NSUserDefaults.standardUserDefaults boolForKey:@"checkEdge"]) {
+        self.window.rootViewController = [[EdgePop alloc] initWithRootViewController:[BarRoot new]];
+        return YES;
+    }
     if ([NSUserDefaults.standardUserDefaults boolForKey:@"checkBar"]) {
         checkPlaylistSearchTransition();
         self.window.rootViewController = [[BarPop alloc] initWithRootViewController:[BarRoot new]];

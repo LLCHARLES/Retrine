@@ -53,10 +53,12 @@ static UIView *separator(void) {
     self.selectionStyle = UITableViewCellSelectionStyleNone;
     self.backgroundConfiguration = [UIBackgroundConfiguration clearConfiguration];
 
-    _models = [[UISegmentedControl alloc] initWithItems:titles];
-    _models.accessibilityLabel = _name;
-    [_models addTarget:self action:@selector(chose) forControlEvents:UIControlEventValueChanged];
-    [_models.heightAnchor constraintGreaterThanOrEqualToConstant:44].active = YES;
+    if (titles.count > 1) {
+        _models = [[UISegmentedControl alloc] initWithItems:titles];
+        _models.accessibilityLabel = _name;
+        [_models addTarget:self action:@selector(chose) forControlEvents:UIControlEventValueChanged];
+        [_models.heightAnchor constraintGreaterThanOrEqualToConstant:44].active = YES;
+    }
 
     _summary = label(SGPagePrimary());
     _quality = label(SGPagePrimary());
@@ -108,7 +110,7 @@ static UIView *separator(void) {
     back.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [card insertSubview:back atIndex:0];
 
-    UIStackView *all = stack(UILayoutConstraintAxisVertical, 8, @[_models, card]);
+    UIStackView *all = stack(UILayoutConstraintAxisVertical, 8, _models ? @[_models, card] : @[card]);
     all.translatesAutoresizingMaskIntoConstraints = NO;
     [self.contentView addSubview:all];
     // Under the table's own height for the cell until it has measured it.
@@ -211,7 +213,7 @@ static UIView *separator(void) {
     _shape = shape;
 
     _models.selectedSegmentIndex = model;
-    SGFitSegments(_models, self.contentView.bounds.size.width);
+    if (_models) SGFitSegments(_models, self.contentView.bounds.size.width);
 
     _summary.text = [self summaryOf:model];
     NSInteger steps = [self stepsOf:model];
@@ -260,7 +262,7 @@ static UIView *separator(void) {
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    SGFitSegments(_models, self.contentView.bounds.size.width);
+    if (_models) SGFitSegments(_models, self.contentView.bounds.size.width);
 }
 
 - (void)title:(NSString *)title on:(UIButton *)button {
@@ -316,12 +318,14 @@ static UIView *separator(void) {
     BOOL partial = _store.state != SGModelReady && !self.update;
     SGModelAsk(partial ? (SGL(@"settings.dj.model.remove_paused", @"Remove the Paused Download?")) : self.removeTitle,
                partial ? [NSString stringWithFormat:SGL(@"settings.dj.model.free", @"It frees %@. A new download starts from the beginning."), SGModelBytes(_store.pausedBytes)] : self.removeMessage,
-               SGL(@"settings.dj.model.remove", @"Remove"), YES, ^{
-                   [self willRemove];
-                   [self.store remove];
-                   [self refresh];
-                   self->_changed();
-               });
+               SGL(@"settings.dj.model.remove", @"Remove"), YES, ^{ [self removeModel]; });
+}
+
+- (void)removeModel {
+    [self willRemove];
+    [self.store remove];
+    [self refresh];
+    _changed();
 }
 
 - (void)removeOthersTapped {

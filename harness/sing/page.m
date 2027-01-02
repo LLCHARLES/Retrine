@@ -341,6 +341,53 @@ int main(void) {
         SAY(!sg_refused, @"asking changes nothing of what Karaoke does");
         ((Song *)sg_song.track).URI = savedURI;
 
+        puts("The badge (SGStageReady): paused, nothing played yet, with Karaoke on at As sung");
+        play(NO);
+        SGStageResetAll();
+        SGSetSingLevel(1);
+        SGSetSingOn(YES);
+        __block BOOL told = NO, heard = NO;
+        id listener = [NSNotificationCenter.defaultCenter addObserverForName:SGSingChangedNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+            told = YES;
+            heard = SGStageReady();
+        }];
+        void (^width)(double) = ^(double percent) {
+            told = NO;
+            [defaults setDouble:percent forKey:SGKeyStageWidth];
+            SGStageChanged();
+            pass(2 * kWatchEvery);
+        };
+        for (NSNumber *bands in @[@YES, @NO]) {
+            NSString *source = bands.boolValue ? @"bands" : @"stems";
+            SGSetEnabled(SGKeyStageBands, bands.boolValue);
+            SGSetStageOn(YES);
+            // As at launch: Spotify's output is not started and nothing came through the chain.
+            atomic_store(&sg_outputStarted, false);
+            atomic_store(&sg_staged, false);
+            pass(kLinesGoneAfter + 2 * kWatchEvery);
+            SAY(SGSingChangesSound() && SGStageCurrentState() == SGSingStateWaiting && !SGStageReady(), @"%@, nothing moved: not ready, whatever Karaoke says", source);
+            width(120);
+            SAY(told && heard && SGStageReady() && !SGStageSounds(), @"%@, wider: ready and told so", source);
+            sg_refused = kOverAirPlay;
+            SAY(!SGStageReady(), @"%@ over AirPlay: not ready", source);
+            sg_refused = nil;
+            width(100);
+            SAY(told && !heard && !SGStageReady(), @"%@, as wide as recorded: not ready and told so", source);
+        }
+        atomic_store(&sg_outputStarted, true);
+        SGSetEnabled(SGKeyStageBands, YES);
+        SGSetStageOn(YES);
+        width(120);
+        play(YES);
+        pass(1);
+        SAY(SGStageReady() && SGStageSounds(), @"the bands playing: ready and heard");
+        play(NO);
+        SAY(SGStageReady() && !SGStageSounds(), @"paused: still ready, no longer heard");
+        [NSNotificationCenter.defaultCenter removeObserver:listener];
+        SGSetEnabled(SGKeyStageBands, NO);
+        SGStageResetAll();
+        SGSetSingOn(NO);
+
         puts("VoiceOver with Stage off");
         SGSetStageOn(NO);
         pass(0.2);

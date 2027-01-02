@@ -127,7 +127,8 @@ their check executable in the workflow.
 | `artist-artwork/build.sh` | Artist match and one-attempt identity rules against replayed catalog fixtures, plus the 30 MB clip cap and the Low Data policy. |
 | `appearance-accent/check.sh` | Catalyst Automatic accent ownership: page in front, playing cover, picked colour, real UIKit push/pop/tab/modal, and the player's Follow the cover combinations. |
 | `appearance-page/rows-check.sh` | Appearance rows of both looks, including the explicit-badge switches, the redesign's glass choices (unset and out-of-range values) and Saved mark carrying Plain checkmark's old switch over. |
-| `audio-effects/build.sh` | `route`, `presets` and `format`: isolated settings, preset-file and audio-format text assertions. |
+| `audio-effects/build.sh` | `route`, `presets` and `format`: isolated settings, Sound styles and song overrides across track changes, preset files and audio-format text. |
+| `chorus/build.sh` | Catalyst chorus and section detection, scrubber dividers and jump targets. |
 | `auto-translation-settings/check.sh` | Real Catalyst settings callbacks with fake providers. |
 | `autoeq/build.sh` | Default offline index/preset fixtures, not `online`. |
 | `clean-links/build.sh` | Pure URL-cleaning assertions. |
@@ -215,6 +216,7 @@ by merely compiling them.
 | `appearance-page/build.sh` | iOS simulator UI. |
 | `artist/build.sh` | iOS simulator UI. |
 | `audio-effects-page/build.sh` | iOS simulator UI. |
+| `player-sound/check.sh` | Simulator Sound sheet: tabs, retained style scroll, per-song settings, 15-band curve, chorus jump and dividers. |
 | `audio-effects/build-import.sh` | iOS simulator import page. |
 | `audio-effects/build-output.sh` | iOS simulator output control and render gate. |
 | `audio-effects/build-sim.sh` | iOS simulator audio chain. |

@@ -65,8 +65,8 @@ void SGSingResetMixer(void) {
     sg_stubSolo = -1;
     sg_level = 1.0f;
 }
-static float sg_stubSpread[SGStagePlaces] = {1, 1, 1, 1, 1};
-static float sg_stubGain[SGStagePlaces] = {1, 1, 1, 1, 1};
+static float sg_stubSpread[SGStagePlaces] = {1, 1, 1, 1, 1, 1, 1};
+static float sg_stubGain[SGStagePlaces] = {1, 1, 1, 1, 1, 1, 1};
 static BOOL sg_stageMute[SGStagePlaces], sg_stageSolo[SGStagePlaces];
 static NSInteger sg_activeSlot = -1;
 static NSString *sg_slotNames[kSGStageUserPresetCount];
@@ -170,7 +170,7 @@ NSString *SGStageStatusText(void) {
 NSString *SGStageStatusDetail(void) {
     return SGStageCurrentState() == SGSingStateLowPower ? SGL(@"settings.stage.note.low_power", @"Stage will resume when Low Power Mode is off. Until then the song plays as recorded.") : nil;
 }
-BOOL SGStagePartsApart(void) { return SGSingChosenModel() == SGSingModelStems || SGSingChosenModel() == SGSingModelCombined; }
+BOOL SGStagePartsApart(void) { return SGSingChosenModel() == SGSingModelStems || SGSingChosenModel() == SGSingModelCombined || SGSingChosenModel() == SGSingModelSix; }
 // Sing.x's stored sound, with its defaults and ranges; no engine to hand it to.
 static double storedNumber(NSString *key, double fallback, double low, double high) {
     id value = [NSUserDefaults.standardUserDefaults objectForKey:key];
@@ -217,6 +217,8 @@ BOOL SGStageReadLoudness(float loudness[SGStageParts]) {
     loudness[SGStageDrums] = (float)(0.02 + 0.3 * exp(-6 * beat));
     loudness[SGStageBass] = (float)(0.1 * (0.6 + 0.4 * sin(t * 6.3)));
     loudness[SGStageOther] = (float)(0.06 * (1 + 0.5 * sin(t * 2.1)));
+    loudness[SGStageGuitar] = (float)(0.1 * (1 + 0.5 * sin(t * 3.1)));
+    loudness[SGStagePiano] = (float)(0.1 * (1 + 0.5 * sin(t * 4.1)));
     return YES;
 }
 void SGStageResetSpots(void) {
@@ -261,7 +263,7 @@ void SGSingComputeUnitsChanged(void) {}
 - (BOOL)overCellular { return NO; }
 - (long long)pausedBytes { return SGSingModelPausedBytes(); }
 - (NSString *)error { return sg_failed ? @"The request timed out." : nil; }
-- (NSString *)sizeText { return @[@"210.4 MB", @"30.8 MB", @"21.9 MB", @"232.3 MB"][self.chosen]; }
+- (NSString *)sizeText { return @[@"210.4 MB", @"30.8 MB", @"21.9 MB", @"232.3 MB", @"158.7 MB"][self.chosen]; }
 // `-partly 1` on the launch line: Combined with Best quality there and Instruments not.
 - (NSArray<NSNumber *> *)missing {
     if (self.state != SGModelMissing) return @[];
@@ -284,8 +286,8 @@ void SGSingComputeUnitsChanged(void) {}
 SGModelStore *SGSingModels(void) {
     static FakeStore *store;
     if (!store) {
-        static const SGModelFiles none[4];
-        store = [[FakeStore alloc] initWithModels:none count:4 repo:@"" folder:@"Harness" key:SGKeySingModel];
+        static const SGModelFiles none[5];
+        store = [[FakeStore alloc] initWithModels:none count:5 repo:@"" folder:@"Harness" key:SGKeySingModel];
         store.notification = SGSingChangedNotification;
     }
     return store;
@@ -304,7 +306,7 @@ NSString *SGSingModelSizeText(void) { return SGSingModels().sizeText; }
 // `-update 1` on the launch line: the old model in place, its update not downloaded.
 BOOL SGSingModelUpdateAvailable(void) { return SGSingModelCurrentState() == SGSingModelReady && [NSUserDefaults.standardUserDefaults boolForKey:@"update"]; }
 BOOL SGSingModelUpdateDownloading(void) { return NO; }
-NSString *SGSingModelInUseSizeText(void) { return SGSingModelUpdateAvailable() ? @"489.7 MB" : @"210.4 MB"; }
+NSString *SGSingModelInUseSizeText(void) { return SGSingModelUpdateAvailable() ? @"489.7 MB" : SGSingModelSizeText(); }
 void SGSingDownloadModel(void) {}
 void SGSingCancelModelDownload(void) {}
 void SGSingDeleteModel(void) {}

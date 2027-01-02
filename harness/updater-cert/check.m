@@ -177,6 +177,30 @@ static SGUpdaterCertificate *load(NSDictionary *info) {
     return [SGUpdaterCertificate importP12:pfx password:pass profile:signedProfile(info) progress:nil error:NULL];
 }
 
+static void checkLegacy(BOOL wildcardProfile) {
+    NSMutableDictionary *entry = [stored mutableCopy];
+    NSMutableDictionary *legacy = [plist(entry[(__bridge id)kSecAttrGeneric]) mutableCopy];
+    CHECK([legacy[@"extensions"] boolValue] == wildcardProfile && [legacy[@"widgets"] isEqual:@NO]);
+    for (NSString *flag in @[@"extensions", @"widgets", @"supportsWidgets"]) {
+        NSMutableDictionary *altered = legacy.mutableCopy;
+        altered[flag] = @(![legacy[flag] boolValue]);
+        entry[(__bridge id)kSecAttrGeneric] = encode(altered);
+        stored = entry.copy;
+        SGUpdaterCertificate *tampered = SGUpdaterCertificate.all.firstObject;
+        CHECK(tampered && ![tampered withCredentials:^BOOL(NSData *data, NSString *password, NSData *cms) { exit(1); }]);
+    }
+    [legacy removeObjectForKey:@"supportsWidgets"];
+    NSData *old = encode(legacy);
+    entry[(__bridge id)kSecAttrGeneric] = old;
+    stored = entry.copy;
+    SGUpdaterCertificate *listed = SGUpdaterCertificate.all.firstObject;
+    CHECK(listed.canKeepExtensions && listed.needsWidgetCheck);
+    CHECK([listed withCredentials:^BOOL(NSData *data, NSString *password, NSData *cms) {
+        return listed.canKeepWidgets && !listed.needsWidgetCheck && [data isEqual:pfx] && [password isEqual:pass];
+    }]);
+    CHECK([stored[(__bridge id)kSecAttrGeneric] isEqual:old]);
+}
+
 static void rejects(NSData *data, NSString *password, NSData *profile, SGUpdaterImportError expected) {
     SGUpdaterImportError failure = SGUpdaterImportNone;
     CHECK(![SGUpdaterCertificate importP12:data password:password profile:profile progress:nil error:&failure]);
@@ -399,7 +423,8 @@ int main(void) {
         entitlements[@"application-identifier"] = @"TEAM012345.com.example.app";
         entitlements[@"get-task-allow"] = @NO;
         item = load(info);
-        CHECK([item.kind isEqual:@"adhoc"] && !item.canKeepExtensions && !item.canKeepWidgets);
+        CHECK([item.kind isEqual:@"adhoc"] && item.canKeepExtensions && item.canKeepWidgets);
+        checkLegacy(NO);
         CHECK([item allowsBundleID:@"com.example.app"] && ![item allowsBundleID:@"com.example.app.widget"]);
         CHECK([item remove]);
         [info removeObjectForKey:@"ProvisionedDevices"];
@@ -416,7 +441,8 @@ int main(void) {
         CHECK([item remove]);
         entitlements[@"com.apple.security.application-groups"] = @[@"group.com.example.shared", @"group.com.other"];
         item = load(info);
-        CHECK(item && !item.canKeepWidgets);
+        CHECK(item.canKeepWidgets);
+        checkLegacy(YES);
         CHECK([item remove]);
         entitlements[@"com.apple.security.application-groups"] = @[@"group.*"];
         item = load(info);

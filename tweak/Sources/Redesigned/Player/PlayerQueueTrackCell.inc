@@ -20,6 +20,7 @@ static UIView *rowGrip(UIView *view) {
 - (void)slideTo:(CGFloat)offset animated:(BOOL)animated;
 @property(nonatomic, weak) UIImageView *modeImage;
 @property(nonatomic, weak) SGRPlayerQueueController *motionSheet;
+@property(nonatomic, strong) UIImage *originalCover;
 - (UILayoutGuide *)artGuide;
 @property (nonatomic, strong) SPTPlayerTrack *currentOccurrence;
 @property (nonatomic, copy) NSArray<UIAccessibilityCustomAction *> *(^accessibilityActionsProvider)(void);
@@ -57,6 +58,12 @@ static UIView *rowGrip(UIView *view) {
     CGFloat width = MAX(fabs(offset), fabs(_revealOffset)) - SGRPlayerSideMargin;
     CGFloat x = _revealOffset > 0 ? offset - width : CGRectGetWidth(self.bounds) + offset;
     _pill.frame = CGRectMake(x, CGRectGetMidY(self.bounds) - height / 2, width, height);
+}
+// An editing cell gives its reorder control every touch on the trailing side, even one on the pill in front of it.
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    UIView *hit = [super hitTest:point withEvent:event];
+    UIView *pill = hit && _pill ? [_pill hitTest:[self convertPoint:point toView:_pill] withEvent:event] : nil;
+    return pill ?: hit;
 }
 - (void)slideTo:(CGFloat)offset animated:(BOOL)animated {
     UIButton *pill = _pill;
@@ -132,6 +139,7 @@ static UIView *rowGrip(UIView *view) {
     [self.swipeOwner forgetSwipeCell:self];
     [self slideTo:0 animated:NO];
     self.motionSheet = nil;
+    self.originalCover = nil;
     [SGRExtraCovers() forget:self];
     SGRForgetBarsRow(self, SGRBarsQueue);
     self.currentOccurrence = nil;

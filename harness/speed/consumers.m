@@ -17,7 +17,7 @@ static BOOL sg_testMasterOn;
 static SGPlayerOutputWatcher sg_testWatcher;
 static SGPlayerOutputEffects sg_testEffects;
 static dispatch_semaphore_t detached;
-static SGPlayerOutputProcessor sg_testReader;
+static SGPlayerOutputProcessor sg_testReader, sg_testRawReader;
 static int sg_setEffectsCalls, sg_setReaderCalls;
 static BOOL sg_engineAlive;
 static float sg_engineGain = 0.5f;
@@ -49,6 +49,7 @@ void SGPlayerSetOutputEffects(SGPlayerOutputEffects e) {
     if (!e && detached) dispatch_semaphore_signal(detached);
 }
 void SGPlayerSetOutputReader(SGPlayerOutputProcessor r) { sg_testReader = r; ++sg_setReaderCalls; }
+void SGPlayerSetRawOutputReader(SGPlayerOutputProcessor r) { sg_testRawReader = r; }
 void SGPlayerSetOutputProcessing(SGPlayerOutputEffects e, SGPlayerOutputProcessor r) {
     SGPlayerSetOutputEffects(e);
     SGPlayerSetOutputReader(r);
@@ -109,6 +110,10 @@ static OSStatus mockGetFormat(AudioUnit u, AudioUnitPropertyID p, AudioUnitScope
 #undef AudioUnitGetProperty
 
 static int readerCalls;
+static float lyricsSample;
+static void testLyricsReader(const float *mono, UInt32 frames, double rate) {
+    lyricsSample = frames ? mono[0] : -1;
+}
 static float readerLastSample;
 static void testVisReader(const float *mono, UInt32 frames, double rate) {
     ++readerCalls;
@@ -146,9 +151,15 @@ int main(void) {
         HARNESS_CHECK(sg_testEffects == renderEffects && sg_testReader == readOutput);
 
         for (int i = 0; i < 64; ++i) l[i] = r[i] = 0.8f;
+        SGAudioSetLyricsTap(testLyricsReader);
+        HARNESS_CHECK(sg_testRawReader && sg_testReader);
+        sg_testRawReader(&flags, 64, &buf.list);
         HARNESS_CHECK(sg_testEffects(l, r, 64, 44100, 0));
         sg_testReader(&flags, 64, &buf.list);
+        HARNESS_CHECK(lyricsSample == 0.8f);
         HARNESS_CHECK(readerCalls == 2 && fabsf(readerLastSample - 0.4f) < 1e-5f);
+        SGAudioSetLyricsTap(NULL);
+        HARNESS_CHECK(!sg_testRawReader && sg_testReader);
 
         // Toggle master effects OFF -> finish the delayed tail before detaching; reader stays live.
         sg_testMasterOn = NO;

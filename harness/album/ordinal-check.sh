@@ -16,6 +16,7 @@ xcrun clang -target "$(uname -m)-apple-ios17.0-macabi" -fobjc-arc -g -O0 -isysro
     "$HERE/../catalyst-start.c" "$OUT/AlbumRows.m" "$HERE/ordinal-check.m" "$HERE/../shared/bars-player.m" \
     "$SRC/Core/SGLog.m" "$SRC/Core/SGPrefs.m" "$SRC/Core/SGViewTree.m" "$SRC/Core/SGLocalize.m" \
     "$SRC/Redesigned/Kit/SGRPlayingBarsView.m" "$SRC/Redesigned/Kit/SGRRestyle.m" \
+    "$SRC/Redesigned/Kit/SGRLeadingStar.m" "$HERE/../shared/leading-star.m" \
     "$SRC/Redesigned/Album/AlbumCredits.m" "$SRC/Redesigned/Album/AlbumSpotifyCounts.m" \
     "$SRC/Redesigned/Album/AlbumPlaysPlace.m" "$SRC/Redesigned/Album/AlbumPlaysText.m" \
     "$SRC/Shared/AdBlock/Protobuf.m" "$SRC/Shared/SpotifyMetadata/SGSpotifyCounts.m" \
@@ -40,6 +41,10 @@ check() {
         -spotifyglass.redesign.album.playCounts.source 0 -spotifyglass.redesign.album.trackNumbers "$1" \
         -spotifyglass.redesign.playingBars "$2" -AppleLanguages '(en)' -AppleLocale en_US
 }
+sh "$HERE/../launch-catalyst.sh" "$APP" 'PASS late saved control binding and owner teardown' \
+    --env "ORDINAL_CACHE=$OUT" --args \
+    -spotifyglass.redesign.album.playCounts.place 0 -spotifyglass.redesign.album.playCounts.source 0 \
+    -spotifyglass.redesign.album.trackNumbers NO -spotifyglass.redesign.playingBars NO -AppleLanguages '(en)' -AppleLocale en_US
 sh "$HERE/../launch-catalyst.sh" "$APP" 'PASS intrinsic album wrapping and late counts' \
     --env "ORDINAL_CACHE=$OUT" --args \
     -spotifyglass.redesign.album.playCounts.place 1 -spotifyglass.redesign.album.playCounts.source 1 \

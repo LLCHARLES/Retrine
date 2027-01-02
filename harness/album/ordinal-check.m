@@ -4,6 +4,7 @@
 #import "Core/SGDataRoot.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRPlayingBarsView.h"
+#import "Redesigned/Kit/SGRLeadingStar.h"
 #import "Redesigned/Kit/SGRCoverRead.h"
 #import "Redesigned/Theme/SGRTheme.h"
 #import "Album.h"
@@ -13,6 +14,7 @@
 #import "../harness-wait.h"
 #define SGR_TRACK_LINKS_RESTYLE 1
 #import "track-only.h"
+extern BOOL fixtureLeadingStar;
 
 static NSString *const firstURI = @"spotify:track:0000000000000000000001";
 @interface SGAlbumQueuePage : NSObject @end
@@ -41,6 +43,7 @@ NSNotificationName const SGRPlayerVisibilityDidChangeNotification = @"FixturePla
 const CGFloat SGRSideMargin = 16, SGRRadiusArtwork = 12, SGRRadiusCover = 8;
 BOOL SGRedesignedUI(void) { return YES; }
 BOOL SGRReduceMotion(void) { return NO; }
+BOOL SGRReduceTransparency(void) { return NO; }
 static BOOL increasedContrast;
 BOOL SGRIncreaseContrast(void) { return increasedContrast; }
 UIColor *SGRAccent(void) { return UIColor.greenColor; }
@@ -353,7 +356,7 @@ static void checkCrowded(UIView *page) {
         HARNESS_CHECK(!CGRectIntersectsRect(plays, saved) && !CGRectIntersectsRect(plays, more));
         if (!download.hidden) {
             CGRect arrow = [download convertRect:download.bounds toView:cell];
-            HARNESS_CHECK(CGRectGetWidth(arrow) == 16 && CGRectGetMidX(more) - CGRectGetMidX(arrow) == 80);
+            HARNESS_CHECK(CGRectGetWidth(arrow) == 16 && CGRectGetMidX(more) - CGRectGetMidX(arrow) == 64);
             HARNESS_CHECK(CGRectGetMaxX(heading) <= CGRectGetMinX(arrow) && CGRectGetMaxX(credit) <= CGRectGetMinX(arrow));
             HARNESS_CHECK(CGRectGetMaxX(plays) <= CGRectGetMinX(arrow) - 8 && fabs(CGRectGetMidY(arrow) - CGRectGetMidY(cell.bounds)) < 1);
             UIImageView *picture = find(heart.superview, UIImageView.class);
@@ -582,6 +585,72 @@ static void setNeutral(BOOL on) {
     [NSNotificationCenter.defaultCenter postNotificationName:SGRAlbumNeutralPlayingTrackDidChangeNotification object:nil];
 }
 
+static void setHidePlayingSavedMark(BOOL on) {
+    SGSetEnabled(SGRKeyAlbumHidePlayingSavedMark, on);
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRAlbumHidePlayingSavedMarkDidChangeNotification object:nil];
+}
+
+static void checkSavedLifecycle(UIView *page) {
+    HARNESS_CHECK(!SGRLeadingStarOn() && SGRAlbumPlayCountsWhere() == SGRAlbumPlayCountsOff);
+    setHidePlayingSavedMark(YES);
+    UICollectionViewCell *cell = child(page, _TtC12Element_List18CollectionViewCell.class, CGRectMake(0, 0, 390, 64), nil);
+    UIView *row = trackRow(cell);
+    UIView *box = child(row, _TtCC36CreativeWorkPlatform_RetrievalRowKit21RetrievalRowElementUI9TitleView.class, CGRectMake(16, 8, 310, 22), nil);
+    UILabel *title = child(box, UILabel.class, box.bounds, nil);
+    title.text = @"First";
+    child(row, UIControl.class, CGRectMake(334, 8, 48, 48), @"Components.UI.ContextMenuButton-0000000000000000000001");
+    SGRFixturePlayingTrack(firstURI);
+    layout(cell);
+    UIButton *button = child(row, UIButton.class, CGRectMake(286, 8, 48, 48), nil);
+    CALayer *mask = [CALayer layer];
+    mask.frame = button.bounds;
+    mask.backgroundColor = UIColor.blackColor.CGColor;
+    button.layer.mask = mask;
+    button.isAccessibilityElement = YES;
+    void (^restored)(void) = ^{
+        HARNESS_CHECK(button.layer.mask == mask && button.userInteractionEnabled && button.isAccessibilityElement);
+    };
+    void (^hidden)(void) = ^{
+        HARNESS_CHECK(button.layer.mask && button.layer.mask != mask && CGRectIsEmpty(button.layer.mask.bounds));
+        HARNESS_CHECK(!button.userInteractionEnabled && !button.isAccessibilityElement);
+    };
+    button.accessibilityIdentifier = @"Components.UI.AddToButton-late";
+    button.selected = YES;
+    hidden();
+    button.selected = NO;
+    restored();
+    button.selected = YES;
+    hidden();
+    [row removeFromSuperview];
+    restored();
+    button.hidden = YES;
+    button.selected = NO;
+    button.hidden = NO;
+    button.selected = YES;
+    restored();
+
+    static char key;
+    __weak UIView *released;
+    @autoreleasepool {
+        UIView *owner = [[UIView alloc] initWithFrame:row.bounds];
+        released = owner;
+        [owner addSubview:row];
+        SGRConcealSavedMark(owner, &key, row);
+        hidden();
+    }
+    HARNESS_CHECK(!released && !row.superview);
+    restored();
+    button.alpha = 0;
+    button.alpha = 1;
+    button.selected = NO;
+    button.selected = YES;
+    restored();
+    SGRFixturePlayingTrack(nil);
+    setHidePlayingSavedMark(NO);
+    puts("PASS late saved control binding and owner teardown");
+    exit(0);
+}
+
 static void check(UIView *page) {
     BOOL numbers = SGFlag(SGRKeyAlbumTrackNumbers, NO), bars = SGRPlayingBarsEnabled();
     NSCollectionLayoutSize *size = [NSCollectionLayoutSize sizeWithWidthDimension:[NSCollectionLayoutDimension fractionalWidthDimension:1]
@@ -652,6 +721,87 @@ static void check(UIView *page) {
                       fabs(CGRectGetMidX(frame) - 318) < .001 && fabs(CGRectGetMidY(frame) - 32) < .001);
     };
     checkDisk(disk);
+    UIButton *add = child(row, UIButton.class, CGRectMake(286, 8, 48, 48), @"Components.UI.AddToButton-1");
+    CALayer *originalMask = [CALayer layer];
+    originalMask.frame = add.bounds;
+    originalMask.backgroundColor = UIColor.blackColor.CGColor;
+    add.layer.mask = originalMask;
+    add.isAccessibilityElement = YES;
+    add.selected = YES;
+    SGRFixturePlayingTrack(firstURI);
+    layout(cell);
+    void (^restored)(void) = ^{
+        HARNESS_CHECK(add.layer.mask == originalMask && add.userInteractionEnabled && add.isAccessibilityElement);
+    };
+    void (^concealed)(void) = ^{
+        HARNESS_CHECK(add.layer.mask && add.layer.mask != originalMask && CGRectIsEmpty(add.layer.mask.bounds));
+        HARNESS_CHECK(!add.userInteractionEnabled && !add.isAccessibilityElement && !add.hidden && add.alpha == 1);
+    };
+    restored();
+    CGFloat occupiedWidth = title.bounds.size.width;
+    CGRect occupiedCount = count.frame;
+    HARNESS_CHECK(CGRectGetMidX([disk convertRect:disk.bounds toView:row]) < 318);
+    setHidePlayingSavedMark(YES);
+    HARNESS_CHECK(cell.layer.needsLayout);
+    checkDisk(disk);
+    concealed();
+    HARNESS_CHECK(count.superview && CGRectGetMaxX(count.frame) > CGRectGetMaxX(occupiedCount));
+    HARNESS_CHECK(title.bounds.size.width > occupiedWidth);
+    add.selected = NO;
+    [cell layoutIfNeeded];
+    restored();
+    HARNESS_CHECK(CGRectEqualToRect(count.frame, occupiedCount));
+    add.selected = YES;
+    checkDisk(disk);
+    concealed();
+    add.alpha = 0;
+    restored();
+    add.alpha = 1;
+    concealed();
+    setHidePlayingSavedMark(NO);
+    [cell layoutIfNeeded];
+    restored();
+    SGRFixturePlayingTrack(nil);
+    setHidePlayingSavedMark(YES);
+    layout(cell);
+    restored();
+    signal.hidden = NO;
+    [cell layoutIfNeeded];
+    concealed();
+    signal.hidden = YES;
+    [cell layoutIfNeeded];
+    restored();
+    [add removeFromSuperview];
+    signal.hidden = NO;
+    layout(cell);
+    for (NSString *name in @[@"Components.UI.AddedToButton", @"Components.UI.CurateUndoButton", @"Components.UI.CurationButton"]) {
+        UIButton *button = child(row, UIButton.class, add.frame, name);
+        [cell layoutIfNeeded];
+        BOOL unsaved = [name isEqual:@"Components.UI.CurationButton"];
+        HARNESS_CHECK((button.layer.mask == nil) == unsaved && button.userInteractionEnabled == unsaved);
+        [button removeFromSuperview];
+        HARNESS_CHECK(!button.layer.mask && button.userInteractionEnabled);
+    }
+    signal.hidden = YES;
+    setHidePlayingSavedMark(NO);
+    layout(cell);
+    fixtureLeadingStar = YES;
+    CGRect countWithDownload = count.frame;
+    UIView *stack = child(row, UIView.class, CGRectMake(286, 8, 48, 48), @"Encore.StackView");
+    UIButton *undo = child(stack, UIButton.class, stack.bounds, @"Components.UI.CurateUndoButton");
+    stack.hidden = YES;
+    layout(cell);
+    HARNESS_CHECK(!SGFirstView(row, ^BOOL(UIView *v) { return [v.accessibilityIdentifier isEqual:SGRPlainCheckIdentifier]; }));
+    stack.hidden = NO;
+    checkDisk(disk);
+    UIView *star = SGFirstView(row, ^BOOL(UIView *v) { return [v.accessibilityIdentifier isEqual:SGRPlainCheckIdentifier]; });
+    HARNESS_CHECK(star.superview == row && CGRectEqualToRect(star.frame, CGRectMake(3, 27, 10, 10)));
+    HARNESS_CHECK(!undo.hidden && !undo.userInteractionEnabled && CGRectEqualToRect(count.frame, countWithDownload));
+    stack.hidden = YES;
+    HARNESS_CHECK(!star.superview && undo.userInteractionEnabled);
+    [stack removeFromSuperview];
+    layout(cell);
+    fixtureLeadingStar = NO;
     disk.hidden = YES;
     [cell layoutIfNeeded];
     HARNESS_CHECK(disk.contentMode == UIViewContentModeScaleToFill);
@@ -728,9 +878,9 @@ static void check(UIView *page) {
 
     signal.hidden = NO;
     SGRFixturePlayingTrack(firstURI);
-    Method add = class_getInstanceMethod(CALayer.class, @selector(addAnimation:forKey:));
+    Method addAnimation = class_getInstanceMethod(CALayer.class, @selector(addAnimation:forKey:));
     Method probe = class_getInstanceMethod(CALayer.class, @selector(ordinal_addAnimation:forKey:));
-    method_exchangeImplementations(add, probe);
+    method_exchangeImplementations(addAnimation, probe);
     watchCell = cell.layer;
     watchRow = row.layer;
     hierarchyChanges = animatedPasses = 0;
@@ -738,7 +888,7 @@ static void check(UIView *page) {
         cell.bounds = CGRectMake(0, 0, 390, 52);
         layout(cell);
     }];
-    method_exchangeImplementations(add, probe);
+    method_exchangeImplementations(addAnimation, probe);
     HARNESS_CHECK(resizeAnimations && animatedPasses && passes <= 3 && rowPasses <= 3 && titlePasses <= 3);
     if (geometryAnimations || hierarchyChanges)
         HARNESS_FAIL(@"%lu geometry animations, %lu insertions", (unsigned long)geometryAnimations, (unsigned long)hierarchyChanges);
@@ -1004,7 +1154,38 @@ static void check(UIView *page) {
         setNeutral(YES);
         layout(cell);
         HARNESS_CHECK(bandIn(cell));
+        fixtureLeadingStar = YES;
+        UIView *saved = child(row, UIButton.class, CGRectMake(rtl ? 56 : 256, 8, 48, 48), @"Components.UI.AddedToButton");
+        layout(cell);
+        UIView *playingStar = SGFirstView(row, ^BOOL(UIView *v) { return [v.accessibilityIdentifier isEqual:SGRPlainCheckIdentifier]; });
+        HARNESS_CHECK(playingStar.superview == row && bandIn(cell) && !dotIn(row));
+        HARNESS_CHECK(playingStar.center.x == (rtl ? 352 : 8));
+        saved.hidden = YES;
+        [cell layoutIfNeeded];
+        HARNESS_CHECK(!playingStar.superview && bandIn(cell) && (dotIn(row) != nil) == numbers);
+        saved.hidden = NO;
+        [cell layoutIfNeeded];
+        HARNESS_CHECK(playingStar.superview == row && !dotIn(row));
+        setHidePlayingSavedMark(YES);
+        [cell layoutIfNeeded];
+        HARNESS_CHECK(!playingStar.superview && saved.layer.mask && !saved.userInteractionEnabled);
+        HARNESS_CHECK(bandIn(cell) && (dotIn(row) != nil) == numbers);
+        setNeutral(NO);
+        [cell layoutIfNeeded];
+        HARNESS_CHECK(!bandIn(cell) && !dotIn(row) && saved.layer.mask);
+        HARNESS_CHECK(!SGFirstView(row, ^BOOL(UIView *v) { return [v.accessibilityIdentifier isEqual:SGRPlainCheckIdentifier]; }));
+        setNeutral(YES);
+        setHidePlayingSavedMark(NO);
+        [cell layoutIfNeeded];
+        playingStar = SGFirstView(row, ^BOOL(UIView *v) { return [v.accessibilityIdentifier isEqual:SGRPlainCheckIdentifier]; });
+        HARNESS_CHECK(playingStar.superview == row && bandIn(cell) && !dotIn(row));
         [cell prepareForReuse];
+        HARNESS_CHECK(!playingStar.superview && saved.userInteractionEnabled);
+        saved.hidden = YES;
+        saved.hidden = NO;
+        HARNESS_CHECK(!playingStar.superview);
+        [saved removeFromSuperview];
+        fixtureLeadingStar = NO;
         plain();
         NSParagraphStyle *original = [title.attributedText attribute:NSParagraphStyleAttributeName atIndex:0 effectiveRange:NULL];
         HARNESS_CHECK(original.firstLineHeadIndent == 16 && original.headIndent == 0 && CGRectEqualToRect(title.frame, box.bounds));
@@ -1051,21 +1232,47 @@ static void check(UIView *page) {
     [row layoutIfNeeded];
     [cell layoutIfNeeded];
     HARNESS_CHECK(CGRectGetMaxX([title convertRect:title.bounds toView:row]) == (numbers ? 354 : 374));
-    setNeutral(YES);
+    [row addSubview:add];
+    add.frame = CGRectMake(56, 8, 48, 48);
+    setHidePlayingSavedMark(YES);
     layout(cell);
-    HARNESS_CHECK(!bandIn(cell));
-    SGRFixturePlayingTrack(@"spotify:track:0000000000000000000002");
-    HarnessWhen(@"the neutral row follows the player", ^BOOL{ return bandIn(cell) != nil; }, ^{
-        SGRFixturePlayingTrack(nil);
-        HarnessWhen(@"the neutral row leaves with its track", ^BOOL{ return !bandIn(cell); }, ^{
-            HARNESS_CHECK(list.dataSource == source);
-            setNeutral(NO);
-            [track removeFromSuperview];
-            [cell.contentView addSubview:[UIView new]];
+    restored();
+    NSString *secondURI = @"spotify:track:0000000000000000000002";
+    SGRFixturePlayingTrack(secondURI);
+    HarnessWhen(@"the saved mark follows playback without neutral styling", ^BOOL{ return !add.userInteractionEnabled; }, ^{
+        concealed();
+        HARNESS_CHECK(!bandIn(cell));
+        SGRFixturePlayingTrack(firstURI);
+        HarnessWhen(@"the saved mark returns on track change", ^BOOL{ return add.userInteractionEnabled; }, ^{
+            restored();
+            setNeutral(YES);
             layout(cell);
-            HARNESS_CHECK(!number.superview && CGRectEqualToRect(title.frame, box.bounds) && CGAffineTransformIsIdentity(line.transform));
-            puts("PASS ordinal geometry, credits, compact fit, badge, playback, count, RTL, resize and reuse");
-            exit(0);
+            HARNESS_CHECK(!bandIn(cell));
+            SGRFixturePlayingTrack(secondURI);
+            HarnessWhen(@"the neutral row follows the player", ^BOOL{ return bandIn(cell) != nil; }, ^{
+                concealed();
+                SGRFixturePlayingTrack(nil);
+                HarnessWhen(@"the neutral row leaves with its track", ^BOOL{ return !bandIn(cell); }, ^{
+                    restored();
+                    HARNESS_CHECK(list.dataSource == source);
+                    setNeutral(NO);
+                    signal.hidden = NO;
+                    layout(cell);
+                    concealed();
+                    [cell prepareForReuse];
+                    restored();
+                    add.selected = NO;
+                    add.selected = YES;
+                    restored();
+                    setHidePlayingSavedMark(NO);
+                    [track removeFromSuperview];
+                    [cell.contentView addSubview:[UIView new]];
+                    layout(cell);
+                    HARNESS_CHECK(!number.superview && CGRectEqualToRect(title.frame, box.bounds) && CGAffineTransformIsIdentity(line.transform));
+                    puts("PASS ordinal geometry, credits, compact fit, badge, playback, count, RTL, resize and reuse");
+                    exit(0);
+                });
+            });
         });
     });
 }
@@ -1083,6 +1290,10 @@ static void check(UIView *page) {
     host.traitOverrides.preferredContentSizeCategory = UIContentSizeCategoryLarge;
     UIView *page = child(host.view, _TtC32CreativeWorkPlatform_TemplateKit28CreativeWorkTemplateListView.class, CGRectMake(0, 0, 390, 300), nil);
     SGRAlbumSetTitle(page, @"Album");
+    if (SGRAlbumPlayCountsWhere() == SGRAlbumPlayCountsOff) {
+        dispatch_async(dispatch_get_main_queue(), ^{ checkSavedLifecycle(page); });
+        return;
+    }
     if (SGRAlbumUsesSpotifyCounts()) {
         host.traitOverrides.displayScale = 3;
         [SGRAlbumSpotifyCountsStore() loadAlbum:[SGAlbumQueuePage albumURI:host] completion:^(NSDictionary *counts) {
@@ -1109,6 +1320,7 @@ int main(int argc, char **argv) {
     @autoreleasepool {
         // Left on by a launch that failed midway.
         [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyAlbumNeutralPlayingTrack];
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyAlbumHidePlayingSavedMark];
         return UIApplicationMain(argc, argv, nil, NSStringFromClass(OrdinalApp.class));
     }
 }

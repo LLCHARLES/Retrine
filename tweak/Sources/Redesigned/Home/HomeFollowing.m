@@ -18,6 +18,7 @@ static char followingKey, cacheKey;
 
 @interface SGRFollowingPage : NSObject
 @property (nonatomic, copy) NSArray<SGSpotifyRelease *> *items;
+@property (nonatomic, copy) NSSet<NSString *> *primaryEditions, *primaryUPCs;
 @property (nonatomic, copy) NSString *next;
 @property (nonatomic) CFTimeInterval received;
 @end
@@ -157,12 +158,15 @@ static char followingKey, cacheKey;
     calendar.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
     calendar.dateFormat = @"yyyy-MM-dd";
     NSArray *combined = [items arrayByAddingObjectsFromArray:_page.items ?: @[]];
-    NSArray *ordered = SGSpotifyFollowingReleases(combined, [calendar stringFromDate:NSDate.date]);
+    NSSet<NSString *> *editions = _page.primaryEditions, *codes = _page.primaryUPCs;
+    NSArray *ordered = SGSpotifyFollowingReleases(combined, [calendar stringFromDate:NSDate.date], &editions, &codes);
     SGRFollowingPage *page = [SGRFollowingPage new];
+    page.primaryEditions = editions;
+    page.primaryUPCs = codes;
     page.items = [ordered subarrayWithRange:NSMakeRange(0, MIN(ordered.count, retainedReleases))];
     page.next = [next isEqual:_page.next] ? nil : next;
     page.received = CACurrentMediaTime();
-    if (page.items.count) objc_setAssociatedObject(_account, &cacheKey, page, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(_account, &cacheKey, page, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     [self show:page];
 }
 - (void)show:(SGRFollowingPage *)page {
@@ -171,7 +175,7 @@ static char followingKey, cacheKey;
     if (page && !_heading) {
         _heading = [UILabel new];
         _heading.font = [UIFont boldSystemFontOfSize:20];
-        _heading.text = SGL(@"settings.artist.releases.latest", @"Latest releases");
+        _heading.text = SGL(@"settings.artist.hide.appears_on.title", @"Appears on");
         _heading.accessibilityTraits = UIAccessibilityTraitHeader;
         _more = [UIButton buttonWithType:UIButtonTypeSystem];
         [_more setTitle:SGL(@"menu.more", @"More") forState:UIControlStateNormal];
@@ -222,7 +226,6 @@ static char followingKey, cacheKey;
     SGRReleaseCard *cell = [list dequeueReusableCellWithReuseIdentifier:@"release" forIndexPath:path];
     SGSpotifyRelease *item = _visible[path.item];
     NSString *detail = item.artist.length ? [NSString stringWithFormat:@"%@ · %@", item.artist, item.date] : item.date;
-    if (item.featured) detail = [NSString stringWithFormat:@"%@ · %@", SGL(@"settings.artist.hide.appears_on.title", @"Appears on"), detail];
     [cell display:item detail:detail];
     return cell;
 }

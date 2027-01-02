@@ -56,7 +56,7 @@ NSNotificationName const SGPixieLyricsProgress = @"SGPixieLyricsProgress";
 #pragma mark - SGRAccent.x, SGRRepaint.x
 
 UIColor *SGRAccentColor(void) { return nil; }
-BOOL SGRPlainCheckOn(void) { return NO; }
+SGRPlayerAddStyle SGRPlayerAddStyleChosen(void) { return SGRPlayerAddStyleOff; }
 // Spotify's own green is kept, so no color is swapped (PlayerCoverAccent.x asks).
 NSInteger SGRAccentRGB(void) { return 0x1ED760; }
 BOOL SGRAccentSwap(CGFloat *r, CGFloat *g, CGFloat *b) { return NO; }
@@ -231,13 +231,7 @@ NSNotificationName const SGTrackColorsChanged = @"harness.ink";
 NSNumber *SGTrackColorRGB(NSString *field, NSString *track, NSString *album) { return nil; }
 NSString *const SGDJMark = @"fixture.dj:";
 void SGGestureAttach(UIView *host) {}
-SGRSavedMark SGRSavedMarkChosen(void) { return SGRSavedMarkSpotify; }
-NSString *SGRSaveSymbol(BOOL saved) {
-    SGRSavedMark mark = SGRSavedMarkChosen();
-    if (mark == SGRSavedMarkStar) return saved ? @"star.fill" : @"star";
-    if (mark == SGRSavedMarkPlainCheck) return saved ? @"checkmark" : @"plus";
-    return saved ? @"checkmark.circle.fill" : @"plus.circle";
-}
+SGRAddGlyph SGRPlayerAddGlyph(BOOL saved, BOOL enabled) { return SGRAddGlyphSpotify; }
 void SGListeningReplayPending(BOOL pending) {}
 void SGListeningReplayed(int64_t at) {}
 NSString *SGAccountAttribute(NSString *key) { return nil; }
@@ -312,6 +306,18 @@ static struct objc_method_description playerMethod(SEL selector) {
 - (void)forwardInvocation:(NSInvocation *)invocation {
     sg_playerCommands++;
     NSLog(@"[harness] player command %@", NSStringFromSelector(invocation.selector));
+    if (getenv("HARNESS_QUEUE_RETURN") && invocation.selector == @selector(skipToNextTrackWithOptions:track:)) {
+        __unsafe_unretained SPTPlayerTrack *picked;
+        [invocation getArgument:&picked atIndex:3];
+        NSArray *future = sg_state.future;
+        NSUInteger next = [future indexOfObjectIdenticalTo:picked] + 1;
+        sg_track = [SGURIString(picked.URI) componentsSeparatedByString:@":"].lastObject;
+        SPTPlayerState *state = [SPTPlayerState new];
+        [state setValue:picked forKey:@"track"];
+        [state setValue:@YES forKey:@"isPlaying"];
+        [state setValue:[future subarrayWithRange:NSMakeRange(next, future.count - next)] forKey:@"future"];
+        SGRHarnessReport(state);
+    }
     if (invocation.methodSignature.methodReturnLength == sizeof(id) && invocation.methodSignature.methodReturnType[0] == '@') {
         id none = nil;
         [invocation setReturnValue:&none];
@@ -331,6 +337,7 @@ NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *trackID) { return sg_
 void SGKaraokeKeepLines(NSString *trackID, NSArray<SGKaraokeLine *> *lines) { sg_lines = lines; }
 void SGKaraokeRequestLyrics(NSString *trackID) {}
 NSNotificationName const SGKaraokeLinesKeptNotification = @"harness.karaokeLinesKept";
+#import "../lyrics/timing-stubs.inc"
 static BOOL sg_looking;   // the `late` scenario: the lines are still being looked for
 static BOOL sg_lookupFailed;
 void SGRHarnessLooking(BOOL looking) { sg_looking = looking; }
@@ -460,6 +467,7 @@ void SGLyricsPickRecord(NSString *trackID, NSDictionary *record, BOOL (^current)
 UIViewController *SGLyricsSourcesPage(void) { return nil; }
 void SGLyricsFillWordsChanged(void) {}
 void SGLyricsWordTimingChanged(void) {}
+SGModRow *SGLrcLibServerRow(void) { return SGModRow.new; }
 SGModRow *SGDeezerARLRow(void) { return SGModRow.new; }
 SGModRow *SGSpicyLyricsKeyRow(void) { return SGModRow.new; }
 void SGLrcLibSearch(NSString *title, NSString *artist, NSInteger seconds, void (^done)(NSArray<NSDictionary *> *records)) {
@@ -595,12 +603,16 @@ void SGAudioSetOutputReader(SGAudioOutputReader reader) {
 
 // Sing (the mic on the lyrics, SGRSingButton.m): never available, as on a phone that cannot run it.
 #import "Shared/Sing/Sing.h"
+#import "Shared/Sing/SGStageReady.h"
 #import "Core/SGPrefs.h"
 NSString *const SGSingChangedNotification = @"harness.singChanged";
-static BOOL stageSounds;
-BOOL SGStageSounds(void) { return stageSounds; }
-void SGRHarnessStageSounds(BOOL active) {
-    stageSounds = active;
+// What Stage is ready for, and whether the song plays.
+static BOOL stageReady, stagePlays;
+BOOL SGStageReady(void) { return stageReady; }
+BOOL SGStageSounds(void) { return stageReady && stagePlays; }
+void SGRHarnessStage(BOOL ready, BOOL plays) {
+    stageReady = ready;
+    stagePlays = plays;
     [NSNotificationCenter.defaultCenter postNotificationName:SGSingChangedNotification object:nil];
 }
 NSString *const SGSingButtonDidChangeNotification = @"harness.singButtonDidChange";
@@ -630,6 +642,8 @@ BOOL SGSingRuns(void) { return NO; }
 @end
 dispatch_block_t SGRPlayerSingStagePresentation(UIView *anchor, BOOL (^isCurrent)(UIView *)) { return ^{}; }
 void SGRPlayerShowSingStagePanel(UIView *anchor) {}
+void SGRShowPlayerSound(UIView *source) {}
+BOOL SGRPlayerSoundActive(void) { return NO; }
 NSString *SGRPlayerSingStageMenuSubtitle(void) { return @"Off"; }
 
 // MotionSources.m: the default order, Canvas then Apple Music, over the catalog the harness builds. No
@@ -727,3 +741,4 @@ void MSHookMessageEx(Class _class, SEL message, IMP hook, IMP *old) {
 BOOL SGRSystemTabBarAvailable(void) { return NO; }
 void SGRUIKitTabBarMinimizeChanged(void) {}
 BOOL SGRUIKitTabBarOn(void) { return NO; }
+BOOL SGRSideways(UIView *view) { return NO; }

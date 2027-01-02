@@ -24,6 +24,7 @@ xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fo
     "$SRC"/Shared/AnimatedArtwork/SGCoverMedia.m "$SRC"/Shared/AnimatedArtwork/SGMotionClip.m "$SRC"/Shared/AdBlock/Protobuf.m \
     -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework ImageIO -framework PhotosUI -framework UniformTypeIdentifiers \
     "$SRC/Redesigned/Kit/SGRPlayingBarsView.m" "$(dirname "$0")/../shared/bars-player.m" \
+    "$SRC/Redesigned/Kit/SGRLeadingStar.m" "$(dirname "$0")/../shared/leading-star.m" \
     "$SRC"/Core/SGLog.m "$SRC"/Core/SGPrefs.m "$SRC"/Core/SGViewTree.m "$SRC"/Core/SG*Glass*.m "$SRC"/Core/SGBackdropLuma.m \
     "$SRC/Shared/ImageFraming/SGImageFraming.m" \
     "$SRC/Core/SGVisualMode.m" "$SRC/Redesigned/Kit/SGRModeCover.m" \

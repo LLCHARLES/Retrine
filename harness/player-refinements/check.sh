@@ -1,11 +1,11 @@
 #!/bin/sh
 # Rolling time digits and Add button with Saved mark (Redesigned/Kit/SGRRefinements.h) as a Mac Catalyst
-# app; no simulator. SGRPlainCheck.x goes through Logos. Needs Theos ($THEOS, else ~/theos). Runs eight times, the
+# app; no simulator. SGRPlainCheck.x goes through Logos. Needs Theos ($THEOS, else ~/theos). Runs nine times, the
 # settings as launch arguments: `both` (Plain checkmark's and Star add button's old switches on), `plain` (the old
 # Plain checkmark switch alone, Saved mark unset), `dot` (Saved mark's Dot stored beside the old switch), `off` (Add
 # button's Off stored beside both old switches), `heart` (Add button's Heart with Saved mark's Dot) and `spotify` (Add
 # button's Spotify stored beside both old switches), `saved-heart` (Saved mark's Heart with Spotify's player button)
-# and `native-rows` (Spotify's Saved mark with the player's Heart). The
+# `leading` (Star at the start of track rows), and `native-rows` (Spotify's Saved mark with the player's Heart). The
 # build goes to a temporary folder (or OUT) and is removed on exit unless OUT is given.
 set -eu
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -21,6 +21,7 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -g -O0 -isysroot
     -I"$SRC" -I"$SRC/Redesigned/Kit" -Wall -Werror -Wno-unused-parameter -Wno-deprecated-declarations \
     "$HERE/../catalyst-start.c" "$OUT/SGRPlainCheck.m" "$HERE/check.m" "$HERE/../scene.m" \
     "$SRC/Redesigned/Kit/SGRRefinements.m" "$HERE/rolling-under-check.m" "$SRC/Redesigned/Kit/SGRRestyle.m" \
+    "$SRC/Redesigned/Kit/SGRLeadingStar.m" \
     "$SRC/Core/SGLog.m" "$SRC/Core/SGViewTree.m" "$SRC/Core/SGPrefs.m" \
     -framework UIKit -framework QuartzCore -framework CoreGraphics -framework CoreText -framework Foundation -framework Symbols \
     -Wl,-export_dynamic -o "$APP/Contents/MacOS/player-refinements-check"
@@ -46,6 +47,8 @@ codesign -f -s - "$APP" >/dev/null 2>&1
 check() {
     sh "$HERE/../launch-catalyst.sh" "$APP" "\[harness\] player-refinements $1: [1-9][0-9]* checks passed" --args -harness.mode "$@"
 }
+check leading \
+    -spotifyglass.redesign.savedMark 4 -spotifyglass.redesign.savedMarkPosition 1 -spotifyglass.redesign.player.addStyle 1
 check saved-heart \
     -spotifyglass.redesign.savedMark 3 -spotifyglass.redesign.player.addStyle 2
 check native-rows \

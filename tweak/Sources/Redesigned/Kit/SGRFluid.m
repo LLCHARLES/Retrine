@@ -111,6 +111,23 @@ static void backdropGrade(CGFloat e[3]) {
     }
 }
 
+// The Contrast setting, on an encoded color after the grade: its luma moves away from the pivot (above 1) or toward it
+// (below 1) along a power curve to each side, so black, white and the pivot stay and nothing between is cut off at
+// either end, as a straight line about the pivot cuts a dark cover to black (issue #100). The pivot is low because the
+// backdrop is: a cover's lights and darks mostly lie to both sides of a quarter here, not of middle gray. The three
+// channels move by one factor, held where the highest is full, so the hue stays. The GPU renderer's copy is
+// showFragment (SGRFluidGPU.m).
+const float SGRFluidContrastPivot = 0.25f;
+
+static void backdropContrast(CGFloat e[3], CGFloat factor) {
+    CGFloat luma = 0.2126 * e[0] + 0.7152 * e[1] + 0.0722 * e[2], pivot = SGRFluidContrastPivot;
+    if (factor == 1 || luma <= 0) return;
+    CGFloat to = luma < pivot ? pivot * pow(luma / pivot, factor)
+                              : 1 - (1 - pivot) * pow(MAX(0, 1 - luma) / (1 - pivot), factor);
+    CGFloat scale = MIN(to / luma, 1 / MAX(e[0], MAX(e[1], e[2])));
+    for (int c = 0; c < 3; c++) e[c] *= scale;
+}
+
 NSNotificationName const SGRFluidSettingsDidChangeNotification = @"spotifyglass.redesign.fluidSettingsDidChange";
 
 // In SGRFluidSetting's order.
@@ -120,6 +137,7 @@ static const struct { __unsafe_unretained NSString *key; SGRFluidLimits limits; 
     {@"spotifyglass.redesign.fluid.blur", {2, 32, 1, 24}},
     {@"spotifyglass.redesign.fluid.saturation", {0, 250, 10, 110}},
     {@"spotifyglass.redesign.fluid.brightness", {40, 150, 5, 100}},
+    {@"spotifyglass.redesign.fluid.contrast", {50, 150, 5, 100}},
     {@"spotifyglass.redesign.fluid.grain", {0, 200, 10, 100}},
 };
 
@@ -143,10 +161,11 @@ void SGRResetFluidSettings(void) {
     [NSNotificationCenter.defaultCenter postNotificationName:SGRFluidSettingsDidChangeNotification object:nil];
 }
 
+// Contrast stays at its standard in each: a preset stored before the setting existed has no value for it.
 static const NSInteger kPresetValues[][SGRFluidSettingCount] = {
-    [SGRFluidPresetDefault] = {100, 100, 24, 110, 100, 100},
-    [SGRFluidPresetSoft]    = {60, 65, 30, 90, 90, 80},
-    [SGRFluidPresetVivid]   = {150, 100, 18, 170, 115, 110},
+    [SGRFluidPresetDefault] = {100, 100, 24, 110, 100, 100, 100},
+    [SGRFluidPresetSoft]    = {60, 65, 30, 90, 90, 100, 80},
+    [SGRFluidPresetVivid]   = {150, 100, 18, 170, 115, 100, 110},
 };
 enum { kPresetCount = sizeof(kPresetValues) / sizeof(kPresetValues[0]) };
 
@@ -195,9 +214,10 @@ NSArray<NSString *> *SGRFluidRendererNames(void) {
     return @[SGL(@"settings.player.fluid.renderer.light", @"Light"), SGL(@"settings.player.fluid.renderer.smooth", @"Smooth")];
 }
 
-// `saturation` is the Saturation setting as a factor (1.1 its standard), `gain` the Brightness setting's on linear light.
+// `saturation` is the Saturation setting as a factor (1.1 its standard), `gain` the Brightness setting's on linear light,
+// `contrastFactor` the Contrast setting's; `contrast` is iOS's Increase Contrast.
 static UIImage *blurred(UIImage *image, BOOL contrast, CGFloat relativeSigma, CGFloat saturation, CGFloat gain,
-                        CGFloat *lowerLight, CGFloat *expansion) {
+                        CGFloat contrastFactor, CGFloat *lowerLight, CGFloat *expansion) {
 #ifdef SGR_FLUID_FRAME_PROBE
     extern void SGRProbeLightBlur(UIImage *);
     SGRProbeLightBlur(image);
@@ -280,6 +300,7 @@ static UIImage *blurred(UIImage *image, BOOL contrast, CGFloat relativeSigma, CG
         // The lowest channel taken further down by kBackdropDepth of the spread (an orange's blue, a teal's red).
         CGFloat lo = MIN(e[0], MIN(e[1], e[2])), hi = MAX(e[0], MAX(e[1], e[2]));
         for (int c = 0; c < 3; c++) if (e[c] == lo) e[c] = MAX(0, lo - kBackdropDepth * (hi - lo));
+        backdropContrast(e, contrastFactor);
         // The Brightness setting on linear light, and with Increase Contrast the cap.
         CGFloat rgb[3];
         for (int c = 0; c < 3; c++) {
@@ -507,7 +528,7 @@ static void runFluidOnMain(dispatch_block_t work) {
     });
 }
 
-// The same cover blurred again, for a new Blur, Saturation, Brightness or contrast.
+// The same cover blurred again, for a new Blur, Saturation, Brightness, Contrast or Increase Contrast.
 - (void)reblur {
     if (_source) [self prepareArtworkAnimated:NO];
 }
@@ -577,6 +598,7 @@ static void runFluidOnMain(dispatch_block_t work) {
     _gpu.grain = (float)(SGRFluidValue(SGRFluidGrain) / 100.0);
     _gpu.saturation = (float)(SGRFluidValue(SGRFluidSaturation) / (CGFloat)SGRFluidLimitsOf(SGRFluidSaturation).standard);
     _gpu.gain = (float)(SGRFluidValue(SGRFluidBrightness) / 100.0);
+    _gpu.contrastFactor = (float)(SGRFluidValue(SGRFluidContrast) / 100.0);
     _gpu.blur = (float)(SGRFluidValue(SGRFluidBlur) / (CGFloat)SGRFluidLimitsOf(SGRFluidBlur).standard);
     _gpu.contrast = SGRIncreaseContrast();
 }
@@ -763,6 +785,7 @@ static void runFluidOnMain(dispatch_block_t work) {
     CGFloat points = kBackdropSigma * SGRFluidValue(SGRFluidBlur) / SGRFluidLimitsOf(SGRFluidBlur).standard;
     CGFloat saturation = SGRFluidValue(SGRFluidSaturation) / 100.0;
     CGFloat gain = SGRFluidValue(SGRFluidBrightness) / 100.0;
+    CGFloat contrastFactor = SGRFluidValue(SGRFluidContrast) / 100.0;
     __weak SGRFluidLayer *weakSelf = self;
 #ifdef SGR_FLUID_FRAME_PROBE
     extern void SGRProbeFluidPreparation(SGRFluidLayer *);
@@ -772,8 +795,8 @@ static void runFluidOnMain(dispatch_block_t work) {
         CGFloat lowerLight = 0, largeScale = 0, smallScale = 0;
         UIImage *blur = nil, *small = nil;
         if (!gpuOnly) {
-            blur = blurred(image, contrast, points / (kCopy[0].side * longer), saturation, gain, &lowerLight, &largeScale);
-            small = blurred(image, contrast, points / (kCopy[1].side * longer), saturation, gain, NULL, &smallScale);
+            blur = blurred(image, contrast, points / (kCopy[0].side * longer), saturation, gain, contrastFactor, &lowerLight, &largeScale);
+            small = blurred(image, contrast, points / (kCopy[1].side * longer), saturation, gain, contrastFactor, NULL, &smallScale);
         }
         UIImage *cover = needsCover ? upright(image) : nil;
         dispatch_block_t publish = ^{

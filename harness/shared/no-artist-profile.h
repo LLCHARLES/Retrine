@@ -6,7 +6,7 @@
 NSString *SGArtistIdentity(UIView *header) { return nil; }
 #endif
 @implementation SGArtistProfile
-+ (NSArray *)artistsForAccount:(SGAccountScope *)scope { return nil; }
++ (NSDictionary *)avatarOverridesForAccount:(SGAccountScope *)scope { return nil; }
 + (UIImage *)avatarForArtist:(NSString *)uri account:(SGAccountScope *)scope { return nil; }
 + (instancetype)forArtist:(NSString *)uri { return nil; }
 @end

@@ -14,13 +14,15 @@
 // The Music app's heading for `group`, the blend under the first heading of the songs to come.
 - (void)configureHeading:(SGRQueueMusicHeader *)header section:(NSInteger)section {
     SGRQueueGroup *group = [self groupAt:section];
-    header.title.text = group.title;
+    BOOL primary = (NSUInteger)section == [self firstUpcomingSection];
+    header.title.text = primary ? SGL(@"settings.player.queue.up_next", @"Up Next") : group.title;
     header.subtitle.text = group.subtitle;
-    [header.blend setText:(NSUInteger)section == [self firstUpcomingSection] ? _blendText : nil];
+    [header.blend setText:primary ? _blendText : nil];
+    header.bar.hidden = !primary;
     header.isAccessibilityElement = NO;
     header.title.accessibilityTraits = UIAccessibilityTraitHeader;
     __weak typeof(self) weakSelf = self;
-    if (group.autoplay && _autoplay != SGAutoplayUnavailable) {
+    if (!primary && group.autoplay && _autoplay != SGAutoplayUnavailable) {
         [header setActionTitle:nil];
         header.onAction = nil;
         [header setAutoplaySwitchShown:YES on:_autoplay == SGAutoplayOn];
@@ -32,7 +34,7 @@
         if (group.history && group.tracks.count) {
             [header setActionTitle:SGL(@"settings.player.queue.clear", @"Clear")];
             header.onAction = ^{ [weakSelf confirmClearHistoryFrom:button]; };
-        } else if (group.queued && group.tracks.count && !_displayedDJ && queueEditable(_snapshot, _reportPlayer)) {
+        } else if (!primary && group.queued && [self clearableKeys].count) {
             [header setActionTitle:SGL(@"settings.player.queue.clear_queue", @"Clear queue")];
             header.onAction = ^{ [weakSelf confirmClearQueueFrom:button]; };
         } else {
@@ -56,7 +58,7 @@
         if (!group.tracks.count && !(group.autoplay && _autoplay != SGAutoplayUnavailable)) return nil;
         SGRQueueMusicHeader *header = [table dequeueReusableHeaderFooterViewWithIdentifier:@"heading"];
         [self configureHeading:header section:section];
-        if (group.autoplay && _autoplay != SGAutoplayUnavailable) _autoplaySwitch = header.autoplaySwitch.control;
+        if (!header.bar.hidden) [self configureBar:header.bar];
         return header;
     }
     return group.upNext && group.tracks.count ? _upNext : nil;

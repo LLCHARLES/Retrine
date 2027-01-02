@@ -228,10 +228,13 @@ typedef NS_ENUM(NSInteger, SGRCoverEditionsState) {
     request.allowsConstrainedNetworkAccess = SGFlag(SGKeyMotionLowData, NO);
     NSURLSessionDataTask *task = [NSURLSession.sharedSession dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
         UIImage *image = [[UIImage imageWithData:data] imageByPreparingForDisplay];
-        if (!image) return;
         dispatch_async(dispatch_get_main_queue(), ^{
             SGRCoverEditionsSheet *me = weakSelf;
             if (!me) return;
+            if (!image) {
+                [me->_fetches removeObjectForKey:identifier];
+                return;
+            }
             me->_artwork[identifier] = image;
             NSUInteger index = [me->_rows indexOfObject:row];
             if (me->_state == SGRCoverEditionsDone && index != NSNotFound)

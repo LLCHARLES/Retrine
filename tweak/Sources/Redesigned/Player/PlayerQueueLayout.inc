@@ -344,6 +344,7 @@ static const CGFloat kPinZ = 100;
         if (_pinnedSection != held) {
             _pinnedSection = held;
             [self configureHeading:_pinnedHeading section:held];
+            if (!_pinnedHeading.bar.hidden) [self configureBar:_pinnedHeading.bar];
             headingNeedsLayout = YES;
         }
         if (_pinnedHeading.superview != table) {
@@ -358,6 +359,7 @@ static const CGFloat kPinZ = 100;
         BOOL sizeChanged = !CGSizeEqualToSize(_pinnedHeading.bounds.size, frame.size);
         if (!CGRectEqualToRect(_pinnedHeading.frame, frame)) _pinnedHeading.frame = frame;
         if (headingNeedsLayout || sizeChanged || [_pinnedHeading.layer needsLayout]) [_pinnedHeading layoutIfNeeded];
+        cutUnder(_pinnedHeading, table, pinned && heldY < bottom ? bottom : 0);
     } else {
         _pinnedHeading.hidden = YES;
     }
@@ -373,11 +375,11 @@ static const CGFloat kPinZ = 100;
     NSArray<UIView *> *subviews = table.subviews;
     BOOL heldShown = _pinnedHeading.superview == table && !_pinnedHeading.hidden;
     NSUInteger count = subviews.count;
-    BOOL ordered = heldShown ? count >= 2 && subviews[count - 1] == _pinnedHeading && subviews[count - 2] == controls
+    BOOL ordered = heldShown ? count >= 2 && subviews[count - 1] == controls && subviews[count - 2] == _pinnedHeading
                              : subviews.lastObject == controls;
     if (!ordered && !_reordering) {
-        [table bringSubviewToFront:controls];
         if (heldShown) [table bringSubviewToFront:_pinnedHeading];
+        [table bringSubviewToFront:controls];
     }
     [CATransaction commit];
 }
@@ -429,7 +431,7 @@ static const CGFloat kSnapDistance = 200;
     _heldShow = nil;
     if (!held) return;
     id (^value)(id) = ^id(id object) { return object == NSNull.null ? nil : object; };
-    [self showTracks:value(held[0]) past:value(held[1]) current:value(held[2]) dj:value(held[3])];
+    [self showTracks:value(held[0]) past:value(held[1]) current:value(held[2]) dj:value(held[3]) playlist:held[4]];
 }
 
 - (void)scrollViewDidEndScrollingAnimation:(UIScrollView *)scrollView {

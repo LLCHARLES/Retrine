@@ -82,10 +82,12 @@ func TestStructuralRecoveryIsNotDestinationRecovery(t *testing.T) {
 	if e.relistens.Load() != 1 {
 		t.Fatal("failed listener not replaced exactly once")
 	}
+	expect(engineBindExhausted)
 	device.failed.Store(false)
 	if err := e.Rebind(); err != nil {
 		t.Fatal(err)
 	}
+	expect(engineUnavailable)
 	expect(engineAvailable)
 	e.Close()
 	expect(engineStopped)

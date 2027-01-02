@@ -20,7 +20,8 @@ static NSDictionary *targets(void) {
             SGKeyRedesign: @YES, SGKeyVisualMode: @(SGModeNormal),
             SGRKeyLook: @(SGRLookStandard), SGRKeyPlayerStyle: @(SGRPlayerStyleStandard),
             SGRKeyAccent: @(SGAppleMusicRed), SGRKeyAccentAuto: @NO,
-            SGRKeySavedMark: @(SGRSavedMarkStar), SGRKeyExplicitBadgeStyle: @(SGRExplicitBadgeE),
+            SGRKeySavedMark: @(SGRSavedMarkStar), SGRKeySavedMarkPosition: @(SGRSavedMarkPositionLeading),
+            SGRKeyExplicitBadgeStyle: @(SGRExplicitBadgeE),
             SGRKeyPlayerQueueStyle: @(SGRPlayerQueueStyleMusic), SGRKeyPlayerMusicIcons: @YES,
             SGRKeyPlayerAddStyle: @(SGRPlayerAddStyleStar), SGRKeyPlayerMusicClose: @YES,
             SGRKeyPlayerVolume: @YES, SGRKeyPlayerHideContext: @YES, SGRKeyPlayerShrinkOnPause: @YES,
@@ -40,6 +41,7 @@ static id current(NSString *key) {
     if ([key isEqual:SGRKeyAccent]) return @(SGInt(key, SGRDefaultAccent));
     if ([key isEqual:SGRKeyAccentAuto] || [key isEqual:SGRKeyPlayerMusicClose]) return @(SGHidden(key));
     if ([key isEqual:SGRKeySavedMark]) return @(SGRSavedMarkFrom(SGInt(key, -1), SGHidden(SGRKeyPlainCheck)));
+    if ([key isEqual:SGRKeySavedMarkPosition]) return @(SGRSavedMarkPositionFrom(SGInt(key, SGRSavedMarkPositionTrailing)));
     if ([key isEqual:SGRKeyExplicitBadgeStyle]) return @(SGRExplicitBadgeStyleNow());
     if ([key isEqual:SGRKeyPlayerQueueStyle]) return @(SGInt(key, SGRPlayerQueueStyleSpotify));
     if ([key isEqual:SGRKeyPlayerAddStyle]) return @(SGRPreferredAddStyle());
@@ -82,7 +84,7 @@ BOOL SGChangeMusicPreset(BOOL restoring, BOOL acceptedWarning) {
         for (NSString *key in keys) snapshot[key] = domain[key];
         [store setObject:snapshot forKey:SGKeyMusicPresetSnapshot];
     }
-    for (NSString *key in @[SGKeyRedesign, SGKeyVisualMode, SGRKeyLook, SGRKeyAccent, SGRKeySavedMark,
+    for (NSString *key in @[SGKeyRedesign, SGKeyVisualMode, SGRKeyLook, SGRKeyAccent, SGRKeySavedMark, SGRKeySavedMarkPosition,
                             SGRKeyPlayerQueueStyle, SGRKeyPlayerAddStyle, SGRKeyPlayerMusicClose, SGRKeyPlayerVolume]) {
         SGRestartWillChange(key, ^id { return current(key); });
     }

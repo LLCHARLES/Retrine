@@ -19,10 +19,8 @@ static inline BOOL gridArtwork(UIView *art) {
 }
 
 static inline UIView *artworkIn(UIView *root) {
-    static char thumbKey, coverKey;
-    return SGFindRemembered(root, &thumbKey, ^BOOL(UIView *view) {
-        return [view.accessibilityIdentifier isEqual:@"Artwork.Row.Library"];
-    }) ?: SGFindRemembered(root, &coverKey, ^BOOL(UIView *view) {
-        return gridArtwork(view);
+    static char artworkKey;
+    return SGFindRemembered(root, &artworkKey, ^BOOL(UIView *view) {
+        return [view.accessibilityIdentifier isEqual:@"Artwork.Row.Library"] || gridArtwork(view);
     });
 }

@@ -199,11 +199,13 @@ UIImage *SGRPlaylistArtistPhoto(UIView *root, UIView *layout) {
     if (!sArtistLayouts) sArtistLayouts = [NSHashTable weakObjectsHashTable];
     [sArtistLayouts addObject:layout];
     NSString *uri = [@"spotify:artist:" stringByAppendingString:artist];
-    UIImage *poster = [SGArtistProfile forArtist:uri].poster ?: [sPhotos objectForKey:artist];
+    SGArtistProfile *profile = [SGArtistProfile forArtist:uri];
+    BOOL original = profile.keepsOriginalAvatar;
+    UIImage *poster = (original ? nil : profile.poster) ?: [sPhotos objectForKey:artist];
     if (poster) {
         static char portraitKey;
         SGRLikedPortrait *cached = objc_getAssociatedObject(layout, &portraitKey);
-        if (!SGImageFramingHas(SGImageFramingArtist, uri)) {
+        if (original || !SGImageFramingHas(SGImageFramingArtist, uri)) {
             if (cached) objc_setAssociatedObject(layout, &portraitKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             return poster;
         }

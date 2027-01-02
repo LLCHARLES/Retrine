@@ -4,8 +4,6 @@
 #import "../SGUpdaterIdentity.h"
 #import "../SGUpdaterKit.h"
 #import <CommonCrypto/CommonDigest.h>
-#import <mach-o/fat.h>
-#import <mach-o/loader.h>
 #import <sys/stat.h>
 
 static NSDictionary *Plist(NSData *data) {
@@ -19,23 +17,33 @@ static BOOL ValidID(NSString *string) {
 }
 
 static BOOL Permits(NSString *pattern, NSString *value) {
+    if (![pattern isKindOfClass:NSString.class]) return NO;
     if ([pattern isEqual:value]) return YES;
     return [pattern hasSuffix:@".*"] && [value hasPrefix:[pattern substringToIndex:pattern.length - 1]];
 }
 
-static NSMutableDictionary *Entitlements(NSDictionary *grants, NSString *identifier) {
+static BOOL AllowsGroup(NSArray *groups, NSString *value) {
+    for (NSString *group in groups) if (Permits(group, value)) return YES;
+    return NO;
+}
+
+static NSMutableDictionary *Entitlements(NSDictionary *grants, NSString *identifier, NSString *host, BOOL shared) {
     NSString *pattern = grants[@"application-identifier"];
     NSString *prefix = [pattern componentsSeparatedByString:@"."].firstObject;
-    NSString *appID = [prefix stringByAppendingFormat:@".%@", identifier];
+    NSString *hostID = [prefix stringByAppendingFormat:@".%@", host];
+    NSString *appID = [pattern hasSuffix:@".*"] ? [prefix stringByAppendingFormat:@".%@", identifier] : hostID;
     if (!Permits(pattern, appID)) return nil;
     NSMutableDictionary *result = [@{@"application-identifier":appID,
         @"com.apple.developer.team-identifier":grants[@"com.apple.developer.team-identifier"]} mutableCopy];
-    for (NSString *group in grants[@"keychain-access-groups"]) {
-        if (Permits(group, appID)) {
-            result[@"keychain-access-groups"] = @[appID];
-            break;
-        }
-    }
+    NSArray *groups = grants[@"keychain-access-groups"];
+    if (![groups isKindOfClass:NSArray.class]) return result;
+    BOOL isHost = [identifier isEqual:host];
+    NSString *suffix = @".com.spotify.client.extension-credentials";
+    NSString *credentials = [hostID stringByAppendingString:suffix];
+    if (shared && ![hostID hasSuffix:suffix] && AllowsGroup(groups, hostID) && AllowsGroup(groups, credentials))
+        result[@"keychain-access-groups"] = isHost ? @[hostID, credentials] : @[credentials];
+    else if ((isHost || ![appID isEqual:hostID]) && AllowsGroup(groups, appID))
+        result[@"keychain-access-groups"] = @[appID];
     return result;
 }
 
@@ -109,7 +117,7 @@ static NSData *Resources(NSURL *base, NSString *executable, NSProgress *progress
 static NSString *const WidgetPath = @"PlugIns/WidgetExtension.appex";
 
 static BOOL SignBundle(NSURL *base, SGZSign *signer, NSData *profile, NSDictionary *grants, NSString *host,
-                       BOOL keepExtensions, BOOL shareWidgetData, NSProgress *progress) {
+                       BOOL keepExtensions, NSArray *appGroups, BOOL *needsGroups, NSProgress *progress) {
     if (progress.cancelled) return NO;
     NSString *kind = base.pathExtension;
     BOOL isHost = [kind isEqual:@"app"], framework = [kind isEqual:@"framework"];
@@ -124,8 +132,7 @@ static BOOL SignBundle(NSURL *base, SGZSign *signer, NSData *profile, NSDictiona
         [name isEqual:@"."] || [name isEqual:@".."] || strlen(name.UTF8String) != [name lengthOfBytesUsingEncoding:NSUTF8StringEncoding]) return NO;
     if (isHost && (![identifier isEqual:host] || ![name isEqual:@"Spotify"])) return NO;
     if (!isHost && !framework && ![identifier hasPrefix:[host stringByAppendingString:@"."]]) return NO;
-    NSMutableDictionary *entitlements = framework ? nil : Entitlements(grants, identifier);
-    if (!framework && !entitlements) return NO;
+    BOOL shared = NO;
     __block BOOL failed = NO;
     NSDirectoryEnumerator *entries = [NSFileManager.defaultManager enumeratorAtURL:base includingPropertiesForKeys:@[]
         options:0 errorHandler:^BOOL(__unused NSURL *url, __unused NSError *error) { failed = YES; return NO; }];
@@ -143,31 +150,30 @@ static BOOL SignBundle(NSURL *base, SGZSign *signer, NSData *profile, NSDictiona
                 if (plugin && (!isHost || !keepExtensions || ![path.stringByDeletingLastPathComponent isEqual:@"PlugIns"])) return NO;
                 if (!plugin && ![path.stringByDeletingLastPathComponent isEqual:@"Frameworks"]) return NO;
                 extensions |= plugin;
-                BOOL widget = [path isEqual:WidgetPath];
-                if (widget && !shareWidgetData) return NO;
                 [entries skipDescendants];
-                if (!SignBundle(file, signer, profile, grants, host, NO, widget, progress)) return NO;
+                if (!SignBundle(file, signer, profile, grants, host, NO, appGroups, &shared, progress)) return NO;
             }
             continue;
         }
         if (!S_ISREG(st.st_mode) || st.st_nlink != 1) return NO;
         if ([path isEqual:name]) {
+            if (!isHost && !framework) {
+                shared = [@[@"WidgetExtension", @"IntentsExtension", @"NotificationServiceExtension"] containsObject:name] &&
+                    [base.lastPathComponent isEqual:[name stringByAppendingString:@".appex"]] && SGUpdaterLoadsGroups(file);
+                if ([base.lastPathComponent isEqual:WidgetPath.lastPathComponent] && (!shared || !appGroups.count)) return NO;
+                if (shared) *needsGroups = YES;
+            }
             found = YES;
         } else if ([file.pathExtension isEqual:@"dylib"]) {
             if (![path.stringByDeletingLastPathComponent isEqual:@"Frameworks"] ||
                 !SGZSignMachO(signer, file, file.lastPathComponent, nil, nil, nil, progress)) return NO;
-        } else if (st.st_size >= (off_t)sizeof(uint32_t)) {
-            uint32_t magic;
-            FILE *input = fopen(file.fileSystemRepresentation, "rb");
-            if (!input) return NO;
-            BOOL read = fread(&magic, sizeof(magic), 1, input) == 1;
-            fclose(input);
-            if (!read || magic == MH_MAGIC_64 || magic == MH_MAGIC || magic == FAT_CIGAM || magic == FAT_CIGAM_64) return NO;
-        }
+        } else if (!SGUpdaterResource(file, st.st_size)) return NO;
     }
     if (failed || progress.cancelled || !found || keepExtensions != extensions) return NO;
+    NSMutableDictionary *entitlements = framework ? nil : Entitlements(grants, identifier, host, shared);
     if (!framework) {
-        if (shareWidgetData) entitlements[@"com.apple.security.application-groups"] = grants[@"com.apple.security.application-groups"];
+        if (!entitlements) return NO;
+        if (shared && appGroups.count) entitlements[@"com.apple.security.application-groups"] = appGroups;
         if (!Store(profile, [base URLByAppendingPathComponent:@"embedded.mobileprovision"])) return NO;
     }
     NSData *resources = Resources(base, name, progress);
@@ -202,10 +208,11 @@ BOOL SGUpdaterSign(NSURL *app, NSData *p12, NSString *password, NSData *profile,
                                                           team:grants[@"com.apple.developer.team-identifier"]];
                     return signer != nil;
                 });
-            if (!metadata || [metadata[@"kind"] isEqual:@"store"] || (keepExtensions && ![metadata[@"extensions"] boolValue])) return NO;
-            BOOL widget = keepExtensions && [NSFileManager.defaultManager fileExistsAtPath:[root URLByAppendingPathComponent:WidgetPath].path];
-            if (widget && ![metadata[@"widgets"] boolValue]) return NO;
-            return SignBundle(root, signer, profile, grants, bundleID, keepExtensions, widget, progress);
+            if (!metadata || [metadata[@"kind"] isEqual:@"store"]) return NO;
+            if (![metadata[@"pattern"] isEqual:@"*"] && !Permits(metadata[@"pattern"], bundleID)) return NO;
+            NSArray *groups = SGUpdaterAppGroups(grants);
+            if (!groups.count && [NSFileManager.defaultManager fileExistsAtPath:[root URLByAppendingPathComponent:WidgetPath].path]) return NO;
+            return SignBundle(root, signer, profile, grants, bundleID, keepExtensions, groups, NULL, progress);
         } @catch (NSException *exception) {
             return NO;
         }

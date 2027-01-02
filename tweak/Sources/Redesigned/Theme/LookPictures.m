@@ -32,7 +32,7 @@ static UIImage *lookPicture(SGRLookKind kind, CGSize size) {
             CGFloat y = 26 + i * 19;
             CGRect cover = at(size, 8, y, 15, 15);
             block(cover, SGColorRGB(covers[i].integerValue), look.round ? cover.size.width / 2 : size.width * 0.02);
-            if (look.round) [look.overCover(cover.size, 0) drawInRect:cover];
+            if (look.round) [look.overCover(cover.size, cover.size.width / 2) drawInRect:cover];
             block(at(size, 29, y + 3, i % 2 ? 34 : 44, 3.5), ink, 1);
             block(at(size, 29, y + 9, i % 2 ? 26 : 22, 2.5), dim, 1);
         }

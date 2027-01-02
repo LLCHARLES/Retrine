@@ -422,6 +422,33 @@
 
 "dj.unavailable" = "Наступний сет DJ недоступний";
 
+"explore.action.copy_link" = "Копіювати посилання";
+"explore.action.more" = "Більше опцій";
+"explore.action.open_in_spotify" = "Відкрити у Spotify";
+"explore.action.pause" = "Пауза";
+"explore.action.play" = "Відтворити";
+"explore.action.shuffle" = "Перемішати";
+"explore.filter.hits" = "Хіти";
+"explore.filter.new_this_week" = "Новинки тижня";
+"explore.kind.album" = "Альбом";
+"explore.kind.artist" = "Виконавець";
+"explore.kind.ep" = "EP";
+"explore.kind.playlist" = "Плейліст";
+"explore.kind.single" = "Сингл";
+"explore.kind.track" = "Трек";
+"explore.release.days_ago" = "Вийшло %ld дн. тому";
+"explore.release.months_ago" = "Вийшло %ld міс. тому";
+"explore.release.one_day" = "Вийшло 1 день тому";
+"explore.release.one_week" = "Вийшло 1 тиждень тому";
+"explore.release.one_year" = "Вийшло 1 рік тому";
+"explore.release.today" = "Вийшло сьогодні";
+"explore.release.weeks_ago" = "Вийшло %ld тиж. тому";
+"explore.release.years_ago" = "Вийшло %ld р. тому";
+"explore.section.moods_genres" = "Настрої та жанри";
+"explore.section.top_artists" = "Топ виконавців";
+"explore.section.top_artists.subtitle" = "Найбільше прослуховувань у вашій медіатеці";
+"explore.section.whats_hot" = "У тренді";
+
 "folder.cover.edit" = "Редагувати обкладинку папки";
 "folder.cover.error" = "Не вдалося оновити обкладинку папки. Перевірте фото та вільне місце.";
 
@@ -443,9 +470,24 @@
 "home.welcome.back" = "З поверненням";
 "home.welcome.evening" = "Добрий вечір";
 "home.welcome.morning" = "Добрий ранок";
+"library.category.albums" = "Альбоми";
+"library.category.artists" = "Виконавці";
+"library.category.clear_hint" = "Торкніться двічі, щоб зняти фільтр";
+"library.category.downloads" = "Завантаження";
+"library.category.playlists" = "Плейлисти";
+"library.category.songs" = "Треки";
 "library.filter.singles" = "Сингли";
 "library.pin.move_earlier" = "Перемістити раніше";
 "library.pin.move_later" = "Перемістити пізніше";
+"library.section.clear_filter" = "Зняти";
+"library.section.recently_added" = "Нещодавно додані";
+"library.toolbar.downloads.a11y" = "Завантаження";
+"library.toolbar.downloads.hint" = "Відкрити завантаження або фільтрувати завантажені елементи";
+"library.toolbar.menu.profile" = "Профіль";
+"library.toolbar.menu.recents" = "Нещодавні";
+"library.toolbar.menu.search" = "Пошук";
+"library.toolbar.more.a11y" = "Більше";
+"library.toolbar.more.hint" = "Сортувати, змінити макет, шукати або відкрити профіль";
 "liked.added" = "Додано до улюблених пісень";
 "liked.all" = "Вибрати все";
 
@@ -620,6 +662,24 @@
 "player.menu.add.save" = "Зберегти до вашої бібліотеки";
 "player.menu.add.saved" = "Змінити місце збереження";
 
+"player.section.next" = "Наступна частина";
+"player.section.title" = "Частина";
+"player.sound.effects" = "Швидкість і ефекти";
+"player.sound.fixed" = "Висота тону не змінюється";
+"player.sound.follow" = "Змінювати висоту тону зі швидкістю";
+"player.sound.linked" = "Висота тону теж змінюється";
+"player.sound.nightcore" = "Найткор";
+"player.sound.no_song" = "Увімкніть трек, щоб скористатися цією функцією";
+"player.sound.pitch_hint" = "Крок у пів тону, швидкість не змінюється";
+"player.sound.record" = "Як на платівці: повільніше — нижче, швидше — вище";
+"player.sound.room" = "Ніби музика лунає в кімнаті";
+"player.sound.slowed" = "Повільніше";
+"player.sound.slowed_reverb" = "Повільніше + реверберація";
+"player.sound.song" = "Лише для цього треку";
+"player.sound.song_hint" = "Налаштуйте швидкість, висоту тону, ефекти й еквалайзер окремо для «%@»";
+"player.sound.style" = "Стиль";
+"player.sound.style_hint" = "Популярні налаштування одним дотиком";
+"player.sound.title" = "Звук";
 "player.speed_pitch.animated_artwork" = "Анімована обкладинка";
 "player.speed_pitch.collapsed" = "Згорнуто";
 "player.speed_pitch.expanded" = "Розгорнуто";
@@ -774,6 +834,8 @@
 "settings.album.recommendations" = "Рекомендовані альбоми";
 "settings.album.recommendations.subtitle" = "Показувати альбоми й мініальбоми замість рекомендацій Spotify.";
 "album.recommendations.heading" = "Вам може сподобатися";
+"settings.album.hide_playing_saved_mark.subtitle" = "Приховує позначку про збереження лише для треку, який зараз грає";
+"settings.album.hide_playing_saved_mark.title" = "Приховати позначку про збереження поточного треку";
 "settings.album.hide_track_artists.title" = "Повторювані виконавці треків";
 "settings.album.neutral_playing_track.subtitle" = "Виділяє рядок пісні, що грає, без акцентного кольору та індикатора відтворення";
 "settings.album.neutral_playing_track.title" = "Нейтральний трек, що грає";
@@ -1001,6 +1063,9 @@
 "settings.appearance.saved_mark.spotify" = "Spotify";
 "settings.appearance.saved_mark.subtitle" = "Показувати галочку в колі Spotify на збережених піснях або галочку, крапку чи серце в акцентному кольорі";
 "settings.appearance.saved_mark.title" = "Позначка збереженого";
+"settings.appearance.saved_mark.position" = "Розташування зірки";
+"settings.appearance.saved_mark.trailing" = "У кінці рядка";
+"settings.appearance.saved_mark.leading" = "На початку рядка";
 "settings.appearance.scroll_veil.subtitle" = "Зображення альбомів, плейлистів і виконавців розмиваються й темнішають у колір сторінки під час прокручування, а назва обрізається під верхньою панеллю";
 "settings.appearance.scroll_veil.title" = "Розмивати обкладинки під час прокручування";
 "settings.appearance.scrolled_title.subtitle" = "Показувати малу назву між «Назад» і «Ще» у плейлистах, альбомах, виконавців і профілях";
@@ -1099,6 +1164,7 @@
 "settings.artist.hidden_releases.hide.selected" = "Приховати вибране";
 "settings.artist.hidden_releases.note" = "Утримуйте реліз на сторінці виконавця, щоб приховати його зі сторінки цього виконавця та списку «Показати все». Сам Spotify не змінюється.";
 "settings.artist.hidden_releases.search" = "Реліз, трек, виконавець, рік або тип";
+"settings.artist.hidden_releases.search.placeholder" = "Пошук серед прихованих релізів";
 "settings.artist.hidden_releases.selected_one" = "Вибрано релізів: 1";
 "settings.artist.hidden_releases.show" = "Показати";
 "settings.artist.hidden_releases.title" = "Приховані релізи";
@@ -1181,6 +1247,8 @@
 "settings.artist.profile.edit" = "Редагувати фото або відео виконавця";
 "settings.artist.profile.error" = "Не вдалося оновити зображення виконавця. Перевірте файл і вільне місце.";
 "settings.artist.profile.hint" = "Лише для цього акаунта на цьому пристрої. Відео програються по колу без звуку до 30 секунд.";
+"settings.artist.profile.original" = "Залишити фото профілю зі Spotify";
+"settings.artist.profile.video" = "Використати кадр із відео як фото профілю";
 "settings.artist.releases.featured.subtitle" = "Показувати гостьові участі серед нових релізів на сторінках виконавців і в розділі «Головна › Підписки».";
 "settings.artist.releases.featured.title" = "Включати гостьові участі";
 "settings.artist.releases.header" = "Релізи";
@@ -2112,6 +2180,8 @@
 "settings.home.library.sort_artists_recent.title" = "Сортувати виконавців за нещодавно оновленими";
 "settings.home.library.sort_playlists_recent.title" = "Сортувати плейлисти за нещодавно оновленими";
 "settings.home.look.title" = "Вигляд «Головної»";
+"settings.home.my_mix.subtitle" = "Показувати кнопку відтворення та живу хвилю у верхній частині «Головної»";
+"settings.home.my_mix.title" = "Мій мікс";
 "settings.home.on_home.header" = "На «Головній»";
 "settings.home.pill.devices" = "Пристрої";
 "settings.home.playing_color.subtitle" = "Використовувати колір обкладинки поточної пісні позаду заголовка «Головної»";
@@ -2359,6 +2429,8 @@
 "settings.labs.widget.header" = "Віджет на головному екрані";
 "settings.layout.later" = "Ви можете змінити це пізніше в Retrine → Макет додатка.";
 "settings.layout.reopen" = "Знову відкрийте Spotify після закриття, щоб застосувати цей макет.";
+"settings.library.category_card.subtitle" = "Показувати згруповану скляну картку категорій і заголовок «Нещодавно додані» над бібліотекою";
+"settings.library.category_card.title" = "Картка категорій";
 "settings.library.compact.note" = "Папки зберігають свої плашки. Коли меню не може дістатися елементів керування Spotify, плашки залишаються.";
 "settings.library.compact.subtitle" = "Ховає плашки фільтрів під назвою. Меню біля неї сортує, перемикає список і сітку та знімає фільтр через власні елементи керування Spotify.";
 "settings.library.compact.title" = "Компактна бібліотека";
@@ -2396,6 +2468,7 @@
 "settings.library.playing_color.subtitle" = "Використовувати колір обкладинки поточної пісні позаду заголовка бібліотеки";
 "settings.library.playing_color.title" = "Колір пісні, що грає";
 "settings.library.preview.a11y" = "Попередній перегляд «Вашої бібліотеки»";
+"settings.library.preview.category_card" = "Картка категорій";
 "settings.library.preview.chips" = "Плашки фільтрів";
 "settings.library.preview.menu" = "Меню сортування й вигляду";
 "settings.library.preview.sort_row" = "Порядок сортування та вигляд";
@@ -2522,6 +2595,15 @@
 "settings.localmusic.go_artist" = "Перейти до виконавця";
 "settings.localmusic.documents" = "Документи";
 "settings.localmusic.library" = "Локальна бібліотека";
+"local.release.credits" = "Автори й SongDNA";
+"local.release.description" = "Опис";
+"local.release.performed" = "Виконавці";
+"local.release.written" = "Автори";
+"local.release.produced" = "Продюсери";
+"local.release.samples" = "Семпли";
+"local.release.covers" = "Кавери";
+"local.release.edit_song" = "Редагувати трек";
+"local.release.unverified" = "Ще не перевірено";
 "settings.localmusic.loading" = "Завантаження локальних файлів…";
 "settings.localmusic.play" = "Відтворити";
 "settings.localmusic.play_next" = "Відтворити наступним";
@@ -2645,6 +2727,7 @@
 "settings.lyrics.colors.title" = "Кольори тексту";
 "settings.lyrics.colors.white" = "Усе біле";
 "settings.lyrics.credit.from" = "Тексти з %@";
+"settings.lyrics.written_by" = "Слова: %@";
 "settings.lyrics.delay.format" = "%ld мс";
 "settings.lyrics.delay.title" = "Загальна затримка";
 "settings.lyrics.display.header" = "Відображення";
@@ -2797,6 +2880,8 @@
 "settings.lyrics.sources.eevee_conflict.footer" = "Тексти EeveeSpotify увімкнені, тож він відповідає за тексти Spotify, а ці джерела вимкнені: коли відповідали обидва, Spotify зависав після запуску. Вимкніть його тексти в його власних налаштуваннях, щоб використовувати ці.";
 "settings.lyrics.sources.header" = "Джерела";
 "settings.lyrics.sources.page" = "Джерела текстів";
+"settings.lyrics.lrclib.server" = "Сервер LRCLIB";
+"settings.lyrics.lrclib.message" = "Спочатку пошук відбувається на цьому сервері. Якщо виникне помилка або текст не знайдеться, пошук продовжиться на lrclib.net. Використовуйте HTTPS. Незашифрований HTTP дозволено лише в локальних мережах і мережах Tailscale.";
 "settings.lyrics.sources.summary.format" = "%@ +%lu";
 "settings.lyrics.study.actions" = "Дії з рядком";
 "settings.lyrics.study.loading" = "Пошук слів…";
@@ -2808,6 +2893,19 @@
 "settings.lyrics.timing.footer" = "Показує текст пізніше для Bluetooth-навушників, які відстають. Власна затримка замінює загальну щоразу, коли грає цей вихід.";
 "settings.lyrics.timing.footer.redesigned" = "Власна затримка замінює загальну щоразу, коли грає цей вихід. Синхронізація в меню тексту додає зсуви для пісні та навушників.";
 "settings.lyrics.timing.header" = "Синхронізація";
+"lyrics.ai.title" = "Синхронізація тексту за допомогою ШІ";
+"lyrics.ai.download" = "Завантажити модель (%@) з Hugging Face? Аудіо залишиться на цьому пристрої.";
+"lyrics.ai.requires" = "Потрібна iOS 17 або новіша версія.";
+"lyrics.ai.remove_model" = "Видалити модель синхронізації";
+"lyrics.ai.auto" = "Автоматично синхронізувати тексти без часових міток";
+"lyrics.ai.note" = "Використовується завантажена модель. Під час потокового відтворення прослухайте весь трек зі звичайною швидкістю.";
+"lyrics.ai.clear" = "Очистити кеш синхронізації ШІ";
+"lyrics.ai.start" = "Синхронізувати текст за допомогою ШІ";
+"lyrics.ai.cancel" = "Скасувати синхронізацію ШІ";
+"lyrics.ai.remove" = "Видалити синхронізацію ШІ";
+"lyrics.ai.downloading" = "Завантаження моделі…";
+"lyrics.ai.capture" = "Захоплення аудіо… Прослухайте весь трек зі звичайною швидкістю.";
+"lyrics.ai.stage" = "Синхронізація · Етап %ld із 5";
 "settings.lyrics.title" = "Тексти пісень";
 "settings.lyrics.translation_ai.automatic.header" = "Автоматичний переклад";
 "settings.lyrics.translation_ai.options" = "Параметри та сховище";
@@ -4263,6 +4361,7 @@ Copyright (c) GD Studio (у README рік не вказано)
 "settings.player.expand_sticky_header.title" = "Розгортати закріплений заголовок дотиком";
 "settings.player.fluid.blur" = "Розмиття";
 "settings.player.fluid.brightness" = "Яскравість";
+"settings.player.fluid.contrast" = "Контраст";
 "settings.player.fluid.footer" = "«Плавний» дозволяє обкладинці перетікати й вводить через неї обкладинку наступної пісні, витрачаючи трохи більше батареї. Яскравість понад 100% може зробити білий текст менш читабельним. На паузі фон завмирає. «Анімований» і «Візуалізатор» використовують ці параметри там, де показують «Плинний».";
 "settings.player.fluid.grain" = "Зерно";
 "settings.player.fluid.renderer.light" = "Легкий";
@@ -4389,6 +4488,8 @@ Copyright (c) GD Studio (у README рік не вказано)
 "settings.player.queue.no_matches" = "Немає відповідних треків.";
 "settings.player.queue.now" = "Зараз грає";
 "settings.player.queue.playing_next" = "Далі";
+"settings.player.queue.playlist_failed" = "Не вдалося відкрити «Додати до плейлиста»";
+"settings.player.queue.recently_played" = "Нещодавно прослухані";
 "settings.player.queue.search" = "Пошук у черзі";
 "settings.player.queue.sleep" = "Таймер сну";
 "settings.player.queue.sleep.album" = "Кінець альбому або плейлиста";
@@ -4650,6 +4751,8 @@ Copyright (c) GD Studio (у README рік не вказано)
 "settings.search.vibrations.keywords" = "тактильний вібрація відгук дзижчання";
 "settings.search.wireguard.keywords" = "запити текстів Genius напряму заблоковані джерела тунель проксі VPN";
 "settings.search_tab.cards.header" = "Картки категорій";
+"settings.search_tab.explore_cards.subtitle" = "Карусель стосів альбомів, полиця фільтрів «У тренді», топ виконавців і графічні плитки настроїв та жанрів";
+"settings.search_tab.explore_cards.title" = "Картки огляду";
 "settings.search_tab.glass_cards.subtitle" = "Кожна картка як Liquid Glass у власному кольорі. Якщо вимкнено — картки власні від Spotify.";
 "settings.search_tab.glass_cards.title" = "Тоноване скло";
 "settings.search_tab.header.header" = "Заголовок";
@@ -5539,7 +5642,15 @@ Copyright (c) GD Studio (у README рік не вказано)
 "settings.karaoke.breaks.subtitle" = "Менше нагрівання й витрати заряду, але вокал, якого немає в тексті, буде чути";
 "settings.karaoke.breaks.title" = "Пауза під час довгих програшів";
 "settings.karaoke.drums" = "Ударні";
-"settings.karaoke.levels.footer" = "Гучність кожної партії в караоке. 0 % вимикає її, 100 % залишає без змін. «Решта» — усі звуки, крім вокалу, ударних і баса.";
+"settings.karaoke.levels.footer" = "0 % вимикає партію, 100 % залишає гучність без змін. SingSix відокремлює гітару й піаніно. Моделі «Інструменти» та «Комбінована» приблизно виділяють їх за смугами частот у партії «Решта».";
+"settings.karaoke.model.short.full" = "Найкраща";
+"settings.karaoke.model.short.light" = "Легка";
+"settings.karaoke.model.short.stems" = "Партії";
+"settings.karaoke.model.short.combined" = "Дует";
+"settings.karaoke.model.six" = "SingSix";
+"settings.karaoke.model.six_note" = "Відокремлює вокал, ударні, бас, гітару й піаніно. Інші звуки потрапляють до партії «Решта».";
+"settings.karaoke.model.unrated" = "Без оцінки";
+"settings.mod.licenses.six" = "BS-RoFormer SW — enerjazzer. Код навчання — ZFTurbo. Ліцензія ваг моделі невідома.";
 "settings.karaoke.lyrics.footer" = "Потрібен синхронізований текст. Для перших двох функцій у ньому також мають бути позначені виконавці або бек-вокал. Два голоси, що звучать одночасно, розрізнити неможливо.";
 "settings.karaoke.lyrics.header" = "За текстом";
 "settings.karaoke.model.clean" = "Чисто";
@@ -5575,7 +5686,7 @@ Copyright (c) GD Studio (у README рік не вказано)
 "settings.stage.battery" = "Найкраще звучить у навушниках. Збільшує витрати заряду та може нагрівати iPhone.";
 "settings.stage.club" = "Клуб";
 "settings.stage.drag" = "Перетягніть партію туди, звідки хочете її чути.";
-"settings.stage.drag_band" = "Перетягніть партію туди, звідки хочете її чути. Модель «Інструменти» нижче також розділяє ударні й бас.";
+"settings.stage.drag_band" = "Перетягніть партію в потрібне місце. Виберіть нижче SingSix, щоб розташувати шість партій окремо.";
 "settings.stage.echo" = "Відлуння";
 "settings.stage.enable" = "Увімкніть сцену, щоб розташувати партії пісні навколо себе.";
 "settings.stage.farther" = "Далі";
@@ -6204,6 +6315,7 @@ Copyright (c) GD Studio (у README рік не вказано)
 "settings.library.layout.subtitle" = "Оберіть: Список, Компактний, Сітка або Мала сітка";
 "settings.library.layout.title" = "Макет";
 "settings.library.preview.pinned_row" = "Рядок закріплених обкладинок";
+"settings.library.preview.recently_added" = "Нещодавно додані";
 "settings.library.preview.search_bar" = "Закріплений рядок пошуку";
 "settings.library.search.placeholder" = "Пошук у Бібліотеці";
 "settings.library.search_stays.subtitle" = "Закріпити скляний рядок пошуку під заголовком Бібліотеки";
@@ -6343,7 +6455,7 @@ Copyright (c) GD Studio (у README рік не вказано)
 "player.mixer.tab.mixer" = "Мікшер";
 "player.mixer.title" = "Мікшер і сцена";
 "player.mixer.vocals" = "Вокал";
-"player.mixer.voice_only_note" = "Перемкніться на модель «Інструменти» або «Комбінована» в налаштуваннях караоке, щоб окремо міксувати ударні, бас, гітару й піаніно.";
+"player.mixer.voice_only_note" = "Виберіть «Інструменти» або «Комбінована» в налаштуваннях караоке, щоб окремо міксувати ударні й бас. SingSix відокремлює також гітару й піаніно.";
 "player.stage.azimuth" = "Азимут";
 "player.stage.radius" = "Відстань";
 "player.stage.spread" = "Ширина";

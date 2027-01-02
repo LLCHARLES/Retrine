@@ -420,7 +420,8 @@ static UIView *dress(UIView *host, const void *pane) {
     [source enumerateKeysAndObjectsUsingBlock:^(NSString *key, id value, BOOL *stop) {
         if (![key hasPrefix:@"spotifyglass."] || [key isEqualToString:SGKeySearchRecents] ||
             [key isEqualToString:@"spotifyglass.adblock.counts"] || [key isEqualToString:@"spotifyglass.privacy.counts"] ||
-            [key isEqualToString:SGKeySeenNew] || [key isEqualToString:@"spotifyglass.localfiles.imported"]) return;
+            [key isEqualToString:SGKeySeenNew] || [key isEqualToString:SGKeyLyricsLyricists] ||
+            [key isEqualToString:@"spotifyglass.localfiles.imported"]) return;
         prefs[key] = value;
     }];
     return prefs;

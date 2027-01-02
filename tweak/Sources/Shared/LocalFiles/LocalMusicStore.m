@@ -1,11 +1,20 @@
 #import <AVFoundation/AVFoundation.h>
+#import "Core/SGLog.h"
 #import "LocalMusicStore.h"
 #import "LocalAudioImport.h"
 #import "LocalFiles.h"
 #import "LocalMusicPlayback.h"
+#import "LocalReleaseStore.h"
 
 NSNotificationName const SGLocalMusicFilesDidChangeNotification = @"spotifyglass.localFiles.importsDidChange";
 NSNotificationName const SGLocalMusicIndexDidChangeNotification = @"spotifyglass.localFiles.indexDidChange";
+
+__attribute__((constructor)) static void prepareLocalMusic(void) {
+    [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidFinishLaunchingNotification object:nil
+        queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
+            [SGLocalMusicStore.sharedStore reload];
+        }];
+}
 
 // This is only the documented metadata identity used by the existing edit store. It is NOT an
 // assigned Spotify URI or a playback capability; no URI constructed here is ever sent to the player.
@@ -75,6 +84,7 @@ NSDictionary *SGLocalMusicMetadata(AVAsset *asset) {
         }
     }
     if (performers.count) {
+        tags[@"performers"] = performers.array;
         tags[@"performer"] = [performers.array componentsJoinedByString:@", "];
         if (!tags[@"artist"]) tags[@"artist"] = performers.firstObject;
     }
@@ -117,10 +127,13 @@ NSDictionary *SGLocalMusicMetadata(AVAsset *asset) {
 }
 - (void)reload {
     NSUInteger generation = ++_generation;
+    NSUInteger protection = SGLocalProtectedDataGeneration();
+    if (!protection) return;
     dispatch_async(_queue, ^{
         NSURL *folder = SGLocalAudioFolder();
         NSArray *names = SGLocalMusicFileNames(folder);
         NSMutableDictionary *identities = [NSMutableDictionary dictionary];
+        NSMutableDictionary *metadataURIs = [NSMutableDictionary dictionary];
         NSMutableArray *songs = [NSMutableArray array];
         for (NSString *name in names) {
             @autoreleasepool {
@@ -136,7 +149,9 @@ NSDictionary *SGLocalMusicMetadata(AVAsset *asset) {
                 NSMutableDictionary *tags = [file[@"tags"] mutableCopy];
                 if (![tags[@"title"] length]) tags[@"title"] = name.lastPathComponent.stringByDeletingPathExtension;
                 NSString *assignedURI = SGLocalMusicVerifiedURI(name, entry[@"identity"]);
-                NSString *uri = assignedURI ?: metadataIdentity(tags);
+                NSString *metadataURI = metadataIdentity(tags);
+                NSString *uri = assignedURI ?: metadataURI;
+                if (![uri isEqual:metadataURI]) metadataURIs[name] = metadataURI;
                 NSDictionary *edit = SGLocalFileEditFor(uri);
                 SGLocalMusicArtworkReference *artwork;
                 NSString *coverPath = SGLocalFileCoverPath(edit);
@@ -162,10 +177,31 @@ NSDictionary *SGLocalMusicMetadata(AVAsset *asset) {
                 [current addObject:song];
             else [self->_cache invalidateName:song.name];
         }
+        NSMutableDictionary *verified = [NSMutableDictionary dictionary];
+        NSMutableSet *ambiguous = [NSMutableSet set];
+        for (SGLocalMusicSong *song in current) {
+            NSString *source = metadataURIs[song.name];
+            if (source) {
+                if (verified[source] && ![verified[source] isEqual:song.playbackURI]) [ambiguous addObject:source];
+                verified[source] = song.playbackURI;
+            }
+            [ambiguous addObject:song.metadataURI];
+        }
+        [verified removeObjectsForKeys:ambiguous.allObjects];
         SGLocalMusicIndex *index = [[SGLocalMusicIndex alloc] initWithSongs:current];
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (generation != self->_generation) return;
+            if (generation != self->_generation || protection != SGLocalProtectedDataGeneration()) return;
+            if (verified.count) {
+                BOOL changed;
+                if (!SGLocalAdoptVerifiedURIs(verified, protection, &changed))
+                    SGLog(@"local music: could not migrate edits to verified URIs");
+                if (changed) {
+                    [NSNotificationCenter.defaultCenter postNotificationName:SGLocalFileEditsDidChangeNotification object:nil];
+                    return;
+                }
+            }
             self->_index = index;
+            SGLocalPublishAlbums(index.albums);
             [NSNotificationCenter.defaultCenter postNotificationName:SGLocalMusicIndexDidChangeNotification object:self];
         });
     });

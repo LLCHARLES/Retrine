@@ -33,7 +33,8 @@ static inline BOOL SGSpotifyValidURI(NSString *uri, NSString *kind) {
     NSString *prefix = [NSString stringWithFormat:@"spotify:%@:", kind];
     if (![uri hasPrefix:prefix] || uri.length != prefix.length + 22) return NO;
     for (NSUInteger i = prefix.length; i < uri.length; i++) {
-        if ([SGSpotifyBase62 rangeOfString:[uri substringWithRange:NSMakeRange(i, 1)]].location == NSNotFound) return NO;
+        unichar c = [uri characterAtIndex:i];
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'))) return NO;
     }
     return YES;
 }

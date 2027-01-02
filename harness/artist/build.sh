@@ -47,14 +47,17 @@ xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fo
     -Wno-deprecated-declarations "$@" \
     "$(dirname "$0")/main.m" "$(dirname "$0")/../scene.m" "$(dirname "$0")/stubs.m" "$(dirname "$0")/../tabbar/touch.m" -framework IOKit \
     "$OUT"/gen/*.m "$OUT"/gen/*.o "$SRC/Redesigned/Artist/ArtistHiddenReleases.m" \
+    "$SRC/Redesigned/Artist/ArtistHiddenReleasesPage.m" \
     "$SRC/Redesigned/Artist/ArtistDiscography.m" "$SRC/Redesigned/Artist/ArtistReleaseOverrides.m" \
     "$SRC/Redesigned/Artist/ArtistReleaseReview.m" "$SRC/Shared/SpotifyMetadata/SGReleaseScan.m" "$SRC/Shared/Haptics/SGHapticTrack.m" \
     "$SRC/Shared/ArtistProfile/SGArtistIdentity.m" "$SRC/Shared/ArtistProfile/SGArtistAIBadge.m" "$SRC/Redesigned/Kit/SGRPass.m" \
     "$SRC/Shared/LocalFiles/LocalMusicIndex.m" "$SRC/Shared/LocalFiles/LocalMusicCache.m" \
+    "$SRC/Shared/LocalFiles/LocalReleaseStore.m" "$SRC/Shared/LocalFiles/LocalFiles.m" \
     "$SRC/Shared/SpotifyMetadata/SGSpotifyReleases.m" "$SRC/Redesigned/Artist/ReleaseCard.m" \
     "$SRC/Core/SGVisualMode.m" "$SRC/Redesigned/Kit/SGRModeCover.m" \
     -L"$(dirname "$(xcrun --find swiftc)")/../lib/swift/iphonesimulator" -L"$SDK/usr/lib/swift" \
     "$SRC/Redesigned/Kit/SGRPlayingBarsView.m" "$(dirname "$0")/../shared/bars-player.m" \
+    "$SRC/Redesigned/Kit/SGRLeadingStar.m" "$(dirname "$0")/../shared/leading-star.m" \
     "$SRC"/Core/SGLog.m "$SRC"/Core/SGPrefs.m "$SRC"/Core/SGViewTree.m "$SRC"/Core/SGGlass.m \
     "$SRC/Core/SGLegacyGlass.m" "$SRC/Core/SGGlassTouch.m" \
     "$SRC"/Core/SGBackdrop.m "$SRC/Core/SGBackdropLuma.m" "$SRC"/Core/SGFlagForce.m "$SRC"/Core/SGUIMode.m "$SRC"/Core/SGLocalize.m "$SRC"/Settings/SGPageStyle.m "$SRC/../../harness/shared/settings-bars.m" \
@@ -65,7 +68,7 @@ xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fo
     "$SRC"/Redesigned/Kit/SGRActionRow.m "$SRC"/Redesigned/Kit/SGRDownload.m "$HEADER_INFO" "$SRC"/Redesigned/Kit/SGRHeroVeil.m "$SRC"/Redesigned/Kit/SGRStretchHero.m \
     "$SRC"/Redesigned/Kit/SGRSideways.m \
     "$SRC"/Redesigned/Kit/SGRedesign.m "$SRC"/Redesigned/Kit/SGRHeaderClip.m -I"$SRC/Redesigned/Kit" \
-    "$SRC"/Redesigned/Artist/ArtistPhotoShape.m "$SRC"/Redesigned/Artist/ArtistLogoEffect.m "$SRC"/Redesigned/Artist/ArtistLogoEffectHost.m \
+    "$SRC"/Redesigned/Artist/ArtistPhotoShape.m "$SRC"/Redesigned/Artist/ArtistStatusInk.m "$SRC"/Redesigned/Artist/ArtistLogoEffect.m "$SRC"/Redesigned/Artist/ArtistLogoEffectHost.m \
     "$SRC"/Redesigned/Artist/ArtistArtwork.m "$SRC"/Shared/AnimatedArtwork/SGMotionClip.m "$SRC"/Shared/AdBlock/Protobuf.m \
     "$SRC"/Redesigned/Artist/ArtistLogoBinding.m "$(dirname "$0")/logo-editor-fixture.m" \
     "$SRC"/Redesigned/Kit/SGRLogoPicture.m "$SRC"/Redesigned/Kit/SGRLogoMotion.m "$SRC"/Redesigned/Kit/SGRLogoTrim.m \

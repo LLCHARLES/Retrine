@@ -5,6 +5,7 @@
 #import "Settings/SGSourcesPage.h"
 #import "Settings/SGModPage.h"
 #import "LyricsHosts.h"
+#import "Core/SGFileHash.h"
 
 // What the switches were called while Musixmatch was the only source; read once, to carry an
 // existing install's settings over to the order.
@@ -119,9 +120,16 @@ void SGLyricsSetOrder(NSArray<NSString *> *keys) {
     if (NSThread.isMainThread) SGLyricsRevokeChangedRefreshes();
 }
 
+NSString *SGLrcLibMirrorDigest(void) {
+    NSString *mirror = SGLrcLibMirror();
+    return mirror ? SGDataSHA256([mirror dataUsingEncoding:NSUTF8StringEncoding]) : nil;
+}
+
 NSArray *SGLyricsSelection(void) {
-    return @[SGLyricsOrder(), @((BOOL)(SGInt(SGKeyLyricsAskMode, 1) != 0 || SGFlag(SGKeyLyricsPreferWordTiming, NO))),
+    NSArray *selection = @[SGLyricsOrder(), @((BOOL)(SGInt(SGKeyLyricsAskMode, 1) != 0 || SGFlag(SGKeyLyricsPreferWordTiming, NO))),
              @(SGSpicyLyricsKeySet()), @(SGDeezerARLSet()), @(SGLyricsJoinsPair())];
+    NSString *digest = SGLrcLibMirrorDigest();
+    return digest ? [selection arrayByAddingObject:digest] : selection;
 }
 
 // With EeveeSpotify injected, its own lyrics answer Spotify's requests and the mod's stand aside: two
@@ -176,7 +184,8 @@ static NSString *hostStatus(NSString *key) {
             case SGLyricsHostCooling: label = SGL(@"settings.lyricssources.health.cooling", @"Cooling down"); break;
             case SGLyricsHostDisabled: label = SGL(@"settings.lyricssources.health.disabled", @"Temporarily disabled"); break;
         }
-        [states addObject:[NSString stringWithFormat:@"%@ · %@", label, host]];
+        NSString *name = [SGLyricsProviderHosts() containsObject:host] ? host : SGL(@"settings.lyrics.lrclib.server", @"LRCLIB server");
+        [states addObject:[NSString stringWithFormat:@"%@ · %@", label, name]];
     }
     return [states componentsJoinedByString:@"\n"];
 }

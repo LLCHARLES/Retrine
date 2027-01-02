@@ -18,7 +18,8 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -g -O0 -isysroot
     -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" \
     -I"$SRC" -I"$SRC/Redesigned/Pages" -I"$SRC/Redesigned/Kit" -Wall -Werror -Wno-unused-parameter -Wno-deprecated-declarations \
     "$HERE/../catalyst-start.c" "$OUT/SaveFolderGlass.m" "$OUT/SGRPlainCheck.m" "$OUT/SGRAmoled.m" "$HERE/check.m" "$HERE/../scene.m" \
-    "$SRC/Redesigned/Pages/SavedInSheet.m" "$SRC/Redesigned/Kit/SGRRefinements.m" \
+    "$SRC/Redesigned/Pages/SavedInSheet.m" "$SRC/Redesigned/Kit/SGRRefinements.m" "$SRC/App/Appearance/SavedBadge.m" \
+    "$SRC/Redesigned/Kit/SGRLeadingStar.m" \
     "$SRC/Redesigned/Kit/SGRPass.m" "$SRC/Redesigned/Kit/SGRRestyle.m" \
     "$SRC/Core/SGLog.m" "$SRC/Core/SGViewTree.m" "$SRC/Core/SGPrefs.m" \
     -framework UIKit -framework QuartzCore -framework CoreGraphics -framework CoreText -framework Foundation -framework Symbols \

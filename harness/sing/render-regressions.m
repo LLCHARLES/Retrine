@@ -262,8 +262,14 @@ static int handoffUnlock(pthread_mutex_t *lock) {
 }
 
 @interface IdentitySeparator : SGSingSeparator
+@property (nonatomic) BOOL five;
 @end
 @implementation IdentitySeparator
+- (int)stems { return _five ? 5 : 1; }
+- (void)readStem:(int)stem left:(float *)left right:(float *)right {
+    memset(left, 0, kSGSingWindowFrames * sizeof(float));
+    memset(right, 0, kSGSingWindowFrames * sizeof(float));
+}
 - (BOOL)separateLeft:(const float *)left right:(const float *)right vocalsLeft:(float *)l vocalsRight:(float *)r error:(NSError **)error {
     memcpy(l, left, kSGSingWindowFrames * sizeof(float));
     memcpy(r, right, kSGSingWindowFrames * sizeof(float));
@@ -322,6 +328,26 @@ static void retireAfterDrain(void) {
     SGSingEngineRender(engine, 1024, left, right, pullVocal, &amplitude);
     CHECK(left[0] == -0.5f && right[1023] == -0.5f && SGSingEngineBufferedFrames(engine) == 1024,
           "re-enable fills a fresh lead with no stale PCM");
+    IdentitySeparator *five = [[IdentitySeparator alloc] initWithModel:nil];
+    five.five = YES;
+    SGSingEngineSetSeparator(engine, five);
+    for (int n = 0; n < 3 * kSGSingRate; n += 1024) SGSingEngineRender(engine, 1024, left, right, pullVocal, &amplitude);
+    waitingForAudio = dispatch_semaphore_create(0);
+    SGSingEngineSetPlaybackPaused(engine, false);
+    waitForSignal(waitingForAudio);
+    CHECK(SGSingEngineReadStats(engine).windows > 0 && SGSingEngineReadStats(engine).ready > 0,
+          "five-stem pages published before retirement");
+    SGSingEngineSetOn(engine, false);
+    SGSingEngineReleaseIdleBuffers(engine);
+    SGSingEngineSetLeadCap(engine, 0);
+    uint64_t held = SGSingEngineBufferedFrames(engine);
+    for (uint64_t n = 0; n < held; n += 512) SGSingEngineRender(engine, 1024, left, right, pullVocal, &amplitude);
+    waitForSignal(retired);
+    CHECK(!engine->rings && !SGSingEngineReadStats(engine).running, "five-stem storage retires after the last slice");
+    SGSingEngineSetOn(engine, true);
+    amplitude = .125f;
+    SGSingEngineRender(engine, 1024, left, right, pullVocal, &amplitude);
+    CHECK(left[0] == .125f && right[1023] == .125f, "no old part leaks after five-stem retirement");
     SGSingEngineDestroy(engine);
     waitingForAudio = retired = nil;
 }

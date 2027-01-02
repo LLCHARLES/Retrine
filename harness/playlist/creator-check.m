@@ -697,6 +697,7 @@ static void checkPlaylistCard(void) {
 - (void)layoutSubviews {
     [super layoutSubviews];
     UILabel *line = (id)self.subviews.firstObject;
+    if (!line.translatesAutoresizingMaskIntoConstraints) return;
     line.frame = CGRectMake(0, 0, self.nativeWidth, self.bounds.size.height);
     line.lineBreakMode = NSLineBreakByClipping;
 }

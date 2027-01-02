@@ -610,6 +610,11 @@ static void renderNotification(Output *output, AudioUnitRenderActionFlags *flags
                 shiftInPlace(sg_dspUnit, &output->hardware, flags, frames, data);
             SGRenderGateLeave(&sg_dspGate);
         }
+        // Admission can move to callback-fed voice search when connected music stops.
+        if ((work & kWorkRawReader) && atomic_load_explicit(&output->source, memory_order_acquire)) {
+            SGPlayerOutputProcessor reader = atomic_load_explicit(&sg_rawOutputReader, memory_order_acquire);
+            if (reader) reader(flags, frames, data);
+        }
     }
     // The shared render gate serializes the voice across output handoffs. Output control applies the sleep fade to both.
     if (voice && admitted) mixVoice(&output->hardware, flags, frames, data, hasSound(&output->hardware, *flags, data));

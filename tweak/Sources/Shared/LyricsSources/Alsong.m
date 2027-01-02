@@ -4,6 +4,7 @@
 // ALSong shows it: three lines to a row. Envelope and client key as the ALSong client sends them.
 #import "Core/SGCore.h"
 #import "LyricsSources.h"
+#import "LyricsWriters.h"
 
 static NSString *const kAlsongEndpoint = @"http://lyrics.alsong.co.kr/alsongwebservice/service1.asmx";
 // The client key every ALSong build sends; not a user credential.
@@ -311,7 +312,9 @@ SGLyricsResult *SGAlsongResult(NSString *lrc) {
         line.translation = stack.lastObject;
         line.translationLanguage = @"ko";
     }
-    return SGLyricsResultWithLines(lines, @"ALSong");
+    SGLyricsResult *result = SGLyricsResultWithLines(lines, @"ALSong");
+    result.lyricists = SGLyricsWritersFromLRC(lrc);
+    return result;
 }
 
 #pragma mark - what ALSong is asked
@@ -342,13 +345,23 @@ NSString *SGAlsongSearchTitle(NSString *title) {
 // A hit by title alone is only the track when its length is this close.
 static const NSInteger kCatalogSlackMs = 5000;
 
+static BOOL alsongLatin(NSString *text);
+static BOOL alsongMayName(NSString *found, NSString *asked);
+static BOOL alsongSpells(NSDictionary *song, NSString *title, NSString *artist) {
+    NSString *name = song[@"trackName"], *by = [song[@"artistName"] isKindOfClass:NSString.class] ? song[@"artistName"] : @"";
+    if (alsongLatin(name) && !alsongMayName(name, title)) return NO;
+    return !artist.length || !alsongLatin(by) || alsongMayName(by, artist);
+}
+
 // Apple's catalogue spelling of the track (the lyrs-eggsong plugin's Shazam step, through the
 // public iTunes Search API): Spotify shows a Korean listener "나나오 아카리" where ALSong files
-// "ナナヲアカリ". Title and artist first, trusting the top hit; then the title alone, only
+// "ナナヲアカリ". Title and artist first, trusting the top plausible hit; then the title alone, only
 // believed when its length matches. done(nil, nil) when nothing is found. Main queue.
 static void alsongCatalogName(SGLyricsRequestContext *context, NSString *title, NSString *artist, NSInteger trackMs,
                               void (^done)(NSString *, NSString *)) {
     if (context.cancelled) return;
+    title = [title copy];
+    artist = [artist copy];
     static NSRegularExpression *kana;
     static dispatch_once_t once;
     dispatch_once(&once, ^{ kana = [NSRegularExpression regularExpressionWithPattern:@"[\\p{Script=Hiragana}\\p{Script=Katakana}]" options:0 error:nil]; });
@@ -375,17 +388,18 @@ static void alsongCatalogName(SGLyricsRequestContext *context, NSString *title, 
         BOOL titleOnly = [ask[1] boolValue];
         void (^again)(NSUInteger) = weakNext;
         SGLyricsGetJSONTransformIn(catalog, url.URL, @{@"Accept": @"application/json"}, ^id(id reply) {
-            if (context.cancelled) return nil;
             NSArray *songs = [reply isKindOfClass:NSDictionary.class] && [reply[@"results"] isKindOfClass:NSArray.class] ? reply[@"results"] : @[];
             NSDictionary *pick = nil;
             for (NSDictionary *song in songs) {
                 if (![song isKindOfClass:NSDictionary.class] || ![song[@"trackName"] isKindOfClass:NSString.class]) continue;
+                if (!alsongSpells(song, title, artist)) continue;
                 NSInteger length = [song[@"trackTimeMillis"] respondsToSelector:@selector(integerValue)] ? [song[@"trackTimeMillis"] integerValue] : 0;
                 if (trackMs <= 0 || labs(length - trackMs) <= kCatalogSlackMs) { pick = song; break; }
             }
             if (!pick && !titleOnly) {
                 for (NSDictionary *song in songs)
-                    if ([song isKindOfClass:NSDictionary.class] && [song[@"trackName"] isKindOfClass:NSString.class]) { pick = song; break; }
+                    if ([song isKindOfClass:NSDictionary.class] && [song[@"trackName"] isKindOfClass:NSString.class] &&
+                        alsongSpells(song, title, artist)) { pick = song; break; }
             }
             if (!pick) return nil;
             NSString *name = SGAlsongSearchTitle(pick[@"trackName"]);

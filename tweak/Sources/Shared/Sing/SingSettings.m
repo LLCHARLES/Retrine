@@ -1,8 +1,8 @@
 // The Sing page (Sing on Mod Settings' main page, and Lyrics > Karaoke), under either look: the card at its top
 // (SGSingCard.m: the song, what Sing is doing, the vocals and the rest traced live, play and pause, the vocals'
 // level and its three stops), Sing's switch, which turns the mic on and off at once, Ignore heat warnings, the voice
-// model (SGSingModelPicker.m: Best quality, Light, Instruments or Combined, its download and its removal), the
-// drums', the bass's and the rest's levels with Instruments or Combined (whose second model runs while the page is open or one
+// model (SGSingModelPicker.m: Best quality, Light, Instruments, Combined or SingSix, its download and removal), the
+// instrument levels with SingSix, Instruments or Combined (whose second model runs while the page is open or one
 // of them is off 100%), a link to Stage (StageSettings.m), and Runs on under
 // Advanced. While the page is on screen with Spotify in front, the card's reads of its lines keep Sing separating
 // the playing song even at As sung, where it otherwise rests (SGSingReadLevels), so what the card shows and what
@@ -250,8 +250,7 @@ UIViewController *SGSingSettingsPage(void) {
             instrument(SGL(@"settings.karaoke.piano", @"Piano"), SGKeySingPiano),
             instrument(SGL(@"settings.karaoke.other", @"Other"), SGKeySingOther),
         ],
-                       SGL(@"settings.karaoke.levels.footer", @"How loud each part plays while Karaoke is on: 0% takes it out, 100% leaves it as recorded. Other is "
-                       @"everything but the vocals, the drums and the bass.")),
+                       SGL(@"settings.karaoke.levels.footer", @"0% mutes a part, 100% leaves it as recorded. SingSix separates guitar and piano. Instruments and Combined estimate them from frequency bands in Other.")),
         SGNotedSection(nil, @[savedRow()], SGL(@"settings.karaoke.saved.footer", @"Saves the voice model's results, not audio. Above 500 MB, songs you haven't sung in the longest time are removed first.")),
         SGSection(nil, @[stage]),
         SGNotedSection(SGL(@"settings.karaoke.advanced.header", @"Advanced"), @[units, prepare],

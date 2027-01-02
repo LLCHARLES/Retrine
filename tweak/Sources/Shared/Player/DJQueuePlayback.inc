@@ -1,5 +1,5 @@
 static NSString *const kDJCopyRequest = @"retrine_dj_queue_request";
-static const NSTimeInterval kIdentitySeconds = 1.5, kLandingSeconds = 8;
+static const NSTimeInterval kIdentitySeconds = 1.5;
 static NSUInteger sSetEpoch;
 static BOOL sAdvancing, sInternalDJPause;
 static BOOL sPreparationDisabled;
@@ -74,19 +74,38 @@ static SGDJPhysicalIngress *physicalIngress(id player) {
 
 typedef NS_ENUM(NSUInteger, SGDJIntentPhase) { SGDJAwaitIdentity, SGDJAwaitAnchor, SGDJAwaitJump, SGDJAwaitLanding };
 @interface SGDJPlaybackIntent : NSObject
-@property id player, command;
+@property id player;
+@property(nonatomic) id command;
 @property NSUInteger session, epoch;
 @property uint64_t publication, mute;
 @property SGDJIntentPhase phase;
 @property SPTPlayerTrack *target, *anchor, *prepared;
 @property SGDJProof *proof;
 @property BOOL jump;
+@property BOOL historyRejected;
+@property SPTPlayerTrack *landedTrack;
+@property(copy) void (^historyArrival)(SPTPlayerTrack *);
 @property CFTimeInterval deadline;
 @property NSTimer *timer;
 @end
 @implementation SGDJPlaybackIntent
+- (void)setCommand:(id)command {
+    _command = command;
+    if (!command) {
+        self.historyRejected = YES;
+        return;
+    }
+    __weak typeof(self) weakSelf = self;
+    SGQueueHistoryObserveFailure(command, ^{ weakSelf.historyRejected = YES; });
+}
 @end
 static SGDJPlaybackIntent *sIntent;
+
+static void observeArrival(SGDJPlaybackIntent *intent, void (^landed)(SPTPlayerTrack *)) {
+    if (!intent || !landed || intent.historyRejected) return;
+    if (intent.landedTrack) landed(intent.landedTrack);
+    else if (intent == sIntent) intent.historyArrival = landed;
+}
 
 static BOOL carries(SPTPlayerTrack *track, SGDJProof *proof) {
     return isCoreQueued(track) && [proof.token isEqual:track.metadata[kDJCopyRequest]];
@@ -214,7 +233,7 @@ static void abandonIntent(BOOL failed) {
         ledger = retirementLedger(intent.player);
         intent.proof.ledger = ledger;
         ledger.requests[intent.proof.token] = intent.proof;
-        intent.proof.expires = CACurrentMediaTime()+kLandingSeconds;
+        intent.proof.expires = CACurrentMediaTime()+SGQueueLandingSeconds;
     }
     if (failed && intent.proof) sFailedPreparations[intent.proof.targetKey] = intent.proof.token;
     sIntent = nil;
@@ -227,7 +246,7 @@ static void abandonIntent(BOOL failed) {
         dispatch_async(dispatch_get_main_queue(),^{
             if (ledger.requests[token] && !ledger.lastReadRevision) retireOnFreshRead(player,ledger);
         });
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(kLandingSeconds*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(SGQueueLandingSeconds*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
             if (!proof.seenUID) [proof.ledger.requests removeObjectForKey:token];
         });
         ledger.lastReadRevision = ledger.deliveryRevision = nil;
@@ -288,7 +307,7 @@ static SGDJPlaybackIntent *beginIntent(SPTPlayerTrack *target, BOOL prepare, BOO
     intent.player = sessionPlayer; intent.session = sQueueSessionGeneration; intent.epoch = sSetEpoch;
     intent.publication = SGPlayerPublicationSerial(); intent.target = target; intent.jump = jump; intent.anchor = anchor;
     intent.phase = anchor ? SGDJAwaitAnchor : prepare ? SGDJAwaitIdentity : SGDJAwaitLanding;
-    NSTimeInterval timeout = prepare && !anchor ? kIdentitySeconds : kLandingSeconds;
+    NSTimeInterval timeout = prepare && !anchor ? kIdentitySeconds : SGQueueLandingSeconds;
     sIntent = intent;
     armDeadline(intent,timeout);
     if (anchor && prepare) intent.mute = SGPlayerArmDJMute(timeout);
@@ -324,7 +343,7 @@ static SPTPlayerTrack *acceptArrival(SPTPlayerState *state) {
     }
     if (intent.phase == SGDJAwaitIdentity && !sameTrack(intent.target,state.track) && match && match != state.track) {
         intent.phase = intent.jump ? SGDJAwaitJump : SGDJAwaitLanding;
-        if (!intent.mute) armDeadline(intent,kLandingSeconds+(intent.jump ? 0 : MAX(0,state.duration-state.position)));
+        if (!intent.mute) armDeadline(intent,SGQueueLandingSeconds+(intent.jump ? 0 : MAX(0,state.duration-state.position)));
     }
     if (!arrived && intent.phase == SGDJAwaitJump) return match;
     if (!arrived) return nil;
@@ -333,6 +352,8 @@ static SPTPlayerTrack *acceptArrival(SPTPlayerState *state) {
     hideTrack(intent.target,@"accepted target arrival");
     if (!sPlayed) sPlayed = [NSMutableArray array];
     if (playedIndex(intent.target.UID) == NSNotFound) [sPlayed addObject:intent.target];
+    intent.landedTrack = state.track;
+    if (!intent.historyRejected && intent.historyArrival) intent.historyArrival(state.track);
     return nil;
 }
 static id landAtSegmentEnd(SPTPlayerTrack *target);

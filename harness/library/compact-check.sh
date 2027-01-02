@@ -1,6 +1,6 @@
 #!/bin/sh
-# Compact library's checks (main.m `check`, settings-check.m) in an iOS simulator of the run's own, made for the run
-# and deleted after it: Compact library off; on, with the list loading late, without a sort row and with a filter the
+# Compact library's checks (main.m `check`, settings-check.m) in an iOS simulator:
+# Compact library off; on, with the list loading late, without a sort row and with a filter the
 # menu has no clear chip for; on at the largest accessibility text size and right to left; the Library page of Mod
 # Settings, left to right and right to left; on, with the top safe area changing under the folded chips, Spotify's
 # passes setting the whole inset, the bottom first, or the stacked header's live height; a header-only row move; and the
@@ -14,10 +14,8 @@ HARNESS_BUILD_DIR=$OUT sh "$HERE/build.sh"
 
 TYPE=$(xcrun simctl list devicetypes | sed -n 's/.*(\(com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro\))$/\1/p' | head -1)
 RUNTIME=$(xcrun simctl list runtimes available | sed -n 's/.* - \(com.apple.CoreSimulator.SimRuntime.iOS-[0-9-]*\)$/\1/p' | tail -1)
-UDID=$(xcrun simctl create "LibraryHarness-$$" "$TYPE" "$RUNTIME")
-trap 'xcrun simctl shutdown "$UDID" >/dev/null 2>&1; xcrun simctl delete "$UDID" >/dev/null 2>&1' EXIT
-xcrun simctl boot "$UDID"
-xcrun simctl bootstatus "$UDID" >/dev/null
+UDID=$(python3 "$HERE/../sim-pool.py" create "LibraryHarness-$$" "$TYPE" "$RUNTIME")
+trap 'python3 "$HERE/../sim-pool.py" release "$UDID"' EXIT
 xcrun simctl install "$UDID" "$OUT/LibraryHarness.app"
 
 # One launch: its words, then the line it must print.
@@ -34,15 +32,20 @@ run() {
     grep -q "$expected" "$OUT/run.log" || { echo "FAILED: $*"; exit 1; }
 }
 
-run "PASS floating library" check -harness.below26 YES -spotifyglass.redesign.untested YES -spotifyglass.redesign.library.playingColor YES
+run "PASS floating library" check -harness.below26 YES -spotifyglass.redesign.untested YES -spotifyglass.redesign.library.categoryCard NO -spotifyglass.redesign.library.playingColor YES
 if [ "${1:-}" = playing-colour ]; then exit 0; fi
-run "PASS all off" check
-run "PASS all off" check wrapped
-run "PASS all singles off" check singlesoff
-run "PASS all singles" check singles
-run "PASS all singles" check singles wrapped -tag large-text -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
-run "PASS all singles" check singles -tag rtl -AppleTextDirection YES -NSForceRightToLeftWritingDirection YES
-run "PASS all singles" check singles -harness.below26 YES -spotifyglass.redesign.untested YES
+run "PASS all categorycard" check categorycard
+run "PASS all categorycard" check categorycard singles
+run "PASS all categorycard" check categorycard wrapped
+run "PASS all categorycard" check categorycard -tag rtl -AppleTextDirection YES -NSForceRightToLeftWritingDirection YES
+run "PASS all categorycard" check categorycard -harness.below26 YES -spotifyglass.redesign.untested YES
+run "PASS all off" check -spotifyglass.redesign.library.categoryCard NO
+run "PASS all off" check wrapped -spotifyglass.redesign.library.categoryCard NO
+run "PASS all singles off" check singlesoff -spotifyglass.redesign.library.categoryCard NO
+run "PASS all singles" check singles -spotifyglass.redesign.library.categoryCard NO
+run "PASS all singles" check singles wrapped -spotifyglass.redesign.library.categoryCard NO -tag large-text -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
+run "PASS all singles" check singles -spotifyglass.redesign.library.categoryCard NO -tag rtl -AppleTextDirection YES -NSForceRightToLeftWritingDirection YES
+run "PASS all singles" check singles -spotifyglass.redesign.library.categoryCard NO -harness.below26 YES -spotifyglass.redesign.untested YES
 run "PASS Download Center first, compact unwrapped" check compact download
 run "PASS Download Center first, compact wrapped" check compact wrapped download
 run "PASS all compact" check compact late

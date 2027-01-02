@@ -76,7 +76,7 @@ BOOL SGLocalFileIs(NSString *uri) {
 
 static BOOL validEdit(NSString *uri, NSDictionary *edit) {
     if (!SGLocalFileTags(uri) || [uri containsString:@"#"] || ![edit isKindOfClass:NSDictionary.class]) return NO;
-    for (NSString *field in @[@"title", @"artist", @"album"]) {
+    for (NSString *field in @[@"title", @"artist", @"album", @"albumArtist"]) {
         if (edit[field] && ![edit[field] isKindOfClass:NSString.class]) return NO;
     }
     if (edit[@"number"] && ![edit[@"number"] isKindOfClass:NSNumber.class]) return NO;
@@ -126,6 +126,36 @@ NSDictionary<NSString *, id> *SGLocalFileEditFor(NSString *uri) {
     if (!SGLocalFileIs(uri)) return nil;
     id edit = allEdits()[uri];
     return [edit isKindOfClass:NSDictionary.class] ? edit : nil;
+}
+
+BOOL SGLocalFileMoveEdits(NSDictionary<NSString *, NSString *> *verified, NSSet<NSString *> *releaseSources,
+                         NSUInteger generation, BOOL *changed, BOOL (^adopt)(NSDictionary<NSString *, NSString *> *owned)) {
+    NSDictionary *before = readStoredEdits(generation);
+    if (!before) return NO;
+    NSMutableDictionary *owned = [NSMutableDictionary dictionary];
+    NSMutableDictionary *edits = [before mutableCopy];
+    for (NSString *source in verified) {
+        if (!before[source] && ![releaseSources containsObject:source]) continue;
+        NSString *destination = verified[source];
+        owned[source] = destination;
+        NSMutableDictionary *merged = [edits[destination] mutableCopy] ?: [NSMutableDictionary dictionary];
+        // Missing grouping fields on the new file select its tags, not the previous import's group.
+        [merged removeObjectsForKeys:@[@"artist", @"album", @"albumArtist"]];
+        if (before[source]) [merged addEntriesFromDictionary:before[source]];
+        if (!validEdit(destination, merged)) return NO;
+        edits[destination] = merged.count ? [merged copy] : nil;
+        [edits removeObjectForKey:source];
+    }
+    if (!owned.count) return YES;
+    BOOL moved = ![edits isEqual:before];
+    if (generation != SGLocalProtectedDataGeneration() || (moved && !storeEdits(edits))) return NO;
+    if (!adopt(owned)) {
+        // Keep the source grouping available for the next scan if the second write was rejected.
+        if (moved && (generation != SGLocalProtectedDataGeneration() || !storeEdits(before))) *changed = YES;
+        return NO;
+    }
+    if (moved) *changed = YES;
+    return YES;
 }
 
 NSString *SGLocalFileLyricsKey(NSString *uri) {
@@ -257,14 +287,18 @@ static dispatch_queue_t coverQueue(void) {
     return queue;
 }
 
-void SGLocalFileLoadCover(NSString *uri, void (^completion)(UIImage *)) {
-    NSString *path = SGLocalFileCoverPath(SGLocalFileEditFor(uri));
+void SGLocalLoadCoverPath(NSString *path, void (^completion)(UIImage *)) {
     dispatch_async(coverQueue(), ^{
         UIImage *image = path ? SGLocalFileReadCover([NSURL fileURLWithPath:path]) : nil;
-        dispatch_async(dispatch_get_main_queue(), ^{
-            NSString *current = SGLocalFileCoverPath(SGLocalFileEditFor(uri));
-            completion([path isEqualToString:current] ? image : nil);
-        });
+        dispatch_async(dispatch_get_main_queue(), ^{ completion(image); });
+    });
+}
+
+void SGLocalFileLoadCover(NSString *uri, void (^completion)(UIImage *)) {
+    NSString *path = SGLocalFileCoverPath(SGLocalFileEditFor(uri));
+    SGLocalLoadCoverPath(path, ^(UIImage *image) {
+        NSString *current = SGLocalFileCoverPath(SGLocalFileEditFor(uri));
+        completion([path isEqualToString:current] ? image : nil);
     });
 }
 
@@ -335,6 +369,13 @@ void SGLocalFileSaveEditAsync(NSString *uri, NSDictionary<NSString *, NSString *
     NSUInteger generation = SGLocalProtectedDataGeneration();
     uri = [uri copy];
     names = [[NSDictionary alloc] initWithDictionary:names copyItems:YES];
+    SGLocalWriteCover(cover, ^BOOL(NSString *name, NSString **retired) {
+        return commitEdit(uri, names, name, keepCover, generation, retired);
+    }, completion);
+}
+
+void SGLocalWriteCover(NSData *cover, BOOL (^commit)(NSString *name, NSString **retired), void (^completion)(BOOL)) {
+    NSUInteger generation = SGLocalProtectedDataGeneration();
     cover = [cover copy];
     dispatch_async(coverQueue(), ^{
         NSString *directory = SGLocalFileCoversDirectory();
@@ -345,7 +386,7 @@ void SGLocalFileSaveEditAsync(NSString *uri, NSDictionary<NSString *, NSString *
             if (!cover || name) {
                 // Hold the serial queue through publication so the next save reads this commit.
                 dispatch_sync(dispatch_get_main_queue(), ^{
-                    saved = commitEdit(uri, names, name, keepCover, generation, &retired);
+                    saved = generation == SGLocalProtectedDataGeneration() && commit(name, &retired);
                 });
                 if (!saved && name) retired = [directory stringByAppendingPathComponent:name];
             }

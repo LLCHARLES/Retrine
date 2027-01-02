@@ -60,6 +60,7 @@ static atomic_bool gRegisteringImages;
 static uint64_t gOutage = 1, gPresentedOutage; // protected by gReadinessLock
 static BOOL gEngineAvailable;    // unvalidated engine event, protected by gReadinessLock
 static int gEngineEvent = SGWGEngineStopped; // protected by gReadinessLock
+static BOOL gBindExhausted; // protected by gReadinessLock
 static BOOL gPauseRequested;     // protected by gReadinessLock
 static BOOL gOfflineStartDeferred; // protected by gReadinessLock
 static BOOL gSessionGuards;
@@ -77,6 +78,7 @@ static BOOL gPathKnown, gPathSatisfied, gOfflinePaused;
 static NSString *gLastSatisfiedSignature;
 enum { OfflinePauseDebounceSeconds = 2 };
 static BOOL gAppActive;
+static BOOL gBindRetried;
 static dispatch_time_t gRecoveryWake, gRepairDeadline;
 static unsigned gRecoveryDelay;
 enum { InitialRecoverySeconds = 5, MaxRecoverySeconds = 60 };
@@ -239,13 +241,12 @@ void SGWGSetSettingLyricsRoute(SGWGLyricsRoute route) { SetSetting(@"lyricsRoute
 BOOL SGWGLyricsRequestIsDirect(NSURLRequest *request) {
     if (!gActive || !SGLyricsRequestIsMarked(request)) return NO;
     NSURL *url = request.URL;
-    NSSet *hosts;
     switch (SGWGSettingLyricsRoute()) {
-        case SGWGLyricsBlockedDirect: hosts = SGLyricsBlockedProviderHosts(); break;
-        case SGWGLyricsAllDirect: hosts = SGLyricsProviderHosts(); break;
+        case SGWGLyricsBlockedDirect:
+            return [SGLyricsBlockedProviderHosts() containsObject:url.host.lowercaseString] && !SGLrcLibMirrorURL(url);
+        case SGWGLyricsAllDirect: return YES;
         default: return NO;
     }
-    return url.host && [hosts containsObject:url.host.lowercaseString];
 }
 
 
@@ -444,8 +445,14 @@ static NSURLSession *LyricsDirectSession(void) {
         // Never follow a redirect in the direct session: the original session
         // and its delegate must decide, then guards classify the new URL again.
         completion(nil);
+        if (self.stopped) return;
         NSMutableURLRequest *redirect = [request mutableCopy];
         SGLyricsMarkRequest(redirect);
+        if (SGLrcLibLocalRequest(self.request) && !SGLrcLibLocalRequest(redirect)) {
+            [self.client URLProtocol:self didFailWithError:[NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorRedirectToNonExistentLocation userInfo:nil]];
+            [self stopLoading];
+            return;
+        }
         if (!self.stopped) [self.client URLProtocol:self wasRedirectedToRequest:redirect redirectResponse:response];
         [self stopLoading];
     }
@@ -1340,12 +1347,15 @@ static uint64_t PendingRecoveryNotice(BOOL *restartRequired) {
 
 static void EngineChanged(int state) {
     if (state == SGWGEngineDestinationFailed) return;
+    BOOL exhausted = state == SGWGEngineBindExhausted;
+    if (exhausted) state = SGWGEngineUnavailable;
     BOOL available = state == SGWGEngineAvailable;
     BOOL paused = state == SGWGEnginePaused;
     BOOL failure = !available && !paused;
     os_unfair_lock_lock(&gReadinessLock);
     gReadinessGeneration++;
     gEngineEvent = state;
+    gBindExhausted = exhausted;
     gEngineAvailable = available;
     atomic_store(&gEngineReady, false);
     atomic_store_explicit(&gReady, false, memory_order_release);
@@ -1376,6 +1386,7 @@ static void EngineChanged(int state) {
     os_unfair_lock_unlock(&gReadinessLock);
     if (failure && !gBlockAll && PendingRecoveryNotice(NULL)) SGWGNotifyRecovery();
     dispatch_async(gQueue, ^{
+        if (available) gBindRetried = NO;
         if (state == SGWGEngineStopped && !gBlockAll && gListenerFD >= 0) RefuseListener();
         SGWGRefreshReadiness();
     });
@@ -1807,6 +1818,7 @@ static void PathUpdated(NSString *signature, BOOL satisfied) {
     BOOL wasPaused = gOfflinePaused;
     BOOL changed = gLastSatisfiedSignature && ![signature isEqualToString:gLastSatisfiedSignature];
     gLastSatisfiedSignature = [signature copy];
+    if (wasPaused || wasDebouncing || changed) gBindRetried = NO;
     if (wasPaused) {
         ResumeFromOffline();
         return;
@@ -1870,6 +1882,7 @@ static void ObserveLifecycle(void) {
     }];
     [center addObserverForName:@"UIApplicationWillEnterForegroundNotification" object:nil queue:nil usingBlock:^(NSNotification *note) {
         dispatch_async(gQueue, ^{
+            gBindRetried = NO;
             if (SGWGCurrentState() == SGWGStateWaitingProfile || SGWGCurrentState() == SGWGStateBlocked)
                 RetryPendingStart(NO);
             else if (tunnel) SGWGRequestRebind(@"foreground");
@@ -1950,9 +1963,19 @@ static void StartExternalProxy(BOOL prepared) {
     SGWGRefreshReadiness();
 }
 
+static BOOL CanRetryBind(void) {
+    if (!gAppActive || gBindRetried || gOfflinePaused || !gPathSatisfied || ![gKind isEqualToString:SGWGKindWireGuard]) return NO;
+    os_unfair_lock_lock(&gReadinessLock);
+    BOOL retry = gHandedOff && !gBlockAll && gBindExhausted;
+    os_unfair_lock_unlock(&gReadinessLock);
+    return retry;
+}
+
 static BOOL NeedsRecoveryRepair(void) {
     if (SGWGHealthy() || gBlockAll) return NO;
     if (SGWGCurrentState() == SGWGStateBlocked) return CanRetryBlockedStart(NO);
+    if (gHandedOff && SGWGCurrentState() == SGWGStateFailed)
+        return !gNativeGuardsReady || gAdmissionPending || CanRetryBind();
     return !gEngineReady || gSessionGuards || !gNativeGuardsReady || gAdmissionPending;
 }
 
@@ -2012,7 +2035,12 @@ static void InstallRecoveryTimer(void) {
             gRepairDeadline = 0;
             gRecoveryDelay = MIN(2 * gRecoveryDelay, MaxRecoverySeconds);
             if (!gNativeGuardsReady || gAdmissionPending) SGWGRefreshReadiness();
-            RetryPendingStart(NO);
+            if (CanRetryBind() && SGWGAdmissionReady()) {
+                gBindRetried = YES;
+                RebindEngine();
+            } else {
+                RetryPendingStart(NO);
+            }
         }
         if (RecoveryNoticeDue()) SGWGNotifyRecovery();
         UpdateRecoveryTimer();

@@ -1,6 +1,6 @@
 #!/bin/sh
 # One expand of the minimized bar with Search on its trailing circle (README, `capture`), recorded off the screen of an
-# iOS simulator of the run's own, made for the run and deleted after it, and cut into PNGs of the screen's bottom
+# iOS simulator and cut into PNGs of the screen's bottom
 # 520 px: $OUT/capture/expand-NNN.png, NNN the 1/60 s from the last still frame before the expand to the one it settles
 # on, each frame the screen drew once, and sheet.png with all of them. Words after the script go to the scenario:
 # `selected` (Search the tab selected), `labels`, `middle`.
@@ -12,10 +12,8 @@ OUT=$OUT sh "$HERE/build.sh"
 
 TYPE=$(xcrun simctl list devicetypes | sed -n 's/.*(\(com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro\))$/\1/p' | head -1)
 RUNTIME=$(xcrun simctl list runtimes available | sed -n 's/.* - \(com.apple.CoreSimulator.SimRuntime.iOS-[0-9-]*\)$/\1/p' | tail -1)
-UDID=$(xcrun simctl create "TabBarHarness-$$" "$TYPE" "$RUNTIME")
-trap 'xcrun simctl shutdown "$UDID" >/dev/null 2>&1; xcrun simctl delete "$UDID" >/dev/null 2>&1' EXIT
-xcrun simctl boot "$UDID"
-xcrun simctl bootstatus "$UDID" >/dev/null
+UDID=$(python3 "$HERE/../sim-pool.py" create "TabBarHarness-$$" "$TYPE" "$RUNTIME")
+trap 'python3 "$HERE/../sim-pool.py" release "$UDID"' EXIT
 xcrun simctl install "$UDID" "$OUT/TabBarHarness.app"
 
 FRAMES=$OUT/capture

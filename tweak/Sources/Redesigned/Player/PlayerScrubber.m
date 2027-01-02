@@ -44,8 +44,8 @@ NSString *SGRPlayerTimeText(double seconds) {
     _fill = [UIView new];
     _fill.backgroundColor = UIColor.whiteColor;
     _marks = [SGRChorusMarks layer];
-    [_track.layer addSublayer:_marks];
     [_track addSubview:_fill];
+    [_track.layer addSublayer:_marks];
     [self addSubview:_track];
     _played = [UILabel new];
     _left = [UILabel new];
@@ -92,6 +92,7 @@ NSString *SGRPlayerTimeText(double seconds) {
     CGRect frame = CGRectMake(0, 0, _duration > 0 ? round(size.width * _seconds / _duration * scale) / scale : 0, size.height);
     if (!CGRectEqualToRect(_fill.frame, frame)) _fill.frame = frame;
     NSString *played = SGRPlayerTimeText(_seconds), *left = [@"-" stringByAppendingString:SGRPlayerTimeText(_duration - floor(_seconds))];
+    if (_played.text.length != played.length || _left.text.length != left.length) [_timeRowHost setNeedsLayout];
     if (![_played.text isEqualToString:played]) _played.text = played;
     if (![_left.text isEqualToString:left]) _left.text = left;
 }

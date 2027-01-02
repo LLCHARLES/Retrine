@@ -78,7 +78,7 @@ NSArray<SGModSection *> *SGLyricsSourcesSections(BOOL namingSource) {
     SGModRow *fill = SGSwitchRow(SGL(@"settings.lyrics.fill_words.title", @"Fill in censored words"),
         SGL(@"settings.lyrics.fill_words.subtitle", @"Use other enabled sources to fill in words hidden by asterisks or dashes"), SGKeyLyricsFillWords);
     fill.changed = ^(BOOL on) { SGLyricsFillWordsChanged(); };
-    NSMutableArray<SGModRow *> *rows = [NSMutableArray arrayWithObjects:sources, SGLyricsTypesRow(), words, joined, fill,
+    NSMutableArray<SGModRow *> *rows = [NSMutableArray arrayWithObjects:sources, SGLyricsTypesRow(), SGLrcLibServerRow(), words, joined, fill,
         SGNeedsRestart(SGSwitchRow(SGL(@"settings.lyrics.all_tracks.title", @"Lyrics for every track"), SGL(@"settings.lyrics.all_tracks.subtitle", @"Even where Spotify has none"), SGKeyLyricsAllTracks)), nil];
     // Spicy Lyrics' terms ask for its credit wherever its lines show (Shared/LyricsSources/SpicyLyrics.m), so the switch
     // says so, or its credit under the lyrics reads as the switch not working (issue #20).

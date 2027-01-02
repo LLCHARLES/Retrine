@@ -15,18 +15,23 @@ enum {
 // The STFT around a model, as its network was trained on, and what it answers.
 typedef struct {
     int fft, hop;
-    int frames;        // of the STFT; they cover (frames - 1) * hop samples, the window and silence after it
+    int frames;
     bool hann;         // a periodic Hann window, or none
     float scale;       // on the spectrum, undone on the way out
     bool levelled;     // each window is brought to a standard deviation of 1 (both channels' middle), undone on the way out
-    int stems;         // the vocals alone, or the vocals, the drums and the bass
-    NSString *__unsafe_unretained output;
+    int stems;
+    NSString *__unsafe_unretained outputs[kSGSingMostStems]; // one stacked tensor or one per stem
 } Format;
-static const Format kVoice = {kSGSingFFT, kSGSingHop, kSGSingSTFTFrames, true, 1, false, 1, @"vocals_spectrum"};
-static const Format kInstruments = {kMostFFT, 1024, 88, false, 1.0f / 64, true, kSGSingMostStems, @"stems_spectrum"};
+static const Format kVoice = {kSGSingFFT, kSGSingHop, kSGSingSTFTFrames, true, 1, false, 1, {@"vocals_spectrum"}};
+static const Format kInstruments = {kMostFFT, 1024, 88, false, 1.0f / 64, true, kSGSingInstrumentStems, {@"stems_spectrum"}};
+enum { kSixHop = 512 };
+static const Format kSix = {kSGSingFFT, kSixHop, kSGSingWindowFrames / kSixHop + 1, true, 1, false, kSGSingMostStems,
+                            {@"vocals_spectrum", @"drums_spectrum", @"bass_spectrum", @"guitar_spectrum", @"piano_spectrum"}};
 
 static const Format *formatOf(MLModel *model) {
-    return model.modelDescription.outputDescriptionsByName[kInstruments.output] ? &kInstruments : &kVoice;
+    NSDictionary *outputs = model.modelDescription.outputDescriptionsByName;
+    if (outputs[kInstruments.outputs[0]]) return &kInstruments;
+    return outputs[kSix.outputs[1]] ? &kSix : &kVoice;
 }
 
 static int rowsOf(const Format *format) {
@@ -162,7 +167,8 @@ static inline size_t at(const Format *format, int bin, int channel, int frame) {
 
 - (void)analyzeChannel:(const float *)samples channel:(int)channel into:(float *)spectrum {
     // Reflect padding, the edge sample itself not repeated (torch's "reflect").
-    int covered = (_format->frames - 1) * _format->hop;
+    // SingSix's last frame is centered 136 samples before the end. Only Instruments pads with silence.
+    int covered = MAX(kSGSingWindowFrames, (_format->frames - 1) * _format->hop);
     float *start = _padded + _half, *last = start + covered - 1;
     memcpy(start, samples, kSGSingWindowFrames * sizeof(float));
     memset(start + kSGSingWindowFrames, 0, (covered - kSGSingWindowFrames) * sizeof(float));
@@ -244,11 +250,11 @@ static inline size_t at(const Format *format, int bin, int channel, int frame) {
 #pragma mark - the model
 
 // The model's output into `into`, by its strides, whatever they are and whether it is float32 or 16.
-static BOOL readOutput(MLMultiArray *array, const Format *format, float *into) {
+static BOOL readOutput(MLMultiArray *array, const Format *format, int stacked, float *into) {
     NSArray<NSNumber *> *shape = array.shape, *strides = array.strides;
-    int rows = rowsOf(format) * format->stems, frames = format->frames;
-    size_t floats = floatsOf(format) * format->stems;
-    if (shape.count != 4 || shape[1].intValue != rows || shape[2].intValue != frames || shape[3].intValue != 2) return NO;
+    int rows = rowsOf(format) * stacked, frames = format->frames;
+    size_t floats = floatsOf(format) * stacked;
+    if (shape.count != 4 || shape[0].intValue != 1 || shape[1].intValue != rows || shape[2].intValue != frames || shape[3].intValue != 2) return NO;
     MLMultiArrayDataType type = array.dataType;
     if (type != MLMultiArrayDataTypeFloat32 && type != MLMultiArrayDataTypeFloat16) return NO;
     NSInteger s1 = strides[1].integerValue, s2 = strides[2].integerValue, s3 = strides[3].integerValue;
@@ -318,10 +324,15 @@ static BOOL readOutput(MLMultiArray *array, const Format *format, float *into) {
 // The stems' spectra of `features` from `model` into `into`, NO and `error` when it failed.
 static BOOL predict(MLModel *model, const Format *format, MLDictionaryFeatureProvider *features, float *into, NSError **error) {
     id<MLFeatureProvider> result = [model predictionFromFeatures:features error:error];
-    MLMultiArray *output = [result featureValueForName:format->output].multiArrayValue;
-    if (output && readOutput(output, format, into)) return YES;
-    if (error && !*error) *error = [NSError errorWithDomain:@"SGSing" code:SGSingModelShape userInfo:@{NSLocalizedDescriptionKey: @"The model returned an unsupported output shape"}];
-    return NO;
+    int stacked = format->outputs[1] ? 1 : format->stems;
+    for (int stem = 0; stem < format->stems; stem += stacked) {
+        MLMultiArray *output = [result featureValueForName:format->outputs[stem]].multiArrayValue;
+        if (!readOutput(output, format, stacked, into + stem * floatsOf(format))) {
+            if (error && !*error) *error = [NSError errorWithDomain:@"SGSing" code:SGSingModelShape userInfo:@{NSLocalizedDescriptionKey: @"The model returned an unsupported output shape"}];
+            return NO;
+        }
+    }
+    return YES;
 }
 
 + (double)warmUp:(MLModel *)model error:(NSError **)error {

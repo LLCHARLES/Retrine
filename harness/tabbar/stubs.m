@@ -21,7 +21,7 @@ SGAppFont SGAppFontDrawn(void) { return SGAppFontSystem; }
 UIColor *sgHarnessAccent;
 UIColor *SGRAccentColor(void) { return sgHarnessAccent; }
 NSNotificationName const SGRNowPlayingArtworkDidChangeNotification = @"harness.artwork";
-UIImage *SGRNowPlayingArtwork(NSString **uri, NSString **identity) { return nil; }
+NSNotificationName const SGCurrentArtworkDidChange = @"harness.currentArtwork";
 BOOL SGAlbumCoverShowsSelection(UIImageView *host, NSString *owner, NSString *album) { return NO; }
 __weak UIView *sgr_nowPlayingRoot = nil;
 NSHashTable<UIView *> *sgr_nowPlayingPainted = nil;
@@ -165,35 +165,79 @@ NSString *SGRShownTitle(NSString *trackID, NSString *title, NSString *artist, NS
     *shownArtist = artist;
     return title;
 }
-// Shared/Player/PlayerState.x, which NowPlayingBar.x reads titles and playback state from: nil unless
-// `marquee`/`under`/`marquee-turns` sets a state.
+// Playback, cover and shader checks share the same player snapshot.
 @class SPTPlayerState;
 @interface SGHarnessTabPlayerState : NSObject
 @property (nonatomic) BOOL isPaused;
+@property (nonatomic, readonly) BOOL isPlaying, isLoading;
+@property (nonatomic, readonly) double position, duration, playbackSpeed;
 @property (nonatomic, strong) SGHarnessTabPlayerState *track;
 @property (nonatomic, readonly) NSArray *future, *reverse;
 @property (nonatomic, readonly) id options;
 @property (nonatomic, copy) NSString *URI;
+@property (nonatomic, readonly) NSString *UID, *trackTitle, *artistName;
+@property (nonatomic, readonly) NSDictionary *metadata;
 @end
 @implementation SGHarnessTabPlayerState
+- (BOOL)isPlaying { return self.track != nil && !self.isPaused; }
+- (double)playbackSpeed { return 1; }
 @end
 static SGHarnessTabPlayerState *sgHarnessPlayerState;
 static NSHashTable *sgHarnessPlayerObservers;
-static NSString *sgHarnessSong = @"spotify:track:first";
+static SGHarnessTabPlayerState *playerSnapshot(NSString *uri, BOOL paused) {
+    SGHarnessTabPlayerState *state = [SGHarnessTabPlayerState new];
+    state.isPaused = paused;
+    state.track = [SGHarnessTabPlayerState new];
+    state.track.URI = uri;
+    return state;
+}
+static NSString *currentSong(void) {
+    return sgHarnessPlayerState.track.URI ?: @"spotify:track:first";
+}
 SPTPlayerState *SGPlayerState(void) { return (id)sgHarnessPlayerState; }
-void SGHarnessSetPaused(BOOL paused) {
-    sgHarnessPlayerState = [SGHarnessTabPlayerState new];
-    sgHarnessPlayerState.isPaused = paused;
-    sgHarnessPlayerState.track = [SGHarnessTabPlayerState new];
-    sgHarnessPlayerState.track.URI = sgHarnessSong;
+static UIImage *playingArtwork;
+static NSString *artworkOwner;
+static BOOL withdrawn;
+UIImage *SGCurrentArtwork(void) {
+    return !withdrawn && [artworkOwner isEqual:sgHarnessPlayerState.track.URI] ? playingArtwork : nil;
+}
+void SGHarnessWithdrawCover(void) {
+    withdrawn = YES;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGCurrentArtworkDidChange object:nil];
+}
+UIImage *SGRNowPlayingArtwork(NSString **uri, NSString **identity) {
+    if (uri) *uri = artworkOwner;
+    if (identity) *identity = artworkOwner;
+    return playingArtwork;
+}
+void SGHarnessSetCover(UIImage *image) {
+    static SGHarnessTabPlayerState *saved;
+    if (!image && !playingArtwork) return;
+    if (image && !playingArtwork) {
+        saved = sgHarnessPlayerState;
+        if (!saved) sgHarnessPlayerState = playerSnapshot(currentSong(), NO);
+    } else if (!image) {
+        sgHarnessPlayerState = saved;
+        saved = nil;
+    }
+    withdrawn = NO;
+    playingArtwork = image;
+    artworkOwner = image ? sgHarnessPlayerState.track.URI : nil;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRNowPlayingArtworkDidChangeNotification object:nil];
+}
+static void publishPlayer(NSString *uri, BOOL paused) {
+    sgHarnessPlayerState = playerSnapshot(uri, paused);
     for (id observer in sgHarnessPlayerObservers.allObjects) {
         if ([observer respondsToSelector:@selector(playerStateDidChange:)])
             [observer performSelector:@selector(playerStateDidChange:) withObject:sgHarnessPlayerState];
     }
 }
+void SGHarnessSetPaused(BOOL paused) {
+    publishPlayer(currentSong(), paused);
+}
 void SGHarnessSetSong(NSString *uri) {
-    sgHarnessSong = [uri copy];
-    SGHarnessSetPaused(sgHarnessPlayerState.isPaused);
+    HARNESS_CHECK(uri.length);
+    publishPlayer(uri, sgHarnessPlayerState.isPaused);
 }
 void SGRBarMotionStop(void) {}
 BOOL SGRPageFullCover(NSString *key) { return NO; }

@@ -88,10 +88,9 @@ static const double kLeastKept = 1, kWorthKept = 0.5, kLookAgain = 0.25;
 static const double kEdgeStep = 0.5, kWorthEdge = 0.1;
 // Leave this much of the current mix ahead of a new crossfade, in seconds.
 static const double kAgainAhead = 0.25;
-// What the song less its vocals is split into, where the model gives the drums and the bass: they and the rest.
-enum { kDrums, kBass, kOther, kInstruments };
-// Sub-bands inside the Other stem (Guitar and Piano), complementary 1-pole crossover with exact unity sum.
-enum { kSubGuitar, kSubPiano, kSubInstruments };
+enum { kDrums, kBass, kOther, kGuitar, kPiano, kInstruments };
+_Static_assert(kDrums + 1 == SGStageDrums && kBass + 1 == SGStageBass && kOther + 1 == SGStageOther &&
+               kGuitar + 1 == SGStageGuitar && kPiano + 1 == SGStagePiano && kInstruments + 1 == SGStageParts, "stage gain order");
 static const float kSubPianoHz = 1200.0f, kSubGuitarHz = 4200.0f;
 
 // A slice spans at most two pages. A two-second window can touch one extra page
@@ -104,12 +103,27 @@ enum {
     kStemViews = 3, kViewRead = 1 << 2,
     kSingOn = 1, kSingRunning = 2,
 };
-typedef struct { float pcm[kSGSingMostStems][2][kPageFrames]; } StemPage;
-typedef struct { StemPage *page[kStemPages]; } StemView;
+typedef struct {
+    float pcm[kSGSingInstrumentStems][2][kPageFrames];
+    uint8_t apart[(kPageFrames + 7) / 8];  // one bit per frame: the backing is not a single band
+} StemPage;
+typedef struct { int stems; SGStagePlace solo; } MixRoute;
+// The worker adds these pages only for SingSix. The crossover fades out with the old stems, not at a page boundary.
+enum { kExtra = kSGSingMostStems - kSGSingInstrumentStems };
+typedef struct {
+    float pcm[kExtra][2][kPageFrames], real[kPageFrames];
+} ExtraPage;
+typedef struct {
+    ExtraPage pool[kPoolPages];
+    float window[kExtra][2][2 * kMaxRate], under[kExtra][2][kOverlapFrames], underReal[kOverlapFrames];
+} ExtraRings;
+typedef struct { StemPage *page[kStemPages]; ExtraPage *extra[kStemPages]; } StemView;
 typedef struct {
     float left[kRing], right[kRing];
     StemPage pool[kPoolPages];
-    float under[kSGSingMostStems][2][kOverlapFrames];
+    float under[kSGSingInstrumentStems][2][kOverlapFrames];
+    bool underApart[kOverlapFrames];
+    ExtraRings *extra;
     StemView views[kStemViews];
     atomic_uint published;
     unsigned reader;
@@ -144,7 +158,9 @@ struct SGSingEngine {
     struct { double when; uint64_t ahead; } asked[kAsked];
     unsigned askedNext;
     atomic_uint levelBits, targetLead;
-    atomic_uint instrumentsVersion, instrumentBits[kInstruments], subBits[kSubInstruments];
+    atomic_uint instrumentsVersion, instrumentBits[kInstruments];
+    _Atomic(MixRoute) route;
+    atomic_uint audibleStems;
     SGSingStage *stage;           // where the parts are placed, and the venue
     bool wasBands;
     _Atomic double leadCap;
@@ -155,7 +171,7 @@ struct SGSingEngine {
     bool quietStart;              // until the first mix or the deadline; Behind never rearms it
     uint64_t startFrames;         // rendered frames since switch-on or flush, including time without a model
     float instrumentGain[kInstruments];
-    float subGain[kSubInstruments];
+    float foldBand, foldOther;
     float subLP1[2], subLP2[2];
     bool subPrimed;
     bool established;             // the vocals have been in since the rings last started over or the work resumed
@@ -199,15 +215,6 @@ static bool readInstruments(SGSingEngine *engine, float gains[kInstruments]) {
     unsigned before = atomic_load_explicit(&engine->instrumentsVersion, memory_order_acquire);
     if (before & 1) return false;
     for (int k = 0; k < kInstruments; k++) gains[k] = SGOutputFloat(atomic_load_explicit(&engine->instrumentBits[k], memory_order_relaxed));
-    atomic_thread_fence(memory_order_acquire);
-    return before == atomic_load_explicit(&engine->instrumentsVersion, memory_order_relaxed);
-}
-
-static bool readAllInstruments(SGSingEngine *engine, float gains[kInstruments], float sub[kSubInstruments]) {
-    unsigned before = atomic_load_explicit(&engine->instrumentsVersion, memory_order_acquire);
-    if (before & 1) return false;
-    for (int k = 0; k < kInstruments; k++) gains[k] = SGOutputFloat(atomic_load_explicit(&engine->instrumentBits[k], memory_order_relaxed));
-    for (int k = 0; k < kSubInstruments; k++) sub[k] = SGOutputFloat(atomic_load_explicit(&engine->subBits[k], memory_order_relaxed));
     atomic_thread_fence(memory_order_acquire);
     return before == atomic_load_explicit(&engine->instrumentsVersion, memory_order_relaxed);
 }
@@ -299,6 +306,55 @@ static int64_t startsAt(SGSingEngine *engine, const ClientRate *cfg, uint64_t wr
 static const StemView *readStems(SingRings *rings) {
     unsigned view = atomic_fetch_or(&rings->published, kViewRead) & ~kViewRead;
     return &rings->views[view];
+}
+
+static bool apartAt(const StemPage *page, unsigned sample) {
+    return page->apart[sample / 8] & (1u << (sample % 8));
+}
+
+static void markApart(StemPage *page, unsigned sample, bool apart) {
+    uint8_t bit = 1u << (sample % 8);
+    if (apart) page->apart[sample / 8] |= bit;
+    else page->apart[sample / 8] &= ~bit;
+}
+
+// A control is safe only if the entire slice carries its part. At a seam, release a departing
+// solo as the overlap starts and glide an incoming one in once the old backing has faded away.
+static int stemsIn(const StemView *view, uint64_t from, uint64_t to) {
+    int stems = kSGSingMostStems;
+    while (from < to) {
+        unsigned index = from % kRing, page = index / kPageFrames, sample = index % kPageFrames;
+        const StemPage *base = view->page[page];
+        const ExtraPage *extra = view->extra[page];
+        unsigned end = sample + MIN(to - from, kPageFrames - sample);
+        from += end - sample;
+        for (; sample < end; sample++) {
+            if (!apartAt(base, sample)) return 1;
+            if (!extra || extra->real[sample] < 1) stems = kSGSingInstrumentStems;
+        }
+    }
+    return stems;
+}
+
+static unsigned availableParts(MixRoute route, int stems) {
+    unsigned parts = 1u << SGStageVoice;
+    if (route.stems == 1 || (!route.stems && stems == 1)) return parts | (1u << SGStageOther);
+    if (stems == 1) return parts;
+    parts |= (1u << SGStageDrums) | (1u << SGStageBass);
+    if (route.stems == kSGSingMostStems && stems < kSGSingMostStems) return parts;
+    return parts | (1u << SGStageOther) | (1u << SGStageGuitar) | (1u << SGStagePiano);
+}
+
+static bool soloActive(MixRoute route, unsigned available) {
+    return route.solo != SGStageVoice && (available & (1u << route.solo));
+}
+
+static void applyGains(MixRoute route, unsigned available, float gains[kInstruments]) {
+    bool solo = soloActive(route, available);
+    for (int k = 0; k < kInstruments; k++) {
+        if (solo && k + 1 != route.solo) gains[k] = 0;
+        else if (!(available & (1u << (k + 1)))) gains[k] = 1;
+    }
 }
 
 OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, float *right, SGSingPull pull, void *context) {
@@ -410,24 +466,22 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
     // or a pause ends: only an explicit switch-on or flush gets another bounded quiet start.
     if (mixing) engine->quietStart = false;
     float vocalsTo, otherTo;
-    float level = SGOutputFloat(atomic_load(&engine->levelBits));
+    MixRoute route = atomic_load(&engine->route);
+    int stems = ready > played ? stemsIn(view, played, MIN(ready, played + frames)) : 1;
+    atomic_store(&engine->audibleStems, stems);
+    unsigned available = availableParts(route, stems);
+    float level = soloActive(route, available) ? 0 : SGOutputFloat(atomic_load(&engine->levelBits));
     gainsFor(level, &vocalsTo, &otherTo);
     bool quiet = on && level != 1 && !atomic_load_explicit(&engine->paused, memory_order_relaxed)
                  && !atomic_load_explicit(&engine->gaveUp, memory_order_relaxed) && engine->quietStart;
     float vocalsStep = (vocalsTo - engine->vocalsGain) / frames, otherStep = (otherTo - engine->otherGain) / frames;
-    // The drums, the bass and the rest at levels of their own: none of it is worked out with all three as the song has them.
     float instrumentTo[kInstruments], instrumentStep[kInstruments];
-    float subTo[kSubInstruments], subStep[kSubInstruments];
-    if (!readAllInstruments(engine, instrumentTo, subTo)) {
-        memcpy(instrumentTo, engine->instrumentGain, sizeof instrumentTo);
-        memcpy(subTo, engine->subGain, sizeof subTo);
-    }
+    if (readInstruments(engine, instrumentTo)) applyGains(route, available, instrumentTo);
+    else memcpy(instrumentTo, engine->instrumentGain, sizeof instrumentTo);
     bool subActive = false;
-    for (int k = 0; k < kSubInstruments; k++) {
-        subStep[k] = (subTo[k] - engine->subGain[k]) / frames;
-        subActive |= subTo[k] != instrumentTo[kOther] || engine->subGain[k] != engine->instrumentGain[kOther];
-    }
-    bool balanced = subActive;
+    for (int k = kGuitar; k < kInstruments; k++)
+        subActive |= instrumentTo[k] != instrumentTo[kOther] || engine->instrumentGain[k] != engine->instrumentGain[kOther];
+    bool balanced = false;
     for (int k = 0; k < kInstruments; k++) {
         instrumentStep[k] = (instrumentTo[k] - engine->instrumentGain[k]) / frames;
         balanced |= instrumentTo[k] != 1 || engine->instrumentGain[k] != 1;
@@ -443,7 +497,13 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
         SGSingStageReset(engine->stage);
         engine->wasBands = bands;
     }
+    unsigned separate = (1u << SGStageGuitar) | (1u << SGStagePiano);
+    unsigned stageParts = bands ? (1u << SGStageGuitar) - 1 : available;
+    if (stems < kSGSingMostStems || route.stems == kSGSingInstrumentStems) stageParts &= ~separate;
+    SGSingStageSetAvailable(engine->stage, stageParts);
     bool staged = !bands && SGSingStageActs(engine->stage);
+    float bandTo = route.stems == 1, foldTo = bandTo || route.stems == kSGSingInstrumentStems;
+    if (!staged) engine->foldBand = bandTo, engine->foldOther = foldTo;
     float *in[SGStageParts][2];
     for (int p = 0; p < SGStageParts; p++) in[p][0] = SGSingStageInput(engine->stage, p, 0), in[p][1] = SGSingStageInput(engine->stage, p, 1);
     uint64_t dry = 0;
@@ -463,7 +523,6 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
             engine->startGain += fmaxf(-step, fminf(toGain - engine->startGain, step));
         }
         for (int k = 0; balanced && k < kInstruments; k++) engine->instrumentGain[k] += instrumentStep[k];
-        for (int k = 0; subActive && k < kSubInstruments; k++) engine->subGain[k] += subStep[k];
         bool separated = position < ready;
         engine->amount = separated ? engine->amount + fmaxf(-fade, fminf(amountTo - engine->amount, fade)) : 0;
         dry += working && !separated;
@@ -471,36 +530,51 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
         unsigned sample = index % kPageFrames;
         float a = engine->amount, v = separated ? page->pcm[0][0][sample] : 0, w = separated ? page->pcm[0][1][sample] : 0;
         const float *gain = engine->instrumentGain;
-        const float *sub = engine->subGain;
+        const ExtraPage *extra = separated ? view->extra[index / kPageFrames] : NULL;
+        float real = extra ? extra->real[sample] : 0;
+        if (real == 1) engine->subPrimed = false;
+        float other[2] = {0};
+        if (staged || (separated && subActive)) {
+            for (int c = 0; c < 2; c++) {
+                float rest = c ? y - w : x - v;
+                for (int k = 0; k < kInstruments; k++) {
+                    if (k == kOther) continue;
+                    float value = k < kOther ? (separated ? page->pcm[k + 1][c][sample] : 0)
+                                             : (extra ? extra->pcm[k - kGuitar][c][sample] : 0);
+                    rest -= value;
+                    if (staged) in[k + 1][c][i % kSGStageFrames] = value * gain[k] * engine->otherGain;
+                }
+                other[c] = rest * gain[kOther];
+                if (subActive && real < 1) {
+                    float input = isfinite(rest) ? rest : 0;
+                    if (!engine->subPrimed) engine->subLP1[c] = engine->subLP2[c] = input;
+                    engine->subLP1[c] += subA1 * (input - engine->subLP1[c]);
+                    engine->subLP2[c] += subA2 * (input - engine->subLP2[c]);
+                    float split = engine->subLP1[c] * gain[kPiano] + (engine->subLP2[c] - engine->subLP1[c]) * gain[kGuitar]
+                                  + (input - engine->subLP2[c]) * gain[kOther];
+                    other[c] = real ? real * other[c] + (1 - real) * split : split;
+                }
+            }
+            engine->subPrimed = subActive && real < 1;
+        }
         if (a == 1) engine->startGain = 1;
         if (staged) {
             // Each part at its level, for the stage to place; the song as it came goes with them.
             int at = i % kSGStageFrames;
-            float restLeft = x - v, restRight = y - w;
-            for (int k = 0; k < kOther; k++) {
-                float l = separated ? page->pcm[1 + k][0][sample] : 0, r = separated ? page->pcm[1 + k][1][sample] : 0;
-                restLeft -= l, restRight -= r;
-                in[SGStageDrums + k][0][at] = l * gain[k] * engine->otherGain;
-                in[SGStageDrums + k][1][at] = r * gain[k] * engine->otherGain;
-            }
-            if (subActive) {
-                float inL = isfinite(restLeft) ? restLeft : 0, inR = isfinite(restRight) ? restRight : 0;
-                if (!engine->subPrimed) {
-                    engine->subLP1[0] = engine->subLP2[0] = inL;
-                    engine->subLP1[1] = engine->subLP2[1] = inR;
-                    engine->subPrimed = true;
+            in[SGStageOther][0][at] = other[0] * engine->otherGain;
+            in[SGStageOther][1][at] = other[1] * engine->otherGain;
+            // While old, wider pages drain, glide the disappearing parts into their new shared place.
+            engine->foldBand += fmaxf(-fade, fminf(bandTo - engine->foldBand, fade));
+            engine->foldOther += fmaxf(-fade, fminf(foldTo - engine->foldOther, fade));
+            if (engine->foldOther || engine->foldBand) {
+                for (int p = SGStageDrums; p < SGStageParts; p++) {
+                    if (p == SGStageOther) continue;
+                    for (int c = 0; c < 2; c++) {
+                        float move = in[p][c][at] * (p < SGStageOther ? engine->foldBand : engine->foldOther);
+                        in[SGStageOther][c][at] += move;
+                        in[p][c][at] -= move;
+                    }
                 }
-                engine->subLP1[0] += subA1 * (inL - engine->subLP1[0]);
-                engine->subLP2[0] += subA2 * (inL - engine->subLP2[0]);
-                engine->subLP1[1] += subA1 * (inR - engine->subLP1[1]);
-                engine->subLP2[1] += subA2 * (inR - engine->subLP2[1]);
-                float oL = engine->subLP1[0] * sub[kSubPiano] + (engine->subLP2[0] - engine->subLP1[0]) * sub[kSubGuitar] + (inL - engine->subLP2[0]) * gain[kOther];
-                float oR = engine->subLP1[1] * sub[kSubPiano] + (engine->subLP2[1] - engine->subLP1[1]) * sub[kSubGuitar] + (inR - engine->subLP2[1]) * gain[kOther];
-                in[SGStageOther][0][at] = oL * engine->otherGain;
-                in[SGStageOther][1][at] = oR * engine->otherGain;
-            } else {
-                in[SGStageOther][0][at] = restLeft * gain[kOther] * engine->otherGain;
-                in[SGStageOther][1][at] = restRight * gain[kOther] * engine->otherGain;
             }
             in[SGStageVoice][0][at] = v * engine->vocalsGain;
             in[SGStageVoice][1][at] = w * engine->vocalsGain;
@@ -516,21 +590,12 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
             if (subActive) {
                 float drumsL = page->pcm[1][0][sample], drumsR = page->pcm[1][1][sample];
                 float bassL = page->pcm[2][0][sample], bassR = page->pcm[2][1][sample];
-                float otherRawL = songLeft - drumsL - bassL, otherRawR = songRight - drumsR - bassR;
-                float inL = isfinite(otherRawL) ? otherRawL : 0, inR = isfinite(otherRawR) ? otherRawR : 0;
-                if (!engine->subPrimed) {
-                    engine->subLP1[0] = engine->subLP2[0] = inL;
-                    engine->subLP1[1] = engine->subLP2[1] = inR;
-                    engine->subPrimed = true;
+                restLeft = drumsL * gain[kDrums] + bassL * gain[kBass] + other[0];
+                restRight = drumsR * gain[kDrums] + bassR * gain[kBass] + other[1];
+                if (extra) for (int k = kGuitar; k < kInstruments; k++) {
+                    restLeft += extra->pcm[k - kGuitar][0][sample] * gain[k];
+                    restRight += extra->pcm[k - kGuitar][1][sample] * gain[k];
                 }
-                engine->subLP1[0] += subA1 * (inL - engine->subLP1[0]);
-                engine->subLP2[0] += subA2 * (inL - engine->subLP2[0]);
-                engine->subLP1[1] += subA1 * (inR - engine->subLP1[1]);
-                engine->subLP2[1] += subA2 * (inR - engine->subLP2[1]);
-                float oL = engine->subLP1[0] * sub[kSubPiano] + (engine->subLP2[0] - engine->subLP1[0]) * sub[kSubGuitar] + (inL - engine->subLP2[0]) * gain[kOther];
-                float oR = engine->subLP1[1] * sub[kSubPiano] + (engine->subLP2[1] - engine->subLP1[1]) * sub[kSubGuitar] + (inR - engine->subLP2[1]) * gain[kOther];
-                restLeft = drumsL * gain[kDrums] + bassL * gain[kBass] + oL;
-                restRight = drumsR * gain[kDrums] + bassR * gain[kBass] + oR;
             } else if (balanced) {
                 // Each at its gain; the rest is what the drums and the bass leave.
                 restLeft *= gain[kOther], restRight *= gain[kOther];
@@ -551,7 +616,6 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
     engine->vocalsGain = vocalsTo;
     engine->otherGain = otherTo;
     for (int k = 0; k < kInstruments; k++) engine->instrumentGain[k] = instrumentTo[k];
-    for (int k = 0; k < kSubInstruments; k++) engine->subGain[k] = subTo[k];
     played += frames;
     atomic_fetch_add(&engine->sequence, 1);
     atomic_fetch_add(&engine->writtenTicks, (written - atomic_load(&engine->written)) * cfg->ticks);
@@ -604,7 +668,7 @@ static void measureLevels(SGSingEngine *engine, const ClientRate *cfg, unsigned 
             vDSP_vsub(engine->stems[0][c] + at, 1, engine->window[c] + at, 1, rest, 1, block);
             for (int s = 1; s < stems; s++) {
                 vDSP_svesq(engine->stems[s][c] + at, 1, &power, block);
-                instruments[s - 1] += power;
+                instruments[s < kSGSingInstrumentStems ? s - 1 : s] += power;
                 vDSP_vsub(engine->stems[s][c] + at, 1, rest, 1, rest, 1, block);
             }
             vDSP_svesq(rest, 1, &power, block);
@@ -702,6 +766,13 @@ static StemView *editStems(SGSingEngine *engine, uint64_t from, uint64_t to) {
         StemPage **slot = &view->page[p % kStemPages];
         // Until the first instrumental mix the untouched channels are still calloc silence.
         memcpy(&rings->pool[spare], *slot, engine->gaveInstruments ? sizeof **slot : sizeof (*slot)->pcm[0]);
+        if (rings->extra) {
+            ExtraPage **extra = &view->extra[p % kStemPages];
+            ExtraPage *nextExtra = &rings->extra->pool[spare];
+            if (*extra) memcpy(nextExtra, *extra, sizeof *nextExtra);
+            else memset(nextExtra, 0, sizeof *nextExtra);
+            *extra = nextExtra;
+        }
         *slot = &rings->pool[spare++];
     }
     return view;
@@ -713,7 +784,23 @@ static void publishStems(SingRings *rings, StemView *view) {
 }
 
 static float *stemAt(StemView *view, int stem, int channel, uint64_t position) {
-    return view->page[position / kPageFrames % kStemPages]->pcm[stem][channel] + position % kPageFrames;
+    unsigned page = position / kPageFrames % kStemPages, sample = position % kPageFrames;
+    if (stem < kSGSingInstrumentStems) return view->page[page]->pcm[stem][channel] + sample;
+    ExtraPage *extra = view->extra[page];
+    if (!extra) return NULL;
+    if (stem == kSGSingMostStems) return extra->real + sample;
+    return extra->pcm[stem - kSGSingInstrumentStems][channel] + sample;
+}
+
+// The last mono lane crossfades the choice of crossover along with the audio.
+static int lanes(SGSingEngine *engine) {
+    return engine->rings->extra ? kSGSingMostStems + 1 : engine->gaveInstruments ? kSGSingInstrumentStems : 1;
+}
+
+static float *underLane(SingRings *rings, int stem, int channel) {
+    if (stem < kSGSingInstrumentStems) return rings->under[stem][channel];
+    if (stem == kSGSingMostStems) return rings->extra->underReal;
+    return rings->extra->under[stem - kSGSingInstrumentStems][channel];
 }
 
 // Blend the overlap into both the new pages and the worker's loudness input.
@@ -722,21 +809,28 @@ static void writeStems(SGSingEngine *engine, int stems, uint64_t start, unsigned
     StemView *view = editStems(engine, from, to);
     float denom = (float)(previousEnd > from + edge ? previousEnd - from - edge : 1);
     engine->gaveInstruments |= stems > 1;
-    for (int s = 0; s < (engine->gaveInstruments ? kSGSingMostStems : 1); s++) {
-        for (int c = 0; c < 2; c++) {
+    if (engine->gaveInstruments) for (uint64_t i = from; i < to; i++) {
+        StemPage *page = view->page[i / kPageFrames % kStemPages];
+        unsigned sample = i % kPageFrames;
+        markApart(page, sample, stems > 1 && (i >= previousEnd || apartAt(page, sample)));
+    }
+    for (int s = 0; s < lanes(engine); s++) {
+        bool realLane = s == kSGSingMostStems;
+        float fill = realLane && stems == kSGSingMostStems ? 1 : 0;
+        for (int c = 0; c < (realLane ? 1 : 2); c++) {
             float *stem = s < stems ? engine->stems[s][c] : NULL;
             uint64_t i = from;
             for (; i < MIN(to, previousEnd); i++) {
                 float a = i < from + edge ? 0 : (float)(i - from - edge) / denom;
                 float *at = stemAt(view, s, c, i);
-                *at = *at * (1 - a) + (stem ? stem[i - start] : 0) * a;
+                *at = *at * (1 - a) + (stem ? stem[i - start] : fill) * a;
                 if (stem) stem[i - start] = *at;
             }
             while (i < to) {
                 uint64_t run = MIN(to - i, kPageFrames - i % kPageFrames);
                 float *at = stemAt(view, s, c, i);
                 if (stem) memcpy(at, stem + (i - start), run * sizeof(float));
-                else memset(at, 0, run * sizeof(float));
+                else vDSP_vfill(&fill, at, 1, run);
                 i += run;
             }
         }
@@ -750,9 +844,15 @@ static void keepUnder(SGSingEngine *engine, uint64_t from, uint64_t to) {
     StemView *view = &rings->views[atomic_load(&rings->published) & ~kViewRead];
     engine->underFrom = from;
     engine->underTo = to;
-    for (int s = 0; s < kSGSingMostStems; s++) {
-        for (int c = 0; c < 2; c++) {
-            for (uint64_t i = from; i < to; i++) rings->under[s][c][i - from] = *stemAt(view, s, c, i);
+    for (uint64_t i = from; i < to; i++)
+        rings->underApart[i - from] = apartAt(view->page[i / kPageFrames % kStemPages], i % kPageFrames);
+    for (int s = 0; s < lanes(engine); s++) {
+        for (int c = 0; c < (s == kSGSingMostStems ? 1 : 2); c++) {
+            float *under = underLane(rings, s, c);
+            for (uint64_t i = from; i < to; i++) {
+                float *at = stemAt(view, s, c, i);
+                under[i - from] = at ? *at : 0;
+            }
         }
     }
 }
@@ -766,11 +866,17 @@ static void fadeUnder(SGSingEngine *engine, uint64_t safe) {
         return;
     }
     StemView *view = editStems(engine, from, to);
-    for (int s = 0; s < kSGSingMostStems; s++) {
-        for (int c = 0; c < 2; c++) {
+    for (uint64_t i = from; i < to; i++) {
+        StemPage *page = view->page[i / kPageFrames % kStemPages];
+        unsigned sample = i % kPageFrames;
+        markApart(page, sample, apartAt(page, sample) && engine->rings->underApart[i - engine->underFrom]);
+    }
+    for (int s = 0; s < lanes(engine); s++) {
+        for (int c = 0; c < (s == kSGSingMostStems ? 1 : 2); c++) {
+            float *under = underLane(engine->rings, s, c);
             for (uint64_t i = from; i < to; i++) {
                 float a = (float)(i - from) / (float)(to - from), *at = stemAt(view, s, c, i);
-                *at = *at * (1 - a) + engine->rings->under[s][c][i - engine->underFrom] * a;
+                *at = *at * (1 - a) + under[i - engine->underFrom] * a;
             }
         }
     }
@@ -784,16 +890,14 @@ static bool reaches(uint64_t start, uint64_t held, uint64_t played, uint64_t eac
     return played + ((held - start) / hop + 1) * each + cfg->reserve + (uint64_t)(kAgainAhead * cfg->rate) <= held;
 }
 
-// Whether a window now would come with the drums and the bass. Caller holds `engine->lock`.
-static bool givesInstrumentsLocked(SGSingEngine *engine, unsigned generation) {
-    // A song kept from the vocals alone would give its window without them.
-    bool full = false, alone = false;
+// A cached window takes priority over a live separator. Don't redo the held audio with the same or fewer stems.
+static int offeredStemsLocked(SGSingEngine *engine, unsigned generation) {
+    int cached = 0;
     for (int i = 0; engine->songs.generation == generation && i < engine->songs.count; i++) {
         int stems = engine->songs.places[i].song.stems;
-        full |= stems > 1;
-        alone |= stems == 1;
+        if (stems && (!cached || stems < cached)) cached = stems;
     }
-    return !alone && (full || ((__bridge SGSingSeparator *)engine->separator).stems > 1);
+    return cached ?: ((__bridge SGSingSeparator *)engine->separator).stems;
 }
 
 // Arm under the control lock, then recheck both render counters. A simultaneous render must
@@ -824,6 +928,7 @@ static bool awaitWorkLocked(SGSingEngine *engine) {
                 waitForAudio(engine, atomic_load(&engine->generation), UINT64_MAX, 0);
                 continue;
             }
+            free(engine->rings->extra);
             free(engine->rings);
             engine->rings = NULL;
             engine->gaveInstruments = false;
@@ -846,6 +951,7 @@ static void *work(void *argument) {
     // Where the window tried again began, so it is tried once until `chances` moves or something is separated without the two; and
     // where what was held by then ended, its tail with it.
     uint64_t againFrom = 0, held = 0, heldEnd = 0, heldAlone = 0, each = 0;
+    int replacing = 0;
     unsigned chances = 0;
     bool missedEdge = false;
     for (;;) @autoreleasepool {
@@ -886,15 +992,18 @@ static void *work(void *argument) {
                 continue;
             }
             retryAt = 0;
-            // The drums and the bass can be had now, and what is held was separated without them: again from as near to what plays
-            // as a window lands in time. The vocals stay in meanwhile, and `ready` where it is.
+            // Upgrade held voice-only or three-stem pages as close to playback as a new window can land.
             uint64_t again = played + model * 3 / 2 + (uint64_t)(2 * kAgainAhead * cfg->rate);
             through = start < readyNow;
             unsigned overlap = cfg->window - cfg->hop;
-            redoes = !through && !againFrom && again < start && atomic_load(&engine->aloneUntil) > again
+            redoes = !through && !againFrom && again < start
                      && written >= again + cfg->window + cfg->down.radius
-                     && reaches(again, start, played, model * 3 / 2, cfg->hop, cfg)
-                     && givesInstrumentsLocked(engine, generation);
+                     && reaches(again, start, played, model * 3 / 2, cfg->hop, cfg);
+            if (redoes) {
+                const StemView *view = &engine->rings->views[atomic_load(&engine->rings->published) & ~kViewRead];
+                replacing = stemsIn(view, again, again + 1);
+                redoes = replacing < kSGSingMostStems && offeredStemsLocked(engine, generation) > replacing;
+            }
             if (redoes) {
                 held = start, heldEnd = previousEnd, heldAlone = atomic_load(&engine->aloneUntil);
                 engine->underFrom = engine->underTo = 0;
@@ -969,15 +1078,14 @@ static void *work(void *argument) {
             silent = count > 0 && heard == kSGSingHeardNothing && (length == cfg->window || (separator && recalled));
             if (recalled && !silent) {
                 length = (unsigned)covers;
-                stems = 1;
-                for (int i = 0; i < count; i++) stems = MAX(stems, places[i].song.stems);
+                stems = SGSingMasksTakenStems(engine->masks);
             } else if (!recalled && !silent && edge && length == cfg->window) {
                 rests = true;
                 length = (unsigned)step;
                 for (int c = 0; c < 2; c++) memset(engine->stems[0][c], 0, length * sizeof(float));
                 stems = 1;
             } else if (!recalled || (silent && separator)) {
-                if (!silent && !recalled && (redoes || through) && separator.stems <= 1) {
+                if (!silent && !recalled && (redoes || through) && separator.stems <= replacing) {
                     // Not kept, and what is held is as good as another without them.
                     fadeUnder(engine, atomic_load(&engine->played) + (uint64_t)(kAgainAhead * cfg->rate));
                     start = held, previousEnd = heldEnd;
@@ -996,7 +1104,7 @@ static void *work(void *argument) {
                 }
                 if (separator) {
                     for (int i = 0; i < count; i++) {
-                        if (![places[i].song.model isEqualToString:separator.identity]) places[i].song = nil;
+                        if (places[i].song.stems != stems || ![places[i].song.model isEqualToString:separator.identity]) places[i].song = nil;
                         keep |= places[i].song != nil;
                     }
                     int shared = (kSGSingWindowFrames - kSGSingEngineHop) / 2;
@@ -1006,8 +1114,14 @@ static void *work(void *argument) {
             }
             if (!rests) {
                 if (silent && !separator) stems = 1;
+                if (stems == kSGSingMostStems && !engine->rings->extra) {
+                    ExtraRings *extra = engine->rings->extra = calloc(1, sizeof *extra);
+                    if (!extra) failure = SGL(@"settings.karaoke.error.no_memory_song", @"Karaoke could not set aside memory for the song.");
+                    else for (int s = 0; s < kExtra; s++) for (int c = 0; c < 2; c++)
+                        engine->stems[kSGSingInstrumentStems + s][c] = extra->window[s][c];
+                }
                 NSError *error;
-                if (!separateWindow(engine, cfg, separator, stems, recalled, silent, &keep, &error)) failure = SGSingModelErrorText(error) ?: SGL(@"settings.karaoke.error.prediction", @"The voice model could not process the song.");
+                if (!failure && !separateWindow(engine, cfg, separator, stems, recalled, silent, &keep, &error)) failure = SGSingModelErrorText(error) ?: SGL(@"settings.karaoke.error.prediction", @"The voice model could not process the song.");
             }
         }
         unsigned hop = length - MIN(overlap, length / 2);
@@ -1141,12 +1255,11 @@ SGSingEngine *SGSingEngineCreate(void) {
         if (engine->window[c]) engine->window[c] += kPadding;
         if (engine->modelOutput[c]) engine->modelOutput[c] += kPadding;
         made &= engine->window[c] && engine->modelInput[c] && engine->modelOutput[c];
-        for (int s = 0; s < kSGSingMostStems; s++) {
+        for (int s = 0; s < kSGSingInstrumentStems; s++) {
             made &= (engine->stems[s][c] = calloc(2 * kMaxRate, sizeof(float))) != NULL;
         }
     }
     for (int k = 0; k < kInstruments; k++) engine->instrumentGain[k] = 1;
-    for (int k = 0; k < kSubInstruments; k++) engine->subGain[k] = 1;
     SGSingEngineSetInstruments(engine, 1, 1, 1);
     engine->vocalsGain = engine->otherGain = 1;
     storeFloat(&engine->levelBits, 1);
@@ -1197,8 +1310,9 @@ void SGSingEngineDestroy(SGSingEngine *engine) {
         if (engine->modelOutput[c]) free(engine->modelOutput[c] - kPadding);
         free(engine->modelInput[c]);
     }
+    if (engine->rings) free(engine->rings->extra);
     free(engine->rings);
-    for (int s = 0; s < kSGSingMostStems; s++) {
+    for (int s = 0; s < kSGSingInstrumentStems; s++) {
         for (int c = 0; c < 2; c++) {
             free(engine->stems[s][c]);
         }
@@ -1282,13 +1396,20 @@ void SGSingEngineSetLevel(SGSingEngine *engine, float level) {
     storeFloat(&engine->levelBits, level);
 }
 
+void SGSingEngineSetMixRoute(SGSingEngine *engine, int stems, SGStagePlace solo) {
+    atomic_store(&engine->route, ((MixRoute){stems, solo}));
+}
+
+float SGSingEngineHeardLevel(SGSingEngine *engine) {
+    MixRoute route = atomic_load(&engine->route);
+    return soloActive(route, availableParts(route, atomic_load(&engine->audibleStems))) ? 0 : SGOutputFloat(atomic_load(&engine->levelBits));
+}
+
 void SGSingEngineSetSixStems(SGSingEngine *engine, float drums, float bass, float guitar, float piano, float other) {
-    float gains[kInstruments] = {drums, bass, other};
-    float subs[kSubInstruments] = {guitar, piano};
+    float gains[kInstruments] = {drums, bass, other, guitar, piano};
     atomic_fetch_add_explicit(&engine->instrumentsVersion, 1, memory_order_relaxed);
     atomic_thread_fence(memory_order_release);
     for (int k = 0; k < kInstruments; k++) storeFloat(&engine->instrumentBits[k], isfinite(gains[k]) ? fminf(1, fmaxf(0, gains[k])) : 1);
-    for (int k = 0; k < kSubInstruments; k++) storeFloat(&engine->subBits[k], isfinite(subs[k]) ? fminf(1, fmaxf(0, subs[k])) : 1);
     atomic_fetch_add_explicit(&engine->instrumentsVersion, 1, memory_order_release);
 }
 
@@ -1339,8 +1460,7 @@ void SGSingEngineSetSongs(SGSingEngine *engine, const SGSingPlace *songs, int co
         engine->songs.places[i] = i < count ? songs[i] : (SGSingPlace){0};
         if (i < count) {
             any |= songs[i].song.savedSeconds > 0;
-            // The same song with the drums and the bass: what is held can have them now.
-            fuller |= songs[i].song.stems > 1 && oldStems == 1;
+            fuller |= songs[i].song.stems > 1 && songs[i].song.stems > oldStems;
         }
     }
     engine->songs.count = count;
@@ -1488,6 +1608,8 @@ static bool readLevels(SGSingEngine *engine, float *vocals, float *rest, int cou
     float gains[kInstruments];
     bool valid = cfg && !(sequence & 1) && engine->requested == engine->acknowledged
                  && sequence == atomic_load(&engine->sequence) && readInstruments(engine, gains);
+    MixRoute route = atomic_load(&engine->route);
+    if (valid) applyGains(route, availableParts(route, atomic_load(&engine->audibleStems)), gains);
     for (int k = 0; k < count; k++) {
         uint64_t block = now + k + 1 - (uint64_t)count;
         __typeof__(engine->levels[0]) *slot = &engine->levels[block % kLevelSlots];
@@ -1515,6 +1637,6 @@ void SGSingEngineReadLevels(SGSingEngine *engine, float *vocals, float *rest, in
     readLevels(engine, vocals, rest, count, NULL);
 }
 
-BOOL SGSingEngineReadParts(SGSingEngine *engine, float parts[4]) {
+BOOL SGSingEngineReadParts(SGSingEngine *engine, float parts[SGStageParts]) {
     return readLevels(engine, NULL, NULL, 1, parts);
 }

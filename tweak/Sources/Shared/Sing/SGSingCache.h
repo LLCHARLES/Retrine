@@ -6,7 +6,13 @@ enum {
     kSGSingPrintBytes = 6,
     kSGSingNoPrint = 0xff,
     kSGSingMostRecordFrames = 128,
+    kSGSingWideMaskStems = 5,
 };
+
+// Stereo complex mask per band: two nibbles per channel in legacy files, two signed bytes in SingSix.
+static inline size_t SGSingMaskStemBytes(int stems) {
+    return kSGSingMaskBands * 2 * (stems == kSGSingWideMaskStems ? 2 : 1);
+}
 
 // Only masks and loudness fingerprints, not audio. The worker owns segments; main can query coverage and flush.
 // Combined has two files for a song: its voice model's, and with the drums and the bass Combined's own,

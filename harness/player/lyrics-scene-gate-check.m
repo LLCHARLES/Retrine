@@ -10,6 +10,7 @@
 #import "Shared/Player/PlayerVoice.h"
 #import "Shared/Player/PlayerSettings.h"
 #import "Shared/Lyrics/Lyrics.h"
+#import "Shared/LyricsSources/LyricsWriters.h"
 #import "Shared/LyricsPiP/LyricsPiP.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 #import "Shared/Sing/Sing.h"
@@ -390,9 +391,14 @@ NSString *SGLyricsCreditFor(NSString *trackID) { return nil; }
 BOOL SGLyricsCreditRequired(NSString *credit) { return NO; }
 NSArray *SGLyricsCreditLinks(NSString *text) { return nil; }
 void SGLyricsOpenCreditLinks(NSArray *links, UIView *from) {}
+NSArray<NSString *> *SGLyricsWritersFor(NSString *trackID) { return nil; }
+NSString *SGLyricsWritersJoined(NSArray<NSString *> *names, NSString *language) { return nil; }
+void SGLyricsRequestWriters(NSString *trackID) {}
+NSNotificationName const SGLyricsWritersDidChangeNotification = @"harness.lyricsWriters";
 NSString *SGLyricsSongName(NSString *trackID) { return @"Song"; }
 NSNumber *SGLyricsPinnedID(NSString *trackID) { return nil; }
 void SGRShowLyricsSync(NSString *trackID) {}
+NSArray<UIAction *> *SGRLyricsTimingActions(NSString *trackID) { return @[]; }
 void SGRShowLyricsSearch(NSString *trackID) {}
 NSString *SGRLyricsSyncSummary(NSString *trackID) { return nil; }
 void SGLyricsReload(NSString *trackID) {}
@@ -801,6 +807,27 @@ static void checkLandscapeDensity(UIWindow *window) {
     page.keepsSing = YES;
     drainKaraokeWork();
     HARNESS_CHECK([[page valueForKey:@"focus"] integerValue] == 4);
+    UIView *extras = [page valueForKey:@"extrasBox"], *status = [page valueForKey:@"statusBox"];
+    HARNESS_CHECK(extras && !extras.hidden && status);
+    for (NSNumber *rtl in @[@YES, @NO]) {
+        page.semanticContentAttribute = rtl.boolValue ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
+        for (NSNumber *hidden in @[@YES, @NO]) {
+            mic.hidden = hidden.boolValue;
+            [page setNeedsLayout];
+            [page layoutIfNeeded];
+            UIView *corner = mic.hidden ? extras : mic;
+            HARNESS_CHECK(CGRectGetMaxY(corner.frame) == 390);
+            HARNESS_CHECK(rtl.boolValue ? CGRectGetMinX(corner.frame) == 32 : CGRectGetMaxX(corner.frame) == 328);
+            if (!mic.hidden) {
+                HARNESS_CHECK(CGRectGetMaxY(extras.frame) == 390);
+                HARNESS_CHECK((rtl.boolValue ? CGRectGetMinX(extras.frame) - CGRectGetMaxX(mic.frame)
+                                             : CGRectGetMinX(mic.frame) - CGRectGetMaxX(extras.frame)) == 8);
+                HARNESS_CHECK(!CGRectIntersectsRect(status.frame, mic.frame));
+            }
+            HARNESS_CHECK(status.bounds.size.width > 0 && !CGRectIntersectsRect(status.frame, extras.frame));
+        }
+    }
+    page.semanticContentAttribute = UISemanticContentAttributeUnspecified;
     // Shared and expanded stages, from the short no-artwork column to full Cinema.
     for (NSNumber *height in @[@156, @180, @203, @286, @302, @334, @355, @378]) {
         CGFloat h = height.doubleValue;

@@ -28,7 +28,7 @@ first menu of a launch being slow), the mod's ⋯ takes touches, the quick row (
 Queue) is in it, and its first level reads, in order, the quick row, the add button (Save to Your Library, where it
 is sure to be: Spotify's rows held back, or a saved song's, with no Like row), Spotify's rows laid out in place (or
 the loading row), then the player's own (Speed, Pitch & Reverb ... Background), with no More submenu. "Shows" means a label on screen or an item laid out in the visible menu below the
-screen's fold, the menu being taller than the screen; then that Spotify's ⋯ action ran once, from code, after the menu was up, that Speed and pitch was told the
+screen's fold, the menu being taller than the screen; then that Spotify's ⋯ action ran once, from code, that Speed and pitch was told the
 sheet is the player's, and that the sheet is in the mod's window under the app's, unseen, with the menu still up.
 The delayed and timeout scenarios instead hold the Spotify presentation while checking the real menu's
 selection or dismissal, then deliver or withhold Spotify's sheet.
@@ -76,6 +76,9 @@ selection or dismissal, then deliver or withhold Spotify's sheet.
 - `slowsheet`: Add to Queue picked while Spotify's sheet is up in the mod's window but its presentation's completion
   comes 3.5 s late and its rows 3.4 s after it loads, both past the request window: the pick still waits for its row
   and fires Spotify's Add to queue once, the sheet never shown.
+- `songplayer`: hold back sheet, rows and album credit independently. Live rows and quick actions open
+  with player metadata before the catalog replies. On a new track, a sheet arriving after the fallback
+  appears supplies a selectable action without a second request.
 - `timing`: one cold opening and one warm opening after the menu and backing sheet dismiss.
   Checks the one-second cold and 250 ms warm limits, without repeated screenshot/timing rehearsals.
 - `rows`: the menu lays out Go to album, the grayed-out Lyrics and Sleep timer (below the sheet's fold), not the

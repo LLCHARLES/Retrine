@@ -9,10 +9,10 @@
 // clients say who they are, and the mod does.
 #import "Core/SGCore.h"
 #import "LyricsSources.h"
+#import "LyricsHosts.h"
 #import "LyricsWordMatch.h"
+#import "LyricsWriters.h"
 
-static NSString *const kGet = @"https://lrclib.net/api/get";
-static NSString *const kSearch = @"https://lrclib.net/api/search";
 // Line timing is only worth taking from a recording of about the same length as the one playing.
 static const NSInteger kLengthSlack = 4;
 static const NSTimeInterval kLookupHeadStart = 2;
@@ -23,17 +23,47 @@ static NSDictionary<NSString *, NSString *> *headers(void) {
 }
 
 // Bound transport before JSON allocation, and each sheet before ranking or LRC conversion.
-static void getJSON(SGLyricsRequestContext *context, NSURL *url, BOOL allowNotFound, id (^transform)(id), void (^done)(id)) {
+typedef id (^SGLrcLibDecode)(SGLyricsRequestContext *, id, NSInteger);
+
+static void fetch(SGLyricsRequestContext *context, NSString *base, NSString *path, NSDictionary *query,
+                  SGLrcLibDecode transform, void (^done)(id)) {
+    NSString *address = [base stringByAppendingFormat:@"/api/%@", path];
+    NSURL *url = query ? SGLyricsURL(address, query) : [NSURL URLWithString:address];
     SGLyricsSourceRequestIn(context, url, headers(), nil, ^(NSData *data, NSInteger status) {
         if (context.cancelled) return;
         SGLyricsTransform(^id {
             if (context.cancelled) return nil;
-            if (status == 404 && !allowNotFound) [context noteFailure:YES];
-            id reply = status == 200 && data.length ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
-            if (status == 200 && !reply) [context noteFailure:YES];
-            return transform(reply);
+            id reply = (status == 200 || status == 404) && data.length ?
+                [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+            if (status != 404 && (status != 200 || !reply)) [context noteFailure:YES];
+            return transform(context, reply, status);
         }, ^(id value) { if (!context.cancelled) done(value); });
     });
+}
+
+static void lookup(SGLyricsRequestContext *parent, NSString *path, NSDictionary *query,
+                   SGLrcLibDecode transform, void (^done)(id)) {
+    if (parent.cancelled) return;
+    NSString *mirror = SGLrcLibMirror();
+    dispatch_block_t standard = ^{
+        if (!parent.cancelled) fetch(parent ?: SGLyricsRequestContext.new, SGLrcLibDefaultBase, path, query, transform, done);
+    };
+    if (!mirror) { standard(); return; }
+    SGLyricsRequestContext *attempt = [SGLyricsRequestContext childOf:parent];
+    [parent onCancel:^{ [attempt cancelRequests]; }];
+    fetch(attempt, mirror, path, query, transform, ^(id value) {
+        [attempt finishRequests];
+        if (parent.cancelled) return;
+        if (value && !attempt.failed) done(value);
+        else standard();
+    });
+}
+
+static void searchJSON(SGLyricsRequestContext *context, NSDictionary *query, id (^transform)(NSArray *), void (^done)(id)) {
+    lookup(context, @"search", query, ^id(SGLyricsRequestContext *attempt, id reply, NSInteger status) {
+        if (status != 200 || ![reply isKindOfClass:NSArray.class]) { [attempt noteFailure:YES]; return nil; }
+        return transform(reply);
+    }, done);
 }
 
 static BOOL boundedSheet(id text) {
@@ -124,11 +154,15 @@ static BOOL timesWords(NSDictionary *record) {
 }
 
 SGLyricsResult *SGLyricsLRCResult(NSString *lrc) {
-    return SGLyricsResultWithLines([lrc isKindOfClass:NSString.class] ? linesFromLRC(lrc, NO) : nil, nil);
+    SGLyricsResult *result = SGLyricsResultWithLines([lrc isKindOfClass:NSString.class] ? linesFromLRC(lrc, NO) : nil, nil);
+    result.lyricists = SGLyricsWritersFromLRC(lrc);
+    return result;
 }
 
 SGLyricsResult *SGLyricsStrictLRCResult(NSString *lrc) {
-    return SGLyricsResultWithLines(linesFromLRC(lrc, YES), nil);
+    SGLyricsResult *result = SGLyricsResultWithLines(linesFromLRC(lrc, YES), nil);
+    result.lyricists = SGLyricsWritersFromLRC(lrc);
+    return result;
 }
 
 SGLyricsResult *SGLyricsPlainResult(NSArray<NSString *> *rows) {
@@ -162,6 +196,8 @@ static SGLyricsResult *resultFrom(NSDictionary *record, NSArray<SGKaraokeLine *>
     }
     result.provider = @"LRCLIB";
     result.pageProvider = @"LRCLIB";
+    if (!result.lyricists.count) result.lyricists = SGLyricsWritersFromLRC(record[@"syncedLyrics"]);
+    if (!result.lyricists.count) result.lyricists = SGLyricsWritersFromLRC(record[@"plainLyrics"]);
     return result;
 }
 
@@ -194,32 +230,28 @@ void SGLrcLibGetID(NSNumber *recordID, void (^done)(SGLyricsResult *result)) {
     SGLrcLibGetIDIn(nil, recordID, done);
 }
 void SGLrcLibGetIDIn(SGLyricsRequestContext *context, NSNumber *recordID, void (^done)(SGLyricsResult *result)) {
+    if (context.cancelled) return;
     NSString *identifier = SGLyricsDecimalID(recordID);
     if (!identifier.length) { done(nil); return; }
-    NSURL *url = [NSURL URLWithString:[kGet stringByAppendingFormat:@"/%@", identifier]];
-    SGLyricsSourceRequestIn(context, url, headers(), nil, ^(NSData *data, NSInteger status) {
-        if (context.cancelled) return;
-        SGLyricsTransform(^id {
-            if (context.cancelled) return nil;
-            id reply = (status == 200 || status == 404) && data.length
-                ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
-            if (status == 404) {
-                if (isLrcLibNotFound(reply)) context.definiteMiss = YES;
-                else [context noteFailure:YES];
-                return nil;
-            }
-            if (status != 200 || ![reply isKindOfClass:NSDictionary.class]) {
-                [context noteFailure:YES];
-                return nil;
-            }
-            SGLyricsResult *result = SGLrcLibRecordResult(reply);
-            if (!result) {
-                if (confirmedEmptyRecord(reply, identifier)) context.definiteMiss = YES;
-                else [context noteFailure:YES];
-            }
-            return result;
-        }, ^(id value) { if (!context.cancelled) done(value); });
-    });
+    lookup(context, [@"get/" stringByAppendingString:identifier], nil,
+           ^id(SGLyricsRequestContext *attempt, id reply, NSInteger status) {
+        if (status == 404) {
+            if (isLrcLibNotFound(reply)) attempt.definiteMiss = YES;
+            else [attempt noteFailure:YES];
+            return nil;
+        }
+        if (status != 200 || ![reply isKindOfClass:NSDictionary.class] ||
+            (reply[@"id"] && ![SGLyricsDecimalID(reply[@"id"]) isEqual:identifier])) {
+            [attempt noteFailure:YES];
+            return nil;
+        }
+        SGLyricsResult *result = SGLrcLibRecordResult(reply);
+        if (!result) {
+            if (confirmedEmptyRecord(reply, identifier)) attempt.definiteMiss = YES;
+            else [attempt noteFailure:YES];
+        }
+        return result;
+    }, done);
 }
 
 // Search is for a person choosing a recording: keep different lengths, and show the closest first
@@ -259,7 +291,12 @@ void SGLrcLibSearch(NSString *title, NSString *artist, NSInteger seconds, void (
         if (artist.length) query[@"artist_name"] = artist;
         SGLyricsRequestContext *context = [SGLyricsRequestContext new];
         context.userInitiated = YES;
-        getJSON(context, SGLyricsURL(kSearch, query), NO, ^id(id reply) { return searchRecords(reply, seconds); }, done);
+        searchJSON(context, query, ^id(NSArray *reply) {
+            NSArray *records = searchRecords(reply, seconds);
+            for (NSDictionary *entry in records)
+                if (SGLrcLibRecordResult(entry[@"record"])) return records;
+            return nil;
+        }, ^(NSArray *records) { done(records ?: @[]); });
     };
     if (NSThread.isMainThread) search();
     else dispatch_async(dispatch_get_main_queue(), search);
@@ -436,12 +473,11 @@ static NSString *kindOf(SGLyricsResult *result) {
 }
 
 SGLyricsAsk SGLrcLibCopiesAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) {
+    if (query.requestContext.cancelled) return;
     NSString *title = query.title, *artist = query.artist;
     NSInteger seconds = query.seconds;
     if (!title.length || !artist.length) { done(nil); return; }
-    NSURL *url = SGLyricsURL(kSearch, @{@"track_name":title, @"artist_name":artist});
-    getJSON(query.requestContext, url, NO, ^id(id found) {
-        if (![found isKindOfClass:NSArray.class]) [query.requestContext noteFailure:YES];
+    searchJSON(query.requestContext, @{@"track_name":title, @"artist_name":artist}, ^id(NSArray *found) {
         NSMutableArray *whole = [NSMutableArray array];
         for (NSDictionary *record in matching(found, title, artist, seconds)) {
             NSString *plain = record[@"plainLyrics"];
@@ -453,11 +489,26 @@ SGLyricsAsk SGLrcLibCopiesAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsRes
     }, done);
 };
 
+void SGLrcLibExactIn(SGLyricsRequestContext *context, NSDictionary<NSString *, NSString *> *names,
+                     NSInteger seconds, BOOL cached, void (^done)(SGLyricsResult *)) {
+    NSMutableDictionary *exact = [names mutableCopy];
+    exact[@"duration"] = @(seconds).stringValue;
+    lookup(context, cached ? @"get-cached" : @"get", exact, ^id(SGLyricsRequestContext *attempt, id record, NSInteger status) {
+        if (status != 200 || !boundedRecord(record)) return nil;
+        NSInteger duration = secondsIn(record);
+        if ((duration > 0 && labs(duration - seconds) > kLengthSlack) ||
+            (record[@"trackName"] && (![record[@"trackName"] isKindOfClass:NSString.class] ||
+                !SGLyricsSameTitle(names[@"track_name"], record[@"trackName"])))) return nil;
+        return resultOf(@[record], seconds);
+    }, done);
+}
+
 // The exact lookup gives one copy, which can be timed by line alone while others of the same recording are timed by word. With
 // Prefer word-by-word timing they are searched for then: first by every name at once, which finds copies filed under the album
 // and more, then without the album, which holds back those filed under another one.
 SGLyricsAsk SGLrcLibAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) {
     if (!NSThread.isMainThread) { dispatch_async(dispatch_get_main_queue(), ^{ SGLrcLibAsk(query, done); }); return; }
+    if (query.requestContext.cancelled) return;
     if (!query.title.length || !query.artist.length) {
         SGLog(@"lrclib: no names to search");
         done(nil);
@@ -476,15 +527,17 @@ SGLyricsAsk SGLrcLibAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *r
         [searches setArray:@[@{@"q": [@[title, artist, album] componentsJoinedByString:@" "]}, names]];
     }
 
-    // Main queue only. `best`: the finest answer so far. `out`: requests on their way.
+    // Main queue only. `best`: the finest answer so far. `active`: requests on their way.
     __block SGLyricsResult *best = nil;
-    __block NSUInteger out = 0;
+    NSMutableSet<SGLyricsRequestContext *> *active = NSMutableSet.set;
     __block BOOL over = NO, searching = NO, hadEmptySearch = NO, hadNonEmptySearch = NO, searchFailed = NO;
     __block void (^searchNext)(void) = nil;
     __block dispatch_source_t headStart = nil;
     void (^stop)(void) = ^{
         over = YES;
         searchNext = nil;
+        for (SGLyricsRequestContext *child in active) [child cancelRequests];
+        [active removeAllObjects];
         if (headStart) {
             dispatch_source_cancel(headStart);
             headStart = nil;
@@ -506,20 +559,19 @@ SGLyricsAsk SGLrcLibAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *r
     };
     void (^search)(void) = ^{
         searching = YES;
-        out++;
         NSDictionary<NSString *, NSString *> *by = searches.firstObject;
         [searches removeObjectAtIndex:0];
-        SGLyricsRequestContext *sub = parent ? [SGLyricsRequestContext childOf:parent] : nil;
-        if (sub) [parent onCancel:^{ [sub cancelRequests]; }];
+        SGLyricsRequestContext *sub = [SGLyricsRequestContext childOf:parent];
+        [active addObject:sub];
+        [parent onCancel:^{ [sub cancelRequests]; }];
         __block BOOL replyEmpty = NO, replyNonEmpty = NO;
-        getJSON(sub, SGLyricsURL(kSearch, by), NO, ^id(id found) {
-            if (![found isKindOfClass:NSArray.class]) [sub noteFailure:YES];
-            else if (![found count]) replyEmpty = YES;
-            else replyNonEmpty = YES;
+        searchJSON(sub, by, ^id(NSArray *found) {
+            replyEmpty = found && !found.count;
+            replyNonEmpty = found.count > 0;
             return resultOf(matching(found, title, artist, seconds), seconds);
         }, ^(SGLyricsResult *result) {
             [sub finishRequests];
-            out--;
+            [active removeObject:sub];
             SGLog(@"lrclib: search gave %@", kindOf(result));
             if (over || parent.cancelled) return;
             if (sub.failed) searchFailed = YES;
@@ -528,7 +580,7 @@ SGLyricsAsk SGLrcLibAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *r
             if (replyNonEmpty) hadNonEmptySearch = YES;
             best = finer(best, result);
             if (searches.count && !best.wordTimed && !best.instrumental) searchNext();
-            else if (!out || best) answer();
+            else if (!active.count || best) answer();
         });
     };
     searchNext = search;
@@ -540,20 +592,12 @@ SGLyricsAsk SGLrcLibAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *r
         begin();
         return;
     }
-    NSMutableDictionary<NSString *, NSString *> *exact = [filed mutableCopy];
-    exact[@"duration"] = @(seconds).stringValue;
-    out++;
-    SGLyricsRequestContext *exactCtx = parent ? [SGLyricsRequestContext childOf:parent] : nil;
-    if (exactCtx) [parent onCancel:^{ [exactCtx cancelRequests]; }];
-    getJSON(exactCtx, SGLyricsURL(kGet, exact), YES, ^id(id record) {
-        if (![record isKindOfClass:NSDictionary.class]) return nil;
-        NSInteger duration = secondsIn(record);
-        if ((duration > 0 && labs(duration - seconds) > kLengthSlack) ||
-            (record[@"trackName"] && !SGLyricsSameTitle(title, record[@"trackName"]))) return nil;
-        return resultOf(@[record], seconds);
-    }, ^(SGLyricsResult *result) {
+    SGLyricsRequestContext *exactCtx = [SGLyricsRequestContext childOf:parent];
+    [active addObject:exactCtx];
+    [parent onCancel:^{ [exactCtx cancelRequests]; }];
+    SGLrcLibExactIn(exactCtx, filed, seconds, NO, ^(SGLyricsResult *result) {
         [exactCtx finishRequests];
-        out--;
+        [active removeObject:exactCtx];
         if (over || parent.cancelled) return;
         if (exactCtx.failed) {
             [parent noteFailure:YES];
@@ -568,7 +612,7 @@ SGLyricsAsk SGLrcLibAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *r
         }
         if (result.synced && soFar) soFar(result);
         if (!searching) begin();
-        else if (!out) answer();
+        else if (!active.count) answer();
     });
     // A lookup that hangs holds the search back for as long as the walk waits for a source, and no longer.
     headStart = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());

@@ -12,7 +12,7 @@
 static int sg_failures;
 #define CHECK(ok, ...) do { bool _ok = (ok); if (!_ok) sg_failures++; printf("%s ", _ok ? "  ok  " : "FAILED"); printf(__VA_ARGS__); printf("\n"); } while (0)
 
-static const char *const kParts[SGStagePlaces] = {"voice", "drums", "bass", "other", "band"};
+static const char *const kParts[SGStagePlaces] = {"voice", "drums", "bass", "other", "guitar", "piano", "band"};
 static const char *const kVenues[SGStageVenueCount] = {"off", "voice", "studio", "club", "hall", "open air"};
 
 typedef struct { int frames; float *part[SGStageParts][2]; } Song;
@@ -200,9 +200,10 @@ static double roughness(Sound s, int from, int to) {
 static void checkMix(int rate) {
     SGSingStage *stage = SGSingStageCreate();
     SGSingStageSetMixGain(stage, SGStageVoice, NAN);
-    SGSingStageSetMixMasks(stage, 0xf0, 0x10);
+    const unsigned all = (1u << SGStageParts) - 1;
+    SGSingStageSetMixMasks(stage, ~all, 1u << SGStageParts);
     CHECK(!SGSingStageActs(stage), "nonfinite gain is neutral and out-of-range mask bits are ignored");
-    SGSingStageSetMixMasks(stage, 0, 15);
+    SGSingStageSetMixMasks(stage, 0, all);
     CHECK(SGSingStageActs(stage), "even an all-part solo is active");
     SGSingStageSetMixMasks(stage, 0, 0);
     Song song = makeSong(7 * rate);
@@ -279,16 +280,17 @@ static void checkLoud(double rate) {
         most = fmax(most, x);
         cut += x == 1;
     }
-    CHECK(most <= 1 && cut < song.frames / 1000, "%.0f Hz, four full parts stacked by one ear in the hall: %.3f at most, %d of %d samples held at 1", rate, most, cut, song.frames);
+    CHECK(most <= 1 && cut < song.frames / 1000, "%.0f Hz, %d full parts stacked by one ear in the hall: %.3f at most, %d of %d samples held at 1", rate, SGStageParts, most, cut, song.frames);
     SGSingStageSetDownstreamLimiter(stage, true);
     Sound raw = run(stage, song, rate, 512, NULL);
     float unlimited = 0;
     for (int i = 0; i < song.frames; i++) unlimited = fmaxf(unlimited, fabsf(raw.right[i]));
-    envelope.gain = 0.5f;
-    SGOutputProcess(&envelope, (SGOutputSettings){0.5f, 1, 0}, raw.left, raw.right, song.frames);
+    const float gain = 1.0f / SGStageParts;
+    envelope.gain = gain;
+    SGOutputProcess(&envelope, (SGOutputSettings){gain, 1, 0}, raw.left, raw.right, song.frames);
     float attenuated = 0;
     for (int i = 0; i < song.frames; i++) attenuated = fmaxf(attenuated, fabsf(raw.right[i]));
-    CHECK(unlimited > 1.2 && attenuated == unlimited * 0.5f, "%.0f Hz: float peaks reach the output control intact (%.3f to %.3f)", rate, unlimited, attenuated);
+    CHECK(unlimited > 1.2 && unlimited * gain < 1 && attenuated == unlimited * gain, "%.0f Hz: float peaks reach the output control intact (%.3f to %.3f)", rate, unlimited, attenuated);
     SGSingStageFree(stage);
 }
 
@@ -346,7 +348,7 @@ static void checkCost(double rate) {
     int second = (int)rate;
     Song song = makeSong(20 * second);
     for (int p = 0; p < SGStageParts; p++) for (int c = 0; c < 2; c++) fillNoise(song.part[p][c], song.frames, 0.05, rate);
-    static const char *const what[] = {"one part moved", "all four moved, the head turning", "and the concert hall"};
+    static const char *const what[] = {"one part moved", "all parts moved, the head turning", "and the concert hall"};
     for (int k = 0; k < 3; k++) {
         SGSingStage *stage = SGSingStageCreate();
         SGSingStageSetPlace(stage, SGStageVoice, (SGStageSpot){40, 2});

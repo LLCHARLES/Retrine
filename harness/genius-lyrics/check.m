@@ -188,9 +188,9 @@ static void checkPicks(void) {
     ];
     // A null where Genius sends a boolean is not instrumental, and does not throw.
     NSDictionary *nullHit = @{@"result": @{@"id": @1063, @"title": @"Bohemian Rhapsody", @"primary_artists": @[@{@"name": @"Queen"}], @"instrumental": NSNull.null}};
-    CHECK([SGGeniusSongIn(@{@"sections": @[@{@"hits": @[nullHit]}]}, @"Bohemian Rhapsody", @"Queen") isEqual:@1063]);
+    CHECK([SGGeniusSongIn(@{@"sections": @[@{@"hits": @[nullHit]}]}, @"Bohemian Rhapsody", @"Queen", NULL) isEqual:@1063]);
     for (NSArray *c in cases) {
-        NSNumber *song = SGGeniusSongIn(c[2], c[0], c[1]);
+        NSNumber *song = SGGeniusSongIn(c[2], c[0], c[1], NULL);
         printf("%s by %s: %s\n", [c[0] UTF8String], [c[1] UTF8String], song ? song.stringValue.UTF8String : "none");
         CHECK((song ?: @0).integerValue == [c[3] integerValue]);
     }
@@ -328,7 +328,7 @@ static void checkLive(void) {
         __block id root = nil;
         SGLyricsGetJSON(SGLyricsURL(SGGeniusSearchURL, SGGeniusSearchQuery(t[0], t[1])), nil, ^(id r) { root = r; });
         CHECK(root);
-        NSNumber *song = SGGeniusSongIn(root[@"response"], t[0], t[1]);
+        NSNumber *song = SGGeniusSongIn(root[@"response"], t[0], t[1], NULL);
         printf("live: %s by %s: %s", [t[0] UTF8String], [t[1] UTF8String], song ? song.stringValue.UTF8String : "none");
         CHECK((song ?: @0).integerValue == [t[2] integerValue]);
         if (!song) {

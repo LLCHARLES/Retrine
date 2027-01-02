@@ -31,6 +31,7 @@ UIImage *HarnessSettingsArtwork(void);
 
 void SGRRunKitChecks(void);
 void SGRRunSinglesChecks(UIView *page, UIView *filters);
+void SGRRunCategoryCardChecks(UIView *page, id chipsModel, UICollectionView *chipsView, NSDictionary<NSString *, UIView *> *controls);
 void CheckPlayingColour(void (^expect)(UIColor *), void (^scroll)(void));
 void SGHarnessTap(UIWindow *window, CGPoint point);
 
@@ -1181,6 +1182,7 @@ void SGRRunSettingsChecks(UIWindow *window);
     NSArray<NSString *> *args = NSProcessInfo.processInfo.arguments;
     spin(0.3);
     _TtC28YourLibrary_YourLibraryXImpl15YourLibraryView *page = self.page;
+    if ([args containsObject:@"categorycard"]) SGRRunCategoryCardChecks(page, self.chips, self.chipsView, self.controls);
     if ([args containsObject:@"singles"] || [args containsObject:@"singlesoff"]) SGRRunSinglesChecks(page, [page.header valueForKey:@"filters"]);
     if ([NSUserDefaults.standardUserDefaults boolForKey:@"harness.below26"]) {
         [self pass];
@@ -1205,6 +1207,11 @@ void SGRRunSettingsChecks(UIWindow *window);
                 for (UIView *view in page.header.subviews)
                     if ([view.layer isKindOfClass:CAGradientLayer.class]) wash = view;
                 HARNESS_CHECK((wash != nil) == (color != nil));
+                // Strict mutual exclusivity: classic mode uses only the header wash, never the full-page tint.
+                UIView *pageTint = SGFirstView(page, ^BOOL(UIView *v) {
+                    return [v.accessibilityIdentifier isEqualToString:@"SGR.Library.PlayingTint"];
+                });
+                HARNESS_CHECK(pageTint == nil);
                 if (!color) return;
                 CAGradientLayer *gradient = (id)wash.layer;
                 HARNESS_CHECK(CGRectEqualToRect(wash.frame, page.header.bounds) && !wash.userInteractionEnabled);
@@ -1591,6 +1598,8 @@ __attribute__((constructor(101))) static void sgr_harnessDefaults(void) {
     [store removeObjectForKey:SGRKeyLibrarySavedFilter];
     [store removeObjectForKey:SGRKeyLibraryKeepFilter];
     [store removeObjectForKey:SGRKeyLibrarySearchStays];
+    [store removeObjectForKey:SGRKeyLibraryCategoryCard];
+    [store removeObjectForKey:SGRKeyLibraryPlayingColour];
     [store setBool:[NSProcessInfo.processInfo.arguments containsObject:@"singles"] forKey:SGRKeyLibrarySingles];
     if ([NSProcessInfo.processInfo.arguments containsObject:@"compact"]) [store setBool:YES forKey:SGRKeyLibraryHideChips];
     else [store removeObjectForKey:SGRKeyLibraryHideChips];

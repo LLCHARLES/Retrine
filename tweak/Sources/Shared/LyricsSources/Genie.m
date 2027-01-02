@@ -2,9 +2,10 @@
 // up the next row's artist or id. Its lyrics callback wraps a dictionary keyed by milliseconds.
 #import "Core/SGCore.h"
 #import "LyricsSources.h"
+#import "LyricsEntities.h"
 
 static NSRegularExpression *expression(NSString *pattern) {
-    // The same fixed patterns are used for every row, anchor and entity on the search page.
+    // The same fixed patterns are used for every row and anchor on the search page.
     static NSCache<NSString *, NSRegularExpression *> *kept;
     static dispatch_once_t once;
     dispatch_once(&once, ^{ kept = [NSCache new]; kept.countLimit = 16; });
@@ -24,23 +25,8 @@ static NSString *capture(NSString *pattern, NSString *text) {
     return match && [match rangeAtIndex:1].location != NSNotFound ? [text substringWithRange:[match rangeAtIndex:1]] : nil;
 }
 
-// Only text and attributes are needed. Decode the common named entities and numeric references,
-// without asking a web view to render a page or load its links.
 static NSString *unescape(NSString *text) {
-    if (!text) return nil;
-    NSMutableString *out = [text mutableCopy];
-    NSArray *entities = matches(@"&#(x[0-9a-f]+|[0-9]+);", text);
-    for (NSTextCheckingResult *match in entities.reverseObjectEnumerator) {
-        NSString *digits = [text substringWithRange:[match rangeAtIndex:1]];
-        unsigned long code = strtoul(([digits hasPrefix:@"x"] || [digits hasPrefix:@"X"] ? [digits substringFromIndex:1] : digits).UTF8String, NULL, [digits.lowercaseString hasPrefix:@"x"] ? 16 : 10);
-        if (!code || code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF)) continue;
-        UTF32Char scalar = (UTF32Char)code;
-        NSString *value = [[NSString alloc] initWithBytes:&scalar length:sizeof(scalar) encoding:NSUTF32LittleEndianStringEncoding];
-        if (value) [out replaceCharactersInRange:match.range withString:value];
-    }
-    for (NSArray *pair in @[@[@"&quot;", @"\""], @[@"&apos;", @"'"], @[@"&lt;", @"<"], @[@"&gt;", @">"], @[@"&nbsp;", @" "], @[@"&amp;", @"&"]])
-        [out replaceOccurrencesOfString:pair[0] withString:pair[1] options:0 range:NSMakeRange(0, out.length)];
-    return [out stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    return [SGLyricsDecodeEntities(text) stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
 }
 
 // Search for each delimiter once. In particular a missing closer ends the scan instead of

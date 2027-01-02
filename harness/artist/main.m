@@ -8,6 +8,7 @@
 // names: `none` at once, or in `late` a second in; Following, as saved, after the tap made at 2.5 s.
 #import <UIKit/UIKit.h>
 #import "../harness-wait.h"
+#import "Shared/LocalFiles/LocalReleaseStore.h"
 #import "../shared/bars-check.h"
 #import "../shared/bars-player.h"
 #import "../album/motion-visibility.h"
@@ -841,6 +842,7 @@ static void verifyTitle(UIView *root, BOOL rtl) {
 @implementation SGRHarnessDelegate
 
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyLocalReleases];
     self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
     if ([NSProcessInfo.processInfo.arguments containsObject:@"motion-visibility"]) {
         motionVisibilityCheck(self.window, YES);
@@ -1261,6 +1263,35 @@ static void verifyTitle(UIView *root, BOOL rtl) {
                    UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
         }, ^{
             UIView *hero = veilFind(rootView, @"SGRArtistHero"), *motion = [hero valueForKey:@"motion"];
+            CALayer *reflection = motion.superview.superview.layer;
+            [hero layoutIfNeeded];
+            HARNESS_CHECK(reflection.filters.count == 1);
+            NSString *maskKey = @"filters.variableBlur.inputMaskImage";
+            id mask = [reflection valueForKeyPath:maskKey];
+            HARNESS_CHECK(mask);
+            fixtureReduceTransparency = YES;
+            postMotion(UIAccessibilityReduceTransparencyStatusDidChangeNotification);
+            HARNESS_CHECK(!reflection.filters.count);
+            fixtureReduceTransparency = NO;
+            postMotion(UIAccessibilityReduceTransparencyStatusDidChangeNotification);
+            HARNESS_CHECK([[reflection valueForKeyPath:@"filters.variableBlur.inputRadius"] doubleValue] == 20);
+            HARNESS_CHECK([reflection valueForKeyPath:maskKey] == mask);
+            fixtureReduceTransparency = YES;
+            postMotion(UIAccessibilityReduceTransparencyStatusDidChangeNotification);
+            SGRStretchHero *stretch = (SGRStretchHero *)hero;
+            CGFloat rest = stretch.restHeight;
+            stretch.restHeight = rest + 40;
+            [hero setNeedsLayout];
+            [hero layoutIfNeeded];
+            HARNESS_CHECK(!reflection.filters.count);
+            fixtureReduceTransparency = NO;
+            postMotion(UIAccessibilityReduceTransparencyStatusDidChangeNotification);
+            id resized = [reflection valueForKeyPath:maskKey];
+            HARNESS_CHECK(resized && resized != mask && CGImageGetHeight((__bridge CGImageRef)resized) ==
+                          CGImageGetHeight((__bridge CGImageRef)mask) + 40);
+            stretch.restHeight = rest;
+            [hero setNeedsLayout];
+            [hero layoutIfNeeded];
             NSURL *clip = [NSBundle.mainBundle URLForResource:@"veil" withExtension:@"mp4"];
             HARNESS_CHECK(clip);
             for (NSNumber *playing in @[@NO, @YES]) {

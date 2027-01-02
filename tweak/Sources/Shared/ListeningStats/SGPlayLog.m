@@ -511,6 +511,8 @@ static NSData *privateHistoryData(NSString *path, NSError **error) {
     NSUInteger _appliedGeneration; // recorder queue: advances only after erase has run
     NSError *_eraseError; // paired with _appliedGeneration until the next erase
     NSError *_writerError; // recorder queue only
+    NSURL *_pausedURL;
+    NSDictionary<NSString *, NSDictionary *> *_paused; // writer only; a failed journal append can leave more than one
     // IO queue only.
     SGMappedHistory *_plays;
     struct stat _canonical;
@@ -526,7 +528,7 @@ static NSData *privateHistoryData(NSString *path, NSError **error) {
     NSUInteger _playsGeneration;
 }
 
-- (instancetype)initWithPath:(NSString *)path {
+- (instancetype)initWriterWithPath:(NSString *)path queue:(dispatch_queue_t)queue {
     if ((self = [super init])) {
         _path = [path copy];
         // A restore is a merge, not a separate file installer. Serialize bulk
@@ -536,7 +538,7 @@ static NSData *privateHistoryData(NSString *path, NSError **error) {
         static dispatch_once_t once;
         dispatch_once(&once, ^{ canonicalIO = dispatch_queue_create("spotifyglass.history.io", DISPATCH_QUEUE_SERIAL); });
         _io = canonicalIO;
-        _writer = dispatch_queue_create("spotifyglass.history.recorder", DISPATCH_QUEUE_SERIAL);
+        _writer = queue ?: dispatch_queue_create("spotifyglass.history.recorder", DISPATCH_QUEUE_SERIAL);
         _journalLock = SGPlayLog.class; // shared by every canonical commit and erase
         _workerGeneration = NSUIntegerMax;
         _tail = [NSMutableArray array];
@@ -545,10 +547,29 @@ static NSData *privateHistoryData(NSString *path, NSError **error) {
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(dropDecodedPages:)
             name:UIApplicationDidReceiveMemoryWarningNotification object:nil];
 #endif
-        dispatch_async(_io, ^{
-            [self load];
-            [self publishWithCompletion:nil announce:NO];
-        });
+    }
+    return self;
+}
+
+- (void)startLoading {
+    dispatch_async(_io, ^{
+        [self load];
+        [self publishWithCompletion:nil announce:NO];
+    });
+}
+
+- (instancetype)initWithPath:(NSString *)path {
+    if ((self = [self initWriterWithPath:path queue:nil])) [self startLoading];
+    return self;
+}
+
+- (instancetype)initWithPath:(NSString *)path chosenPath:(NSString *)chosenPath pausedURL:(NSURL *)url recoverIf:(BOOL (^)(void))recover {
+    if ((self = [self initWriterWithPath:path queue:nil])) {
+        _chosenLog = [[SGPlayLog alloc] initWriterWithPath:chosenPath queue:_writer];
+        _pausedURL = url;
+        dispatch_async(_writer, ^{ [self recoverPausedIf:recover]; });
+        [self startLoading];
+        [_chosenLog startLoading];
     }
     return self;
 }
@@ -633,11 +654,15 @@ static SGHistoryFileKind historyFileKind(NSString *suffix) {
     return [[SGHistorySuffix alloc] initWithSnapshot:self.plays start:index];
 }
 
+- (NSError *)writerError {
+    return _writerError ?: [_chosenLog writerError];
+}
+
 - (BOOL)drainForTermination {
     dispatch_semaphore_t drained = dispatch_semaphore_create(0);
     __block BOOL saved = NO;
     dispatch_async(_writer, ^{
-        saved = self->_writerError == nil;
+        saved = [self writerError] == nil;
         dispatch_semaphore_signal(drained);
     });
     // Termination cannot wait for main-queue acknowledgements or a bulk import.
@@ -647,7 +672,7 @@ static SGHistoryFileKind historyFileKind(NSString *suffix) {
 
 - (void)finishPendingWritesWithCompletion:(void (^)(NSError *))completion {
     dispatch_async(_writer, ^{
-        NSError *error = self->_writerError;
+        NSError *error = [self writerError];
         dispatch_async(dispatch_get_main_queue(), ^{ completion(error); });
     });
 }
@@ -989,30 +1014,160 @@ static BOOL sameHistory(struct stat a, struct stat b) {
     });
 }
 
-- (void)record:(SGPlay *)play {
-    NSString *identifier = NSUUID.UUID.UUIDString;
-    NSString *line = lineOf(play, NO);
-    NSData *row = [[[line substringToIndex:line.length - 1] stringByAppendingFormat:@"\t%@\n", identifier] dataUsingEncoding:NSUTF8StringEncoding];
+- (BOOL)readPaused:(NSError **)error {
+    if (_paused) return YES;
+    NSData *data = [NSData dataWithContentsOfURL:_pausedURL options:0 error:error];
+    if (!data) {
+        if (![(*error).domain isEqual:NSCocoaErrorDomain] || (*error).code != NSFileReadNoSuchFileError) return NO;
+        _paused = @{};
+        *error = nil;
+        return YES;
+    }
+    id root = [NSPropertyListSerialization propertyListWithData:data options:NSPropertyListImmutable format:nil error:error];
+    if ([root isKindOfClass:NSDictionary.class]) {
+        _paused = root;
+        return YES;
+    }
+    if (!root && (![(*error).domain isEqual:NSCocoaErrorDomain] || (*error).code != NSPropertyListReadCorruptError)) return NO;
+    NSLog(@"[spotifyglass] history: discarding corrupt paused checkpoint");
+    *error = nil;
+    return [self savePaused:@{} error:error];
+}
+
+- (BOOL)savePaused:(NSDictionary *)paused error:(NSError **)error {
+    if (!paused.count) {
+        if (unlink(_pausedURL.fileSystemRepresentation) && errno != ENOENT) {
+            *error = historyPOSIXError(errno, _pausedURL.path);
+            return NO;
+        }
+    } else {
+        if (![NSFileManager.defaultManager createDirectoryAtURL:_pausedURL.URLByDeletingLastPathComponent
+                                    withIntermediateDirectories:YES attributes:nil error:error]) return NO;
+        NSData *data = [NSPropertyListSerialization dataWithPropertyList:paused format:NSPropertyListBinaryFormat_v1_0 options:0 error:error];
+        if (!data || ![data writeToURL:_pausedURL options:NSDataWritingAtomic error:error]) return NO;
+    }
+    _paused = paused;
+    return YES;
+}
+
+- (void)updatePaused:(NSDictionary *)row identifier:(NSString *)identifier error:(NSError **)error {
+    if (![self readPaused:error]) return;
+    if (row ? [_paused[identifier] isEqual:row] : !_paused[identifier]) return;
+    NSMutableDictionary *paused = [_paused mutableCopy];
+    paused[identifier] = row;
+    [self savePaused:paused error:error];
+}
+
+- (void)setPaused:(NSDictionary *)row identifier:(NSUUID *)identifier {
     NSUInteger generation = _generation;
     dispatch_block_t finishTask = beginHistoryWriteTask();
     dispatch_async(_writer, ^{
-        NSError *error;
-        if (self->_eraseError) error = self->_eraseError;
-        else [self writeRecordRow:row generation:generation error:&error];
-        if (generation == self->_generation) self->_writerError = error;
-        dispatch_async(dispatch_get_main_queue(), ^{
-            if (generation == self->_generation) {
-                if (error) {
-                    NSLog(@"[spotifyglass] history: record not saved: %@", error);
-                } else {
-                    [self->_pending addObject:@{@"id":identifier, @"play":play}];
-                    [self->_tail addObject:play];
-                    [self scheduleJournalFold];
-                }
-                [self changed];
+        if (generation == self->_generation && !self->_eraseError) {
+            NSError *error;
+            [self updatePaused:row identifier:identifier.UUIDString error:&error];
+            self->_writerError = error;
+            if (error) NSLog(@"[spotifyglass] history: paused checkpoint failed: %@", error);
+        }
+        dispatch_async(dispatch_get_main_queue(), finishTask);
+    });
+}
+
+- (void)keepPaused:(SGPlay *)play identifier:(NSUUID *)identifier chosen:(BOOL)chosen {
+    [self setPaused:@{@"uri":play.uri, @"title":play.title, @"artist":play.artist, @"album":play.album ?: @"",
+                      @"end":@(play.end), @"ms":@(play.ms), @"chosen":@(chosen)} identifier:identifier];
+}
+
+- (void)resumePaused:(NSUUID *)identifier {
+    [self setPaused:nil identifier:identifier];
+}
+
+- (BOOL)writePlay:(SGPlay *)play identifier:(NSString *)identifier generation:(NSUInteger)generation publish:(BOOL)publish {
+    NSString *line = lineOf(play, NO);
+    NSData *row = [[[line substringToIndex:line.length - 1] stringByAppendingFormat:@"\t%@\n", identifier] dataUsingEncoding:NSUTF8StringEncoding];
+    NSError *error = _eraseError;
+    if (!error) [self writeRecordRow:row generation:generation error:&error];
+    if (generation == _generation) _writerError = error;
+    if (error) NSLog(@"[spotifyglass] history: record not saved: %@", error);
+    if (publish) dispatch_async(dispatch_get_main_queue(), ^{
+        if (generation != self->_generation) return;
+        if (!error) {
+            [self->_pending addObject:@{@"id":identifier, @"play":play}];
+            [self->_tail addObject:play];
+            [self scheduleJournalFold];
+        }
+        [self changed];
+    });
+    return !error;
+}
+
+- (BOOL)writePlay:(SGPlay *)play identifier:(NSString *)identifier generation:(NSUInteger)generation
+           chosen:(BOOL)chosen chosenGeneration:(NSUInteger)chosenGeneration publish:(BOOL)publish {
+    if (![self writePlay:play identifier:identifier generation:generation publish:publish]) return NO;
+    if (!chosen) return YES;
+    SGPlay *choice = [SGPlay new];
+    choice.uri = play.uri;
+    choice.title = choice.artist = choice.album = @"";
+    choice.end = play.end;
+    choice.ms = play.ms;
+    return [_chosenLog writePlay:choice identifier:identifier generation:chosenGeneration publish:publish];
+}
+
+// A crash can leave the same UUID in either journal or canonical file. Only the initial
+// fold publishes recovered rows: the live tail cannot deduplicate against the canonical.
+- (void)recoverPausedIf:(BOOL (^)(void))recover {
+    NSError *error;
+    if ([self readPaused:&error] && _paused.count) {
+        for (NSString *identifier in _paused) {
+            if (_generation != 0) return;
+            if (!recover()) break;
+            NSDictionary *row = _paused[identifier];
+            int64_t end, ms;
+            if (![[NSUUID alloc] initWithUUIDString:identifier] || ![row isKindOfClass:NSDictionary.class] ||
+                !historyInteger(row[@"end"], &end) || !historyInteger(row[@"ms"], &ms) || ms <= 0 || ms > SGHistoryMaxMs ||
+                ![row[@"uri"] isKindOfClass:NSString.class] || ![row[@"uri"] length] || ![row[@"album"] isKindOfClass:NSString.class] ||
+                ![row[@"title"] isKindOfClass:NSString.class] || ![row[@"title"] length] ||
+                ![row[@"artist"] isKindOfClass:NSString.class] || ![row[@"artist"] length] ||
+                (![row[@"chosen"] isEqual:@NO] && ![row[@"chosen"] isEqual:@YES])) {
+                NSLog(@"[spotifyglass] history: discarding malformed paused play");
+                continue;
             }
-            finishTask();
-        });
+            SGPlay *play = [SGPlay new];
+            play.uri = row[@"uri"];
+            play.title = row[@"title"];
+            play.artist = row[@"artist"];
+            play.album = row[@"album"];
+            play.end = end;
+            play.ms = ms;
+            if (![self writePlay:play identifier:identifier generation:0 chosen:[row[@"chosen"] boolValue] chosenGeneration:0 publish:NO]) return;
+        }
+        [self savePaused:@{} error:&error];
+    }
+    if (error) {
+        _writerError = error;
+        NSLog(@"[spotifyglass] history: cannot recover paused play: %@", error);
+    }
+}
+
+- (void)record:(SGPlay *)play {
+    [self record:play identifier:nil chosen:NO];
+}
+
+- (void)record:(SGPlay *)play identifier:(NSUUID *)identifier chosen:(BOOL)chosen {
+    NSUInteger generation = _generation;
+    NSUInteger chosenGeneration = chosen ? _chosenLog->_generation : 0;
+    dispatch_block_t finishTask = beginHistoryWriteTask();
+    dispatch_async(_writer, ^{
+        BOOL saved = [self writePlay:play identifier:(identifier ?: NSUUID.UUID).UUIDString generation:generation
+                              chosen:chosen chosenGeneration:chosenGeneration publish:YES];
+        if (saved && identifier) {
+            NSError *error;
+            [self updatePaused:nil identifier:identifier.UUIDString error:&error];
+            if (error) {
+                self->_writerError = error;
+                NSLog(@"[spotifyglass] history: cannot remove paused play: %@", error);
+            }
+        }
+        dispatch_async(dispatch_get_main_queue(), finishTask);
     });
 }
 
@@ -1184,39 +1339,64 @@ static void pairCompilationRows(NSArray<SGPlay *> *incoming, NSDictionary *byTit
     });
 }
 
-- (void)erase {
+- (NSUInteger)beginErase {
     NSUInteger generation = ++_generation;
     _playsGeneration++;
     _publishedError = nil;
     _visible = nil;
     [_tail removeAllObjects];
     [_pending removeAllObjects];
-    dispatch_block_t finishTask = beginHistoryWriteTask();
-    dispatch_async(_writer, ^{
-        NSError *failure;
-        @synchronized (self->_journalLock) {
-            NSArray *owned = [self ownedFilesOfKind:SGHistoryOther error:&failure];
-            for (NSString *file in [owned arrayByAddingObject:self->_path]) {
-                NSError *error;
-                if (![NSFileManager.defaultManager removeItemAtPath:file error:&error] && error.code != NSFileNoSuchFileError)
-                    failure = failure ?: error;
-            }
-            self->_journalPrepared = NO;
+    return generation;
+}
+
+- (NSError *)eraseFiles {
+    NSError *failure;
+    if (_pausedURL) [self savePaused:@{} error:&failure];
+    @synchronized (_journalLock) {
+        NSArray *owned = failure ? nil : [self ownedFilesOfKind:SGHistoryOther error:&failure];
+        for (NSString *file in [owned arrayByAddingObject:_path]) {
+            NSError *error;
+            if (![NSFileManager.defaultManager removeItemAtPath:file error:&error] && error.code != NSFileNoSuchFileError)
+                failure = failure ?: error;
         }
-        self->_writerError = failure;
-        self->_eraseError = failure;
-        self->_appliedGeneration = generation;
-        dispatch_async(dispatch_get_main_queue(), ^{
-            if (generation == self->_generation) {
-                self->_publishedError = failure;
-                if (failure) NSLog(@"[spotifyglass] history: erase failed: %@", failure);
-                [self changed];
-            }
-            finishTask();
-        });
+        _journalPrepared = NO;
+    }
+    return failure;
+}
+
+- (void)applyErase:(NSUInteger)generation failure:(NSError *)failure {
+    _writerError = failure;
+    _eraseError = failure;
+    _appliedGeneration = generation;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (generation == self->_generation) {
+            self->_publishedError = failure;
+            [self changed];
+        }
     });
+}
+
+- (void)announceErase {
     [NSNotificationCenter.defaultCenter postNotificationName:SGPlayLogDidEraseNotification object:self];
     [self changed];
+}
+
+- (void)erase {
+    NSUInteger generation = [self beginErase];
+    NSUInteger chosenGeneration = [_chosenLog beginErase];
+    dispatch_block_t finishTask = beginHistoryWriteTask();
+    dispatch_async(_writer, ^{
+        // Both generations cross the writer barrier together, including on a partial deletion.
+        NSError *failure = [self eraseFiles];
+        NSError *chosenFailure = [self->_chosenLog eraseFiles];
+        failure = failure ?: chosenFailure;
+        if (failure) NSLog(@"[spotifyglass] history: erase failed: %@", failure);
+        [self applyErase:generation failure:failure];
+        [self->_chosenLog applyErase:chosenGeneration failure:failure];
+        dispatch_async(dispatch_get_main_queue(), finishTask);
+    });
+    [_chosenLog announceErase];
+    [self announceErase];
 }
 
 @end

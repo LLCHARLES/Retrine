@@ -32,6 +32,7 @@
 #import "Home.h"
 #import "HomeEditor.h"
 #import "HomeShortcuts.h"
+#import "HomeMyMixHero.h"
 #import "Redesigned/Kit/SGRFocus.h"
 #import "Shared/Navigation/BarTabs.h"
 #import "HomeFollowing.h"
@@ -1575,6 +1576,8 @@ static void fadeRing(UIView *glass, CGFloat alpha) {
 
 static char kFirstTop, kFirstTopSize, kWrittenInset, kExtraInset, kWritingInset, kLift, kFollowingShelf, kRadioShelf, kCustomShortcutsStrip;
 static const CGFloat kLegacyFeedGap = 12;
+static char kMyMixHero;
+static BOOL showMyMix;
 
 static CGFloat feedAutoTopInset(UIScrollView *feed) {
     return MAX(0, feed.adjustedContentInset.top - feed.contentInset.top);
@@ -1588,6 +1591,8 @@ static void insetFeed(UIScrollView *feed) {
         extra = first ? MAX(0, first.doubleValue - feedAutoTopInset(feed)) + kLegacyFeedGap : 0;
     }
     UIView *following = objc_getAssociatedObject(feed, &kFollowingShelf);
+    UIView *mix = showMyMix ? objc_getAssociatedObject(feed, &kMyMixHero) : nil;
+    if (mix) mix.hidden = following != nil;
     UIView *radio = following ? nil : objc_getAssociatedObject(feed, &kRadioShelf);
     UIView *custom = following ? nil : objc_getAssociatedObject(feed, &kCustomShortcutsStrip);
     NSNumber *embeddedY = custom ? objc_getAssociatedObject(feed, sel_registerName("sgr_customShortcutsY")) : nil;
@@ -1605,6 +1610,11 @@ static void insetFeed(UIScrollView *feed) {
             custom.frame = CGRectMake(0, embeddedY ? embeddedY.doubleValue : -(radioH + ch), width, ch);
         }
         extra += radioH + customH;
+        if (mix) {
+            CGFloat height = mix.bounds.size.height;
+            mix.frame = CGRectMake(0, -(radioH + customH + height), width, height);
+            extra += height;
+        }
     }
     UIEdgeInsets inset = feed.contentInset;
     NSNumber *written = objc_getAssociatedObject(feed, &kWrittenInset);
@@ -1655,6 +1665,21 @@ static void syncRadioShelf(UIView *root, UICollectionView *list) {
         objc_setAssociatedObject(root, &kRadioShelf, shelf, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     setFeedShelf(list, shelf, &kRadioShelf);
+}
+
+static void syncMyMix(UIView *root, UICollectionView *list) {
+    UIView *hero = objc_getAssociatedObject(root, &kMyMixHero);
+    UICollectionView *previous = (id)hero.superview;
+    if (previous && previous != list) setFeedShelf(previous, nil, &kMyMixHero);
+    if (!list) {
+        objc_setAssociatedObject(root, &kMyMixHero, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        return;
+    }
+    if (!hero) {
+        hero = [NSClassFromString(@"SGRHomeMyMixHeroView") liveHero];
+        objc_setAssociatedObject(root, &kMyMixHero, hero, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    setFeedShelf(list, hero, &kMyMixHero);
 }
 
 static void syncCustomShortcuts(UIView *root, UICollectionView *list) {
@@ -1939,6 +1964,7 @@ static void publishFilter(UIView *root, UIStackView *stack, NSArray *available, 
     UICollectionView *defaultFeed = !following && [selected isEqual:kDefaultChip] ? list : nil;
     syncRadioShelf(root, defaultFeed);
     syncCustomShortcuts(root, defaultFeed);
+    if (showMyMix) syncMyMix(root, defaultFeed);
     if (!SGRHomeLook()) return;
     NSDictionary *selection = following && !shortcuts ? @{SGRHomeFollowingListKey: list} : nil;
     if (list && stack) {
@@ -2177,7 +2203,7 @@ static void followStack(UIView *header, UIStackView *stack) {
         NSArray *available = chips(stack);
         placeRow(header, stack, available, faceIn(stack), title);
         UIView *root = homeRoot(header);
-        if ((SGRHomeLook() || SGRRadioLocation() == SGRRadioHome) && root && objc_getAssociatedObject(root, &kHomeRootKey) == header) {
+        if ((SGRHomeLook() || showMyMix || SGRRadioLocation() == SGRRadioHome) && root && objc_getAssociatedObject(root, &kHomeRootKey) == header) {
             UIView *unshown = nil;
             publishFilter(root, stack, available, feedListIn(shownPage(root, &unshown)));
         }
@@ -2397,6 +2423,7 @@ void SGRInstallHomeThemeAppearance(void) {
 
 %ctor {
     if (!SGRedesignedUI()) return;
+    showMyMix = SGRHomeStoredMyMixHero();
     [NSNotificationCenter.defaultCenter addObserverForName:SGRRadioPlacementChanged object:nil queue:nil usingBlock:^(NSNotification *note) {
         reconcileHome(sg_pageView, nil, nil);
     }];

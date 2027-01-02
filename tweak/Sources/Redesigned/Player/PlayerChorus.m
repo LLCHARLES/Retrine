@@ -10,7 +10,8 @@
 
 NSNotificationName const SGRChorusDidChangeNotification = @"spotifyglass.redesign.player.chorusesChanged";
 static NSString *sg_track;
-static NSArray<NSValue *> *sg_ranges;
+static NSArray<NSValue *> *sg_ranges, *sg_sections;
+static id sg_metadataMarkers;
 static double sg_durationMs;
 static BOOL sg_ahead, sg_marksOn;
 static NSTimer *sg_clock;
@@ -167,19 +168,19 @@ static NSArray<NSValue *> *repeatedBlockRanges(NSArray<SGKaraokeLine *> *lines, 
 
 // The installed sheet retains timed section headings, not TTML div attributes. A heading without
 // a following named section gives a start only, never a duration inferred from the words.
-static NSArray<NSValue *> *ranges(NSArray<SGKaraokeLine *> *lines) {
+static NSArray<NSValue *> *ranges(NSArray<SGKaraokeLine *> *lines, NSMutableArray *sections) {
     static NSRegularExpression *heading;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         heading = [NSRegularExpression regularExpressionWithPattern:
-            @"^\\[(chorus|pre[- ]?chorus|post[- ]?chorus|verse|bridge|intro|outro|instrumental|interlude|refrain)(?: [0-9]+)?(?:: [^\\[\\]]+)?\\]$"
+            @"^\\[(chorus|pre[- ]?chorus|post[- ]?chorus|verse|bridge|intro|outro|instrumental|interlude|refrain|hook|solo|breakdown)(?: [0-9]+)?(?:: [^\\[\\]]+)?\\]$"
             options:NSRegularExpressionCaseInsensitive error:nil];
     });
     NSMutableArray<NSValue *> *found = [NSMutableArray array];
     NSInteger start = NSNotFound;
     BOOL hasBracketHeading = NO;
     // The track watcher may not have updated SGKaraokeDelayMs's current track yet.
-    NSInteger delay = SGInt(SGKeyLyricsDelay, 0) + SGLyricsTrackOffsetMs(sg_track) + SGLyricsRouteOffsetMs();
+    NSInteger delay = SGLyricsDelayMs() + SGLyricsTrackOffsetMs(sg_track) + SGLyricsRouteOffsetMs();
     for (SGKaraokeLine *line in lines) {
         if (line.timing == SGKaraokeTimingNone) continue;
         NSString *text = SGKaraokeSourceText(line);
@@ -192,7 +193,9 @@ static NSArray<NSValue *> *ranges(NSArray<SGKaraokeLine *> *lines) {
         if (start != NSNotFound && position > start)
             [found addObject:[NSValue valueWithRange:NSMakeRange(start, position - start)]];
         if (at >= sg_durationMs) return found;
-        BOOL chorus = [[text substringWithRange:[part rangeAtIndex:1]] caseInsensitiveCompare:@"Chorus"] == NSOrderedSame;
+        [sections addObject:[NSValue valueWithRange:NSMakeRange(position, 0)]];
+        NSString *name = [text substringWithRange:[part rangeAtIndex:1]].lowercaseString;
+        BOOL chorus = [@[@"chorus", @"refrain", @"hook"] containsObject:name];
         start = chorus ? position : NSNotFound;
     }
     if (start != NSNotFound) [found addObject:[NSValue valueWithRange:NSMakeRange(start, 0)]];
@@ -202,11 +205,45 @@ static NSArray<NSValue *> *ranges(NSArray<SGKaraokeLine *> *lines) {
 
 BOOL SGRChorusAhead(void) { return SGRChorusButtonEnabled() && sg_ahead; }
 
+static NSArray<NSValue *> *targets(void) {
+    return sg_ranges.count ? sg_ranges : sg_sections;
+}
+
+static id trackMarkers(SPTPlayerState *state) {
+    SPTPlayerTrack *track = state.track;
+    NSDictionary *metadata = [track respondsToSelector:@selector(metadata)] ? track.metadata : nil;
+    if (![metadata isKindOfClass:NSDictionary.class]) return nil;
+    return metadata[@"sections"] ?: metadata[@"chapters"];
+}
+
+static NSArray *metadataSections(id entries, NSMutableArray *sections) {
+    if ([entries isKindOfClass:NSString.class])
+        entries = [NSJSONSerialization JSONObjectWithData:[entries dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+    if (![entries isKindOfClass:NSArray.class]) return nil;
+    NSMutableArray *choruses = [NSMutableArray array];
+    NSInteger chorus = NSNotFound, previous = -1;
+    for (NSDictionary *entry in entries) {
+        if (![entry isKindOfClass:NSDictionary.class]) continue;
+        id ms = entry[@"startTimeMs"] ?: entry[@"startMs"] ?: entry[@"start_ms"];
+        id time = ms ?: entry[@"start"];
+        if (![time isKindOfClass:NSNumber.class] || CFGetTypeID((__bridge CFTypeRef)time) == CFBooleanGetTypeID()) continue;
+        double at = [time doubleValue] * (ms ? 1 : 1000);
+        if (!(at >= 0 && at < sg_durationMs) || (NSInteger)at <= previous) continue;
+        previous = (NSInteger)at;
+        [sections addObject:[NSValue valueWithRange:NSMakeRange(previous, 0)]];
+        if (chorus != NSNotFound) [choruses addObject:[NSValue valueWithRange:NSMakeRange(chorus, previous - chorus)]];
+        id name = entry[@"title"] ?: entry[@"name"] ?: entry[@"type"];
+        chorus = [name isKindOfClass:NSString.class] && [name caseInsensitiveCompare:@"chorus"] == NSOrderedSame ? previous : NSNotFound;
+    }
+    if (chorus != NSNotFound) [choruses addObject:[NSValue valueWithRange:NSMakeRange(chorus, 0)]];
+    return choruses;
+}
+
 static NSInteger nextStart(void) {
     NSInteger at = SGKaraokePositionMs();
     if (at < 0) return NSNotFound;
     if (CACurrentMediaTime() < sg_until) at = MAX(at, sg_jumpedTo);
-    for (NSValue *range in sg_ranges) {
+    for (NSValue *range in targets()) {
         NSInteger start = range.rangeValue.location;
         if (start > at + kReachedMs) return start;
     }
@@ -218,7 +255,7 @@ static void refresh(BOOL marksChanged) {
     sg_clock = nil;
     NSTimeInterval catchUp = sg_until - CACurrentMediaTime();
     // Keep the last tap target while the player catches up, so another quick tap cannot seek the bar.
-    BOOL ahead = SGRChorusButtonEnabled() && sg_ranges.count && (catchUp > 0 || nextStart() != NSNotFound);
+    BOOL ahead = SGRChorusButtonEnabled() && targets().count && (catchUp > 0 || nextStart() != NSNotFound);
     if (marksChanged || ahead != sg_ahead) {
         sg_ahead = ahead;
         [NSNotificationCenter.defaultCenter postNotificationName:SGRChorusDidChangeNotification object:nil];
@@ -228,7 +265,7 @@ static void refresh(BOOL marksChanged) {
     if (wait <= 0) {
         SPTPlayerState *state = SGPlayerState();
         if (state.isPaused || !(state.playbackSpeed > 0)) return;
-        NSInteger last = (NSInteger)sg_ranges.lastObject.rangeValue.location;
+        NSInteger last = (NSInteger)targets().lastObject.rangeValue.location;
         wait = (last - kReachedMs - SGKaraokePositionMs()) / (1000.0 * state.playbackSpeed);
     }
     sg_clock = [NSTimer scheduledTimerWithTimeInterval:MAX(0, wait) + 0.05 repeats:NO block:^(NSTimer *timer) {
@@ -246,10 +283,20 @@ void SGRChorusRead(void) {
     sg_durationMs = duration;
     BOOL marksOn = SGRChorusMarksEnabled();
     BOOL active = marksOn || SGRChorusButtonEnabled();
-    NSArray *lines = track && isfinite(duration) && duration > 0 && active
-        ? SGKaraokeLinesForTrack(track) : nil;
-    NSArray *marks = lines.count ? ranges(lines) : nil;
-    BOOL redraw = ((sg_ranges.count || marks.count) && (changed || ![marks isEqual:sg_ranges])) || (marksOn != sg_marksOn);
+    sg_metadataMarkers = [trackMarkers(SGPlayerState()) copy];
+    BOOL valid = track && isfinite(duration) && duration > 0 && active;
+    NSArray *lines = valid ? SGKaraokeLinesForTrack(track) : nil;
+    NSMutableArray *sections = [NSMutableArray array];
+    NSArray *marks = lines.count ? ranges(lines, sections) : nil;
+    if (valid && !sections.count && sg_metadataMarkers) {
+        NSArray *explicit = metadataSections(sg_metadataMarkers, sections);
+        if (explicit.count) marks = explicit;
+    } else if (!marks.count && sections.count == 1) {
+        [sections removeAllObjects];
+    }
+    BOOL redraw = ((sg_ranges.count || marks.count) && (changed || ![marks isEqual:sg_ranges])) ||
+        ((sg_sections.count || sections.count) && (changed || ![sections isEqual:sg_sections])) || (marksOn != sg_marksOn);
+    sg_sections = sections;
     sg_marksOn = marksOn;
     if (redraw) sg_until = 0;
     sg_ranges = marks;
@@ -276,8 +323,10 @@ void SGRChorusJump(void) {
 - (void)playerStateDidReport:(SPTPlayerState *)state {
     if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
     NSString *track = SGKaraokePlayingTrack();
-    if (state.duration * 1000 != sg_durationMs || (track != sg_track && ![track isEqual:sg_track])) SGRChorusRead();
-    else if (sg_ranges.count) refresh(NO);
+    id markers = trackMarkers(state);
+    if (state.duration * 1000 != sg_durationMs || (track != sg_track && ![track isEqual:sg_track]) ||
+        (markers != sg_metadataMarkers && ![markers isEqual:sg_metadataMarkers])) SGRChorusRead();
+    else if (targets().count) refresh(NO);
 }
 - (void)linesKept:(NSNotification *)note {
     if ([note.object isEqual:sg_track]) SGRChorusRead();
@@ -303,7 +352,7 @@ void SGRChorusStart(void) {
 const CGFloat SGRChorusSoftEdge = 4;
 static const CGFloat kLeastStretch = 10, kLeastApart = 4;
 
-BOOL SGRChorusHasMarks(void) { return sg_marksOn && sg_ranges.count; }
+BOOL SGRChorusHasMarks(void) { return sg_marksOn && targets().count; }
 
 NSArray<NSValue *> *SGRChorusStretches(CGFloat length) {
     if (!SGRChorusHasMarks() || length <= 0) return nil;
@@ -345,12 +394,13 @@ NSArray<NSValue *> *SGRChorusStretches(CGFloat length) {
     NSArray<NSValue *> *spans = SGRChorusStretches(self.bounds.size.width);
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    while (self.sublayers.count > spans.count) [self.sublayers.lastObject removeFromSuperlayer];
+    NSUInteger count = spans.count;
     UIColor *white = [UIColor colorWithWhite:1 alpha:UIAccessibilityDarkerSystemColorsEnabled() ? 0.6 : 0.37];
     UIColor *clear = [white colorWithAlphaComponent:0];
     for (NSUInteger i = 0; i < spans.count; i++) {
         if (i == self.sublayers.count) [self addSublayer:[CAGradientLayer layer]];
         CAGradientLayer *layer = (CAGradientLayer *)self.sublayers[i];
+        layer.backgroundColor = nil;
         CGPoint pair = spans[i].CGPointValue;
         layer.frame = CGRectMake(pair.x, 0, pair.y - pair.x, self.bounds.size.height);
         CGFloat soft = MIN(0.5, SGRChorusSoftEdge / layer.bounds.size.width);
@@ -359,6 +409,18 @@ NSArray<NSValue *> *SGRChorusStretches(CGFloat length) {
         layer.colors = @[(id)clear.CGColor, (id)white.CGColor, (id)white.CGColor, (id)clear.CGColor];
         layer.locations = @[@0, @(soft), @(1 - soft), @1];
     }
+    CGFloat previous = 0, width = self.bounds.size.width;
+    if (sg_marksOn) for (NSValue *section in sg_sections) {
+        CGFloat x = section.rangeValue.location / sg_durationMs * width;
+        if (x - previous < kLeastApart || width - x < kLeastApart) continue;
+        previous = x;
+        if (count == self.sublayers.count) [self addSublayer:[CAGradientLayer layer]];
+        CAGradientLayer *line = (id)self.sublayers[count++];
+        line.colors = nil;
+        line.backgroundColor = [UIColor colorWithWhite:0 alpha:0.32].CGColor;
+        line.frame = CGRectMake(x - 0.75, 0, 1.5, self.bounds.size.height);
+    }
+    while (self.sublayers.count > count) [self.sublayers.lastObject removeFromSuperlayer];
     [CATransaction commit];
 }
 @end
@@ -376,7 +438,6 @@ static char kButtonKey, kChipsKey, kHandsKey;
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     _word = [UILabel new];
-    _word.text = SGL(@"player.chorus.title", @"Chorus");
     _chevrons = [UIImageView new];
     _chevrons.contentMode = UIViewContentModeCenter;
     [self addSubview:_word];
@@ -387,7 +448,7 @@ static char kButtonKey, kChipsKey, kHandsKey;
     _fits = YES;
     self.isAccessibilityElement = YES;
     self.accessibilityTraits = UIAccessibilityTraitButton;
-    self.accessibilityLabel = self.largeContentTitle = SGL(@"player.chorus.next", @"Next chorus");
+    [self updateTitle];
     self.showsLargeContentViewer = YES;
     [self addInteraction:[UILargeContentViewerInteraction new]];
     [self addTarget:self action:@selector(tapped) forControlEvents:UIControlEventTouchUpInside];
@@ -412,7 +473,14 @@ static char kButtonKey, kChipsKey, kHandsKey;
     self.fits = _fits;
 }
 
+- (void)updateTitle {
+    _word.text = sg_ranges.count ? SGL(@"player.chorus.title", @"Chorus") : SGL(@"player.section.title", @"Section");
+    self.accessibilityLabel = self.largeContentTitle = sg_ranges.count ?
+        SGL(@"player.chorus.next", @"Next chorus") : SGL(@"player.section.next", @"Next section");
+}
+
 - (void)show {
+    [self updateTitle];
     self.fits = _fits;
     [self.superview setNeedsLayout];
 }
@@ -436,6 +504,17 @@ static char kButtonKey, kChipsKey, kHandsKey;
     self.bounds = CGRectMake(0, 0, width + (_plain ? 0 : 2 * kChipInsetX), ceil(text.height) + (_plain ? 0 : 2 * kChipInsetY));
     self.layer.cornerRadius = _plain ? 0 : self.bounds.size.height / 2;
     self.center = middle;
+}
+
+- (void)fitBeside:(UIView *)badge room:(CGFloat)room {
+    CGFloat beside = badge ? badge.bounds.size.width + kChipGap : 0;
+    CGFloat width = self.bounds.size.width;
+    self.fits = width + beside <= room;
+    if (!badge || self.hidden) return;
+    CGFloat side = self.superview.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft ? -1 : 1;
+    CGFloat middle = self.center.x;
+    self.center = CGPointMake(middle + side * beside / 2, self.center.y);
+    badge.center = CGPointMake(middle - side * (width + kChipGap) / 2, badge.center.y);
 }
 
 - (void)layoutSubviews {
@@ -547,12 +626,6 @@ void SGRChorusPlaceBetween(UIView *unit, UILabel *taken, UILabel *remaining, UIV
     CGFloat room = chorusRoom(unit, taken, remaining, &middle);
     CGFloat y = badge ? badge.center.y : CGRectGetMidY(a) - taken.superview.transform.ty + drop;
     [button placeAt:CGPointMake(middle, y) like:taken];
-    CGFloat beside = badge ? badge.bounds.size.width + kChipGap : 0;
-    CGFloat width = button.bounds.size.width;
-    button.fits = width + beside <= room;
+    [button fitBeside:badge room:room];
     button.reach = UIEdgeInsetsMake(6, badge ? kChipGap / 2 : 12, 8, 12);
-    if (!badge || !button.fits) return;
-    CGFloat side = unit.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft ? -1 : 1;
-    button.center = CGPointMake(middle + side * beside / 2, y);
-    badge.center = CGPointMake(middle - side * (width + kChipGap) / 2, y);
 }

@@ -33,6 +33,7 @@
 #import "Redesigned/Album/Album.h"
 #import "Redesigned/Album/AlbumNotes.h"
 #import "Redesigned/Artist/Artist.h"
+#import "Redesigned/Artist/ArtistHiddenReleases.h"
 #import "Redesigned/Artist/ArtistLogoEffect.h"
 #import "Redesigned/Artist/ArtistPhotoShape.h"
 
@@ -197,6 +198,52 @@ static void runHomeTint(void) {
     if (card.topTint) HARNESS_FAIL(@"home: the page color stayed with the cards' colors off");
     printf("PASS home page color goes with the cards' colors\n");
     writePNG(card, @"home-no-colour");
+}
+
+static void runHiddenReleases(void) {
+    reset();
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyFollowingHiddenReleases];
+    NSString *artist = @"spotify:artist:1dfeR4HaWDbWqFHLkxsg1d";
+    NSString *first = @"spotify:album:6i6folBtxKV28WX3msQ4FE", *second = @"spotify:album:7AyW5WPMgm6Zkc9GBGu7SR";
+    SGRArtistSetReleasesHidden(artist, @{first:@"Alpha", second:@"Déjà Vu"}, @"Beyoncé", YES);
+    SGModPage *artists = (id)SGRArtistSettingsPage();
+    UIViewController *page = nil;
+    for (SGModSection *section in artists.sections) for (SGModRow *row in section.rows)
+        if ([row.title isEqual:@"Hidden releases"]) page = row.page();
+    HARNESS_CHECK(page);
+    nav.viewControllers = @[page];
+    [nav.view layoutIfNeeded];
+    UITableView *table = tableOf(page);
+    HARNESS_AWAIT(table.window && !nav.transitionCoordinator && [table numberOfRowsInSection:0] == 2);
+    UISearchBar *bar = (id)table.tableHeaderView;
+    HARNESS_CHECK([bar isKindOfClass:UISearchBar.class] && bar.delegate && readsRightToLeft(bar) == rtlRun);
+    page.traitOverrides.preferredContentSizeCategory = UIContentSizeCategoryAccessibilityExtraLarge;
+    [page.view setNeedsLayout];
+    [page.view layoutIfNeeded];
+    CGRect field = [bar.searchTextField convertRect:bar.searchTextField.bounds toView:bar];
+    HARNESS_CHECK(!CGRectIsEmpty(field) && CGRectContainsRect(bar.bounds, field));
+    HARNESS_CHECK(table.keyboardDismissMode == UIScrollViewKeyboardDismissModeOnDrag);
+    void (^search)(NSString *) = ^(NSString *query) {
+        bar.text = query;
+        [bar.delegate searchBar:bar textDidChange:query];
+        [table layoutIfNeeded];
+    };
+    NSIndexPath *path = [NSIndexPath indexPathForRow:0 inSection:0];
+    search(@"following");
+    HARNESS_CHECK(showsRow(table, @"No matching releases found.") && ![table.dataSource tableView:table canEditRowAtIndexPath:path]);
+    SGRFollowingSetReleaseHidden(second, @"Déjà Vu", @"Beyoncé", YES);
+    HARNESS_CHECK([table numberOfRowsInSection:0] == 1 && showsRow(table, @"Déjà Vu"));
+    [table.dataSource tableView:table commitEditingStyle:UITableViewCellEditingStyleDelete forRowAtIndexPath:path];
+    HARNESS_CHECK(!SGRFollowingHiddenReleases().count && SGRArtistReleaseHidden(artist, second));
+    search(@"beyonce");
+    HARNESS_CHECK([table numberOfRowsInSection:0] == 2);
+    search(@"DEJA");
+    HARNESS_CHECK([table numberOfRowsInSection:0] == 1 && showsRow(table, @"Déjà Vu"));
+    [table.dataSource tableView:table commitEditingStyle:UITableViewCellEditingStyleDelete forRowAtIndexPath:path];
+    HARNESS_CHECK(SGRArtistReleaseHidden(artist, first) && !SGRArtistReleaseHidden(artist, second));
+    HARNESS_CHECK([bar.text isEqual:@"DEJA"] && bar.window && showsRow(table, @"No matching releases found."));
+    SGRArtistSetReleaseHidden(artist, first, nil, nil, NO);
+    HARNESS_CHECK(showsRow(table, @"No hidden releases") && ![table.dataSource tableView:table canEditRowAtIndexPath:path]);
 }
 
 // The artist's page takes its field from the photo shown, Apple Music's too (ArtistHeader.x).
@@ -721,6 +768,7 @@ static void runChecks(void) {
 
     runHomeTint();
     runArtistField();
+    runHiddenReleases();
     runReveal(@"home",^UIViewController *{ return SGRHomeSettingsPage(); }, ^{ SGSetEnabled(SGRKeyHomePreviews, YES); },
               @"Video and playlist previews");
     runReveal(@"album", ^UIViewController *{ return SGRAlbumSettingsPage(); }, ^{ SGSetEnabled(SGRKeyAlbumHideMerch, NO); }, @"Merch");

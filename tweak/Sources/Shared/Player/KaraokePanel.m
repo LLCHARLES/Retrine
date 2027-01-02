@@ -56,9 +56,10 @@ static const float kAsSungCatch = 0.08f;
 
     _vocals = [self add:[[SGPanelSlider alloc] initWithName:SGL(@"settings.karaoke.card.vocals.a11y", @"Vocals") min:0 max:2 normal:1 step:2 * kLevelStep
                                                    minImage:@"music.note" maxImage:@"music.mic" largest:largest]];
-    _keys = @[SGKeySingDrums, SGKeySingBass, SGKeySingOther];
+    _keys = @[SGKeySingDrums, SGKeySingBass, SGKeySingGuitar, SGKeySingPiano, SGKeySingOther];
     NSMutableArray<SGPanelSlider *> *instruments = [NSMutableArray array];
-    for (NSString *name in @[SGL(@"settings.karaoke.drums", @"Drums"), SGL(@"settings.karaoke.bass", @"Bass"), SGL(@"settings.karaoke.other", @"Other")]) {
+    for (NSString *name in @[SGL(@"settings.karaoke.drums", @"Drums"), SGL(@"settings.karaoke.bass", @"Bass"),
+                             SGL(@"settings.karaoke.guitar", @"Guitar"), SGL(@"settings.karaoke.piano", @"Piano"), SGL(@"settings.karaoke.other", @"Other")]) {
         [instruments addObject:[self add:[[SGPanelSlider alloc] initWithName:name min:0 max:1 normal:1 step:2 * kLevelStep
                                                                     minImage:@"speaker" maxImage:@"speaker.wave.3" largest:largest]]];
     }
@@ -108,7 +109,9 @@ static const float kAsSungCatch = 0.08f;
 // On the sheet the vocals alone, so that Spotify's rows stay in reach.
 - (NSArray<SGPanelSlider *> *)lines {
     if (_inSheet) return SGSingOn() ? @[_vocals] : @[];
-    return SGStagePartsApart() ? [@[_vocals] arrayByAddingObjectsFromArray:_instruments] : @[_vocals];
+    if (!SGStagePartsApart()) return @[_vocals];
+    if (SGSingChosenModel() == SGSingModelSix) return [@[_vocals] arrayByAddingObjectsFromArray:_instruments];
+    return @[_vocals, _instruments[0], _instruments[1], _instruments.lastObject];
 }
 
 - (CGFloat)rowHeight {
@@ -196,7 +199,7 @@ static const float kAsSungCatch = 0.08f;
         line.hidden = ![lines containsObject:line];
         // The hidden ones too, so that one that comes up is in its place already.
         line.frame = CGRectMake(0, y, width, line.height);
-        y += line.height;
+        if (!line.hidden) y += line.height;
     }
     if (self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft) SGPanelMirror(self, width);
 }

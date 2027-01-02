@@ -73,6 +73,7 @@ typedef struct { float low[2], body[2], quick, slow; } BandFilter;
 struct SGSingStage {
     Part parts[SGStageParts];
     _Atomic(MixMasks) masks;
+    atomic_uint available;
     _Atomic float headWanted, widthWanted;
     _Atomic(VenueSetting) venueWanted;
     float head, width;
@@ -107,6 +108,8 @@ SGStageSpot SGStageHome(SGStagePlace place) {
         case SGStageDrums: return (SGStageSpot){0, 5};
         case SGStageBass: return (SGStageSpot){-45, 2.5f};
         case SGStageOther: return (SGStageSpot){45, 2.5f};
+        case SGStageGuitar: return (SGStageSpot){-50, 5.3f};
+        case SGStagePiano: return (SGStageSpot){50, 5.3f};
         case SGStageBand: return (SGStageSpot){0, 5};
         default: return (SGStageSpot){0, SGStageNearest};
     }
@@ -151,6 +154,15 @@ void SGSingStageSetMixMasks(SGSingStage *stage, unsigned mute, unsigned solo) {
     atomic_store(&stage->masks, masks);
 }
 
+void SGSingStageSetAvailable(SGSingStage *stage, unsigned parts) {
+    atomic_store(&stage->available, parts);
+}
+
+static MixMasks activeMasks(SGSingStage *stage, unsigned available) {
+    MixMasks masks = atomic_load(&stage->masks);
+    return (MixMasks){masks.mute & available, masks.solo & available};
+}
+
 static float mixLevel(Part *part, int p, MixMasks masks) {
     unsigned audible = masks.solo ? masks.solo : ~masks.mute;
     return audible & (1u << p) ? atomic_load(&part->mixWanted) : 0;
@@ -158,7 +170,8 @@ static float mixLevel(Part *part, int p, MixMasks masks) {
 
 float SGSingStageMixLevel(SGSingStage *stage, SGStagePlace part) {
     if (part == SGStageBand) part = SGStageOther;
-    return mixLevel(&stage->parts[part], part, atomic_load(&stage->masks));
+    unsigned available = atomic_load(&stage->available);
+    return available & (1u << part) ? mixLevel(&stage->parts[part], part, activeMasks(stage, available)) : 1;
 }
 
 static void readSpot(Part *part, SGStagePlace place) {
@@ -210,6 +223,7 @@ SGSingStage *SGSingStageCreate(void) {
     // The venue's lines are pages never touched until one is chosen.
     SGSingStage *stage = calloc(1, sizeof *stage);
     if (!stage) return NULL;
+    SGSingStageSetAvailable(stage, (1u << SGStageParts) - 1);
     for (int p = 0; p < SGStageParts; p++) {
         atomic_store(&stage->parts[p].spreadWanted, 1);
         atomic_store(&stage->parts[p].mixWanted, 1);
@@ -241,7 +255,8 @@ static bool plain(const float *values) {
 }
 
 bool SGSingStageActs(SGSingStage *stage) {
-    MixMasks masks = atomic_load(&stage->masks);
+    unsigned available = atomic_load(&stage->available);
+    MixMasks masks = activeMasks(stage, available);
     if (masks.mute || masks.solo) return true;
     if (stage->head != 0 || atomic_load(&stage->headWanted) != 0 || stage->width != 1 || atomic_load(&stage->widthWanted) != 1) return true;
     if (stage->room > 0 || stage->reverb > 0 || stage->rings || stage->limit < 1) return true;
@@ -250,7 +265,8 @@ bool SGSingStageActs(SGSingStage *stage) {
     for (int p = 0; p < SGStageParts; p++) {
         Part *part = &stage->parts[p];
         readSpot(part, p);
-        if (!plain(part->now) || !plain(part->wanted) || part->now[kMix] != 1 || atomic_load(&part->mixWanted) != 1) return true;
+        if (!plain(part->now) || part->now[kMix] != 1) return true;
+        if ((available & (1u << p)) && (!plain(part->wanted) || atomic_load(&part->mixWanted) != 1)) return true;
     }
     return false;
 }
@@ -296,14 +312,17 @@ static float turn(float now, float to, float step) {
     return fabsf(left) < 1e-4f ? to : remainderf(now + left * step, 2 * (float)M_PI);
 }
 
-static void runPart(SGSingStage *stage, int p, MixMasks masks, float headFrom, float headTo, float widthFrom, float widthTo, float step, const float *amount, int frames) {
+static void runPart(SGSingStage *stage, int p, bool available, MixMasks masks, float headFrom, float headTo, float widthFrom, float widthTo, float step, const float *amount, int frames) {
     Part *part = &stage->parts[p];
     readSpot(part, p);
     part->wanted[kMix] = mixLevel(part, p, masks);
+    // The residual of a narrower model may contain several parts. Leave that backing at home.
+    const float neutral[kGlides] = {[kGain] = 1, [kSides] = 1, [kShare] = .5f, [kPartSpread] = 1, [kMix] = masks.solo ? 0 : 1};
+    const float *target = available ? part->wanted : neutral;
     float from[kGlides], to[kGlides];
     for (int g = 0; g < kGlides; g++) {
         from[g] = part->now[g];
-        to[g] = part->now[g] = glide(from[g], part->wanted[g], step);
+        to[g] = part->now[g] = glide(from[g], target[g], step);
     }
     const float *left = stage->input[p][0], *right = stage->input[p][1];
     float *outLeft = stage->sum[0], *outRight = stage->sum[1], *send = stage->send;
@@ -459,8 +478,9 @@ void SGSingStageRun(SGSingStage *stage, float rate, float *left, float *right, c
     float widthFrom = stage->width, widthTo = stage->width = glide(widthFrom, atomic_load(&stage->widthWanted), step);
     memset(stage->sum, 0, sizeof stage->sum);
     memset(stage->send, 0, sizeof stage->send);
-    MixMasks masks = atomic_load(&stage->masks);
-    for (int p = 0; p < SGStageParts; p++) runPart(stage, p, masks, headFrom, headTo, widthFrom, widthTo, step, amount, frames);
+    unsigned available = atomic_load(&stage->available);
+    MixMasks masks = activeMasks(stage, available);
+    for (int p = 0; p < SGStageParts; p++) runPart(stage, p, available & (1u << p), masks, headFrom, headTo, widthFrom, widthTo, step, amount, frames);
     for (int i = 0; i < frames; i++) {
         left[i] += amount[i] * (stage->sum[0][i] - left[i]);
         right[i] += amount[i] * (stage->sum[1][i] - right[i]);
@@ -531,6 +551,7 @@ void SGSingStageRunBands(SGSingStage *stage, float rate, float *left, float *rig
                 stage->input[SGStageDrums][c][i] = (high[c] + core[c]) * hit;
                 stage->input[SGStageVoice][c][i] = core[c] * (1 - hit);
                 stage->input[SGStageOther][c][i] = high[c] * (1 - hit);
+                stage->input[SGStageGuitar][c][i] = stage->input[SGStagePiano][c][i] = 0;
                 for (int p = 0; p < SGStageParts; ++p) {
                     float sample = stage->input[p][c][i];
                     power[p] += sample * sample;

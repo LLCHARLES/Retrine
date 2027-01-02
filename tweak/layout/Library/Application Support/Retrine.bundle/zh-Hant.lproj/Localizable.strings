@@ -336,6 +336,33 @@
 
 "dj.unavailable" = "下一組 DJ 播放清單無法使用";
 
+"explore.action.copy_link" = "複製連結";
+"explore.action.more" = "更多選項";
+"explore.action.open_in_spotify" = "在 Spotify 中開啟";
+"explore.action.pause" = "暫停";
+"explore.action.play" = "播放";
+"explore.action.shuffle" = "隨機播放";
+"explore.filter.hits" = "熱門金曲";
+"explore.filter.new_this_week" = "本週新歌";
+"explore.kind.album" = "專輯";
+"explore.kind.artist" = "藝人";
+"explore.kind.ep" = "EP";
+"explore.kind.playlist" = "播放清單";
+"explore.kind.single" = "單曲";
+"explore.kind.track" = "歌曲";
+"explore.release.days_ago" = "%ld 天前發行";
+"explore.release.months_ago" = "%ld 個月前發行";
+"explore.release.one_day" = "1 天前發行";
+"explore.release.one_week" = "1 週前發行";
+"explore.release.one_year" = "1 年前發行";
+"explore.release.today" = "今日發行";
+"explore.release.weeks_ago" = "%ld 週前發行";
+"explore.release.years_ago" = "%ld 年前發行";
+"explore.section.moods_genres" = "心情與曲風";
+"explore.section.top_artists" = "熱門藝人";
+"explore.section.top_artists.subtitle" = "資料庫中播放最多";
+"explore.section.whats_hot" = "熱門精選";
+
 "folder.cover.edit" = "更改資料夾封面";
 "folder.cover.error" = "無法更新資料夾封面。請檢查照片和可用儲存空間。";
 
@@ -368,9 +395,24 @@
 "home.welcome.evening" = "晚上好";
 "home.welcome.morning" = "早上好";
 
+"library.category.albums" = "專輯";
+"library.category.artists" = "藝人";
+"library.category.clear_hint" = "點兩下即可清除篩選";
+"library.category.downloads" = "已下載";
+"library.category.playlists" = "播放清單";
+"library.category.songs" = "歌曲";
 "library.filter.singles" = "單曲";
 "library.pin.move_earlier" = "前移";
 "library.pin.move_later" = "後移";
+"library.section.clear_filter" = "清除";
+"library.section.recently_added" = "最近新增";
+"library.toolbar.downloads.a11y" = "已下載";
+"library.toolbar.downloads.hint" = "開啟已下載內容或篩選已下載項目";
+"library.toolbar.menu.profile" = "個人檔案";
+"library.toolbar.menu.recents" = "最近項目";
+"library.toolbar.menu.search" = "搜尋";
+"library.toolbar.more.a11y" = "更多";
+"library.toolbar.more.hint" = "排序、變更版面配置、搜尋或開啟個人檔案";
 
 "liked.added" = "已新增至已按讚的歌曲";
 
@@ -568,6 +610,24 @@
 
 "player.sleep_timer.chapter" = "本章節結束";
 
+"player.section.next" = "下一段";
+"player.section.title" = "段落";
+"player.sound.effects" = "速度與音效";
+"player.sound.fixed" = "音高維持不變";
+"player.sound.follow" = "音高隨速度變化";
+"player.sound.linked" = "音高也會跟著改變";
+"player.sound.nightcore" = "Nightcore";
+"player.sound.no_song" = "播放歌曲後即可使用此設定";
+"player.sound.pitch_hint" = "以半音為單位調整，速度不變";
+"player.sound.record" = "就像黑膠唱片：速度越慢音調越低，越快音調越高";
+"player.sound.room" = "彷彿在房間裡播放歌曲";
+"player.sound.slowed" = "慢速";
+"player.sound.slowed_reverb" = "慢速 + 殘響";
+"player.sound.song" = "僅套用到這首歌";
+"player.sound.song_hint" = "為〈%@〉單獨設定速度、音高、音效和等化器";
+"player.sound.style" = "風格";
+"player.sound.style_hint" = "輕點一下即可套用常用調整";
+"player.sound.title" = "聲音";
 "player.speed_pitch.animated_artwork" = "動態封面";
 "player.speed_pitch.collapsed" = "已收起";
 "player.speed_pitch.expanded" = "已展開";
@@ -822,6 +882,8 @@
 "settings.album.recommendations" = "專輯推薦";
 "settings.album.recommendations.subtitle" = "以專輯和迷你專輯取代 Spotify 的推薦內容。";
 "album.recommendations.heading" = "你可能喜歡";
+"settings.album.hide_playing_saved_mark.subtitle" = "只隱藏目前播放歌曲的已儲存標記";
+"settings.album.hide_playing_saved_mark.title" = "隱藏正在播放歌曲的已儲存標記";
 "settings.album.hide_track_artists.title" = "重複曲目的藝人";
 "settings.album.logo_effect.subtitle" = "使用為藝人選擇的標誌效果。";
 "settings.album.logo_effect.title" = "專輯標誌效果";
@@ -974,6 +1036,9 @@
 "settings.appearance.saved_mark.spotify" = "Spotify 的";
 "settings.appearance.saved_mark.subtitle" = "在已儲存歌曲上顯示 Spotify 的帶圈勾號，或用強調色顯示勾號、圓點或心形";
 "settings.appearance.saved_mark.title" = "已儲存標記";
+"settings.appearance.saved_mark.position" = "星號位置";
+"settings.appearance.saved_mark.trailing" = "行尾";
+"settings.appearance.saved_mark.leading" = "行首";
 "settings.appearance.scroll_veil.subtitle" = "捲動時，專輯、播放清單和藝人圖片會模糊變暗並融入頁面顏色，標題則被頂部列遮住";
 "settings.appearance.scroll_veil.title" = "捲動時模糊封面";
 "settings.appearance.scrolled_title.subtitle" = "在播放清單、專輯、藝人和個人資料頁，於「返回」和「更多」之間顯示小標題";
@@ -1076,6 +1141,7 @@
 "settings.artist.hidden_releases.hide.selected" = "隱藏所選項";
 "settings.artist.hidden_releases.note" = "在藝人頁面長按一項發行作品，即可將其從該藝人頁面和「顯示全部」清單中隱藏。不會改動 Spotify 本身。";
 "settings.artist.hidden_releases.search" = "專輯、歌曲、藝人、年份或類型";
+"settings.artist.hidden_releases.search.placeholder" = "搜尋已隱藏的發行作品";
 "settings.artist.hidden_releases.selected_one" = "已選擇 1 個作品";
 "settings.artist.hidden_releases.show" = "顯示";
 "settings.artist.hidden_releases.title" = "隱藏的發行作品";
@@ -1161,6 +1227,8 @@
 "settings.artist.profile.edit" = "更改藝人照片或影片";
 "settings.artist.profile.error" = "無法更新藝人資料圖片。請檢查檔案和可用儲存空間。";
 "settings.artist.profile.hint" = "僅對此裝置上的目前帳號生效。影片將靜音重複播放，最長 30 秒。";
+"settings.artist.profile.original" = "保留 Spotify 原本的大頭照";
+"settings.artist.profile.video" = "使用影片畫面作為大頭照";
 "settings.artist.releases.both" = "日期和類型";
 "settings.artist.releases.compact" = "緊湊";
 "settings.artist.releases.details" = "發行資訊";
@@ -2298,6 +2366,8 @@
 "settings.home.library.sort_artists_recent.title" = "依最近更新排序藝人";
 "settings.home.library.sort_playlists_recent.title" = "依最近更新排序播放清單";
 "settings.home.look.title" = "首頁外觀";
+"settings.home.my_mix.subtitle" = "在首頁頂部顯示播放按鈕和即時波形";
+"settings.home.my_mix.title" = "我的混音";
 "settings.home.on_home.header" = "在首頁上";
 "settings.home.pill.devices" = "裝置";
 "settings.home.playing_color.subtitle" = "在首頁標題背後使用目前歌曲的封面顏色";
@@ -2387,7 +2457,15 @@
 "settings.karaoke.level.backing" = "伴奏 %.0f%%";
 "settings.karaoke.level.gone" = "消除";
 "settings.karaoke.level.vocalsonly" = "僅人聲";
-"settings.karaoke.levels.footer" = "Karaoke 開啟時各部分的音量：0% 將其去除，100% 保持錄音原樣。「其他」是除人聲、鼓和貝斯以外的所有聲音。";
+"settings.karaoke.levels.footer" = "0% 靜音，100% 保持原音量。SingSix 可單獨分離吉他和鋼琴。「樂器」和「組合」模型則根據「其他」中的頻段大致區分這兩種樂器。";
+"settings.karaoke.model.short.full" = "最佳";
+"settings.karaoke.model.short.light" = "輕量";
+"settings.karaoke.model.short.stems" = "樂器";
+"settings.karaoke.model.short.combined" = "組合";
+"settings.karaoke.model.six" = "SingSix";
+"settings.karaoke.model.six_note" = "單獨分離人聲、鼓、貝斯、吉他和鋼琴，其餘聲音歸入「其他」。";
+"settings.karaoke.model.unrated" = "尚未評分";
+"settings.mod.licenses.six" = "BS-RoFormer SW 作者：enerjazzer。訓練程式碼作者：ZFTurbo。模型權重的授權條款不明。";
 "settings.karaoke.lyrics.footer" = "這些選項跟隨歌曲的歌詞，因此需要帶時間的歌詞。前兩項還需要歌詞標明歌手或和聲。同一時刻演唱的兩個人無法區分。";
 "settings.karaoke.lyrics.header" = "跟隨歌詞";
 "settings.karaoke.lyrics_button" = "歌詞中的 Karaoke 按鈕";
@@ -2589,6 +2667,8 @@
 "settings.layout.later" = "你稍後可以在 Retrine → 應用版面配置中更改。";
 "settings.layout.reopen" = "Spotify 關閉後重新開啟即可使用此版面配置。";
 
+"settings.library.category_card.subtitle" = "在音樂庫上方顯示分組玻璃分類卡片與「最近新增」標題";
+"settings.library.category_card.title" = "分類卡片";
 "settings.library.compact.note" = "資料夾保留其篩選標籤。只要選單無法存取 Spotify 的控制項，這些標籤就會保留。";
 "settings.library.compact.subtitle" = "隱藏標題下方的篩選標籤。旁邊的選單可透過 Spotify 內建控制項排序、切換清單與網格視圖、清除篩選。";
 "settings.library.compact.title" = "緊湊音樂庫";
@@ -2622,6 +2702,7 @@
 "settings.library.playing_color.subtitle" = "在音樂庫標題背後使用目前歌曲的封面顏色";
 "settings.library.playing_color.title" = "正在播放歌曲的顏色";
 "settings.library.preview.a11y" = "「你的音樂庫」預覽";
+"settings.library.preview.category_card" = "分類卡片";
 "settings.library.preview.chips" = "篩選標籤";
 "settings.library.preview.menu" = "排序與視圖選單";
 "settings.library.preview.sort_row" = "排序方式和視圖";
@@ -2753,6 +2834,15 @@
 "settings.localmusic.free_limit" = "Spotify 免費版限制播放指定歌曲。在 Retrine 設定中模擬 Premium 可解除此限制。";
 "settings.localmusic.go_artist" = "前往藝人頁面";
 "settings.localmusic.library" = "本機音樂庫";
+"local.release.credits" = "製作名單和 SongDNA";
+"local.release.description" = "簡介";
+"local.release.performed" = "演出者";
+"local.release.written" = "詞曲作者";
+"local.release.produced" = "製作人";
+"local.release.samples" = "取樣";
+"local.release.covers" = "翻唱";
+"local.release.edit_song" = "編輯歌曲";
+"local.release.unverified" = "尚未驗證";
 "settings.localmusic.loading" = "正在載入本機檔案…";
 "settings.localmusic.play" = "播放";
 "settings.localmusic.play_next" = "下一首播放";
@@ -3053,6 +3143,8 @@
 "settings.lyrics.sources.eevee_conflict.footer" = "EeveeSpotify 的歌詞已開啟，由它來回應 Spotify 的歌詞要求，因此這些來源保持關閉：兩者同時回應會讓 Spotify 在啟動後無回應。要使用這些來源，請在 EeveeSpotify 自己的設定中關閉其歌詞。";
 "settings.lyrics.sources.header" = "來源";
 "settings.lyrics.sources.page" = "歌詞來源";
+"settings.lyrics.lrclib.server" = "LRCLIB 伺服器";
+"settings.lyrics.lrclib.message" = "優先在此伺服器搜尋。若發生錯誤或找不到歌詞，將改用 lrclib.net。請使用 HTTPS。只有區域網路和 Tailscale 網路允許使用未加密的 HTTP。";
 "settings.lyrics.sources.summary.format" = "%@ +%lu";
 "settings.lyrics.study.actions" = "歌詞行操作";
 "settings.lyrics.study.loading" = "正在查詞…";
@@ -3064,6 +3156,19 @@
 "settings.lyrics.timing.footer" = "讓歌詞晚一些顯示，適用於播放比歌詞慢的藍牙耳機。使用設有自訂延遲的輸出裝置播放時，會以它代替通用延遲。";
 "settings.lyrics.timing.footer.redesigned" = "每當該輸出播放時，自訂延遲會替代通用延遲。歌詞選單中的同步會為歌曲和耳機新增偏移。";
 "settings.lyrics.timing.header" = "計時";
+"lyrics.ai.title" = "AI 歌詞同步";
+"lyrics.ai.download" = "要從 Hugging Face 下載模型（%@）嗎？音訊僅在此裝置上處理。";
+"lyrics.ai.requires" = "需要 iOS 17 或以上版本。";
+"lyrics.ai.remove_model" = "移除同步模型";
+"lyrics.ai.auto" = "自動同步沒有時間軸的歌詞";
+"lyrics.ai.note" = "使用已下載的模型。串流播放時，請以正常速度播放整首歌曲。";
+"lyrics.ai.clear" = "清除 AI 同步快取";
+"lyrics.ai.start" = "使用 AI 同步歌詞";
+"lyrics.ai.cancel" = "取消 AI 同步";
+"lyrics.ai.remove" = "移除 AI 同步";
+"lyrics.ai.downloading" = "正在下載模型…";
+"lyrics.ai.capture" = "正在擷取音訊… 請以正常速度播放整首歌曲。";
+"lyrics.ai.stage" = "正在同步 · 第 %ld 步，共 5 步";
 "settings.lyrics.title" = "歌詞";
 "settings.lyrics.translation_ai.automatic.header" = "自動翻譯";
 "settings.lyrics.translation_ai.options" = "選項與儲存";
@@ -3078,6 +3183,7 @@
 "settings.lyrics.use_beside_eevee.subtitle" = "僅當 EeveeSpotify 的歌詞確實已關閉時";
 "settings.lyrics.use_beside_eevee.title" = "仍然使用這些來源";
 "settings.lyrics.while_open" = "歌詞開啟時";
+"settings.lyrics.written_by" = "作詞：%@";
 
 "settings.lyricslook.adjust" = "調整樣式";
 "settings.lyricslook.adjust.a11y" = "調整";
@@ -4537,6 +4643,7 @@
 "settings.player.expand_sticky_header.title" = "輕點展開固定標題列";
 "settings.player.fluid.blur" = "模糊";
 "settings.player.fluid.brightness" = "亮度";
+"settings.player.fluid.contrast" = "對比度";
 "settings.player.fluid.footer" = "平滑樣式會讓封面以流體效果流動，並帶入下一首歌曲的封面，會稍微多耗電。亮度超過 100% 時，白色文字可能更難看清。歌曲暫停時背景會保持靜止。動態和可視化效果在顯示流體背景的位置會使用這些設定。";
 "settings.player.fluid.grain" = "顆粒";
 "settings.player.fluid.preset.custom" = "自訂";
@@ -4678,7 +4785,7 @@
 "settings.player.queue.autoplaying" = "正在自動播放相似音樂";
 "settings.player.queue.blend.crossfade" = "淡入淡出，%ld 秒";
 "settings.player.queue.blend.spotify" = "Spotify AutoMix";
-"settings.player.queue.clear" = "透明";
+"settings.player.queue.clear" = "清除";
 "settings.player.queue.clear_history.message" = "隱藏此頁面顯示的歷史紀錄？你的 Spotify 歷史紀錄和接下來要播放的歌曲不會改變。";
 "settings.player.queue.continue" = "繼續播放";
 "settings.player.queue.empty" = "接下來沒有待播放內容。";
@@ -4691,6 +4798,8 @@
 "settings.player.queue.no_matches" = "沒有相符的歌曲。";
 "settings.player.queue.now" = "現正播放";
 "settings.player.queue.playing_next" = "接下來播放";
+"settings.player.queue.playlist_failed" = "無法開啟加到播放清單";
+"settings.player.queue.recently_played" = "最近播放";
 "settings.player.queue.search" = "搜尋播放佇列";
 "settings.player.queue.sleep" = "睡眠計時器";
 "settings.player.queue.sleep.album" = "本專輯或播放清單結束";
@@ -4967,6 +5076,8 @@
 
 "settings.search_tab.cards.header" = "分類卡片";
 "settings.search_tab.completion.action" = "補全為 %@";
+"settings.search_tab.explore_cards.subtitle" = "堆疊專輯輪播、熱門精選篩選列、熱門藝人和圖形化心情與曲風磚塊";
+"settings.search_tab.explore_cards.title" = "探索卡片";
 "settings.search_tab.glass_cards.subtitle" = "每張卡片都以液態玻璃效果呈現，顏色各異。關閉後，卡片為 Spotify 內建樣式。";
 "settings.search_tab.glass_cards.title" = "有色玻璃";
 "settings.search_tab.header.header" = "標題列";
@@ -5076,7 +5187,7 @@
 "settings.stage.battery" = "戴耳機效果最佳。會消耗更多電量，並可能使 iPhone 發熱。";
 "settings.stage.club" = "俱樂部";
 "settings.stage.drag" = "把某個部分拖到你想聽到它的位置。";
-"settings.stage.drag_band" = "把某個部分拖到你想聽到它的位置。下方的「樂器」模型還能區分鼓和貝斯。";
+"settings.stage.drag_band" = "拖移各部分即可調整位置。在下方選擇 SingSix 可分別擺放六個部分。";
 "settings.stage.echo" = "回聲";
 "settings.stage.enable" = "開啟舞台，把歌曲的各個部分擺放在你周圍。";
 "settings.stage.farther" = "更遠";
@@ -6321,6 +6432,7 @@
 "settings.library.layout.subtitle" = "在列表、精簡、格狀或小格狀之間選擇";
 "settings.library.layout.title" = "版面配置";
 "settings.library.preview.pinned_row" = "已釘選封面列";
+"settings.library.preview.recently_added" = "最近新增";
 "settings.library.preview.search_bar" = "常駐搜尋列";
 "settings.library.search.placeholder" = "在你的音樂庫中搜尋";
 "settings.library.search_stays.subtitle" = "將玻璃搜尋列釘選在音樂庫標頭下方";
@@ -6512,7 +6624,7 @@
 "player.mixer.tab.mixer" = "混音器";
 "player.mixer.title" = "混音器與舞台";
 "player.mixer.vocals" = "人聲";
-"player.mixer.voice_only_note" = "在卡拉 OK 設定中切換為樂器或組合模型，即可分別調整鼓、貝斯、吉他與鋼琴。";
+"player.mixer.voice_only_note" = "在卡拉 OK 設定中選擇「樂器」或「組合」，即可分別調整鼓和貝斯。選擇 SingSix 還能單獨調整吉他和鋼琴。";
 "player.stage.azimuth" = "方位角";
 "player.stage.radius" = "距離";
 "player.stage.spread" = "聲場寬度";

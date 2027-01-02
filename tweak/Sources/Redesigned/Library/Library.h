@@ -32,7 +32,18 @@ BOOL SGRLibraryPinnedRowAvailable(void);
 void SGRLibraryRestorePinLayout(void);
 BOOL SGRPictureIsRound(UIImage *image);
 #define SGRKeyLibraryPlayingColour @"spotifyglass.redesign.library.playingColor"
+static inline BOOL SGRLibraryPlayingColourEffective(void) {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    id explicitValue = [defaults objectForKey:SGRKeyLibraryPlayingColour];
+    if (explicitValue != nil) return [explicitValue boolValue];
+    id card = [defaults objectForKey:SGRKeyLibraryCategoryCard];
+    BOOL cardOn = card ? [card boolValue] : ![defaults boolForKey:@"spotifyglass.stock"];
+    BOOL compactOn = [defaults boolForKey:SGRKeyLibraryHideChips];
+    return cardOn && !compactOn;
+}
 BOOL SGRLibraryCompact(void);
+BOOL SGRLibraryCategoryCardOn(void);
+BOOL SGRLibraryCategoryCardActive(void);
 BOOL SGRLibraryKeepFilter(void);
 // The Singles chip in Downloaded. Off unless set; read at launch, on any thread.
 BOOL SGRLibrarySinglesOn(void);
@@ -66,6 +77,17 @@ SGModSection *SGRLibrarySection(void);
 // kept on it; LibraryHeader.x places it. Its menu is built as it opens, from the library page the header is in then
 // (SGRLibraryPageAbove), whatever stands between them (9.2.0's stack).
 UIButton *SGRLibraryMenuButton(UIView *header);
+UIButton *SGRLibraryToolbarDownloadsButton(UIView *header);
+UIButton *SGRLibraryToolbarMoreButton(UIView *header);
+void SGRLibraryRefreshToolbarButtons(UIView *header);
+NSArray<UIMenuElement *> *SGRLibraryMoreMenuElements(UIView *page);
+NSInteger SGRLibraryActiveCategory(UIView *page, NSString *__autoreleasing *activeTitle);
+BOOL SGRLibraryActivateCategory(UIView *page, SGRLibraryCategory category);
+void SGRLibraryClearFilter(UIView *page);
+void SGRLibrarySinglesState(UIView *page, BOOL *available, BOOL *active);
+BOOL SGRLibraryToggleSingles(UIView *page);
+void SGRLibrarySyncCategoryCard(UIView *page);
+void SGRLibraryRefreshPageTint(UIView *page);
 // What the menu offers on `page` as it opens, in order: Sort, with the order the sort row shows under it while the
 // row is on screen; the list and grid views, the current one checked (Spotify's own toggle under its own name when
 // the current one cannot be told); and Clear filter while a filter is on. Each fires Spotify's own control: in place

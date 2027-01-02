@@ -44,6 +44,7 @@ album_clang -Werror -Wno-deprecated-declarations -DSGR_ALBUM_COUNT_PROBE album-p
     "$SRC/Redesigned/Album/AlbumSpotifyCounts.m" "$SRC/Shared/AdBlock/Protobuf.m" \
     "$SRC/Shared/SpotifyMetadata/SGSpotifyCounts.m" \
     "$SRC/Redesigned/Kit/SGRPlayingBarsView.m" ../shared/bars-player.m \
+    "$SRC/Redesigned/Kit/SGRLeadingStar.m" ../shared/leading-star.m \
     "$SRC/Redesigned/Album/AlbumPlaysPlace.m" "$SRC/Redesigned/Album/AlbumPlaysText.m" \
     "$SRC/Core/SGLog.m" "$SRC/Core/SGViewTree.m" "$SRC/Core/SGPrefs.m" "$SRC/Core/SGDataRoot.m" \
     "$SRC/Shared/ListeningStats/SGPlayLog.m" "$SRC/Core/SGLocalize.m" \

@@ -123,7 +123,8 @@ void SGRHarnessRunBackground(UIWindow *window, UIViewController *background, UIV
     [center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
     [footer.view layoutIfNeeded];
     CGPoint middle = [connect convertPoint:CGPointMake(CGRectGetMidX(connect.bounds), CGRectGetMidY(connect.bounds)) toView:footer.view];
-    check(fabs(middle.x - CGRectGetMidX(footer.view.bounds)) <= 0.5, @"late Connect glyph returns to the middle of the footer");
+    CGFloat thirdSlot = round(CGRectGetWidth(footer.view.bounds) * (0.16 + 2 * 0.68 / 3));
+    check(fabs(middle.x - thirdSlot) <= 0.5, @"late Connect glyph returns to its slot between Sound and Queue");
     host.hidden = YES;
     UILabel *hidden = digits(host);
     check(hidden.layer.mask == nil, @"digits under hidden ancestor update directly");

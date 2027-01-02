@@ -95,9 +95,6 @@ static const CGFloat kSharpRise = 30, kBlurRamp = 40, kFootMin = 24;
 static const CGFloat kTitleL = 0.58, kTitleLContrast = 0.50, kTitleShare = 0.9, kTitleBlendMargin = 0.005;
 static const size_t kTitleStride = 2;   // pixels and rows of the title's area measured, in pixels
 static const CGFloat kStillFadeMin = 0.4384, kStillFadeMax = 0.70;
-// A tall still dissolves from kTallLead above its title, so on the quintic ramp the title's top shows at most two thirds
-// of the still, as a straight ramp from 24pt above did.
-static const CGFloat kTallLead = 40;
 // Only the transition band is capped at 2x; the sharp UIImageView above it keeps the display's native scale.
 // At 3x a cold simulator render spent 342ms in CI blur alone. 2x bounds that pixel work to four ninths.
 // Over the cover (0) and under an animated cover (0.5).
@@ -509,6 +506,7 @@ static NSString *headerURI(UIView *header, UIView *page);
     NSString *_pictureAlbum;
     __weak UIView *_awaited;   // the cover element whose image views wait for the artwork (-followCoverIn:)
     UIView *_artwork;
+    SGRHeroBlur *_titleBlur;
     UIView *_extension;   // iOS 26's UIBackgroundExtensionView around the picture, nil before it
     NSString *_motionAlbum;
     __weak UIView *_motionPage;
@@ -560,6 +558,7 @@ static char kScrollContext;
     [self addGestureRecognizer:hold];
 
     _artwork = [[SGRAlbumArt alloc] initWithFrame:self.restBounds];
+    _titleBlur = [[SGRHeroBlur alloc] initWithLayer:self.content.layer];
     [self.content addSubview:_artwork];
     _picture = [[UIImageView alloc] initWithFrame:self.bounds];
     SGAlbumCoverMarkOwnedImageView(_picture);
@@ -643,10 +642,20 @@ static char kScrollContext;
     }
 }
 
+- (CGFloat)sgr_titleRise {
+    if (_hasFullBleedLayout) return MAX(0, self.restHeight - _fullBleedTitleTop);
+    // Without a measured title, only assume overlap if its full ramp fits in the natural dissolve.
+    return self.restHeight * SGRStretchHeroDissolve >= SGRHeaderInfoTitleRise + SGRHeroScrimLead ? SGRHeaderInfoTitleRise : 0;
+}
+
 // A square stays where the page puts it, as the playlist's does (Spotify places that one), with its picture alone
 // blurred and dimmed; a picture across the hero, full screen or a clip over the square, is the hero's, moved and all.
 - (void)sgr_fitVeil {
-    BOOL square = !_fullCover && !self.displaysMotion && CGRectIsEmpty(_besideFrame);
+    BOOL motion = self.displaysMotion;
+    BOOL stacked = CGRectIsEmpty(_besideFrame);
+    BOOL square = !_fullCover && !motion && stacked;
+    BOOL live = motion || (stacked && _fullCover && !_render && !self.stillAspect);
+    [_titleBlur layoutWithTitleRise:live ? [self sgr_titleRise] : 0];
     CALayer *picture = self.stillAspect ? _tallStill : (_extension ?: _picture).layer;
     NSArray<CALayer *> *art = _motion ? @[picture, _motion] : @[picture];
     if (_render) art = [art arrayByAddingObject:_render];
@@ -1161,9 +1170,23 @@ static UIColor *coverFieldColor(UIColor *color) {
     }
     CGRect bounds = self.restBounds;
     CGFloat height = bounds.size.height;
+    CGFloat rise = [self sgr_titleRise];
+    if (!rise) {
+        self.dissolveHeight = round(height * SGRStretchHeroDissolve);
+        _dissolve.hidden = YES;
+        return;
+    }
+    if (self.stillAspect && !self.displaysMotion) {
+        self.dissolveHeight = MIN(height, 2 * rise);
+        _dissolve.hidden = YES;
+        return;
+    }
     UIColor *color = _fieldColor;
+    // A quintic fade spanning 3.25 title rises leaves under 18% of a white frame at the title.
+    // Extend the existing dissolve rather than adding a second color over the page.
+    CGFloat titleFade = rise * (SGRIncreaseContrast() ? 4 : 3.25);
     if (!self.sgr_adaptive) {
-        self.dissolveHeight = self.stillAspect ? SGRHeaderInfoTitleRise + kTallLead : round(height * SGRStretchHeroDissolve);
+        self.dissolveHeight = MIN(height, MAX(round(height * SGRStretchHeroDissolve), titleFade));
         _dissolve.hidden = YES;
         return;
     }
@@ -1178,7 +1201,7 @@ static UIColor *coverFieldColor(UIColor *color) {
             CGFloat sharp = SGRCoverSharpnessFor(_stillReading, (height - kSharpRise) / height).sharpEnd;
             start = round(height * MIN(MAX(sharp, kStillFadeMin), kStillFadeMax));
         }
-        self.dissolveHeight = height - start;
+        self.dissolveHeight = MIN(height, MAX(height - start, titleFade));
         _dissolve.hidden = YES;
     }
     [CATransaction commit];
@@ -2333,10 +2356,8 @@ static void followHeaderPrefs(UIView *header) {
                 if (page && [note.object isEqual:headerURI(known, page)]) [page setNeedsLayout];
             }
         }];
-        [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil
-                                                    usingBlock:^(NSNotification *note) {
+        SGObservePrefs(^{
             dispatch_async(dispatch_get_main_queue(), ^{
-                SGPrefsChanged();
                 BOOL on = SGEnabled(SGRKeyAlbumArtistPicture);
                 BOOL full = SGRPageFullCover(SGRKeyAlbumFullCover);
                 SGRAlbumNotesPlace place = SGRAlbumNotesWhere();
@@ -2368,7 +2389,7 @@ static void followHeaderPrefs(UIView *header) {
                     }
                 }
             });
-        }];
+        });
     });
     [headers addObject:header];
 }

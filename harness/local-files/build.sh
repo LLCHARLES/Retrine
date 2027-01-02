@@ -14,13 +14,14 @@ CFFIXED_USER_HOME="$OUT/home" "$OUT/check"
 # The imported lyrics files, with the lyrics engine's line timing and the TTML reader as the tweak has them.
 xcrun -sdk macosx clang -target $(uname -m)-apple-ios17.0-macabi -isysroot "$SDK" -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" \
     -fobjc-arc -g -Wall -Werror -I"$SRC" -I"$SRC/Shared/LocalFiles" "$HERE/lrc.m" "$HERE/ordered-import-source.m" "$SRC/Shared/LocalFiles/EmbeddedLyrics.m" "$SRC/Shared/LocalFiles/LyricRetirement.m" "$SRC/Shared/LocalFiles/LocalFiles.m" \
-    "$SRC/Shared/Lyrics/KaraokeTiming.m" "$SRC/Shared/LyricsSources/SGTTML.m" "$SRC/Shared/AdBlock/Protobuf.m" \
+    "$SRC/Shared/Lyrics/KaraokeTiming.m" "$SRC/Shared/LyricsSources/SGTTML.m" "$SRC/Shared/LyricsSources/LyricsWriterParsing.m" "$SRC/Shared/AdBlock/Protobuf.m" \
     -framework UIKit -framework CoreGraphics -framework Foundation -framework ImageIO "$SRC/Core/SGDataRoot.m" -o "$OUT/lrc"
 python3 "$HERE/embedded-fixtures.py" "$OUT/tags"
 CFFIXED_USER_HOME="$OUT/home" SG_TEST_TAGS="$OUT/tags" "$OUT/lrc"
 # Cover fallback, including the malformed image URI that crashed Spotify 9.1.90.
 xcrun -sdk macosx clang -target $(uname -m)-apple-ios17.0-macabi -isysroot "$SDK" -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" \
     -fobjc-arc -g -Wall -Werror -I"$SRC" "$HERE/cover.m" "$SRC/Shared/LocalFiles/LocalCover.m" "$SRC/Shared/LocalFiles/LocalFiles.m" \
+    "$SRC/Shared/LocalFiles/LocalReleaseStore.m" \
     -framework UIKit -framework MediaPlayer -framework CoreGraphics -framework Foundation -framework ImageIO "$SRC/Core/SGDataRoot.m" -o "$OUT/cover"
 CFFIXED_USER_HOME="$OUT/home" "$OUT/cover"
 # The actual redesigned bridge and field identity gate over the production local-cover resolver.
@@ -32,6 +33,7 @@ xcrun -sdk macosx clang -target $(uname -m)-apple-ios17.0-macabi -isysroot "$SDK
     "$SRC/Shared/Player/SGPlayingArtwork.m" "$SRC/Shared/Player/PlayerVoice.m" \
     "$SRC/Shared/ImageFraming/SGImageFraming.m" \
     "$SRC/Shared/LocalFiles/LocalCover.m" "$SRC/Shared/LocalFiles/LocalFiles.m" \
+    "$SRC/Shared/LocalFiles/LocalReleaseStore.m" \
     -framework UIKit -framework MediaPlayer -framework QuartzCore -framework CoreGraphics -framework Foundation -framework ImageIO "$SRC/Core/SGDataRoot.m" -o "$OUT/bridge"
 CFFIXED_USER_HOME="$OUT/home" "$OUT/bridge"
 # The native cover consumer's Logos watcher over the production resolver and a late system artwork.
@@ -40,6 +42,7 @@ CFFIXED_USER_HOME="$OUT/home" "$OUT/bridge"
 xcrun -sdk macosx clang -target $(uname -m)-apple-ios17.0-macabi -isysroot "$SDK" -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" \
     -fobjc-arc -g -Wall -Werror -I"$SRC" -I"$OUT" -I"$SRC/Native/LocalFiles" \
     "$HERE/watcher.m" "$OUT/CoverUpdates.m" "$SRC/Native/Player/FrontCover.m" "$SRC/Shared/LocalFiles/LocalCover.m" "$SRC/Shared/LocalFiles/LocalFiles.m" \
+    "$SRC/Shared/LocalFiles/LocalReleaseStore.m" \
     -framework UIKit -framework MediaPlayer -framework CoreGraphics -framework Foundation -framework ImageIO "$SRC/Core/SGDataRoot.m" -o "$OUT/watcher"
 CFFIXED_USER_HOME="$OUT/home" "$OUT/watcher"
 # The actual Logos observer over a fake player and now-playing extras sink.
@@ -47,6 +50,7 @@ CFFIXED_USER_HOME="$OUT/home" "$OUT/watcher"
 xcrun -sdk macosx clang -target $(uname -m)-apple-ios17.0-macabi -isysroot "$SDK" -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" \
     -fobjc-arc -g -Wall -Werror -I"$SRC" -I"$SRC/Shared/LocalFiles" \
     "$HERE/now-playing.m" "$OUT/LocalFileInfo.m" "$SRC/Shared/LocalFiles/LocalFiles.m" \
+    "$SRC/Shared/LocalFiles/LocalReleaseStore.m" \
     -framework UIKit -framework MediaPlayer -framework CoreGraphics -framework Foundation -framework ImageIO "$SRC/Core/SGDataRoot.m" -o "$OUT/now-playing"
 CFFIXED_USER_HOME="$OUT/home" "$OUT/now-playing"
 # Audio import: the copy's names, never overwriting, the list of what was imported and the delete. AUDIO_SOURCE

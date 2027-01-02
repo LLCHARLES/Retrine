@@ -150,6 +150,17 @@ static UIViewController *artistPickerPresenter(void) {
                 [editor presentFrom:artistPickerPresenter()];
             }]];
     }
+    if (profile.video) {
+        BOOL keep = !profile.keepsOriginalAvatar;
+        NSString *title = keep ? SGL(@"settings.artist.profile.original", @"Keep Spotify’s profile picture") :
+                                 SGL(@"settings.artist.profile.video", @"Use video frame as profile picture");
+        [sheet addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+            if (![self current]) return;
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                [self finish:[SGArtistProfileEdit keepOriginalAvatar:keep forArtist:self.uri video:profile.video account:self.account]];
+            });
+        }]];
+    }
     if (profile) {
         [sheet addAction:[UIAlertAction actionWithTitle:SGL(@"common.remove", @"Remove") style:UIAlertActionStyleDestructive
             handler:^(UIAlertAction *action) {

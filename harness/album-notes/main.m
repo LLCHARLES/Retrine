@@ -28,6 +28,9 @@ BOOL SGRedesignedUI(void) { return YES; }
 BOOL SGEnabled(NSString *key) { return ![key isEqual:SGRKeyAlbumHideConcerts] && ![key isEqual:SGRKeyAlbumHideYouMightLike]; }
 BOOL SGHidden(NSString *key) { return SGFlag(key, NO); }
 void SGPrefsChanged(void) {} // Fixture preferences are read directly, without a cache.
+void SGObservePrefs(void (^changed)(void)) {
+    [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) { changed(); }];
+}
 BOOL SGClassNamed(Class cls, NSString *name) { return [NSStringFromClass(cls) containsString:name]; }
 BOOL SGClassIs(Class cls, NSString *name) { return [NSStringFromClass(cls) isEqualToString:name]; }
 void SGRHoldContent(UICollectionViewCell *cell, CGRect frame) { cell.contentView.frame = frame; }

@@ -78,6 +78,7 @@ with tempfile.TemporaryDirectory(prefix="adaptive-player-") as temp:
             cases = [("portrait", {})]
             if prefix == "ipad":
                 cases += [("landscape", {"HARNESS_LANDSCAPE": "1"}),
+                          ("queue-return", {"HARNESS_LANDSCAPE": "1", "HARNESS_QUEUE_RETURN": "1"}),
                           ("opening-no-artwork", {"HARNESS_LANDSCAPE": "1", "HARNESS_OPENING": "1", "HARNESS_NO_ARTWORK": "1"}),
                           ("opening-short", {"HARNESS_LANDSCAPE": "1", "HARNESS_OPENING": "1", "HARNESS_SHORT": "1"}),
                           ("opening-restore", {"HARNESS_LANDSCAPE": "1", "HARNESS_OPENING": "1"}),

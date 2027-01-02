@@ -108,7 +108,7 @@ static UIImage *glyphFor(NSDictionary *entry, BOOL active) {
     SGRLegacyPlatterView *_platter;
 }
 - (void)refreshTint:(NSNotification *)note {
-    if ([note.name isEqual:SGRAccentDidChangeNotification] && !SGHidden(SGRKeyTabTintAccent)) return;
+    if (!SGRTabTintChanged(note)) return;
     SGRStyleTabBar(self);
     [self setNeedsLayout];
 }
@@ -129,7 +129,7 @@ static UIImage *glyphFor(NSDictionary *entry, BOOL active) {
 
 static UITabBar *previewBar(void) {
     UITabBar *bar = [SGRTabPreviewControl new];
-    for (NSString *name in @[SGRKeyTabTint, SGRAccentDidChangeNotification, UIAccessibilityReduceTransparencyStatusDidChangeNotification,
+    for (NSString *name in @[SGRKeyTabTint, SGRAccentDidChangeNotification, SGRPlayingColourDidChangeNotification, UIAccessibilityReduceTransparencyStatusDidChangeNotification,
                              UIAccessibilityDarkerSystemColorsStatusDidChangeNotification, SGPageThemeDidChange])
         [NSNotificationCenter.defaultCenter addObserver:bar selector:@selector(refreshTint:) name:name object:nil];
     SGRStyleTabBar(bar);
@@ -797,7 +797,7 @@ static const NSUInteger kMaxUndoDepth = 50;
     dispatch_block_t refreshTint = ^{
         [NSNotificationCenter.defaultCenter postNotificationName:SGRKeyTabTint object:nil];
     };
-    SGModRow *tint = SGRGlassColorRow(SGRBarTintTitle(), SGRKeyTabTint, SGRKeyTabTintAccent, SGRKeyTabTintCustom, refreshTint);
+    SGModRow *tint = SGRGlassColorRow(SGRBarTintTitle(), SGRKeyTabTint, SGRKeyTabTintAccent, SGRKeyTabTintArtwork, SGRKeyTabTintCustom, refreshTint);
     SGModRow *translucent = SGOptionRow(SGL(@"settings.tabbar.translucent.title", @"Translucent tab bar"),
         SGL(@"settings.tabbar.translucent.subtitle", @"Keep Liquid Glass translucent when using a theme"), SGRKeyTabTintTranslucent);
     translucent.changed = ^(BOOL on) { refreshTint(); };

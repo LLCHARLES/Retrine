@@ -21,6 +21,10 @@ static const CGFloat kMenuGlyph = 16, kMenuGap = 14;
 static const CGFloat kChip = 24, kChipGap = 6, kChipPad = 10, kChipBar = 6;
 static const CGFloat kChipWidths[] = {62, 66, 54, 52};
 static const NSUInteger kChipCount = sizeof(kChipWidths) / sizeof(kChipWidths[0]);
+// Grouped category card and 'Recently added' heading preview.
+static const CGFloat kCatRowH = 22, kCatCardRadius = 12, kCatPadX = 10, kCatIcon = 9, kCatGap = 7, kCatBarH = 6, kCatChevron = 7;
+static const CGFloat kCatTitleWidths[] = {58, 46, 50, 44, 68};
+static const CGFloat kSectionHeadingH = 14, kSectionHeadingW = 86;
 // Persistent search capsule below the header.
 static const CGFloat kSearchBar = 24, kSearchGlyph = 10, kSearchPad = 10, kSearchGap = 6, kSearchTextBar = 74, kSearchTextHeight = 6;
 // Pinned covers row above the list.
@@ -38,6 +42,7 @@ static void buildLibrary(SGRPagePreview *card, NSString *title, NSString *menuNa
         return CGRectMake(width - SGRPagePreviewMargin - (SGRPreviewAvatarSide + kMenuGap) * unit - glyph, middle - glyph / 2, glyph, glyph);
     };
     __block BOOL compact = NO;
+    __block BOOL categoryCard = YES;
     __block SGRLibraryLayout layout = SGRLibraryLayoutList;
     __block SGRLibraryUnderName underName = SGRLibraryUnderNameTypeAndCreator;
     __block BOOL pinnedRow = NO;
@@ -86,6 +91,57 @@ static void buildLibrary(SGRPagePreview *card, NSString *title, NSString *menuNa
         [chips addObject:chip];
     }
     chipsPart.accessibilityLabel = chipsName;
+
+    UIView *catGlass = SGRPreviewGlass();
+    NSMutableArray<UIImageView *> *catIcons = [NSMutableArray arrayWithCapacity:SGRLibraryCategoryCount];
+    NSMutableArray<UIView *> *catTitles = [NSMutableArray arrayWithCapacity:SGRLibraryCategoryCount];
+    NSMutableArray<UIImageView *> *catChevrons = [NSMutableArray arrayWithCapacity:SGRLibraryCategoryCount];
+    NSMutableArray<UIView *> *catLines = [NSMutableArray arrayWithCapacity:SGRLibraryCategoryCount];
+    for (NSInteger i = 0; i < SGRLibraryCategoryCount; i++) {
+        UIImageView *icon = SGRPreviewSymbol(SGRLibraryCategorySymbolName((SGRLibraryCategory)i), SGRPrimary());
+        UIView *bar = SGRPreviewBar(SGRPrimary());
+        UIImageView *chev = SGRPreviewSymbol(@"chevron.right", SGRSecondary());
+        UIView *line = [UIView new];
+        line.backgroundColor = SGRHairline();
+        for (UIView *v in @[icon, bar, chev, line]) [catGlass addSubview:v];
+        [catIcons addObject:icon];
+        [catTitles addObject:bar];
+        [catChevrons addObject:chev];
+        [catLines addObject:line];
+    }
+    UIView *categoryCardPart = [card addPartWithLayout:^CGFloat(UIView *part, CGFloat width, CGFloat unit) {
+        CGFloat rowH = kCatRowH * unit;
+        CGFloat boxW = MAX(0, width - 2 * SGRPagePreviewMargin);
+        CGFloat boxH = rowH * (CGFloat)SGRLibraryCategoryCount;
+        catGlass.frame = CGRectMake(SGRPagePreviewMargin, 0, boxW, boxH);
+        catGlass.layer.cornerRadius = kCatCardRadius * unit;
+        CGFloat padX = kCatPadX * unit, iconS = kCatIcon * unit, gap = kCatGap * unit;
+        CGFloat barH = kCatBarH * unit, chevS = kCatChevron * unit;
+        CGFloat hairlineH = 1.0 / MAX(1.0, UIScreen.mainScreen.scale);
+        for (NSInteger i = 0; i < SGRLibraryCategoryCount; i++) {
+            CGFloat y = (CGFloat)i * rowH;
+            catIcons[i].frame = CGRectMake(padX, y + (rowH - iconS) / 2, iconS, iconS);
+            CGFloat textX = padX + iconS + gap;
+            CGFloat barW = MIN(kCatTitleWidths[i] * unit, MAX(0, boxW - textX - padX - chevS - gap));
+            catTitles[i].frame = CGRectMake(textX, y + (rowH - barH) / 2, barW, barH);
+            catChevrons[i].frame = CGRectMake(boxW - padX - chevS, y + (rowH - chevS) / 2, chevS, chevS);
+            catLines[i].hidden = (i + 1 == SGRLibraryCategoryCount);
+            catLines[i].frame = CGRectMake(textX, y + rowH - hairlineH, MAX(0, boxW - textX - padX), hairlineH);
+        }
+        return boxH;
+    }];
+    [categoryCardPart addSubview:catGlass];
+    categoryCardPart.accessibilityLabel = SGL(@"settings.library.preview.category_card", @"Category card");
+
+    UIView *sectionBar = SGRPreviewBar(SGRPrimary());
+    UIView *recentlyAddedPart = [card addPartWithLayout:^CGFloat(UIView *part, CGFloat width, CGFloat unit) {
+        CGFloat h = kSectionHeadingH * unit;
+        CGFloat barH = 8.0 * unit;
+        sectionBar.frame = CGRectMake(SGRPagePreviewMargin, (h - barH) / 2, MIN(kSectionHeadingW * unit, MAX(0, width - 2 * SGRPagePreviewMargin)), barH);
+        return h;
+    }];
+    [recentlyAddedPart addSubview:sectionBar];
+    recentlyAddedPart.accessibilityLabel = SGL(@"settings.library.preview.recently_added", @"Recently added");
 
     UIView *searchCapsule = SGRPreviewGlass();
     UIImageView *searchGlyph = SGRPreviewSymbol(@"magnifyingglass", SGRSecondary());
@@ -248,6 +304,7 @@ static void buildLibrary(SGRPagePreview *card, NSString *title, NSString *menuNa
             @(SGRLibraryUnderNameStored()),
             @(SGFlag(SGRKeyLibraryPinnedRow, NO)),
             @(SGFlag(SGRKeyLibrarySearchStays, NO)),
+            @(SGFlag(SGRKeyLibraryCategoryCard, YES)),
         ];
     };
     card.apply = ^(SGRPagePreview *preview, NSArray<NSNumber *> *state) {
@@ -257,22 +314,29 @@ static void buildLibrary(SGRPagePreview *card, NSString *title, NSString *menuNa
         SGRLibraryUnderName nextUnder = (SGRLibraryUnderName)state[3].integerValue;
         BOOL nextPinned = state[4].boolValue;
         BOOL nextSearch = state[5].boolValue;
+        BOOL nextCard = state[6].boolValue;
 
         BOOL compactChanged = nextCompact != compact;
+        BOOL cardChanged = nextCard != categoryCard;
         BOOL itemsChanged = nextLayout != layout || nextUnder != underName;
         compact = nextCompact;
+        categoryCard = nextCard;
         layout = nextLayout;
         underName = nextUnder;
         pinnedRow = nextPinned;
         searchStays = nextSearch;
 
+        BOOL showCard = categoryCard && !compact;
         viewGlyph.image = SGRLibraryLayoutIsGrid(layout) ? listToggleImage : gridToggleImage;
         preview.topTint = ambient ? SGRPreviewColor(kFirstCover) : nil;
-        [preview setPart:chipsPart shown:!compact];
+        [preview setPart:chipsPart shown:!compact && !categoryCard];
+        [preview setPart:categoryCardPart shown:showCard];
+        [preview setPart:recentlyAddedPart shown:showCard];
         [preview setPart:menu shown:compact];
         [preview setPart:searchPart shown:searchStays];
         [preview setPart:pinnedPart shown:pinnedRow];
         if (compactChanged) [preview revealPart:titlePart];
+        else if (cardChanged) [preview revealPart:showCard ? categoryCardPart : chipsPart];
         else if (itemsChanged) [preview revealPart:itemsPart];
     };
 }
@@ -362,9 +426,27 @@ SGModSection *SGRLibrarySection(void) {
         ^NSInteger { return SGRLikedStyle(); }, ^(NSInteger index) { SGRChooseLikedStyle(index); },
         ^UIImage *(NSInteger index, CGSize size) { return SGRLikedArtworkForStyle(index); });
     liked.searchIdentifier = SGRKeyLikedStyle;
+    SGModRow *categoryCardRow = SGAppliesAtOnce(SGSwitchRow(
+        SGL(@"settings.library.category_card.title", @"Category card"),
+        SGL(@"settings.library.category_card.subtitle", @"Show a grouped glass category card and Recently added header above your library"),
+        SGRKeyLibraryCategoryCard));
+    categoryCardRow.changed = ^(BOOL on) {
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRLibraryLayoutDidChangeNotification object:nil];
+    };
+    SGModRow *playingColorRow = SGAppliesAtOnce(SGSearchIdentified(SGRWithLooks(
+        SGBlockSwitchRow(
+            SGL(@"settings.library.playing_color.title", @"Playing song's color"),
+            SGL(@"settings.library.playing_color.subtitle", @"Use the current song's cover color behind the Library header"),
+            ^BOOL { return SGRLibraryPlayingColourEffective(); },
+            ^(BOOL on) {
+                SGSetEnabled(SGRKeyLibraryPlayingColour, on);
+                [NSNotificationCenter.defaultCenter postNotificationName:SGRLibraryLayoutDidChangeNotification object:nil];
+            }),
+        SGRMiniatureLibrary, SGRMiniatureLibraryColor), SGRKeyLibraryPlayingColour));
     return SGNotedSection(SGL(@"settings.library.title", @"Library"), [@[
             layoutRow,
             underNameRow,
+            categoryCardRow,
             SGWithNew(SGOptionRow(SGL(@"settings.library.compact.title", @"Compact library"),
                         SGL(@"settings.library.compact.subtitle", @"Hides the filter chips under the title. A menu beside it sorts, switches between list and grid, and clears a filter, through Spotify's own controls."),
                         SGRKeyLibraryHideChips), @"libraryPage"),
@@ -375,9 +457,7 @@ SGModSection *SGRLibrarySection(void) {
             showLiked,
             showEpisodes,
             showLocal,
-            SGRWithLooks(SGOptionRow(SGL(@"settings.library.playing_color.title", @"Playing song's color"),
-                        SGL(@"settings.library.playing_color.subtitle", @"Use the current song's cover color behind the Library header"), SGRKeyLibraryPlayingColour),
-                        SGRMiniatureLibrary, SGRMiniatureLibraryColor),
+            playingColorRow,
             add,
             SGAppliesAtOnce(liked),
             SGAppliesAtOnce(SGSwitchRow(SGL(@"settings.library.liked.pull", @"Pull down to search playlists and Liked Songs"),

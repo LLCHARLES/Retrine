@@ -4,6 +4,9 @@
 #import "motion-player-double.h"
 #import "Core/SGPrefs.h"
 #import "../harness-fail.h"
+BOOL SGLocalSetArtistLinks(NSString *artist, NSArray *albums, BOOL linked, BOOL *changed) {
+    HARNESS_FAIL(@"Unexpected local artist link change in album harness");
+}
 #if __has_include("Redesigned/Album/AlbumRecommendations.h")
 #import "Redesigned/Album/AlbumRecommendations.h"
 #import "Redesigned/Album/Album.h"

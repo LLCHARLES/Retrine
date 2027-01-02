@@ -20,4 +20,7 @@ void SGSpeedPitchSongsStart(void);
 BOOL SGPlayerSongCanKeep(void);
 BOOL SGPlayerSongKept(void);
 void SGPlayerSongSetKept(BOOL kept);
+BOOL SGPlayerSongSoundKept(void);
+void SGPlayerBeginSoundStyle(void);
+void SGPlayerSongSetSoundKept(BOOL kept);
 void SGSpeedPitchSongValuesChanged(NSString *control);

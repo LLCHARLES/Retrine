@@ -894,11 +894,12 @@ void SGLyricsStoreLoad(NSString *track, void (^done)(NSArray<SGKaraokeLine *> *,
             if (identified) metadata.destination.identity = identity;
             NSArray *tuple = record[@"selection"];
             if (identified && !metadata.sourceChoice && !metadata.recordID &&
-                [tuple isKindOfClass:NSArray.class] && (tuple.count == 4 || tuple.count == 5) && [tuple[0] isKindOfClass:NSArray.class] &&
+                [tuple isKindOfClass:NSArray.class] && (tuple.count == 4 || tuple.count == 5 ||
+                    (tuple.count == 6 && [tuple[5] isKindOfClass:NSString.class] && [tuple[5] length] == 64)) && [tuple[0] isKindOfClass:NSArray.class] &&
                 [record[@"fetchedAt"] isKindOfClass:NSDate.class]) {
                 BOOL valid = YES;
                 for (id key in tuple[0]) if (!optionalText(key)) valid = NO;
-                for (NSUInteger i = 1; i < tuple.count; i++)
+                for (NSUInteger i = 1; i < MIN(tuple.count, 5); i++)
                     if (CFGetTypeID((__bridge CFTypeRef)tuple[i]) != CFBooleanGetTypeID()) valid = NO;
                 if (valid) {
                     metadata.selection = tuple;

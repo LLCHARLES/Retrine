@@ -125,7 +125,7 @@ void SGCheckMusicPreset(UINavigationController *nav) {
                 options++;
             }
         }
-        HARNESS_CHECK(options == 21);
+        HARNESS_CHECK(options == 22);
         NSIndexPath *action = [NSIndexPath indexPathForRow:1 inSection:0];
         HARNESS_CHECK([render(list, action).text isEqual:@"Apply"]);
         BOOL warning = !SGRedesignAvailable();

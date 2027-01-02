@@ -30,6 +30,7 @@
 #import "Redesigned/Kit/SGRPress.h"
 #import "Settings/SGMarquee.h"
 #import "NowPlayingBar.h"
+#import "Shared/LaunchAnimation/SGLaunchAnimation.h"
 #import "Settings/SGPageStyle.h"
 #import "Redesigned/Theme/AppLook.h"
 #import "BarSwipe.h"
@@ -56,6 +57,9 @@
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/ChineseText/ChineseText.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
+
+// Standalone bar targets omit the launch overlay's strong definition.
+__attribute__((weak)) void SGLaunchSetArtworkTargetProvider(SGLaunchArtworkTargetProvider provider) {}
 
 static const CGFloat kCardRadius = 24;
 static const CGFloat kCompactArtworkPt = 34;
@@ -2461,11 +2465,19 @@ static void refreshBlankBarTexts(SPTPlayerTrack *track) {
 }
 
 static void placeText(UIView *page) {
+    // A marquee laid out by layoutIfNeeded asks for the very page whose children we are about to place.
+    static __weak UIView *layingOut;
+    if (page && page == layingOut) return;
     ensureBarActivityObserver();
     BOOL active = barIsActiveForView(page);
     BOOL foreground = active || sg_barEnteringForeground || [sg_barEnteringScenes containsObject:barWindowScene(page.window)];
     // The cell lays itself out before its content view places Spotify's text.
-    if (foreground && !(sg_sizingBar && [page isDescendantOfView:sg_sizingBar])) [page layoutIfNeeded];
+    if (foreground && !(sg_sizingBar && [page isDescendantOfView:sg_sizingBar])) {
+        UIView *outer = layingOut;
+        layingOut = page;
+        [page layoutIfNeeded];
+        layingOut = outer;
+    }
     placeBarChildren(page, page);
     if (!active) {
         if (!sg_dirtyPages) sg_dirtyPages = [NSHashTable weakObjectsHashTable];
@@ -3129,6 +3141,11 @@ static SGRBarOptionsWatcher *sg_optionsWatcher;
 
 %ctor {
     if (!SGRedesignedUI()) return;
+    SGLaunchSetArtworkTargetProvider(^CGRect(UIWindow *window, CGFloat *radius, UIView **artwork) {
+        CGRect frame = SGRNowPlayingArtworkFrameIn(window, radius);
+        *artwork = SGRNowPlayingArtworkView();
+        return *artwork ? frame : CGRectNull;
+    });
     SGPlayerBarDrop = ^CGFloat { return sg_inline.transform.ty; };
     SGPlayerBarRow = ^CGRect(UIView *host) {
         if (!SGRNowPlayingBarPresentIn(host.window)) return CGRectNull;

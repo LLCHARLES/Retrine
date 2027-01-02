@@ -38,15 +38,15 @@ static __weak id<SGAlbumOfflineTransport> offlineTransport;
 
 // Keep the text width stable while Spotify resolves both states. During selection the
 // menu's 44 points stay reserved for SGLikedMark, which sits above the whole row.
-static const CGFloat badgePitch = 24, menuSide = 44;
+static const CGFloat menuSide = 44;
 
 @implementation SGAlbumBadges
 - (instancetype)initWithURI:(NSString *)uri cell:(UITableViewCell *)cell more:(UIButton *)more {
-    if (!(self = [super initWithFrame:CGRectMake(0, 0, 2 * badgePitch + menuSide, menuSide)])) return nil;
+    if (!(self = [super initWithFrame:CGRectMake(0, 0, 2 * SGStatusBadgePitch + menuSide, menuSide)])) return nil;
     _uri = [uri copy];
     _cell = cell;
     _more = more;
-    _download = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"arrow.down.circle.fill"]];
+    _download = SGStatusBadge(@"arrow.down.circle.fill");
     _saved = SGSavedBadge();
     _download.accessibilityIdentifier = @"Retrine.Album.Search.Downloaded";
     _saved.accessibilityIdentifier = @"Retrine.Album.Search.Saved";
@@ -78,8 +78,8 @@ static const CGFloat badgePitch = 24, menuSide = 44;
     x = rtl ? menuSide : x;
     for (UIImageView *icon in @[self.saved, self.download]) {
         if (icon.hidden) continue;
-        icon.frame = CGRectInset(CGRectMake(rtl ? x : x - badgePitch, 0, badgePitch, menuSide), 2, 12);
-        x += rtl ? badgePitch : -badgePitch;
+        icon.frame = CGRectInset(CGRectMake(rtl ? x : x - SGStatusBadgePitch, 0, SGStatusBadgePitch, menuSide), 2, 12);
+        x += rtl ? SGStatusBadgePitch : -SGStatusBadgePitch;
     }
 }
 - (void)showStatus {

@@ -9,6 +9,7 @@
 #import "Shared/Haptics/Haptics.h"
 #import "Shared/Haptics/SGHapticTrack.h"
 #import "LyricsSources.h"
+#import "LyricsWriters.h"
 #import "LyricsHosts.h"
 #import "Shared/ChineseText/ChineseText.h"
 #import "Shared/Lyrics/KaraokeTiming.h"
@@ -44,8 +45,8 @@ static SGLyricsResult *simplifyResult(SGLyricsResult *result) {
     return result;
 }
 
-static SGLyricsResult *biniResult(NSString *ttml, BOOL wordTimed) {
-    return simplifyResult(SGTTMLResult(ttml, wordTimed));
+static SGLyricsResult *biniResult(NSString *ttml, BOOL wordTimed, id metadata) {
+    return simplifyResult(SGTTMLResult(ttml, wordTimed, metadata));
 }
 
 // The best of what the search found that is not named as another song: the title's own first, then word timing, then the
@@ -107,7 +108,7 @@ static void searchByName(SGLyricsQuery *query, void (^done)(SGLyricsResult *resu
             return;
         }
         SGLyricsGetTextTransformIn(query.requestContext, fileURL, ^id(NSString *ttml) {
-            SGLyricsResult *result = biniResult(ttml, wordTimed);
+            SGLyricsResult *result = biniResult(ttml, wordTimed, found[@"metadata"]);
             if (ttml && !result) [query.requestContext noteFailure:YES];
             return result;
         }, ^(SGLyricsResult *result) {
@@ -131,7 +132,7 @@ static void recordingFile(SGLyricsRequestContext *context, NSString *isrc, BOOL 
             if (context.cancelled) return nil;
             NSString *text = status == 200 && data.length ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
             SGLyricsResult *result = simplifyResult(lrc ? SGLyricsStrictLRCResult(text)
-                : SGTTMLResult(text, [text containsString:@"timing=\"Word\""]));
+                : SGTTMLResult(text, [text containsString:@"timing=\"Word\""], nil));
             if (status != 404 && !result) [context noteFailure:YES];
             return result;
         }, done);
@@ -240,8 +241,10 @@ static SGLyricsResult *generatedLyrics(NSData *data, NSString *track, NSString *
     id payload = [NSJSONSerialization JSONObjectWithData:data options:NSJSONReadingFragmentsAllowed error:nil];
     if (!payload) payload = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
     SGBiniClockUnit unit = BiniImplicit;
+    id metadata = nil;
     while ([payload isKindOfClass:NSDictionary.class]) {
         NSDictionary *object = payload;
+        if (SGLyricsMetadataWriters(object[@"metadata"]).count) metadata = object[@"metadata"];
         if (object[@"error"] || (object[@"success"] && ![object[@"success"] isEqual:@YES]) ||
             !syncIdentity(object, track, isrc)) return nil;
         for (NSString *key in @[@"track", @"metadata"]) {
@@ -260,8 +263,9 @@ static SGLyricsResult *generatedLyrics(NSData *data, NSString *track, NSString *
         payload = object[@"ttml"] ?: object[@"lyrics"] ?: object[@"lines"] ?: object[@"data"] ?: object[@"result"];
     }
     NSArray<SGKaraokeLine *> *lines;
+    NSArray<NSString *> *lyricists = nil;
     if ([payload isKindOfClass:NSString.class]) {
-        lines = SGTTMLLines(payload);
+        lines = SGTTMLRead(payload, NO, metadata, &lyricists);
     } else {
         if (![payload isKindOfClass:NSArray.class] || [payload count] > 2000) return nil;
         NSMutableArray *parsed = [NSMutableArray array];
@@ -271,6 +275,7 @@ static SGLyricsResult *generatedLyrics(NSData *data, NSString *track, NSString *
             [parsed addObject:line];
         }
         lines = parsed;
+        lyricists = SGLyricsMetadataWriters(metadata);
     }
     if (!SGKaraokeRepairClocks(lines, SGKaraokeMaxTimeMs)) return nil;
     NSInteger previousEnd = 0;
@@ -278,7 +283,9 @@ static SGLyricsResult *generatedLyrics(NSData *data, NSString *track, NSString *
         if (!validSyncLine(line, previousEnd, SGKaraokeMaxTimeMs)) return nil;
         previousEnd = line.end;
     }
-    return simplifyResult(SGLyricsResultWithLines(lines, nil));
+    SGLyricsResult *result = SGLyricsResultWithLines(lines, nil);
+    result.lyricists = lyricists;
+    return simplifyResult(result);
 }
 
 BOOL SGBiniRequestSync(NSString *track, NSString *isrc, void (^done)(SGLyricsResult *)) {

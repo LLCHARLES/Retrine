@@ -51,6 +51,7 @@ void SGLosslessLowerQuality(BOOL lower) {
     if (sg_pending) return;
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     NSArray<NSNumber *> *saved = [defaults arrayForKey:SGKeyLosslessSavedQuality];
+    if (!lower && !saved) return;
     NSInteger metered, nonMetered;
     if (!SGStreamQuality(&metered, &nonMetered)) return;
     if (lower && !saved) {

@@ -9,7 +9,7 @@ static SGAccountScope *account;
 UIViewController *SGTopController(void) { return nil; }
 void SGPresentDark(UIViewController *controller) {}
 static NSURL *opened;
-static BOOL headersReady, holdPage, cancelled;
+static BOOL headersReady, holdPage, cancelled, primaryOnlyPage;
 static NSUInteger failedKind;
 static NSString *requestedCursor;
 static SGSpotifyMetadataReply pending;
@@ -84,14 +84,22 @@ dispatch_block_t SGSpotifyMetadataRequest(NSString *path, NSData *body, SGSpotif
         gid[15] = 1;
         catalog = @[SGPBBytes(1, [NSData dataWithBytes:gid length:16]), SGPBString(2, @"Artist"),
             release(8, 3, @"Guest", 2, 29, @"101"), release(8, 2, @"Duplicate", 4, 1, @"102"),
-            release(5, 4, @"Album", 3, 1, @"102"), release(6, 5, @"Single", 2, 28, @"103")];
+            release(5, 4, @"Album", 3, 1, @"102"), release(6, 5, @"Single", 2, 28, @"103"),
+            message(5, @[message(1, albumFields(10, @"Extended", 3, 1, @"108")),
+                message(1, albumFields(4, @"Album", 3, 1, @"102")), message(1, albumFields(11, @"Deluxe", 3, 1, @"109"))]),
+            release(8, 12, @"Extended twin", 3, 1, @"108"), release(8, 15, @"Deluxe twin", 3, 1, @"109"),
+            release(8, 11, @"Deluxe edition", 3, 1, @"111"),
+            release(8, 8, @"Older duet", 2, 28, @"106"), release(8, 9, @"New collaboration", 3, 1, @"107")];
     } else if (kind == 8) {
         HARNESS_CHECK([uri isEqual:@"spotify:artist:0000000000000000000003"]);
         gid[15] = 3;
         SGPBField *artist = SGPBBytes(1, [NSData dataWithBytes:gid length:16]);
         gid[15] = 7;
-        catalog = @[artist, SGPBString(2, @"Next"), release(8, 6, @"Duet", 3, 2, @"104"),
-            message(6, @[message(1, @[SGPBBytes(1, [NSData dataWithBytes:gid length:16])])])];
+        catalog = primaryOnlyPage ? @[artist, release(5, 3, @"Guest", 2, 29, @"101"),
+            release(6, 8, @"Older duet", 2, 28, @"106"), release(6, 13, @"New collaboration", 3, 1, @"107")] :
+            @[artist, SGPBString(2, @"Next"), release(8, 6, @"Duet", 3, 2, @"104"),
+            release(8, 5, @"Page one edition", 2, 28, @"110"), release(8, 14, @"Page one UPC", 2, 28, @"103"),
+            message(8, @[message(1, @[SGPBBytes(1, [NSData dataWithBytes:gid length:16])])])];
     } else {
         HARNESS_CHECK(kind == 9 && [uri isEqual:@"spotify:album:0000000000000000000007"]);
         catalog = albumFields(7, @"Bonus", 2, 27, @"105");
@@ -129,6 +137,18 @@ static void checkMore(UICollectionView *list, UICollectionView *rail, BOOL detac
         [more sendActionsForControlEvents:UIControlEventTouchUpInside];
         HARNESS_CHECK(!more.enabled && [requestedCursor isEqual:@"page-two"]);
     };
+    if (primaryOnlyPage) {
+        tap();
+        waitFor(@"later primaries exclude every earlier appearance", ^BOOL {
+            return more.hidden && [rail numberOfItemsInSection:0] == 0;
+        });
+        UIView *parent = list.superview;
+        [list removeFromSuperview];
+        [parent addSubview:list];
+        [list layoutIfNeeded];
+        HARNESS_CHECK(rail.window && more.hidden && [rail numberOfItemsInSection:0] == 0);
+        return;
+    }
     if (detach) {
         holdPage = YES;
         tap();
@@ -154,7 +174,7 @@ static void checkMore(UICollectionView *list, UICollectionView *rail, BOOL detac
         [list layoutIfNeeded];
         return more.hidden && [rail numberOfItemsInSection:0] == 5;
     });
-    NSArray *expected = @[@"Duet", @"Album", @"Guest", @"Single", @"Bonus"];
+    NSArray *expected = @[@"Duet", @"New collaboration", @"Guest", @"Older duet", @"Bonus"];
     for (NSUInteger i = 0; i < expected.count; i++) {
         NSIndexPath *path = [NSIndexPath indexPathForItem:i inSection:0];
         followingCard(rail, path, expected[i]);
@@ -201,7 +221,7 @@ static void checkFeatured(UIViewController *home, UICollectionView *list, UICont
         });
         return list.contentInset.top > initial && rail.window && [rail numberOfItemsInSection:0] == 3;
     });
-    NSArray *expected = @[@"Album", @"Guest", @"Single"];
+    NSArray *expected = @[@"New collaboration", @"Guest", @"Older duet"];
     CGRect viewport = list.frame;
     list.frame = CGRectMake(0, 0, 320, 180);
     [list layoutIfNeeded];
@@ -240,13 +260,13 @@ static void checkFeatured(UIViewController *home, UICollectionView *list, UICont
         return [rail numberOfItemsInSection:0] == 3;
     });
     checkMore(list, rail, NO);
-    NSString *album = @"spotify:album:0000000000000000000004";
+    NSString *album = @"spotify:album:0000000000000000000009";
     NSString *artist = @"spotify:artist:0000000000000000000001";
-    SGRFollowingSetReleaseHidden(album, @"Album", @"Artist", YES);
+    SGRFollowingSetReleaseHidden(album, @"New collaboration", @"Artist", YES);
     HARNESS_CHECK([rail numberOfItemsInSection:0] == 4);
     SGRFollowingSetReleaseHidden(album, nil, nil, NO);
     HARNESS_CHECK([rail numberOfItemsInSection:0] == 5);
-    SGRArtistSetReleaseHidden(artist, album, @"Album", @"Artist", YES);
+    SGRArtistSetReleaseHidden(artist, album, @"New collaboration", @"Artist", YES);
     SGSetEnabled(SGRKeyFollowingHideNonReleases, YES);
     [NSNotificationCenter.defaultCenter postNotificationName:SGRFollowingFilterDidChange object:nil];
     HARNESS_CHECK([rail numberOfItemsInSection:0] == 4);
@@ -255,6 +275,14 @@ static void checkFeatured(UIViewController *home, UICollectionView *list, UICont
     [defaults removeObjectForKey:SGRKeyFollowingHideNonReleases];
     SGPrefsChanged();
     [NSNotificationCenter.defaultCenter postNotificationName:SGRFollowingFilterDidChange object:nil];
+    primaryOnlyPage = YES;
+    account = [SGAccountScope new];
+    [NSNotificationCenter.defaultCenter postNotificationName:SGAccountDidChange object:nil];
+    waitFor(@"first page before a primary-only continuation", ^BOOL {
+        return [rail numberOfItemsInSection:0] == 3;
+    });
+    checkMore(list, rail, NO);
+    primaryOnlyPage = NO;
     holdPage = YES;
     account = [SGAccountScope new];
     [NSNotificationCenter.defaultCenter postNotificationName:SGAccountDidChange object:nil];

@@ -5,6 +5,7 @@
 
 extern const CGFloat SGStageArtSize;   // the side of a part's picture, its shadow's room around it
 UIImage *SGStagePartImage(SGStagePlace place);
+NSString *SGStagePartTitle(SGStagePlace place);
 UIImage *SGStageLightImage(void);      // white, brightest in the middle and gone at the edge
 UIView *SGStageListenerBody(void);
 UIView *SGStageListenerHead(void);     // turns on the body

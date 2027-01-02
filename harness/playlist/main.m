@@ -2007,6 +2007,7 @@ static void tabletPlaylist(UIWindow *window, UIViewController *page, BOOL liked,
                 present(YES);
                 CALayer *scrim = [hero valueForKey:@"scrim"], *shade = [hero valueForKey:@"titleShade"];
                 HARNESS_CHECK(cover.layer.hidden && !hero.layer.mask && scrim.hidden && shade.hidden);
+                HARNESS_CHECK(!hero.picture.superview.layer.filters.count);
                 HARNESS_CHECK(fabs(hero.bounds.size.width - hero.bounds.size.height) < 1 &&
                     CGRectEqualToRect(clip.layer.frame, hero.bounds));
                 present(NO);

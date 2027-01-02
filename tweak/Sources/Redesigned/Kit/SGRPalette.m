@@ -1,6 +1,6 @@
 #import <CoreImage/CoreImage.h>
 #import "Core/SGCore.h"
-#import "SGRPalette.h"
+#import "SGRPlayingColour.h"
 #import "SGRTokens.h"
 
 static const size_t kSample = 64;      // the artwork shrunk to this square before its colors are read
@@ -303,10 +303,12 @@ static NSArray<UIColor *> *flowColorsOf(CGImageRef image, CGFloat ceiling) {
     return colors.count == 5 ? colors : nil;
 }
 
-static UIColor *tintOf(CGImageRef image, UIColor *surface, BOOL strong) {
+static UIColor *tintOf(CGImageRef image, UIColor *surface, BOOL strong, NSInteger *artworkRGB) {
     CGFloat linear[3];
     CGFloat r = 0, g = 0, b = 0, a = 1;
     if (!dominantColorOf(image, linear) || ![surface getRed:&r green:&g blue:&b alpha:&a]) return nil;
+    *artworkRGB = (lround(toEncoded(linear[0]) * 255) << 16) |
+                  (lround(toEncoded(linear[1]) * 255) << 8) | lround(toEncoded(linear[2]) * 255);
     if (strong) liftSaturation(linear, kTintSaturationLift, kTintSaturationMax);
     CGFloat cap = strong ? kTintLuminance : kFaintTintLuminance;
     CGFloat luminance = 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
@@ -372,12 +374,20 @@ static UIColor *tintOf(CGImageRef image, UIColor *surface, BOOL strong) {
 
 + (void)tintForImage:(UIImage *)image surface:(UIColor *)surface strong:(BOOL)strong completion:(void (^)(UIColor *tint))completion {
     if (!completion) return;
+    [self tintForImage:image surface:surface strong:strong colors:^(UIColor *tint, NSInteger artworkRGB) { completion(tint); }];
+}
+
+@end
+
+@implementation SGRPalette (PlayingSample)
++ (void)tintForImage:(UIImage *)image surface:(UIColor *)surface strong:(BOOL)strong colors:(void (^)(UIColor *, NSInteger))colors {
     dispatch_async(paletteQueue(), ^{
         CGImageRef cg = image.CGImage;
-        UIColor *tint = cg && CGImageGetWidth(cg) && CGImageGetHeight(cg) ? tintOf(cg, surface, strong) : nil;
+        NSInteger rgb = -1;
+        UIColor *tint = cg && CGImageGetWidth(cg) && CGImageGetHeight(cg) ? tintOf(cg, surface, strong, &rgb) : nil;
         static dispatch_once_t once;
         if (tint) dispatch_once(&once, ^{ SGLog(@"redesign kit: first tint %@", tint); });
-        dispatch_async(dispatch_get_main_queue(), ^{ completion(tint); });
+        dispatch_async(dispatch_get_main_queue(), ^{ colors(tint, rgb); });
     });
 }
 

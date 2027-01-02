@@ -71,6 +71,7 @@
 #import "Redesigned/Theme/AppLook.h"
 #import "Redesigned/ContextMenu/ContextMenu.h"
 #import "Library.h"
+#import "SGRLibraryCategoryCard.h"
 #import "Redesigned/Home/SGRPageAmbient.h"
 #import "Core/SGPageWash.h"
 #import "Redesigned/Kit/SGRPass.h"
@@ -81,6 +82,7 @@
 // its own: as tall as Home's pill, reaching this far past the first and last control (the 48pt buttons hold their
 // glyphs well inside).
 static const CGFloat kGroupHeight = 44, kGroupPad = -2;
+static const CGFloat kToolbarButtonSide = 44, kToolbarCapsulePad = 4;
 static const CGFloat kSearchBarHeight = 38, kSearchBarTopGap = 6, kSearchBarBottomGap = 8;
 static const CGFloat kSearchBarBand = kSearchBarTopGap + kSearchBarHeight + kSearchBarBottomGap;
 static CGFloat rowInset(void) { return SGRSideMargin + kGroupPad; }
@@ -88,6 +90,8 @@ static char kTitleKey, kRowWatchedKey, kListKey, kInsetKey, kHeightKey, kFoldedK
 static char kSlotKey, kHeaderTitleKey, kGroupKey;
 static char kBackKey, kFolderTitleKey, kFolderGroupKey;
 static char kSearchBarKey, kSearchTriggerKey, kSearchMinInsetKey, kSearchGlassKey;
+static char kCardHiddenKey, kCardFoldedKey, kCategoryBandKey, kCategoryWrittenKey;
+static NSHashTable<UIView *> *sg_rootPages;
 
 UIView *SGRLibraryRootHeaderIn(UIView *page) {
     Class cls = SGClassOnce(NSClassFromString(@"_TtC28YourLibrary_YourLibraryXImpl21YourLibraryHeaderView"));
@@ -167,6 +171,7 @@ static void watchRow(UIView *row, UIView *header, NSArray<UIView *> *(*place)(UI
 // Watch even the controls that do not yet have a slot. Our own moves only write transform.
 @interface SGRLibrarySlot : NSObject
 @property (nonatomic, weak) UIView *control;
+@property (nonatomic, weak) UIView *row;
 @property (nonatomic, strong) CALayer *observedLayer;
 @end
 
@@ -179,22 +184,30 @@ static NSArray<NSString *> *slotSignals(void) {
     for (NSString *key in slotSignals()) [_observedLayer removeObserver:self forKeyPath:key];
 }
 - (void)observeValueForKeyPath:(NSString *)path ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
-    if (![change[NSKeyValueChangeOldKey] isEqual:change[NSKeyValueChangeNewKey]]) [self.control.superview setNeedsLayout];
+    if (![change[NSKeyValueChangeOldKey] isEqual:change[NSKeyValueChangeNewKey]])
+        [(self.row ?: self.control.superview) setNeedsLayout];
 }
 @end
+
+static void watchSlot(UIView *view, UIView *header, NSArray<UIView *> *(*place)(UIView *)) {
+    UIView *row = view.superview;
+    while (row && row != header && SGRIsAvatar(row)) row = row.superview;
+    watchRow(row, header, place);
+    if (!objc_getAssociatedObject(view, &kSlotKey)) {
+        SGRLibrarySlot *slot = [SGRLibrarySlot new];
+        slot.control = view;
+        slot.row = row;
+        slot.observedLayer = view.layer;
+        objc_setAssociatedObject(view, &kSlotKey, slot, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        for (NSString *key in slotSignals())
+            [slot.observedLayer addObserver:slot forKeyPath:key options:NSKeyValueObservingOptionOld | NSKeyValueObservingOptionNew context:NULL];
+    }
+}
 
 static UIView *slotIn(UIView *header, NSString *identifier, NSArray<UIView *> *(*place)(UIView *)) {
     return SGFirstView(header, ^BOOL(UIView *view) {
         if (identifier ? ![view.accessibilityIdentifier isEqual:identifier] : !SGRIsAvatar(view)) return NO;
-        watchRow(view.superview, header, place);
-        if (!objc_getAssociatedObject(view, &kSlotKey)) {
-            SGRLibrarySlot *slot = [SGRLibrarySlot new];
-            slot.control = view;
-            slot.observedLayer = view.layer;
-            objc_setAssociatedObject(view, &kSlotKey, slot, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            for (NSString *key in slotSignals())
-                [slot.observedLayer addObserver:slot forKeyPath:key options:NSKeyValueObservingOptionOld | NSKeyValueObservingOptionNew context:NULL];
-        }
+        watchSlot(view, header, place);
         return SGRGlassGroupPeerHasSlot(view) && SGShownUnder(view, header);
     });
 }
@@ -226,9 +239,8 @@ static NSString *textIn(UIView *label) {
 
 // The title Spotify's own says, so it follows the app's language, in the Music app's size on the row's middle,
 // from `leading` to `trailing`, both measured from the header's leading edge.
-static void layoutTitle(UIView *header, CGRect safe, UIView *spotifyTitle, CGFloat leading, CGFloat trailing, CGFloat middle) {
+static void layoutTitleText(UIView *header, CGRect safe, NSString *text, CGFloat leading, CGFloat trailing, CGFloat middle) {
     UILabel *title = SGRLargeTitleIn(header, &kTitleKey);
-    NSString *text = textIn(spotifyTitle);
     if (text.length && ![title.text isEqualToString:text]) {
         title.text = text;
         title.accessibilityLabel = text;
@@ -242,6 +254,48 @@ static void layoutTitle(UIView *header, CGRect safe, UIView *spotifyTitle, CGFlo
     if (!CGRectEqualToRect(title.frame, frame)) title.frame = frame;
 }
 
+static void layoutTitle(UIView *header, CGRect safe, UIView *spotifyTitle, CGFloat leading, CGFloat trailing, CGFloat middle) {
+    layoutTitleText(header, safe, textIn(spotifyTitle), leading, trailing, middle);
+}
+
+static void vanishCardHiddenControl(UIView *control) {
+    if (!control) return;
+    if (!objc_getAssociatedObject(control, &kCardHiddenKey)) {
+        objc_setAssociatedObject(control, &kCardHiddenKey, @(control.alpha > 0 ? control.alpha : 1.0), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    SGRHideDropdownPeer(control, YES);
+    SGRVanish(control);
+}
+
+static void restoreCardHiddenControl(UIView *control) {
+    if (!control) return;
+    NSNumber *saved = objc_getAssociatedObject(control, &kCardHiddenKey);
+    if (!saved) return;
+    objc_setAssociatedObject(control, &kCardHiddenKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    SGRHideDropdownPeer(control, NO);
+    control.alpha = saved.doubleValue;
+    control.userInteractionEnabled = YES;
+    control.accessibilityElementsHidden = NO;
+}
+
+static void restoreAllCardHiddenControls(UIView *header) {
+    SGForEachView(header, ^(UIView *view) {
+        if (objc_getAssociatedObject(view, &kCardHiddenKey)) restoreCardHiddenControl(view);
+    });
+}
+
+static void placeCapsuleButton(UIButton *button, UIView *host, UIView *header, CGFloat midX, CGFloat midY) {
+    if (button.superview != host) [host addSubview:button];
+    button.hidden = NO;
+    button.alpha = 1.0;
+    button.bounds = CGRectMake(0, 0, kToolbarButtonSide, kToolbarButtonSide);
+    CGPoint center = [host convertPoint:CGPointMake(midX, midY) fromView:header];
+    if (!CGPointEqualToPoint(button.center, center)) button.center = center;
+    BOOL hostFlipped = [host convertPoint:CGPointMake(1, 0) toView:header].x < [host convertPoint:CGPointZero toView:header].x;
+    CGAffineTransform desired = hostFlipped ? CGAffineTransformMakeScale(-1, 1) : CGAffineTransformIdentity;
+    if (!CGAffineTransformEqualToTransform(button.transform, desired)) button.transform = desired;
+}
+
 #pragma mark - the two headers
 
 // The row pinned below the safe area, not the shorter buttons centered inside it.
@@ -251,11 +305,135 @@ static UIView *controlRow(UIView *header, NSArray<UIView *> *controls) {
     return row;
 }
 
+static BOOL isCardNativeControlID(NSString *identifier) {
+    return [identifier isEqualToString:@"YourLibraryHeader.recents"]
+        || [identifier isEqualToString:@"YourLibraryHeader.downloadCenter"]
+        || [identifier isEqualToString:@"YourLibraryHeader.search"]
+        || [identifier isEqualToString:@"YourLibraryHeader.plus"];
+}
+
 // The root header's controls at its trailing edge, the avatar last, and the title before them. Answers what it
 // placed in the order it reads, nothing while the header has no control laid out.
 static NSArray<UIView *> *placeRoot(UIView *header) {
     UIView *spotifyTitle = SGRFindByIdentifier(header, @"YourLibraryHeader.title", &kHeaderTitleKey);
     SGRVanish(spotifyTitle);
+
+    if (SGRLibraryCategoryCardActive()) {
+        // Watch and lock every native control and avatar view (even if initially hidden or zero-bounds)
+        // so EncoreButton state renders or late model updates cannot make them reappear.
+        NSMutableArray<UIView *> *allMatched = [NSMutableArray array];
+        NSMutableArray<UIView *> *visibleNative = [NSMutableArray array];
+        NSMutableArray<UIView *> *nonAvatar = [NSMutableArray array];
+        NSMutableArray<UIView *> *visibleNonAvatar = [NSMutableArray array];
+        __block UIView *plus = nil;
+        SGForEachView(header, ^(UIView *view) {
+            BOOL isPlus = [view.accessibilityIdentifier isEqualToString:@"YourLibraryHeader.plus"];
+            BOOL isNamed = isCardNativeControlID(view.accessibilityIdentifier);
+            BOOL isAvatar = SGRIsAvatar(view);
+            if (!isNamed && !isAvatar) return;
+            watchSlot(view, header, placeRoot);
+            [allMatched addObject:view];
+            BOOL laidOut = !view.hidden && !CGRectIsEmpty(view.bounds);
+            if (laidOut) [visibleNative addObject:view];
+            if (!isAvatar) {
+                [nonAvatar addObject:view];
+                if (laidOut) [visibleNonAvatar addObject:view];
+            }
+            if (isPlus) {
+                BOOL slotted = SGRGlassGroupPeerHasSlot(view) && SGShownUnder(view, header);
+                BOOL currentSlotted = plus && SGRGlassGroupPeerHasSlot(plus) && SGShownUnder(plus, header);
+                if (!plus || (slotted && !currentSlotted)) plus = view;
+            }
+        });
+
+        restoreCardHiddenControl(plus);
+        for (UIView *control in allMatched) {
+            if (control != plus) vanishCardHiddenControl(control);
+        }
+        if (!visibleNative.count) return @[];
+
+        UIView *rowView = controlRow(header, visibleNonAvatar.count ? visibleNonAvatar : (nonAvatar.count ? nonAvatar : visibleNative));
+        UIView *host = (plus.superview && !SGRIsAvatar(plus.superview)) ? plus.superview : nil;
+        if (!host) {
+            for (UIView *control in visibleNonAvatar) {
+                if (control.superview && !SGRIsAvatar(control.superview)) {
+                    host = control.superview;
+                    break;
+                }
+            }
+        }
+        if (!host) {
+            for (UIView *control in nonAvatar) {
+                if (control.superview && !SGRIsAvatar(control.superview)) {
+                    host = control.superview;
+                    break;
+                }
+            }
+        }
+        if (!host && rowView && !SGRIsAvatar(rowView)) host = rowView;
+        if (!host) host = header;
+
+        CGRect safe = SGRHeaderBounds(header);
+        CGRect row = rowView.frame;
+        if (CGRectIsEmpty(row)) row = CGRectMake(0, safe.origin.y, safe.size.width, 48);
+
+        UIButton *downloadsBtn = SGRLibraryToolbarDownloadsButton(header);
+        UIButton *moreBtn = SGRLibraryToolbarMoreButton(header);
+        NSMutableArray<UIView *> *capsule = [NSMutableArray arrayWithCapacity:3];
+        [capsule addObject:downloadsBtn];
+        if (plus && plus.superview == host && SGRGlassGroupPeerHasSlot(plus)) [capsule addObject:plus];
+        [capsule addObject:moreBtn];
+
+        BOOL rtl = rightToLeft(header);
+        CGFloat end = safe.size.width - SGRSideMargin - kToolbarCapsulePad;
+        CGFloat midY = CGRectGetMidY(row);
+        for (UIView *control in capsule.reverseObjectEnumerator) {
+            CGFloat width = (control == downloadsBtn || control == moreBtn)
+                ? kToolbarButtonSide
+                : [control convertRect:control.bounds toView:header].size.width;
+            end -= width;
+            CGFloat midX = SGRHeaderX(safe, rtl, end, width) + width / 2.0;
+            if (control == downloadsBtn || control == moreBtn) {
+                placeCapsuleButton((UIButton *)control, host, header, midX, midY);
+            } else {
+                moveTo(control, header, midX);
+            }
+        }
+        SGRGlassGroupPill(host, capsule, &kGroupKey, kGroupHeight, kToolbarCapsulePad);
+        if (plus) {
+            SGRSystemMenuWatchCreate(plus);
+            if (SGBelowiOS26()) SGRWatchLegacyLibraryCreateDropdown(plus);
+            if (SGRThemeStyle) SGRLibraryThemeControl(plus);
+        }
+        SGRLibraryRefreshToolbarButtons(header);
+
+        NSString *libraryTitle = SGL(@"settings.library.title", @"Library");
+        UIFont *titleFont = SGCategoryCappedFont(SGRFocus() ? UIFontTextStyleTitle2 : UIFontTextStyleLargeTitle,
+                                                 UIFontWeightBold, UIContentSizeCategoryLarge);
+        CGFloat titleHeight = ceil(titleFont.lineHeight);
+        BOOL stackedTitle = !SGRFocus() && !SGRSideways(header) &&
+                            (CGRectGetMaxY(header.bounds) - CGRectGetMaxY(row)) >= 34.0;
+        if (stackedTitle) {
+            CGFloat titleMidY = MIN(CGRectGetMaxY(header.bounds) - titleHeight / 2.0 - 4.0,
+                                    CGRectGetMaxY(row) + titleHeight / 2.0 + 2.0);
+            layoutTitleText(header, safe, libraryTitle, SGRSideMargin, safe.size.width - SGRSideMargin + SGRGrid, titleMidY);
+        } else {
+            layoutTitleText(header, safe, libraryTitle, SGRSideMargin, end - kToolbarCapsulePad, midY);
+        }
+        SGRLookDressHeader(header);
+        return capsule;
+    }
+
+    restoreAllCardHiddenControls(header);
+    NSMutableArray<UIView *> *staleToolbar = [NSMutableArray array];
+    SGForEachView(header, ^(UIView *view) {
+        if ([view.accessibilityIdentifier isEqualToString:@"SGR.Library.Toolbar.Downloads"] ||
+            [view.accessibilityIdentifier isEqualToString:@"SGR.Library.Toolbar.More"]) {
+            [staleToolbar addObject:view];
+        }
+    });
+    for (UIView *view in staleToolbar) [view removeFromSuperview];
+
     NSMutableArray<UIView *> *trailing = controlsIn(header, @[
         @"YourLibraryHeader.recents", @"YourLibraryHeader.downloadCenter", @"YourLibraryHeader.search", @"YourLibraryHeader.plus",
     ], placeRoot);
@@ -503,7 +681,7 @@ static void paintHeaderLayers(CAGradientLayer *fade, CALayer *backing, SGRThemeP
     }
     if (backing) {
         backing.backgroundColor = host ? NULL : canvas.CGColor;
-        [host coverBacking:backing];
+        if (!backing.hidden) [host coverBacking:backing];
         backing.sublayers.firstObject.backgroundColor = (palette.hairline ?: SGRStockHairline()).CGColor;
     }
 }
@@ -541,7 +719,7 @@ void SGRLibraryRefreshHeaderLayers(UIView *header) {
     CALayer *backing = objc_getAssociatedObject(header, &kBackingKey);
     NSMapTable *saved = objc_getAssociatedObject(header, &kNativeFades);
     SGRThemePalette *palette = SGRThemeEnabled() && header.window ? SGRThemeForPage(@"library") : nil;
-    SGAppBackgroundView *host = backing && !backing.hidden ? SGBackgroundForRoot(SGRLibraryPageAbove(header)) : nil;
+    SGAppBackgroundView *host = (fade || (backing && !backing.hidden)) ? SGBackgroundForRoot(SGRLibraryPageAbove(header)) : nil;
     UIColor *canvas = host ? UIColor.clearColor : palette.canvas;
     if (!fade && !backing && !canvas && !saved) return;
     [CATransaction begin];
@@ -564,15 +742,29 @@ void SGRLibraryRefreshHeaderLayers(UIView *header) {
     [CATransaction commit];
 }
 
+static void watchBackgroundHostChanges(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        [NSNotificationCenter.defaultCenter addObserverForName:SGBackgroundHostDidChange object:nil queue:nil usingBlock:^(NSNotification *note) {
+            if (![note.object isKindOfClass:SGClassOnce(objc_lookUpClass("_TtC28YourLibrary_YourLibraryXImpl15YourLibraryView"))]) return;
+            UIView *live = SGRLibraryRootHeaderIn(note.object);
+            if (live) SGRLibraryRefreshHeaderLayers(live);
+        }];
+    });
+}
+
 static CAGradientLayer *libraryFade(UIView *header) {
     CAGradientLayer *fade = objc_getAssociatedObject(header, &kFade);
     if (!fade) {
+        watchBackgroundHostChanges();
         fade = [CAGradientLayer layer];
         fade.locations = @[@0, @0.53, @1];
         [header.layer insertSublayer:fade atIndex:0];
         objc_setAssociatedObject(header, &kFade, fade, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         SGRLibraryRefreshHeaderLayers(header);
-    } else if (SGRThemeStyle) SGRLibraryRefreshHeaderLayers(header);
+    } else if (fade.hidden || SGRThemeStyle || SGRThemeEnabled() || SGBackgroundForRoot(SGRLibraryPageAbove(header))) {
+        SGRLibraryRefreshHeaderLayers(header);
+    }
     return fade;
 }
 
@@ -590,7 +782,8 @@ static void raiseList(UIView *page, UIView *header) {
     }
     CAGradientLayer *fade = libraryFade(header);
     CGRect band = header.bounds;
-    if (filters) band.size.height = MIN(band.size.height, MAX(0, CGRectGetMinY(filters.frame)));
+    if (filters && !objc_getAssociatedObject(filters, &kCardFoldedKey))
+        band.size.height = MIN(band.size.height, MAX(0, CGRectGetMinY(filters.frame)));
     if (!CGRectEqualToRect(band, fade.frame)) fade.frame = band;
 
     CGRect viewport = content.frame;
@@ -617,14 +810,7 @@ static void backRootChips(UIView *header, UIView *filters) {
     }
     BOOL created = !backing;
     if (!backing) {
-        static dispatch_once_t once;
-        dispatch_once(&once, ^{
-            [NSNotificationCenter.defaultCenter addObserverForName:SGBackgroundHostDidChange object:nil queue:nil usingBlock:^(NSNotification *note) {
-                if (![note.object isKindOfClass:SGClassOnce(objc_lookUpClass("_TtC28YourLibrary_YourLibraryXImpl15YourLibraryView"))]) return;
-                UIView *live = SGRLibraryRootHeaderIn(note.object);
-                if (live) SGRLibraryRefreshHeaderLayers(live);
-            }];
-        });
+        watchBackgroundHostChanges();
         backing = [CALayer layer];
         backing.zPosition = -1;
         backing.masksToBounds = YES;
@@ -763,7 +949,9 @@ static CGFloat layoutPersistentSearch(UIView *page, UIView *header, UIView *filt
             objc_setAssociatedObject(page, &kSearchBarKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
         UIScrollView *list = page ? SGRLibraryListIn(page) : nil;
-        if (list) objc_setAssociatedObject(list, &kSearchMinInsetKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (list && !objc_getAssociatedObject(list, &kCategoryBandKey)) {
+            objc_setAssociatedObject(list, &kSearchMinInsetKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
         return 0;
     }
     if (!bar) {
@@ -797,24 +985,86 @@ static CGFloat layoutPersistentSearch(UIView *page, UIView *header, UIView *filt
     return kSearchBarBand;
 }
 
+static void layoutCategoryCard(UIView *page, UIView *header, UIView *filters) {
+    UIScrollView *list = page ? SGRLibraryListIn(page) : nil;
+    BOOL active = SGRLibraryCategoryCardActive() && page && header && !header.hidden && !CGRectIsEmpty(header.bounds);
+    if (!active) {
+        if (filters && objc_getAssociatedObject(filters, &kCardFoldedKey)) {
+            NSNumber *alpha = objc_getAssociatedObject(filters, &kFoldedKey);
+            objc_setAssociatedObject(filters, &kCardFoldedKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            objc_setAssociatedObject(filters, &kFoldedKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            filters.alpha = alpha ? alpha.doubleValue : 1.0;
+            filters.userInteractionEnabled = YES;
+            filters.accessibilityElementsHidden = NO;
+        }
+        if (list) {
+            SGRLibraryRemoveCategoryHeaderFrom(list);
+            objc_setAssociatedObject(list, &kCategoryBandKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        return;
+    }
+
+    if (filters) {
+        if (!objc_getAssociatedObject(filters, &kFoldedKey)) {
+            objc_setAssociatedObject(filters, &kFoldedKey, @(filters.alpha), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        objc_setAssociatedObject(filters, &kCardFoldedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        SGRVanish(filters);
+    }
+
+    if (!list || list.bounds.size.width < 1) return;
+    SGRLibraryCategoryHeaderView *catHeader = SGRLibraryCategoryHeaderIn(list, page, YES);
+    catHeader.semanticContentAttribute = header.semanticContentAttribute;
+    CGFloat bandHeight = [catHeader layoutForWidth:list.bounds.size.width safeInsets:page.safeAreaInsets];
+    CGRect frame = CGRectMake(0, -bandHeight, list.bounds.size.width, bandHeight);
+    if (!CGRectEqualToRect(catHeader.frame, frame)) catHeader.frame = frame;
+    objc_setAssociatedObject(list, &kCategoryBandKey, @(bandHeight), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    SGRLibrarySyncCategoryCard(page);
+}
+
+static void syncCategoryHeaderFade(UIView *header) {
+    if (!header) return;
+    if (SGRLibraryCategoryCardActive() && !header.hidden && !CGRectIsEmpty(header.bounds)) {
+        CAGradientLayer *fade = libraryFade(header);
+        if (!CGRectEqualToRect(fade.frame, header.bounds)) {
+            [CATransaction begin];
+            [CATransaction setDisableActions:YES];
+            fade.frame = header.bounds;
+            [CATransaction commit];
+        }
+        return;
+    }
+    if (!SGBelowiOS26()) {
+        CAGradientLayer *fade = objc_getAssociatedObject(header, &kFade);
+        if (fade) {
+            [fade removeFromSuperlayer];
+            objc_setAssociatedObject(header, &kFade, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+    }
+}
+
 static void reconcileLibraryInset(UIScrollView *list, UIView *page, UIView *header, UIView *filters) {
-    CGFloat reserve = CGRectGetMaxY([header convertRect:header.bounds toView:page]);
+    CGFloat headerReserve = CGRectGetMaxY([header convertRect:header.bounds toView:page]);
     CALayer *backing = objc_getAssociatedObject(header, &kBackingKey);
     if (filters && !filters.hidden && (filters.alpha > 0.01 || (backing && !backing.hidden)))
-        reserve = MAX(reserve, CGRectGetMaxY([filters convertRect:filters.bounds toView:page]));
+        headerReserve = MAX(headerReserve, CGRectGetMaxY([filters convertRect:filters.bounds toView:page]));
     BOOL hasSearchBar = objc_getAssociatedObject(page, &kSearchBarKey) != nil;
-    if (hasSearchBar) reserve += kSearchBarBand;
+    if (hasSearchBar) headerReserve += kSearchBarBand;
+    CGFloat categoryBand = [objc_getAssociatedObject(list, &kCategoryBandKey) doubleValue];
+    CGFloat reserve = headerReserve + categoryBand;
     CGFloat adjusted = list.adjustedContentInset.top;
     UIEdgeInsets inset = list.contentInset;
     CGFloat minimum = MAX(0, reserve - (adjusted - inset.top));
-    if (hasSearchBar) {
+    if (hasSearchBar || categoryBand > 0) {
         objc_setAssociatedObject(list, &kSearchMinInsetKey, @(minimum), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     } else {
         objc_setAssociatedObject(list, &kSearchMinInsetKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (!SGBelowiOS26()) {
-        // Compact owns the inset only while the chips are folded or their constraints are changing.
-        if (objc_getAssociatedObject(filters, &kFoldedKey) || objc_getAssociatedObject(header, &kHoldKey) ||
+        // Compact owns the inset only while the chips are folded by Compact library or their constraints are changing.
+        BOOL compactFolded = objc_getAssociatedObject(filters, &kFoldedKey) != nil &&
+                             objc_getAssociatedObject(filters, &kCardFoldedKey) == nil;
+        if (compactFolded || objc_getAssociatedObject(header, &kHoldKey) ||
             objc_getAssociatedObject(list, &kInsetKey)) return;
         // The stacked header can gain the safe area after the list opened at its top. Spotify may
         // have updated the inset already, leaving just the offset at the old header bottom.
@@ -825,12 +1075,30 @@ static void reconcileLibraryInset(UIScrollView *list, UIView *page, UIView *head
         if (list.tracking || list.dragging || list.decelerating) return;
         CGFloat y = list.contentOffset.y;
         BOOL rest = fabs(y + adjusted) <= 0.5 || (grew && fabs(y + previous.doubleValue) <= 0.5);
-        if (minimum > inset.top + 0.5) {
+        NSNumber *categoryWritten = objc_getAssociatedObject(list, &kCategoryWrittenKey);
+        if (categoryBand > 0) {
+            if (fabs(minimum - inset.top) > 0.5) {
+                inset.top = minimum;
+                list.contentInset = inset;
+                objc_setAssociatedObject(list, &kCategoryWrittenKey, @(minimum), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            }
+        } else if (categoryWritten) {
+            objc_setAssociatedObject(list, &kCategoryWrittenKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            if (fabs(minimum - inset.top) > 0.5) {
+                inset.top = minimum;
+                list.contentInset = inset;
+            }
+        } else if (minimum > inset.top + 0.5) {
             inset.top = minimum;
             list.contentInset = inset;
         }
-        if (rest && y > -list.adjustedContentInset.top + 0.5)
+        if (rest && fabs(y + list.adjustedContentInset.top) > 0.5)
             list.contentOffset = CGPointMake(list.contentOffset.x, -list.adjustedContentInset.top);
+        UIEdgeInsets indicator = list.verticalScrollIndicatorInsets;
+        if (categoryBand > 0 && fabs(indicator.top - headerReserve) > 0.5) {
+            indicator.top = headerReserve;
+            list.verticalScrollIndicatorInsets = indicator;
+        }
         return;
     }
     NSNumber *written = objc_getAssociatedObject(list, &kWritten);
@@ -838,6 +1106,7 @@ static void reconcileLibraryInset(UIScrollView *list, UIView *page, UIView *head
     BOOL rest = !list.dragging && !list.decelerating && list.contentOffset.y <= -adjusted + 1;
     CGFloat target = MAX(inset.top, minimum);
     if (ours && rest) target = MAX(minimum, inset.top + reserve - [objc_getAssociatedObject(list, &kReserve) doubleValue]);
+    if (categoryBand > 0 && fabs(target - minimum) > 0.5 && ours) target = minimum;
     if (!objc_getAssociatedObject(list, &kInsetKey)) {
         if (!ours || rest || target != inset.top) {
             objc_setAssociatedObject(list, &kReserve, @(reserve), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -850,8 +1119,9 @@ static void reconcileLibraryInset(UIScrollView *list, UIView *page, UIView *head
         }
     }
     UIEdgeInsets indicator = list.verticalScrollIndicatorInsets;
-    if (indicator.top < reserve) {
-        indicator.top = reserve;
+    CGFloat targetIndicatorTop = categoryBand > 0 ? headerReserve : reserve;
+    if (categoryBand > 0 ? fabs(indicator.top - targetIndicatorTop) > 0.5 : indicator.top < targetIndicatorTop) {
+        indicator.top = targetIndicatorTop;
         list.verticalScrollIndicatorInsets = indicator;
     }
 }
@@ -865,6 +1135,7 @@ static void reconcileChildPass(UIScrollView *list, UIView *page, UIView *header)
 }
 
 static void layoutRoot(UIView *page) {
+    if (page.window) [sg_rootPages addObject:page];
     if (SGRThemeStyle) SGRLibraryThemeList(SGRLibraryListIn(page));
     UIView *header = SGRLibraryRootHeaderIn(page);
     SGApplyPageWash(SGRLibraryListIn(page), header);
@@ -872,7 +1143,7 @@ static void layoutRoot(UIView *page) {
     // 9.2.0's stack sizes the header on a pass of its own, after the page's, so it is laid out first here: the
     // controls are placed against the header's width.
     [(header.superview == page ? header : header.superview) layoutIfNeeded];
-    if (SGBelowiOS26() || SGRLibraryCompact()) SGRLibraryClearScrim(header);
+    if (SGBelowiOS26() || SGRLibraryCompact() || SGRLibraryCategoryCardActive()) SGRLibraryClearScrim(header);
 
     NSArray<UIView *> *trailing = placeRoot(header);
     if (!trailing.count) return;
@@ -894,7 +1165,9 @@ static void layoutRoot(UIView *page) {
         SGRLibraryRestoreSavedFilter(page, filters);
     }
     SGRLibrarySyncLayoutToggleIfNeeded(page);
+    layoutCategoryCard(page, header, filters);
     backRootChips(header, filters);
+    syncCategoryHeaderFade(header);
     layoutPersistentSearch(page, header, filters);
     if (SGBelowiOS26()) raiseList(page, header);
     else reconcileChildPass(SGRLibraryListIn(page), page, header);
@@ -977,7 +1250,9 @@ static void layoutFolder(UIView *page) {
     if (SGRThemeStyle) SGRLibraryThemeList(SGRLibraryListIn(page));
     NSArray<UIView *> *trailing = placeRoot(header);
     UIView *filters = filterRow(header);
+    layoutCategoryCard(page, header, filters);
     backRootChips(header, filters);
+    syncCategoryHeaderFade(header);
     layoutPersistentSearch(page, header, filters);
     reconcileChildPass(SGRLibraryListIn(page), page, header);
     if (!SGRLibraryCompact()) return;
@@ -1028,13 +1303,22 @@ static void layoutFolder(UIView *page) {
     }
     %orig(inset);
 }
+- (BOOL)touchesShouldCancelInContentView:(UIView *)view {
+    UIView *owner = (UIView *)self;
+    for (UIView *up = view; up && up != owner; up = up.superview) {
+        if ([up isKindOfClass:SGRLibraryCategoryHeaderView.class] && up.superview == owner) return YES;
+    }
+    return %orig;
+}
 - (void)layoutSubviews {
     %orig;
     UIScrollView *list = (id)self;
+    if (!SGRLibraryCompact()) SGRLibraryCollectionLaidOut((UICollectionView *)self);
     if (SGRThemeStyle) SGRLibraryThemeList(list);
     UIView *page = list.superview.superview;
     if (!list.window || list.superview.frame.origin.y != 0 || objc_getAssociatedObject(list, &kRaising)) return;
     UIView *header = SGRLibraryRootHeaderIn(page);
+    if (header) layoutCategoryCard(page, header, filterRow(header));
     if (!header && SGBelowiOS26()) header = folderHeader(page);
     reconcileChildPass(list, page, header);
 }
@@ -1051,6 +1335,23 @@ UIView *SGRLibraryPageAbove(UIView *view) {
 
 %ctor {
     if (!SGRedesignedUI()) return;
+    sg_rootPages = [NSHashTable weakObjectsHashTable];
+    for (NSNotificationName name in @[SGRLibraryLayoutDidChangeNotification, SGPageThemeDidChange]) {
+        [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
+            dispatch_block_t refresh = ^{
+                for (UIView *page in sg_rootPages.allObjects) {
+                    UIView *header = SGRLibraryRootHeaderIn(page);
+                    if (header) {
+                        SGRLibraryRefreshToolbarButtons(header);
+                        SGRLibraryRefreshHeaderLayers(header);
+                    }
+                    [page setNeedsLayout];
+                }
+            };
+            if (NSThread.isMainThread) refresh();
+            else dispatch_async(dispatch_get_main_queue(), refresh);
+        }];
+    }
     %init;
     if (SGRLibraryCompact()) %init(CompactLibrary);
     %init(LibraryViewport);

@@ -1,6 +1,6 @@
 // The voice model on the phone (Sing.h): the one Voice model chooses (SGKeySingModel), the full separator-ane.mlmodelc,
-// the light separator-light.mlmodelc or Instruments' separator-stems.mlmodelc, each the five files of a compiled model,
-// in Application Support/Retrine/Sing/ (210, 31 or 22 MB); or Combined, the full one and then Instruments', with no files
+// the light separator-light.mlmodelc, Instruments' separator-stems.mlmodelc or SingSix's separator-six.mlmodelc, each
+// five files in Application Support/Retrine/Sing/ (210, 31, 22 or 159 MB); or Combined, the full one and then Instruments', with no files
 // of its own. Shared/ModelDownload/SGModelStore.m downloads, checks, keeps
 // and removes them. On a FLEX build a copy put in Sing/dev/<folder> by hand comes first.
 //
@@ -42,6 +42,14 @@ static const SGModelFile kStemsFiles[kFileCount] = {
     {@"weights/weight.bin", 21359424, "6bf4c786d6b21271b3da006954dde139a4702638a757693f96b1d2795a266430"},
 };
 
+static const SGModelFile kSixFiles[kFileCount] = {
+    {@"metadata.json", 3865, "384bd85191ed8b2bb68a706b4477f29f368f1b6345828775bab409257675ead7"},
+    {@"coremldata.bin", 813, "e0fd64f3bb604e5e64dc6bf832ff7228bb084add896b2735562d0d17540217ce"},
+    {@"analytics/coremldata.bin", 243, "05b74e10299553e8209702e819d9212011e81f1971f72f9fb801c09636430082"},
+    {@"model.mil", 867006, "8368f6c9e7af7b3b299239a1cf47f9fd7e964cdb97c4bddf6988d6e6d22070b0"},
+    {@"weights/weight.bin", 157834888, "7d9e9dc4f35b50645d3fb50324d30e5cb88c5f4ca4137e7139fd75d3b5d2bca1"},
+};
+
 // The voice taken out first, then the drums and the bass out of what is left.
 static const int kCombined[] = {SGSingModelFull, SGSingModelStems};
 
@@ -51,6 +59,8 @@ static const SGModelFiles kModels[] = {
     {@"separator-light.mlmodelc", @"download-light", @"spotifyglass.sing.light.downloadPaused", kLightFiles, kFileCount},
     {@"separator-stems.mlmodelc", @"download-stems", @"spotifyglass.sing.stems.downloadPaused", kStemsFiles, kFileCount},
     {.folder = @"separator-ane.mlmodelc with separator-stems.mlmodelc", .partCount = 2, .parts = kCombined},
+    {@"separator-six.mlmodelc", @"download-six", @"retrine.sing.six.downloadPaused", kSixFiles, kFileCount,
+     .remoteBase = @"https://huggingface.co/Retrine/retrine-models/resolve/main/SingSix/separator.mlmodelc/", .supported = SGSingOSSupported},
 };
 // The old model's, checked by size only: it was checked as it came in.
 static const SGModelFile kOldFiles[] = {
@@ -210,6 +220,6 @@ NSArray<NSString *> *SGSingComputeUnitNames(void) {
 }
 
 BOOL SGSingOSSupported(void) {
-    if (@available(iOS 18.0, *)) return YES;
+    if (@available(iOS 18.0, macCatalyst 18.0, macOS 15.0, *)) return YES;
     return NO;
 }

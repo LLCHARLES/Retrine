@@ -91,15 +91,17 @@ static BOOL coveredByAnotherWindow(UIWindow *window) {
     NSUInteger count = others.count;
     SGKeyboardWindow *described = count ? calloc(count, sizeof *described) : NULL;
     if (count && !described) return NO;
+    __attribute__((objc_precise_lifetime)) NSMutableArray<NSString *> *names = [NSMutableArray arrayWithCapacity:count];
     for (NSUInteger i = 0; i < count; i++) {
         UIWindow *other = others[i];
+        [names addObject:NSStringFromClass(other.class) ?: @""];
         described[i] = (SGKeyboardWindow){
             .level = other.windowLevel,
             .hidden = other.hidden || other == window,
             .alpha = other.alpha,
             .sameScene = other.windowScene == window.windowScene,
             .frame = [other convertRect:other.bounds toWindow:nil],
-            .className = NSStringFromClass(other.class) ?: @"",
+            .className = names[i],
         };
     }
     BOOL covered = SGKeyboardWindowCovers(described, count, window.windowLevel, [window convertRect:window.bounds toWindow:nil]);

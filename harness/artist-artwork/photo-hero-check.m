@@ -16,6 +16,12 @@
 //   styles             the Portrait and Circle header styles through the whole header pass: the shape's place, size and
 //                      collapse on phones, an iPad and on its side, the photo and its motion in it, no photo, and Classic
 //                      drawn as before once it is picked again
+//   status             (as an app, for a window with a status bar) a bright photo drawn undarkened with dark content over it, a dark one
+//                      with light, a bright one with a black arc behind the battery undarkened too, one white on one side
+//                      and black on the other shaded no further than its text, and the ink following the photo shown, the
+//                      scroll (once each way), a pull and the header style; the page's own ink with no photo, in light and
+//                      dark and over a custom background, until one arrives; the middle of the bar on a phone with a home
+//                      button and not on an iPad
 //
 // <photo> is faceAtBottom, largeFace, noFace or dark. Logs PASS or FAIL lines and exits 1 on the first failure
 // (../harness-fail.h).
@@ -182,8 +188,8 @@ static void writeLayer(CALayer *layer, CGSize size, NSString *path) {
     CGImageRelease(image);
 }
 
-// The page to <dir>/<photo>-<state>.png, and the hero above its dissolve -- the photo and the scrim over its top, none
-// of it in the page's colour -- to <dir>/<photo>-<state>-photo.png.
+// The page to <dir>/<photo>-<state>.png, and the hero above its dissolve -- the photo, none of it in the page's colour --
+// to <dir>/<photo>-<state>-photo.png.
 static void writeShots(Page p, const char *dir, const char *photo, NSString *state) {
     NSString *base = [@(dir) stringByAppendingPathComponent:[NSString stringWithFormat:@"%s-%@", photo, state]];
     writeLayer(p.page.layer, p.page.bounds.size, [base stringByAppendingString:@".png"]);
@@ -353,16 +359,15 @@ static void checkArc(SGRStretchHero *hero) {
     UIView *photo = [hero valueForKey:@"picture"];
     id blur = photo.superview.superview.layer.filters.firstObject;
     CGFloat radius = [[blur valueForKey:@"inputRadius"] doubleValue];
-    HARNESS_CHECK(radius > 0);
+    HARNESS_CHECK(radius == 20 && [[blur valueForKey:@"inputNormalizeEdges"] boolValue]);
     UIImage *gradient = [UIImage imageWithCGImage:(__bridge CGImageRef)[blur valueForKey:@"inputMaskImage"]];
     NSData *mask = pixels(390, 480, 1, ^(CGContextRef c) { [gradient drawInRect:hero.bounds]; });
     const uint8_t *alpha = (const uint8_t *)mask.bytes + 3;
-    // The portrait stays sharp up to the title (y=334), softening into the reflected edge.
-    HARNESS_CHECK(alpha[(333*390+195)*4] == 0);
-    int left = alpha[(350*390+10)*4], middle = alpha[(350*390+195)*4], right = alpha[(350*390+379)*4];
+    // Softening starts above the title, reaches full strength at y=334 and holds into the reflection.
+    HARNESS_CHECK(alpha[(280*390+195)*4] == 0);
+    int left = alpha[(310*390+10)*4], middle = alpha[(310*390+195)*4], right = alpha[(310*390+379)*4];
     HARNESS_CHECK(left > middle && right > middle && middle > 0);
-    HARNESS_CHECK(radius * middle / 255 < 8);
-    HARNESS_CHECK(alpha[(380*390+195)*4] > middle && alpha[(410*390+195)*4] == 255);
+    HARNESS_CHECK(alpha[(335*390+195)*4] == 255 && alpha[(410*390+195)*4] == 255);
 }
 
 static NSData *renderRegionIn(UIView *view, CGRect rect) {
@@ -958,6 +963,9 @@ static void checkStyles(const char *shots) {
         UIView *hero = findClassIn(s.stack, @"SGRArtistHero"), *picture = [hero valueForKey:@"picture"], *motion = [hero valueForKey:@"motion"];
         UIView *info = findClassIn(s.stack, @"SGRHeaderInfo"), *stage = picture.superview;
         HARNESS_CHECK(!findClassIn(hero, @"SGRArtistPhotoShape") && stage.subviews.count == 2);
+        // Classic's title shade now uses the asynchronously resolved page color.
+        SGRArtworkField *field = fieldOf((Page){.page = s.page});
+        HARNESS_AWAIT(field.paletteColor && [[hero valueForKey:@"fieldColor"] isEqual:field.fieldColor]);
         NSData *classic = drawnHero(s);
         CGRect heroRest = hero.frame, infoRest = info.frame;
         CGAffineTransform tabs = s.tabs.transform;
@@ -1023,7 +1031,294 @@ static void checkStyles(const char *shots) {
     NSLog(@"[harness] PASS header styles: placed, collapsed and mirrored on every page, one photo and one player, Classic drawn as before");
 }
 
-int main(int argc, char *argv[]) {
+#pragma mark - the status bar over the photo
+
+// An earlier revision may have no ink read off the photo.
+#if __has_include("ArtistStatusInk.h")
+
+static CGFloat statusInset = 59;
+@interface StatusWindow : UIWindow @end
+@implementation StatusWindow
+- (UIEdgeInsets)safeAreaInsets { return UIEdgeInsetsMake(statusInset, 0, 34, 0); }
+@end
+
+@interface SGRThemePalette ()
+@property (nonatomic) UIUserInterfaceStyle style;
+@property (nonatomic, strong) UIColor *canvas, *card, *primary, *secondary, *tertiary, *accent, *glass, *hairline;
+@end
+@implementation SGRThemePalette
+@end
+
+static SGRThemePalette *themeOf(BOOL light) {
+    SGRThemePalette *palette = [SGRThemePalette new];
+    palette.style = light ? UIUserInterfaceStyleLight : UIUserInterfaceStyleDark;
+    palette.canvas = palette.card = palette.glass = light ? [UIColor colorWithRed:0xF2 / 255.0 green:0xF4 / 255.0 blue:0xF8 / 255.0 alpha:1]
+                                                          : [UIColor colorWithRed:0 green:0 blue:0 alpha:1];
+    palette.primary = palette.secondary = palette.tertiary = palette.accent = palette.hairline = light ? UIColor.blackColor : UIColor.whiteColor;
+    return palette;
+}
+
+static const int kBrightLevel = 163;
+// How far at most the hero starts above its container in a window with a status bar (ArtistHeader.x).
+static const CGFloat kOverhangMost = 36;
+
+// Light gray over black, as a portrait on a studio wall is.
+static UIImage *brightTopPhoto(void) {
+    return photo(^(CGContextRef c, CGFloat side) {
+        paint(c, CGRectMake(0, 0, side, side), kBrightLevel / 255.0, kBrightLevel / 255.0, kBrightLevel / 255.0);
+        paint(c, CGRectMake(0, side / 2, side, side / 2), 0, 0, 0);
+    });
+}
+
+static UIImage *splitTopPhoto(void) {
+    return photo(^(CGContextRef c, CGFloat side) {
+        paint(c, CGRectMake(0, 0, side / 2, side), 1, 1, 1);
+        paint(c, CGRectMake(side / 2, 0, side / 2, side), 0, 0, 0);
+    });
+}
+
+// White at the top to black at the middle.
+static UIImage *fadingPhoto(void) {
+    return photo(^(CGContextRef c, CGFloat side) {
+        verticalGradient(c, side / 2, (CGFloat[]){1, 1, 1}, (CGFloat[]){0, 0, 0});
+    });
+}
+
+// `level` all over, and what `draw` puts on it where the picture shown `size` large has it on the screen.
+static UIImage *placedPhoto(CGSize size, int level, void (^draw)(CGContextRef c)) {
+    return photo(^(CGContextRef c, CGFloat side) {
+        CGFloat shown = MAX(size.width, size.height);
+        paint(c, CGRectMake(0, 0, side, side), level / 255.0, level / 255.0, level / 255.0);
+        CGContextScaleCTM(c, side / shown, side / shown);
+        CGContextTranslateCTM(c, (shown - size.width) / 2, (shown - size.height) / 2);
+        draw(c);
+    });
+}
+
+// A light wall with a helmet's black rim, light inside, behind the signal and battery.
+static const int kWallLevel = 225;
+static UIImage *helmetPhoto(CGSize size) {
+    return placedPhoto(size, kWallLevel, ^(CGContextRef c) {
+        CGFloat wall = kWallLevel / 255.0;
+        oval(c, CGRectMake(287, -3, 96, 96), 0, 0, 0);
+        oval(c, CGRectMake(301, 11, 68, 68), wall, wall, wall);
+    });
+}
+
+// Black with a white middle third.
+static UIImage *brightMiddlePhoto(CGSize size) {
+    return placedPhoto(size, 0, ^(CGContextRef c) { paint(c, CGRectMake(134, 0, 134, size.height), 1, 1, 1); });
+}
+
+static CGFloat topShade(SGRStretchHero *hero) {
+    return CGColorGetAlpha((__bridge CGColorRef)hero.scrim.colors.firstObject);
+}
+
+static BOOL darkInk(SGRStretchHero *hero) {
+    [hero layoutIfNeeded];
+    [hero.scrim layoutIfNeeded];
+    return hero.darkStatus;
+}
+
+// The rows of the screen from its top, one point each, down the column at `x`.
+static NSData *statusColumn(SGRStretchHero *hero, CGFloat x, CGFloat rows) {
+    CGFloat top = [hero convertPoint:CGPointZero fromView:hero.window].y;
+    return renderRegionIn(hero, CGRectMake(x, top, 1, rows));
+}
+
+// The contrast of the bar's ink with the overall brightness of the third of the screen's top from `x`.
+static double areaContrast(SGRStretchHero *hero, CGFloat x) {
+    CGFloat top = [hero convertPoint:CGPointZero fromView:hero.window].y;
+    NSData *pixels = renderRegionIn(hero, CGRectMake(x, top, 134, 40));
+    const uint8_t *px = pixels.bytes;
+    double brightness = 0;
+    for (NSUInteger i = 0; i < pixels.length; i += 4) brightness += 1.05 / edgeWhiteContrast((double[]){px[i], px[i + 1], px[i + 2]});
+    brightness /= pixels.length / 4;
+    return hero.darkStatus ? brightness / 0.05 : 1.05 / brightness;
+}
+
+// The scroll offset between two, 2 points at a time, where the ink changes: once, with no shade.
+static CGFloat inkChange(Styled s, SGRStretchHero *hero, CGFloat from, CGFloat to) {
+    scrollStyled(s, from);
+    BOOL ink = darkInk(hero);
+    CGFloat change = NAN, step = to > from ? 2 : -2;
+    for (CGFloat y = from; step > 0 ? y <= to : y >= to; y += step) {
+        scrollStyled(s, y);
+        if (topShade(hero) > 0) HARNESS_FAIL(@"fading photo: shaded at %.0f", y);
+        if (darkInk(hero) == ink) continue;
+        if (!isnan(change)) HARNESS_FAIL(@"fading photo: the ink changed at %.0f and again at %.0f", change, y);
+        change = y;
+        ink = !ink;
+    }
+    HARNESS_CHECK(!isnan(change));
+    return change;
+}
+
+static void checkUnshaded(SGRStretchHero *hero, NSString *name) {
+    for (NSNumber *x in @[@40, @201, @362]) {
+        const uint8_t *px = statusColumn(hero, x.doubleValue, 140).bytes;
+        for (int y = 0; y < 140; y++)
+            if (px[y * 4] < kBrightLevel * 0.95 || px[y * 4] > kBrightLevel * 1.05)
+                HARNESS_FAIL(@"%@: the photo's %d is drawn %d at (%@, %d)", name, kBrightLevel, px[y * 4], x, y);
+    }
+}
+
+// A page with no photo yet, alone in the window, with its hero at the top of the screen.
+static Styled statusPage(UIWindow *window, UIUserInterfaceIdiom idiom) {
+    for (UIView *view in window.subviews) if ([view.accessibilityIdentifier isEqual:@"creator-page"]) [view removeFromSuperview];
+    Styled s = styledPage(CGSizeMake(402, 874), 432, nil);
+    s.page.traitOverrides.userInterfaceIdiom = idiom;
+    s.scroll.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    s.stack.frame = CGRectOffset(s.stack.frame, 0, MIN(kOverhangMost, statusInset));
+    [window addSubview:s.page];
+    [s.page updateTraitsIfNeeded];
+    UIView *hero = findClassIn(s.stack, @"SGRArtistHero");
+    scrollStyled(s, 0);
+    HARNESS_CHECK(hero.window == window && [hero convertPoint:CGPointZero toView:nil].y == 0);
+    HARNESS_CHECK(hero.traitCollection.userInterfaceIdiom == idiom);
+    return s;
+}
+
+static void showPhoto(Styled s, UIImage *image) {
+    UIImageView *source = (UIImageView *)findClassIn(s.header, @"UIImageView");
+    source.image = image;
+    observed(source);
+}
+
+static void checkPageInk(UIWindow *window) {
+    // A theme whose Detail page is light or dark over a base of the other, a light theme, and none.
+    NSArray *themes = @[@{@"": themeOf(NO), @"detail": themeOf(YES)}, @{@"": themeOf(YES), @"detail": themeOf(NO)},
+                        @{@"": themeOf(YES)}, NSNull.null];
+    NSArray<NSNumber *> *lights = @[@YES, @NO, @YES, @NO];
+    for (NSUInteger i = 0; i < themes.count; i++) for (NSNumber *mode in @[@(SGBackgroundDefault), @(SGBackgroundSolid)]) {
+        NSNumber *light = lights[i];
+        SGRSetTokenTheme(themes[i] == NSNull.null ? nil : themes[i]);
+        backgroundMode = mode.integerValue;
+        Styled s = statusPage(window, UIUserInterfaceIdiomPhone);
+        SGRStretchHero *hero = (SGRStretchHero *)findClassIn(s.stack, @"SGRArtistHero");
+        if (darkInk(hero) != light.boolValue || topShade(hero) != 0)
+            HARNESS_FAIL(@"no photo, theme %lu, %@ page, background %@: %@ content, shade %.2f", (unsigned long)i, light.boolValue ? @"light" : @"dark", mode,
+                         hero.darkStatus ? @"dark" : @"light", topShade(hero));
+        showPhoto(s, light.boolValue ? darkPhoto() : brightTopPhoto());
+        HARNESS_AWAIT(darkInk(hero) != light.boolValue);
+        HARNESS_CHECK(topShade(hero) == 0 && areaContrast(hero, 0) >= 3 && areaContrast(hero, 268) >= 3);
+        showPhoto(s, light.boolValue ? brightTopPhoto() : darkPhoto());
+        HARNESS_AWAIT(darkInk(hero) == light.boolValue);
+    }
+    backgroundMode = SGBackgroundDefault;
+}
+
+// Text on the sides alone on an iPad; a home button's phone has its clock in the middle.
+static void checkShortBar(UIWindow *window) {
+    for (NSNumber *phone in @[@NO, @YES]) {
+        statusInset = phone.boolValue ? 20 : 24;
+        Styled s = statusPage(window, phone.boolValue ? UIUserInterfaceIdiomPhone : UIUserInterfaceIdiomPad);
+        SGRStretchHero *hero = (SGRStretchHero *)findClassIn(s.stack, @"SGRArtistHero");
+        UIView *picture = [hero valueForKey:@"picture"];
+        showPhoto(s, brightTopPhoto());
+        HARNESS_AWAIT(darkInk(hero));
+        showPhoto(s, brightMiddlePhoto(picture.bounds.size));
+        if (phone.boolValue) HARNESS_AWAIT(((void)darkInk(hero), topShade(hero) > 0));
+        else {
+            HARNESS_AWAIT(!darkInk(hero));
+            HARNESS_CHECK(topShade(hero) == 0);
+        }
+    }
+    statusInset = 59;
+}
+
+static void checkStatus(UIWindow *window) {
+    Styled s = statusPage(window, UIUserInterfaceIdiomPhone);
+    SGRStretchHero *hero = (SGRStretchHero *)findClassIn(s.stack, @"SGRArtistHero");
+    UIImageView *source = (UIImageView *)findClassIn(s.header, @"UIImageView");
+    void (^show)(UIImage *) = ^(UIImage *image) { source.image = image; observed(source); };
+    HARNESS_CHECK(!darkInk(hero));
+
+    show(brightTopPhoto());
+    HARNESS_AWAIT(darkInk(hero));
+    checkUnshaded(hero, @"bright photo");
+    // Where the photo's black half starts.
+    UIView *picture = [hero valueForKey:@"picture"];
+    CGFloat middle = [picture convertPoint:CGPointMake(0, CGRectGetMidY(picture.bounds)) toView:nil].y;
+    scrollStyled(s, middle);
+    HARNESS_CHECK(!darkInk(hero) && topShade(hero) == 0);
+    scrollStyled(s, 0);
+    HARNESS_CHECK(darkInk(hero));
+    checkUnshaded(hero, @"bright photo, scrolled back");
+    s.scroll.contentOffset = CGPointMake(0, -60);
+    HARNESS_CHECK(darkInk(hero) && hero.stretch == 60);
+    checkUnshaded(hero, @"bright photo, pulled");
+    s.scroll.contentOffset = CGPointZero;
+
+    show(darkPhoto());
+    HARNESS_AWAIT(!darkInk(hero));
+    HARNESS_CHECK(topShade(hero) == 0 && areaContrast(hero, 0) >= 3 && areaContrast(hero, 268) >= 3);
+
+    show(helmetPhoto(picture.bounds.size));
+    HARNESS_AWAIT(darkInk(hero));
+    HARNESS_CHECK(topShade(hero) == 0 && areaContrast(hero, 0) >= 3 && areaContrast(hero, 268) >= 3);
+    NSData *clock = statusColumn(hero, 40, 140), *battery = statusColumn(hero, 335, 40);
+    for (int y = 0; y < 140; y++) {
+        int level = ((const uint8_t *)clock.bytes)[y * 4];
+        if (abs(level - kWallLevel) > 3) HARNESS_FAIL(@"helmet photo: the wall is drawn %d at %d", level, y);
+    }
+    const uint8_t *arc = battery.bytes;
+    if (arc[5 * 4] > 3 || abs(arc[30 * 4] - kWallLevel) > 3)
+        HARNESS_FAIL(@"helmet photo: the rim is drawn %d, the light inside it %d", arc[5 * 4], arc[30 * 4]);
+
+    show(darkPhoto());
+    HARNESS_AWAIT(!darkInk(hero));
+    show(fadingPhoto());
+    HARNESS_AWAIT(darkInk(hero));
+    CGFloat away = inkChange(s, hero, 0, middle), back = inkChange(s, hero, middle, 0);
+    if (away - back < 20) HARNESS_FAIL(@"fading photo: the ink changes at %.0f and back at %.0f", away, back);
+
+    // White on the clock's side and black on the other: one ink, shaded until it reads on both and no further.
+    show(splitTopPhoto());
+    HARNESS_AWAIT(((void)darkInk(hero), topShade(hero) > 0));
+    double least = MIN(areaContrast(hero, 0), areaContrast(hero, 268));
+    if (least < 3 || least > 4) HARNESS_FAIL(@"split photo: the content reads at %.2f", least);
+    for (NSNumber *x in @[@40, @362]) {
+        const uint8_t *px = statusColumn(hero, x.doubleValue, 150).bytes;
+        for (int y = 0; y < 150; y++) {
+            if (y && abs(px[y * 4] - px[(y - 1) * 4]) > 4) HARNESS_FAIL(@"split photo: the shade has an edge at (%@, %d)", x, y);
+        }
+        HARNESS_CHECK(px[149 * 4] == (x.intValue == 40 ? 255 : 0));
+    }
+
+    show(brightTopPhoto());
+    HARNESS_AWAIT(darkInk(hero) && topShade(hero) == 0);
+    show(darkPhoto());
+    HARNESS_AWAIT(!darkInk(hero));
+    pickStyle(s, SGRArtistPhotoCircle);
+    show(brightTopPhoto());
+    HARNESS_AWAIT(darkInk(hero));
+    storeStyle(SGRArtistPhotoClassic);
+    checkPageInk(window);
+    checkShortBar(window);
+}
+
+@interface StatusScene : UIResponder <UIWindowSceneDelegate>
+@property (nonatomic, strong) UIWindow *window;
+@end
+@implementation StatusScene
+- (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
+    UIWindow *window = self.window = [[StatusWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
+    window.traitOverrides.displayScale = kShotScale;
+    window.rootViewController = [UIViewController new];
+    [window makeKeyAndVisible];
+    // Not on the main queue, which the photo's sample comes back on.
+    [NSRunLoop.mainRunLoop performBlock:^{
+        checkStatus(window);
+        puts("PASS artist photo status");
+        exit(0);
+    }];
+}
+@end
+
+#endif
+
+static int runMode(int argc, char *argv[]) {
     @autoreleasepool {
         NSString *mode = argc > 1 ? @(argv[1]) : @"";
         if ([mode isEqualToString:@"layout"]) {
@@ -1034,6 +1329,7 @@ int main(int argc, char *argv[]) {
             checkStyles(argc > 2 ? argv[2] : NULL);
             return 0;
         }
+        if ([mode isEqualToString:@"status"]) return UIApplicationMain(argc, argv, nil, nil);
         if ([mode isEqualToString:@"off"]) {
             HARNESS_CHECK(argc > 3);
             Page p = makePage(fixtureNamed(@(argv[2])));
@@ -1133,6 +1429,11 @@ int main(int argc, char *argv[]) {
                 ArtistPosterReply(frame);
                 HARNESS_AWAIT(fieldOf(p).paletteColor && sameColour(fieldOf(p).fieldColor, movieColor));
                 HARNESS_CHECK(sameColour([p.hero valueForKey:@"fieldColor"], movieColor));
+                [p.hero layoutIfNeeded];
+                CAGradientLayer *shade = [p.hero valueForKey:@"titleShade"];
+                HARNESS_CHECK(!shade.hidden && shade.colors.count);
+                UIColor *ink = [UIColor colorWithCGColor:(__bridge CGColorRef)shade.colors.lastObject];
+                HARNESS_CHECK(sameColour([ink colorWithAlphaComponent:1], movieColor));
                 HARNESS_CHECK(pictureOf(p).image == spotify && !visionPasses);
                 more.accessibilityIdentifier = @"Components.UI.ContextMenuButton-0123456789abcdefghijk2";
                 [p.hero updateAppleArtwork:header name:@"Next Artist"];
@@ -1201,4 +1502,10 @@ int main(int argc, char *argv[]) {
 #endif
         HARNESS_FAIL(@"unknown mode %@", mode);
     }
+}
+
+int main(int argc, char *argv[]) {
+    int status = runMode(argc, argv);
+    if (!status) printf("PASS artist photo %s\n", argv[1]);
+    return status;
 }

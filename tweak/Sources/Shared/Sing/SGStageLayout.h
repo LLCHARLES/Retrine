@@ -1,7 +1,7 @@
 #import "Sing.h"
 
 static inline NSString *stagePartName(SGStagePlace place) {
-    return @[@"voice", @"drums", @"bass", @"other", @"band"][place];
+    return @[@"voice", @"drums", @"bass", @"other", @"guitar", @"piano", @"band"][place];
 }
 
 static inline NSString *spotKey(SGStagePlace place, BOOL angle) {
@@ -22,8 +22,8 @@ static inline NSString *SGStagePresetKey(NSInteger slot) {
 }
 
 // A slot is a complete snapshot of these preferences, never an arbitrary defaults overlay.
-static inline NSDictionary<NSString *, NSArray<NSNumber *> *> *SGStageLayoutRanges(void) {
-    static NSDictionary *ranges;
+static inline NSDictionary<NSString *, NSArray<NSNumber *> *> *SGStageLayoutFields(BOOL six) {
+    static NSDictionary *ranges, *legacy;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         NSMutableDictionary *fields = [@{
@@ -36,8 +36,16 @@ static inline NSDictionary<NSString *, NSArray<NSNumber *> *> *SGStageLayoutRang
             fields[spreadKey(place)] = fields[gainKey(place)] = @[@0, @2];
         }
         ranges = fields.copy;
+        for (int place = SGStageGuitar; place <= SGStagePiano; ++place) {
+            [fields removeObjectsForKeys:@[spotKey(place, YES), spotKey(place, NO), spreadKey(place), gainKey(place)]];
+        }
+        legacy = fields.copy;
     });
-    return ranges;
+    return six ? ranges : legacy;
+}
+
+static inline NSDictionary<NSString *, NSArray<NSNumber *> *> *SGStageLayoutRanges(void) {
+    return SGStageLayoutFields(YES);
 }
 
 static inline BOOL SGStageValidNumber(id value, double low, double high, BOOL integer) {
@@ -56,7 +64,7 @@ enum { kSGStageNameLimit = 48 };
 static inline BOOL SGStageValidPreset(NSDictionary *preset) {
     if (![preset isKindOfClass:NSDictionary.class]) return NO;
     NSString *name = preset[@"name"];
-    NSDictionary *fields = SGStageLayoutRanges();
+    NSDictionary *fields = SGStageLayoutFields(preset[gainKey(SGStageGuitar)] != nil);
     if (preset.count != fields.count + (name != nil)) return NO;
     if (name && (![name isKindOfClass:NSString.class] || !name.length || name.length > kSGStageNameLimit)) return NO;
     for (NSString *key in fields) if (!SGStageValidField(key, preset[key])) return NO;

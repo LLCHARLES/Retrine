@@ -19,6 +19,7 @@ typedef NS_ENUM(NSInteger, SGActionStyle) {
 @interface SGModRow : NSObject
 @property (nonatomic, copy) NSString *title;
 @property (nonatomic, copy) NSString *subtitle;
+@property (nonatomic) BOOL redactsDiagnosticText;
 // More words the search finds this row by, after its title, subtitle and the pages above it: the names a setting is
 // looked for by and its title does not hold ("CarPlay" for the Activity card), one per line in this language.
 @property (nonatomic, copy) NSString *searchKeywords;

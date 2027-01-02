@@ -181,7 +181,9 @@ come late, out of order, or not at all.
   or `FAIL`, and the app exits with it; on the sources before the fix it read 6 of 23.
 - `artwork` switches tracks while the native cover lags, delivers an older request after two skips,
   and plays a track offline. It checks the bridge and field by color, including a swipe where an
-  untagged bitmap arrives late and the displayed owner must not change.
+  untagged bitmap arrives late and the displayed owner must not change. It first opens, settles, closes and interrupts
+  the lyrics' blur over the real motion view: a full-height clip's own foot blur is hidden only while theirs is whole,
+  and a mirrored foot, a still's and the full-width cover's stay as they were.
   Run `python3 harness/player/ui-check.py artwork` for the verdict and simulator cleanup.
 - `python3 harness/player/ui-check.py landscape-owner` counts ticks on both real karaoke pages. While the
   landscape window fades in or out, both pages must tick. With landscape opaque, portrait must not tick;
@@ -309,6 +311,8 @@ come late, out of order, or not at all.
   during lookup and playback. It checks the Still and Colors fallbacks, switching the main background
   to Still and then Fluid, the hold switch, and the existing Full-screen cover and Visualizer preferences.
   It also covers Low Power Mode, the pinned card's layout and accessibility, and cleanup when the page closes.
+  Last, it draws Blur behind controls over a flat dark backdrop, which must come out within 2 of 255 everywhere, and
+  over stripes, which must lose their detail but keep their average color and show no edge at either end.
   Run `sh harness/player/settings-check.sh` for the scenario verdict.
 - `preview` hides the live player's background plane, opens the Player page in Still, and picks
   Animated on it. The card looks the track's clip up itself: nothing is asked for before the page or while Still
@@ -357,7 +361,8 @@ come late, out of order, or not at all.
   checks the digits at least 12pt under the bar and the badge at least 8pt under it with its text on the times'
   baseline (the Music app's player: 14pt and 9.5pt), the badge's words (High Quality), its shape and fill as the
   Music app's (18.33pt tall, circular corners a capsule's are not, light 17 of 255; issue #27, 12 of 13 before it)
-  and a more opaque fill under Increase Contrast, the bar's fill and track
+  and a more opaque fill under Increase Contrast, Stage's Dolby Atmos in both looks (no fill, Avenir geometric type, the
+  double-D as tall as the capitals and on the times' baseline) and the pill back after it, the bar's fill and track
   translucent (opacity 0.5–0.7 and 0.15–0.25), the fill lit whole and the times a step lower while a finger scrubs
   (the badge staying put) and back after, the details (glyph, tier, About 160 kbps, a sentence, the footnote naming
   Spotify's High) always in dark glass — on iOS 26+ without Reduce Transparency via `SGAudioQualityGlassBackground`
@@ -441,7 +446,7 @@ come late, out of order, or not at all.
   changes under an opaque landscape window must also schedule zero portrait preparations. Closing the window must
   schedule just one and present the latest cover on the first portrait drawable.
   `fluid-fragment-check.sh` separately checks Metal's active texture bindings for settled and fading copies, plus the
-  `showVertex`/`showFragment` pipeline and 64-byte `ShowU` layout.
+  `showVertex`/`showFragment` pipeline and 80-byte `ShowU` layout.
   `backdrop-ink-check.sh` checks `SGRInkSolve` and `SGRRestyle.m`'s color backdrop sampling (`SGRInkFor`,
   `SGRInkPlainColor`, hue-change notifications, split fields and Increase Contrast) on Mac Catalyst.
   `motion-lifecycle-check.sh` checks `PlayerField.x` and `PlayerMotion.x` clip retention through cancelled closes and

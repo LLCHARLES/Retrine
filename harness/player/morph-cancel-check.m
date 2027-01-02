@@ -71,6 +71,9 @@ static UIImage *SGRPlayerOpeningArtwork(void) { return openingPoster ?: currentA
 #define SGRPlayerBackdropShowing() YES
 #define SGRPlayerField() ((CoverOwner *)nil)
 #define SGRInlineGlassSource(shift) nil
+#define SGRUIKitTabBarOn() NO
+#define SGRSideways(view) NO
+static CGFloat (^SGPlayerBarDrop)(void);
 #define SGRCopyBarGlass(glass) [UIView new]
 #define SGRLookDrawCard(card, picture) [(card).layer renderInContext:(picture).CGContext]
 #define SGRExtraCovers() ((CoverOwner *)nil)

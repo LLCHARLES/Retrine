@@ -296,6 +296,10 @@ BOOL SGRHeroCoversStatusBar(UIView *hero) {
         CGRectGetMaxY(frame) >= window.safeAreaInsets.top;
 }
 
+BOOL SGRHeroTakesDarkStatus(UIView *hero) {
+    return [hero isKindOfClass:objc_lookUpClass("SGRStretchHero")] && ((SGRStretchHero *)hero).darkStatus;
+}
+
 static UIView *fullBleedBehind(UIView *info) {
     for (UIView *host = info.superview; host && host != info.window; host = host.superview) {
         if ([host isKindOfClass:UIImageView.class] && ((UIImageView *)host).image) return host;
@@ -358,7 +362,7 @@ static UIView *fullBleedBehind(UIView *info) {
     __weak UIScrollView *_clipScroll;
     __weak UIView *_clipPage;
     __weak UIView *_clipHero;
-    BOOL _coversStatusBar;
+    BOOL _coversStatusBar, _darkStatus;
     CGFloat _collapsed;
     BOOL _beside, _besideFonts, _coverRTL;
     CGRect _leadingArt;
@@ -456,7 +460,6 @@ static UIView *fullBleedBehind(UIView *info) {
         _title.textColor = UIColor.whiteColor;
         _creator.textColor = _length.textColor = _about.textColor = SGRStockPageSecondary();
     }
-    if (!_themed && palette) [self sgr_updateHeroStatus];
     _themed = palette != nil;
     [self sgr_styleLogo:palette];
     if (_play.cutOut) [self sgr_fillPlay];
@@ -1248,9 +1251,10 @@ BOOL SGRCoverBesideEligible(UIView *space) {
 
 - (void)sgr_updateHeroStatus {
     if (!SGRThemeHeaderCoverageChanged || !self.window) return;
-    BOOL covered = SGRHeroCoversStatusBar(_clipHero);
-    if (_coversStatusBar == covered) return;
+    BOOL covered = SGRHeroCoversStatusBar(_clipHero), dark = covered && SGRHeroTakesDarkStatus(_clipHero);
+    if (_coversStatusBar == covered && _darkStatus == dark) return;
     _coversStatusBar = covered;
+    _darkStatus = dark;
     SGRThemeHeaderCoverageChanged(_clipPage);
 }
 
@@ -1262,7 +1266,7 @@ BOOL SGRCoverBesideEligible(UIView *space) {
         _clipHero = hero;
         if ([hero isKindOfClass:stretch]) ((SGRStretchHero *)hero).statusInfo = self;
     }
-    if (_clipPage != page) _coversStatusBar = NO;
+    if (_clipPage != page) _coversStatusBar = _darkStatus = NO;
     _clipPage = page;
     if (scroll != _clipScroll) {
         [_clipScroll removeObserver:self forKeyPath:@"contentOffset" context:kClipScrollContext];
@@ -1491,7 +1495,7 @@ BOOL SGRCoverBesideEligible(UIView *space) {
     [super didMoveToWindow];
     if (self.window && _compactTitle && _clipsUnderBar) [self clipUnderTopBar];
     else if (self.window) [self sgr_updateHeroStatus];
-    else _coversStatusBar = NO;
+    else _coversStatusBar = _darkStatus = NO;
     if (SGRThemeEnabled() || _themed) [self sgr_refreshTheme];
     UIView *page = _compactTitle.superview;
     if (page && ![self isDescendantOfView:page]) SGRDetachCompactTitle(page, self);

@@ -203,7 +203,65 @@ static void checkQueueColumnCover(UIView *overlay, UIView *host) {
     checkSleeve(1, 1, 12);
 }
 
+- (void)checkQueueReturn {
+    extern void SGRHarnessReport(SPTPlayerState *state);
+    SGRHarnessSetReduceMotion(NO);
+    [self layOut];
+    HARNESS_CHECK(SGRPlayerTwoColumns() && SGRPlayerLyricsOpen());
+    UIView *overlay = firstOfClass(_host, @"SGRPlayerLyricsOverlay");
+    UIView *stage = [overlay valueForKey:@"stage"], *lyrics = [overlay valueForKey:@"madeLyrics"];
+    SGRGlyphButton *queue = (id)SGRFindByIdentifier(_host, @"retrine.player.queue", NULL);
+    HARNESS_CHECK(queue && lyrics.window);
+    NSMutableArray *tracks = [NSMutableArray array];
+    for (NSString *title in @[@"Afterglow", @"Horizons", @"Drift", @"Nightfall", @"Sunrise"]) {
+        SPTPlayerTrack *track = [SPTPlayerTrack new];
+        [track setValue:[@"spotify:track:" stringByAppendingString:title] forKey:@"URI"];
+        [track setValue:title forKey:@"trackTitle"];
+        [track setValue:@"Retrine" forKey:@"artistName"];
+        NSMutableDictionary *metadata = [NSMutableDictionary dictionaryWithDictionary:SGPlayerState().track.metadata];
+        metadata[@"title"] = title;
+        [track setValue:metadata forKey:@"metadata"];
+        [tracks addObject:track];
+    }
+    [SGPlayerState() setValue:tracks forKey:@"future"];
+    SGRHarnessReport(SGPlayerState());
+    queue.onTap();
+    UITableView *list = (id)SGRFindByIdentifier(stage, @"retrine.queue", NULL);
+    HARNESS_CHECK(list);
+    NSIndexPath *(^checkQueue)(void) = ^{
+        HARNESS_AWAIT(!lyrics.window && list.layer.presentationLayer.opacity == 1 && list.visibleCells.count);
+        HARNESS_CHECK(SGRPlayerQueueSideShown() && list.window && list.superview == stage &&
+                      !list.hidden && list.alpha == 1 && !CGRectIsEmpty(list.frame) && CGRectEqualToRect(list.frame, stage.bounds));
+        NSIndexPath *path = [NSIndexPath indexPathForRow:0 inSection:list.numberOfSections - 1];
+        UITableViewCell *cell = [list cellForRowAtIndexPath:path];
+        HARNESS_CHECK(cell);
+        CGPoint point = [cell convertPoint:CGPointMake(CGRectGetMidX(cell.bounds), CGRectGetMidY(cell.bounds)) toView:self.window];
+        HARNESS_CHECK([[self.window hitTest:point withEvent:nil] isDescendantOfView:cell]);
+        return path;
+    };
+    NSIndexPath *path = checkQueue();
+    for (NSUInteger i = 0; i < 2; i++) {
+        [list.delegate tableView:list didSelectRowAtIndexPath:path];
+        HARNESS_CHECK(SGPlayerState().track == tracks[i]);
+        [self configureCoverForTrack:SGPlayerState().track];
+        HARNESS_AWAIT([list numberOfRowsInSection:list.numberOfSections - 1] == (NSInteger)(tracks.count - i - 1));
+        checkQueue();
+        for (NSUInteger turn = 0; turn < 2; turn++) {
+            SGRPlayerToggleLyrics();
+            HARNESS_CHECK(!list.window && SGRPlayerLyricsOpen());
+            HARNESS_AWAIT(lyrics.window && !lyrics.hidden && lyrics.layer.presentationLayer.opacity == 1);
+            queue.onTap();
+            path = checkQueue();
+        }
+    }
+    NSLog(@"[harness] adaptive checks: PASS (queue return)");
+}
+
 - (void)runAdaptiveChecks {
+    if (getenv("HARNESS_QUEUE_RETURN")) {
+        afterState(PLAYER_GATE(SGRNowPlayingArtwork(NULL, NULL) != nil), ^{ [self checkQueueReturn]; });
+        return;
+    }
     extern BOOL HarnessLyricsMoving(void);
     BOOL checkCompactHeader = !getenv("HARNESS_NO_LYRICS");
     BOOL checkLandscapeBadge = getenv("HARNESS_LANDSCAPE") != NULL;

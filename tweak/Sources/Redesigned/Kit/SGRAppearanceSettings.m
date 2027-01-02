@@ -84,15 +84,28 @@ NSArray<SGModSection *> *SGRAppearanceSections(void) {
                        SGL(@"settings.appearance.saved_mark.dot", @"Dot"),
                        SGL(@"settings.appearance.saved_mark.heart", @"Heart"),
                        SGL(@"settings.appearance.saved_mark.star", @"Star")];
+    SGRSavedMark (^storedMark)(void) = ^{ return SGRSavedMarkFrom(SGInt(SGRKeySavedMark, -1), SGHidden(SGRKeyPlainCheck)); };
     SGModRow *mark = SGMenuRow(SGL(@"settings.appearance.saved_mark.title", @"Saved mark"), marks,
-        ^NSString *{ return marks[(NSUInteger)SGRSavedMarkFrom(SGInt(SGRKeySavedMark, -1), SGHidden(SGRKeyPlainCheck))]; },
+        ^NSString *{ return marks[(NSUInteger)storedMark()]; },
         ^(NSInteger index) {
-            SGRestartWillChange(SGRKeySavedMark, ^id { return @(SGRSavedMarkFrom(SGInt(SGRKeySavedMark, -1), SGHidden(SGRKeyPlainCheck))); });
+            SGRestartWillChange(SGRKeySavedMark, ^id { return @(storedMark()); });
             SGSetInt(SGRKeySavedMark, index);
         });
     mark.subtitle = [NSString stringWithFormat:@"%@. %@",
         SGL(@"settings.appearance.saved_mark.subtitle", @"Show Spotify's circled tick on saved songs, or a checkmark, dot, or heart in the accent color"),
         SGL(@"settings.appearance.saved_mark.plain_plus", @"Plain checkmark also removes the circle around the plus.")];
+    NSArray *positions = @[SGL(@"settings.appearance.saved_mark.trailing", @"Trailing"),
+                           SGL(@"settings.appearance.saved_mark.leading", @"Leading")];
+    SGRSavedMarkPosition (^storedPosition)(void) = ^{
+        return SGRSavedMarkPositionFrom(SGInt(SGRKeySavedMarkPosition, SGRSavedMarkPositionTrailing));
+    };
+    SGModRow *position = SGMenuRow(SGL(@"settings.appearance.saved_mark.position", @"Star position"), positions,
+        ^NSString *{ return positions[storedPosition()]; },
+        ^(NSInteger index) {
+            SGRestartWillChange(SGRKeySavedMarkPosition, ^id { return @(storedPosition()); });
+            SGSetInt(SGRKeySavedMarkPosition, index);
+        });
+    position.visible = ^BOOL { return storedMark() == SGRSavedMarkStar; };
     SGModSection *accent = SGSection(SGL(@"settings.appearance.accent.header", @"Accent"), @[
         SGWithSymbol(SGSearchIdentified(mode, SGRKeyAccentAuto), @"paintbrush"),
         SGRAccentRow(),
@@ -184,7 +197,8 @@ NSArray<SGModSection *> *SGRAppearanceSections(void) {
     NSMutableArray *pages = [@[
         SGWithSymbol(moving, @"play.rectangle"),
         SGWithSymbol(bars, @"waveform"),
-        SGWithSymbol(SGSearchIdentified(mark, SGRKeySavedMark), @"checkmark"),
+        SGWithSymbol(SGNeedsRestart(SGSearchIdentified(mark, SGRKeySavedMark)), @"checkmark"),
+        SGWithSymbol(SGNeedsRestart(SGSearchIdentified(position, SGRKeySavedMarkPosition)), @"star"),
         SGWithSymbol(SGSearchIdentified(explicit, SGRKeyExplicitBadgeStyle), @"e.square"),
         SGWithSymbol(beside, @"rectangle.split.2x1"),
         SGWithSymbol(SGSearchIdentified(buttons, SGRKeyFlatHeaderButtons), @"play.circle"),

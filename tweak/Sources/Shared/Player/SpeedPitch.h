@@ -156,14 +156,15 @@ BOOL SGPlayerMusicOutputRestarting(void);
 // Nonblocking, no allocation; End only after a successful Begin. No nesting.
 BOOL SGPlayerBeginProcessing(AudioUnit output);
 void SGPlayerEndProcessing(void);
-// Called under shared admission: effects first, then mandatory per-output
-// control, then the reader. Register once at launch; callbacks never wait.
+// Under shared admission: raw music reader, voice, effects, mandatory output
+// control, mute, then output reader. Readers must not modify buffers or wait.
 typedef void (*SGPlayerOutputProcessor)(AudioUnitRenderActionFlags *flags, UInt32 frames, AudioBufferList *data);
 // Effects receive normalized float lanes, with headroom preserved until output
 // control and final quantization. False leaves the lanes unchanged.
 typedef BOOL (*SGPlayerOutputEffects)(float *left, float *right, UInt32 frames, double sampleRate, uint64_t hostTime);
 void SGPlayerSetOutputProcessing(SGPlayerOutputEffects effects, SGPlayerOutputProcessor reader);
 void SGPlayerSetOutputEffects(SGPlayerOutputEffects effects);
+void SGPlayerSetRawOutputReader(SGPlayerOutputProcessor reader);
 void SGPlayerSetOutputReader(SGPlayerOutputProcessor reader);
 // Control side only. Gain/limiter settings for music outputs, independent of
 // shared-effect admission. Sleep-timer gain remains independent of this switch.

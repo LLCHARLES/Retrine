@@ -11,6 +11,8 @@
 #define CHECK(cond) do { if (!(cond)) { fprintf(stderr, "FAILED line %d: %s\n", __LINE__, #cond); exit(1); } } while (0)
 
 @interface FakeState : NSObject
+@property (nonatomic, strong) id track;
+@property (nonatomic, copy) NSDictionary *metadata;
 @property (nonatomic) double duration, playbackSpeed;
 @property (nonatomic) BOOL isPaused;
 @end
@@ -42,7 +44,7 @@ void SGAddPlayerStateObserver(id<SGPlayerStateObserver> value) { observer = valu
 NSString *SGKaraokePlayingTrack(void) { return track; }
 NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *key) { return [key isEqual:track] ? lines : nil; }
 NSInteger SGKaraokePositionMs(void) { return position; }
-NSInteger SGInt(NSString *key, NSInteger fallback) { return [key isEqual:SGKeyLyricsDelay] ? delay : fallback; }
+NSInteger SGLyricsDelayMs(void) { return delay; }
 NSInteger SGLyricsTrackOffsetMs(NSString *key) { return [key isEqual:@"c"] ? 4000 : 0; }
 NSInteger SGLyricsRouteOffsetMs(void) { return route; }
 void SGRSeekTapForget(void) { pending = NO; }
@@ -314,6 +316,24 @@ int main(void) {
         SGRChorusJump();
         CHECK(([seeks isEqual:@[@20000, @55000, @84000]]));
 
+        track = @"sections";
+        lines = nil;
+        state.track = state;
+        state.metadata = @{@"sections": @"[{\"start\":0},{\"start\":30},{\"start\":80}]"};
+        report(0);
+        SGRChorusMarks *dividers = [SGRChorusMarks layer];
+        dividers.contentsScale = 2;
+        [dividers placeOn:CGRectMake(0, 0, 400, 6)];
+        [dividers layoutIfNeeded];
+        CHECK(dividers.sublayers.count == 2 && dividers.sublayers.firstObject.position.x == 60 &&
+              dividers.sublayers.lastObject.position.x == 160);
+        SGRChorusJump();
+        CHECK(seeks.lastObject.integerValue == 30000);
+        state.metadata = @{@"chapters": @[@{@"startMs": @17000, @"title": @"Verse"}, @{@"startMs": @62000, @"title": @"Chorus"}]};
+        report(0);
+        SGRChorusJump();
+        CHECK(seeks.lastObject.integerValue == 62000);
+        state.track = nil;
         track = nil;
         SGRChorusRead();
         CHECK(!SGRChorusStretches(400).count);

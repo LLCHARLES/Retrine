@@ -186,11 +186,58 @@ SGRLyricsBackgroundKind SGRActiveLyricsBackground(void) {
 
 static char kControlsBlur, kControlsStack, kControlsTitle;
 
-@interface SGRPlayerBlurMask : UIView
+@interface CAFilter : NSObject
++ (instancetype)filterWithType:(NSString *)type;
 @end
-@implementation SGRPlayerBlurMask
-+ (Class)layerClass { return CAGradientLayer.class; }
+
+static const CGFloat kControlsBlurRadius = 20;   // points
+// The share of the view's height, at each end, over which the radius eases from nothing to whole.
+static const CGFloat kControlsBlurEase = 0.2;
+
+// Its alpha scales the blur's radius. The same either way up.
+static CGImageRef controlsBlurMask(void) {
+    static UIImage *mask;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        enum { kWidth = 16, kRows = 256 };
+        UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat new];
+        format.scale = 1;
+        format.preferredRange = UIGraphicsImageRendererFormatRangeStandard;
+        mask = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(kWidth, kRows) format:format]
+            imageWithActions:^(UIGraphicsImageRendererContext *context) {
+                for (int row = 0; row < kRows; row++) {
+                    CGFloat t = MIN(1, (CGFloat)MIN(row, kRows - 1 - row) / (kRows - 1) / kControlsBlurEase);
+                    [[UIColor colorWithWhite:0 alpha:t * t * (3 - 2 * t)] setFill];
+                    UIRectFill(CGRectMake(0, row, kWidth, 1));
+                }
+            }];
+    });
+    return mask.CGImage;
+}
+
+// What lies behind it, blurred live in its own colors: a system material lays a gray tint over it, and a blur faded
+// by its alpha shows the sharp picture through. Here the radius eases to nothing instead, so neither end shows.
+@interface SGRPlayerControlsBlurView : UIView
 @end
+@implementation SGRPlayerControlsBlurView
++ (Class)layerClass { return NSClassFromString(@"CABackdropLayer"); }
+@end
+
+static UIView *newControlsBlur(void) {
+    if (!NSClassFromString(@"CABackdropLayer")) return nil;
+    CAFilter *filter = [NSClassFromString(@"CAFilter") filterWithType:@"variableBlur"];
+    if (!filter) return nil;
+    [filter setValue:@(kControlsBlurRadius) forKey:@"inputRadius"];
+    [filter setValue:(__bridge id)controlsBlurMask() forKey:@"inputMaskImage"];
+    // The screen's sides blur against themselves, not against the clear past them.
+    [filter setValue:@YES forKey:@"inputNormalizeEdges"];
+    UIView *blur = [SGRPlayerControlsBlurView new];
+    blur.layer.filters = @[filter];
+    blur.accessibilityIdentifier = @"retrine.player.controlsBlur";
+    blur.userInteractionEnabled = NO;
+    blur.accessibilityElementsHidden = YES;
+    return blur;
+}
 
 static BOOL controlsBlurEnabled(void) {
     return SGHidden(SGRKeyPlayerControlsBlur) && !SGOptimizedModeActive() && !SGRReduceTransparency()
@@ -199,7 +246,7 @@ static BOOL controlsBlurEnabled(void) {
 
 void SGRPlayerPlaceControlsBlur(UIView *background, CGFloat titleTop, CGFloat bottom) {
     UIView *host = background.superview;
-    UIVisualEffectView *blur = objc_getAssociatedObject(background, &kControlsBlur);
+    UIView *blur = objc_getAssociatedObject(background, &kControlsBlur);
     if (!host || bottom <= titleTop || !controlsBlurEnabled()) {
         if (blur) {
             [blur removeFromSuperview];
@@ -210,25 +257,11 @@ void SGRPlayerPlaceControlsBlur(UIView *background, CGFloat titleTop, CGFloat bo
     CGFloat top = MAX(0, floor(titleTop - MIN(84, (bottom - titleTop) / 4)));
     CGRect frame = CGRectMake(0, top, host.bounds.size.width, ceil(bottom) - top);
     if (!blur) {
-        blur = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark]];
-        blur.accessibilityIdentifier = @"retrine.player.controlsBlur";
-        blur.userInteractionEnabled = NO;
-        blur.accessibilityElementsHidden = YES;
+        blur = newControlsBlur();
+        if (!blur) return;
         objc_setAssociatedObject(background, &kControlsBlur, blur, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    if (!CGRectEqualToRect(blur.frame, frame)) {
-        blur.frame = frame;
-        UIView *mask = blur.maskView;
-        if (!mask) {
-            mask = [SGRPlayerBlurMask new];
-            CAGradientLayer *fade = (CAGradientLayer *)mask.layer;
-            id clear = (id)UIColor.clearColor.CGColor, soft = (id)[UIColor colorWithWhite:0 alpha:0.64].CGColor;
-            fade.colors = @[clear, soft, soft, clear];
-            fade.locations = @[@0, @0.2, @0.87, @1];
-        }
-        mask.frame = blur.bounds;
-        blur.maskView = mask;
-    }
+    if (!CGRectEqualToRect(blur.frame, frame)) blur.frame = frame;
     if (blur.superview != host || host.subviews.lastObject == background)
         [host insertSubview:blur aboveSubview:background];
 }

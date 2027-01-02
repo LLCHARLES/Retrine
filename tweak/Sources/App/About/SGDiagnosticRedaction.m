@@ -5,6 +5,13 @@
 
 NSString *SGRedactDiagnostics(NSString *text, NSDictionary<NSString *, id> *preferences) {
     NSMutableSet<NSString *> *terms = [SGPrivatePreferenceKeys() mutableCopy];
+    id mirror = preferences[SGKeyLrcLibBaseURL];
+    if ([mirror isKindOfClass:NSString.class]) {
+        NSString *host = [NSURL URLWithString:mirror].host;
+        if (host.length) [terms addObject:host];
+        if ([host hasPrefix:@"["] && [host hasSuffix:@"]"] && host.length > 2)
+            [terms addObject:[host substringWithRange:NSMakeRange(1, host.length - 2)]];
+    }
     [terms addObject:SGKeySponsorBlockServer];
     [terms addObject:SGKeyLyricsOpenAIBaseURL];
     [terms addObject:@"spotifyglass.wireguard"];
@@ -54,5 +61,14 @@ NSString *SGRedactDiagnostics(NSString *text, NSDictionary<NSString *, id> *pref
     }];
     for (NSString *term in ordered)
         [safe replaceOccurrencesOfString:term withString:@"[redacted]" options:0 range:NSMakeRange(0, safe.length)];
-    return SGLogLine(safe);
+    safe = [SGLogLine(safe) mutableCopy];
+    static NSRegularExpression *mediaURI;
+    static dispatch_once_t mediaOnce;
+    dispatch_once(&mediaOnce, ^{
+        mediaURI = [NSRegularExpression regularExpressionWithPattern:
+            @"(?i:spotify(?::|%(?:25)*3[Aa])(?:track|episode)(?::|%(?:25)*3[Aa]))[A-Za-z0-9_-]+"
+            options:0 error:NULL];
+    });
+    [mediaURI replaceMatchesInString:safe options:0 range:NSMakeRange(0, safe.length) withTemplate:@"[redacted]"];
+    return safe;
 }

@@ -281,6 +281,10 @@ static void checkSavedMark(void) {
     NSArray *rows = SGRAppearanceSections().lastObject.rows;
     expect(named(rows, @"Plain checkmark") == nil, @"no Plain checkmark switch beside Saved mark");
     SGModRow *mark = named(rows, @"Saved mark");
+    SGModRow *position = named(rows, @"Star position");
+    expect(position.visible && !position.visible() && position.needsRestart &&
+           [position.searchIdentifier isEqual:@"spotifyglass.redesign.savedMarkPosition"] &&
+           [rows indexOfObject:position] == [rows indexOfObject:mark] + 1, @"Star position waits below Saved mark");
     expect([mark.menu isEqual:@[@"Spotify's", @"Plain checkmark", @"Dot", @"Heart", @"Star"]], @"exact saved mark choices");
     expect([mark.value() isEqualToString:@"Spotify's"], @"nothing stored is Spotify's");
     values[oldKey] = @YES;
@@ -293,8 +297,12 @@ static void checkSavedMark(void) {
     expect([values[newKey] isEqual:@3] && [mark.value() isEqualToString:@"Heart"], @"Heart stored and shown");
     mark.chosen(4);
     expect([values[newKey] isEqual:@4] && [mark.value() isEqualToString:@"Star"], @"Star stored and shown");
+    expect(position.visible() && [position.value() isEqual:@"Trailing"], @"Star defaults to trailing");
+    position.chosen(1);
+    expect([values[SGRKeySavedMarkPosition] isEqual:@1] && [position.value() isEqual:@"Leading"], @"Leading stored and shown");
     expect([values[oldKey] isEqual:@YES], @"the old switch is left as it was");
     mark.chosen(0);
+    expect(!position.visible(), @"switching away from Star hides the position row");
     expect([mark.value() isEqualToString:@"Spotify's"], @"Spotify's chosen wins over the old switch");
     [values removeObjectForKey:oldKey];
     values[newKey] = @(-1);

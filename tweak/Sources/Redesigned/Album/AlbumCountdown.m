@@ -215,10 +215,10 @@ void SGRAlbumPrereleaseUpdate(UIView *header, UIView *row) {
 
 void SGRAlbumCountdownUpdate(UIView *page, UIView *headerItem, NSString *uri, NSArray<NSString *> *metadata, NSDate *release) {
     SGRAlbumCountdown *badge = objc_getAssociatedObject(page, &kCountdown);
-    if (headerItem && ![uri hasPrefix:@"spotify:show:"]) release = release ?: headerDate(metadata);
+    if (headerItem && SGEnabled(SGRKeyAlbumCountdown) && ![uri hasPrefix:@"spotify:show:"]) release = release ?: headerDate(metadata);
     else release = nil;
     BOOL same = [badge.releaseDate isEqual:release] && (badge.uri == uri || [badge.uri isEqual:uri]);
-    if (!release || (!same && release.timeIntervalSinceNow <= 0) || !SGEnabled(SGRKeyAlbumCountdown)) {
+    if (!release || (!same && release.timeIntervalSinceNow <= 0)) {
         if (badge) {
             [badge removeFromSuperview];
             objc_setAssociatedObject(page, &kCountdown, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);

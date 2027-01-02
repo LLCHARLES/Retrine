@@ -33,7 +33,10 @@ UIViewController *SGRThemeSettingsPage(void) { return nil; }
 #undef SGRReduceTransparency
 BOOL SGRReduceTransparency(void) { return harnessSolidGlass || systemReduceTransparency(); }
 UIView *SGRAlbumPageOf(UIView *view) { return nil; }
-UIView *SGRArtistPageOf(UIView *view) { return nil; }
+UIView *SGRArtistPageOf(UIView *view) {
+    while (view && ![view.accessibilityIdentifier isEqual:@"creator-page"]) view = view.superview;
+    return view;
+}
 UIView *SGRPlaylistPageOf(UIView *view) { return nil; }
 void SGRLayoutPinnedTitle(UIView *page, UIView *title, UILabel *text) {}
 

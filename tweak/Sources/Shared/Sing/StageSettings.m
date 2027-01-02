@@ -163,11 +163,9 @@ UIViewController *SGStageSettingsPage(BOOL linksToKaraoke) {
     echo.neutral = @50;
     SGModRow *reverb = numberRow(SGL(@"settings.audioeffects.reverb.title", @"Reverb"), SGKeyStageReverb, 0, 100, 5, ^NSString *(double value) { return percent(value); });
     reverb.neutral = @50;
-    NSArray *parts = @[SGL(@"settings.stage.voice", @"Voice"), SGL(@"settings.karaoke.drums", @"Drums"),
-                       SGL(@"settings.karaoke.bass", @"Bass"), SGL(@"settings.karaoke.other", @"Other"), SGL(@"settings.stage.band", @"Band")];
     NSMutableArray *levels = [NSMutableArray array];
     for (SGStagePlace place = SGStageVoice; place < SGStagePlaces; ++place) {
-        SGModRow *level = SGSliderRow(parts[place], nil, 0, 200, 1, ^double { return SGStageGainOf(place) * 100; }, ^(double value) {
+        SGModRow *level = SGSliderRow(SGStagePartTitle(place), nil, 0, 200, 1, ^double { return SGStageGainOf(place) * 100; }, ^(double value) {
             SGSetStageGain(place, value / 100);
             [page.stage refresh];
         }, ^NSString *(double value) { return percent(value); });
@@ -175,8 +173,7 @@ UIViewController *SGStageSettingsPage(BOOL linksToKaraoke) {
         level.waitsOn = SGKeyStage;
         level.searchIdentifier = gainKey(place);
         level.visible = ^BOOL {
-            BOOL apart = SGHidden(SGKeyStageBands) || SGStagePartsApart();
-            return place == SGStageVoice || (place == SGStageBand) != apart;
+            return SGStagePlaceActive(place, SGHidden(SGKeyStageBands));
         };
         [levels addObject:level];
     }

@@ -75,6 +75,7 @@ UIViewController *SGLicensesPage(void) {
     SGModRow *lightVoice = SGLinkRow(SGL(@"settings.mod.licenses.light_voice_model.title", @"Karaoke's light voice model"), SGL(@"settings.mod.licenses.light_voice_model.subtitle", @"Mini-BS-RoFormer-18M · MIT License"),
                                      @"https://huggingface.co/HiDolen/Mini-BS-RoFormer-18M");
     SGModRow *stemsVoice = SGLinkRow(SGL(@"settings.mod.licenses.stems.title", @"Karaoke's instruments model"), SGL(@"settings.mod.licenses.stems.subtitle", @"SCNet · MIT License"), @"https://github.com/starrytong/SCNet");
+    SGModRow *six = SGLinkRow(SGL(@"settings.karaoke.model.six", @"SingSix"), SGL(@"settings.mod.licenses.six", @"BS-RoFormer SW by enerjazzer. Training code by ZFTurbo. The weights’ license is unknown."), @"https://huggingface.co/Retrine/retrine-models/tree/main/SingSix");
     return [[SGModPage alloc] initWithTitle:SGL(@"settings.mod.licenses.title", @"Licenses") intro:SGL(@"settings.mod.licenses.intro", @"The mod's own license, and the code from others it includes.") sections:@[
         SGSection(nil, @[mod, upstream, original]),
         SGSection(nil, @[SGWithSymbol(SGPageRow(photos, ^UIViewController *{ return photoCreditsPage(photos); }), @"photo.on.rectangle")]),
@@ -111,5 +112,8 @@ UIViewController *SGLicensesPage(void) {
                                             @"Core ML export, the Instruments model Karaoke downloads: My-Name-Is-Jeff, in float16, from "
                                             @"https://huggingface.co/My-Name-Is-Jeff/vitrine-sing.\n\n"
                                             @"Copyright (c) 2024 starrytong\n\n" stringByAppendingString:kMIT]),
+        SGSection(nil, @[six]),
+        SGSection(nil, @[SGLinkRow(@"Meta omniASR-CTC-300M v2", @"Apache-2.0 · Retrine/retrine-models",
+                                  @"https://huggingface.co/Retrine/retrine-models/tree/main/LyricsTiming")]),
     ] footer:nil];
 }

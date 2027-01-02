@@ -17,7 +17,7 @@ xcrun clang -target "$(uname -m)-apple-ios17.0-macabi" -fobjc-arc -isysroot "$SD
     -I"$SRC" -I"$SRC/Redesigned/Library" -I"$SRC/Redesigned/Search" -I"$OUT" \
     "$HERE/header-check.m" "$HERE/stubs.m" "$OUT/LibraryHeader.m" "$OUT/SearchPage.m" \
     "$HERE/rotation.m" "$OUT/AppLandscape.m" "$SRC/Redesigned/Kit/SGROrientation.m" \
-    "$SRC/Redesigned/Library/LibraryMenu.m" "$SRC/Redesigned/Kit/SGRActionRow.m" "$SRC/Redesigned/Kit/SGRHeaderInfo.m" \
+    "$SRC/Redesigned/Library/LibraryMenu.m" "$SRC/Redesigned/Library/LibraryCategoryCard.m" "$SRC/Redesigned/Kit/SGRActionRow.m" "$SRC/Redesigned/Kit/SGRHeaderInfo.m" \
     "$SRC/Redesigned/Kit/SGRGlass.m" "$SRC/Redesigned/Kit/SGRGlyph.m" "$SRC/Redesigned/Kit/SGRRestyle.m" \
     "$SRC/Redesigned/Kit/SGRDownload.m" "$SRC/Redesigned/Kit/SGRTokens.m" "$SRC/Redesigned/Kit/SGRPalette.m" \
     "$SRC/Redesigned/Kit/SGRRollingDigits.m" "$SRC/Redesigned/Kit/SGRRefinements.m" \
@@ -26,5 +26,6 @@ xcrun clang -target "$(uname -m)-apple-ios17.0-macabi" -fobjc-arc -isysroot "$SD
     "$SRC/Core/SGFlagForce.m" "$SRC/Settings/SGPageStyle.m" "$SRC/Core/SGBackdropLuma.m" "$SRC/../../harness/shared/settings-bars.m" \
     -framework UIKit -framework QuartzCore -framework CoreGraphics -framework CoreImage -framework Foundation -framework Symbols -framework CoreText \
     -o "$OUT/headers"
+"$OUT/headers" -spotifyglass.redesign.library.categoryCard NO -spotifyglass.redesign.search.spotifyCodes YES
 "$OUT/headers" -spotifyglass.redesign.search.spotifyCodes YES
 "$OUT/headers" -spotifyglass.redesign.library.hideChips YES -spotifyglass.redesign.landscape YES

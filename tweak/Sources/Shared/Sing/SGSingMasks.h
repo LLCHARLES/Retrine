@@ -13,6 +13,7 @@ SGSingMasks *SGSingMasksCreate(void);
 void SGSingMasksDestroy(SGSingMasks *masks);
 void SGSingMasksReset(SGSingMasks *masks);
 int SGSingMasksTake(SGSingMasks *masks, const float *left, const float *right, int length, int64_t at, const SGSingPlace *places, int count);
+int SGSingMasksTakenStems(const SGSingMasks *masks);
 enum { kSGSingHeardNothing, kSGSingHeardLittle, kSGSingHeardPlace };
 int SGSingMasksHeard(const SGSingMasks *masks);
 const float *SGSingMasksPart(SGSingMasks *masks, int part, int channel);

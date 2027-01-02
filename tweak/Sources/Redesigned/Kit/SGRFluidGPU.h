@@ -19,6 +19,8 @@ extern const CFTimeInterval SGRFluidCoverFadeDuration;
 // The color table: side^3 RGBA8 texels, red fastest, then green, then blue, each the backdrop's grade of its center
 // (SGRFluid.m).
 NSData *SGRFluidGradeTable(int side);
+// The encoded luma the Contrast setting leaves where it is, in both renderers (SGRFluid.m).
+extern const float SGRFluidContrastPivot;
 
 @interface SGRFluidGPULayer : CAMetalLayer <SGRInkSurface>
 // The cover itself, upright, as it is (the shaders treat it). Animated, the new one comes in over the shown one;
@@ -40,6 +42,8 @@ NSData *SGRFluidGradeTable(int side);
 @property (nonatomic) float grain;
 // The Saturation, Brightness and Blur settings as factors of their standards.
 @property (nonatomic) float saturation, gain, blur;
+// The Contrast setting as a factor: 1 leaves the graded picture as it is. Not `contrast`, which is iOS's.
+@property (nonatomic) float contrastFactor;
 // Increase Contrast: the picture's linear luminance is capped low, as SGRFluid.m's Light copies are.
 @property (nonatomic) BOOL contrast;
 // As SGRFluidLayer's: the part on screen, in this layer's coordinates. The whole layer while empty.

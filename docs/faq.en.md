@@ -224,7 +224,7 @@ For **Track menu**, open `⋯` next to a track inside an album or playlist (not 
 
 ### Does tapping “Clear” in Queue History delete my Spotify listening history?
 
-No. Tapping **Clear** in the Redesigned Apple Music–style queue only hides the displayed entries (up to 10 tracks) on that page. Your Spotify account’s listening history and upcoming queue remain untouched.
+No. Tapping **Clear** in either the Native or Redesigned queue only hides the displayed entries (up to 10 tracks) on that page. Your Spotify account’s listening history and upcoming queue remain untouched.
 
 Changing **Queue** style (`Spotify` / `Apple Music`) or **Mod Settings → DJ → DJ queue** requires restarting Spotify. Two-column iPad layouts always display the queue in the side column.
 

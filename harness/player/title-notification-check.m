@@ -24,6 +24,7 @@
 extern int sg_mixerPanelRefreshCount, sg_mixerPanelTeardownCount;
 
 static int failed, checked;
+static NSUInteger permanentObservers;
 static SGRLandscapeLyricsController *screen;
 
 @interface _TtCE14Encore_TextKitO16EncoreFoundation6Encore12MarqueeLabel : UIView
@@ -57,6 +58,7 @@ static id field(NSString *name) {
     return object_getIvar(screen, ivar);
 }
 static void controlsShown(BOOL shown) {
+    if (!shown) check(!field(@"rest"), @"late title does not restart rest");
     check(((UIView *)field(@"queue")).alpha == (shown ? 1 : 0),
           shown ? @"title delivery leaves controls visible" : @"title delivery does not reveal hidden controls");
 }
@@ -105,8 +107,19 @@ static void finish(void) {
         check(!aloneNow, @"landscape mixerOpen suppresses _alone auto-hide");
         int beforeTear = sg_mixerPanelTeardownCount, beforeRef = sg_mixerPanelRefreshCount;
         [screen viewWillDisappear:NO];
+        for (SGMarqueeLabel *label in @[field(@"title"), field(@"artist")]) {
+            HARNESS_CHECK(label.held && label.scrollingPaused);
+            [label setValue:@2 forKey:@"turns"];
+        }
         check(sg_mixerPanelTeardownCount == beforeTear + 1, @"landscape viewWillDisappear tears down mixerPanel");
         [screen viewDidAppear:NO];
+        for (SGMarqueeLabel *label in @[field(@"title"), field(@"artist")]) {
+            HARNESS_CHECK(!label.held && !label.scrollingPaused);
+            int turns = [[label valueForKey:@"turns"] intValue];
+            CALayer *strip = label.subviews.firstObject.layer;
+            if (label.layer.mask) HARNESS_CHECK(turns == 1 && strip.speed == 1 && [strip animationForKey:@"sg.marquee"]);
+            else HARNESS_CHECK(turns == 0);
+        }
         check(sg_mixerPanelRefreshCount == beforeRef + 1, @"landscape viewDidAppear restores mixerPanel");
 
         // Two-column (_sides.two = YES) must also lay out _mixerHost with non-zero frame.
@@ -162,6 +175,22 @@ static void finish(void) {
               @"landscape setMixerOpen:NO hides mixerHost and tears down panel");
     }
     SGMarqueeLabel *titleLabel = field(@"title");
+    [UIView performWithoutAnimation:^{
+        for (NSNumber *closed in @[@YES, @NO]) {
+            [field(@"artist") setValue:@2 forKey:@"turns"];
+            SGTitleHarnessLyricsClosed = closed.boolValue;
+            [screen showLyrics];
+            HARNESS_CHECK(![[field(@"artist") valueForKey:@"turns"] intValue]);
+        }
+        [screen rest];
+        for (SGMarqueeLabel *label in @[titleLabel, field(@"artist")]) {
+            HARNESS_CHECK(label.held && label.scrollingPaused);
+            [label setValue:@2 forKey:@"turns"];
+        }
+        [screen wake];
+        for (SGMarqueeLabel *label in @[titleLabel, field(@"artist")])
+            HARNESS_CHECK(!label.held && !label.scrollingPaused && [[label valueForKey:@"turns"] intValue] < 2);
+    }];
     [titleLabel layoutIfNeeded];
     CALayer *titleLayer = titleLabel.subviews.firstObject.layer;
     SGMarqueeLabel *artistLabel = field(@"artist");
@@ -225,7 +254,7 @@ static void finish(void) {
     HarnessWhen(@"landscape controller and title deallocation", ^BOOL { return weakScreen == nil && weakTitle == nil; }, ^{
         check(weakScreen == nil && weakTitle == nil, @"observers do not retain controller or displayed label");
         check(!timer.valid, @"deallocation invalidates the rest timer");
-        check(SGTitleHarnessObserverCount() == 0, @"player-state weak observer released");
+        check(SGTitleHarnessObserverCount() == permanentObservers, @"player-state weak observer released");
         post(SGTranslatedTitleDidChangeNotification, @"B");
         post(SGTitleTranslationSettingsDidChangeNotification, nil);
         printf("landscape title notifications: %d/%d passed\n", checked - failed, checked);
@@ -272,6 +301,7 @@ static void settingsAndPause(void) {
     textIs(@"Paused translation", @"Paused artist", @"paused track receives translated metadata");
     post(SGTitleTranslationSettingsDidChangeNotification, nil);
     textIs(@"Paused translation", @"Paused artist", @"paused settings retain translated metadata");
+    HARNESS_CHECK(((SGMarqueeLabel *)field(@"title")).paused && ((SGMarqueeLabel *)field(@"artist")).paused);
     edgeCases();
 }
 static void afterVisibleCompletion(void) {
@@ -348,6 +378,12 @@ static void checkLayout(CGSize size, UIEdgeInsets insets, BOOL cinema, BOOL righ
             UIView *otherView = field(other);
             if (CGRectIntersectsRect(itemRect, [otherView convertRect:otherView.bounds toView:view])) HARNESS_FAIL(@"%@ overlaps %@", key, other);
         }
+    }
+    if (bare) {
+        [field(@"add") setHidden:NO];
+        [view setNeedsLayout];
+        [view layoutIfNeeded];
+        checkLandscapeMixer(screen);
     }
     screen = nil;
 }
@@ -429,6 +465,7 @@ static void checkInsetArtwork(void) {
         HARNESS_CHECK(CGRectGetMinX(frame) > 47 && CGRectGetMaxX(frame) < 797 &&
                       CGRectGetMinY(frame) > CGRectGetMaxY(close.frame) && CGRectGetMaxY(frame) < 369);
         HARNESS_CHECK(right.boolValue ? CGRectGetMinX(frame) > 422 : CGRectGetMaxX(frame) < 422);
+        checkLandscapeMixer(screen);
         HARNESS_CHECK(!close.layer.backgroundColor && !clock.layer.backgroundColor);
         HARNESS_CHECK(still.layer.cornerRadius > 0 && [still.layer.cornerCurve isEqual:kCACornerCurveContinuous] &&
                       cover.layer.shadowOpacity > 0 && cover.layer.shadowPath);
@@ -462,6 +499,16 @@ static void checkInsetArtwork(void) {
     prefs[SGRKeyPlayerCoverCD] = @NO;
     apply();
     HARNESS_CHECK(CGRectEqualToRect(cover.frame, full) && cover.layer.mask && !cover.framed && !cover.layer.shadowPath);
+    view.frame = CGRectMake(0, 0, 568, 320);
+    view.insets = UIEdgeInsetsZero;
+    prefs[SGRKeyLandscapeArtworkStyle] = @(SGRLandscapeArtworkNone);
+    prefs[SGRKeyLandscapeClock] = prefs[SGRKeyLandscapeProgress] = @YES;
+    for (NSNumber *missing in @[@NO, @YES]) {
+        SGTitleHarnessMissingLines = missing.boolValue;
+        apply();
+        checkLandscapeMixer(screen);
+        HARNESS_CHECK(!bar.hidden && bar.alpha == 1 && (bar.superview == view) == !missing.boolValue);
+    }
     screen = nil;
 }
 
@@ -490,6 +537,7 @@ static void checkVoice(UIImageView *still) {
 }
 
 static void runChecks(void) {
+    permanentObservers = SGTitleHarnessObserverCount();
     Method category = class_getInstanceMethod(UIApplication.class, @selector(preferredContentSizeCategory));
     IMP large = imp_implementationWithBlock(^UIContentSizeCategory(id app) { return UIContentSizeCategoryExtraExtraExtraLarge; });
     IMP original = method_getImplementation(category);

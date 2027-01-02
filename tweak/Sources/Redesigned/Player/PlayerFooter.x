@@ -1,4 +1,4 @@
-// Player redesign: the footer as the Music app's row of three glyphs, lyrics, devices and queue, spread
+// Player redesign: the footer's lyrics, sound, optional stage, devices and queue, spread
 // evenly across the player, and no share button.
 //
 // Spotify's footer is Connect with the device's name at the leading edge, share, and the queue at the
@@ -56,6 +56,9 @@
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Sing/Sing.h"
 #import "PlayerSingStagePanel.h"
+#import "PlayerSound.h"
+#import "Shared/Player/SpeedPitch.h"
+#import "Shared/Player/SpeedPitchEvents.h"
 #import <AVFoundation/AVFoundation.h>
 #import <stdatomic.h>
 #import <objc/message.h>
@@ -74,7 +77,7 @@ static const CGFloat kQuoteScale = 0.875;
 static const CGFloat kEncoreGlyphSide = 18;
 // Where the three glyphs sit, as parts of the footer's width.
 // (The Music app's lyrics and queue glyphs stand 114 pt either side of the middle on a 402 pt screen.)
-static const CGFloat kLeading = 0.216, kMiddle = 0.5, kTrailing = 0.784;
+static const CGFloat kLeading = 0.216, kMiddle = 0.5;
 static const CGFloat kGlyphMaxWidth = 30;
 
 // Issue #54: Spotify ends its bottom stack 61pt above the screen's bottom (01.txt:127, 576.67 + 236 of
@@ -99,7 +102,7 @@ static const CGFloat kArtistToBar = 37, kBarToPlay = 90, kPlayToVolume = 92;
 static NSString *const kConnectSymbol = @"airplayaudio", *const kQueueSymbol = @"list.bullet";
 
 static char kConnectKey, kShareKey, kTrimmerKey, kSharedByKey, kQueueKey, kQueueIconKey, kLyricsGlyphKey, kReachKey, kRowKey;
-static char kQueueGlyphKey, kModelMenuKey, kStageGlyphKey;
+static char kQueueGlyphKey, kModelMenuKey, kStageGlyphKey, kSoundGlyphKey;
 static __weak SGRGlyphButton *sg_queueGlyph;
 
 // StoredSource is a product read before or named by the person (SGRAppleKnownProductSymbol): above the name, which a
@@ -108,6 +111,7 @@ typedef NS_ENUM(NSUInteger, ProductSource) {
     PortSource, FlagSource, NameSource, StoredSource, SystemRouteSource, AVOutputSource, BLESource, DirectSource, RouteKindSource
 };
 static NSHashTable<SGRGlyphButton *> *sg_routeButtons;
+static NSHashTable<SGRGlyphButton *> *sg_soundButtons;
 static NSHashTable<UIImageView *> *sg_connectViews;
 static __weak UIView *sg_connect;
 static NSString *sg_connectName;
@@ -189,6 +193,11 @@ static CGFloat moveTo(UIView *arranged, UIView *view, CGPoint point, UIView *hos
     CGAffineTransform transform = CGAffineTransformMakeTranslation(round(x - from), 0);
     if (!CGAffineTransformEqualToTransform(arranged.transform, transform)) arranged.transform = transform;
     return from;
+}
+
+static void refreshSoundInk(void) {
+    for (SGRGlyphButton *button in sg_soundButtons)
+        button.glyph.tintColor = SGRPlayerSoundActive() ? SGRPlayerLitColor() : footerRest(button);
 }
 
 #import "Redesigned/Player/PlayerFooterGlyphs.inc"
@@ -1345,25 +1354,20 @@ static void placeQueueGlyph(UIView *host, UIView *spotifyQueue, CGPoint center) 
     UIView *queue = SGRFindByIdentifier(host, @"QueueButtonNowPlaying", &kQueueKey);
     UIView *connect = SGRFindByIdentifier(host, @"Components.ConnectButtonOutputSwitcher", &kConnectKey);
     BOOL hideLyrics = SGHidden(SGRKeyPlayerFooterHideLyrics);
+    BOOL showSound = !SGHidden(SGRKeyPlayerFooterHideSound);
     BOOL hideDevices = SGHidden(SGRKeyPlayerFooterHideDevices);
     BOOL hideQueue = SGHidden(SGRKeyPlayerFooterHideQueue);
     BOOL showStage = SGSingOSSupported() && SGFlag(SGRKeyPlayerFooterShowStage, NO);
 
-    NSInteger visibleCount = (!hideLyrics ? 1 : 0) + (showStage ? 1 : 0) + (!hideDevices ? 1 : 0) + (!hideQueue ? 1 : 0);
+    NSInteger visibleCount = !hideLyrics + showSound + showStage + !hideDevices + !hideQueue;
+    CGFloat gap = visibleCount == 5 ? 0.17 : visibleCount == 4 ? 0.68 / 3 : visibleCount == 3 ? kMiddle - kLeading : 0.34;
     CGFloat (^slotShare)(NSInteger) = ^CGFloat(NSInteger slot) {
-        CGFloat s = kMiddle;
-        if (visibleCount == 4) {
-            static const CGFloat kFour[4] = {0.16, 0.387, 0.613, 0.84};
-            s = kFour[MIN(MAX(slot, 0), 3)];
-        } else if (visibleCount == 3) {
-            s = slot == 0 ? kLeading : slot == 1 ? kMiddle : kTrailing;
-        } else if (visibleCount == 2) {
-            s = slot == 0 ? 0.33 : 0.67;
-        }
+        CGFloat s = kMiddle + (slot - (visibleCount - 1) / 2.0) * gap;
         return rtl ? (1.0 - s) : s;
     };
     NSInteger nextSlot = 0;
     CGFloat lyricsShare = !hideLyrics ? slotShare(nextSlot++) : 0;
+    CGFloat soundShare = showSound ? slotShare(nextSlot++) : 0;
     CGFloat stageShare = showStage ? slotShare(nextSlot++) : 0;
     CGFloat devicesShare = !hideDevices ? slotShare(nextSlot++) : 0;
     CGFloat queueShare = !hideQueue ? slotShare(nextSlot++) : 0;
@@ -1383,6 +1387,32 @@ static void placeQueueGlyph(UIView *host, UIView *spotifyQueue, CGPoint center) 
         lyrics.accessibilityElementsHidden = NO;
         lyrics.bounds = CGRectMake(0, 0, 44, 44);
         lyrics.center = CGPointMake(round(width * lyricsShare), rowY);
+    }
+
+    SGRGlyphButton *sound = objc_getAssociatedObject(host, &kSoundGlyphKey);
+    if (showSound && !sound) {
+        sound = [SGRGlyphButton buttonWithSymbol:@"slider.horizontal.3" pointSize:kLyricsGlyphSize title:SGL(@"player.sound.title", @"Sound")];
+        sound.accessibilityIdentifier = @"retrine.player.sound";
+        footerWeight(sound);
+        __weak SGRGlyphButton *weakSound = sound;
+        sound.onTap = ^{ SGRShowPlayerSound(weakSound); };
+        reserveFooterTap(sound);
+        [host addSubview:sound];
+        objc_setAssociatedObject(host, &kSoundGlyphKey, sound, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (!sg_soundButtons) {
+            sg_soundButtons = [NSHashTable weakObjectsHashTable];
+            for (NSString *name in @[SGSoundEffectsDidChange, SGSoundControlsDidChange, SGSpeedPitchDidRestore])
+                [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
+                    refreshSoundInk();
+                }];
+        }
+        [sg_soundButtons addObject:sound];
+    }
+    sound.hidden = !showSound;
+    if (showSound) {
+        sound.bounds = CGRectMake(0, 0, kFooterPlatter, kFooterPlatter);
+        sound.center = CGPointMake(round(width * soundShare), rowY);
+        refreshSoundInk();
     }
 
     SGRGlyphButton *stageButton = objc_getAssociatedObject(host, &kStageGlyphKey);
@@ -1483,7 +1513,7 @@ static void placeQueueGlyph(UIView *host, UIView *spotifyQueue, CGPoint center) 
         coverQueue(queue, queueGlyph, queueHolder);
     }
 
-    SGRPlayerPlaceDeviceName(host, glyph, width * (kMiddle - kLeading));
+    SGRPlayerPlaceDeviceName(host, glyph, width * gap);
     SGRPlayerLowerRow(host);
     if (!hideDevices) SGRPlayerCoverConnect(connectHolder, glyph);
 

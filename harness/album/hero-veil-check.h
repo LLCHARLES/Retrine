@@ -113,6 +113,7 @@ static UIImage *veilRedStill(void) {
 }
 
 static UIView *veilPictureSurface(UIView *hero) {
+    if ([hero isKindOfClass:NSClassFromString(@"SGRPlaylistHero")]) return hero;
     return [[hero valueForKey:@"picture"] superview];
 }
 

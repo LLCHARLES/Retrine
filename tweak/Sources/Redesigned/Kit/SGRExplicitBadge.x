@@ -310,7 +310,7 @@ static void installBadgeHooks(void) {
     style = SGRExplicitBadgeStyleNow();
     SGNowPlayingSetHideExplicit(style == SGRExplicitBadgeHidden);
     if (style) installBadgeHooks();
-    [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
-        dispatch_async(dispatch_get_main_queue(), ^{ SGPrefsChanged(); SGRRefreshExplicitBadges(); });
-    }];
+    SGObservePrefs(^{
+        dispatch_async(dispatch_get_main_queue(), ^{ SGRRefreshExplicitBadges(); });
+    });
 }

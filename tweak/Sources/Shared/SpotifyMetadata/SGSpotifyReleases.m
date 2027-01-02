@@ -4,6 +4,8 @@
 
 static const NSUInteger artistBatchSize = 4;
 static const NSUInteger followingArtistTransfers = 2;
+// Spend the former six album lookups per followed artist on appearances only.
+static const NSUInteger followingGuestLookups = 6;
 static const NSUInteger discographyAlbumTransfers = 6;
 
 @implementation SGSpotifyCredit
@@ -20,6 +22,10 @@ static const NSUInteger discographyAlbumTransfers = 6;
     self.artists = [names.array componentsJoinedByString:@", "];
     self.artistIDs = ids;
 }
+@end
+
+@interface SGSpotifyRelease ()
+@property (nonatomic, copy) NSSet<NSString *> *editionUPCs;
 @end
 
 @implementation SGSpotifyRelease
@@ -85,7 +91,18 @@ NSArray<NSString *> *SGSpotifyReleaseTrackIDs(NSArray *fields, BOOL *incomplete)
     return tracks;
 }
 
-static SGSpotifyRelease *record(NSArray *fields, SGReleaseKind group, BOOL includeTracks) {
+static NSString *albumUPC(NSArray *fields, NSMutableSet *codes) {
+    NSString *upc = nil;
+    for (SGPBField *entry in SGTrackFields(fields, 10, 2)) {
+        NSArray *external = SGPBParse(entry.payload);
+        if (![SGPBText(SGPBFirst(external, 1)).lowercaseString isEqual:@"upc"]) continue;
+        upc = SGPBText(SGPBFirst(external, 2));
+        if (upc.length) [codes addObject:upc];
+    }
+    return upc;
+}
+
+static SGSpotifyRelease *record(NSArray *fields, SGReleaseKind group, BOOL includeTracks, NSString *upc) {
     NSString *uri = SGSpotifyEntityURI(fields, @"album");
     if (!uri) return nil;
     SGSpotifyRelease *release = [SGSpotifyRelease new];
@@ -102,11 +119,7 @@ static SGSpotifyRelease *record(NSArray *fields, SGReleaseKind group, BOOL inclu
     release.title = SGPBText(SGPBFirst(fields, 2));
     release.image = SGSpotifyAlbumCover(fields);
     release.date = releaseDate(SGTrackMessage(fields, 6));
-    for (SGPBField *entry in SGTrackFields(fields, 10, 2)) {
-        NSArray *external = SGPBParse(entry.payload);
-        if ([SGPBText(SGPBFirst(external, 1)).lowercaseString isEqual:@"upc"])
-            release.upc = SGPBText(SGPBFirst(external, 2));
-    }
+    release.upc = upc;
     if (includeTracks) {
         [release readArtists:SGTrackFields(fields, 3, 2)];
         release.tracks = [NSOrderedSet orderedSetWithArray:SGSpotifyReleaseTrackIDs(fields, NULL)].array;
@@ -117,7 +130,7 @@ static SGSpotifyRelease *record(NSArray *fields, SGReleaseKind group, BOOL inclu
 NSDictionary *SGSpotifyReleaseAlbums(NSData *data, NSSet *wanted, BOOL includeTracks) {
     NSMutableDictionary *result = [NSMutableDictionary dictionary];
     SGSpotifyVisitEntities(data, wanted, SGSpotifyAlbumV4, @"Album", ^BOOL(NSString *uri, NSArray *fields) {
-        SGSpotifyRelease *album = record(fields, 0, includeTracks);
+        SGSpotifyRelease *album = record(fields, 0, includeTracks, albumUPC(fields, nil));
         if ([album.uri isEqual:uri]) result[uri] = album;
         return NO;
     });
@@ -128,10 +141,16 @@ static BOOL complete(SGSpotifyRelease *item) {
     return item.kind && item.title.length && item.image;
 }
 
-static NSArray *uniqueReleases(NSArray *items, NSSet *required, NSSet *hidden, BOOL *limited) {
-    NSMutableSet *seen = [NSMutableSet set], *codes = [NSMutableSet set];
+static void rememberRelease(SGSpotifyRelease *item, NSMutableSet *seen, NSMutableSet *codes) {
+    [seen unionSet:item.editions];
+    if (item.editionUPCs.count) [codes unionSet:item.editionUPCs];
+    if (item.upc.length) [codes addObject:item.upc];
+}
+
+static NSArray *uniqueReleases(NSArray *items, NSSet *required, NSSet *hidden, BOOL *limited,
+                               NSMutableSet *seen, NSMutableSet *codes) {
     NSMutableArray *result = [NSMutableArray array];
-    for (NSUInteger featured = 0; featured < 2; featured++) {
+    for (NSUInteger featured = required ? 0 : 1; featured < 2; featured++) {
         for (SGSpotifyRelease *item in items) {
             if (item.featured != featured) continue;
             if (!complete(item) && !(featured && required)) {
@@ -144,18 +163,25 @@ static NSArray *uniqueReleases(NSArray *items, NSSet *required, NSSet *hidden, B
                 [result addObject:item];
                 continue;
             }
-            if (!pinned && ([seen intersectsSet:item.editions] || (item.upc.length && [codes containsObject:item.upc]))) continue;
-            [seen unionSet:item.editions];
-            if (item.upc.length) [codes addObject:item.upc];
+            if (!pinned && ([seen intersectsSet:item.editions] || (item.upc.length && [codes containsObject:item.upc]) ||
+                            (item.editionUPCs.count && [codes intersectsSet:item.editionUPCs]))) continue;
+            rememberRelease(item, seen, codes);
             [result addObject:item];
         }
     }
     return result;
 }
 
-NSArray *SGSpotifyFollowingReleases(NSArray *records, NSString *today) {
+NSArray *SGSpotifyFollowingReleases(NSArray *records, NSString *today,
+                                    NSSet<NSString *> **primaryEditions, NSSet<NSString *> **primaryUPCs) {
+    NSMutableSet *editions = primaryEditions && *primaryEditions ? [*primaryEditions mutableCopy] : [NSMutableSet set];
+    NSMutableSet *codes = primaryUPCs && *primaryUPCs ? [*primaryUPCs mutableCopy] : [NSMutableSet set];
+    for (SGSpotifyRelease *item in records)
+        if (!item.featured) rememberRelease(item, editions, codes);
+    if (primaryEditions) *primaryEditions = editions.copy;
+    if (primaryUPCs) *primaryUPCs = codes.copy;
     NSMutableArray *dated = [NSMutableArray array];
-    for (SGSpotifyRelease *item in uniqueReleases(records, nil, nil, NULL)) {
+    for (SGSpotifyRelease *item in uniqueReleases(records, nil, nil, NULL, editions, codes)) {
         if (item.date.length == 10 && [item.date compare:today] != NSOrderedDescending) [dated addObject:item];
     }
     return SGSpotifyLatestReleases(dated);
@@ -184,32 +210,38 @@ static NSArray *selectGroups(NSArray *fields, NSArray *rows, BOOL full) {
     NSMutableArray *guests = [NSMutableArray array];
     NSMutableArray *optional[] = {[NSMutableArray array], [NSMutableArray array], [NSMutableArray array], [NSMutableArray array]};
     NSUInteger longest = 0;
-    // Following samples the head of each newest-first group, not every album in each catalogue.
-    NSUInteger limits[] = {1, 2, 1, 2};
     NSString *name = SGPBText(SGPBFirst(fields, 2));
     for (SGPBField *group in fields) {
         if (group.wire != 2 || group.number < SGAlbums || group.number > SGAppearsOn) continue;
         NSUInteger index = group.number - SGAlbums;
-        if (!rows && optional[index].count >= limits[index]) continue;
         SGSpotifyRelease *chosen = nil;
         NSMutableSet *editions = [NSMutableSet set];
+        NSMutableSet *codes = [NSMutableSet set];
         for (SGPBField *edition in SGTrackFields(SGPBParse(group.payload), 1, 2)) {
             NSArray *album = SGPBParse(edition.payload);
             NSString *uri = SGSpotifyEntityURI(album, @"album");
             if (!uri) continue;
             [editions addObject:uri];
+            NSString *upc = albumUPC(album, codes);
             if (chosen && ([order containsObject:chosen.uri] || (chosen.title.length && ![order containsObject:uri]))) continue;
-            SGSpotifyRelease *item = record(album, group.number, rows != nil && !full);
+            SGSpotifyRelease *item = record(album, group.number, rows != nil && !full, upc);
             if (item && (!chosen || [order containsObject:uri] || item.title.length)) chosen = item;
         }
         if (!chosen || (chosen.featured && [order containsObject:chosen.uri] != full)) continue;
         SGSpotifyRelease *prior = records[chosen.uri];
-        if (prior && (!prior.featured || chosen.featured)) continue;
+        if (prior && (!prior.featured || chosen.featured)) {
+            if (!rows && !prior.featured && !chosen.featured) {
+                prior.editions = [prior.editions setByAddingObjectsFromSet:editions];
+                prior.editionUPCs = [prior.editionUPCs setByAddingObjectsFromSet:codes];
+            }
+            continue;
+        }
         chosen.editions = editions;
+        chosen.editionUPCs = codes;
         chosen.artist = name;
         if (full) [order addObject:chosen.uri];
         else if (![order containsObject:chosen.uri]) {
-            if (rows && chosen.featured) [guests addObject:chosen.uri];
+            if (chosen.featured) [guests addObject:chosen];
             else {
                 [optional[index] addObject:chosen.uri];
                 longest = MAX(longest, optional[index].count);
@@ -223,7 +255,12 @@ static NSArray *selectGroups(NSArray *fields, NSArray *rows, BOOL full) {
             if (position >= optional[index].count) continue;
             [order addObject:optional[index][position]];
         }
-    [order addObjectsFromArray:guests];
+    NSUInteger lookups = 0;
+    for (SGSpotifyRelease *item in SGSpotifyLatestReleases(guests)) {
+        if (records[item.uri] != item) continue;
+        if (!rows && (!complete(item) || item.date.length != 10) && lookups++ >= followingGuestLookups) continue;
+        [order addObject:item.uri];
+    }
     NSMutableArray *result = [NSMutableArray array];
     for (NSString *uri in order) {
         SGSpotifyRelease *item = records[uri];
@@ -328,6 +365,7 @@ BOOL SGSpotifySplitReleaseBatch(NSMutableArray *pending, NSArray *batch, NSError
         NSMutableOrderedSet *needed = [NSMutableOrderedSet orderedSet];
         NSUInteger guestLookups = 0;
         for (SGSpotifyRelease *item in _items) {
+            if (!_rows && !item.featured) continue;
             if (_hidden && item.hydrated && (item.featured || complete(item))) {
                 if (item.featured) guestLookups++;
                 continue;
@@ -420,19 +458,22 @@ BOOL SGSpotifySplitReleaseBatch(NSMutableArray *pending, NSArray *batch, NSError
         _finished(ready ? releases : nil);
         return;
     }
-    NSArray *result = uniqueReleases(_items, required, _hidden, &_limited);
+    NSArray *result = uniqueReleases(_items, required, _hidden, &_limited, [NSMutableSet set], [NSMutableSet set]);
     NSMutableSet *available = [NSMutableSet set];
+    NSMutableSet *overflowGuests = [NSMutableSet set];
     NSUInteger counts[SGCompilations - SGAlbums + 1] = {};
     for (SGSpotifyRelease *item in result) {
         if (item.featured && (!_include || !complete(item) || !item.date.length)) continue;
-        // uniqueReleases orders primaries before guests. Overflow stays in result for search.
+        // The category cap does not limit Latest or search.
         if (![item hiddenBy:_hidden] && counts[item.kind - SGAlbums]++ >= SGReleaseShelfLimit && ![required containsObject:item.uri]) {
+            if (item.featured) [overflowGuests addObject:item.uri];
             _limited = YES;
             continue;
         }
         [available unionSet:item.editions];
     }
     BOOL ready = [required isSubsetOfSet:available];
+    if (ready) _overflowGuests = overflowGuests;
     _albums = ready ? available : [NSSet set];
     _finished(ready ? result : nil);
 }

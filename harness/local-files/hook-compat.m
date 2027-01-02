@@ -31,7 +31,11 @@ NSString *SGLocalFileCoverURL(id path) { return @"replacement address"; }
 NSString *SGLocalFileCoverInURL(id url) { return nil; }
 NSDictionary *SGLocalFileInfo(id uri) { return nil; }
 NSDictionary *SGLocalFileTags(id uri) { return nil; }
-void SGLocalFileLoadCover(id uri, void (^completion)(UIImage *)) {}
+NSUInteger SGLocalProtectedDataGeneration(void) { return 0; }
+BOOL SGLocalFileMoveEdits(NSDictionary *verified, NSSet *releaseSources, NSUInteger generation, BOOL *changed,
+                          BOOL (^adopt)(NSDictionary *)) { return NO; }
+void SGLocalLoadCoverPath(id path, void (^completion)(UIImage *)) {}
+void SGLocalWriteCover(NSData *data, BOOL (^commit)(NSString *, NSString **), void (^done)(BOOL)) { done(NO); }
 void SGAddPlayerStateObserver(id observer) {}
 id SGPlayerState(void) { return nil; }
 void SGNowPlayingSetExtras(id owner, id extras, id title) {}

@@ -101,6 +101,7 @@ static NSURLRequest *requestFor(NSString *method, NSDictionary<NSString *, NSStr
         [items addObject:[NSURLQueryItem queryItemWithName:name value:value]];
     }];
     url.queryItems = items;
+    url.percentEncodedQuery = [url.percentEncodedQuery stringByReplacingOccurrencesOfString:@"+" withString:@"%2B"];
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url.URL cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:kTimeout];
     SGLyricsMarkRequest(request);
     [request setValue:@"application/json" forHTTPHeaderField:@"Accept"];

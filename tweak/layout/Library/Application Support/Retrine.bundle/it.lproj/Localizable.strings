@@ -416,6 +416,33 @@
 
 "dj.unavailable" = "Set DJ successivo non disponibile";
 
+"explore.action.copy_link" = "Copia link";
+"explore.action.more" = "Altre opzioni";
+"explore.action.open_in_spotify" = "Apri in Spotify";
+"explore.action.pause" = "Pausa";
+"explore.action.play" = "Riproduci";
+"explore.action.shuffle" = "Casuale";
+"explore.filter.hits" = "Hit";
+"explore.filter.new_this_week" = "Novità della settimana";
+"explore.kind.album" = "Album";
+"explore.kind.artist" = "Artista";
+"explore.kind.ep" = "EP";
+"explore.kind.playlist" = "Playlist";
+"explore.kind.single" = "Singolo";
+"explore.kind.track" = "Brano";
+"explore.release.days_ago" = "Uscito %ld giorni fa";
+"explore.release.months_ago" = "Uscito %ld mesi fa";
+"explore.release.one_day" = "Uscito 1 giorno fa";
+"explore.release.one_week" = "Uscito 1 settimana fa";
+"explore.release.one_year" = "Uscito 1 anno fa";
+"explore.release.today" = "Uscito oggi";
+"explore.release.weeks_ago" = "Uscito %ld settimane fa";
+"explore.release.years_ago" = "Uscito %ld anni fa";
+"explore.section.moods_genres" = "Mood e generi";
+"explore.section.top_artists" = "Artisti principali";
+"explore.section.top_artists.subtitle" = "Più ascoltati nella tua libreria";
+"explore.section.whats_hot" = "Di tendenza";
+
 "folder.cover.edit" = "Modifica copertina cartella";
 "folder.cover.error" = "Impossibile aggiornare la copertina della cartella. Controlla la foto e lo spazio disponibile.";
 
@@ -437,9 +464,24 @@
 "home.welcome.back" = "Bentornato";
 "home.welcome.evening" = "Buonasera";
 "home.welcome.morning" = "Buongiorno";
+"library.category.albums" = "Album";
+"library.category.artists" = "Artisti";
+"library.category.clear_hint" = "Tocca due volte per cancellare il filtro";
+"library.category.downloads" = "Download";
+"library.category.playlists" = "Playlist";
+"library.category.songs" = "Brani";
 "library.filter.singles" = "Singoli";
 "library.pin.move_earlier" = "Sposta prima";
 "library.pin.move_later" = "Sposta dopo";
+"library.section.clear_filter" = "Cancella";
+"library.section.recently_added" = "Aggiunti di recente";
+"library.toolbar.downloads.a11y" = "Download";
+"library.toolbar.downloads.hint" = "Apri i download o filtra gli elementi scaricati";
+"library.toolbar.menu.profile" = "Profilo";
+"library.toolbar.menu.recents" = "Recenti";
+"library.toolbar.menu.search" = "Cerca";
+"library.toolbar.more.a11y" = "Altro";
+"library.toolbar.more.hint" = "Ordina, cambia layout, cerca o apri il profilo";
 
 "liked.added" = "Aggiunto ai Brani che ti piacciono";
 
@@ -631,6 +673,24 @@
 
 "player.sleep_timer.chapter" = "Fine del capitolo";
 
+"player.section.next" = "Sezione successiva";
+"player.section.title" = "Sezione";
+"player.sound.effects" = "Velocità ed effetti";
+"player.sound.fixed" = "L’intonazione resta invariata";
+"player.sound.follow" = "Adatta l’intonazione alla velocità";
+"player.sound.linked" = "Cambia anche l’intonazione";
+"player.sound.nightcore" = "Nightcore";
+"player.sound.no_song" = "Riproduci un brano per usare questa opzione";
+"player.sound.pitch_hint" = "A semitoni, senza cambiare la velocità";
+"player.sound.record" = "Come un vinile: più lento suona più grave, più veloce suona più acuto";
+"player.sound.room" = "Come se il brano risuonasse in una stanza";
+"player.sound.slowed" = "Rallentato";
+"player.sound.slowed_reverb" = "Rallentato + riverbero";
+"player.sound.song" = "Solo per questo brano";
+"player.sound.song_hint" = "Personalizza velocità, intonazione, effetti ed equalizzatore per «%@»";
+"player.sound.style" = "Stile";
+"player.sound.style_hint" = "Le modifiche più comuni con un tocco";
+"player.sound.title" = "Suono";
 "player.speed_pitch.animated_artwork" = "Copertina animata";
 "player.speed_pitch.collapsed" = "Compresso";
 "player.speed_pitch.expanded" = "Espanso";
@@ -868,6 +928,8 @@
 "settings.album.recommendations" = "Album consigliati";
 "settings.album.recommendations.subtitle" = "Mostra album ed EP al posto dei suggerimenti di Spotify.";
 "album.recommendations.heading" = "Potrebbe piacerti";
+"settings.album.hide_playing_saved_mark.subtitle" = "Nasconde il simbolo di salvataggio solo sul brano in riproduzione";
+"settings.album.hide_playing_saved_mark.title" = "Nascondi il simbolo di salvataggio sul brano attuale";
 "settings.album.hide_track_artists.title" = "Artisti ripetuti nei brani";
 "settings.album.neutral_playing_track.subtitle" = "Evidenzia la riga del brano in riproduzione senza il colore principale né le barre di riproduzione";
 "settings.album.neutral_playing_track.title" = "Brano in riproduzione neutro";
@@ -1098,6 +1160,9 @@
 "settings.appearance.saved_mark.spotify" = "Di Spotify";
 "settings.appearance.saved_mark.subtitle" = "Mostra la spunta cerchiata di Spotify sui brani salvati, oppure una spunta, un punto o un cuore nel colore principale";
 "settings.appearance.saved_mark.title" = "Simbolo salvato";
+"settings.appearance.saved_mark.position" = "Posizione della stella";
+"settings.appearance.saved_mark.trailing" = "Alla fine";
+"settings.appearance.saved_mark.leading" = "All’inizio";
 "settings.appearance.scroll_veil.subtitle" = "Le immagini di album, playlist e artisti si sfumano nel colore della pagina mentre scorri e il titolo viene tagliato sotto la barra superiore";
 "settings.appearance.scroll_veil.title" = "Sfoca copertine allo scorrimento";
 "settings.appearance.scrolled_title.subtitle" = "Mostra il titolo piccolo tra Indietro e Altro su playlist, album, artisti e profili";
@@ -1197,6 +1262,7 @@
 "settings.artist.hidden_releases.hide.selected" = "Nascondi selezionate";
 "settings.artist.hidden_releases.note" = "Tieni premuta un'uscita sulla pagina di un artista per nasconderla dalla pagina di quell'artista e dall'elenco Mostra tutto. Spotify stesso non viene modificato.";
 "settings.artist.hidden_releases.search" = "Uscita, brano, artista, anno o tipo";
+"settings.artist.hidden_releases.search.placeholder" = "Cerca nelle uscite nascoste";
 "settings.artist.hidden_releases.selected_one" = "1 uscita selezionata";
 "settings.artist.hidden_releases.show" = "Mostra";
 "settings.artist.hidden_releases.title" = "Uscite nascoste";
@@ -1279,6 +1345,8 @@
 "settings.artist.profile.edit" = "Modifica foto o video artista";
 "settings.artist.profile.error" = "Impossibile aggiornare la grafica dell'artista. Controlla il file e lo spazio disponibile.";
 "settings.artist.profile.hint" = "Solo per questo account su questo dispositivo. I video si ripetono in silenzio fino a 30 secondi.";
+"settings.artist.profile.original" = "Mantieni la foto del profilo di Spotify";
+"settings.artist.profile.video" = "Usa un fotogramma come foto del profilo";
 "settings.artist.releases.featured.subtitle" = "Mostra le partecipazioni in Ultime uscite sulle pagine degli artisti e in Home › Seguiti.";
 "settings.artist.releases.featured.title" = "Includi uscite con partecipazioni";
 "settings.artist.releases.header" = "Uscite";
@@ -2376,6 +2444,8 @@
 "settings.home.library.sort_artists_recent.title" = "Ordina artisti per aggiornamento recente";
 "settings.home.library.sort_playlists_recent.title" = "Ordina playlist per aggiornamento recente";
 "settings.home.look.title" = "Aspetto Home";
+"settings.home.my_mix.subtitle" = "Mostra un pulsante di riproduzione e una forma d'onda dal vivo in cima alla Home";
+"settings.home.my_mix.title" = "Il mio Mix";
 "settings.home.on_home.header" = "Su Home";
 "settings.home.pill.devices" = "Dispositivi";
 "settings.home.playing_color.subtitle" = "Usa il colore della copertina del brano attuale dietro il titolo Home";
@@ -2465,7 +2535,15 @@
 "settings.karaoke.level.backing" = "Cori %.0f%%";
 "settings.karaoke.level.gone" = "Assente";
 "settings.karaoke.level.vocalsonly" = "Solo voce";
-"settings.karaoke.levels.footer" = "Quanto forte suona ogni parte mentre Karaoke è attivo: 0% la rimuove, 100% la lascia come registrata. Altro è tutto tranne voce, batteria e bassi.";
+"settings.karaoke.levels.footer" = "Lo 0% silenzia la parte, il 100% la lascia come nella registrazione. SingSix separa chitarra e pianoforte. Strumenti e Combinato ne stimano il suono dalle bande di frequenza di Altro.";
+"settings.karaoke.model.short.full" = "Ottima";
+"settings.karaoke.model.short.light" = "Leggero";
+"settings.karaoke.model.short.stems" = "Tracce";
+"settings.karaoke.model.short.combined" = "Duo";
+"settings.karaoke.model.six" = "SingSix";
+"settings.karaoke.model.six_note" = "Separa voce, batteria, basso, chitarra e pianoforte. Il resto rimane in Altro.";
+"settings.karaoke.model.unrated" = "Non valutato";
+"settings.mod.licenses.six" = "BS-RoFormer SW di enerjazzer. Codice di addestramento di ZFTurbo. La licenza dei pesi non è nota.";
 "settings.karaoke.lyrics.footer" = "Queste opzioni seguono il testo del brano, quindi richiedono testi sincronizzati. Le prime due richiedono anche l'indicazione dei cantanti o dei cori. Due persone che cantano nello stesso momento non possono essere distinte.";
 "settings.karaoke.lyrics.header" = "Con il testo";
 "settings.karaoke.lyrics_button" = "Pulsante Karaoke nel testo";
@@ -2642,6 +2720,8 @@
 
 "settings.layout.later" = "Puoi cambiarlo più tardi in Retrine → Layout app.";
 "settings.layout.reopen" = "Riapri Spotify dopo la chiusura per usare questo layout.";
+"settings.library.category_card.subtitle" = "Mostra una scheda categorie in vetro raggruppata e l'intestazione Aggiunti di recente sopra la libreria";
+"settings.library.category_card.title" = "Scheda categorie";
 "settings.library.compact.note" = "Le cartelle mantengono i loro chip. Ogni volta che il menu non riesce a raggiungere i controlli di Spotify, i chip restano.";
 "settings.library.compact.subtitle" = "Nasconde i chip filtro sotto il titolo. Un menu accanto ordina, passa tra elenco e griglia e cancella un filtro tramite i controlli di Spotify.";
 "settings.library.compact.title" = "Libreria compatta";
@@ -2675,6 +2755,7 @@
 "settings.library.playing_color.subtitle" = "Usa il colore della copertina del brano attuale dietro l'intestazione della Libreria";
 "settings.library.playing_color.title" = "Colore del brano in riproduzione";
 "settings.library.preview.a11y" = "Anteprima di La tua libreria";
+"settings.library.preview.category_card" = "Scheda categorie";
 "settings.library.preview.chips" = "Chip filtro";
 "settings.library.preview.menu" = "Menu ordina e visualizza";
 "settings.library.preview.sort_row" = "Ordinamento e vista";
@@ -2806,6 +2887,15 @@
 "settings.localmusic.go_artist" = "Vai all'artista";
 "settings.localmusic.documents" = "Documenti";
 "settings.localmusic.library" = "Libreria locale";
+"local.release.credits" = "Crediti e SongDNA";
+"local.release.description" = "Descrizione";
+"local.release.performed" = "Interpreti";
+"local.release.written" = "Autori";
+"local.release.produced" = "Produzione";
+"local.release.samples" = "Campionamenti";
+"local.release.covers" = "Cover";
+"local.release.edit_song" = "Modifica brano";
+"local.release.unverified" = "Non ancora verificato";
 "settings.localmusic.loading" = "Caricamento file locali…";
 "settings.localmusic.play" = "Riproduci";
 "settings.localmusic.play_next" = "Riproduci successivo";
@@ -3088,6 +3178,8 @@
 "settings.lyrics.sources.eevee_conflict.footer" = "I testi di EeveeSpotify sono attivi, quindi risponde ai testi di Spotify e queste fonti restano disattive: rispondere entrambi bloccava Spotify dopo l'avvio. Disattiva i suoi testi nelle sue impostazioni per usare queste.";
 "settings.lyrics.sources.header" = "Fonti";
 "settings.lyrics.sources.page" = "Fonti dei testi";
+"settings.lyrics.lrclib.server" = "Server LRCLIB";
+"settings.lyrics.lrclib.message" = "La ricerca inizia su questo server. In caso di errore o se il testo non viene trovato, prosegue su lrclib.net. Usa HTTPS. HTTP non cifrato è consentito solo sulle reti locali e sulle reti Tailscale.";
 "settings.lyrics.sources.summary.format" = "%@ +%lu";
 "settings.lyrics.study.actions" = "Azioni sulla riga";
 "settings.lyrics.study.loading" = "Ricerca parole…";
@@ -3099,6 +3191,19 @@
 "settings.lyrics.timing.footer" = "Mostra i testi più tardi, per cuffie Bluetooth che riproducono in ritardo. Un ritardo personalizzato sostituisce quello generale ogni volta che quell'uscita è in riproduzione.";
 "settings.lyrics.timing.footer.redesigned" = "Un ritardo personalizzato sostituisce quello generale ogni volta che quell'uscita è in riproduzione. Sincronia nel menu del testo aggiunge offset per brano e cuffie.";
 "settings.lyrics.timing.header" = "Sincronizzazione";
+"lyrics.ai.title" = "Sincronizzazione testi con IA";
+"lyrics.ai.download" = "Scaricare il modello (%@) da Hugging Face? L’audio rimane su questo dispositivo.";
+"lyrics.ai.requires" = "Richiede iOS 17 o versioni successive.";
+"lyrics.ai.remove_model" = "Rimuovi modello di sincronizzazione";
+"lyrics.ai.auto" = "Sincronizza automaticamente i testi senza tempi";
+"lyrics.ai.note" = "Usa il modello scaricato. Per i brani in streaming, riproduci l’intero brano a velocità normale.";
+"lyrics.ai.clear" = "Svuota la cache di sincronizzazione IA";
+"lyrics.ai.start" = "Sincronizza il testo con IA";
+"lyrics.ai.cancel" = "Annulla sincronizzazione IA";
+"lyrics.ai.remove" = "Rimuovi sincronizzazione IA";
+"lyrics.ai.downloading" = "Download del modello…";
+"lyrics.ai.capture" = "Acquisizione audio… Riproduci l’intero brano a velocità normale.";
+"lyrics.ai.stage" = "Sincronizzazione · Fase %ld di 5";
 "settings.lyrics.title" = "Testi";
 "settings.lyrics.translation_ai.automatic.header" = "Traduzione automatica";
 "settings.lyrics.translation_ai.options" = "Opzioni e archiviazione";
@@ -3113,6 +3218,7 @@
 "settings.lyrics.use_beside_eevee.subtitle" = "Solo se i testi di EeveeSpotify sono davvero disattivi";
 "settings.lyrics.use_beside_eevee.title" = "Usa comunque queste fonti";
 "settings.lyrics.while_open" = "Mentre il testo è aperto";
+"settings.lyrics.written_by" = "Testo di: %@";
 
 "settings.lyricslook.adjust" = "Regola stile";
 "settings.lyricslook.adjust.a11y" = "Regola";
@@ -4563,6 +4669,7 @@
 "settings.player.expand_sticky_header.title" = "Espandi l'intestazione fissa al tocco";
 "settings.player.fluid.blur" = "Sfocatura";
 "settings.player.fluid.brightness" = "Luminosità";
+"settings.player.fluid.contrast" = "Contrasto";
 "settings.player.fluid.footer" = "Fluido lascia scorrere la copertina e vi porta dentro quella del brano successivo, consumando un po' più di batteria. Una luminosità oltre il 100% può rendere il testo bianco più difficile da leggere. Un brano in pausa ferma lo sfondo. Animato e Visualizzatore usano questi valori dove mostrano Fluido.";
 "settings.player.fluid.grain" = "Grana";
 "settings.player.fluid.renderer.light" = "Leggero";
@@ -4689,6 +4796,8 @@
 "settings.player.queue.no_matches" = "Nessun brano corrispondente.";
 "settings.player.queue.now" = "In riproduzione";
 "settings.player.queue.playing_next" = "In coda";
+"settings.player.queue.playlist_failed" = "Impossibile aprire Aggiungi alla playlist";
+"settings.player.queue.recently_played" = "Ascoltati di recente";
 "settings.player.queue.search" = "Cerca nella coda";
 "settings.player.queue.sleep" = "Timer di spegnimento";
 "settings.player.queue.sleep.album" = "Fine dell'album o della playlist";
@@ -4958,6 +5067,8 @@
 
 "settings.search_tab.cards.header" = "Schede categoria";
 "settings.search_tab.completion.action" = "Completa con %@";
+"settings.search_tab.explore_cards.subtitle" = "Carosello di album impilati, filtri Di tendenza, Artisti principali e riquadri grafici Mood e generi";
+"settings.search_tab.explore_cards.title" = "Schede Esplora";
 "settings.search_tab.glass_cards.subtitle" = "Ogni scheda in Liquid Glass del proprio colore. Disattivo, le schede sono quelle di Spotify.";
 "settings.search_tab.glass_cards.title" = "Vetro colorato";
 "settings.search_tab.header.header" = "Intestazione";
@@ -5065,7 +5176,7 @@
 "settings.stage.battery" = "Migliore con le cuffie. Consuma più batteria e può scaldare l'iPhone.";
 "settings.stage.club" = "Club";
 "settings.stage.drag" = "Trascina una parte dove vuoi sentirla.";
-"settings.stage.drag_band" = "Trascina una parte dove vuoi sentirla. Il modello Strumenti qui sotto distingue anche batteria e basso.";
+"settings.stage.drag_band" = "Trascina una parte per posizionarla. Scegli SingSix qui sotto per posizionare sei parti separatamente.";
 "settings.stage.echo" = "Eco";
 "settings.stage.enable" = "Attiva Palco per posizionare le parti del brano intorno a te.";
 "settings.stage.farther" = "Più lontano";
@@ -6331,6 +6442,7 @@
 "settings.library.layout.subtitle" = "Scegli tra Elenco, Compatto, Griglia o Griglia piccola";
 "settings.library.layout.title" = "Layout";
 "settings.library.preview.pinned_row" = "Riga copertine fissate";
+"settings.library.preview.recently_added" = "Aggiunti di recente";
 "settings.library.preview.search_bar" = "Barra di ricerca fissa";
 "settings.library.search.placeholder" = "Cerca nella tua Libreria";
 "settings.library.search_stays.subtitle" = "Fissa una barra di ricerca traslucida sotto l'intestazione della Libreria";
@@ -6470,7 +6582,7 @@
 "player.mixer.tab.mixer" = "Mixer";
 "player.mixer.title" = "Mixer e palco";
 "player.mixer.vocals" = "Voce";
-"player.mixer.voice_only_note" = "Passa al modello Strumenti o Combinato nelle impostazioni Karaoke per regolare separatamente batteria, basso, chitarra e pianoforte.";
+"player.mixer.voice_only_note" = "Scegli Strumenti o Combinato nelle impostazioni Karaoke per regolare batteria e basso. Con SingSix puoi separare anche chitarra e pianoforte.";
 "player.stage.azimuth" = "Azimut";
 "player.stage.radius" = "Distanza";
 "player.stage.spread" = "Ampiezza";

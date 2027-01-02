@@ -6,7 +6,7 @@ static BOOL holdCapture, deferError, timeoutCapture;
 static dispatch_block_t partialCapture;
 static dispatch_block_t afterRead;
 static dispatch_time_t parkDelay;
-static enum { Clock, Cancel, BeforeWait } parkMode;
+static enum { Clock, Cancel, BeforeWait, Gather } parkMode;
 static enum { Good, OpenFailure, SeekFailure, ReadFailure, EmptyFirst, PrefixFailure, LaterFailure } fault;
 static ExtAudioFileRef playbackReader;
 static unsigned searchSeeks, prefixReads, searchOpens;
@@ -99,6 +99,12 @@ static void testAsync(dispatch_queue_t q, dispatch_block_t b) {
 }
 static long testPark(dispatch_semaphore_t wake, dispatch_time_t delay) {
     parkDelay = delay;
+    if (parkMode == Gather) {
+        parkMode = Clock;
+        dispatch_semaphore_signal(arrived);
+        await(wake);
+        return 0;
+    }
     dispatch_semaphore_signal(arrived);
     if (parkMode != Cancel) await(resume);
     if (parkMode != Clock) {
@@ -201,9 +207,15 @@ static void exerciseCapture(NSString *directory) {
     releaseCapture();
     stop();
 }
+static OSStatus gatherSource(void *context, UInt32 frames, AudioBufferList *data, UInt32 *sounding) {
+    HARNESS_CHECK(frames == 512);
+    installedSelector(kUnit, SGPlayerSourceEpoch(), *(uint64_t *)context, fixtureRate, frames, data);
+    *sounding = frames;
+    return noErr;
+}
 static void exerciseRing(NSString *directory, int rate) {
     prepare(directory, rate);
-    parkMode = Clock;
+    parkMode = Gather;
     NSString *original = [assetPath stringByAppendingString:@".open"];
     beforeCommit = ^{
         HARNESS_CHECK(rename(assetPath.fileSystemRepresentation, original.fileSystemRepresentation) == 0);
@@ -225,6 +237,16 @@ static void exerciseRing(NSString *directory, int rate) {
     [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationDidReceiveMemoryWarningNotification object:nil];
     dispatch_sync(queue(), ^{});
     HARNESS_CHECK(!sg_coarse);
+    // No simulated clock advance: only the double pull can interrupt the original park.
+    uint64_t cursor = end - kRing/2;
+    struct { AudioBufferList list; AudioBuffer second; } b = {{2, {{1, sizeof left, left}}}, {1, sizeof right, right}};
+    SGAutoMixEngineGather(512, 0, NULL, rate);
+    HARNESS_CHECK(!SGAutoMixEngineStage(256, &b.list, NULL, gatherSource, &cursor));
+    await(arrived);
+    HARNESS_CHECK(sg_ringEnd >= end + 2*kChunk && sg_ringEnd <= cursor + kRing - kChunk);
+    HARNESS_CHECK(parkDelay > (rate == 44100 ? 5*NSEC_PER_SEC : 2*NSEC_PER_SEC));
+    SGAutoMixEngineCancel(true);
+    end = sg_ringEnd;
     // Leave exactly 1/8 second above half capacity at each client rate.
     uint64_t read = end - kRing/2 - rate/8;
     blockAt(read, NO, YES);

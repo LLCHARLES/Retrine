@@ -9,6 +9,7 @@
 NSDictionary<NSString *, NSNumber *> *SGPixieLyricsCounts(void) { return @{}; }
 UIViewController *SGTopController(void) { return nil; }
 void SGLyricsWordTimingChanged(void) {}
+SGModRow *SGLrcLibServerRow(void) { return SGModRow.new; }
 
 @implementation SGModRow
 @end

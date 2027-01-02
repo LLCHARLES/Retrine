@@ -178,7 +178,7 @@ static CGFloat boothSide(CGFloat size) { return size < 1 ? 46 : 62; }
 }
 
 - (NSString *)title {
-    return @[SGL(@"settings.stage.voice", @"Voice"), SGL(@"settings.karaoke.drums", @"Drums"), SGL(@"settings.karaoke.bass", @"Bass"), SGL(@"settings.karaoke.other", @"Other"), SGL(@"settings.stage.band", @"Band")][_place];
+    return SGStagePartTitle(_place);
 }
 
 // Voice only's room: four walls that go where the singer goes.
@@ -461,8 +461,16 @@ static CAShapeLayer *shapeIn(CALayer *layer, UIColor *fill, UIColor *stroke, CGF
     return (SGStageSpot){(float)round(degrees), (float)(round(fmin(SGStageFarthest, fmax(SGStageNearest, meters)) * 10) / 10)};
 }
 
-- (CGFloat)mixHeight {
+- (CGFloat)mixRowHeight {
     return ceil(_marks.firstObject.mixTitle.font.lineHeight) + 4 + kMark;
+}
+
+- (NSInteger)mixRows {
+    return [_marks[SGStageGuitar] isHidden] ? 1 : 2;
+}
+
+- (CGFloat)mixHeight {
+    return self.mixRowHeight * self.mixRows;
 }
 
 - (CGSize)sizeThatFits:(CGSize)size {
@@ -492,18 +500,20 @@ static CAShapeLayer *shapeIn(CALayer *layer, UIColor *fill, UIColor *stroke, CGF
     }
     NSInteger count = 0;
     for (SGStageMark *mark in _marks) if (!mark.hidden) ++count;
-    CGFloat column = MIN(120, width / count), x = inset + (width - column * count) / 2;
-    CGFloat mixHeight = self.mixHeight;
+    NSInteger columns = count / self.mixRows, index = 0;
+    CGFloat column = MIN(120, width / columns), first = inset + (width - column * columns) / 2;
+    CGFloat mixHeight = self.mixRowHeight;
     CGFloat buttonWidth = MIN(kMark, floor((column - 8) / 2));
     for (SGStageMark *mark in _marks) {
         if (mark.hidden) continue;
-        mark.mixTitle.frame = CGRectMake(x + 2, height, column - 4, mixHeight - kMark - 4);
-        CGFloat mid = x + column / 2, top = height + mixHeight - kMark;
+        CGFloat x = first + column * (index % columns), y = height + mixHeight * (index / columns);
+        mark.mixTitle.frame = CGRectMake(x + 2, y, column - 4, mixHeight - kMark - 4);
+        CGFloat mid = x + column / 2, top = y + mixHeight - kMark;
         mark.mute.frame = CGRectMake(mid - buttonWidth - 1, top, buttonWidth, kMark);
         mark.solo.frame = CGRectMake(mid + 1, top, buttonWidth, kMark);
-        x += column;
+        ++index;
     }
-    height += mixHeight;
+    height += self.mixHeight;
     if (_compactPlayerStyle) return;
     CGFloat caption = ceil([_caption sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)].height);
     _caption.frame = CGRectMake(inset, height + kHintGap, width, caption);
@@ -925,14 +935,16 @@ static void setPath(CAShapeLayer *shape, UIBezierPath *path, CAMediaTimingFuncti
     [self listen:seen && follows && !held && allowed == CMAuthorizationStatusAuthorized];
     [self read:seen && SGStageSounds() && !UIAccessibilityIsReduceMotionEnabled() && !NSProcessInfo.processInfo.lowPowerModeEnabled];
     _warns = refused || held;
+    NSInteger rows = self.mixRows;
     BOOL soloing = NO;
     for (SGStageMark *mark in _marks) {
-        mark.hidden = mark.place != SGStageVoice && (mark.place == SGStageBand) == apart;
+        mark.hidden = !SGStagePlaceActive(mark.place, SGHidden(SGKeyStageBands));
         soloing |= !mark.hidden && SGStageSoloed(mark.place);
         mark.accessibilityTraits = UIAccessibilityTraitAdjustable | (on ? 0 : UIAccessibilityTraitNotEnabled);
     }
     for (SGStageMark *mark in _marks) [mark updateMix:on soloing:soloing compact:_compactPlayerStyle];
-    [self setNeedsLayout];
+    if (rows != self.mixRows) [self fitAgain];
+    else [self setNeedsLayout];
     _stage.userInteractionEnabled = on;
     _stage.alpha = on ? 1 : 0.4;
     if (_venue != SGStageVenueNow()) {
@@ -946,7 +958,7 @@ static void setPath(CAShapeLayer *shape, UIBezierPath *path, CAMediaTimingFuncti
             ? SGL(@"settings.stage.permission", @"Motion & Fitness is off for Spotify, so the stage does not follow your head. Settings > Privacy & Security > Motion & Fitness turns it on.")
         : held ? SGL(@"settings.stage.system", @"Spatialize Stereo is on, so the stage does not turn with your head.")
         : apart ? SGL(@"settings.stage.drag", @"Drag a part to where you want to hear it.")
-                : SGL(@"settings.stage.drag_band", @"Drag a part to where you want to hear it. The Instruments model below tells the drums and the bass apart too.");
+                : SGL(@"settings.stage.drag_band", @"Drag a part to place it. Choose SingSix below to place six parts separately.");
     if ([text isEqualToString:_caption.text]) return;
     _caption.text = text;
     [self fitAgain];

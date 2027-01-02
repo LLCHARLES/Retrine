@@ -58,7 +58,7 @@ static void mountRow(UICollectionViewCell *cell, UIView *row) {
     Class elementCell = NSClassFromString(@"_TtC35ListUXPlatform_FreeTierPlaylistImpl25ElementCollectionViewCell");
     if (!elementCell) return;
     SGRPassView(elementCell, ^(UIView *cell) {
-        if (!cell.window) return;
+        if (!cell.window || [cell.accessibilityIdentifier isEqual:@"Playlist.ItemCell"]) return;
         static char key;
         UIView *row = SGFindRemembered(cell, &key, ^BOOL(UIView *v) { return isAddRow(v); });
         if (row) mountRow((UICollectionViewCell *)cell, row);

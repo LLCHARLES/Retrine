@@ -14,3 +14,5 @@ WDL
 EeveeSpotify
 AutoEq
 App/About/Licenses.m	Oxify
+App/About/Licenses.m	Meta omniASR-CTC-300M v2
+App/About/Licenses.m	Apache-2.0 · Retrine/retrine-models

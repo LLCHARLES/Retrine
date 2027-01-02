@@ -173,6 +173,8 @@ typedef void (*SGAudioOutputReader)(const float *samples, uint32_t count, double
 // One reader at a time; NULL takes it off. Any thread. A reader taken off can still be in a call that began
 // before, so what it touches has to outlive it.
 void SGAudioSetOutputReader(SGAudioOutputReader reader);
+// Independent reader after speed/pitch and Sing, before voice, effects, gain and mute. Skips marked silence.
+void SGAudioSetLyricsTap(SGAudioOutputReader reader);
 
 // Only under SGPlayerBeginProcessing for this render. NO if the hardware buffer has no ambient sound.
 BOOL SGAudioMusicAlone(uint64_t hostTime, float *mono, uint32_t frames);

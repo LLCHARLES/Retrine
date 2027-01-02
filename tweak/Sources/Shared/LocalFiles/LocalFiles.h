@@ -38,6 +38,8 @@ NSDictionary<NSString *, id> *SGLocalFileTags(NSString *uri);
 
 // The user's edit of a local file, nil when there is none. Safe from any thread.
 NSDictionary<NSString *, id> *SGLocalFileEditFor(NSString *uri);
+BOOL SGLocalFileMoveEdits(NSDictionary<NSString *, NSString *> *verified, NSSet<NSString *> *releaseSources,
+                         NSUInteger generation, BOOL *changed, BOOL (^adopt)(NSDictionary<NSString *, NSString *> *owned));
 // Stores the names (an empty or missing one, or one the file already has, falls back to the file's
 // own) and a new cover when `cover` is set; `keepCover` NO drops the stored one. The file's own names
 // with no cover remove the edit. Main thread; cover is encoded by SGLocalFileCoverData off main.
@@ -45,6 +47,8 @@ NSDictionary<NSString *, id> *SGLocalFileEditFor(NSString *uri);
 void SGLocalFileSaveEditAsync(NSString *uri, NSDictionary<NSString *, NSString *> *names, NSData *cover,
                               BOOL keepCover, void (^completion)(BOOL saved));
 NSData *SGLocalFileCoverData(UIImage *thumbnail);
+void SGLocalWriteCover(NSData *cover, BOOL (^commit)(NSString *name, NSString **retired), void (^completion)(BOOL));
+void SGLocalLoadCoverPath(NSString *path, void (^completion)(UIImage *image));
 // Call on main. Loads/decodes the current edited cover off main; completes on main with nil if
 // absent, unreadable, or replaced during the read. Consumers must also reject stale track/editor requests.
 void SGLocalFileLoadCover(NSString *uri, void (^completion)(UIImage *image));

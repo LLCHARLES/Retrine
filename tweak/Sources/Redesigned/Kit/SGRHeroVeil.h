@@ -26,10 +26,12 @@ static inline CGFloat SGRHeroVeilRamp(CGFloat x) {
 }
 extern const CGFloat SGRStretchHeroDissolve;
 void SGRHeroDissolve(CAGradientLayer *mask, CGRect bounds, CGFloat fade);
-// Over the hero's top for the white status bar, black unless SGRHeroTopScrimColor gives it the page's color.
+// Over the hero's top for the white status bar, black unless one of the two below has drawn it.
 void SGRHeroTopScrim(CAGradientLayer *layer, CGRect bounds);
 // The page's color, as strong as white artwork needs behind the status bar's text and easing out from the top.
 void SGRHeroTopScrimColor(CAGradientLayer *layer, UIColor *color);
+// `share` of `color` at the middle of the status bar's text, easing out from the top the same way.
+void SGRHeroTopScrimShade(CAGradientLayer *layer, UIColor *color, CGFloat share);
 // Holds the scrim behind the status bar while `hero` scrolls up under it, never past the hero's foot, where it would
 // end in an edge. Called on every step of the scroll; it draws nothing anew.
 void SGRHeroPinTopScrim(CAGradientLayer *layer, UIView *hero);
@@ -37,6 +39,13 @@ static const CGFloat SGRHeroScrimLead = 48;
 // `alpha` of `color` over the last `rise` points of `bounds`, coming in over the `lead` points above them.
 void SGRHeroTitleScrim(CAGradientLayer *layer, CGRect bounds, CGFloat rise, CGFloat lead, UIColor *color, CGFloat alpha);
 static const CGFloat SGRHeroTitleShade = 0.48;
+
+// Owns the live artwork layer's filters, separate from the scroll veil's surface.
+@interface SGRHeroBlur : NSObject
+- (instancetype)initWithLayer:(CALayer *)layer;
+// Distance from the bottom to the title's top, or zero for an unblurred layout.
+- (void)layoutWithTitleRise:(CGFloat)rise;
+@end
 
 // A circle through the ramp's start in the middle and 44pt higher at the sides.
 static inline void SGRHeroArcRamp(CAGradientLayer *mask, CGFloat width, CGFloat total, CGFloat from, CGFloat to) {
@@ -82,6 +91,8 @@ UIScrollView *SGRHeroVeilScrollAbove(UIView *view);
 @property (nonatomic, copy) UIColor *color;
 // For a hero that stretches with a pull itself (the playlist's grows with its plane): no zoom on top of it.
 @property (nonatomic) BOOL stretchesItself;
+// The dim's alpha as drawn.
+@property (nonatomic, readonly) CGFloat dimAlpha;
 // The view the blur and the dim are drawn on, the hero unless set: a square cover (the album's own square, the
 // playlist's left to Spotify), so the page around it is neither blurred nor dimmed. The dim is kept to its bounds
 // on every step; a new surface takes over the blur and the dim as drawn.

@@ -195,8 +195,16 @@ void SGLocalMusicPlay(NSArray<SGLocalMusicSong *> *songs, BOOL shuffle, void (^d
         [request observe:[(id<SGLocalMusicPlayer>)SGPlayer() playContext:context options:options]];
     });
 }
-void SGLocalMusicQueue(SGLocalMusicSong *song, BOOL next, void (^done)(NSError *)) {
-    prepare(song ? @[song] : @[], done, ^(SGLocalMusicCommand *request, NSArray<SPTPlayerTrack *> *tracks) {
+void SGLocalMusicQueue(NSArray<SGLocalMusicSong *> *songs, BOOL next, void (^done)(NSError *)) {
+    // Each Play Next inserts at the head. Wait for confirmation before inserting its predecessor.
+    if (next && songs.count > 1) {
+        SGLocalMusicQueue(@[songs.lastObject], YES, ^(NSError *error) {
+            if (error) done(error);
+            else SGLocalMusicQueue([songs subarrayWithRange:NSMakeRange(0, songs.count - 1)], YES, done);
+        });
+        return;
+    }
+    prepare(songs, done, ^(SGLocalMusicCommand *request, NSArray<SPTPlayerTrack *> *tracks) {
         request.wrapper = [[NSClassFromString(@"SPTPlayerQueueWrapperImpl") alloc] initWithPlayer:SGPlayer()];
         SGLog(@"local music: %@", next ? @"play next" : @"add to queue");
         [request observe:next ? [request.wrapper queueTrackPlayNext:tracks.firstObject]

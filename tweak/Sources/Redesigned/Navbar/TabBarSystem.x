@@ -535,8 +535,9 @@ static SGRSystemTabs *state(SGRNativeContainer *container) {
             ![cls instancesRespondToSelector:@selector(tabBarController:didSelectTab:previousTab:)]) return;
         %init;
         if (@available(iOS 27.0, *)) %init(SGRProminentTab);
-        for (NSString *name in @[SGRKeyTabTint, SGRAccentDidChangeNotification, UIAccessibilityReduceTransparencyStatusDidChangeNotification, SGPageThemeDidChange]) {
+        for (NSString *name in @[SGRKeyTabTint, SGRAccentDidChangeNotification, SGRPlayingColourDidChangeNotification, UIAccessibilityReduceTransparencyStatusDidChangeNotification, SGPageThemeDidChange]) {
             [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
+                if ([note.name isEqual:SGRPlayingColourDidChangeNotification] && !SGRTabTintChanged(note)) return;
                 SGRRefreshSystemTabBar();
             }];
         }

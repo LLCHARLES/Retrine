@@ -15,7 +15,8 @@ NSArray<NSString *> *SGRHomeStoredSectionOrder(void) {
 }
 
 void SGRHomeSaveSectionOrder(NSArray<NSString *> *order) {
-    if (order.count && SGRHomeSectionOrderValid(order)) {
+    if (order.count) {
+        if (!SGRHomeSectionOrderValid(order)) return;
         [NSUserDefaults.standardUserDefaults setObject:[order copy] forKey:SGRKeyHomeSectionOrder];
     } else {
         [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyHomeSectionOrder];

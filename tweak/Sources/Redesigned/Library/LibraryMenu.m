@@ -19,8 +19,10 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Library.h"
+#import "SGRLibraryCategoryCard.h"
 #import "Redesigned/Theme/SGRTheme.h"
 #import "Shared/Account/SGAccountScope.h"
+#import "Shared/Navigation/Links.h"
 
 static NSString *const kSortID = @"YourLibraryContent.sort";
 static NSString *const kViewID = @"YourLibraryContent.gridToggle";
@@ -34,8 +36,10 @@ static char kChipsKey, kSortSeenKey, kViewSeenKey, kFailedKey, kFilterRestoredKe
 // On the chips' collection: whether a filter of theirs could be cleared at the page's last look. On the list: the
 // identifier of the sort row's control to fire once the list is back at its top.
 static char kClearableKey, kPendingKey, kRestoringKey, kSyncQueuedKey;
-// On the header: the menu button.
-static char kButtonKey;
+// On the header: the menu button, and the capsule toolbar buttons.
+static char kButtonKey, kToolbarDownloadsKey, kToolbarMoreKey;
+// On the page: pending category switch after clearing an incompatible active filter.
+static char kPendingCategoryKey, kPendingCategoryTimeKey;
 // On the chips' collection: our Singles chip and the offsets between which the same chips are on screen. On the cell of Spotify's Albums chip: that
 // it reads Singles.
 static char kSinglesKey, kSinglesSeenKey, kSinglesTitleKey;
@@ -45,6 +49,14 @@ BOOL SGRLibraryCompact(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{ compact = SGFlag(SGRKeyLibraryHideChips, NO); });
     return compact;
+}
+
+BOOL SGRLibraryCategoryCardOn(void) {
+    return SGFlag(SGRKeyLibraryCategoryCard, YES);
+}
+
+BOOL SGRLibraryCategoryCardActive(void) {
+    return SGRLibraryCategoryCardOn() && !SGRLibraryCompact();
 }
 
 BOOL SGRLibrarySinglesOn(void) {
@@ -368,6 +380,23 @@ void SGRLibraryWatchFilterChanges(UIView *filters) {
         UIView *band = weakFilters;
         UIView *page = SGRLibraryPageAbove(band);
         if (page && band) SGRLibraryRestoreSavedFilter(page, band);
+        if (page) {
+            SGRLibrarySyncCategoryCard(page);
+            NSNumber *pendingCat = objc_getAssociatedObject(page, &kPendingCategoryKey);
+            if (pendingCat && !filterOn(collection)) {
+                NSNumber *stamp = objc_getAssociatedObject(page, &kPendingCategoryTimeKey);
+                objc_setAssociatedObject(page, &kPendingCategoryKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                objc_setAssociatedObject(page, &kPendingCategoryTimeKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                if (!stamp || CACurrentMediaTime() - stamp.doubleValue <= 2.0) {
+                    SGRLibraryCategory target = (SGRLibraryCategory)pendingCat.integerValue;
+                    __weak UIView *weakPage = page;
+                    dispatch_async(dispatch_get_main_queue(), ^{
+                        UIView *owner = weakPage;
+                        if (owner.window) SGRLibraryActivateCategory(owner, target);
+                    });
+                }
+            }
+        }
         if (collection.tracking || collection.decelerating ||
             ![collection.indexPathsForVisibleItems containsObject:[NSIndexPath indexPathForItem:0 inSection:0]]) return;
         NSNumber *before = objc_getAssociatedObject(collection, &selectionKey);
@@ -376,6 +405,7 @@ void SGRLibraryWatchFilterChanges(UIView *filters) {
         if (before.boolValue == selected) return;
         objc_setAssociatedObject(collection, &selectionKey, @(selected), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         if (!selected) recordFilterIfKeeping(page, collection, NO);
+        if (page) SGRLibrarySyncCategoryCard(page);
         if (!page || band.hidden || band.alpha < 0.01) return;
         UIScrollView *list = SGRLibraryListIn(page);
         if (SGRThemeStyle) SGRLibraryThemeList(list);
@@ -386,6 +416,8 @@ void SGRLibraryWatchFilterChanges(UIView *filters) {
     })) return;
     objc_setAssociatedObject(chips, &selectionKey, @(filterOn(chips)), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     laySingles(chips);
+    UIView *page = SGRLibraryPageAbove(filters);
+    if (page) SGRLibrarySyncCategoryCard(page);
 }
 
 // No filter on, or one the clear chip clears.
@@ -492,7 +524,18 @@ static void fireRow(UIView *page, NSString *identifier) {
         return;
     }
     if (!list || atTop(list)) {
-        giveUp(page, identifier);
+        if (SGRLibraryCompact()) giveUp(page, identifier);
+        else if (list) {
+            // If a tall category header pushed y = 0 below the viewport, scroll to y = 0 so the sort row mounts.
+            UIView *header = SGRLibraryRootHeaderIn(page);
+            CGFloat headerBottom = header ? CGRectGetMaxY([header convertRect:header.bounds toView:page]) : 0;
+            CGFloat targetY = -headerBottom;
+            if (fabs(list.contentOffset.y - targetY) > 1.0) {
+                objc_setAssociatedObject(list, &kPendingKey, identifier, OBJC_ASSOCIATION_COPY_NONATOMIC);
+                [list setContentOffset:CGPointMake(list.contentOffset.x, targetY) animated:!SGRReduceMotion()];
+                [list layoutIfNeeded];
+            }
+        }
         return;
     }
     objc_setAssociatedObject(list, &kPendingKey, identifier, OBJC_ASSOCIATION_COPY_NONATOMIC);
@@ -509,8 +552,8 @@ static void firePending(UICollectionView *list) {
         objc_setAssociatedObject(list, &kPendingKey, nil, OBJC_ASSOCIATION_COPY_NONATOMIC);
         return;
     }
-    if (!atTop(list)) return;
     UIView *page = SGRLibraryPageAbove(list);
+    if (!atTop(list) && (!page || !liveControl(page, identifier))) return;
     objc_setAssociatedObject(list, &kPendingKey, nil, OBJC_ASSOCIATION_COPY_NONATOMIC);
     if (!page) return;
     // Out of the list's pass: what the control does (a sheet, the list reloaded in its other view) is not done in
@@ -520,7 +563,8 @@ static void firePending(UICollectionView *list) {
     dispatch_async(dispatch_get_main_queue(), ^{
         UICollectionView *live = weakList;
         UIView *owner = weakPage;
-        if (!owner.window || !live || live.isTracking || !atTop(live) || SGRLibraryPageAbove(live) != owner) return;
+        if (!owner.window || !live || live.isTracking || SGRLibraryPageAbove(live) != owner) return;
+        if (!atTop(live) && !liveControl(owner, identifier)) return;
         fireRow(owner, identifier);
     });
 }
@@ -552,20 +596,32 @@ void SGRLibraryCollectionLaidOut(UICollectionView *view) {
     [SGRLibraryPageAbove(view) setNeedsLayout];
 }
 
+static NSIndexPath *findClearChipPath(UICollectionView *chips,
+                                      UIView *filters,
+                                      NSString *__autoreleasing *spokenTitle);
+
 // Clears the filter the way a tap on Spotify's clear chip does: the chips' delegate told the chip was selected.
 static void clearFilter(UIView *page) {
     if (SGRLibraryKeepFilter()) {
         [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyLibrarySavedFilter];
     }
-    UICollectionView *chips = chipsIn(filtersOf(page));
-    UICollectionViewCell *chip = clearChipIn(chips);
-    NSIndexPath *path = chip ? [chips indexPathForCell:chip] : nil;
+    UIView *filters = filtersOf(page);
+    UICollectionView *chips = chipsIn(filters);
+    NSIndexPath *path = findClearChipPath(chips, filters, NULL);
     id<UICollectionViewDelegate> delegate = chips.delegate;
     if (!path || ![delegate respondsToSelector:@selector(collectionView:didSelectItemAtIndexPath:)]) {
-        giveUp(page, @"the clear chip");
+        if (SGRLibraryCompact()) giveUp(page, @"the clear chip");
         return;
     }
     [delegate collectionView:chips didSelectItemAtIndexPath:path];
+}
+
+void SGRLibraryClearFilter(UIView *page) {
+    if (!page) return;
+    objc_setAssociatedObject(page, &kPendingCategoryKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(page, &kPendingCategoryTimeKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    clearFilter(page);
+    SGRLibrarySyncCategoryCard(page);
 }
 
 // The page remembers which family (grid or not) it last matched Spotify's view to, so a layout chosen in Settings
@@ -650,6 +706,8 @@ static BOOL mirrored(UICollectionView *chips) {
 @property (nonatomic, copy) NSIndexPath *albums;
 @property (nonatomic, strong) SGAccountScope *account;
 @property (nonatomic, readonly) SGRSinglesPhase phase;
+- (void)enter:(SGRSinglesPhase)phase;
+- (void)sgr_tapped;
 @end
 
 @implementation SGRLibrarySinglesChip {
@@ -1059,5 +1117,440 @@ UIButton *SGRLibraryMenuButton(UIView *header) {
         objc_setAssociatedObject(header, &kButtonKey, button, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (button.superview != header) [header addSubview:button];
+    return button;
+}
+
+#pragma mark - Category card and top-right glass capsule toolbar
+
+static NSString *categoryLocalizedName(SGRLibraryCategory category) {
+    switch (category) {
+        case SGRLibraryCategoryPlaylists: return SGL(@"library.category.playlists", @"Playlists");
+        case SGRLibraryCategoryArtists: return SGL(@"library.category.artists", @"Artists");
+        case SGRLibraryCategoryAlbums: return SGL(@"library.category.albums", @"Albums");
+        case SGRLibraryCategorySongs: return SGL(@"library.category.songs", @"Songs");
+        case SGRLibraryCategoryDownloads: return SGL(@"library.category.downloads", @"Downloads");
+    }
+    return @"";
+}
+
+static BOOL cellMatchesCategory(UICollectionViewCell *cell, SGRLibraryCategory category) {
+    if (!cell || [NSStringFromClass(cell.class) containsString:kClearChipMarker]) return NO;
+    if (objc_getAssociatedObject(cell, &kSinglesTitleKey)) return NO;
+    NSString *cid = chipID(cell);
+    NSString *title = shownText(cell) ?: readOut(cell);
+    if (SGRLibraryCategoryMatchesChip(category, cid, title)) return YES;
+    if (!cid.length && SGRLibraryFilterMatches(categoryLocalizedName(category), title)) return YES;
+    return NO;
+}
+
+static NSIndexPath *scanChipsForMatch(UICollectionView *chips,
+                                      UIView *filters,
+                                      BOOL (^match)(UICollectionViewCell *cell)) {
+    for (UICollectionViewCell *cell in chips.visibleCells) {
+        if (match(cell)) return [chips indexPathForCell:cell];
+    }
+    if (!filters || (filters.alpha >= 0.01 && !filters.hidden)) return nil;
+    if (chips.bounds.size.width < 1.0) return nil;
+    static BOOL scanning;
+    if (scanning) return nil;
+    CGFloat minX = -chips.adjustedContentInset.left;
+    CGFloat maxX = MAX(minX, chips.contentSize.width + chips.adjustedContentInset.right - chips.bounds.size.width);
+    CGPoint originalOffset = chips.contentOffset;
+    if (maxX - minX <= 0.5 && fabs(originalOffset.x - minX) <= 0.5) return nil;
+
+    scanning = YES;
+    NSIndexPath *found = nil;
+    CGFloat step = MAX(40.0, chips.bounds.size.width * 0.5);
+    CGFloat x = minX;
+    while (!found) {
+        chips.contentOffset = CGPointMake(x, originalOffset.y);
+        [chips layoutIfNeeded];
+        for (UICollectionViewCell *cell in chips.visibleCells) {
+            if (match(cell)) {
+                found = [chips indexPathForCell:cell];
+                break;
+            }
+        }
+        if (found || x >= maxX - 0.5) break;
+        x = MIN(maxX, x + step);
+    }
+    CGFloat restoredX = MIN(MAX(originalOffset.x, minX), maxX);
+    chips.contentOffset = CGPointMake(restoredX, originalOffset.y);
+    [chips layoutIfNeeded];
+    scanning = NO;
+    return found;
+}
+
+static NSIndexPath *findClearChipPath(UICollectionView *chips,
+                                      UIView *filters,
+                                      NSString *__autoreleasing *spokenTitle) {
+    if (spokenTitle) *spokenTitle = nil;
+    if (!chips) return nil;
+    UICollectionViewCell *visible = clearChipIn(chips);
+    if (visible) {
+        if (spokenTitle) *spokenTitle = readOut(visible);
+        return [chips indexPathForCell:visible];
+    }
+    __block NSString *spoken = nil;
+    NSIndexPath *path = scanChipsForMatch(chips, filters, ^BOOL(UICollectionViewCell *cell) {
+        if (![NSStringFromClass(cell.class) containsString:kClearChipMarker] || !shown(cell, chips)) return NO;
+        spoken = readOut(cell);
+        return YES;
+    });
+    if (spokenTitle) *spokenTitle = spoken;
+    return path;
+}
+
+static BOOL readActiveCategoryCell(UICollectionViewCell *cell, NSInteger *outCategory, NSString *__autoreleasing *outTitle) {
+    if ([NSStringFromClass(cell.class) containsString:kClearChipMarker]) return NO;
+    if (objc_getAssociatedObject(cell, &kSinglesTitleKey)) return NO;
+    if (!selectedChip(cell)) return NO;
+    if (outTitle) *outTitle = SGRLibraryNormalizedFilterTitle(shownText(cell) ?: readOut(cell));
+    NSInteger matched = NSNotFound;
+    for (NSInteger i = 0; i < SGRLibraryCategoryCount; i++) {
+        if (cellMatchesCategory(cell, (SGRLibraryCategory)i)) {
+            matched = i;
+            break;
+        }
+    }
+    if (outCategory) *outCategory = matched;
+    return YES;
+}
+
+NSInteger SGRLibraryActiveCategory(UIView *page, NSString *__autoreleasing *activeTitle) {
+    if (activeTitle) *activeTitle = nil;
+    UIView *filters = filtersOf(page);
+    UICollectionView *chips = chipsIn(filters);
+    if (!chips) return NSNotFound;
+    NSInteger matched = NSNotFound;
+    NSString *title = nil;
+    for (UICollectionViewCell *cell in chips.visibleCells) {
+        if (readActiveCategoryCell(cell, &matched, &title)) {
+            if (activeTitle) *activeTitle = title;
+            return matched;
+        }
+    }
+    // When the hidden chip row is scrolled right, leading selected chips can be offscreen to the left.
+    if (filters && (filters.alpha < 0.01 || filters.hidden) &&
+        chips.contentOffset.x > -chips.adjustedContentInset.left + 0.5) {
+        __block NSInteger scannedCategory = NSNotFound;
+        __block NSString *scannedTitle = nil;
+        scanChipsForMatch(chips, filters, ^BOOL(UICollectionViewCell *cell) {
+            return readActiveCategoryCell(cell, &scannedCategory, &scannedTitle);
+        });
+        if (activeTitle) *activeTitle = scannedTitle;
+        return scannedCategory;
+    }
+    return NSNotFound;
+}
+
+static NSIndexPath *findCategoryChipPath(UICollectionView *chips, UIView *filters, SGRLibraryCategory category) {
+    return scanChipsForMatch(chips, filters, ^BOOL(UICollectionViewCell *cell) {
+        return cellMatchesCategory(cell, category);
+    });
+}
+
+static NSIndexPath *findDownloadedAlbumsPath(UICollectionView *chips, UIView *filters) {
+    return scanChipsForMatch(chips, filters, ^BOOL(UICollectionViewCell *cell) {
+        return [chipID(cell) isEqualToString:kDownloadedAlbumsID];
+    });
+}
+
+void SGRLibrarySinglesState(UIView *page, BOOL *available, BOOL *active) {
+    if (available) *available = NO;
+    if (active) *active = NO;
+    if (!SGRLibrarySinglesOn() || !page) return;
+    UIView *filters = filtersOf(page);
+    UICollectionView *chips = chipsIn(filters);
+    if (!chips) return;
+    SGRLibrarySinglesChip *singles = objc_getAssociatedObject(chips, &kSinglesKey);
+    BOOL isOn = singles && singles.phase != SGRSinglesOff && singles.account == SGAccountScope.current;
+    BOOL hasAlbums = isOn || (findDownloadedAlbumsPath(chips, filters) != nil);
+    if (available) *available = hasAlbums;
+    if (active) *active = isOn;
+}
+
+BOOL SGRLibraryToggleSingles(UIView *page) {
+    if (!SGRLibrarySinglesOn() || !page) return NO;
+    UIView *filters = filtersOf(page);
+    UICollectionView *chips = chipsIn(filters);
+    id<UICollectionViewDelegate> delegate = chips.delegate;
+    if (!chips || ![delegate respondsToSelector:@selector(collectionView:didSelectItemAtIndexPath:)]) return NO;
+
+    SGRLibrarySinglesChip *singles = objc_getAssociatedObject(chips, &kSinglesKey);
+    BOOL isOn = singles && singles.phase != SGRSinglesOff && singles.account == SGAccountScope.current;
+    NSIndexPath *albumsPath = findDownloadedAlbumsPath(chips, filters);
+    if (isOn) {
+        [singles enter:SGRSinglesOff];
+        if (albumsPath) [delegate collectionView:chips didSelectItemAtIndexPath:albumsPath];
+        else if (findClearChipPath(chips, filters, NULL)) clearFilter(page);
+        SGRLibrarySyncCategoryCard(page);
+        return YES;
+    }
+    if (!albumsPath) return NO;
+    if (!singles) {
+        singles = [[SGRLibrarySinglesChip alloc] initWithFrame:CGRectZero];
+        singles.chips = chips;
+        objc_setAssociatedObject(chips, &kSinglesKey, singles, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    singles.albums = albumsPath;
+    [singles sgr_tapped];
+    SGRLibrarySyncCategoryCard(page);
+    return YES;
+}
+
+BOOL SGRLibraryActivateCategory(UIView *page, SGRLibraryCategory category) {
+    if (!page) return NO;
+    if (category == SGRLibraryCategorySongs) {
+        NSString *uri = SGRLibraryCategoryTargetURI(category);
+        return uri.length ? SGOpenSpotifyURI([NSURL URLWithString:uri]) : NO;
+    }
+    if (SGRLibraryActiveCategory(page, NULL) == (NSInteger)category) {
+        SGRLibraryClearFilter(page);
+        return YES;
+    }
+    UIView *filters = filtersOf(page);
+    UICollectionView *chips = chipsIn(filters);
+    id<UICollectionViewDelegate> delegate = chips.delegate;
+    if (!chips || ![delegate respondsToSelector:@selector(collectionView:didSelectItemAtIndexPath:)]) return NO;
+
+    NSIndexPath *path = findCategoryChipPath(chips, filters, category);
+    if (path) {
+        objc_setAssociatedObject(page, &kPendingCategoryKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(page, &kPendingCategoryTimeKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [delegate collectionView:chips didSelectItemAtIndexPath:path];
+        SGRLibrarySyncCategoryCard(page);
+        return YES;
+    }
+    if (findClearChipPath(chips, filters, NULL)) {
+        objc_setAssociatedObject(page, &kPendingCategoryKey, @(category), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(page, &kPendingCategoryTimeKey, @(CACurrentMediaTime()), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        clearFilter(page);
+        return YES;
+    }
+    return NO;
+}
+
+void SGRLibrarySyncCategoryCard(UIView *page) {
+    if (!page) return;
+    UIScrollView *list = SGRLibraryListIn(page);
+    SGRLibraryCategoryHeaderView *header = SGRLibraryCategoryHeaderIn(list, page, NO);
+    if (!header) return;
+    NSString *title = nil;
+    NSInteger active = SGRLibraryActiveCategory(page, &title);
+    BOOL singlesAvail = NO, singlesOn = NO;
+    SGRLibrarySinglesState(page, &singlesAvail, &singlesOn);
+    [header syncActiveCategory:active filterTitle:title singlesAvailable:singlesAvail singlesActive:singlesOn];
+}
+
+static UIView *headerControlNamed(UIView *header, NSString *identifier) {
+    if (!header) return nil;
+    return SGFirstView(header, ^BOOL(UIView *view) {
+        return identifier ? [view.accessibilityIdentifier isEqualToString:identifier] : SGRIsAvatar(view);
+    });
+}
+
+static BOOL nativeHeaderControlAvailable(UIView *control) {
+    return control && !control.hidden && !CGRectIsEmpty(control.bounds);
+}
+
+static void handleToolbarDownloadsTap(UIView *header) {
+    UIView *page = SGRLibraryPageAbove(header);
+    UIView *downloadCenter = headerControlNamed(header, @"YourLibraryHeader.downloadCenter");
+    if (nativeHeaderControlAvailable(downloadCenter)) {
+        SGRActivate(downloadCenter);
+        return;
+    }
+    if (page) SGRLibraryActivateCategory(page, SGRLibraryCategoryDownloads);
+}
+
+NSArray<UIMenuElement *> *SGRLibraryMoreMenuElements(UIView *page) {
+    if (!page) return @[];
+    [page setNeedsLayout];
+    [page layoutIfNeeded];
+
+    NSMutableArray<UIMenuElement *> *elements = [NSMutableArray array];
+    __weak UIView *weakPage = page;
+    UIView *sort = nil, *toggle = nil;
+    liveControls(page, &sort, &toggle);
+    noteSeen(page, sort, toggle);
+
+    if (sort || seen(page, &kSortSeenKey)) {
+        UIAction *action = [UIAction actionWithTitle:SGL(@"settings.library.menu.sort", @"Sort")
+                                               image:symbol(@"arrow.up.arrow.down")
+                                          identifier:nil
+                                             handler:^(UIAction *a) {
+            UIView *owner = weakPage;
+            if (owner) fireRow(owner, kSortID);
+        }];
+        NSString *order = sort ? sortName(sort) : nil;
+        if (order.length) action.subtitle = order;
+        [elements addObject:section(@[action])];
+    }
+
+    if (toggle || seen(page, &kViewSeenKey)) {
+        void (^flip)(UIAction *) = ^(UIAction *a) {
+            UIView *owner = weakPage;
+            if (owner) fireRow(owner, kViewID);
+        };
+        SGRLibraryView view = currentView(page, sort);
+        if (view == SGRLibraryViewUnknown) {
+            NSString *toggleName = toggle.accessibilityLabel;
+            NSString *title = toggleName.length ? toggleName : SGL(@"settings.library.menu.change_view", @"Change view");
+            [elements addObject:section(@[[UIAction actionWithTitle:title image:symbol(@"square.grid.2x2") identifier:nil handler:flip]])];
+        } else {
+            BOOL currentlyGrid = view == SGRLibraryViewGrid;
+            SGRLibraryLayout active = SGRLibraryEffectiveLayout(SGRLibraryLayoutStored(), currentlyGrid);
+            NSMutableArray<UIAction *> *views = [NSMutableArray arrayWithCapacity:4];
+            for (SGRLibraryLayout option = SGRLibraryLayoutList; option <= SGRLibraryLayoutSmallGrid; option++) {
+                BOOL current = option == active;
+                BOOL needsToggle = SGRLibraryLayoutIsGrid(option) != currentlyGrid;
+                UIAction *action = [UIAction actionWithTitle:layoutTitle(option)
+                                                       image:symbol(layoutSymbol(option))
+                                                  identifier:nil
+                                                     handler:^(UIAction *a) {
+                    if (current) return;
+                    UIView *owner = weakPage;
+                    if (owner) objc_setAssociatedObject(owner, &kLayoutSyncedKey, needsToggle ? nil : @(currentlyGrid), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                    SGSetInt(SGRKeyLibraryLayout, option);
+                    [NSNotificationCenter.defaultCenter postNotificationName:SGRLibraryLayoutDidChangeNotification object:nil];
+                    if (owner && needsToggle) fireRow(owner, kViewID);
+                }];
+                action.state = current ? UIMenuElementStateOn : UIMenuElementStateOff;
+                [views addObject:action];
+            }
+            [elements addObject:section(views)];
+        }
+    }
+
+    UIView *header = SGRLibraryRootHeaderIn(page);
+    NSMutableArray<UIAction *> *quickActions = [NSMutableArray array];
+    UIView *searchControl = headerControlNamed(header, @"YourLibraryHeader.search");
+    if (nativeHeaderControlAvailable(searchControl)) {
+        [quickActions addObject:[UIAction actionWithTitle:SGL(@"library.toolbar.menu.search", @"Search")
+                                                    image:symbol(@"magnifyingglass")
+                                               identifier:nil
+                                                  handler:^(UIAction *a) {
+            UIView *owner = weakPage;
+            UIView *live = headerControlNamed(SGRLibraryRootHeaderIn(owner), @"YourLibraryHeader.search");
+            if (live) SGRActivate(live);
+        }]];
+    }
+    UIView *recentsControl = headerControlNamed(header, @"YourLibraryHeader.recents");
+    if (nativeHeaderControlAvailable(recentsControl)) {
+        [quickActions addObject:[UIAction actionWithTitle:SGL(@"library.toolbar.menu.recents", @"Recents")
+                                                    image:symbol(@"clock")
+                                               identifier:nil
+                                                  handler:^(UIAction *a) {
+            UIView *owner = weakPage;
+            UIView *live = headerControlNamed(SGRLibraryRootHeaderIn(owner), @"YourLibraryHeader.recents");
+            if (live) SGRActivate(live);
+        }]];
+    }
+    UIView *drawerControl = headerControlNamed(header, @"Components.UI.SideDrawerButton") ?: headerControlNamed(header, nil);
+    if (nativeHeaderControlAvailable(drawerControl)) {
+        [quickActions addObject:[UIAction actionWithTitle:SGL(@"library.toolbar.menu.profile", @"Profile")
+                                                    image:symbol(@"person.crop.circle")
+                                               identifier:nil
+                                                  handler:^(UIAction *a) {
+            UIView *owner = weakPage;
+            UIView *liveHeader = SGRLibraryRootHeaderIn(owner);
+            UIView *live = headerControlNamed(liveHeader, @"Components.UI.SideDrawerButton") ?: headerControlNamed(liveHeader, nil);
+            if (live) SGRActivate(live);
+        }]];
+    }
+    if (quickActions.count) [elements addObject:section(quickActions)];
+
+    if (SGRLibrarySinglesOn()) {
+        BOOL singlesAvail = NO, singlesOn = NO;
+        SGRLibrarySinglesState(page, &singlesAvail, &singlesOn);
+        if (singlesAvail) {
+            UIAction *singlesAction = [UIAction actionWithTitle:singlesTitle()
+                                                          image:symbol(@"music.note")
+                                                     identifier:nil
+                                                        handler:^(UIAction *a) {
+                UIView *owner = weakPage;
+                if (owner) SGRLibraryToggleSingles(owner);
+            }];
+            singlesAction.state = singlesOn ? UIMenuElementStateOn : UIMenuElementStateOff;
+            [elements addObject:section(@[singlesAction])];
+        }
+    }
+
+    UIView *filters = filtersOf(page);
+    NSString *spoken = nil;
+    if (findClearChipPath(chipsIn(filters), filters, &spoken)) {
+        NSString *title = spoken.length ? spoken : SGL(@"settings.library.menu.clear_filter", @"Clear filter");
+        UIAction *clear = [UIAction actionWithTitle:title image:symbol(@"xmark") identifier:nil handler:^(UIAction *a) {
+            UIView *owner = weakPage;
+            if (owner) SGRLibraryClearFilter(owner);
+        }];
+        [elements addObject:section(@[clear])];
+    }
+    return elements;
+}
+
+static void styleToolbarButton(UIButton *button, UIView *header) {
+    if (!button) return;
+    SGRThemePalette *palette = SGRThemeEnabled() && header.window ? SGRThemeForPage(@"library") : nil;
+    button.tintColor = palette ? palette.primary : SGRPrimary();
+    button.overrideUserInterfaceStyle = palette ? palette.style : UIUserInterfaceStyleDark;
+}
+
+void SGRLibraryRefreshToolbarButtons(UIView *header) {
+    if (!header) return;
+    styleToolbarButton(objc_getAssociatedObject(header, &kToolbarDownloadsKey), header);
+    styleToolbarButton(objc_getAssociatedObject(header, &kToolbarMoreKey), header);
+    styleToolbarButton(objc_getAssociatedObject(header, &kButtonKey), header);
+}
+
+UIButton *SGRLibraryToolbarDownloadsButton(UIView *header) {
+    UIButton *button = objc_getAssociatedObject(header, &kToolbarDownloadsKey);
+    if (!button) {
+        button = [UIButton buttonWithType:UIButtonTypeSystem];
+        button.accessibilityIdentifier = @"SGR.Library.Toolbar.Downloads";
+        UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:19 weight:UIImageSymbolWeightRegular];
+        UIImage *image = [UIImage systemImageNamed:@"arrow.down.circle" withConfiguration:cfg];
+        [button setImage:image forState:UIControlStateNormal];
+        button.accessibilityLabel = SGL(@"library.toolbar.downloads.a11y", @"Downloads");
+        button.accessibilityHint = SGL(@"library.toolbar.downloads.hint", @"Open downloads or filter downloaded items");
+        button.showsLargeContentViewer = YES;
+        button.largeContentTitle = button.accessibilityLabel;
+        button.largeContentImage = image;
+        [button addInteraction:[UILargeContentViewerInteraction new]];
+        __weak UIView *weakHeader = header;
+        [button addAction:[UIAction actionWithHandler:^(UIAction *action) {
+            UIView *owner = weakHeader;
+            if (owner) handleToolbarDownloadsTap(owner);
+        }] forControlEvents:UIControlEventTouchUpInside];
+        objc_setAssociatedObject(header, &kToolbarDownloadsKey, button, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    styleToolbarButton(button, header);
+    return button;
+}
+
+UIButton *SGRLibraryToolbarMoreButton(UIView *header) {
+    UIButton *button = objc_getAssociatedObject(header, &kToolbarMoreKey);
+    if (!button) {
+        button = [UIButton buttonWithType:UIButtonTypeSystem];
+        button.accessibilityIdentifier = @"SGR.Library.Toolbar.More";
+        UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:19 weight:UIImageSymbolWeightRegular];
+        UIImage *image = [UIImage systemImageNamed:@"ellipsis" withConfiguration:cfg];
+        [button setImage:image forState:UIControlStateNormal];
+        button.accessibilityLabel = SGL(@"library.toolbar.more.a11y", @"More");
+        button.accessibilityHint = SGL(@"library.toolbar.more.hint", @"Sort, change layout, search, or open profile");
+        button.showsLargeContentViewer = YES;
+        button.largeContentTitle = button.accessibilityLabel;
+        button.largeContentImage = image;
+        [button addInteraction:[UILargeContentViewerInteraction new]];
+        __weak UIView *weakHeader = header;
+        button.menu = [UIMenu menuWithChildren:@[[UIDeferredMenuElement elementWithUncachedProvider:^(void (^completion)(NSArray<UIMenuElement *> *)) {
+            UIView *page = SGRLibraryPageAbove(weakHeader);
+            completion(page ? SGRLibraryMoreMenuElements(page) : @[]);
+        }]]];
+        button.showsMenuAsPrimaryAction = YES;
+        objc_setAssociatedObject(header, &kToolbarMoreKey, button, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    styleToolbarButton(button, header);
     return button;
 }

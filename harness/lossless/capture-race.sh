@@ -18,7 +18,7 @@ SDK=$(xcrun --sdk macosx --show-sdk-path)
 xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -g -O1 -fsanitize=address -fno-omit-frame-pointer \
     -isysroot "$SDK" -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" \
     -I"$HERE" -I"$SRC" -I"$SRC/Shared/Lossless" -I"$SRC/Shared/Player" -Wall -Wno-unused-function $ONLY \
-    "$MAIN" "$SRC/Core/SGLog.m" "$SRC/Core/SGPrefs.m" "$SRC/Core/SGDataRoot.m" \
+    "$MAIN" "$SRC/Shared/AutoMix/SGAutoMixEngine.m" "$SRC/Core/SGLog.m" "$SRC/Core/SGPrefs.m" "$SRC/Core/SGDataRoot.m" \
     -framework UIKit -framework Foundation -framework AudioToolbox -framework Accelerate -o "$OUT/capture-race"
 for rate in 44100 96000; do
     python3 - "$rate" "$OUT/input.wav" <<'PY'

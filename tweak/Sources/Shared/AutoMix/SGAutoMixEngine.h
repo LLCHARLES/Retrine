@@ -11,6 +11,8 @@ void SGAutoMixEngineGather(UInt32 frames, uint64_t delayFrames, const SGAutoMixP
 uint64_t SGAutoMixEngineRecent(void);
 bool SGAutoMixEngineUnschedule(void);
 SGAutoMixPhase SGAutoMixEnginePhase(void);
+// Only on the serialized render chain, from inside a source pull.
+bool SGAutoMixGatherPull(void);
 void SGAutoMixEngineBegin(double rate, bool buffered);
 bool SGAutoMixEngineFinish(uint64_t bufferedFrames);
 double SGAutoMixEngineProgress(void);

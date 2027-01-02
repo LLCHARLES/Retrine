@@ -2,6 +2,8 @@
 #import "../shared/no-music-spectrum.h"
 #import "../album/motion-player-double.h"
 #import "Shared/ArtistProfile/SGArtistProfileStore.h"
+#import "Core/SGPrefs.h"
+#import "Redesigned/Kit/SGRRefinements.h"
 
 NSNotificationName const SGArtistProfileDidChange = @"SGArtistProfileDidChange";
 NSNotificationName const SGAccountDidChange = @"SGAccountDidChange";
@@ -18,7 +20,7 @@ static SGArtistProfile *fixtureProfile;
 @property (nonatomic, strong, readwrite) UIImage *poster;
 @end
 @implementation SGArtistProfile
-+ (NSArray *)artistsForAccount:(SGAccountScope *)scope { return nil; }
++ (NSDictionary *)avatarOverridesForAccount:(SGAccountScope *)scope { return nil; }
 + (UIImage *)avatarForArtist:(NSString *)uri account:(SGAccountScope *)scope { return nil; }
 + (instancetype)forArtist:(NSString *)uri {
     return [uri isEqual:@"spotify:artist:1Xyo4u8uXC1ZmMpatF05PJ"] ? fixtureProfile : nil;
@@ -77,6 +79,10 @@ UIView *SGRArtistPageOf(UIView *view) { return nil; }
 CGRect SGRNowPlayingCardFrameIn(UIView *host, CGFloat *radius) { return CGRectNull; }
 UIView *SGRInlineGlassSource(CGFloat *shift) { return nil; }
 void SGRRowPlaceMore(UIView *row, UIView *title) {}
+// SGRPlainCheck.x and LikedSelection.x.
+SGRSavedMark SGRSavedMarkChosen(void) { return SGInt(SGRKeySavedMark, SGRSavedMarkSpotify); }
+NSString *playlistRowURI;
+NSString *SGListRowURI(UIScrollView *list, UIView *cell, BOOL *disabled) { return playlistRowURI; }
 BOOL SGRPlaylistSelecting(UIView *chip) { return ((UIControl *)chip).selected; }
 UIView *SGRPlaylistSelectHost(UIView *tile) { return nil; }
 

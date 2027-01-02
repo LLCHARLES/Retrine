@@ -232,6 +232,20 @@ static double linear(double c) { return c <= 0.04045 ? c / 12.92 : pow((c + 0.05
     if ([actions containsObject:@"check-page"]) {
         HarnessWhen(@"Karaoke page", ^BOOL { return self.nav.topViewController.view.window != nil; }, ^{
             UITableView *table = self.table;
+            SGModRow *picker = nil;
+            for (SGModSection *section in ((SGModPage *)self.nav.topViewController).sections)
+                for (SGModRow *row in section.rows) if ([row.searchIdentifier isEqual:SGKeySingModel]) picker = row;
+            HARNESS_CHECK(picker && [picker.searchKeywords containsString:@"SingSix"]);
+            NSMutableArray<UISegmentedControl *> *controls = [NSMutableArray array];
+            findViews(picker.cell(table), UISegmentedControl.class, controls);
+            UISegmentedControl *models = controls.firstObject;
+            HARNESS_CHECK(models.numberOfSegments == 5 && [[models titleForSegmentAtIndex:4] isEqual:@"SingSix"]);
+            models.selectedSegmentIndex = 4;
+            [models sendActionsForControlEvents:UIControlEventValueChanged];
+            HARNESS_CHECK(SGSingChosenModel() == SGSingModelSix);
+            models.selectedSegmentIndex = 3;
+            [models sendActionsForControlEvents:UIControlEventValueChanged];
+            HARNESS_CHECK(SGSingChosenModel() == SGSingModelCombined);
             NSIndexPath *target = nil;
             for (NSInteger section = 0; section < table.numberOfSections; section++) {
                 for (NSInteger row = 0; row < [table numberOfRowsInSection:section]; row++) {
@@ -279,6 +293,14 @@ static double linear(double c) { return c <= 0.04045 ? c / 12.92 : pow((c + 0.05
                         sample.traitOverrides.preferredContentSizeCategory = UIContentSizeCategoryAccessibilityExtraExtraLarge;
                         sample.frame = (CGRect){CGPointZero, [sample sizeThatFits:CGSizeMake(width.doubleValue, CGFLOAT_MAX)]};
                         checkMixBar(sample, 4);
+                        SGSetSingChosenModel(SGSingModelSix);
+                        [sample refresh];
+                        sample.frame = (CGRect){CGPointZero, [sample sizeThatFits:CGSizeMake(width.doubleValue, CGFLOAT_MAX)]};
+                        checkMixBar(sample, 6);
+                        NSArray *sixMarks = [sample valueForKey:@"marks"];
+                        checkMixActions(sixMarks[SGStageGuitar]);
+                        checkMixActions(sixMarks[SGStagePiano]);
+                        SGSetSingChosenModel(SGSingModelCombined);
                     }
                 }
                 SGModRow *source = nil, *reverb = nil, *echo = nil;
@@ -297,7 +319,8 @@ static double linear(double c) { return c <= 0.04045 ? c / 12.92 : pow((c + 0.05
                 SGModRow *voice = levels[@"retrine.sing.stage.voice.gain"], *band = levels[@"retrine.sing.stage.band.gain"];
                 SGModRow *drums = levels[@"retrine.sing.stage.drums.gain"], *bass = levels[@"retrine.sing.stage.bass.gain"];
                 SGModRow *other = levels[@"retrine.sing.stage.other.gain"];
-                HARNESS_CHECK(voice && band && drums && bass && other);
+                SGModRow *guitar = levels[@"retrine.sing.stage.guitar.gain"], *piano = levels[@"retrine.sing.stage.piano.gain"];
+                HARNESS_CHECK(voice && band && drums && bass && other && guitar && piano);
                 for (SGModRow *level in levels.allValues) {
                     HARNESS_CHECK(level.minimum == 0 && level.maximum == 200 && [level.neutral isEqual:@100]);
                     HARNESS_CHECK([level.waitsOn isEqual:SGKeyStage] && level.number() == 100);
@@ -313,7 +336,14 @@ static double linear(double c) { return c <= 0.04045 ? c / 12.92 : pow((c + 0.05
                 HARNESS_CHECK(SGHidden(SGKeyStageBands));
                 HARNESS_CHECK(voice.visible() && drums.visible() && bass.visible() && other.visible() && !band.visible());
                 HARNESS_CHECK(drums.number() == 150 && other.number() == 100);
+                SGSetSingChosenModel(SGSingModelSix);
+                HARNESS_CHECK(!guitar.visible() && !piano.visible());
+                source.chosen(0);
+                HARNESS_CHECK(guitar.visible() && piano.visible() && !band.visible());
+                piano.setNumber(135);
+                HARNESS_CHECK(SGStageGainOf(SGStagePiano) == 1.35f && guitar.number() == 100);
                 SGSetSingChosenModel(SGSingModelCombined);
+                HARNESS_CHECK(!guitar.visible() && !piano.visible() && drums.number() == 150);
                 reverb.setNumber(75);
                 echo.setNumber(25);
                 HARNESS_CHECK(reverb.number() == 75 && echo.number() == 25);
@@ -565,8 +595,8 @@ static double linear(double c) { return c <= 0.04045 ? c / 12.92 : pow((c + 0.05
                 sg_stageShownCount = 0;
                 SGSetSingOn(YES);
                 SGSetStageOn(YES);
-                for (int modelMode = 0; modelMode < 2; modelMode++) {
-                    SGSetSingChosenModel(modelMode == 0 ? SGSingModelStems : SGSingModelFull);
+                for (NSNumber *choice in @[@(SGSingModelStems), @(SGSingModelFull), @(SGSingModelSix)]) {
+                    SGSetSingChosenModel((SGSingModelKind)choice.integerValue);
                     CGSize sizes[2] = {CGSizeMake(390, 460), CGSizeMake(340, 185)};
                     for (int sz = 0; sz < 2; sz++) {
                         UIViewController *vc = [[NSClassFromString(@"SGRSingStageController") alloc] init];
@@ -606,7 +636,7 @@ static double linear(double c) { return c <= 0.04045 ? c / 12.92 : pow((c + 0.05
                             }
                         }
                         // Exercise actual Mute, Solo, and Reset UIButton controls on SGRPlayerSingStagePanelView.
-                        if (modelMode == 0) {
+                        if (choice.integerValue != SGSingModelFull) {
                             HARNESS_CHECK(guitarMute && pianoSolo);
                             [guitarMute sendActionsForControlEvents:UIControlEventTouchUpInside];
                             HARNESS_CHECK(SGSingStemMuted(SGSingStemGuitar));
@@ -629,8 +659,25 @@ static double linear(double c) { return c <= 0.04045 ? c / 12.92 : pow((c + 0.05
                         [vc.view layoutIfNeeded];
                         HARNESS_CHECK(sg_stageShownCount == 1);
                         SGStageView *stage = [panel valueForKey:@"stageView"];
-                        checkMixBar(stage, modelMode ? 2 : 4);
+                        checkMixBar(stage, choice.integerValue == SGSingModelSix ? 6 : choice.integerValue == SGSingModelFull ? 2 : 4);
+                        UISlider *azimuth = [panel valueForKey:@"azSlider"];
+                        UILabel *azimuthValue = [panel valueForKey:@"azValue"];
+                        NSDictionary<NSNumber *, NSString *> *angles = @{@(-19): @"−19°", @0: @"0°", @19: @"+19°"};
+                        for (NSNumber *degrees in angles) {
+                            azimuth.value = degrees.floatValue;
+                            [azimuth sendActionsForControlEvents:UIControlEventValueChanged];
+                            HARNESS_CHECK([azimuthValue.text isEqualToString:angles[degrees]]);
+                        }
                         UISlider *level = [panel valueForKey:@"levelSlider"];
+                        if (choice.integerValue == SGSingModelSix) {
+                            NSArray<UIButton *> *buttons = [[panel valueForKey:@"partPicker"] valueForKey:@"buttons"];
+                            HARNESS_CHECK(buttons.count == 6);
+                            [buttons.lastObject sendActionsForControlEvents:UIControlEventTouchUpInside];
+                            level.value = 125;
+                            [level sendActionsForControlEvents:UIControlEventValueChanged];
+                            HARNESS_CHECK(SGStageGainOf(SGStagePiano) == 1.25f && SGStageGainOf(SGStageGuitar) == 1);
+                            [buttons.firstObject sendActionsForControlEvents:UIControlEventTouchUpInside];
+                        }
                         level.value = 150;
                         [level sendActionsForControlEvents:UIControlEventValueChanged];
                         HARNESS_CHECK(SGStageGainOf(SGStageVoice) == 1.5f);
@@ -672,6 +719,24 @@ static double linear(double c) { return c <= 0.04045 ? c / 12.92 : pow((c + 0.05
                         // Switching back to Mixer tab balances to 0.
                         panel.selectedTab = 0;
                         HARNESS_CHECK(sg_stageShownCount == 0);
+                        if (choice.integerValue == SGSingModelSix && sz == 1) {
+                            panel.landscapeColumn = YES;
+                            panel.frame = CGRectMake(0, 0, 255, 120);
+                            [panel layoutIfNeeded];
+                            HARNESS_CHECK(strips.count == 6 && mixerScroll.contentSize.height > mixerScroll.bounds.size.height);
+                            for (UIView *strip in strips) {
+                                UILabel *name = [strip valueForKey:@"titleLabel"];
+                                HARNESS_CHECK(!strip.hidden && name.text.length && !name.hidden);
+                                HARNESS_CHECK(name.intrinsicContentSize.width * name.minimumScaleFactor <= name.bounds.size.width);
+                                for (NSString *key in @[@"muteButton", @"soloButton"]) {
+                                    UIButton *button = [strip valueForKey:key];
+                                    HARNESS_CHECK(CGRectContainsRect(strip.bounds, button.frame));
+                                    [mixerScroll scrollRectToVisible:[button convertRect:button.bounds toView:mixerScroll] animated:NO];
+                                    CGPoint center = [strip convertPoint:button.center toView:panel];
+                                    HARNESS_CHECK(button.enabled && [panel hitTest:center withEvent:nil] == button);
+                                }
+                            }
+                        }
                         [vc.view removeFromSuperview];
                         HARNESS_CHECK(sg_stageShownCount == 0);
                     }

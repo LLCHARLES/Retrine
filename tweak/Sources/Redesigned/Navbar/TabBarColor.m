@@ -13,5 +13,5 @@ void SGRStyleTabPlatter(UIView *pane) {
     }
     BOOL bright = SGBrightBehind(pane, ^(UIView *changed) { SGRStyleTabPlatter(changed); });
     UIColor *shade = bright ? [UIColor colorWithWhite:0 alpha:SGGlassBrightDim] : nil;
-    SGRPlaceBarFilm(pane, shade, pane.bounds.size.height / 2, YES);
+    SGRPlaceTabFilm(pane, shade, YES);
 }

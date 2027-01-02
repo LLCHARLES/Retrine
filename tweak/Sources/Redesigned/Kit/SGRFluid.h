@@ -4,8 +4,8 @@
 // color-graded and darkened toward its foot. Where Metal cannot draw (or until its first frame) Core Animation copies
 // stand in (Light), with a shade over the bottom.
 //
-// The Player page tunes it with six sliders (Redesigned/Player/PlayerSettings.m), stored as whole numbers under
-// spotifyglass.redesign.fluid.<speed|warp|blur|saturation|brightness|grain>. Every layer follows a change at once.
+// The Player page tunes it with seven sliders (Redesigned/Player/PlayerSettings.m), stored as whole numbers under
+// spotifyglass.redesign.fluid.<speed|warp|blur|saturation|brightness|contrast|grain>. Every layer follows a change at once.
 // spotifyglass.redesign.fluid.renderer chooses the Smooth GPU pipeline (default) or preblurred Light copies.
 //
 // Threading: main thread only; the cover's preparation runs off it.
@@ -18,6 +18,7 @@ typedef NS_ENUM(NSInteger, SGRFluidSetting) {
     SGRFluidBlur,         // the on-screen Gaussian radius, relative to the standard setting
     SGRFluidSaturation,   // percent
     SGRFluidBrightness,   // percent, on linear light
+    SGRFluidContrast,     // percent, about SGRFluidContrastPivot (SGRFluidGPU.h); not iOS's Increase Contrast
     SGRFluidGrain,        // percent of the Smooth renderer's grain (SGRFluidGPU.h); 100 is its standard dither
     SGRFluidSettingCount,
 };
@@ -26,7 +27,7 @@ SGRFluidLimits SGRFluidLimitsOf(SGRFluidSetting setting);
 NSInteger SGRFluidValue(SGRFluidSetting setting);   // held to its limits
 // Posts the changed setting as a number; reset and renderer selection invalidate the whole configuration.
 void SGRSetFluidValue(SGRFluidSetting setting, NSInteger value);
-void SGRResetFluidSettings(void);   // all six back to their standard values, one notification
+void SGRResetFluidSettings(void);   // all seven back to their standard values, one notification
 extern NSNotificationName const SGRFluidSettingsDidChangeNotification;
 
 typedef NS_ENUM(NSInteger, SGRFluidPreset) {

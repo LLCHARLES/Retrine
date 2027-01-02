@@ -74,6 +74,16 @@ static void checkStageMix(void) {
         sg_bandWhole = NO;
         SGStageResetAll();
     }
+    SGSetInt(SGKeySingModel, SGSingModelSix);
+    SGSetStageGain(SGStagePiano, .75f);
+    SGToggleStageSolo(SGStagePiano);
+    applyStage(engine);
+    SAY(stageActs() && SGSingStageMixLevel(stage, SGStagePiano) == .75f && !SGSingStageMixLevel(stage, SGStageOther),
+        @"SingSix piano can be soloed independently");
+    SGSetInt(SGKeySingModel, SGSingModelStems);
+    applyStage(engine);
+    SAY(!stageActs() && SGSingStageMixLevel(stage, SGStageOther) == 1, @"a hidden piano solo leaves Instruments audible");
+    SGStageResetAll();
     SGSetInt(SGKeySingModel, SGSingModelFull);
     SGSingEngineDestroy(engine);
 }
@@ -83,6 +93,8 @@ static void checkPresets(void) {
     SGApplyStageSeat(SGStageSeatFrontRow);
     SGSetStageSpot(SGStageBand, (SGStageSpot){-27, 4});
     SGSetStageSpread(SGStageBass, 1.5);
+    SGSetStageSpread(SGStageGuitar, 1.75);
+    SGSetStageGain(SGStagePiano, .75);
     SGSetStageGain(SGStageVoice, 1.25);
     SGSaveStagePreset(2, @"  Desk ");
     SGStageResetAll();
@@ -91,6 +103,7 @@ static void checkPresets(void) {
     SAY(SGStageSeatNow() == SGStageSeatCustom && SGStageActivePreset() == 2 &&
         SGStageSpotOf(SGStageBand).degrees == -27 && SGStageSpotOf(SGStageBand).meters == 4 &&
         SGStageSpreadOf(SGStageBass) == 1.5f && SGStageGainOf(SGStageVoice) == 1.25f &&
+        SGStageSpreadOf(SGStageGuitar) == 1.75f && SGStageGainOf(SGStagePiano) == .75f &&
         SGStageNumber(SGKeyStageWidth) == 120 && SGStageNumber(SGKeyStageRoom) == 35 &&
         SGStageNumber(SGKeyStageReverb) == 25 && SGStageVenueNow() == SGStageVenueClub, @"saved layout restores all fields");
     SGSetStageGain(SGStageVoice, 8);
@@ -105,6 +118,15 @@ static void checkPresets(void) {
     SGStageResetAll();
     NSString *key = @"retrine.sing.stage.preset.0";
     NSMutableDictionary *layout = [[defaults dictionaryForKey:key] mutableCopy];
+    for (NSString *part in @[@"guitar", @"piano"]) {
+        for (NSString *field in @[@"angle", @"distance"]) [layout removeObjectForKey:[NSString stringWithFormat:@"spotifyglass.sing.stage.%@.%@", part, field]];
+        for (NSString *field in @[@"spread", @"gain"]) [layout removeObjectForKey:[NSString stringWithFormat:@"retrine.sing.stage.%@.%@", part, field]];
+    }
+    [defaults setObject:layout forKey:key];
+    SGApplyStagePreset(0);
+    SAY(SGStageHasPreset(0) && SGStageSpotOf(SGStageBand).degrees == -27 && SGStageGainOf(SGStagePiano) == 1 &&
+        SGStageSpreadOf(SGStageGuitar) == 1, @"a legacy slot restores Band without inventing new gains");
+    SGStageResetAll();
     for (id bad in @[@"loud", @(NAN), @3, @YES]) {
         layout[@"retrine.sing.stage.voice.gain"] = bad;
         [defaults setObject:layout forKey:key];

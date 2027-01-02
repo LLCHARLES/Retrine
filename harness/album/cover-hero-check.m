@@ -1194,6 +1194,9 @@ static BOOL checkSmoothDissolve(NSString *name, UIImage *cover, CGFloat from, UI
         [p.page layoutIfNeeded];
         HARNESS_CHECK(!renderOf(p.hero));
     }
+    UIView *content = [p.hero valueForKey:@"content"];
+    if (adaptive) HARNESS_CHECK(!content.layer.filters.count);
+    else HARNESS_CHECK([[content.layer valueForKeyPath:@"filters.variableBlur.inputRadius"] doubleValue] == 20);
     size_t wide = (size_t)lround(kWidth * kRenderScale), high = (size_t)lround((side + kUnder) * kRenderScale);
     size_t top = (size_t)lround(from * kRenderScale), foot = (size_t)lround(side * kRenderScale) - top;
     size_t title = (size_t)lround((side - SGRHeaderInfoTitleRise) * kRenderScale) - top, n = high - top;

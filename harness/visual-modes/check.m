@@ -252,7 +252,12 @@ static void checkPowerAndBlur(void) {
     SGSetEnabled(SGRKeyPlayerControlsBlur, YES);
     SGRPlayerPlaceControlsBlur(background, 360, 610);
     UIView *blur = host.subviews.lastObject;
-    HARNESS_CHECK([blur isKindOfClass:UIVisualEffectView.class] && !blur.userInteractionEnabled && blur.maskView);
+    HARNESS_CHECK(host.subviews.count == 2 && [blur.accessibilityIdentifier isEqual:@"retrine.player.controlsBlur"]);
+    HARNESS_CHECK(!blur.userInteractionEnabled && blur.accessibilityElementsHidden);
+    HARNESS_CHECK(blur.layer.filters.count && !blur.backgroundColor && !blur.subviews.count);
+    HARNESS_CHECK(CGRectGetMinY(blur.frame) < 360 && CGRectGetMaxY(blur.frame) == 610 && blur.frame.size.width == 320);
+    SGRPlayerPlaceControlsBlur(background, 300, 500);
+    HARNESS_CHECK(host.subviews.lastObject == blur && CGRectGetMinY(blur.frame) < 300 && CGRectGetMaxY(blur.frame) == 500);
     __block NSMutableArray *changes = [NSMutableArray array];
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     id observer = [center addObserverForName:SGOptimizedModeDidChange object:nil queue:nil usingBlock:^(NSNotification *note) {

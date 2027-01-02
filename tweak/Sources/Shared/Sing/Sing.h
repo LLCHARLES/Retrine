@@ -15,7 +15,7 @@
 //     SGSingModelPicker.m the Sing page's Voice model: a segmented control over one card for the model chosen
 //     SGSingCard.m        the Sing page's card: the song, Sing's state, the vocals and the rest traced live, the level
 //
-// The voice model is public and MIT licensed: Mel-Band RoFormer (Ju-Chiang Wang, Wei-Tsung Lu, Minz Won) with
+// The full voice model is public and MIT licensed: Mel-Band RoFormer (Ju-Chiang Wang, Wei-Tsung Lu, Minz Won) with
 // KimberleyJensen's vocal checkpoint, its spectral core exported for Core ML with two-second windows, from
 // https://huggingface.co/My-Name-Is-Jeff/vitrine-sing's separator-ane.mlmodelc (App/About/Licenses.m carries its
 // notice): Retrine's export of that checkpoint for the Neural Engine (its layout (B, C, 1, S), 1x1 convolutions,
@@ -28,7 +28,8 @@
 // the bass besides the vocals, so the page has a level for each of them and for the rest. Or Combined, both of the
 // first and the last: the full model takes the vocals out and Instruments splits what is left, which finds every part
 // better than Instruments alone and runs two models for each window. Instruments runs only while a level or a place of the
-// drums, the bass or the rest needs it, or a page with their controls is on screen (Sing.x).
+// drums, the bass or the rest needs it, or a page with their controls is on screen (Sing.x). SingSix (BS-RoFormer SW)
+// also separates guitar and piano directly, leaving the residual as Other.
 //
 // Threading: main thread, but for what Sing.x's render side and the engine say.
 #import <UIKit/UIKit.h>
@@ -46,8 +47,8 @@ extern NSNotificationName const SGSingButtonDidChangeNotification;
 BOOL SGSingButtonShown(void);
 // The vocals' level, 0 (gone) through 1 (as the song has them) to 2 (the vocals alone) at the slider's top.
 #define SGKeySingLevel @"spotifyglass.sing.level"
-// The drums', the bass's and everything else's levels, 0 (gone) to 1 (as the song has them, until set), which only the
-// Instruments model, alone or in Combined, can tell apart: with another they are kept and do nothing.
+// Instrument levels, 0 (gone) to 1 (as recorded). Instruments and Combined approximate guitar and piano in Other;
+// SingSix gives each its own stem. Voice-only models leave the levels stored but inactive.
 #define SGKeySingDrums @"spotifyglass.sing.drums"
 #define SGKeySingBass @"spotifyglass.sing.bass"
 #define SGKeySingOther @"spotifyglass.sing.other"
@@ -275,10 +276,16 @@ typedef NS_ENUM(NSInteger, SGSingModelKind) {
     SGSingModelLight,   // separator-light.mlmodelc, 31 MB: Mini-BS-RoFormer-18M's vocals, for older iPhones
     SGSingModelStems,   // separator-stems.mlmodelc, 22 MB: SCNet's vocals, drums and bass
     SGSingModelCombined,   // the full one, then Instruments on what it leaves: both files, 232 MB
+    SGSingModelSix,        // separator-six.mlmodelc, 159 MB: BS-RoFormer SW
 };
 // The store under everything below (Shared/ModelDownload/SGModelStore.h).
 SGModelStore *SGSingModels(void);
 SGSingModelKind SGSingChosenModel(void);
+static inline BOOL SGStagePlaceActive(SGStagePlace place, BOOL bands) {
+    if (place == SGStageVoice) return YES;
+    if (place == SGStageGuitar || place == SGStagePiano) return !bands && SGSingChosenModel() == SGSingModelSix;
+    return (place != SGStageBand) == (bands || SGStagePartsApart());
+}
 // Stored, a running download stopped (it keeps what came in for when its model is chosen again), and announced.
 void SGSetSingChosenModel(SGSingModelKind kind);
 // The bytes the models not chosen take on the iPhone, downloaded or partly (the old model with the full one), and
@@ -314,7 +321,7 @@ void SGSingCancelModelDownload(void);
 void SGSingDeleteModel(void);
 // The chosen model's compiled folder once it is downloaded and checked; for the full model, else the old model
 // (separator.mlmodelc) where it is still on the iPhone; else nil. On a FLEX build a copy put in Application
-// Support/Retrine/Sing/dev/<separator-ane, separator-light or separator-stems>.mlmodelc by hand comes first, unchecked.
+// Support/Retrine/Sing/dev/<separator-ane, separator-light, separator-stems or separator-six>.mlmodelc comes first, unchecked.
 NSURL *SGSingModelURL(void);
 // The folders of all the models the choice runs, in the order they run: the one above, and Combined's second.
 NSArray<NSURL *> *SGSingModelURLs(void);

@@ -852,10 +852,11 @@ static void albumVeilEdges(UIWindow *window, BOOL square) {
             [hero layoutIfNeeded];
             if (d) checkFadePixels(hero, d, YES);
             HARNESS_CHECK(content.layer.mask && veilDim(inner) && !veilDim(picture) && !picture.layer.filters.count);
+            HARNESS_CHECK([[content.layer valueForKeyPath:@"filters.variableBlur.inputRadius"] doubleValue] == 20);
             HARNESS_CHECK(veilNear(surface(hero).affineTransform.ty, d / 4.0) && (veilRadius(inner) > 0) == (d > 0));
             [hero sgr_dropMotion];
             [hero layoutIfNeeded];
-            if (square) HARNESS_CHECK(!content.layer.mask && !inner.layer.filters.count && !veilDim(inner) &&
+            if (square) HARNESS_CHECK(!content.layer.mask && !content.layer.filters.count && !inner.layer.filters.count && !veilDim(inner) &&
                                       veilDim(picture) && (veilRadius(picture) > 0) == (d > 0));
         }
         NSLog(@"[harness] PASS album veil edges %@", square ? @"square handoff" : @"full cover");

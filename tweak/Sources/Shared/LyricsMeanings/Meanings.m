@@ -173,7 +173,7 @@ static void meaningsOf(NSString *trackID, void (^done)(NSArray<SGLyricsMeaning *
     }
     sg_waiting[key] = [NSMutableArray arrayWithObject:[done copy]];
     getJSON(SGGeniusSearchURL, SGGeniusSearchQuery(title, artist), ^(NSDictionary *response) {
-        NSNumber *song = SGGeniusSongIn(response, title, artist);
+        NSNumber *song = SGGeniusSongIn(response, title, artist, NULL);
         if (!song) {
             SGLog(@"meanings: no Genius song for %@ by %@", SGLogName(trackID, title), SGLogName(trackID, artist));
             answer(key, @[], response != nil);   // a failed search is asked again next time

@@ -169,6 +169,54 @@ class ArchiveTests(unittest.TestCase):
         self.assertFalse(pack.exists())
         self.assertEqual((bundle / "flags.plist").read_bytes(), b"flags")
 
+    def test_icon_inputs_invalidate_kit(self):
+        for name in ("icons/Collections/Art/Blue.png", "icons/Custom/nested/Art.PNG",
+                     "icons/Custom.zip", "icons/omit.txt", "scripts/icon_pack.py"):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                path = root / name
+                path.parent.mkdir(parents=True)
+                path.write_bytes(b"original")
+                before = prebuilt_kit.compiled_inputs_sha256(root)
+                path.write_bytes(b"changed")
+                self.assertNotEqual(prebuilt_kit.compiled_inputs_sha256(root), before)
+
+    def test_custom_pack_ignores_links_and_non_pngs(self):
+        pack = self.root / "icons/Custom"
+        pack.mkdir(parents=True)
+        (pack / "art.png").write_bytes(b"art")
+        before = prebuilt_kit.compiled_inputs_sha256(self.root)
+        (pack / "alias.png").symlink_to("art.png")
+        (pack / "missing.png").symlink_to("missing")
+        (pack / "notes.txt").write_text("notes")
+        other = self.root / "other"
+        other.mkdir()
+        (other / "extra.png").write_bytes(b"extra")
+        (pack / "nested").symlink_to(other)
+        self.assertEqual(prebuilt_kit.compiled_inputs_sha256(self.root), before)
+
+    def test_linked_custom_pack_tracks_target_icons(self):
+        pack = self.root / "pack"
+        pack.mkdir()
+        (self.root / "icons").mkdir()
+        (self.root / "icons/Custom").symlink_to(pack)
+        icon = pack / "art.png"
+        icon.write_bytes(b"original")
+        before = prebuilt_kit.compiled_inputs_sha256(self.root)
+        icon.write_bytes(b"changed")
+        self.assertNotEqual(prebuilt_kit.compiled_inputs_sha256(self.root), before)
+
+    def test_non_custom_source_links_are_rejected(self):
+        for name in ("icons/Collections/Art/Blue.png", "icons/Custom.zip", "tweak/Sources/linked.m"):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                link = root / name
+                link.parent.mkdir(parents=True)
+                (root / "target").write_bytes(b"source")
+                link.symlink_to(root / "target")
+                with self.assertRaisesRegex(ValueError, "non-regular source input"):
+                    prebuilt_kit.compiled_inputs_sha256(root)
+
     def test_translator_but_not_source_shaders_or_local_archives_invalidates_kit(self):
         crate = self.root / "vendor/clover-wgsl"
         (crate / "src").mkdir(parents=True)

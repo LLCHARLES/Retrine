@@ -33,6 +33,8 @@ static const int kStillEvery = 30;
 
 // The rooms of the model at `url`, by its folder's name, which its dev copy shares. Instruments (separator-stems.mlmodelc,
 // 22 MB) has the light model's: on an M4 its CPU copy warm took 0.02 GB of footprint, its Neural Engine copy 0.16 GB more.
+// SingSix stays in the full tier: on an M4 the CPU copy peaked at 570 MB resident (67 MB footprint after a window);
+// adding the Neural Engine copy brought the peak to 719 MB and the footprint to 111 MB.
 static BOOL isSmall(NSURL *url) {
     NSString *name = url.lastPathComponent;
     return [name isEqualToString:@"separator-light.mlmodelc"] || [name isEqualToString:@"separator-stems.mlmodelc"];

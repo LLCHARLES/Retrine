@@ -12,18 +12,19 @@
 // the sheet is still Spotify's and still made, unseen.
 //
 // The player's ⋯ is a pull-down button of the mod's, beside the title as the Music app has it (PlayerMenu.m places
-// it), which opens the menu on touch down, as UIKit opens any button's menu, so it waits on nothing of Spotify's.
+// it). Touch down requests the backing sheet. For a new player occurrence, the UIKit pull-down waits for the
+// dispatched sheet's rows, not network credits. A matching stored menu can open immediately.
 // Share, Add to playlist and Add to queue (Spotify's items 9, 19 and 11, or found by title) are a row of three at
 // its top, as the last sheet of this kind had them, then the player's lead items (its title row's own buttons, but
-// those whose action Spotify's rows offer), then the rest of Spotify's rows, laid out in the menu itself: the last complete set stored, at once, or the
-// system's loading row the first time, put right in place as the live rows come. The player's own items follow.
-// Once the menu is up, Spotify's ⋯ action is run from code; its sheet is presented in a window of the mod's under
+// those whose action Spotify's rows offer), then the rest of Spotify's rows. The player's own items follow.
+// Without a mounted Spotify button or a player identity the quick items remain available while rows load.
+// UIKit's menu takes any rows already available when configured. Spotify's sheet is presented in a window under
 // the app's (the menu, a presentation of UIKit's from the player, leaves no room for another there), read, and used
 // to run a pick. A pick made before the live rows are in waits up to 4 s for them, else the sheet is shown.
 //
 // A page's ⋯ is the other way round: its tap opens Spotify's sheet, presented without animation in a container
 // at alpha 0 from its first frame, and the menu opens over it from an invisible anchor button inside the ⋯, its
-// rows a deferred element that waits for them.
+// rows read before presentation.
 //
 // A pick closes the menu and then selects that row on the sheet, so what it does stays Spotify's. A pushed
 // page shows the sheet; the original card alone is dismissed unseen. Rows the mod puts in the sheet's
@@ -47,7 +48,7 @@ typedef NSString *(^SGRMenuKind)(void);
 
 // The player's ⋯: a pull-down button of the mod's, one kept in `host`, that opens the system menu itself: the quick
 // row, `lead`, Spotify's rows, then `items`. `spotify` is Spotify's own ⋯ (a UIControl, shown or not), whose action
-// is run from code once the menu is up so its sheet can be read. The caller places the button and draws in it. Called
+// is run from code so its sheet can be read. The caller places the button and draws in it. Called
 // on every layout of the ⋯'s place, and whenever Spotify's ⋯ is laid out: it replaces `spotify`, `lead`, `items` and
 // `kind`, which may be nil. The pinned ⋯ of the entity pages needs no call: the Kit records its taps
 // (SGRPinnedMoreRecentButton).

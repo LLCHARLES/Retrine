@@ -202,6 +202,9 @@ NSArray<SGModSection *> *SGRSearchSections(void) {
                         SGRKeySearchHideOther),
         ], SGL(@"settings.search_tab.hide.note", @"The category cards always stay.")),
         SGSection(cardsName, @[
+            SGAppliesAtOnce(SGSwitchRow(SGL(@"settings.search_tab.explore_cards.title", @"Explore cards"),
+                        SGL(@"settings.search_tab.explore_cards.subtitle", @"Stacked album carousel, What's hot filter shelf, Top artists, and graphic Moods & genres tiles"),
+                        SGRKeySearchExploreCards)),
             SGSwitchRow(glassName, SGL(@"settings.search_tab.glass_cards.subtitle", @"Each card as Liquid Glass in its own color. Off, the cards are Spotify's own."),
                         SGRKeySearchGlassCards),
         ]),

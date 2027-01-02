@@ -3,12 +3,6 @@
 #import "Shared/GlassNotice/SGGlassNotice.h"
 #import "Shared/Navigation/Links.h"
 
-static BOOL SGAddTracksToPlaylist(NSArray<NSString *> *tracks) {
-    NSURLComponents *components = [NSURLComponents componentsWithString:@"spotify:add-to-playlist"];
-    components.queryItems = @[[NSURLQueryItem queryItemWithName:@"entities" value:[tracks componentsJoinedByString:@","]]];
-    return SGOpenSpotifyURI(components.URL);
-}
-
 static void SGQueueTracksWithConfirmation(NSArray<NSString *> *tracks, UIWindow *window, BOOL (^finished)(BOOL queued)) {
     SGQueueTrackURIs(tracks, ^(BOOL queued) {
         if (finished && !finished(queued)) return;

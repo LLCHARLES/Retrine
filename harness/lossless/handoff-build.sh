@@ -17,7 +17,7 @@ xcrun --sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -f
   -isysroot "$SDK" -I"$SRC" -I"$SRC/Shared/Player" -Wno-deprecated-declarations \
   "$HERE/handoff.m" "$HERE/../scene.m" "$OUT/gen/SpeedPitch.m" \
   "$SRC/Shared/Lossless/SGPreparedPCM.m" "$SRC/Shared/Lossless/SGPCMReplacement.m" \
-  "$SRC/Shared/Lossless/SGLosslessEngine.m" \
+  "$SRC/Shared/Lossless/SGLosslessEngine.m" "$SRC/Shared/AutoMix/SGAutoMixEngine.m" \
   "$SRC/Shared/Player/SGMixerLimit.m" "$SRC/Shared/Player/SGTimePitch.m" "$SRC/Core/SGRebind.m" "$SRC/Core/SGLog.m" \
   "$SRC/Shared/Player/SGTrimSilence.m" \
   "$SRC/Core/SGPrefs.m" "$SRC/Core/SGUIMode.m" "$SRC/Core/SGFlagForce.m" \

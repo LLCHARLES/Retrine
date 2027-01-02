@@ -99,8 +99,15 @@ static char kBackdropKey, kSourceKey, kArtworkKey;
 @interface SGNativeAlbumCrop : NSObject <UIGestureRecognizerDelegate>
 @property (nonatomic, weak) UIImageView *image;
 @property (nonatomic, weak) UIView *area;
+@property (nonatomic, weak) UIGestureRecognizer *hold;
 @end
 @implementation SGNativeAlbumCrop
+- (void)dealloc {
+    UIGestureRecognizer *hold = _hold;
+    if (!hold) return;
+    if (NSThread.isMainThread) [hold.view removeGestureRecognizer:hold];
+    else dispatch_async(dispatch_get_main_queue(), ^{ [hold.view removeGestureRecognizer:hold]; });
+}
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gesture shouldReceiveTouch:(UITouch *)touch {
     if (!_area.window || _area.hidden || !CGRectContainsPoint(_area.bounds, [touch locationInView:_area])) return NO;
     for (UIView *v = touch.view; v && v != gesture.view; v = v.superview)
@@ -135,6 +142,7 @@ static void applyBackdrop(UIView *page) {
         UILongPressGestureRecognizer *hold = [[UILongPressGestureRecognizer alloc] initWithTarget:crop action:@selector(hold:)];
         hold.cancelsTouchesInView = NO;
         hold.delegate = crop;
+        crop.hold = hold;
         [page addGestureRecognizer:hold];
         UIAccessibilityCustomAction *action = [[UIAccessibilityCustomAction alloc] initWithName:SGImageFramingTitle() target:crop selector:@selector(edit:)];
         area.isAccessibilityElement = YES;

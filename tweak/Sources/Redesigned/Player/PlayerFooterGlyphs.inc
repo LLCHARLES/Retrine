@@ -45,6 +45,7 @@ static void tintFooterGlyph(SGRGlyphButton *button, BOOL on, BOOL animated);
 
 // The rest color again on every glyph that wears it: Lyrics while it is off, Queue while it is not shown, the stand-ins.
 static void refreshFooterInk(void) {
+    refreshSoundInk();
     // A glyph that is on keeps its glyph clear, and its disc takes the new reading.
     for (SGRGlyphButton *lyrics in sg_routeButtons.allObjects) {
         BOOL open = [lyrics.glyph.symbol isEqualToString:kLyricsSymbolOpen];

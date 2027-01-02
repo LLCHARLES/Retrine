@@ -7,6 +7,7 @@
 #import "../harness-fail.h"
 #import "../harness-wait.h"
 #import "Core/SGViewTree.h"
+#import "Core/SGBackdropLuma.h"
 #import "Core/SGPrefs.h"
 #import "Redesigned/Navbar/Navbar.h"
 #import "Redesigned/Navbar/BarTint.h"
@@ -134,13 +135,15 @@ static void checkBackdrop(UIView *view, CGFloat alpha, CGFloat blur) {
     }
 }
 
-static UIView *redTint(UIView *root) {
+static UIView *coverFilm(UIView *root, BOOL yellow) {
     return SGFirstView(root, ^BOOL(UIView *view) {
         if (![NSStringFromClass(view.superview.class) hasSuffix:@"PlatterView"]) return NO;
         BarPixel pixel = barPixel(view);
-        return pixel.r == pixel.a && !pixel.g && !pixel.b && pixel.a > 0 && pixel.a < 128;
+        return pixel.r == pixel.a && pixel.g == (yellow ? pixel.a : 0) && !pixel.b && pixel.a > 0 && pixel.a < 128;
     });
 }
+
+static UIView *redTint(UIView *root) { return coverFilm(root, NO); }
 
 static UITabBar *barIn(UIView *root);
 extern NSInteger sgHarnessAccentRGB;
@@ -176,6 +179,139 @@ static void customTint(UITableView *table, UINavigationController *nav, NSIntege
     UIBarButtonItem *button = next >= 0 ? picker.navigationItem.rightBarButtonItem : picker.navigationItem.leftBarButtonItem;
     HARNESS_CHECK([UIApplication.sharedApplication sendAction:button.action to:button.target from:button forEvent:nil]);
     HARNESS_AWAIT(!nav.presentedViewController && !nav.transitionCoordinator);
+}
+
+static void checkArtworkInk(UIButton *button, BOOL light, BOOL selected) {
+    HARNESS_CHECK(button.selected == selected && button.currentImage.CGImage);
+    BarPixel pixels[40][40] = {0};
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef context = CGBitmapContextCreate(pixels, 40, 40, 8, sizeof(pixels[0]), space,
+                                                 kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+    CGContextDrawImage(context, CGRectMake(0,0,40,40), button.currentImage.CGImage);
+    CGContextRelease(context);
+    CGColorSpaceRelease(space);
+    NSUInteger glyph = 0, ring = 0;
+    for (int y = 0; y < 40; y++) for (int x = 0; x < 40; x++) {
+        BarPixel pixel = pixels[y][x];
+        if (pixel.a < 200 || (light ? pixel.g > 75 : pixel.g < 180)) continue;
+        CGFloat radius = hypot(x - 19.5, y - 19.5);
+        if (radius < 16) glyph++;
+        if (radius > 17) ring++;
+    }
+    HARNESS_CHECK(glyph > 80 && (selected ? ring > 80 : !ring));
+}
+
+static BOOL settledBackdrop(UIView *film) {
+    if (film.layer.animationKeys.count) return NO;
+    if (!film.superview) return YES;
+    BarPixel pixel = barPixel(film);
+    return !pixel.r && !pixel.g && !pixel.b && fabs(pixel.a - SGGlassBrightDim * 255) <= 1;
+}
+
+static void checkClearedArtwork(UIView *root, UIView *preview, UIView *live, UIView *sample, BOOL reduced) {
+    [root layoutIfNeeded];
+    [preview layoutIfNeeded];
+    HARNESS_CHECK(SGRTabTintRGB() == -1);
+    for (UIView *host in @[root, preview]) {
+        HARNESS_CHECK(!coverFilm(host, YES) && !redTint(host));
+        HARNESS_CHECK([barIn(host).tintColor isEqual:SGRBarSelectedInk()]);
+    }
+    for (UIView *film in @[live, sample])
+        HARNESS_CHECK((film.layer.animationKeys.count > 0) == !reduced);
+    HARNESS_AWAIT(settledBackdrop(live) && settledBackdrop(sample));
+}
+
+static void checkExplicitFilmRemoval(UIWindow *window) {
+    UIView *pane = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 120, 48)];
+    pane.traitOverrides.displayScale = 3;
+    [window addSubview:pane];
+    SGSetInt(SGRKeyMotionMode, SGRMotionStandard);
+    SGRPlaceTabFilm(pane, UIColor.redColor, YES);
+    UIView *film = pane.subviews.firstObject;
+    HARNESS_CHECK(film.window);
+    HARNESS_AWAIT(!film.layer.animationKeys.count);
+    SGRPlaceTabFilm(pane, nil, YES);
+    HARNESS_CHECK(film.superview && [film.layer animationForKey:kCATransition]);
+    HARNESS_AWAIT(!film.superview && !film.layer.animationKeys.count);
+
+    SGRPlaceTabFilm(pane, UIColor.redColor, YES);
+    film = pane.subviews.firstObject;
+    HARNESS_AWAIT(!film.layer.animationKeys.count);
+    SGRPlaceTabFilm(pane, nil, YES);
+    HARNESS_CHECK([film.layer animationForKey:kCATransition]);
+    SGRPlaceTabFilm(pane, UIColor.blueColor, YES);
+    HARNESS_CHECK([film.layer animationForKey:kCATransition]);
+    HARNESS_AWAIT(!film.layer.animationKeys.count);
+    BarPixel blue = barPixel(film);
+    HARNESS_CHECK(film.superview == pane && !blue.r && !blue.g && blue.b == 255 && blue.a == 255);
+
+    SGRPlaceTabFilm(pane, UIColor.redColor, YES);
+    HARNESS_CHECK([film.layer animationForKey:kCATransition]);
+    SGSetInt(SGRKeyMotionMode, SGRMotionReduced);
+    SGRPlaceTabFilm(pane, nil, YES);
+    HARNESS_CHECK(!film.superview && !film.layer.animationKeys.count);
+    [pane removeFromSuperview];
+}
+
+static void checkArtworkChange(UIView *root, UIView *preview, BOOL reduced) {
+    extern void SGHarnessSetCover(UIImage *image);
+    extern void SGHarnessSetSong(NSString *uri);
+    extern void SGHarnessWithdrawCover(void);
+    SGSetInt(SGRKeyMotionMode, reduced ? SGRMotionReduced : SGRMotionStandard);
+    HARNESS_CHECK(SGRReduceMotion() == reduced);
+    SGHarnessSetCover(SGRBarTintImage(UIColor.yellowColor));
+    HARNESS_AWAIT([barIn(root).tintColor isEqual:UIColor.blackColor] && [barIn(preview).unselectedItemTintColor isEqual:UIColor.blackColor]);
+    HARNESS_CHECK(SGRTabTintRGB() == 0xFFFF00);
+    [root layoutIfNeeded];
+    [preview layoutIfNeeded];
+    UIView *first = coverFilm(root, YES), *firstPreview = coverFilm(preview, YES);
+    HARNESS_CHECK(first && firstPreview);
+    HARNESS_AWAIT(!first.layer.animationKeys.count && !firstPreview.layer.animationKeys.count);
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    id observer = [center addObserverForName:SGRPlayingColourDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+        HARNESS_CHECK(SGRTabTintRGB() == 0xFFFF00 || SGRTabTintRGB() == 0xFF0000);
+    }];
+    SGHarnessSetSong(@"spotify:track:second");
+    NSTimer *delivery = [NSTimer scheduledTimerWithTimeInterval:0.3 repeats:NO block:^(NSTimer *timer) {
+        SGHarnessSetCover(SGRBarTintImage(UIColor.redColor));
+    }];
+    HARNESS_CHECK(HarnessRunUntil(^BOOL {
+        if (!delivery.valid) return YES;
+        HARNESS_CHECK(!SGRPalette.playingColour && SGRTabTintRGB() == 0xFFFF00);
+        for (UIView *host in @[root, preview]) {
+            [host layoutIfNeeded];
+            UITabBar *bar = barIn(host);
+            HARNESS_CHECK([bar.tintColor isEqual:UIColor.blackColor] && [bar.unselectedItemTintColor isEqual:UIColor.blackColor]);
+            UIView *film = coverFilm(host, YES);
+            HARNESS_CHECK(film == (host == root ? first : firstPreview) && film.window && !film.layer.animationKeys.count);
+        }
+        return NO;
+    }));
+    HARNESS_AWAIT(SGRTabTintRGB() == 0xFF0000 && [barIn(root).unselectedItemTintColor isEqual:UIColor.whiteColor] &&
+                  [barIn(preview).tintColor isEqual:UIColor.whiteColor]);
+    [root layoutIfNeeded];
+    [preview layoutIfNeeded];
+    UIView *art = redTint(root), *previewArt = redTint(preview);
+    [center removeObserver:observer];
+    HARNESS_CHECK(art == first && previewArt == firstPreview);
+    for (UIView *view in @[art, previewArt, barIn(root), barIn(preview)]) {
+        CATransition *transition = (id)[view.layer animationForKey:kCATransition];
+        HARNESS_CHECK(reduced ? !transition : [transition.type isEqual:kCATransitionFade] && transition.duration > 0);
+    }
+    HARNESS_AWAIT(!art.layer.animationKeys.count && !previewArt.layer.animationKeys.count);
+    SGHarnessSetSong(@"spotify:track:coverless");
+    HARNESS_CHECK(SGRTabTintRGB() == 0xFF0000);
+    HARNESS_AWAIT(SGRTabTintRGB() == -1);
+    checkClearedArtwork(root, preview, art, previewArt, reduced);
+    SGHarnessSetCover(SGRBarTintImage(UIColor.redColor));
+    HARNESS_AWAIT(redTint(root) && redTint(preview));
+    art = redTint(root);
+    previewArt = redTint(preview);
+    HARNESS_AWAIT(!art.layer.animationKeys.count && !previewArt.layer.animationKeys.count);
+    if (reduced) SGHarnessWithdrawCover();
+    else SGHarnessSetCover(nil);
+    checkClearedArtwork(root, preview, art, previewArt, reduced);
+    SGHarnessSetCover(nil);
 }
 
 static void checkTints(UITableView *table, UIView *preview, UIView *root, UINavigationController *nav) {
@@ -244,7 +380,31 @@ static void checkTints(UITableView *table, UIView *preview, UIView *root, UINavi
     HARNESS_CHECK(barIn(root).overrideUserInterfaceStyle == UIUserInterfaceStyleLight);
     SGRSetTabBarMinimized(NO,NO);
     SGHarnessCheckRail(root,NO);
+    id<SGPageTheme> savedTheme = SGPageColors;
+    for (NSString *base in @[SGRThemeLight, SGRThemeDark]) {
+        SGPageColors = SGRThemeResolve(@{@"base":base}, nil, nil, NO);
+        [table reloadData];
+        BOOL light = [base isEqual:SGRThemeLight];
+        checkArtworkInk(tintSwatch(table, @"Artwork"), light, NO);
+        NSData *rainbow = UIImagePNGRepresentation(tintSwatch(table, @"Custom").currentImage);
+        chooseTint(table, @"Artwork");
+        checkArtworkInk(tintSwatch(table, @"Artwork"), light, YES);
+        HARNESS_CHECK([rainbow isEqual:UIImagePNGRepresentation(tintSwatch(table, @"Custom").currentImage)]);
+        if (light) chooseTint(table, @"Accent color");
+    }
+    SGPageColors = savedTheme;
+    [table reloadData];
+    HARNESS_CHECK(SGHidden(SGRKeyTabTintArtwork) && !SGHidden(SGRKeyTabTintAccent) && SGRTabTintRGB() == -1);
+    customTint(table, nav, 0x2255FF, -1);
+    HARNESS_CHECK(tintSwatch(table, @"Artwork").selected);
+    id savedMotion = [NSUserDefaults.standardUserDefaults objectForKey:SGRKeyMotionMode];
+    checkArtworkChange(root, preview, NO);
+    checkArtworkChange(root, preview, YES);
+    checkExplicitFilmRemoval(root.window);
+    [NSUserDefaults.standardUserDefaults setObject:savedMotion forKey:SGRKeyMotionMode];
+    SGPrefsChanged();
     chooseTint(table, @"None");
+    HARNESS_CHECK(!SGHidden(SGRKeyTabTintArtwork));
     customTint(table, nav, 0x2255FF, -1);
     HARNESS_CHECK(tintSwatch(table, @"None").selected);
     [table setContentOffset:before animated:NO];

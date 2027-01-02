@@ -37,4 +37,6 @@ void SGModelAsk(NSString *title, NSString *message, NSString *action, BOOL destr
 @property (nonatomic, readonly) NSString *othersName, *othersTitle, *othersMessage;
 // Before the chosen model is removed.
 - (void)willRemove;
+// Override to defer removal until asynchronous model use has ended.
+- (void)removeModel;
 @end

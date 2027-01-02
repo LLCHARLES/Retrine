@@ -98,10 +98,11 @@ static BOOL uuid(id value) {
     return [value isKindOfClass:NSString.class] && [value length] == 36 && [[NSUUID alloc] initWithUUIDString:value] != nil;
 }
 
-static NSDictionary *record(NSString *revision, BOOL movie) {
+static NSDictionary *record(NSString *revision, BOOL movie, BOOL keepOriginalAvatar) {
     NSMutableDictionary *row = [@{@"kind":movie ? @"video" : @"photo", @"revision":revision,
         @"still":[revision stringByAppendingString:@".still.jpg"]} mutableCopy];
     if (movie) row[@"video"] = [revision stringByAppendingString:@".mp4"];
+    if (movie && keepOriginalAvatar) row[@"keepOriginalAvatar"] = @YES;
     return row;
 }
 
@@ -113,6 +114,7 @@ static BOOL mediaName(NSString *name) {
 }
 
 @interface SGArtistProfile ()
+@property (atomic, readwrite) BOOL keepsOriginalAvatar;
 @property (nonatomic, copy) dispatch_block_t retire;
 @end
 
@@ -202,7 +204,8 @@ static NSCache<NSURL *, UIImage *> *posters;
         for (NSString *uri in choices) {
             NSDictionary *row = choices[uri];
             if (!SGSpotifyValidURI(uri, @"artist") || ![row isKindOfClass:NSDictionary.class] ||
-                !uuid(row[@"revision"]) || ![row isEqual:record(row[@"revision"], row[@"video"] != nil)]) return nil;
+                !uuid(row[@"revision"]) || ![row isEqual:record(row[@"revision"], row[@"video"] != nil,
+                    row[@"keepOriginalAvatar"] == (__bridge id)kCFBooleanTrue)]) return nil;
         }
     }
     if (![self scan:NULL]) SGLog(@"artist profiles: orphan cleanup incomplete");
@@ -230,6 +233,7 @@ static NSCache<NSURL *, UIImage *> *posters;
 }
 
 - (BOOL)commit:(NSDictionary *)updated artist:(NSString *)uri {
+    BOOL sameMedia = uri && [choices[uri][@"revision"] isEqual:updated[uri][@"revision"]];
     NSArray *changed = uri ? @[uri] : choices.allKeys;
     NSData *data = [NSPropertyListSerialization dataWithPropertyList:@{@"version":@1, @"choices":updated}
         format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
@@ -245,7 +249,7 @@ static NSCache<NSURL *, UIImage *> *posters;
     }
     SGAccountScope *scope = account;
     dispatch_async(dispatch_get_main_queue(), ^{
-        SGImageFramingClearArtists(scope.key, changed);
+        if (!sameMedia) SGImageFramingClearArtists(scope.key, changed);
         if (scope == SGAccountScope.current)
             [NSNotificationCenter.defaultCenter postNotificationName:SGArtistProfileDidChange object:scope
                 userInfo:uri ? @{@"artist":uri} : nil];
@@ -255,19 +259,23 @@ static NSCache<NSURL *, UIImage *> *posters;
 @end
 
 @implementation SGArtistProfile
-+ (NSArray<NSString *> *)artistsForAccount:(SGAccountScope *)scope {
++ (NSDictionary<NSString *, NSNumber *> *)avatarOverridesForAccount:(SGAccountScope *)scope {
     @synchronized (SGProfileLibrary.class) {
         SGProfileLibrary *library = [SGProfileLibrary library:scope];
-        return [library valid] ? library->choices.allKeys : nil;
+        if (![library valid]) return nil;
+        NSMutableDictionary *overrides = [NSMutableDictionary dictionary];
+        for (NSString *uri in library->choices)
+            overrides[uri] = @(!library->choices[uri][@"keepOriginalAvatar"]);
+        return overrides;
     }
 }
 + (UIImage *)avatarForArtist:(NSString *)uri account:(SGAccountScope *)scope {
     NSData *data;
     @synchronized (SGProfileLibrary.class) {
         SGProfileLibrary *library = [SGProfileLibrary library:scope];
-        NSString *still = library ? library->choices[uri][@"still"] : nil;
-        if (!still || ![library valid]) return nil;
-        data = SGMediaReadFile(library->fd, still);
+        NSDictionary *row = library ? library->choices[uri] : nil;
+        if (!row || row[@"keepOriginalAvatar"] || ![library valid]) return nil;
+        data = SGMediaReadFile(library->fd, row[@"still"]);
     }
     if (!data || scope != SGAccountScope.current) return nil;
     UIImage *image = [[UIImage imageWithData:data] imageByPreparingThumbnailOfSize:
@@ -303,6 +311,7 @@ static NSCache<NSURL *, UIImage *> *posters;
             profile->_video = video;
             [leases setObject:profile forKey:key];
         }
+        profile.keepsOriginalAvatar = row[@"keepOriginalAvatar"] != nil;
         return library->account == SGAccountScope.current ? profile : nil;
     }
 }
@@ -312,6 +321,18 @@ static NSCache<NSURL *, UIImage *> *posters;
     SGProfileLibrary *_library;
     NSString *_uri, *_revision;
     BOOL _consumed;
+}
++ (BOOL)keepOriginalAvatar:(BOOL)keep forArtist:(NSString *)uri video:(NSURL *)video account:(SGAccountScope *)account {
+    @synchronized (SGProfileLibrary.class) {
+        SGProfileLibrary *library = [SGProfileLibrary library:account];
+        NSDictionary *row = library && uri ? library->choices[uri] : nil;
+        if (!row[@"video"] || ![video isEqual:[library->url URLByAppendingPathComponent:row[@"video"]]]) return NO;
+        NSMutableDictionary *updated = library->choices.mutableCopy;
+        updated[uri] = record(row[@"revision"], YES, keep);
+        if (![library commit:updated artist:uri]) return NO;
+        [leases objectForKey:video].keepsOriginalAvatar = keep;
+        return YES;
+    }
 }
 + (instancetype)begin:(NSString *)uri account:(SGAccountScope *)account {
     if (!SGSpotifyValidURI(uri, @"artist")) return nil;
@@ -332,7 +353,7 @@ static NSCache<NSURL *, UIImage *> *posters;
     }
 }
 - (BOOL)replace:(NSData *)still movie:(NSData *)movie {
-    NSDictionary *row = still ? record(_revision, movie != nil) : nil;
+    NSDictionary *row = still ? record(_revision, movie != nil, NO) : nil;
     NSMutableArray<NSURL *> *partials = [NSMutableArray array];
     NSMutableArray<SGProfileStage *> *stages = [NSMutableArray array];
     @synchronized (SGProfileLibrary.class) {

@@ -26,7 +26,7 @@ private final class Coordinator {
 @objc(PlaylistPageFixture)
 final class PlaylistPageFixture: UIViewController {
     private let cellProviderCoordinator: Coordinator
-    private let playlistViewModel: NSObject
+    @objc var playlistViewModel: NSObject
     @objc var searchTextField: UITextField?
 
     @objc(initWithModel:urls:)

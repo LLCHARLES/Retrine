@@ -17,6 +17,8 @@
 #import "Shared/Sing/Sing.h"
 #import "Shared/Haptics/Haptics.h"
 #import "Shared/Player/SGPlayingArtwork.h"
+#import "Shared/Player/AudioQuality.h"
+#import "Shared/AutoMix/SGTransitionActivity.h"
 #include "awake.inc"
 
 @implementation SPTPlayerTrack
@@ -29,8 +31,10 @@
 @end
 @interface LandscapeState : SPTPlayerState
 @property(nonatomic, strong) id restrictions;
+@property(nonatomic) NSInteger bitrateLevel;
 @end
 @implementation LandscapeState
+- (id)playbackQuality { return self; }
 @end
 
 static SPTPlayerState *state;
@@ -59,6 +63,17 @@ void SGTitleHarnessClearState(void) {
     for (id<SGPlayerStateObserver> observer in observers.allObjects) [observer playerStateDidChange:nil];
 }
 SPTPlayerState *SGPlayerState(void) { return state; }
+void SGTitleHarnessQuality(NSInteger bitrate) {
+    ((LandscapeState *)state).bitrateLevel = bitrate;
+    for (id<SGPlayerStateObserver> observer in observers.allObjects)
+        if ([observer respondsToSelector:@selector(playerStateDidReport:)]) [observer playerStateDidReport:state];
+}
+BOOL SGPlayerPlaybackIsRemote(void) { return NO; }
+NSNotificationName const SGPlayerPlaybackLocationDidChangeNotification = @"harness.location";
+NSNotificationName const SGAutoMixActivityDidChangeNotification = @"harness.automix";
+SGTransitionActivity *SGAutoMixCurrentActivity(void) { return nil; }
+BOOL SGStageReady(void) { return NO; }
+void SGShapeGlass(UIView *glass, CGFloat radius, BOOL capsule) {}
 BOOL SGVitrineDJCanRefuse(void) { return NO; }
 void SGVitrineDJRefuse(void) {}
 BOOL SGVitrineDJOn(void) { return YES; }
@@ -91,7 +106,7 @@ SGAppFont SGAppFontDrawn(void) { return SGAppFontSystem; }
 BOOL SGTitleHarnessTwoColumns;
 BOOL SGRPlayerTwoColumns(void) { return SGTitleHarnessTwoColumns; }
 BOOL SGRStarAddOn(void) { return NO; }
-BOOL SGRPlainCheckOn(void) { return SGRSavedMarkChosen() == SGRSavedMarkPlainCheck; }
+SGRPlayerAddStyle SGRPlayerAddStyleChosen(void) { return SGInt(SGRKeyPlayerAddStyle, SGRPlayerAddStyleOff); }
 UIView *SGRFindByIdentifier(UIView *root, NSString *identifier, const void *key) { return SGFindIdentifier(root, identifier, key); }
 NSNotificationName const SGSimplifyTitlesDidChangeNotification = @"harness.simplify";
 // The names are test-local; every subscriber/poster uses the production extern symbols.
@@ -132,6 +147,7 @@ NSNotificationName const SGLyricsWordTimingDidChangeNotification = @"harness.wor
 NSNotificationName const SGRQueueSheetPlacedNotification = @"harness.queuePlaced";
 NSInteger SGLyricsTrackOffsetMs(NSString *track) { return 0; }
 NSInteger SGLyricsRouteOffsetMs(void) { return 0; }
+NSInteger SGLyricsDelayMs(void) { return 0; }
 void SGRSeekTapForget(void) {}
 BOOL SGRPlayerLyricLineOn(void) { return [NSUserDefaults.standardUserDefaults boolForKey:SGRKeyPlayerLyricLine]; }
 BOOL SGRPlayerLyricLineWanted(void) { return SGRPlayerLyricLineOn() && SGRPlayerLyricsAvailable(); }
@@ -165,7 +181,7 @@ UIColor *SGRInkFor(UIView *view, CGFloat alpha, CGFloat lightAlpha, BOOL *plusL)
     return [UIColor.whiteColor colorWithAlphaComponent:alpha];
 }
 BOOL SGFlag(NSString *key, BOOL fallback) {
-    if ([key isEqual:SGKeyPlayerMarqueeLoop]) return [NSUserDefaults.standardUserDefaults boolForKey:key];
+    if ([key isEqual:SGKeyPlayerMarqueeLoop] || [key isEqual:SGKeyPlayerAudioQuality]) return [NSUserDefaults.standardUserDefaults boolForKey:key];
     if ([key hasPrefix:SGRKeyPlayerLandscape]) return [NSUserDefaults.standardUserDefaults boolForKey:key];
     if ([key isEqual:SGRKeyPlayerCoverCD]) return [[NSUserDefaults.standardUserDefaults objectForKey:key] ?: @YES boolValue];
     if ([key isEqual:SGKeyLyricsSimplifyTitles]) return simplify;
@@ -220,12 +236,6 @@ CGFloat SGRPlayerCoverRadius(void) {
     return [NSUserDefaults.standardUserDefaults integerForKey:SGRKeyPlayerCoverShape] ? 0 : SGRRadiusArtwork;
 }
 SGRSavedMark SGRSavedMarkChosen(void) { return SGInt(SGRKeySavedMark, SGRSavedMarkSpotify); }
-NSString *SGRSaveSymbol(BOOL saved) {
-    SGRSavedMark mark = SGRSavedMarkChosen();
-    if (mark == SGRSavedMarkStar) return saved ? @"star.fill" : @"star";
-    if (mark == SGRSavedMarkPlainCheck) return saved ? @"checkmark" : @"plus";
-    return saved ? @"checkmark.circle.fill" : @"plus.circle";
-}
 #import "Redesigned/Theme/PlayerSkin.h"
 BOOL SGRFilterHitTest(UIView *view, UIView *(^filter)(UIView *hit, CGPoint point)) { return NO; }
 BOOL SGPlayerPlaybackIsLocal(void) { return YES; }

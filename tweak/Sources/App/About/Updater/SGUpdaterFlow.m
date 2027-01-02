@@ -365,7 +365,7 @@ static BOOL validBundle(NSString *bundle) {
 
 - (NSString *)certificateWarning {
     if (_selected && !_selected.canKeepExtensions) return SGL(@"updater.widgets", @"Widgets will not be preserved");
-    if (_ipa || (_selected && !_selected.canKeepWidgets))
+    if (_ipa || (_selected && !_selected.needsWidgetCheck && !_selected.canKeepWidgets))
         return SGL(@"updater.no_spotify_widget", @"This installation will not include the Spotify widget.");
     return nil;
 }
@@ -747,7 +747,7 @@ static BOOL validBundle(NSString *bundle) {
 - (void)offerPackage:(NSURL *)package app:(NSURL *)app work:(NSURL *)work {
     [self endBackground];
     NSMutableArray<NSString *> *warnings = [NSMutableArray array];
-    if (![_progress.userInfo[SGUpdaterSpotifyWidgetKey] boolValue])
+    if (_ipa || [_progress.userInfo[SGUpdaterOmittedPluginsKey] containsObject:@"WidgetExtension.appex"])
         [warnings addObject:SGL(@"updater.no_spotify_widget", @"This installation will not include the Spotify widget.")];
     NSMutableArray *omitted = [NSMutableArray array];
     for (NSString *plugin in _progress.userInfo[SGUpdaterOmittedPluginsKey]) {
@@ -832,8 +832,6 @@ static BOOL validBundle(NSString *bundle) {
     NSString *bundle = _bundle;
     NSURL *ipa = _ipa;
     NSString *spotifyVersion = _spotifyVersion;
-    BOOL extensions = certificate.canKeepExtensions;
-    BOOL widgets = !ipa && certificate.canKeepWidgets;
     NSProgress *progress = _progress;
     progress.localizedAdditionalDescription = @"";
     dispatch_async(updateQueue(), ^{
@@ -844,6 +842,14 @@ static BOOL validBundle(NSString *bundle) {
             [self cleanup:work error:SGL(@"updater.space", @"Could not prepare temporary storage. Check free space.")];
             return;
         }
+        if (!ipa && certificate.needsWidgetCheck && ![certificate withCredentials:^BOOL(NSData *p12, NSString *password, NSData *profile) {
+            return YES;
+        }]) {
+            [self cleanup:work error:SGL(@"updater.sign_error", @"Signing failed. Check the certificate, profile and bundle ID.")];
+            return;
+        }
+        BOOL extensions = certificate.canKeepExtensions;
+        BOOL widgets = !ipa && certificate.canKeepWidgets;
         __block NSURL *app;
         BOOL (^stage)(NSURL *) = ^BOOL(NSURL *local) {
             app = SGUpdaterStage(version, local, spotifyVersion, bundle, extensions, widgets, work, progress);

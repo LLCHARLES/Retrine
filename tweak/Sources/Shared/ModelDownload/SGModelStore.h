@@ -21,7 +21,7 @@ typedef struct {
 } SGModelFile;
 
 typedef struct {
-    NSString *__unsafe_unretained folder;      // the model, in the repo and in the store's folder
+    NSString *__unsafe_unretained folder;      // the local name, also the repo folder unless remoteBase is given
     NSString *__unsafe_unretained staging;     // its download's folder in the store's, and its resume data's prefix
     NSString *__unsafe_unretained pausedKey;   // bytes a stopped download kept, for the row that offers to carry on
     const SGModelFile *files;                  // the big ones last, so the small ones fail first
@@ -30,6 +30,8 @@ typedef struct {
     // and `folder` is what the log calls it.
     int partCount;
     const int *parts;
+    NSString *__unsafe_unretained remoteBase;  // absolute URL of the model's files, ending in a slash
+    BOOL (*supported)(void);
 } SGModelFiles;
 
 typedef NS_ENUM(NSInteger, SGModelState) {

@@ -1406,6 +1406,7 @@ void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {}
 SPTPlayerState *SGPlayerState(void) { return (id)fixture; }
 NSString *SGURIString(id uri) { return uri; }
 NSInteger SGRAccentRGB(void) { return 0; }
+NSNotificationName const SGRAccentDidChangeNotification = @"harness.accent";
 SGShaderPortFeed *SGShaderPortCurrentFeed(void) {
     HARNESS_CHECK(NSThread.isMainThread);
     return paletteFeed;

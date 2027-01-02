@@ -490,6 +490,11 @@ func (e *Engine) startRepairLocked() {
 		}
 		return
 	}
+	e.stateMu.Lock()
+	if e.state == engineBindExhausted {
+		e.publishStateLocked(engineUnavailable, false)
+	}
+	e.stateMu.Unlock()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	e.repairCancel, e.repairDone = cancel, done
@@ -552,6 +557,12 @@ func (e *Engine) repair(ctx context.Context, done chan struct{}) {
 				next = listenAt
 			}
 			if next.IsZero() {
+				// Only a parked worker has neither UDP retries nor listener work left.
+				e.stateMu.Lock()
+				if !wantPaused && e.unavailable == bindUnavailable {
+					e.publishStateLocked(engineBindExhausted, false)
+				}
+				e.stateMu.Unlock()
 				break
 			}
 			wake := e.repairWake

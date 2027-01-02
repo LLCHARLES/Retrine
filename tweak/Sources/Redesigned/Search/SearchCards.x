@@ -22,7 +22,7 @@ static const CGFloat kGlassHighlight = 0.1;
 static const NSInteger kTitleLines = 2;
 static const CGFloat kPressScale = 0.96;
 
-static char kPartsKey, kVisibilityKey;
+static char kPartsKey, kVisibilityKey, kMotifOnlyKey;
 static NSString *const kCategoryIdentifier = @"Components.UI.CategoryCardBrowse";
 
 @interface UIView (SGREncoreBox)
@@ -38,8 +38,13 @@ static NSString *const kCategoryIdentifier = @"Components.UI.CategoryCardBrowse"
 }
 @end
 
+@protocol SGRExploreMotifConfiguring <NSObject>
+- (void)configureWithTitle:(NSString *)title tintColor:(UIColor *)color rtl:(BOOL)rtl;
+@end
+
 @interface SGRSearchCardParts : NSObject
 @property (nonatomic) SGRSearchCardPlate *plate;
+@property (nonatomic) CALayer *motif;
 @property (nonatomic) SGRSearchCardPlate *shade;
 @property (nonatomic) UILabel *title;
 @property (nonatomic) UIVisualEffectView *glass;
@@ -180,6 +185,8 @@ static void clearCard(UIView *box, SGRSearchCardParts *parts) {
     for (UILabel *caption in parts.captions) forgetCaption(caption);
     restoreTitle(parts);
     cancelPress(box, parts);
+    [parts.motif removeFromSuperlayer];
+    parts.motif = nil;
     [parts.plate removeFromSuperview];
     [parts.glass removeFromSuperview];
     [parts.shade removeFromSuperview];
@@ -412,14 +419,73 @@ static UIView *artIn(UIView *content) {
     return nil;
 }
 
+static UILabel *visibleEncoreLabelIn(UIView *content) {
+    for (UIView *sub in content.subviews) {
+        if (!SGClassNamed(sub.class, @"EncoreLabel")) continue;
+        if (sub.hidden || sub.alpha == 0 || CGRectIsEmpty(sub.bounds)) continue;
+        for (UIView *inner in sub.subviews) {
+            if (![inner isKindOfClass:UILabel.class]) continue;
+            UILabel *label = (UILabel *)inner;
+            if (!label.hidden && label.text.length) return label;
+        }
+    }
+    return nil;
+}
+
+static void clearMotifOnly(UIView *box) {
+    CALayer *motif = objc_getAssociatedObject(box, &kMotifOnlyKey);
+    if (!motif) return;
+    [motif removeFromSuperlayer];
+    objc_setAssociatedObject(box, &kMotifOnlyKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+static void styleMotifOnly(UIView *box, UIView *content, UIColor *base) {
+    Class motifClass = SGEnabled(SGRKeySearchExploreCards) ? NSClassFromString(@"SGRExploreMotifLayer") : nil;
+    if (!motifClass || !content || !base) {
+        clearMotifOnly(box);
+        return;
+    }
+    CALayer *motif = objc_getAssociatedObject(box, &kMotifOnlyKey);
+    if (!motif) {
+        motif = [motifClass new];
+        motif.zPosition = -1;
+        objc_setAssociatedObject(box, &kMotifOnlyKey, motif, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (motif.superlayer != content.layer) {
+        [motif removeFromSuperlayer];
+        [content.layer insertSublayer:motif atIndex:0];
+    }
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    motif.frame = content.bounds;
+    motif.cornerRadius = content.layer.cornerRadius;
+    motif.cornerCurve = content.layer.cornerCurve;
+    [CATransaction commit];
+    BOOL rtl = content.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    UILabel *title = visibleEncoreLabelIn(content);
+    [(id<SGRExploreMotifConfiguring>)motif configureWithTitle:title.text tintColor:base rtl:rtl];
+}
+
 static void style(UIView *box) {
     SGRSearchCardParts *parts = objc_getAssociatedObject(box, &kPartsKey);
     if (!isCategoryCard(box)) {
         clearCard(box, parts);
+        clearMotifOnly(box);
         return;
     }
     UIView *content = contentOf(box);
     CGColorRef fillColor = fillLayerOf(box).fillColor;
+    BOOL wantGlass = SGEnabled(SGRKeySearchGlassCards);
+    if (!wantGlass) {
+        clearCard(box, parts);
+        if (content && fillColor && CGColorGetAlpha(fillColor)) {
+            styleMotifOnly(box, content, [UIColor colorWithCGColor:fillColor]);
+        } else {
+            clearMotifOnly(box);
+        }
+        return;
+    }
+    clearMotifOnly(box);
     if (parts && parts.content != content) {
         clearCard(box, parts);
         parts = nil;
@@ -449,6 +515,22 @@ static void style(UIView *box) {
     roundCorners(parts.shade, radius);
     CGRect bounds = content.bounds;
     if (!CGRectEqualToRect(parts.plate.frame, bounds)) parts.plate.frame = bounds;
+    Class motifClass = SGEnabled(SGRKeySearchExploreCards) ? NSClassFromString(@"SGRExploreMotifLayer") : nil;
+    if (motifClass) {
+        if (!parts.motif) {
+            parts.motif = [motifClass new];
+            [parts.plate.layer addSublayer:parts.motif];
+        }
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        parts.motif.frame = bounds;
+        [CATransaction commit];
+        BOOL rtl = content.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+        [(id<SGRExploreMotifConfiguring>)parts.motif configureWithTitle:title.text tintColor:base rtl:rtl];
+    } else if (parts.motif) {
+        [parts.motif removeFromSuperlayer];
+        parts.motif = nil;
+    }
     if (!CGRectEqualToRect(parts.shade.frame, bounds)) parts.shade.frame = bounds;
     if (parts.glass) {
         if (!CGRectEqualToRect(parts.glass.frame, bounds)) parts.glass.frame = bounds;
@@ -504,8 +586,6 @@ static void style(UIView *box) {
 
 %ctor {
     if (!SGRedesignedUI()) return;
-    // Switched off (SGRKeySearchGlassCards), the cards are Spotify's own.
-    if (!SGEnabled(SGRKeySearchGlassCards)) return;
     %init;
     SGRequireClasses(@[@"_TtCE16Encore_LayoutKitO16EncoreFoundation6Encore3Box"]);
 }

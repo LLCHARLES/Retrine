@@ -28,8 +28,7 @@ void SGRBarPlaceConnect(UIView *bar) {
     }
     if (SGBarInSheet(bar)) return;
     SGForEachView(bar, ^(UIView *v) {
-        NSString *name = NSStringFromClass(v.class);
-        if (![name containsString:@"ConnectButtonView"] && ![name containsString:@"ConnectStateView"]) return;
+        if (!SGClassNamed(v.class, @"ConnectButtonView") && !SGClassNamed(v.class, @"ConnectStateView")) return;
         if (insideClass(v, @"InformationContainer")) return;
         UIView *item = v;
         while (item.superview != bar && item.superview && ![item.superview isKindOfClass:UIStackView.class]) item = item.superview;

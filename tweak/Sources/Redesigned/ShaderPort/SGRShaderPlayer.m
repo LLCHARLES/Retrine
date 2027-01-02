@@ -349,7 +349,7 @@ __attribute__((constructor)) static void installShaderFeed(void) {
     observer = [SGRShaderFeedObserver new];
     SGAddPlayerStateObserver(observer);
     for (NSString *name in @[SGRNowPlayingArtworkDidChangeNotification, SGShaderPortDidChangeNotification,
-                             UIApplicationDidBecomeActiveNotification]) {
+                             SGRAccentDidChangeNotification, UIApplicationDidBecomeActiveNotification]) {
         [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
             if (NSThread.isMainThread) refreshFeed();
             else dispatch_async(dispatch_get_main_queue(), ^{ refreshFeed(); });

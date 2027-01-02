@@ -29,6 +29,7 @@ static inline BOOL SGArtistOrderValid(id value) {
 @property (nonatomic, readonly) NSArray<id<SGArtistTrack>> *artists;
 @optional
 @property (nonatomic, readonly) NSString *name, *title, *albumName;
+@property (nonatomic, readonly) NSUInteger discNumber, trackNumber;
 @end
 
 @class SGLikedMarks;

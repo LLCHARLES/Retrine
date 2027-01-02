@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Turns a TTML document into a fixture: every timing, voice, backing span, translation and
 transliteration kept where it is, every word swapped for filler of the same script and length, and
-the songwriters dropped, so the harness plays a song's shape without carrying its lyrics.
+the credited songwriters and lyricists dropped, so the harness plays a song's shape without carrying its lyrics.
 
     ./anonymise.py song.ttml > fixture.ttml
 """
@@ -42,7 +42,12 @@ def filler(text):
 
 def main(path):
     xml = open(path, encoding="utf-8").read()
-    xml = re.sub(r"<songwriters>.*?</songwriters>", "", xml, flags=re.S)
+    role = r"(?:songwriters?|lyricists?)"
+    prefix = r"(?:[\w.-]+:)?"
+    attrs = r"""(?:[^>"']|"[^"]*"|'[^']*')*?"""
+    xml = re.sub(rf"<({prefix}{role})(?=[\s/>]){attrs}(?:/>|>.*?</\1\s*>)", "", xml, flags=re.S | re.I)
+    xml = re.sub(rf"""<({prefix}meta){attrs}\s{prefix}key\s*=\s*(['"]){role}\2{attrs}(?:/>|>.*?</\1\s*>)""",
+                 "", xml, flags=re.S | re.I)
     # Text between tags only: the tags and their attributes stay exactly as they were.
     xml = re.sub(r">([^<]+)<", lambda m: ">" + filler(m.group(1)) + "<", xml)
     sys.stdout.write(xml)

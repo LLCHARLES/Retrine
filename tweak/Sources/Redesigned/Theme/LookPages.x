@@ -642,7 +642,7 @@ static void dressLibraryCell(UIView *cell) {
     %orig;
     UIView *page = (UIView *)self;
     // Over the playing song's color (LibraryPlayingColour.x), which keeps itself at the back.
-    if (!backdropIn(page, SGClassIs(page.subviews.firstObject.class, @"SGRLibraryWashView") ? 1 : 0, NO)) return;
+    if (!backdropIn(page, SGClassIs(page.subviews.firstObject.class, @"SGRLibraryWash") ? 1 : 0, NO)) return;
     for (UIView *sub in page.subviews) clearPaint(sub, rowWidth(page), 5);
 }
 %end

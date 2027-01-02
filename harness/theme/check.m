@@ -236,8 +236,10 @@ static BOOL solid, contrast;
 static UIImage *cover;
 static NSString *playing = @"track-a", *coverOwner = @"track-a";
 static UIColor *drawerTint;
+static NSInteger tabArtwork = -1;
 @implementation SGRPalette (PlayingColour)
 + (UIColor *)playingColour { return drawerTint; }
++ (NSInteger)playingArtworkRGB { return tabArtwork; }
 @end
 BOOL SGRHomeLook(void) { return YES; }
 BOOL SGRPlayerIsVisible(void) { return NO; }
@@ -555,10 +557,31 @@ static void checkTranslucentTabs(void) {
     HARNESS_CHECK(blur.effect && (!blur.contentView.backgroundColor || CGColorGetAlpha(blur.contentView.backgroundColor.CGColor) == 0));
     BarPixel red = barPixel(blur.contentView.subviews.lastObject);
     HARNESS_CHECK(red.a == 56 && red.r == 56 && !red.g && !red.b && [bar.tintColor isEqual:UIColor.blackColor]);
+    SGSetEnabled(SGRKeyTabTintAccent, YES);
+    SGSetEnabled(SGRKeyTabTintArtwork, YES);
+    tabArtwork = 0x0000FF;
+    SGRStyleTabBar(bar);
+    [legacy layoutForBar:bar];
+    BarPixel blue = barPixel(blur.contentView.subviews.lastObject);
+    HARNESS_CHECK(blue.a == 56 && blue.b == 56 && !blue.r && !blue.g);
+    HARNESS_CHECK([bar.tintColor isEqual:UIColor.blackColor] && [bar.unselectedItemTintColor isEqual:UIColor.blackColor]);
     solid = YES;
+    SGRStyleTabBar(bar);
     SGRTintTabPane(pane, YES);
-    HARNESS_CHECK(barPixel(pane.subviews.firstObject).a == 255);
+    HARNESS_CHECK(barPixel(pane.subviews.firstObject).a == 255 && [bar.tintColor isEqual:UIColor.blackColor]);
     solid = NO;
+    NSString *dark = SGRThemeDuplicate(@"dark", @"Tab artwork");
+    HARNESS_CHECK(dark && SGRThemeEnabled());
+    tabArtwork = 0xFFFF00;
+    SGRStyleTabBar(bar);
+    SGRTintTabPane(pane, YES);
+    BarPixel yellow = barPixel(pane.subviews.firstObject);
+    HARNESS_CHECK(yellow.a == 56 && yellow.r == 56 && yellow.g == 56 && !yellow.b);
+    HARNESS_CHECK([bar.tintColor isEqual:UIColor.whiteColor] && [bar.unselectedItemTintColor isEqual:UIColor.whiteColor]);
+    tabArtwork = -1;
+    HARNESS_CHECK(SGRTabTintRGB() == -1 && SGRThemeSelect(@"light") && SGRThemeDelete(dark));
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyTabTintArtwork];
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyTabTintAccent];
     [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyTabTint];
     [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyTabTintTranslucent];
     SGPrefsChanged();
@@ -2994,6 +3017,38 @@ static void checkHeroStatus(_TtC33Navigation_PageAPIIntegrationImpl35IdentifiedP
     puts("theme: late hero, scroll, dissolve and playlist card status transitions passed");
 }
 
+// With no theme chosen yet, a photo bright behind the status bar takes dark content while it is there.
+static void checkPhotoStatus(UIWindow *window) {
+    HARNESS_CHECK(!SGRThemeEnabled());
+    _TtC33Navigation_PageAPIIntegrationImpl35IdentifiedPageHostingViewController *host = [_TtC33Navigation_PageAPIIntegrationImpl35IdentifiedPageHostingViewController new];
+    [window addSubview:host.view];
+    UIView *detail = [[_TtC32CreativeWorkPlatform_TemplateKit12TemplateView alloc] initWithFrame:host.view.bounds];
+    detail.traitOverrides.displayScale = 2;
+    [host.view addSubview:detail];
+    UIScrollView *scroll = [[UIScrollView alloc] initWithFrame:detail.bounds];
+    scroll.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    scroll.contentSize = CGSizeMake(390, 1600);
+    [detail addSubview:scroll];
+    SGRHeaderInfo *info = [[SGRHeaderInfo alloc] initWithFrame:CGRectMake(0, 0, 390, 480)];
+    info.layer.mask = [CALayer layer];
+    [scroll addSubview:info];
+    SGRStretchHero *hero = [[SGRStretchHero alloc] initWithFrame:CGRectMake(0, 0, 390, 330)];
+    [info clipUnderTopBarFollowing:scroll onPage:detail hero:hero];
+    [scroll insertSubview:hero atIndex:0];
+    HARNESS_CHECK(host.preferredStatusBarStyle == UIStatusBarStyleLightContent);
+    host.statusUpdates = 0;
+    hero.darkStatus = YES;
+    HARNESS_CHECK(host.statusUpdates == 1 && host.preferredStatusBarStyle == UIStatusBarStyleDarkContent);
+    scroll.contentOffset = CGPointMake(0, 380);
+    HARNESS_CHECK(host.statusUpdates == 2 && host.preferredStatusBarStyle == UIStatusBarStyleLightContent);
+    scroll.contentOffset = CGPointZero;
+    HARNESS_CHECK(host.statusUpdates == 3 && host.preferredStatusBarStyle == UIStatusBarStyleDarkContent);
+    hero.darkStatus = NO;
+    HARNESS_CHECK(host.statusUpdates == 4 && host.preferredStatusBarStyle == UIStatusBarStyleLightContent);
+    [host.view removeFromSuperview];
+    puts("theme: bright photo status with no theme, scrolled away and back, passed");
+}
+
 static void checkPlayerLyricsPanel(UIWindow *window) {
     UIViewController *container = [_TtC19NowPlaying_ViewImpl37NowPlayingViewContainerViewController new];
     _TtC33Navigation_PageAPIIntegrationImpl35IdentifiedPageHostingViewController *host = [_TtC33Navigation_PageAPIIntegrationImpl35IdentifiedPageHostingViewController new];
@@ -4167,6 +4222,7 @@ static void checkVisualPlayer(UIWindow *window) {
             puts("theme: Spotify pick plus Light launch uses the clamped accent");
             exit(0);
         }
+        checkPhotoStatus(self.window);
         [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyPlayerStyle];
         SGPrefsChanged();
         checkStyleRestart(UIUserInterfaceIdiomPad);

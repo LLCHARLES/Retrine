@@ -13,6 +13,10 @@ CC=(xcrun clang -target "$TARGET" -fobjc-arc -Werror -Wno-deprecated-declaration
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Shared/LikedSongs/LikedSelection.x" > "$OUT/hook.m"
 "${CC[@]}" -fsyntax-only "$OUT/hook.m"
 "${CC[@]}" -c "$SRC/Shared/LikedSongs/ArtistList.m" -o "$OUT/ArtistList.o"
+"${CC[@]}" -c "$SRC/Shared/LocalFiles/LocalReleaseStore.m" -o "$OUT/LocalReleaseStore.o"
+"${CC[@]}" -c "$SRC/Shared/LocalFiles/LocalFiles.m" -o "$OUT/LocalFiles.o"
+"${CC[@]}" -c "$SRC/Shared/LocalFiles/LocalMusicIndex.m" -o "$OUT/LocalMusicIndex.o"
+"${CC[@]}" -c "$SRC/Shared/LocalFiles/LocalMusicCache.m" -o "$OUT/LocalMusicCache.o"
 "${CC[@]}" -include "$HERE/PhoneBodyFont.h" -c "$SRC/Shared/LikedSongs/ArtistControls.m" -o "$OUT/ArtistControls.o"
 "${CC[@]}" -c "$SRC/Shared/LikedSongs/LikedMarks.m" -o "$OUT/LikedMarks.o"
 "${CC[@]}" -c "$SRC/Settings/SGPageStyle.m" -o "$OUT/SGPageStyle.o"
@@ -28,6 +32,7 @@ sed -n '/^@protocol SGCollectionPlatform/,/^@end/p; /^static __weak id sg_platfo
 "${CC[@]}" -c "$SRC/Shared/AdBlock/Protobuf.m" -o "$OUT/Protobuf.o"
 "${CC[@]}" -c "$SRC/Shared/SpotifyMetadata/SGSpotifyCounts.m" -o "$OUT/SGSpotifyCounts.o"
 "${CC[@]}" -c "$SRC/Core/SGDataRoot.m" -o "$OUT/SGDataRoot.o"
+"${CC[@]}" -c "$SRC/Core/SGScreenAwake.m" -o "$OUT/SGScreenAwake.o"
 "${CC[@]}" -c "$SRC/Shared/LikedSongs/LikedSearch.m" -o "$OUT/LikedSearch.o"
 "${CC[@]}" -c "$SRC/Shared/LikedSongs/TrackMetadata.m" -o "$OUT/TrackMetadata.o"
 "${CC[@]}" -c "$SRC/Shared/LikedSongs/PlaylistIndex.m" -o "$OUT/PlaylistIndex.o"
@@ -50,7 +55,9 @@ xcrun swiftc -target "$TARGET" -sdk "$SDK" -Fsystem "$SDK/System/iOSSupport/Syst
     "$OUT/ArtistList.o" "$OUT/ArtistControls.o" "$OUT/LikedMarks.o" "$OUT/SGPageStyle.o" "$OUT/SGBackdropLuma.o" "$OUT/settings-bars.o" "$OUT/SGRAccentContext.o" \
     "$OUT/LikedSearch.o" "$OUT/Protobuf.o" "$OUT/SGViewTree.o" "$OUT/SGRThemeStore.o" \
     "$OUT/TrackMetadata.o" "$OUT/PlaylistIndex.o" "$OUT/FilterScan.o" "$OUT/LikedFilters.o" "$OUT/FilterChips.o" \
-    "$OUT/SGSpotifyCounts.o" "$OUT/SGDataRoot.o" "$OUT/TrackInk.o" \
+    "$OUT/SGSpotifyCounts.o" "$OUT/SGDataRoot.o" "$OUT/SGScreenAwake.o" "$OUT/TrackInk.o" \
+    "$OUT/LocalReleaseStore.o" "$OUT/LocalFiles.o" -framework ImageIO \
+    "$OUT/LocalMusicIndex.o" "$OUT/LocalMusicCache.o" -framework AVFoundation \
     "$OUT/check.o" "$OUT/catalyst-start.o" -Xlinker -dead_strip -framework UIKit -framework QuartzCore \
     -framework CoreGraphics -o "$APP/Contents/MacOS/LikedSongs"
 cat > "$APP/Contents/Info.plist" <<'PLIST'

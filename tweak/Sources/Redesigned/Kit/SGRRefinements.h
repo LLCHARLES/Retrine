@@ -82,6 +82,15 @@ SGRSavedMark SGRSavedMarkFrom(NSInteger stored, BOOL plainCheckOn);
 // The mark the launch started with (SGRPlainCheck.x).
 SGRSavedMark SGRSavedMarkChosen(void);
 
+#define SGRKeySavedMarkPosition @"spotifyglass.redesign.savedMarkPosition"
+typedef NS_ENUM(NSInteger, SGRSavedMarkPosition) {
+    SGRSavedMarkPositionTrailing = 0,
+    SGRSavedMarkPositionLeading = 1,
+};
+SGRSavedMarkPosition SGRSavedMarkPositionFrom(NSInteger stored);
+SGRSavedMarkPosition SGRSavedMarkPositionChosen(void);
+BOOL SGRLeadingStarOn(void);
+
 typedef NS_ENUM(NSInteger, SGRAddGlyph) {
     SGRAddGlyphSpotify,       // Spotify's own plus or circled tick
     SGRAddGlyphPlainCheck,    // a plain checkmark in the accent

@@ -13,7 +13,7 @@ xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.4-simulator -fo
     -I"$SRC" -I"$SRC/Diagnostics" -isysroot "$SDK" -Wno-deprecated-declarations \
     "$(dirname "$0")/main.m" "$(dirname "$0")/stubs.m" "$(dirname "$0")/../scene.m" "$OUT"/gen/*.m "$SRC"/Diagnostics/Driver.m \
     "$SRC"/Shared/LyricsPiP/LyricsPiPFrame.m "$SRC"/Shared/LyricsPiP/LyricsPiPStyle.m \
-    "$SRC"/Shared/LyricsBackground/LyricsBackground.m \
+    "$SRC"/Shared/LyricsBackground/LyricsBackground.m "$SRC"/Core/SGScreenAwake.m \
     "$SRC"/Core/SGLog.m "$SRC"/Core/SGViewTree.m "$SRC"/Core/SGPrefs.m "$SRC"/Core/SGTopController.m "$SRC"/Diagnostics/SGDriverAuth.m \
     -framework UIKit -framework QuartzCore -framework CoreGraphics -framework CoreText -framework ImageIO -framework Foundation -framework Accelerate -framework Security \
     -o "$OUT/DriverHarness.app/DriverHarness"

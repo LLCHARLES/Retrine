@@ -53,7 +53,8 @@ void SGRGlassRestyle(UIView *view);
 // laid the unit out again, trees/continuous/1.txt 2026-09-17). Takes no touches; made once per control
 // under `key`, and made again when Reduce Transparency changes the kind of shape.
 UIView *SGRGlassInside(UIView *control, const void *key, CGFloat side);
-UIView *SGRGlassInsideAt(UIView *control, const void *key, CGFloat side, CGPoint center);
+// `muted` as SGRGlassMutedInside has it.
+UIView *SGRGlassInsideAt(UIView *control, const void *key, CGFloat side, CGPoint center, BOOL muted);
 BOOL SGRIsGlassShape(UIView *view);
 
 // The same, in a capsule `size` across rather than a circle: for the one control of an action row that

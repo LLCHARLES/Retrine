@@ -30,6 +30,7 @@ static id checkedMatches(NSRegularExpression *regex, SEL selector, NSString *tex
 
 static NSMutableArray *heldTokenTasks;
 static BOOL holdMacro, holdAllTasks, fixturePathBlocked;
+static NSString *stalledHost;
 static NSString *holdSearchTitle;
 static NSUInteger isrcLookups;
 BOOL SGOptionalWorkPathKnownUnsatisfied(void) { return fixturePathBlocked; }
@@ -50,6 +51,7 @@ static id transportSharedApplication(id self, SEL _cmd) { return transportApp; }
 @property (nonatomic, copy) dispatch_block_t work;
 @property (nonatomic, strong) dispatch_semaphore_t finished;
 @property (nonatomic) BOOL cancelled, hold;
+@property (nonatomic) NSTimeInterval stallDeadline;
 - (void)resume;
 - (void)cancel;
 @end
@@ -62,7 +64,9 @@ static id transportSharedApplication(id self, SEL _cmd) { return transportApp; }
 - (void)resume {
     if (holdSearchTitle && [[[NSString alloc] initWithData:self.originalRequest.HTTPBody encoding:NSUTF8StringEncoding]
             containsString:holdSearchTitle]) self.hold = YES;
-    if (self.hold) [heldTokenTasks addObject:self];
+    if (self.stallDeadline) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, self.stallDeadline * NSEC_PER_SEC),
+        dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), self.work);
+    else if (self.hold) [heldTokenTasks addObject:self];
     else dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ self.work(); });
 }
 - (void)cancel { self.cancelled = YES; }
@@ -99,6 +103,17 @@ static id transportSharedApplication(id self, SEL _cmd) { return transportApp; }
     }
     TransportTask *task = [TransportTask new];
     task.originalRequest = request;
+    if ([request.URL.host isEqual:stalledHost]) {
+        CHECK(self.resourceTimeout > 0 && self.resourceTimeout == request.timeoutInterval);
+        task.stallDeadline = self.resourceTimeout;
+        __weak TransportTask *stalled = task;
+        task.work = ^{
+            if (!stalled || stalled.cancelled) return;
+            [self.delegate URLSession:(id)self task:(id)stalled didCompleteWithError:
+                [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorTimedOut userInfo:nil]];
+        };
+        return (id)task;
+    }
     task.hold = holdAllTasks || (heldTokenTasks && [request.URL.path hasSuffix:holdMacro ? @"macro.subtitles.get" : @"token.get"]);
     __weak TransportTask *weakTask = task;
     task.work = ^{
@@ -165,7 +180,6 @@ static id transportSharedApplication(id self, SEL _cmd) { return transportApp; }
     return [NSJSONSerialization dataWithJSONObject:value options:options error:error];
 }
 @end
-static const NSTimeInterval kTimeout = SGLyricsRequestTimeoutSeconds;
 static NSUserDefaults *probeDefaults;
 static NSString *probeSuite;
 static void clearProbeDefaults(void) { [probeDefaults removePersistentDomainForName:probeSuite]; }
@@ -177,7 +191,9 @@ static void clearProbeDefaults(void) { [probeDefaults removePersistentDomainForN
 @end
 #define NSURLSession TransportSession
 #import "Shared/LyricsSources/SGBoundedRequest.m"
-#import "Shared/LyricsSources/LyricsTransport.inc"
+#define send sg_lyrics_send
+#import "Shared/LyricsSources/LyricsInvocation.m"
+#undef send
 #import "Shared/LyricsSources/Bugs.m"
 // NetEase has its own 3-second request policy.
 #define kTimeout kNetEaseTimeout
@@ -187,6 +203,7 @@ static void clearProbeDefaults(void) { [probeDefaults removePersistentDomainForN
 #define kBreakMs kMusixmatchBreakMs
 #define requestFor musixmatchRequestFor
 #define NSUserDefaults ProbeDefaults
+#import "Shared/LyricsSources/LyricsHosts.m"
 #import "Shared/LyricsSources/Musixmatch.m"
 #undef NSUserDefaults
 #undef requestFor
@@ -199,6 +216,15 @@ NSDictionary *SGLocalFileInfo(NSString *uri) { return nil; }
 @end
 @implementation SGLyricsQuery
 @end
+@implementation SGLyricsProvider
+@end
+NSString *const SGImportedLRCKey = @"import";
+NSString *const SGSpicyLyricsKey = @"spicylyrics";
+BOOL SGSpicyLyricsKeySet(void) { return NO; }
+BOOL SGDeezerARLSet(void) { return NO; }
+SGLyricsProvider *SGLyricsProviderFor(NSString *key) { HARNESS_FAIL(@"unexpected provider lookup"); }
+SGLyricsTypes SGLyricsSourceTypes(NSString *key) { HARNESS_FAIL(@"unexpected type lookup"); }
+SGLyricsResult *SGLyricsSnapshot(SGLyricsResult *result) { HARNESS_FAIL(@"unexpected recording repair"); }
 void SGLyricsPageLines(NSArray *lines, NSArray **starts, NSArray **texts) {
     NSMutableArray *at = [NSMutableArray array], *words = [NSMutableArray array];
     for (SGKaraokeLine *line in lines) { [at addObject:@(line.start)]; [words addObject:SGKaraokeLineText(line)]; }
@@ -281,6 +307,7 @@ static SGLyricsResult *amllAnswer(NSString *track, NSInteger seconds) {
 static void checkAMLL(void) {
     NSString *lang = NSLocale.preferredLanguages.firstObject ?: @"en-US";
     NSString *ttml = [NSString stringWithFormat:@"<tt xmlns=\"http://www.w3.org/ns/ttml\" xmlns:ttm=\"http://www.w3.org/ns/ttml#metadata\">"
+        "<head><metadata><songwriter>Composer</songwriter></metadata></head>"
         "<body><div><p begin=\"00:01.000\" end=\"00:03.000\" ttm:agent=\"v1\">"
         "<span begin=\"00:01.000\" end=\"00:02.000\">made</span> <span begin=\"00:02.000\" end=\"00:03.000\">up</span>"
         "<span ttm:role=\"x-translation\" xml:lang=\"%@\">编的</span><span ttm:role=\"x-roman\">meido appu</span>"
@@ -295,12 +322,13 @@ static void checkAMLL(void) {
         // Own layer: the id request and the name search run in parallel; the search finds nothing here.
         if ([request.URL.path isEqual:@"/v1/lyrics/search"]) return json(@{@"data": @{@"items": @[]}});
         CHECK([request.URL.path isEqual:@"/v1/lyrics/get"] && request.URL.query.length == 32 &&
-            [request.URL.query hasPrefix:@"spotifyId="]);
-        return json(@{@"data": @{@"lyrics": xml}});
+            [request.URL.query hasPrefix:@"spotifyId="] && !request.HTTPBody.length);
+        return json(@{@"data": @{@"lyrics": xml, @"metadata": @{@"lyricists": @[@"Alice"]}}});
     };
     replyStatus = 200;
     SGLyricsResult *got = amllAnswer(@"aaaaaaaaaaaaaaaaaaaaa1", 2);
     CHECK(got.synced && got.wordTimed && got.karaokeLines.count == 2);
+    CHECK([got.lyricists isEqual:@[@"Alice"]]);
     CHECK(got.karaokeLines[0].words.count == 2 && [got.karaokeLines[0].translation isEqual:@"编的"]);
     CHECK(got.karaokeLines[0].pronunciation && got.karaokeLines[0].backing);
     CHECK(got.karaokeLines[0].align != got.karaokeLines[1].align);
@@ -402,6 +430,23 @@ static void checkProbeShapes(void) {
         SGLyricsResetHostRateLimits();
     }
     replyStatus = 200;
+    NSDictionary *other = @{@"result": @{@"id": @1, @"title": @"Another", @"primary_artists": @[@{@"name": @"Singer"}]}};
+    NSDictionary *missing = @{@"result": @{@"id": @2, @"title": @"Fixture"}};
+    NSDictionary *instrumental = @{@"result": @{@"instrumental": @YES}};
+    for (NSArray *row in @[@[@[@{}], @NO], @[@[other, missing], @NO], @[@[other, instrumental], @YES]]) {
+        reply = ^NSData *(NSURLRequest *request) { return json(@{@"response": @{@"sections": @[@{@"hits": row[0]}]}}); };
+        SGLyricsRequestContext *search = SGLyricsRequestContext.new;
+        CHECK(!probeAnswer(SGGeniusAsk, search));
+        CHECK(search.definiteMiss == [row[1] boolValue] && !search.failed && !search.emptyNameSearch);
+    }
+    reply = ^NSData *(NSURLRequest *request) {
+        if ([request.URL.path isEqual:@"/songs/3/embed.js"])
+            return [@"JSON.parse('\"<div class=rg_embed_body>Found</div><div class=rg_embed_footer></div>\"')" dataUsingEncoding:NSUTF8StringEncoding];
+        NSDictionary *match = @{@"result": @{@"id": @3, @"title": @"Fixture", @"primary_artists": @[@{@"name": @"Singer"}]}};
+        return json(@{@"response": @{@"sections": @[@{@"hits": @[missing, match]}]}});
+    };
+    SGLyricsRequestContext *found = SGLyricsRequestContext.new;
+    CHECK([probeAnswer(SGGeniusAsk, found).texts.firstObject isEqual:@"Found"] && !found.failed && !found.definiteMiss);
     for (NSNumber *code in @[@(NSURLErrorNetworkConnectionLost), @(NSURLErrorTimedOut)]) {
         replyError = [NSError errorWithDomain:NSURLErrorDomain code:code.integerValue userInfo:nil];
         reply = ^NSData *(NSURLRequest *request) { return nil; };
@@ -473,8 +518,9 @@ static void checkProbeShapes(void) {
         if ([request.URL.path isEqual:@"/s/FIXTUREISRC.ttml"]) { replyStatus = 404; return nil; }
         replyStatus = 200;
         if ([request.URL.host isEqual:@"lrc.red"] && [request.URL.path isEqual:@"/api/v1"]) return json(@{@"results": @[
-            @{@"lyricsUrl": @"https://lrc.red/s/name-fallback.ttml", @"timing_type": @"word", @"duration": @200}]});
-        return [@"<tt timing=\"Word\"><body><div><p begin=\"1s\" end=\"2s\"><span begin=\"1s\" end=\"2s\">Name fallback</span></p></div></body></tt>"
+            @{@"lyricsUrl": @"https://lrc.red/s/name-fallback.ttml", @"timing_type": @"word", @"duration": @200,
+              @"metadata": @{@"lyricists": @[@"Alice"]}}]});
+        return [@"<tt timing=\"Word\"><head><songwriter>Composer</songwriter></head><body><div><p begin=\"1s\" end=\"2s\"><span begin=\"1s\" end=\"2s\">Name fallback</span></p></div></body></tt>"
             dataUsingEncoding:NSUTF8StringEncoding];
     };
     context = [SGLyricsRequestContext new];
@@ -483,6 +529,7 @@ static void checkProbeShapes(void) {
         SGBiniLyricsAsk(query, done);
     }, context);
     CHECK(!context.failed && [SGKaraokeLineText(named.karaokeLines.firstObject) isEqual:@"Name fallback"]);
+    CHECK([named.lyricists isEqual:@[@"Alice"]]);
     reply = ^NSData *(NSURLRequest *request) {
         CHECK([request.URL.path isEqual:@"/s/FIXTUREISRC.ttml"]);
         return [@"<tt xmlns:lrc=\"http://lrc.red/lyric-ttml-internal\" lrc:timing=\"None\"><body><div><p>Exact words</p></div></body></tt>" dataUsingEncoding:NSUTF8StringEncoding];
@@ -1106,7 +1153,7 @@ static void checkOpenRecording(NSDictionary *word) {
         }
         if (!received || context.failed || context.rateLimitUntil)
             HARNESS_FAIL(@"Open Lyrics %@: received=%d failed=%d rateLimitUntil=%g", scenario, received, context.failed, context.rateLimitUntil);
-        if (primary || deferred || name) CHECK(result.wordTimed && [result.texts.firstObject isEqual:@"Sunrise now"]);
+        if (primary || deferred || name) CHECK(result.wordTimed && [result.texts.firstObject isEqual:@"Sunrise's now"]);
         else if (empty) CHECK(!result && context.emptyNameSearch && !context.definiteMiss);
         else CHECK(!result && context.definiteMiss && !context.emptyNameSearch);
         openDeadline = nil;
@@ -1118,14 +1165,15 @@ static void checkOpenRecording(NSDictionary *word) {
 static void checkOpenLyrics(void) {
     replyStatus = 200;
     NSDictionary *track = @{@"title": @"Fixture", @"artist": @"Singer", @"duration": @200};
-    NSDictionary *word = @{@"text": @"Sunrise now", @"start": @1000, @"end": @2100, @"agent": @"v1",
+    NSDictionary *word = @{@"text": @"Sunrise&apos;s&nbsp;now", @"start": @1000, @"end": @2100, @"agent": @"v1",
         @"words": @[@{@"text": @"Sun", @"start": @1000, @"end": @1200},
-                    @{@"text": @"rise", @"start": @1200, @"end": @1440},
+                    @{@"text": @"rise&#39;s", @"start": @1200, @"end": @1440},
                     @{@"text": @"now", @"start": @1600, @"end": @2100}]};
-    NSDictionary *echo = @{@"text": @"Echo", @"start": @1700, @"end": @2000, @"isBackground": @YES,
-        @"words": @[@{@"text": @"Echo", @"start": @1700, @"end": @2000}]};
+    NSDictionary *echo = @{@"text": @"（(Echo&#x27;s)）", @"start": @1700, @"end": @2000, @"isBackground": @YES,
+        @"words": @[@{@"text": @"（(Echo&apos;s)）", @"start": @1700, @"end": @2000}]};
     holdAllTasks = YES;
-    for (NSString *scenario in @[@"primary", @"mux", @"apple", @"line", @"plain", @"miss", @"bad", @"gateway", @"partial", @"limited"]) {
+    for (NSString *scenario in @[@"primary", @"mux", @"apple", @"ttml", @"line", @"plain", @"miss", @"bad", @"gateway", @"partial", @"limited"]) {
+        BOOL apple = [scenario isEqual:@"apple"] || [scenario isEqual:@"ttml"];
         SGLyricsResetHostRateLimits();
         heldTokenTasks = [NSMutableArray array];
         reply = ^NSData *(NSURLRequest *request) {
@@ -1136,14 +1184,16 @@ static void checkOpenLyrics(void) {
             if ([url.host isEqual:@"api.liriqo-alfarrizi.my.id"]) {
                 CHECK([url.path isEqual:@"/v1/lyrics"] && [fields[@"title"] isEqual:@"Fixture"] &&
                       [fields[@"artist"] isEqual:@"Singer"] && [fields[@"duration"] isEqual:@"200"]);
-                if ([scenario isEqual:@"apple"]) { replyStatus = 403; return nil; }
+                if (apple) { replyStatus = 403; return nil; }
                 if ([scenario isEqual:@"limited"]) { replyStatus = 429; return nil; }
                 NSMutableDictionary *primary = track.mutableCopy;
                 primary[@"syncLevel"] = @"word";
                 primary[@"timed"] = @[@{@"text": @"作曲：Fixture", @"start": @0}, word, echo];
                 if ([scenario isEqual:@"plain"]) {
                     primary[@"timed"] = @[];
-                    primary[@"plain"] = @"Lyrics by: Someone\nReal text\nMore";
+                    primary[@"plain"] = @"Lyrics by&#58; O&apos;Neil\n&quot;&lt;A&nbsp;&amp;&nbsp;B&gt;&quot; &#128512; &#X27;\n"
+                        @"&amp;apos; &amp;#39; &amp;lt; &#38;gt;\n"
+                        @"&#0; &#xD800; &#57343; &#1114112; &#999999999999999999999999; &#xZZ; &#; &bogus; &#39";
                 } else if (![scenario isEqual:@"primary"]) primary[@"artist"] = @"Other";
                 return json(@{@"primary": primary});
             }
@@ -1160,27 +1210,38 @@ static void checkOpenLyrics(void) {
                 BOOL line = [scenario isEqual:@"line"];
                 if (!line && ![scenario isEqual:@"mux"]) match[@"duration"] = @240;
                 NSMutableDictionary *row = word.mutableCopy;
-                if (line) row[@"text"] = @"Sunrise now and later";
+                if (line) {
+                    row[@"text"] = @"Sunrise&#x27;s now and later";
+                    return json(@{@"track": match, @"meta": @{@"level": @"word"}, @"lines": @[row,
+                        @{@"text": @"((Line&nbsp;echo))", @"start": @1700, @"end": @2000, @"isBackground": @YES}]});
+                }
                 return json(@{@"track": match, @"meta": @{@"level": @"word"}, @"lines": @[row]});
             }
             if ([url.host isEqual:@"itunes.apple.com"]) {
                 CHECK([url.path isEqual:@"/search"] && [fields[@"term"] isEqual:@"Fixture Singer"]);
-                if (![scenario isEqual:@"apple"]) return json(@{@"results": @[]});
+                if (!apple) return json(@{@"results": @[]});
                 return json(@{@"results": @[
                     @{@"trackId": @1, @"trackName": @"Fixture (Remix)", @"artistName": @"Singer", @"trackTimeMillis": @200000},
                     @{@"trackId": @2, @"trackName": @"Fixture", @"artistName": @"Singer", @"trackTimeMillis": @250000},
                     @{@"trackId": @3, @"trackName": @"Fixture", @"artistName": @"Singer", @"trackTimeMillis": @200020}]});
             }
             CHECK([url.host isEqual:@"lyrics.paxsenix.org"] && [url.path isEqual:@"/apple-music/lyrics"] && [fields[@"id"] isEqual:@"3"]);
-            return json(@{@"type": @"Syllable", @"metadata": @{@"duration": @200000,
+            if ([scenario isEqual:@"ttml"]) return json(@{@"ttmlContent":
+                @"<tt><p begin='1' end='5'>((It&apos;s &amp;lt;))<span role='x-bg' begin='3' end='4'>（(oh)）</span></p>"
+                @"<p begin='5' end='7'><span role='x-bg'>((Ooh))</span></p>"
+                @"<p begin='7' end='9'><span role='x-bg'><span begin='7' end='8'>（(Ba</span>"
+                @"<span begin='8' end='9'>ck)）</span></span></p></tt>"});
+            return json(@{@"type": @"Syllable", @"metadata": @{@"duration": @200000, @"lyricist": @"O&#39;Neil",
                 @"agents": @[@{@"id": @"V1000", @"type": @"group"}]}, @"content": @[
                 @{@"timestamp": @4000, @"text": @"All", @"agent": @"v1000"},
                 @{@"timestamp": @1000, @"endtime": @2100, @"agent": @"v1", @"text": @[
                     @{@"text": @"Sun", @"timestamp": @1000, @"endtime": @1200, @"part": @YES},
-                    @{@"text": @"rise", @"timestamp": @1200, @"endtime": @1440, @"part": @NO},
+                    @{@"text": @"rise&#X27;s", @"timestamp": @1200, @"endtime": @1440, @"part": @NO},
                     @{@"text": @"now", @"timestamp": @1600, @"endtime": @2100, @"part": @NO}],
-                  @"backgroundText": @[@{@"text": @"Echo", @"timestamp": @1700, @"endtime": @2000}]},
-                @{@"timestamp": @2200, @"text": @"Second", @"agent": @"v2"},
+                  @"backgroundText": @[@{@"text": @"(", @"timestamp": @1650, @"endtime": @1700, @"part": @YES},
+                      @{@"text": @"(Echo", @"timestamp": @1700, @"endtime": @1800, @"part": @YES},
+                      @{@"text": @"&apos;s))", @"timestamp": @1800, @"endtime": @2000}]},
+                @{@"timestamp": @2200, @"text": @"Second &amp; more", @"agent": @"v2"},
                 @{@"timestamp": @2200, @"text": @"Third", @"agent": @"v3"}]});
         };
         SGLyricsRequestContext *context = SGLyricsRequestContext.new;
@@ -1212,7 +1273,7 @@ static void checkOpenLyrics(void) {
             else {
                 deliverCatalog(tasks[@"/get"]);
                 deliverCatalog(tasks[@"/search"]);
-                if ([scenario isEqual:@"apple"]) deliverCatalog(heldTokenTasks.lastObject);
+                if (apple) deliverCatalog(heldTokenTasks.lastObject);
             }
         }
         CHECK(received);
@@ -1223,10 +1284,22 @@ static void checkOpenLyrics(void) {
             CHECK(!result && context.failed && !context.emptyNameSearch && !context.definiteMiss);
             if ([scenario isEqual:@"limited"]) CHECK(context.rateLimitUntil >= started + 7);
         } else if ([scenario isEqual:@"miss"]) CHECK(!result && !context.failed && !context.emptyNameSearch && context.definiteMiss);
-        else if ([scenario isEqual:@"plain"]) CHECK(!context.failed && !result.synced && [result.texts isEqual:(@[@"Real text", @"More"])]);
-        else if ([scenario isEqual:@"line"]) CHECK(!context.failed && result.synced && !result.wordTimed && result.karaokeLines.firstObject.start == 1000 &&
-            [result.texts.firstObject isEqual:@"Sunrise now and later"]);
-        else {
+        else if ([scenario isEqual:@"plain"]) {
+            CHECK(!context.failed && !result.synced && [result.lyricists isEqual:@[@"O'Neil"]]);
+            CHECK([result.texts isEqual:(@[@"\"<A & B>\" 😀 '", @"&apos; &#39; &lt; &gt;",
+                @"&#0; &#xD800; &#57343; &#1114112; &#999999999999999999999999; &#xZZ; &#; &bogus; &#39"])]);
+        } else if ([scenario isEqual:@"line"]) {
+            CHECK(!context.failed && result.synced && !result.wordTimed && result.karaokeLines.firstObject.start == 1000 &&
+                [result.texts.firstObject isEqual:@"Sunrise's now and later"]);
+            SGKaraokeLine *back = result.karaokeLines.firstObject.backing;
+            CHECK(back.start == 1700 && back.timing == SGKaraokeTimingLine && [SGKaraokeLineText(back) isEqual:@"(Line echo)"]);
+        } else if ([scenario isEqual:@"ttml"]) {
+            CHECK([result.texts isEqual:(@[@"((It's &lt;))", @"(Ooh)", @"(Back)"])]);
+            CHECK([SGKaraokeLineText(result.karaokeLines.firstObject.backing) isEqual:@"(oh)"]);
+            SGKaraokeLine *promoted = result.karaokeLines.lastObject;
+            CHECK(promoted.words.count == 2 && !promoted.words.firstObject.joined && promoted.words.lastObject.joined &&
+                promoted.words.firstObject.end == 8000 && promoted.words.lastObject.start == 8000);
+        } else {
             SGKaraokeLine *line = result.karaokeLines.firstObject;
             CHECK(result.wordTimed && !context.failed && [result.provider isEqual:@"Open Lyrics"]);
             if ([scenario isEqual:@"apple"]) {
@@ -1234,9 +1307,11 @@ static void checkOpenLyrics(void) {
                 CHECK([[result.karaokeLines valueForKey:@"voiceIndex"] isEqual:(@[@0,@1,@2,@3])]);
                 CHECK([[result.karaokeLines valueForKey:@"align"] isEqual:(@[@0,@1,@0,@1])]);
                 CHECK(result.karaokeLines.lastObject.groupNumber == 1);
+                CHECK([result.lyricists isEqual:@[@"O'Neil"]] && [SGKaraokeLineText(result.karaokeLines[1]) isEqual:@"Second & more"]);
+                CHECK(line.backing.words.count == 2 && !line.backing.words.firstObject.joined && line.backing.words.lastObject.joined);
             } else CHECK(result.karaokeLines.count == 1);
-            CHECK([SGKaraokeLineText(line) isEqual:@"Sunrise now"] && line.words[1].end == 1440);
-            if (![scenario isEqual:@"mux"]) CHECK(line.backing.start == 1700 && [SGKaraokeLineText(line.backing) isEqual:@"Echo"]);
+            CHECK([SGKaraokeLineText(line) isEqual:@"Sunrise's now"] && line.words[1].end == 1440);
+            if (![scenario isEqual:@"mux"]) CHECK(line.backing.words.firstObject.start == 1700 && [SGKaraokeLineText(line.backing) isEqual:@"(Echo's)"]);
         }
     }
     checkOpenRecording(word);
@@ -2279,6 +2354,8 @@ static void checkAlsongTransport(void) {
     puts("ALSong transport: HTTP scoping, nil-data/off-main decode, ns failover/429, iTunes isolation, mixed error/empty, bare continuation, manual search and cancellation passed");
 }
 
+#import "lrclib-mirror.inc"
+
 int main(void) {
     @autoreleasepool {
         NSString *suite = [@"retrine.lyrics.probe." stringByAppendingString:NSUUID.UUID.UUIDString];
@@ -2479,6 +2556,7 @@ int main(void) {
         checkDefinitiveMissClassification();
         checkRound1TransportRegressions();
         checkAlsongTransport();
+        checkLrcLibMirror();
         puts("Shared transport: worker decoding/models, main delivery, LRCLIB/LyricsPlus/Genie/BiniLyrics and NetEase passed");
     }
     return 0;

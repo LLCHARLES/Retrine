@@ -173,11 +173,24 @@ static NSDictionary *metadataFor(double bpm, NSString *key, BOOL calm) {
 
 static NSString *first = @"spotify:track:0000000000000000000001", *second = @"spotify:track:0000000000000000000002";
 static int batches;
+static dispatch_block_t retry;
+#define dispatch_time(now, delta) ((uint64_t)(delta))
+#define dispatch_after(delay, queue, block) do { \
+    require(!retry && (delay) == 15 * NSEC_PER_SEC && (queue) == dispatch_get_main_queue(), @"one grid cooldown on main"); \
+    retry = (block); \
+} while (0)
+#import "Shared/AutoMix/SGAutoMixStructure.m"
+#undef dispatch_after
+#undef dispatch_time
 dispatch_block_t SGSpotifyMetadataRequest(NSString *path, NSData *body, SGSpotifyMetadataReply done) {
     require([path isEqual:SGSpotifyExtendedMetadataPath] &&
             [body isEqual:SGSpotifyExtensionRequest(@[first, second], @[@217, @222, @237])],
             @"one extended request for beats, key and waveform of both tracks");
     ++batches;
+    if (batches <= 2) {
+        done(nil, batches == 1 ? 503 : 200, batches == 1 ? nil : [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorTimedOut userInfo:nil]);
+        return ^{};
+    }
     NSMutableArray *groups = [NSMutableArray array];
     NSDictionary *values = metadataFor(120, @"5A", NO);
     for (NSNumber *kind in values) {
@@ -510,6 +523,18 @@ int main(void) {
         SGAutoMixStartTransitionObserver();
         checkSongs();
         SGAutoMixAskStructure(first, second);
+        dispatch_block_t evicted = retry;
+        retry = nil;
+        SGAutoMixAskStructure(nil, nil);
+        SGAutoMixAskStructure(first, second);
+        require(evicted && retry, @"both HTTP and transport failures schedule a cooldown");
+        evicted();
+        SGAutoMixAskStructure(first, second);
+        require(batches == 2, @"evicted failure cannot reopen a replacement pair");
+        retry();
+        retry = nil;
+        require(batches == 2, @"cooldown alone does not send another request");
+        SGAutoMixAskStructure(first, second);
         SGAutoMixSongMap *map = SGAutoMixMap(first);
         require([map structureForExit:YES seconds:5].cue == 160 && [map structureForExit:NO seconds:5].cue == 12,
                 @"align the first and last loud sections to bars");
@@ -530,7 +555,7 @@ int main(void) {
             [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:deadline];
         [NSNotificationCenter.defaultCenter removeObserver:notice];
         SGAutoMixAskStructure(first, second);
-        require(arrived && batches == 1 && SGAutoMixPlaybackPlan(state, 0, 0, &autoPlan) && autoPlan.seconds == 16,
+        require(arrived && batches == 3 && SGAutoMixPlaybackPlan(state, 0, 0, &autoPlan) && autoPlan.seconds == 16,
                 @"cached arrival updates a pair without playlist context");
         TimedLine *verse = [TimedLine new], *intro = [TimedLine new];
         verse.start = 48000;

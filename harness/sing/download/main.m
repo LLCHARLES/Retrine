@@ -200,6 +200,23 @@ static int checkCombined(NSURL *sing) {
     SGSingDeleteModel();
     CHECK(!exists(full) && !exists(stems) && store.missing.count == 2, @"removing Combined with both in takes both");
 
+    SGSetSingChosenModel(SGSingModelSix);
+    NSURL *six = [sing URLByAppendingPathComponent:@"separator-six.mlmodelc"];
+    CHECK(store.chosen == 4 && [store.downloadText isEqual:SGModelBytes(158706815)], @"SingSix is the fifth choice with its own download");
+    standIn(six, @{@"metadata.json": @3865, @"coremldata.bin": @813, @"analytics/coremldata.bin": @243, @"model.mil": @867006,
+                   @"weights/weight.bin": @157834888});
+    SGSingCancelModelDownload();
+    SGSingRemoveOldModel();
+    CHECK([SGSingModelURL().path isEqual:six.path] && !SGSingModelUpdateAvailable(), @"SingSix is not the retired model");
+    NSString *identity = SGSingModelIdentity(SGSingModelURLs());
+    SGSetSingChosenModel(SGSingModelFull);
+    standIn(full, fullFiles);
+    SGSingCancelModelDownload();
+    CHECK(identity && ![identity isEqual:SGSingModelIdentity(SGSingModelURLs())] && SGSingOtherModelsBytes() >= 158706815,
+          @"SingSix has its own cache identity and storage");
+    SGSingDeleteOtherModels();
+    CHECK(exists(full) && !exists(six), @"removing other models removes SingSix alone");
+    SGSingDeleteModel();
     checkCombinedProgress();
     [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeySingModel];
     printf("%s\n", failures ? "FAILED" : "all passed");
@@ -263,6 +280,7 @@ static int checkLight(NSURL *sing) {
 }
 
 @interface HeldTask : NSObject
+@property (nonatomic, strong) NSURL *url;
 @property (nonatomic, copy) NSString *taskDescription;
 @property (nonatomic, copy) void (^completion)(NSData *);
 @property (nonatomic, strong) NSData *resumeData;
@@ -297,7 +315,11 @@ static int checkLight(NSURL *sing) {
     [self.tasks addObject:task];
     return task;
 }
-- (HeldTask *)downloadTaskWithURL:(NSURL *)url { return [self downloadTaskWithResumeData:nil]; }
+- (HeldTask *)downloadTaskWithURL:(NSURL *)url {
+    HeldTask *task = [self downloadTaskWithResumeData:nil];
+    task.url = url;
+    return task;
+}
 @end
 
 @interface HeldStore : SGModelStore
@@ -356,7 +378,8 @@ static SGModelStore *heldStore(const SGModelFiles *models, NSInteger count, NSSt
 
 static void checkRecovery(void) {
     static const SGModelFile files[] = {{@"a", 3, abcHash}, {@"b", 3, abcHash}};
-    static const SGModelFiles model = {.folder = @"m", .staging = @"stage", .pausedKey = @"harness.recovery", .files = files, .count = 2};
+    static const SGModelFiles model = {.folder = @"m", .staging = @"stage", .pausedKey = @"harness.recovery", .files = files, .count = 2,
+                                       .remoteBase = @"https://mirror.invalid/SingSix/separator.mlmodelc/"};
     NSMutableArray<HeldTask *> *tasks = [NSMutableArray array];
     HeldStore *store = (HeldStore *)heldStore(&model, 1, @"Recovery", tasks);
     checkDiscovery(store);
@@ -364,6 +387,8 @@ static void checkRecovery(void) {
     NSData *bad = [@"xyz" dataUsingEncoding:NSUTF8StringEncoding];
     [store download];
     HeldTask *first = tasks.firstObject, *second = tasks.lastObject;
+    CHECK([first.url.absoluteString hasPrefix:@"https://mirror.invalid/SingSix/separator.mlmodelc/"] &&
+          [first.taskDescription hasSuffix:[@"m/" stringByAppendingString:first.url.lastPathComponent]], @"remote path differs from local recovery key");
     [store cancel];
     [tasks removeAllObjects];
     [store download];

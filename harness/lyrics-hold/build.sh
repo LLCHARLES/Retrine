@@ -12,7 +12,7 @@ sed -n '/^static NSString \*hexColor/,/^void SGDumpScreen/{ /^void SGDumpScreen/
 sed '/^void SGRPresentLyricCardPicker/,$d' "$SRC/Redesigned/Lyrics/LyricCardPicker.m" > "$HERE/build/lyric-card-picker.inc"
 xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fobjc-arc -g -O0 \
     -I"$HERE/build" -I"$SRC" -I"$SRC/Redesigned/Lyrics" -isysroot "$SDK" -Wall -Wno-deprecated-declarations \
-    "$HERE/main.m" "$HERE/../scene.m" "$HERE/../lyrics/stubs.m" "$HERE/../sing/button/sing-stubs.m" \
+    "$HERE/main.m" "$HERE/../scene.m" "$HERE/../lyrics/stubs.m" "$HERE/../lyrics/writers-stubs.m" "$HERE/../sing/button/sing-stubs.m" \
     "$SRC"/Redesigned/Lyrics/SGRKaraokeView*.m "$SRC"/Redesigned/Lyrics/LyricsText.m "$SRC"/Redesigned/Lyrics/LyricsLook.m \
     "$SRC"/Redesigned/Lyrics/SGRKaraokeLayout.m "$SRC"/Redesigned/Lyrics/SGRKaraokeRows.m \
     "$SRC"/Redesigned/Lyrics/WordStudy.m "$HERE"/../lyrics/study-stubs.m \
@@ -20,7 +20,7 @@ xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fo
     "$SRC"/Redesigned/Lyrics/AutoTranslatorName.m "$SRC"/Redesigned/Lyrics/AutoTranslation.m \
     "$SRC"/Redesigned/Lyrics/TranslationStatusView.m "$SRC"/Redesigned/Lyrics/SongLanguage.m \
     "$SRC"/Shared/Lyrics/KaraokeTiming.m "$SRC"/Shared/Lyrics/Romanise.m "$SRC"/Shared/Lyrics/LyricsLanguage.m \
-    "$SRC"/Shared/LyricsMeanings/Meanings.m "$SRC"/Shared/LyricsSources/SongMatch.m "$SRC"/Shared/AdBlock/Protobuf.m \
+    "$SRC"/Shared/LyricsMeanings/Meanings.m "$SRC"/Shared/LyricsSources/SongMatch.m "$SRC"/Shared/LyricsSources/LyricsWriterParsing.m "$SRC"/Shared/LyricsSources/LyricsWriters.m "$SRC"/Shared/AdBlock/Protobuf.m \
     "$SRC"/Shared/LyricsSources/SGTTML.m "$SRC"/Redesigned/Kit/SGRTokens.m "$SRC"/Redesigned/Kit/SGRGlass.m \
     "$SRC"/Core/SGLog.m "$SRC"/Core/SGPrefs.m "$SRC"/Core/SGLocalize.m "$SRC"/Core/SGGlass.m "$SRC"/Core/SGViewTree.m \
     "$SRC/Core/SGLegacyGlass.m" "$SRC/Core/SGGlassTouch.m" \

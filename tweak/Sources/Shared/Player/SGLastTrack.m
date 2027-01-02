@@ -121,8 +121,13 @@ static NSURL *sg_artworkURL;
 static UIImage *sg_artwork;
 
 void SGShownTrackArtwork(SGShownTrack *track, void (^done)(UIImage *image)) {
+    if (!NSThread.isMainThread) {
+        dispatch_async(dispatch_get_main_queue(), ^{ SGShownTrackArtwork(track, done); });
+        return;
+    }
     NSURL *url = SGAlbumCoverStillURL(track.albumURI) ?: track.artworkURL;
-    if (!url) {
+    NSString *key = url.absoluteString;
+    if (!key.length) {
         done(nil);
         return;
     }
@@ -130,15 +135,21 @@ void SGShownTrackArtwork(SGShownTrack *track, void (^done)(UIImage *image)) {
         done(sg_artwork);
         return;
     }
+    static NSMutableDictionary<NSString *, NSMutableArray *> *waiting;
+    if (!waiting) waiting = [NSMutableDictionary dictionary];
+    if (waiting[key]) { [waiting[key] addObject:[done copy]]; return; }
+    waiting[key] = [NSMutableArray arrayWithObject:[done copy]];
     void (^decode)(NSData *) = ^(NSData *data) {
         UIImage *image = data.length ? [UIImage imageWithData:data] : nil;
         image = image.imageByPreparingForDisplay ?: image;
         dispatch_async(dispatch_get_main_queue(), ^{
             if (image) {
-                sg_artworkURL = [NSURL URLWithString:url.absoluteString];
+                sg_artworkURL = [NSURL URLWithString:key];
                 sg_artwork = image;
             }
-            done(image);
+            NSArray *asked = waiting[key];
+            [waiting removeObjectForKey:key];
+            for (void (^answer)(UIImage *) in asked) answer(image);
         });
     };
     if (url.isFileURL) {

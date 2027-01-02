@@ -92,6 +92,11 @@ void SGRRunSettingsChecks(UIWindow *window) {
     NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
     NSString *key = @"spotifyglass.redesign.library.likedStyle";
     id saved = [prefs objectForKey:key];
+    id savedCard = [prefs objectForKey:SGRKeyLibraryCategoryCard];
+    id savedPlaying = [prefs objectForKey:SGRKeyLibraryPlayingColour];
+    [prefs removeObjectForKey:SGRKeyLibraryCategoryCard];
+    [prefs removeObjectForKey:SGRKeyLibraryPlayingColour];
+    SGPrefsChanged();
     [prefs setInteger:3 forKey:key];
     HARNESS_CHECK(artwork.appliesAtOnce && [artwork.searchIdentifier isEqual:key]);
     HARNESS_CHECK(artwork.segmentIndex && [artwork.segments[artwork.segmentIndex()] isEqual:@"Navy"]);
@@ -111,6 +116,38 @@ void SGRRunSettingsChecks(UIWindow *window) {
     HARNESS_AWAIT(cardIn(table.tableHeaderView).bounds.size.height > 0 && switchBeside(table, @"Compact library"));
     SGRPagePreview *card = cardIn(table.tableHeaderView);
     if (!card || card.bounds.size.height < 1) HARNESS_FAIL(@"no preview card on the Library page");
+    NSString *initialValue = card.accessibilityValue;
+    if (![initialValue containsString:@"Category card"] || ![initialValue containsString:@"Recently added"] ||
+        [initialValue containsString:@"Filter chips"]) {
+        HARNESS_FAIL(@"default category card on: VoiceOver reads \"%@\"", initialValue);
+    }
+    printf("PASS default category card on: the card reads \"%s\"\n", initialValue.UTF8String);
+
+    SGModRow *playingRow = nil;
+    for (SGModRow *row in section.rows) {
+        if ([row.title isEqual:@"Playing song's color"]) playingRow = row;
+    }
+    HARNESS_CHECK(playingRow && playingRow.readSwitch && playingRow.storeSwitch);
+    // Unset SGRKeyLibraryPlayingColour agrees with runtime default (ON with Category card ON).
+    HARNESS_CHECK(playingRow.readSwitch() == YES);
+    playingRow.storeSwitch(NO);
+    HARNESS_CHECK(playingRow.readSwitch() == NO && ![prefs boolForKey:SGRKeyLibraryPlayingColour]);
+    playingRow.storeSwitch(YES);
+    HARNESS_CHECK(playingRow.readSwitch() == YES && [prefs boolForKey:SGRKeyLibraryPlayingColour]);
+    [prefs removeObjectForKey:SGRKeyLibraryPlayingColour];
+    SGPrefsChanged();
+    HARNESS_CHECK(playingRow.readSwitch() == YES);
+
+    UISwitch *cardToggle = switchBeside(table, @"Category card");
+    if (!cardToggle || !cardToggle.on) HARNESS_FAIL(@"the Category card switch %@", cardToggle ? @"is off by default" : @"is missing");
+    cardToggle.on = NO;
+    [cardToggle sendActionsForControlEvents:UIControlEventValueChanged];
+    HARNESS_AWAIT([card.accessibilityValue containsString:@"Filter chips"]);
+    if ([NSUserDefaults.standardUserDefaults boolForKey:SGRKeyLibraryCategoryCard]) {
+        HARNESS_FAIL(@"the switch did not store NO for %@", SGRKeyLibraryCategoryCard);
+    }
+    // With Category card OFF and Playing song's color unset, the switch agrees with runtime default (OFF).
+    HARNESS_CHECK(playingRow.readSwitch() == NO);
     expectReads(card, NO, @"off");
 
     UISwitch *toggle = switchBeside(table, @"Compact library");
@@ -128,6 +165,11 @@ void SGRRunSettingsChecks(UIWindow *window) {
     HARNESS_AWAIT(card.bounds.size.height > height);
     if (card.bounds.size.height <= height) HARNESS_FAIL(@"the card did not grow with the text (%.0f to %.0f)", height, card.bounds.size.height);
     printf("PASS the card grows with the text (%.0f to %.0f pt)\n", height, card.bounds.size.height);
+    if (savedCard) [prefs setObject:savedCard forKey:SGRKeyLibraryCategoryCard];
+    else [prefs removeObjectForKey:SGRKeyLibraryCategoryCard];
+    if (savedPlaying) [prefs setObject:savedPlaying forKey:SGRKeyLibraryPlayingColour];
+    else [prefs removeObjectForKey:SGRKeyLibraryPlayingColour];
+    SGPrefsChanged();
     printf("PASS all settings\n");
     exit(0);
 }

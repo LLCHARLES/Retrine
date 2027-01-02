@@ -32,6 +32,8 @@ static SGLyricsRecency sg_askOrder = {.limit = 10}, sg_choiceOrder = {.limit = 2
 @property (nonatomic, strong) NSMutableDictionary<NSString *, id> *answers;
 @property (nonatomic, strong) NSMutableDictionary<NSString *, SGLyricsQuery *> *asking;
 @property (nonatomic, strong) NSMutableSet<NSString *> *unanswered;   // could not say when last asked
+@property (nonatomic, copy) NSString *mirrorDigest;
+@property (nonatomic, weak) SGLyricsRequestContext *mirrorRequest;
 @end
 
 @implementation SGLyricsOfferAsk
@@ -94,7 +96,9 @@ static void askMissing(SGLyricsOfferAsk *ask, NSArray<NSString *> *sources) {
     for (NSString *key in keys) {
         SGLyricsProvider *provider = SGLyricsProviderFor(key);
         SGLyricsQuery *query = queries[key];
-        SGLyricsInvoke(provider, query, ^BOOL { return sg_asks[trackID] == ask; }, ^(SGLyricsResult *result, BOOL failed) {
+        BOOL lrclib = [key isEqual:@"lrclib"];
+        if (lrclib) ask.mirrorDigest = SGLrcLibMirrorDigest() ?: @"";
+        SGLyricsRequestContext *request = SGLyricsInvoke(provider, query, ^BOOL { return sg_asks[trackID] == ask; }, ^(SGLyricsResult *result, BOOL failed) {
             if (ask.asking[key] != query) return;
             if (result.karaokeLines.count && !result.provider) result.provider = provider.name;
             // Nothing, while a request failed or was refused, is not "no lyrics".
@@ -109,6 +113,22 @@ static void askMissing(SGLyricsOfferAsk *ask, NSArray<NSString *> *sources) {
             if (sg_asks[trackID] == ask) SGLyricsWordReply(trackID, key, result, failed);
             SGLyricsPrepareWords(trackID, result, ^{ offersChanged(trackID); });
         });
+        if (lrclib && ask.asking[key] == query) ask.mirrorRequest = request;
+    }
+}
+
+void SGLyricsInvalidateMirrorOffers(void) {
+    NSString *digest = SGLrcLibMirrorDigest() ?: @"";
+    for (SGLyricsOfferAsk *ask in sg_asks.allValues) {
+        if (!ask.mirrorDigest || [ask.mirrorDigest isEqual:digest]) continue;
+        ask.mirrorDigest = nil;
+        [ask.answers removeObjectForKey:@"lrclib"];
+        [ask.unanswered removeObject:@"lrclib"];
+        [ask.asking removeObjectForKey:@"lrclib"];
+        [ask.mirrorRequest cancelRequests];
+        ask.mirrorRequest = nil;
+        SGLyricsWordReply(ask.trackID, @"lrclib", nil, YES);
+        offersChanged(ask.trackID);
     }
 }
 

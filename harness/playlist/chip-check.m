@@ -1039,8 +1039,27 @@ static void checkGlass(UIView *host) {
     [filters attach:page.view actions:@[name, add] menus:@[[UIMenu menuWithChildren:@[name]]]];
     [row layoutIfNeeded];
     HARNESS_CHECK(filters.superview == scroll && !filters.hidden && filters.subviews.count == 2);
+    void (^checkFilters)(void) = ^{
+        CGFloat x = 8;
+        for (UIButton *button in filters.subviews) {
+            HARNESS_CHECK(button.frame.origin.x == x && button.bounds.size.height == item.bounds.size.height);
+            x = CGRectGetMaxX(button.frame) + 8;
+            UIView *pane = button.subviews.firstObject;
+            if (enabled) {
+                HARNESS_CHECK(SGRIsGlassShape(pane) && !pane.hidden && !pane.userInteractionEnabled);
+                HARNESS_CHECK(CGRectEqualToRect(pane.frame, button.bounds));
+                HARNESS_CHECK(!button.layer.backgroundColor || CGColorGetAlpha(button.layer.backgroundColor) == 0);
+            } else {
+                for (UIView *part in button.subviews) HARNESS_CHECK(!SGRIsGlassShape(part));
+                HARNESS_CHECK([button.backgroundColor isEqual:pill.backgroundColor]);
+                HARNESS_CHECK(button.layer.cornerRadius == item.bounds.size.height / 2);
+            }
+        }
+        HARNESS_CHECK(CGRectGetMaxX(filters.subviews.lastObject.frame) == filters.bounds.size.width);
+        HARNESS_CHECK(CGRectGetMinX(filters.frame) == CGRectGetMaxX(item.frame) && CGRectGetMaxX(filters.frame) == scroll.contentSize.width);
+    };
+    checkFilters();
     CGRect place = filters.frame;
-    HARNESS_CHECK(CGRectGetMinX(place) == CGRectGetMaxX(item.frame) && CGRectGetMaxX(place) == scroll.contentSize.width);
     [row setNeedsLayout];
     [row layoutIfNeeded];
     HARNESS_CHECK(CGRectEqualToRect(place, filters.frame) && CGRectGetMaxX(place) == scroll.contentSize.width);
@@ -1052,7 +1071,23 @@ static void checkGlass(UIView *host) {
     pill.backgroundColor = [UIColor colorWithWhite:0.2 alpha:1];
     [row setNeedsLayout];
     [row layoutIfNeeded];
-    HARNESS_CHECK(!filters.hidden && CGRectGetMaxX(place) == scroll.contentSize.width);
+    HARNESS_CHECK(!filters.hidden && CGRectEqualToRect(place, filters.frame));
+    checkFilters();
+    UILabel *genre = [UILabel new];
+    genre.text = @"Rock";
+    genre.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+    [chip addSubview:genre];
+    item.frame = CGRectMake(0, 0, 80, 36);
+    [row setNeedsLayout];
+    [row layoutIfNeeded];
+    checkFilters();
+    UIButton *plus = (id)filters.subviews.lastObject;
+    HARNESS_CHECK(plus.bounds.size.width == 36 && [plus preferredSymbolConfigurationForImageInState:UIControlStateNormal]);
+    UIAction *renamed = [UIAction actionWithTitle:@"Longer filter name" image:nil identifier:nil handler:^(UIAction *sender) {}];
+    [filters attach:page.view actions:@[renamed, name, add] menus:@[[UIMenu menuWithChildren:@[renamed]], [UIMenu menuWithChildren:@[name]]]];
+    [row layoutIfNeeded];
+    HARNESS_CHECK(filters.subviews.count == 3 && filters.frame.size.width > place.size.width);
+    checkFilters();
     [filters detach];
     HARNESS_CHECK(!filters.superview && scroll.contentSize.width == CGRectGetMaxX(item.frame));
     [page.view removeFromSuperview];

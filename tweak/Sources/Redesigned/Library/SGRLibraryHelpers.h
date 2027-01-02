@@ -14,6 +14,17 @@
 #define SGRKeyLibraryHideYourEpisodes @"spotifyglass.redesign.library.hideYourEpisodes"
 #define SGRKeyLibraryHideLocalFiles @"spotifyglass.redesign.library.hideLocalFiles"
 #define SGRKeyLibrarySingles @"spotifyglass.redesign.library.singles"
+#define SGRKeyLibraryCategoryCard @"spotifyglass.redesign.library.categoryCard"
+
+typedef NS_ENUM(NSInteger, SGRLibraryCategory) {
+    SGRLibraryCategoryPlaylists = 0,
+    SGRLibraryCategoryArtists = 1,
+    SGRLibraryCategoryAlbums = 2,
+    SGRLibraryCategorySongs = 3,
+    SGRLibraryCategoryDownloads = 4,
+};
+
+static const NSInteger SGRLibraryCategoryCount = 5;
 
 typedef NS_ENUM(NSInteger, SGRLibraryLayout) {
     SGRLibraryLayoutList = 0,
@@ -185,4 +196,114 @@ static inline BOOL SGRLibraryShouldHideStoredURI(NSString *uri) {
                                    [defaults boolForKey:SGRKeyLibraryHideLikedSongs],
                                    [defaults boolForKey:SGRKeyLibraryHideYourEpisodes],
                                    [defaults boolForKey:SGRKeyLibraryHideLocalFiles]);
+}
+
+static inline NSString *SGRLibraryCategorySymbolName(SGRLibraryCategory category) {
+    switch (category) {
+        case SGRLibraryCategoryPlaylists: return @"music.note.list";
+        case SGRLibraryCategoryArtists: return @"music.mic";
+        case SGRLibraryCategoryAlbums: return @"square.stack";
+        case SGRLibraryCategorySongs: return @"music.note";
+        case SGRLibraryCategoryDownloads: return @"arrow.down.circle";
+    }
+    return @"music.note";
+}
+
+static inline NSString *SGRLibraryCategoryIdentifier(SGRLibraryCategory category) {
+    switch (category) {
+        case SGRLibraryCategoryPlaylists: return @"playlists";
+        case SGRLibraryCategoryArtists: return @"artists";
+        case SGRLibraryCategoryAlbums: return @"albums";
+        case SGRLibraryCategorySongs: return @"songs";
+        case SGRLibraryCategoryDownloads: return @"downloads";
+    }
+    return @"unknown";
+}
+
+static inline NSString *SGRLibraryCategoryFilterChipID(SGRLibraryCategory category) {
+    switch (category) {
+        case SGRLibraryCategoryPlaylists: return @"playlists";
+        case SGRLibraryCategoryArtists: return @"artists";
+        case SGRLibraryCategoryAlbums: return @"albums";
+        case SGRLibraryCategorySongs: return nil;
+        case SGRLibraryCategoryDownloads: return @"downloaded";
+    }
+    return nil;
+}
+
+static inline NSString *SGRLibraryCategoryTargetURI(SGRLibraryCategory category) {
+    return category == SGRLibraryCategorySongs ? @"spotify:collection:tracks" : nil;
+}
+
+static inline NSString *SGRLibraryChipTailToken(NSString *identifier) {
+    NSString *clean = SGRLibraryNormalizedFilterTitle(identifier).lowercaseString;
+    if (!clean.length) return nil;
+    NSCharacterSet *seps = [NSCharacterSet characterSetWithCharactersInString:@".:/"];
+    NSRange last = [clean rangeOfCharacterFromSet:seps options:NSBackwardsSearch];
+    if (last.location != NSNotFound && NSMaxRange(last) < clean.length) {
+        clean = [clean substringFromIndex:NSMaxRange(last)];
+    }
+    return clean;
+}
+
+static inline BOOL SGRLibraryTokenMatchesCategory(SGRLibraryCategory category, NSString *token) {
+    if (!token.length) return NO;
+    switch (category) {
+        case SGRLibraryCategoryPlaylists:
+            return [token isEqualToString:@"playlists"] || [token isEqualToString:@"playlist"];
+        case SGRLibraryCategoryArtists:
+            return [token isEqualToString:@"artists"] || [token isEqualToString:@"artist"];
+        case SGRLibraryCategoryAlbums:
+            return [token isEqualToString:@"albums"] || [token isEqualToString:@"album"];
+        case SGRLibraryCategoryDownloads:
+            return [token isEqualToString:@"downloaded"] || [token isEqualToString:@"downloads"] ||
+                   [token isEqualToString:@"download"];
+        case SGRLibraryCategorySongs:
+            return NO;
+    }
+    return NO;
+}
+
+static inline BOOL SGRLibraryCategoryMatchesChip(SGRLibraryCategory category,
+                                                 NSString *chipIdentifier,
+                                                 NSString *chipTitle) {
+    if (category == SGRLibraryCategorySongs) return NO;
+    NSString *token = SGRLibraryChipTailToken(chipIdentifier);
+    if (token.length) {
+        if ([token hasPrefix:@"downloaded_"]) return NO;
+        if (SGRLibraryTokenMatchesCategory(category, token)) return YES;
+        for (NSInteger other = 0; other < SGRLibraryCategoryCount; other++) {
+            if (other != category && SGRLibraryTokenMatchesCategory((SGRLibraryCategory)other, token)) {
+                return NO;
+            }
+        }
+    }
+    NSString *title = SGRLibraryNormalizedFilterTitle(chipTitle).lowercaseString;
+    if (!title.length) return NO;
+    return SGRLibraryTokenMatchesCategory(category, title);
+}
+
+static inline CGFloat SGRLibraryCategoryRowHeight(CGFloat bodyLineHeight) {
+    CGFloat line = bodyLineHeight > 0 ? bodyLineHeight : 20.0;
+    CGFloat raw = ceil(line + 30.0);
+    if (raw < 54.0) return 54.0;
+    if (raw > 72.0) return 72.0;
+    return raw;
+}
+
+static inline CGFloat SGRLibraryCategoryCardHeight(CGFloat rowHeight) {
+    return rowHeight * (CGFloat)SGRLibraryCategoryCount;
+}
+
+static inline CGFloat SGRLibraryCategoryHeaderTotalHeight(CGFloat cardHeight,
+                                                          CGFloat sectionTitleHeight,
+                                                          CGFloat topGap,
+                                                          CGFloat sectionTopGap,
+                                                          CGFloat bottomGap) {
+    return topGap + cardHeight + sectionTopGap + sectionTitleHeight + bottomGap;
+}
+
+static inline CGFloat SGRLibraryDynamicTintAlpha(BOOL isLightTheme, BOOL increasedContrast) {
+    if (isLightTheme) return increasedContrast ? 0.10 : 0.16;
+    return increasedContrast ? 0.18 : 0.30;
 }

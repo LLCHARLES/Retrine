@@ -16,6 +16,7 @@ xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios26.0-simulator -fo
     -I"$SRC" -iquote "$SRC/Redesigned/Kit" -Wall -Werror -Wno-deprecated-declarations -Wno-unused-parameter \
     "$HERE/main.m" "$HERE/../scene.m" "$HERE/../tabbar/touch.m" "$OUT/gen/SGRPlainCheck.m" \
     "$SRC/Redesigned/Kit/SGRGlass.m" "$SRC/Redesigned/Kit/SGRRefinements.m" \
+    "$SRC/Redesigned/Kit/SGRLeadingStar.m" \
     "$SRC/Core/SGGlass.m" "$SRC/Core/SGPrefs.m" "$SRC/Core/SGLog.m" "$SRC/Core/SGViewTree.m" \
     "$SRC/Core/SGGlassTouch.m" "$HERE/legacy-renderer.m" \
     -framework UIKit -framework QuartzCore -framework CoreGraphics -framework Foundation -framework IOKit -framework Symbols \

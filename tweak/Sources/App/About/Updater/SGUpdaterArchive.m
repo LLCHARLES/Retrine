@@ -1,5 +1,6 @@
 #import "SGUpdaterArchive.h"
 #import "SGUpdaterKit.h"
+#import "Signer/SGZSign.h"
 #import "Core/SGFileHash.h"
 #import "Core/SGLocalize.h"
 #import <fcntl.h>
@@ -328,6 +329,8 @@ static BOOL walk(NSURL *root, NSProgress *progress, BOOL cloning,
         NSString *path = [url.path substringFromIndex:root.path.length + 1];
         if (progress.cancelled || ++count > maxEntries || !validPath(path) || lstat(url.fileSystemRepresentation, &st) ||
             (!S_ISDIR(st.st_mode) && !S_ISREG(st.st_mode))) return NO;
+        if (cloning && [root.pathExtension isEqual:@"appex"] && S_ISDIR(st.st_mode) &&
+            [@[@"app", @"xpc", @"appex"] containsObject:url.pathExtension.lowercaseString]) return NO;
         if (cloning && omit(path)) {
             if (S_ISDIR(st.st_mode)) [items skipDescendants];
             continue;
@@ -338,13 +341,31 @@ static BOOL walk(NSURL *root, NSProgress *progress, BOOL cloning,
     return count && !failed && !progress.cancelled;
 }
 
-BOOL SGUpdaterClone(NSURL *source, NSURL *app, NSProgress *progress) {
+BOOL SGUpdaterClone(NSURL *source, NSURL *app, NSString *extensionExecutable, NSProgress *progress) {
+    NSMutableSet *executables = extensionExecutable ? [NSMutableSet setWithObject:extensionExecutable] : nil;
     return walk(source, progress, YES, ^BOOL(NSString *path, NSURL *url, struct stat st) {
         NSURL *target = [app URLByAppendingPathComponent:path];
-        if (S_ISDIR(st.st_mode)) return !mkdir(target.fileSystemRepresentation, 0755);
+        if (S_ISDIR(st.st_mode)) {
+            if (extensionExecutable && [path.pathExtension isEqual:@"framework"]) {
+                if (![path.stringByDeletingLastPathComponent isEqual:@"Frameworks"]) return NO;
+                NSString *name = SGUpdaterFrameworkExecutable(url);
+                if (!name) return NO;
+                [executables addObject:[path stringByAppendingPathComponent:name]];
+            }
+            return !mkdir(target.fileSystemRepresentation, 0755);
+        }
+        if (extensionExecutable) {
+            if (st.st_nlink != 1) return NO;
+            if ([executables containsObject:path]) {
+                if (!SGZCanSignMachO(url, [path isEqual:extensionExecutable], progress)) return NO;
+                [executables removeObject:path];
+            } else if ([path.pathExtension isEqual:@"dylib"]) {
+                if (![path.stringByDeletingLastPathComponent isEqual:@"Frameworks"] || !SGZCanSignMachO(url, NO, progress)) return NO;
+            } else if (!SGUpdaterResource(url, st.st_size)) return NO;
+        }
         return [NSFileManager.defaultManager copyItemAtURL:url toURL:target error:NULL] &&
             !chmod(target.fileSystemRepresentation, st.st_mode & 0111 ? 0755 : 0644);
-    });
+    }) && !executables.count;
 }
 
 static BOOL writeEntry(FILE *zip, NSMutableData *directory, NSString *path, NSURL *url, struct stat st,

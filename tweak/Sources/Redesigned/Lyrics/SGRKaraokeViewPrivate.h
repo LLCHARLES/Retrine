@@ -3,6 +3,7 @@
 #import "SGRKaraokeInternal.h"
 #import "AutoTranslation.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
+#import "Shared/LyricsSources/LyricsWriters.h"
 #import "Shared/Player/PlayerState.h"
 #import "Redesigned/Theme/SGRTheme.h"
 #import "Redesigned/Kit/SGRMotionPolicy.h"
@@ -174,6 +175,10 @@ static inline BOOL timedVerse(SGKaraokeLine *line) {
     CAGradientLayer *_fade;
     CGFloat _micScrollClearance;
     SGRCreditLabel *_credit;
+    UILabel *_writers;           // the lyricists, a smaller lyric line under the last one
+    NSString *_writersTrack;     // the song they were asked for, nil to ask again
+    BOOL _writersLit;            // in the sung ink rather than the waiting one
+    NSInteger _lastSungStart, _sungEnd;   // _sungEnd is 0 while the last sung line has no end of its own (singingEnd)
     NSString *_creditSource;   // the source the credit was settled on, nil until the lyrics name one
     NSArray<SGLyricsLink *> *_creditLinks;
     CGFloat _fontSize, _margin, _lineGap, _blurScale, _maxBlur;
@@ -278,6 +283,7 @@ static inline BOOL timedVerse(SGKaraokeLine *line) {
 - (BOOL)isHeld;
 - (BOOL)isTranslating;
 - (double)clockMs;
+- (double)singingEnd;
 - (void)timeLines;
 - (NSUInteger)sungAt:(double)now into:(NSInteger *)sung focus:(NSInteger *)focus openBreak:(NSInteger *)openBreak;
 - (NSTimeInterval)placementBudgetAt:(double)now;
@@ -314,6 +320,14 @@ static inline BOOL timedVerse(SGKaraokeLine *line) {
 - (void)updateScrollExtent;
 - (void)removeStudy;
 - (void)expandStudyLine;
+- (void)refreshWritersForTrack:(NSString *)track;
+- (void)setWriterNames:(NSArray<NSString *> *)names;
+- (void)writersDidChange:(NSNotification *)note;
+- (BOOL)writersLeadAt:(double)now;
+- (void)emphasizeWritersAt:(double)now;
+- (void)styleWriters;
+- (BOOL)writersInSight;
+- (void)placeCreditWithBudget:(NSTimeInterval)budget;
 @end
 
 @interface SGRKaraokeView (Menu)

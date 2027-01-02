@@ -226,54 +226,26 @@ static NSDictionary *ownCurve(BOOL forOutput) {
     return curve;
 }
 
-static NSMutableDictionary *rememberCurrentCorrection(void) {
-    BOOL on = SGAutoEqCorrectionInUse();
-    NSMutableDictionary *entry = [outputs()[sg_outputUID] mutableCopy] ?: [NSMutableDictionary dictionary];
-    entry[@"name"] = sg_outputName ?: sg_outputUID;
-    entry[@"path"] = on ? SGDSPString(SGKeyDSPGraphicEqHeadphone) : @"";
-    entry[@"nodes"] = on ? SGDSPString(SGKeyDSPGraphicEqNodes) : @"";
-    setOutput(sg_outputUID, entry);
-    setFollowed(on || keptOwn() ? sg_outputUID : @"");
-    return entry;
-}
-
-// The output playing now remembers what the Graphic EQ plays, when it is remembered.
-static void rememberPick(void) {
-    if (!sg_outputUID.length || !outputs()[sg_outputUID]) return;
-    SGAutoEqRememberOutput(YES);
-}
-
-BOOL SGAutoEqApplyText(NSString *path, NSString *text) {
-    NSString *line = SGDSPGraphicEqLine(text);
-    if (!line || !path.length) return NO;
-    ++sg_pickGeneration;
-    NSDictionary *own = ownCurve(SGAutoEqOutputRemembered(sg_outputUID));
-    SGDSPSetString(SGKeyDSPGraphicEqNodes, line);
-    SGDSPSetString(SGKeyDSPGraphicEqHeadphone, path);
-    SGDSPSetSwitch(SGKeyDSPGraphicEq, YES);
-    keepOwn(own);
-    // The correction is meant to be heard: the master switch, off until asked for, comes on with it.
-    if (!SGDSPSwitch(SGKeyDSP)) SGDSPSetSwitch(SGKeyDSP, YES);
-    rememberPick();
-    return YES;
-}
-
-void SGAutoEqTakeOff(void) {
-    ++sg_pickGeneration;
-    NSDictionary *own = keptOwn();
-    if (own && SGDSPString(SGKeyDSPGraphicEqHeadphone).length) setGraphicEq(own);
-    BOOL keepPlain = SGAutoEqOutputRemembered(sg_outputUID) && [own[@"headphone"] length];
-    takeOff();
-    keepOwn(keepPlain ? own : nil);
-    rememberPick();
-}
-
 #pragma mark - a preset per output
 
 static NSDictionary *storedBaseline(NSString *key) {
     id value = [NSUserDefaults.standardUserDefaults objectForKey:key];
     return [value isKindOfClass:NSDictionary.class] && [value[@"values"] isKindOfClass:NSDictionary.class]
            && [value[@"applied"] isKindOfClass:NSString.class] ? value : nil;
+}
+
+static NSMutableDictionary *rememberCurrentCorrection(void) {
+    NSDictionary *track = storedBaseline(SGKeyDSPTrackBaseline);
+    NSDictionary *under = track[@"song"] ? track[@"values"] : nil;
+    NSString *path = under ? under[SGKeyDSPGraphicEqHeadphone] : SGDSPString(SGKeyDSPGraphicEqHeadphone);
+    BOOL on = path.length && (under ? [under[SGKeyDSPGraphicEq] boolValue] : SGDSPSwitch(SGKeyDSPGraphicEq));
+    NSMutableDictionary *entry = [outputs()[sg_outputUID] mutableCopy] ?: [NSMutableDictionary dictionary];
+    entry[@"name"] = sg_outputName ?: sg_outputUID;
+    entry[@"path"] = on ? path : @"";
+    entry[@"nodes"] = on ? (under ? under[SGKeyDSPGraphicEqNodes] : SGDSPString(SGKeyDSPGraphicEqNodes)) : @"";
+    setOutput(sg_outputUID, entry);
+    setFollowed(on || keptOwn() ? sg_outputUID : @"");
+    return entry;
 }
 
 static id resolvedPreset(id selection) {
@@ -288,14 +260,15 @@ BOOL SGAutoEqSamePreset(id left, id right) {
     return left == right || [left isEqual:right];
 }
 
+static void storeGraphicEq(NSMutableDictionary *values, NSDictionary *curve) {
+    values[SGKeyDSPGraphicEq] = curve[@"on"];
+    values[SGKeyDSPGraphicEqNodes] = curve[@"nodes"];
+    values[SGKeyDSPGraphicEqHeadphone] = curve[@"headphone"];
+}
+
 static NSDictionary *baselineValues(void) {
     NSMutableDictionary *before = [SGDSPCurrentValues() mutableCopy];
-    if (followed().length && SGAutoEqCorrectionInUse()) {
-        NSDictionary *own = keptOwn();
-        before[SGKeyDSPGraphicEq] = own[@"on"];
-        before[SGKeyDSPGraphicEqNodes] = own[@"nodes"];
-        before[SGKeyDSPGraphicEqHeadphone] = own[@"headphone"];
-    }
+    if (followed().length && SGAutoEqCorrectionInUse()) storeGraphicEq(before, keptOwn());
     return before;
 }
 
@@ -310,9 +283,7 @@ static BOOL playsCorrectionFrom(NSString *uid) {
         && [entry[@"nodes"] isEqual:SGDSPString(SGKeyDSPGraphicEqNodes)];
 }
 
-static NSDictionary *presetValuesFor(id selection, NSDictionary *correction, NSDictionary *before, BOOL track) {
-    NSDictionary *preset = [selection isKindOfClass:NSString.class] ? SGDSPUserPresetValues(selection)
-        : [SGDSPFactoryPresetWithID(selection[@"factory"]) valuesKeepingGraphicEQFrom:before];
+static NSDictionary *correctedValues(NSDictionary *preset, NSDictionary *correction, NSDictionary *before, BOOL track) {
     NSMutableDictionary<NSString *, id> *values = [preset mutableCopy];
     if (correction) {
         values[SGKeyDSPGraphicEq] = @YES;
@@ -326,16 +297,23 @@ static NSDictionary *presetValuesFor(id selection, NSDictionary *correction, NSD
     return values;
 }
 
+static NSDictionary *presetValuesFor(id selection, NSDictionary *correction, NSDictionary *before, BOOL track) {
+    NSDictionary *preset = [selection isKindOfClass:NSString.class] ? SGDSPUserPresetValues(selection)
+        : [SGDSPFactoryPresetWithID(selection[@"factory"]) valuesKeepingGraphicEQFrom:before];
+    return correctedValues(preset, correction, before, track);
+}
+
 // The baseline is stored, with the digest of what is about to be applied, before anything is: a launch killed
 // in between finds both. Moving between outputs with a preset keeps the first baseline. The baseline names the
 // output the preset was applied for, so a relaunch on that output can tell it was never left, and is pending
 // until the apply is done, so a launch can tell values the apply left half-way from the user's own edits.
-static void applyPreset(NSString *key, NSDictionary *done, NSDictionary *values, NSDictionary *correction) {
+static void applyPreset(NSString *key, NSDictionary *done, NSDictionary *values, NSDictionary *correction, NSNumber *master) {
     NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
     NSMutableDictionary *pending = [done mutableCopy];
     pending[@"pending"] = @YES;
     [store setObject:pending forKey:key];
     SGDSPApplyValues(values);
+    if (master) SGDSPSetSwitch(SGKeyDSP, master.boolValue);
     if ([key isEqual:SGKeyDSPOutputBaseline]) setFollowed(correction ? sg_outputUID : @"");
     [store setObject:done forKey:key];
 }
@@ -351,12 +329,13 @@ static BOOL unchangedPreset(NSDictionary *saved, NSDictionary *current) {
 static void leavePreset(NSString *key, NSDictionary *saved) {
     NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
     BOOL output = [key isEqual:SGKeyDSPOutputBaseline];
-    BOOL untouched = unchangedPreset(saved, SGDSPCurrentValues());
+    BOOL untouched = saved[@"song"] || unchangedPreset(saved, SGDSPCurrentValues());
     if (untouched) {
         NSMutableDictionary *restoring = [saved mutableCopy];
         restoring[@"pending"] = @YES;
         [store setObject:restoring forKey:key];
         SGDSPApplyValues(saved[@"values"]);
+        if (saved[@"song"]) SGDSPSetSwitch(SGKeyDSP, [saved[@"master"] boolValue]);
         if (output) setFollowed(@"");
     } else if (output && !followed().length && playsCorrectionFrom(saved[@"output"])) {
         // Older releases applied the remembered correction without recording its owner.
@@ -369,6 +348,8 @@ static void leavePreset(NSString *key, NSDictionary *saved) {
 #pragma mark - track and genre over the current output
 
 static NSDictionary *sg_track;
+static NSString *sg_song;
+static NSDictionary *(^sg_sound)(void);
 static BOOL sg_followingPreset;
 
 BOOL SGDSPFollowingPreset(void) {
@@ -398,8 +379,32 @@ static id trackSelection(void) {
     return nil;
 }
 
-static void followTrack(void) {
+static void followTrack(NSDictionary *beforeStyle) {
     NSDictionary *saved = storedBaseline(SGKeyDSPTrackBaseline);
+    if (sg_song) {
+        if ([saved[@"song"] isEqual:sg_song] && ![saved[@"pending"] boolValue]) return;
+        NSDictionary *sound = sg_sound();
+        NSString *uid = sg_outputUID ?: saved[@"output"] ?: @"";
+        NSDictionary *before = SGDSPCurrentValues();
+        if (beforeStyle) {
+            // Compare the mapped preset with what played before the style, not the style's room mix.
+            NSMutableDictionary *base = [before mutableCopy];
+            for (NSString *key in @[SGKeyDSPReverb, SGKeyDSPReverbAmount])
+                base[key] = beforeStyle[@"values"][key];
+            before = base;
+        }
+        if (saved && (saved[@"song"] || unchangedPreset(saved, before))) before = saved[@"values"];
+        NSMutableDictionary *song = [sound[@"values"] mutableCopy];
+        // Only custom curves belong to songs, and even those yield to a global headphone correction.
+        if ([song[SGKeyDSPGraphicEqHeadphone] length] ||
+            ([before[SGKeyDSPGraphicEq] boolValue] && [before[SGKeyDSPGraphicEqHeadphone] length]))
+            storeGraphicEq(song, nil);
+        NSDictionary *values = correctedValues(song, rememberedCorrection(outputs()[uid]), before, YES);
+        NSDictionary *baseline = @{@"values": before, @"master": beforeStyle[@"master"] ?: saved[@"master"] ?: @(SGDSPSwitch(SGKeyDSP)),
+                                   @"output": uid, @"song": sg_song, @"applied": SGDSPValuesDigest(values)};
+        applyPreset(SGKeyDSPTrackBaseline, baseline, values, nil, sound[@"master"]);
+        return;
+    }
     id preset = trackSelection();
     if (!preset) {
         if (saved) leavePreset(SGKeyDSPTrackBaseline, saved);
@@ -414,22 +419,83 @@ static void followTrack(void) {
     NSDictionary *values = presetValuesFor(preset, correction, before, YES);
     NSDictionary *done = @{@"values": before, @"applied": SGDSPValuesDigest(values), @"output": uid,
                            @"uri": uri, @"preset": preset};
-    applyPreset(SGKeyDSPTrackBaseline, done, values, correction);
+    applyPreset(SGKeyDSPTrackBaseline, done, values, correction, nil);
 }
 
-void SGDSPReloadTrackPresets(void) {
+static void reloadTrackPresets(NSDictionary *beforeStyle) {
     sg_followingPreset = YES;
-    followTrack();
+    followTrack(beforeStyle);
     sg_followingPreset = NO;
     [NSNotificationCenter.defaultCenter postNotificationName:SGDSPTrackPresetsChangedNotification object:nil];
 }
 
+void SGDSPReloadTrackPresets(void) {
+    reloadTrackPresets(nil);
+}
+
 void SGDSPLeaveTrackPreset(void) {
+    sg_song = nil;
+    sg_sound = nil;
     NSDictionary *saved = storedBaseline(SGKeyDSPTrackBaseline);
     if (!saved) return;
     sg_followingPreset = YES;
     leavePreset(SGKeyDSPTrackBaseline, saved);
     sg_followingPreset = NO;
+}
+
+NSDictionary *SGDSPCurrentSound(void) {
+    NSMutableDictionary *values = [SGDSPCurrentValues() mutableCopy];
+    NSDictionary *curve = graphicEq();
+    if ([curve[@"headphone"] length]) {
+        curve = keptOwn();
+        while ([curve[@"headphone"] length]) curve = curve[@"under"];
+    }
+    storeGraphicEq(values, curve);
+    return @{@"values": values, @"master": @(SGDSPSwitch(SGKeyDSP))};
+}
+
+void SGDSPFollowSong(NSString *identifier, NSDictionary *beforeStyle, NSDictionary *(^sound)(void)) {
+    sg_song = [identifier copy];
+    sg_sound = [sound copy];
+    reloadTrackPresets(beforeStyle);
+}
+
+static void selectCorrection(NSString *path, NSString *line) {
+    ++sg_pickGeneration;
+    BOOL remembered = SGAutoEqOutputRemembered(sg_outputUID);
+    // Edit the output underneath the song so leaving the song uncovers the new pick, not the old one.
+    NSDictionary *track = sg_song ? storedBaseline(SGKeyDSPTrackBaseline) : nil;
+    sg_followingPreset = YES;
+    if (track) leavePreset(SGKeyDSPTrackBaseline, track);
+    if (path) {
+        NSDictionary *own = ownCurve(remembered);
+        SGDSPSetString(SGKeyDSPGraphicEqNodes, line);
+        SGDSPSetString(SGKeyDSPGraphicEqHeadphone, path);
+        SGDSPSetSwitch(SGKeyDSPGraphicEq, YES);
+        keepOwn(own);
+    } else {
+        NSDictionary *own = keptOwn();
+        if (own && SGDSPString(SGKeyDSPGraphicEqHeadphone).length) setGraphicEq(own);
+        takeOff();
+        keepOwn(remembered && [own[@"headphone"] length] ? own : nil);
+    }
+    if (remembered) rememberCurrentCorrection();
+    if (track) followTrack(nil);
+    sg_followingPreset = NO;
+    // The explicit pick enables the audible master; only the correction belongs underneath the song.
+    if (path && !SGDSPSwitch(SGKeyDSP)) SGDSPSetSwitch(SGKeyDSP, YES);
+    if (remembered || track) changed();
+}
+
+BOOL SGAutoEqApplyText(NSString *path, NSString *text) {
+    NSString *line = SGDSPGraphicEqLine(text);
+    if (!line || !path.length) return NO;
+    selectCorrection(path, line);
+    return YES;
+}
+
+void SGAutoEqTakeOff(void) {
+    selectCorrection(nil, nil);
 }
 
 // Releasing a kept song changes what the track preset covers, not its audible settings or digest.
@@ -524,7 +590,7 @@ static void arriveAtOutput(BOOL launch) {
         NSDictionary *correction = rememberedCorrection(entry);
         NSDictionary *values = presetValuesFor(preset, correction, before, NO);
         NSDictionary *done = @{@"values": before, @"applied": SGDSPValuesDigest(values), @"output": uid, @"preset": preset};
-        applyPreset(SGKeyDSPOutputBaseline, done, values, correction);
+        applyPreset(SGKeyDSPOutputBaseline, done, values, correction, nil);
         SGLog(@"autoeq: remembered output connected, preset applied");
         return;
     }
@@ -561,7 +627,7 @@ static void followOutput(BOOL launch) {
         sg_followingPreset = YES;
         if (track) leavePreset(SGKeyDSPTrackBaseline, track);
         arriveAtOutput(launch);
-        if (sg_track) followTrack();
+        if (sg_track || sg_song) followTrack(nil);
         sg_followingPreset = NO;
     }
     changed();

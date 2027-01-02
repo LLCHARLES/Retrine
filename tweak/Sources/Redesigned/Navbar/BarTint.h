@@ -5,6 +5,7 @@
 #import "Settings/SGModPage.h"
 #import "Redesigned/Kit/SGRAccent.h"
 #import "Redesigned/Kit/SGRAccentSwatches.h"
+#import "Redesigned/Kit/SGRPlayingColour.h"
 #import "TabBarInk.h"
 #import "Redesigned/Theme/AppLook.h"
 #import "Redesigned/Theme/SGRTheme.h"
@@ -14,6 +15,7 @@
 
 #define SGRKeyTabTint @"spotifyglass.redesign.navbar.tintRGB"
 #define SGRKeyTabTintAccent @"spotifyglass.redesign.navbar.tintAccent"
+#define SGRKeyTabTintArtwork @"spotifyglass.redesign.navbar.tintArtwork"
 #define SGRKeyTabTintCustom @"spotifyglass.redesign.navbar.tintCustomRGB"
 #define SGRKeyTabTintTranslucent @"spotifyglass.redesign.navbar.tintTranslucent"
 #define SGRKeyMiniTint @"spotifyglass.redesign.nowPlayingBar.tintRGB"
@@ -185,7 +187,19 @@ static inline UIColor *SGRTabIdleInk(void) {
 }
 
 static inline NSInteger SGRTabTintRGB(void) {
+    if (SGHidden(SGRKeyTabTintArtwork)) {
+        if (SGCurrentVisualMode()) return SGRGlassColorNone;
+        return SGRPalette.playingArtworkRGB;
+    }
     return SGHidden(SGRKeyTabTintAccent) ? SGRAccentRGB() : SGInt(SGRKeyTabTint, SGRGlassColorNone);
+}
+
+static inline BOOL SGRTabTintChanged(NSNotification *note) {
+    if ([note.name isEqual:SGRPlayingColourDidChangeNotification])
+        return SGHidden(SGRKeyTabTintArtwork) && !SGCurrentVisualMode();
+    if ([note.name isEqual:SGRAccentDidChangeNotification])
+        return SGHidden(SGRKeyTabTintAccent) && !SGHidden(SGRKeyTabTintArtwork);
+    return YES;
 }
 
 static inline BOOL SGRTranslucentTabTheme(void) {
@@ -196,15 +210,71 @@ static inline BOOL SGRTranslucentTabTheme(void) {
 static inline UIColor *SGRTabTintInk(void) {
     if (SGRTranslucentTabTheme()) return SGRBarStyle() == UIUserInterfaceStyleLight ? UIColor.blackColor : UIColor.whiteColor;
     NSInteger rgb = SGRTabTintRGB();
-    if (rgb < 0 || SGRThemeEnabled() || SGBelowiOS26() || UIAccessibilityIsReduceTransparencyEnabled()) return nil;
+    if (rgb < 0) return nil;
+    if (SGRThemeEnabled() || SGBelowiOS26() || UIAccessibilityIsReduceTransparencyEnabled()) {
+        if (!SGHidden(SGRKeyTabTintArtwork)) return nil;
+        return SGRBarStyle() == UIUserInterfaceStyleLight ? UIColor.blackColor : UIColor.whiteColor;
+    }
     return SGRBlackReadsBetter(rgb) ? UIColor.blackColor : UIColor.whiteColor;
 }
 
 static inline void SGRStyleTabBar(UITabBar *bar) {
     UIColor *ink = SGRTabTintInk();
+    UIColor *selected = ink ?: SGRBarSelectedInk();
+    if (bar.window && SGHidden(SGRKeyTabTintArtwork) && !SGCurrentVisualMode() && !SGRReduceMotion() &&
+        ![bar.tintColor isEqual:selected]) {
+        CATransition *fade = [CATransition animation];
+        fade.type = kCATransitionFade;
+        fade.duration = SGRMotionToken(SGRMotionFade, SGRCurrentMotion()).duration;
+        [bar.layer addAnimation:fade forKey:kCATransition];
+    }
     bar.overrideUserInterfaceStyle = ink == UIColor.blackColor ? UIUserInterfaceStyleLight : ink ? UIUserInterfaceStyleDark : SGRBarStyle();
-    bar.tintColor = ink ?: SGRBarSelectedInk();
+    bar.tintColor = selected;
     bar.unselectedItemTintColor = ink ?: (SGRThemeEnabled() ? SGRTabIdleInk() : nil);
+}
+
+static inline void SGRPlaceTabFilm(UIView *pane, UIColor *color, BOOL platter) {
+    CGFloat radius = pane.bounds.size.height / 2;
+    UIImageView *previous = objc_getAssociatedObject(pane, SGRBarFilmKey());
+    NSString *key = @"sgr_artworkTint";
+    if (!SGHidden(SGRKeyTabTintArtwork) || !pane.window || SGRReduceMotion() || SGCurrentVisualMode()) {
+        [previous.layer removeAnimationForKey:key];
+        [previous.layer removeAnimationForKey:kCATransition];
+        SGRPlaceBarFilm(pane, color, radius, platter);
+        return;
+    }
+    if (!previous && !color) return;
+    UIColor *target = color ?: UIColor.clearColor;
+    if ([objc_getAssociatedObject(previous, SGRBarFilmKey()) isEqual:target]) {
+        SGRPlaceBarFilm(pane, target, radius, platter);
+        return;
+    }
+    [CATransaction begin];
+    __block UIImage *clear;
+    if (!color) {
+        // Clear the model immediately. A newer cover may reuse this film before the fade finishes.
+        [CATransaction setCompletionBlock:^{
+            if (previous.image == clear && objc_getAssociatedObject(pane, SGRBarFilmKey()) == previous)
+                SGRPlaceBarFilm(pane, nil, radius, platter);
+        }];
+    }
+    NSTimeInterval duration = SGRMotionToken(SGRMotionFade, SGRCurrentMotion()).duration;
+    if (previous) {
+        CATransition *fade = [CATransition animation];
+        fade.type = kCATransitionFade;
+        fade.duration = duration;
+        [previous.layer addAnimation:fade forKey:key];
+    }
+    SGRPlaceBarFilm(pane, target, radius, platter);
+    if (!previous) {
+        UIImageView *film = objc_getAssociatedObject(pane, SGRBarFilmKey());
+        CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
+        fade.fromValue = @0;
+        fade.toValue = @1;
+        fade.duration = duration;
+        [film.layer addAnimation:fade forKey:key];
+    } else if (!color) clear = previous.image;
+    [CATransaction commit];
 }
 
 static inline void SGRTintTabPane(UIView *pane, BOOL platter) {
@@ -216,7 +286,7 @@ static inline void SGRTintTabPane(UIView *pane, BOOL platter) {
     UIColor *color = rgb < 0 ? nil : SGColorRGB(rgb);
     UIColor *film = SGRTranslucentTabTheme() ? [(color ?: SGRThemeForPage(nil).glass) colorWithAlphaComponent:SGRBarTintOpacity]
                                             : SGRBarFilmColor(color);
-    SGRPlaceBarFilm(pane, film, pane.bounds.size.height / 2, platter);
+    SGRPlaceTabFilm(pane, film, platter);
 }
 
 void SGRStyleTabPlatter(UIView *pane);

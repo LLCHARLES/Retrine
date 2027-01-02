@@ -89,10 +89,16 @@ static void publishBalance(void) {
                                                      object:SGDSPSwitch(SGKeyDSP) ? @(sg_balancePercent) : nil];
 }
 
+static void notifySoundEdit(NSString *key) {
+    if (NSThread.isMainThread)
+        [NSNotificationCenter.defaultCenter postNotificationName:SGSoundEffectsDidChange object:key];
+}
+
 void SGDSPSetSwitch(NSString *key, BOOL on) {
     SGSetEnabled(key, on);
     if ([key isEqualToString:SGKeyDSP]) publishBalance();
     SGDSPApply(SGDSPEffectOf(key));
+    notifySoundEdit(key);
     if (NSThread.isMainThread && ([key isEqualToString:SGKeyDSP] || [key isEqualToString:SGKeyDSPReverb]))
         [NSNotificationCenter.defaultCenter postNotificationName:SGSpeedPitchReverbDidChange object:nil];
 }
@@ -131,6 +137,7 @@ void SGDSPSetNumber(NSString *key, double value) {
     SGDSPRange range = SGDSPRangeFor(key);
     [store() setDouble:MAX(range.min, MIN(range.max, value)) forKey:key];
     SGDSPApply(SGDSPEffectOf(key));
+    notifySoundEdit(key);
     if (NSThread.isMainThread && [key isEqualToString:SGKeyDSPReverbAmount])
         [NSNotificationCenter.defaultCenter postNotificationName:SGSpeedPitchReverbDidChange object:nil];
 }
@@ -150,6 +157,7 @@ void SGDSPSetString(NSString *key, NSString *value) {
     if ([key isEqualToString:SGKeyDSPGraphicEqNodes] || [key isEqualToString:SGKeyDSPGraphicEqHeadphone]) ++sg_graphicEqRevision;
     [store() setObject:value ?: @"" forKey:key];
     SGDSPApply(SGDSPEffectOf(key));
+    notifySoundEdit(key);
 }
 
 static NSUInteger gainCount(NSString *key) {
@@ -219,6 +227,7 @@ void SGDSPResetAll(void) {
     for (NSString *effect in SGDSPEffectSwitches()) [store() removeObjectForKey:effect];
     SGDSPApply(SGKeyDSP);
     for (NSString *effect in SGDSPEffectSwitches()) SGDSPApply(effect);
+    notifySoundEdit(nil);
 }
 
 #pragma mark - lists

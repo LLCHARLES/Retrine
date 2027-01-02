@@ -4,6 +4,7 @@
 #import "Redesigned/Home/Home.h"
 #import "Redesigned/Kit/SGRField.h"
 #import "Redesigned/Library/Library.h"
+#import "Redesigned/Theme/SGRTheme.h"
 #import "Shared/ArtworkManager/SGLibraryArtwork.h"
 
 @interface UIViewController (SGRPageZoomPage)
@@ -41,6 +42,8 @@ static const CGFloat pageZoomSpringDampingRatio = 0.88;
 static const NSTimeInterval pageZoomContentWaitSeconds = 0.6;
 static const NSTimeInterval pageZoomContentFadeSeconds = 0.2;
 static const NSTimeInterval pageZoomPopCoverFadeSeconds = 0.1;
+static const CGFloat pageZoomFinishFraction = 0.5;
+static const CGFloat pageZoomFinishVelocityPointsPerSecond = 600;
 static const NSTimeInterval pageZoomReadinessIntervalSeconds = 0.05;
 
 @interface SGRPageZoomChrome : NSObject
@@ -134,6 +137,7 @@ static UIImageView *pictureIn(UIView *view, BOOL insideHolder);
 
 @interface SGRPageZoomAnimator : NSObject <UIViewControllerAnimatedTransitioning>
 @property (nonatomic, strong) SGRPageZoomSource *source;
+@property (nonatomic, strong) UIPercentDrivenInteractiveTransition *interaction;
 @property (nonatomic) BOOL pushing;
 @property (nonatomic, strong) CADisplayLink *readinessLink;
 @property (nonatomic) CFTimeInterval startedAtSeconds;
@@ -349,8 +353,10 @@ static BOOL ownedBarItems(UIView *view, UINavigationItem *destination, UIBarButt
         [shade removeFromSuperview];
         if (!completed) [toView removeFromSuperview];
         [context completeTransition:completed];
+        // A header read while its page was scaled was not yet behind the status bar.
+        if (SGRThemeHeaderCoverageChanged) SGRThemeHeaderCoverageChanged(completed ? toView : fromView);
     };
-    if (zoomingBack) {
+    if (zoomingBack && !self.interaction) {
         [UIView animateWithDuration:pageZoomPopCoverFadeSeconds animations:^{
             snapshot.alpha = 1;
         } completion:^(BOOL finished) {
@@ -363,31 +369,39 @@ static BOOL ownedBarItems(UIView *view, UINavigationItem *destination, UIBarButt
         page.transform = CGAffineTransformMakeScale(scale, scale);
         page.center = CGPointMake(CGRectGetMidX(carrier.bounds), CGRectGetHeight(pageFrame) * scale / 2);
     };
+    dispatch_block_t animate = ^{
+        if (self.pushing) {
+            carrier.frame = pageFrame;
+            carrier.layer.cornerRadius = 0;
+            self.snapshot.layer.cornerRadius = 0;
+            if (zoomingContent) {
+                page.transform = pageTransform;
+                page.frame = carrier.bounds;
+            }
+        } else if (zoom) {
+            carrier.frame = sourceFrame;
+            carrier.layer.cornerRadius = artworkCornerRadius(artwork);
+            fitToSource();
+            if (self.interaction) snapshot.alpha = 1;
+        }
+        [self layoutArtworkInCarrier:carrier];
+        carrier.alpha = self.pushing || zoom ? 1 : 0;
+        shade.alpha = self.pushing ? pageZoomBackgroundDimmingAlpha : 0;
+    };
+    void (^finish)(BOOL) = ^(BOOL finished) {
+        self.springFinished = YES;
+        [self finishIfReady];
+    };
+    if (self.interaction) {
+        [UIView animateWithDuration:pageZoomDurationSeconds delay:0 options:UIViewAnimationOptionCurveLinear
+                         animations:animate completion:finish];
+        return;
+    }
     dispatch_block_t spring = ^{
         if (zoomingContent) fitToSource();
         [UIView animateWithDuration:pageZoomDurationSeconds delay:0
             usingSpringWithDamping:pageZoomSpringDampingRatio initialSpringVelocity:0
-            options:UIViewAnimationOptionCurveEaseInOut animations:^{
-                if (self.pushing) {
-                    carrier.frame = pageFrame;
-                    carrier.layer.cornerRadius = 0;
-                    self.snapshot.layer.cornerRadius = 0;
-                    if (zoomingContent) {
-                        page.transform = pageTransform;
-                        page.frame = carrier.bounds;
-                    }
-                } else if (zoom) {
-                    carrier.frame = sourceFrame;
-                    carrier.layer.cornerRadius = artworkCornerRadius(artwork);
-                    fitToSource();
-                }
-                [self layoutArtworkInCarrier:carrier];
-                carrier.alpha = self.pushing || zoom ? 1 : 0;
-                shade.alpha = self.pushing ? pageZoomBackgroundDimmingAlpha : 0;
-            } completion:^(BOOL finished) {
-                self.springFinished = YES;
-                [self finishIfReady];
-            }];
+            options:UIViewAnimationOptionCurveEaseInOut animations:animate completion:finish];
     };
     // The field's veil must lift before the live page grows with its artwork.
     if (zoomingContent) self.contentZoom = spring;
@@ -400,13 +414,64 @@ static BOOL ownedBarItems(UIView *view, UINavigationItem *destination, UIBarButt
 }
 @end
 
+static BOOL matchesRoute(SGRPageZoomSource *source, UINavigationController *navigation, UIViewController *origin) {
+    return source && source.navigation == navigation && source.page == origin && motionAllowed() && SGFlag(SGRKeyPageZoom, NO);
+}
+
+// UIKit's own edge handler initiates and settles its slide. Give it priority
+// everywhere except a matched route, where one driver owns both page and bar.
+@interface SGRPageZoomEdge : NSObject <UIGestureRecognizerDelegate>
+@property (nonatomic, weak) UINavigationController *navigation;
+@property (nonatomic, strong) UIPercentDrivenInteractiveTransition *interaction;
+@end
+
+@implementation SGRPageZoomEdge
+- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gesture {
+    UINavigationController *nav = self.navigation;
+    NSArray<UIViewController *> *stack = nav.viewControllers;
+    return nav.delegate == objc_getAssociatedObject(nav, &proxyKey) && !nav.transitionCoordinator &&
+        stack.count > 1 && matchesRoute(objc_getAssociatedObject(stack.lastObject, &sourceKey), nav, stack[stack.count - 2]);
+}
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gesture shouldReceiveTouch:(UITouch *)touch {
+    return [self gestureRecognizerShouldBegin:gesture];
+}
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gesture shouldBeRequiredToFailByGestureRecognizer:(UIGestureRecognizer *)other {
+    if (@available(iOS 26.0, *)) {
+        if (other == self.navigation.interactiveContentPopGestureRecognizer) return YES;
+    }
+    return other == self.navigation.interactivePopGestureRecognizer;
+}
+- (void)swipe:(UIScreenEdgePanGestureRecognizer *)gesture {
+    UINavigationController *nav = self.navigation;
+    if (gesture.state == UIGestureRecognizerStateBegan) {
+        self.interaction = [UIPercentDrivenInteractiveTransition new];
+        self.interaction.completionCurve = UIViewAnimationCurveEaseOut;
+        if (![nav popViewControllerAnimated:YES]) self.interaction = nil;
+        return;
+    }
+    CGFloat progress = [gesture translationInView:nav.view].x / CGRectGetWidth(nav.view.bounds);
+    if (gesture.state == UIGestureRecognizerStateChanged) {
+        [self.interaction updateInteractiveTransition:MIN(1, MAX(0, progress))];
+        return;
+    }
+    if (gesture.state == UIGestureRecognizerStateEnded &&
+        (progress >= pageZoomFinishFraction || [gesture velocityInView:nav.view].x >= pageZoomFinishVelocityPointsPerSecond))
+        [self.interaction finishInteractiveTransition];
+    else
+        [self.interaction cancelInteractiveTransition];
+    self.interaction = nil;
+}
+@end
+
 @interface SGRPageZoomDelegateProxy : NSProxy <UINavigationControllerDelegate>
 @property (nonatomic, weak) id<UINavigationControllerDelegate> original;
+@property (nonatomic, strong) SGRPageZoomEdge *edge;
 @end
 
 @implementation SGRPageZoomDelegateProxy
 - (BOOL)respondsToSelector:(SEL)selector {
     return selector == @selector(navigationController:animationControllerForOperation:fromViewController:toViewController:) ||
+           selector == @selector(navigationController:interactionControllerForAnimationController:) ||
            [self.original respondsToSelector:selector];
 }
 - (NSMethodSignature *)methodSignatureForSelector:(SEL)selector {
@@ -415,20 +480,32 @@ static BOOL ownedBarItems(UIView *view, UINavigationItem *destination, UIBarButt
 - (void)forwardInvocation:(NSInvocation *)invocation {
     [invocation invokeWithTarget:self.original];
 }
+- (id<UIViewControllerInteractiveTransitioning>)navigationController:(UINavigationController *)navigation
+        interactionControllerForAnimationController:(id<UIViewControllerAnimatedTransitioning>)animator {
+    if ([animator isKindOfClass:SGRPageZoomAnimator.class]) return ((SGRPageZoomAnimator *)animator).interaction;
+    if ([self.original respondsToSelector:_cmd])
+        return [self.original navigationController:navigation interactionControllerForAnimationController:animator];
+    return nil;
+}
 - (id<UIViewControllerAnimatedTransitioning>)navigationController:(UINavigationController *)navigation
         animationControllerForOperation:(UINavigationControllerOperation)operation
         fromViewController:(UIViewController *)from toViewController:(UIViewController *)to {
     SGRPageZoomSource *source = objc_getAssociatedObject(operation == UINavigationControllerOperationPush ? to : from, &sourceKey);
     BOOL push = operation == UINavigationControllerOperationPush;
-    if (source && source.navigation == navigation && source.page == (push ? from : to) &&
-        (push || operation == UINavigationControllerOperationPop) && motionAllowed() && SGFlag(SGRKeyPageZoom, NO)) {
-        UIGestureRecognizerState state = navigation.interactivePopGestureRecognizer.state;
-        if (operation == UINavigationControllerOperationPop &&
-            (state == UIGestureRecognizerStateBegan || state == UIGestureRecognizerStateChanged ||
-             navigation.transitionCoordinator.isInteractive)) return nil;
+    if ((push || operation == UINavigationControllerOperationPop) && matchesRoute(source, navigation, push ? from : to)) {
+        if (!push && !self.edge.interaction) {
+            if (navigation.transitionCoordinator.isInteractive) return nil;
+            if (@available(iOS 26.0, *)) {
+                UIGestureRecognizerState edge = navigation.interactivePopGestureRecognizer.state;
+                UIGestureRecognizerState content = navigation.interactiveContentPopGestureRecognizer.state;
+                if (edge == UIGestureRecognizerStateBegan || edge == UIGestureRecognizerStateChanged ||
+                    content == UIGestureRecognizerStateBegan || content == UIGestureRecognizerStateChanged) return nil;
+            }
+        }
         SGRPageZoomAnimator *animator = [SGRPageZoomAnimator new];
         animator.source = source;
-        animator.pushing = operation == UINavigationControllerOperationPush;
+        animator.pushing = push;
+        if (!push) animator.interaction = self.edge.interaction;
         return animator;
     }
     if ([self.original respondsToSelector:_cmd])
@@ -562,6 +639,13 @@ void SGRPageZoomPrepare(UINavigationController *navigation, UIViewController *pa
         if (!proxy) {
             proxy = [SGRPageZoomDelegateProxy alloc];
             proxy.original = navigation.delegate;
+            proxy.edge = [SGRPageZoomEdge new];
+            proxy.edge.navigation = navigation;
+            UIScreenEdgePanGestureRecognizer *edge = [[UIScreenEdgePanGestureRecognizer alloc]
+                initWithTarget:proxy.edge action:@selector(swipe:)];
+            edge.edges = UIRectEdgeLeft;
+            edge.delegate = proxy.edge;
+            [navigation.view addGestureRecognizer:edge];
             objc_setAssociatedObject(navigation, &proxyKey, proxy, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             navigation.delegate = (id)proxy;
         }

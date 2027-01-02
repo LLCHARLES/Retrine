@@ -126,13 +126,14 @@ static void tryLyrics(SGLyricsRequestContext *context, NSArray *candidates, NSUI
                                           @"accesskey": stringIn(candidate[@"accesskey"]), @"fmt": @"krc", @"charset": @"utf8"});
     SGLyricsGetJSONTransformIn(context, url, headers(), ^id(id root) {
         id status = [root isKindOfClass:NSDictionary.class] ? root[@"status"] : nil;
-        if (root && ![status isEqual:@200] && ![status isEqual:@404]) [context noteFailure:YES];
-        if (![status isEqual:@200]) return nil;
+        if (![status isEqual:@200]) return root && ![status isEqual:@404] ? NSNull.null : nil;
         id payload = root[@"content"];
         NSArray *lines = linesWithLanguage(payload);
-        if (payload && payload != NSNull.null && ![payload isEqual:@""] && !lines) [context noteFailure:YES];
+        if (payload && payload != NSNull.null && ![payload isEqual:@""] && !lines) return NSNull.null;
         return lines;
-    }, ^(NSArray<SGKaraokeLine *> *lines) {
+    }, ^(id parsed) {
+        if (parsed == NSNull.null) [context noteFailure:YES];
+        NSArray<SGKaraokeLine *> *lines = parsed == NSNull.null ? nil : parsed;
         if (lines) {
             SGLog(@"kugou: %lu word timed lines", (unsigned long)lines.count);
             done(lines);
@@ -142,38 +143,47 @@ static void tryLyrics(SGLyricsRequestContext *context, NSArray *candidates, NSUI
     });
 }
 
-static void search(SGLyricsQuery *query, NSString *keyword, NSString *title, NSString *lead, NSInteger ms,
-                   void (^done)(NSArray *, BOOL)) {
+static void search(SGLyricsRequestContext *context, NSString *keyword, NSString *title, NSString *lead, NSInteger ms,
+                   void (^done)(NSArray *, BOOL, BOOL)) {
     NSMutableDictionary<NSString *, NSString *> *search = [@{@"ver": @"1", @"man": @"yes", @"client": @"mobi", @"hash": @"",
         @"album_audio_id": @"", @"keyword": [NSString stringWithFormat:@"%@ - %@", lead, keyword]} mutableCopy];
     if (ms > 0) search[@"duration"] = @(ms).stringValue;
-    __block BOOL empty = NO;
-    SGLyricsGetJSONTransformIn(query.requestContext, SGLyricsURL(kSearch, search), headers(), ^id(id root) {
+    SGLyricsGetJSONTransformIn(context, SGLyricsURL(kSearch, search), headers(), ^id(id root) {
         id candidates = [root isKindOfClass:NSDictionary.class] ? root[@"candidates"] : nil;
-        if (root && ![candidates isKindOfClass:NSArray.class] && ![SGLyricsField(root, @"status") isEqual:@404])
-            [query.requestContext noteFailure:YES];
-        empty = [candidates isKindOfClass:NSArray.class] && ![candidates count];
-        return SGLyricsBestFirst([candidates isKindOfClass:NSArray.class] ? candidates : @[], SGLyricsFitRead, ^SGLyricsFit(NSDictionary *candidate) {
-            if (![candidate isKindOfClass:NSDictionary.class]) return SGLyricsFitNone;
-            if (!stringIn(candidate[@"id"]).length || !stringIn(candidate[@"accesskey"]).length) return SGLyricsFitNone;
-            if ([candidate[@"product_from"] isEqual:@"ugc"]) return SGLyricsFitNone;
+        if (![candidates isKindOfClass:NSArray.class])
+            return root && ![SGLyricsField(root, @"status") isEqual:@404] ? NSNull.null : nil;
+        if (![candidates count]) return @{@"empty": @YES};
+        __block BOOL unreadable = NO;
+        NSArray *fitting = SGLyricsBestFirst(candidates, SGLyricsFitRead, ^SGLyricsFit(NSDictionary *candidate) {
+            if (![candidate isKindOfClass:NSDictionary.class]) { unreadable = YES; return SGLyricsFitNone; }
             double duration = msIn(candidate);
-            if (duration < 0 || (ms > 0 && duration > 0 && fabs(duration - ms) > kLengthSlackMs)) return SGLyricsFitNone;
+            if ([candidate[@"product_from"] isEqual:@"ugc"] ||
+                (ms > 0 && duration > 0 && fabs(duration - ms) > kLengthSlackMs)) return SGLyricsFitNone;
             NSString *song = stringIn(candidate[@"song"]), *singer = stringIn(candidate[@"singer"]);
-            return song.length && singer.length ? SGLyricsRecordFit(@[song], @[singer], query.title, lead) : SGLyricsFitNone;
+            if (!stringIn(candidate[@"id"]).length || !stringIn(candidate[@"accesskey"]).length || duration < 0 ||
+                !song.length || !singer.length) {
+                unreadable = YES;
+                return SGLyricsFitNone;
+            }
+            return SGLyricsRecordFit(@[song], @[singer], title, lead);
         }, ^NSInteger(NSDictionary *candidate) { return (NSInteger)llround(fabs(msIn(candidate) - ms)); });
-    }, ^(NSArray *fitting) {
-        done(fitting, empty);
+        if (unreadable && !fitting.count) return nil;
+        return @{@"fitting": fitting};
+    }, ^(id parsed) {
+        if (parsed == NSNull.null) [context noteFailure:YES];
+        NSArray *fitting = SGLyricsField(parsed, @"fitting");
+        done(fitting, [SGLyricsField(parsed, @"empty") boolValue], fitting != nil && !fitting.count);
     });
 }
 
 SGLyricsAsk SGKuGouAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) {
     if (!NSThread.isMainThread) { dispatch_async(dispatch_get_main_queue(), ^{ SGKuGouAsk(query, done); }); return; }
-    NSString *title = SGLyricsHansTitle(query.title), *lead = SGLyricsLeadArtist(query.artist);
+    NSString *title = [query.title copy], *lead = [SGLyricsLeadArtist(query.artist) copy];
     NSInteger ms = SGLyricsSecondsToMs(@(query.seconds));
     if (!SGLyricsBareTitle(query.title).length || !SGLyricsMatchKey(lead).length || ms < 0) { done(nil); return; }
-    void (^use)(NSArray *, BOOL) = ^(NSArray *fitting, BOOL empty) {
+    void (^use)(NSArray *, BOOL, BOOL) = ^(NSArray *fitting, BOOL empty, BOOL miss) {
         if (empty) query.requestContext.emptyNameSearch = SGKuGouAsk;
+        if (miss && !query.requestContext.failed) query.requestContext.definiteMiss = YES;
         if (!fitting.count) SGLog(@"kugou: no matching recording");
         tryLyrics(query.requestContext, fitting, 0, ^(NSArray<SGKaraokeLine *> *lines) {
             if (!lines.count) {
@@ -191,10 +201,12 @@ SGLyricsAsk SGKuGouAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *re
             done(SGLyricsWithoutCredits(result, query.title, query.artist, NULL));
         });
     };
-    search(query, query.title, title, lead, ms, ^(NSArray *songs, BOOL empty) {
+    search(query.requestContext, title, title, lead, ms, ^(NSArray *songs, BOOL empty, BOOL miss) {
         NSString *simplified = songs.count || query.requestContext.failed || query.requestContext.cancelled
-            ? query.title : SGLyricsHansTitle(query.title);
-        if ([simplified isEqual:query.title]) use(songs, empty);
-        else search(query, simplified, title, lead, ms, ^(NSArray *retry, BOOL retryEmpty) { use(retry, empty && retryEmpty); });
+            ? title : SGLyricsHansTitle(title);
+        if ([simplified isEqual:title]) use(songs, empty, miss);
+        else search(query.requestContext, simplified, title, lead, ms, ^(NSArray *retry, BOOL retryEmpty, BOOL retryMiss) {
+            use(retry, empty && retryEmpty, (retryMiss && (empty || miss)) || (miss && retryEmpty));
+        });
     });
 };

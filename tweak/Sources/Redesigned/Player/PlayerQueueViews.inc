@@ -62,12 +62,67 @@
 
 @end
 
+static const CGFloat kQueueActionSide = 44;
+
+@interface SGRQueueHeaderBar : UIStackView
+@property (nonatomic, readonly) UIButton *autoplay, *save, *clearQueue;
+- (void)applyRightToLeft:(BOOL)rtl;
+- (void)showAutoplay:(SGAutoplay)state;
+@end
+
+@implementation SGRQueueHeaderBar
+
+static UIButton *queueAction(NSString *symbol, NSString *title) {
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
+    UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightRegular];
+    UIImage *image = [UIImage systemImageNamed:symbol withConfiguration:config];
+    [button setImage:image forState:UIControlStateNormal];
+    button.accessibilityLabel = title;
+    button.accessibilityTraits = UIAccessibilityTraitButton;
+    button.showsLargeContentViewer = YES;
+    button.largeContentTitle = title;
+    button.largeContentImage = image;
+    button.scalesLargeContentImage = YES;
+    return button;
+}
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    self.distribution = UIStackViewDistributionFillEqually;
+    _autoplay = queueAction(@"infinity", SGL(@"settings.player.queue.autoplay", @"Autoplay"));
+    _save = queueAction(@"text.badge.plus", SGL(@"settings.player.hide.add_to_playlist.title", @"Add to playlist"));
+    _clearQueue = queueAction(@"trash", SGL(@"settings.player.queue.clear_queue", @"Clear queue"));
+    for (UIButton *button in @[_autoplay, _save, _clearQueue]) [self addArrangedSubview:button];
+    [self addInteraction:[UILargeContentViewerInteraction new]];
+    return self;
+}
+
+- (CGSize)sizeThatFits:(CGSize)size {
+    return CGSizeMake(self.arrangedSubviews.count * kQueueActionSide, kQueueActionSide);
+}
+
+- (void)applyRightToLeft:(BOOL)rtl {
+    UISemanticContentAttribute direction = rtl ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
+    if (self.semanticContentAttribute == direction) return;
+    self.semanticContentAttribute = direction;
+    for (UIView *button in self.arrangedSubviews) button.semanticContentAttribute = direction;
+}
+
+- (void)showAutoplay:(SGAutoplay)state {
+    _autoplay.enabled = state != SGAutoplayUnavailable;
+    _autoplay.tintColor = state == SGAutoplayOn ? self.tintColor : [self.tintColor colorWithAlphaComponent:0.6];
+    _autoplay.accessibilityTraits = UIAccessibilityTraitButton | (state == SGAutoplayOn ? UIAccessibilityTraitSelected : 0);
+}
+
+@end
+
 // The Up Next heading and, under it, the blend into the first song. A header view of the table's own kind, so the
 // table gives it the margins it gives its own headers (History, Now Playing): the heading and the blend stand where
 // their headings do, over the rows' covers.
 @interface SGRQueueUpNextHeader : UITableViewHeaderFooterView
 @property (nonatomic, readonly) UILabel *title;
 @property (nonatomic, readonly) SGRQueueBlendView *blend;
+@property (nonatomic, readonly) SGRQueueHeaderBar *bar;
 @end
 
 @implementation SGRQueueUpNextHeader
@@ -76,15 +131,19 @@
     if (!(self = [super initWithReuseIdentifier:identifier])) return nil;
     _title = [UILabel new];
     _title.text = SGL(@"settings.player.queue.up_next", @"Up Next");
-    _title.textColor = SGRSecondary();
+    _title.textColor = SGRPrimary();
+    _title.accessibilityTraits = UIAccessibilityTraitHeader;
+    _title.adjustsFontSizeToFitWidth = YES;
+    _bar = [SGRQueueHeaderBar new];
     _blend = [SGRQueueBlendView new];
     [self.contentView addSubview:_title];
+    [self.contentView addSubview:_bar];
     [self.contentView addSubview:_blend];
     return self;
 }
 
 - (CGFloat)headingHeight {
-    return ceil(_title.font.lineHeight) + 2 * kBlendPadding;
+    return MAX(kQueueActionSide, ceil(_title.font.lineHeight) + 2 * kBlendPadding);
 }
 
 - (void)layoutSubviews {
@@ -92,7 +151,13 @@
     UIView *content = self.contentView;
     UIEdgeInsets margins = content.layoutMargins;
     CGFloat width = content.bounds.size.width;
-    _title.frame = CGRectMake(margins.left, kBlendPadding, MAX(0, width - margins.left - margins.right), ceil(_title.font.lineHeight));
+    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    [_bar applyRightToLeft:rtl];
+    CGSize bar = [_bar sizeThatFits:content.bounds.size];
+    CGFloat reserved = bar.width + kMusicHeadActionGap;
+    _bar.frame = CGRectMake(rtl ? margins.left : width - margins.right - bar.width, ([self headingHeight] - bar.height) / 2, bar.width, bar.height);
+    _title.textAlignment = rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
+    _title.frame = CGRectMake(margins.left + (rtl ? reserved : 0), 0, MAX(0, width - margins.left - margins.right - reserved), [self headingHeight]);
     _blend.layoutMargins = UIEdgeInsetsMake(0, margins.left, 0, margins.right);
     _blend.frame = CGRectMake(0, [self headingHeight], width, _blend.hidden ? 0 : [_blend heightForWidth:width]);
 }
@@ -127,7 +192,7 @@
 
 // A touch beside the switch is given to the part of it that takes touches, which is not the UISwitch itself.
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
-    return [self pointInside:point withEvent:event]
+    return !self.hidden && [self pointInside:point withEvent:event]
         ? [_control hitTest:CGPointMake(CGRectGetMidX(_control.bounds), CGRectGetMidY(_control.bounds)) withEvent:event]
         : nil;
 }
@@ -139,7 +204,7 @@
 @interface SGRQueueMusicHeader : UITableViewHeaderFooterView
 @property (nonatomic, readonly) UILabel *title, *subtitle;
 @property (nonatomic, readonly) SGRQueueBlendView *blend;
-// History's Clear or Playing Next's Clear queue, at the heading's trailing end; hidden on the other headings.
+@property (nonatomic, readonly) SGRQueueHeaderBar *bar;
 @property (nonatomic, readonly) UIButton *action;
 @property (nonatomic, copy) void (^onAction)(void);
 // Autoplay's switch, at the heading's trailing end when Spotify's account allows changing Autoplay.
@@ -147,6 +212,7 @@
 @property (nonatomic, copy) void (^onAutoplay)(BOOL on);
 - (void)setActionTitle:(NSString *)title;
 - (void)setAutoplaySwitchShown:(BOOL)shown on:(BOOL)on;
+- (void)showAutoplay:(SGAutoplay)state;
 - (CGFloat)heightForWidth:(CGFloat)width;
 @end
 
@@ -157,6 +223,8 @@
     self.backgroundConfiguration = [UIBackgroundConfiguration clearConfiguration];
     _title = [UILabel new];
     _title.textColor = SGRPrimary();
+    _title.numberOfLines = 0;
+    _bar = [SGRQueueHeaderBar new];
     _subtitle = [UILabel new];
     _subtitle.textColor = SGRSecondary();
     _blend = [SGRQueueBlendView new];
@@ -171,7 +239,7 @@
     _autoplaySwitch = [SGRQueueAutoplaySwitch new];
     _autoplaySwitch.hidden = YES;
     [_autoplaySwitch.control addTarget:self action:@selector(autoplayToggled:) forControlEvents:UIControlEventValueChanged];
-    for (UIView *view in @[_title, _subtitle, _blend, _action, _autoplaySwitch]) [self.contentView addSubview:view];
+    for (UIView *view in @[_title, _subtitle, _blend, _action, _autoplaySwitch, _bar]) [self.contentView addSubview:view];
     [self takeFonts];
     return self;
 }
@@ -182,6 +250,11 @@
 
 - (void)autoplayToggled:(UISwitch *)sender {
     if (self.onAutoplay) self.onAutoplay(sender.on);
+}
+
+- (void)showAutoplay:(SGAutoplay)state {
+    if (!_bar.hidden) [_bar showAutoplay:state];
+    if (!_autoplaySwitch.hidden) [_autoplaySwitch.control setOn:state == SGAutoplayOn animated:YES];
 }
 
 - (void)setActionTitle:(NSString *)title {
@@ -204,7 +277,7 @@
 
 - (void)takeFonts {
     // Its title is Headline and the line under it Footnote, both capped at XXXL.
-    _title.font = SGCategoryCappedFont(UIFontTextStyleHeadline, UIFontWeightSemibold, UIContentSizeCategoryExtraExtraExtraLarge);
+    _title.font = SGCategoryCappedFont(UIFontTextStyleHeadline, UIFontWeightBold, UIContentSizeCategoryExtraExtraExtraLarge);
     _subtitle.font = SGCategoryCappedFont(UIFontTextStyleFootnote, UIFontWeightRegular, UIContentSizeCategoryExtraExtraExtraLarge);
     [self setNeedsLayout];
 }
@@ -215,47 +288,41 @@
 }
 
 - (CGFloat)heightForWidth:(CGFloat)width {
+    CGFloat inner = MAX(0, width - 2 * SGRPlayerSideMargin);
+    UIView *trailing = nil;
+    if (!_bar.hidden) trailing = _bar;
+    else if (!_action.hidden) trailing = _action;
+    else if (!_autoplaySwitch.hidden) trailing = _autoplaySwitch;
+    CGSize size = [trailing sizeThatFits:CGSizeMake(inner / 2, CGFLOAT_MAX)];
+    CGFloat reserved = trailing ? ceil(size.width) + kMusicHeadActionGap : 0;
+    CGFloat textWidth = MAX(0, inner - reserved);
+    CGFloat textHeight = ceil([_title sizeThatFits:CGSizeMake(textWidth, CGFLOAT_MAX)].height);
     BOOL line = _subtitle.text.length > 0;
-    CGFloat height = (line ? kMusicHeadTopWithLine : kMusicHeadTop) + ceil(_title.font.lineHeight) + (line ? kMusicHeadBottomWithLine : kMusicHeadBottom);
-    if (line) height += kMusicHeadGap + ceil(_subtitle.font.lineHeight);
-    if (!_autoplaySwitch.hidden) height = MAX(height, 44);
-    if (_blend.label.text.length) height += [_blend heightForWidth:width];
-    return height;
-}
-
-- (void)layoutSubviews {
-    [super layoutSubviews];
-    CGFloat width = self.bounds.size.width, inner = MAX(0, width - 2 * SGRPlayerSideMargin);
-    CGFloat y = _subtitle.text.length ? kMusicHeadTopWithLine : kMusicHeadTop;
-    BOOL rtlAction = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-    CGFloat actionWidth = 0;
-    CGFloat middle = y + ceil(_title.font.lineHeight) / 2;
-    if (!_autoplaySwitch.hidden) {
-        CGSize size = [_autoplaySwitch sizeThatFits:CGSizeMake(inner / 2, CGFLOAT_MAX)];
-        actionWidth = ceil(size.width);
-        _autoplaySwitch.frame = CGRectMake(rtlAction ? SGRPlayerSideMargin : width - SGRPlayerSideMargin - actionWidth,
-                                           round(middle - size.height / 2), actionWidth, ceil(size.height));
-        actionWidth += kMusicHeadActionGap;
-    } else if (!_action.hidden) {
-        CGSize size = [_action sizeThatFits:CGSizeMake(inner / 2, CGFLOAT_MAX)];
-        actionWidth = ceil(size.width);
-        _action.frame = CGRectMake(rtlAction ? SGRPlayerSideMargin : width - SGRPlayerSideMargin - actionWidth,
-                                   round(middle - size.height / 2), actionWidth, ceil(size.height));
-        actionWidth += kMusicHeadActionGap;
-    }
-    _title.frame = CGRectMake(SGRPlayerSideMargin + (rtlAction ? actionWidth : 0), y, MAX(0, inner - actionWidth), ceil(_title.font.lineHeight));
-    y = CGRectGetMaxY(_title.frame);
-    _subtitle.hidden = !_subtitle.text.length;
-    if (!_subtitle.hidden) {
+    CGFloat y = MAX(line ? kMusicHeadTopWithLine : kMusicHeadTop, ceil((size.height - textHeight) / 2));
+    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    [_bar applyRightToLeft:rtl];
+    trailing.frame = CGRectMake(rtl ? SGRPlayerSideMargin : width - SGRPlayerSideMargin - ceil(size.width),
+                                y + (textHeight - size.height) / 2, ceil(size.width), size.height);
+    _title.frame = CGRectMake(SGRPlayerSideMargin + (rtl ? reserved : 0), y, textWidth, textHeight);
+    y = MAX(CGRectGetMaxY(_title.frame), CGRectGetMaxY(trailing.frame));
+    _subtitle.hidden = !line;
+    if (line) {
         _subtitle.frame = CGRectMake(SGRPlayerSideMargin, y + kMusicHeadGap, inner, ceil(_subtitle.font.lineHeight));
-        y = CGRectGetMaxY(_subtitle.frame);
+        y = CGRectGetMaxY(_subtitle.frame) + kMusicHeadBottomWithLine;
+    } else {
+        y = MAX(y, CGRectGetMaxY(_title.frame) + kMusicHeadBottom);
     }
     _blend.hidden = !_blend.label.text.length;
     _blend.layoutMargins = UIEdgeInsetsMake(0, SGRPlayerSideMargin, 0, SGRPlayerSideMargin);
     _blend.frame = CGRectMake(0, y, width, _blend.hidden ? 0 : [_blend heightForWidth:width]);
-    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     NSTextAlignment alignment = rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
     _title.textAlignment = _subtitle.textAlignment = alignment;
+    return CGRectGetMaxY(_blend.frame);
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    [self heightForWidth:self.bounds.size.width];
 }
 
 @end

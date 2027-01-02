@@ -31,15 +31,22 @@ done
 [ -f "$IN" ] || { echo "usage: $0 <decrypted.ipa> [--no-tweak] [--device NAME|UDID] [--no-launch]" >&2; exit 1; }
 
 VERSION="$(unzip -p "$IN" 'Payload/Spotify.app/Info.plist' | plutil -extract CFBundleShortVersionString raw -o - -)"
-WORK="$ROOT/out/sim/$VERSION"
-APP="$WORK/Payload/Spotify.app"
+[[ "$VERSION" =~ ^[0-9][0-9.]*$ ]] || { echo "invalid Spotify version: $VERSION" >&2; exit 1; }
+SIM="$ROOT/out/sim"
+WORK="$SIM/$VERSION"
+CACHE="$SIM/.base-cache"
+mkdir -p "$CACHE"
+exec 9>>"$SIM/.build-lock"
+python3 -I -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX)'
+TEMP="$(mktemp -d "$SIM/.stage.XXXXXX")"
+trap 'rm -rf "$TEMP"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+STAGED="$TEMP/work"
 echo "==> Spotify $VERSION -> $WORK"
-rm -rf "$WORK" && mkdir -p "$WORK"
-unzip -q "$IN" -d "$WORK"
-# Extensions and the Watch app would each need the same patching and only get in the way of installing.
-rm -rf "$APP/PlugIns" "$APP/Watch" "$APP/_CodeSignature"
-find "$APP" -name SC_Info -prune -exec rm -rf {} +
 
+apply_overlay() {
 echo "==> building the simulator shim"
 xcrun -sdk iphonesimulator clang -target arm64-apple-ios16.0-simulator -dynamiclib -Os -lobjc -framework Foundation \
   -DSG_DRIVER="${SG_DRIVER:-0}" \
@@ -56,8 +63,11 @@ if [ "$TWEAK" = 1 ]; then
     # vtool changes a platform tag, not TargetConditionals. Compile the key
     # list for its actual destination before building the retagged tweak.
     xcrun --sdk iphonesimulator clang -target arm64-apple-ios16.0-simulator -E -P -x c \
-      -imacros TargetConditionals.h "$ROOT/tweak/Sources/Shared/WireGuard/SGWGLoaderKeys.inc" > "$WORK/SGWGSimKeys.inc"
-    MAKE_FLAGS+=("Sources/Shared/WireGuard/SGWGCore.m_CFLAGS=-I\"$WORK\" -DSGWG_LOADER_KEYS='\"SGWGSimKeys.inc\"'")
+      -imacros TargetConditionals.h "$ROOT/tweak/Sources/Shared/WireGuard/SGWGLoaderKeys.inc" > "$STAGED/SGWGSimKeys.inc"
+    if ! cmp -s "$STAGED/SGWGSimKeys.inc" "$SIM/SGWGSimKeys.inc"; then
+      cp "$STAGED/SGWGSimKeys.inc" "$SIM/SGWGSimKeys.inc"
+    fi
+    MAKE_FLAGS+=("Sources/Shared/WireGuard/SGWGCore.m_CFLAGS=-I\"$SIM\" -DSGWG_LOADER_KEYS='\"SGWGSimKeys.inc\"'")
   fi
   STAMP="$ROOT/tweak/.theos/obj-sim/sim-flags"
   CLEAN=""
@@ -80,24 +90,42 @@ if [ "$TWEAK" = 1 ]; then
   if [ "${WIREGUARD:-0}" = 1 ]; then
     cp "$ROOT/WireGuard/THIRD_PARTY_LICENSES.txt" "$APP/Retrine.bundle/WireGuard-THIRD_PARTY_LICENSES.txt"
     cp "$ROOT/WireGuard/build/libsgwg.dylib" "$APP/Frameworks/"
+    retag "$APP/Frameworks/libsgwg.dylib"
+    codesign -f -s - "$APP/Frameworks/libsgwg.dylib"
   else
     rm -f "$APP/Frameworks/libsgwg.dylib"
   fi
+  retag "$DYLIB"
+  codesign -f -s - "$DYLIB"
 fi
+codesign -f -s - "$APP/Frameworks/libretrinesim.dylib"
+codesign -f -s - "$APP"
+}
 
-echo "==> iOS -> iOS Simulator"
-find "$APP" -type f | while read -r f; do
-  file -b "$f" | grep -q '^Mach-O' || continue
-  vtool -show-build "$f" | grep -q 'platform IOS$' || continue
-  read -r minos sdk < <(vtool -show-build "$f" | awk '/minos/{m=$2} / sdk /{s=$2} END{print m, s}')
+retag() {
+  local f="$1" info minos sdk
+  info="$(vtool -show-build "$f")"
+  grep -q 'platform IOS$' <<< "$info" || return 0
+  read -r minos sdk < <(awk '/minos/{m=$2} / sdk /{s=$2} END{print m, s}' <<< "$info")
   vtool -set-build-version 7 "${minos:-16.0}" "${sdk:-26.0}" -replace -output "$f" "$f" 2>/dev/null
+}
+
+prepare_base() {
+local APP="$STAGED/Payload/Spotify.app" f
+unzip -q "$IN" -d "$STAGED"
+rm -rf "$APP/PlugIns" "$APP/Watch" "$APP/_CodeSignature"
+find "$APP" -name SC_Info -prune -exec rm -rf {} +
+echo "==> iOS -> iOS Simulator"
+find "$APP" -type f -print0 | while IFS= read -r -d '' f; do
+  file -b "$f" | grep -q '^Mach-O' || continue
+  retag "$f"
 done
 
 # Signed ad hoc, macOS refuses to spawn a process whose signature carries entitlements like
 # application-identifier (error 163). The simulator reads them from __TEXT,__entitlements instead, the
 # section Xcode links into simulator builds; without keychain-access-groups every keychain call fails
 # (-34018) and Spotify quits on its own a few seconds in.
-ENTS="$WORK/ents.plist"
+local ENTS="$STAGED/ents.plist"
 cat > "$ENTS" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -151,9 +179,44 @@ open(path, "wb").write(data)
 print(f"    {sect} added")
 PY
 
-# Frameworks and dylibs first, the app last, so its seal covers their new signatures.
-find "$APP/Frameworks" -depth 1 \( -name '*.framework' -o -name '*.dylib' \) -exec codesign -f -s - {} \; 2>/dev/null
-codesign -f -s - "$APP" 2>/dev/null
+for f in "$APP"/Frameworks/*.{framework,dylib}; do
+  [ -e "$f" ] || continue
+  codesign -f -s - "$f"
+done
+}
+
+IPA_HASH="$(shasum -a 256 < "$IN")"
+KEY="$({ echo "$IPA_HASH"; declare -f retag prepare_base; } | shasum -a 256 | awk '{print $1}')"
+BASE="$CACHE/$KEY"
+if [ ! -d "$BASE" ]; then
+  prepare_base
+  mv "$STAGED" "$BASE"
+fi
+if ! cp -cR "$BASE" "$STAGED" 2>/dev/null; then
+  rm -rf "$STAGED"
+  cp -R "$BASE" "$STAGED"
+fi
+python3 -I - "$BASE" "$TEMP" <<'PY'
+import os, pathlib, re, sys
+base, temp = map(pathlib.Path, sys.argv[1:])
+os.utime(base)
+others = [p for p in base.parent.iterdir() if p != base and re.fullmatch("[a-f0-9]{64}", p.name)]
+for old in sorted(others, key=lambda p: p.stat().st_mtime_ns, reverse=True)[1:]:
+    old.rename(temp / old.name)
+PY
+APP="$STAGED/Payload/Spotify.app"
+apply_overlay
+python3 -I - "$STAGED" "$WORK" <<'PY'
+import ctypes, os, sys
+staged, work = sys.argv[1:]
+if os.path.exists(work):
+    RENAME_SWAP = 0x00000002
+    if ctypes.CDLL(None, use_errno=True).renamex_np(os.fsencode(staged), os.fsencode(work), RENAME_SWAP):
+        raise OSError(ctypes.get_errno(), os.strerror(ctypes.get_errno()))
+else:
+    os.rename(staged, work)
+PY
+APP="$WORK/Payload/Spotify.app"
 
 UDID="$(xcrun simctl list devices -j | python3 -I -c '
 import json, sys

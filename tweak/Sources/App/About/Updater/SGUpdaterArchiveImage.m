@@ -1,10 +1,21 @@
 #import "SGUpdaterArchive.h"
 #import <mach-o/loader.h>
+#import <mach-o/fat.h>
 #import <sys/stat.h>
 
 NSString *const SGUpdaterTweakPath = @"Frameworks/spotifyglass.dylib";
 NSString *const SGUpdaterGroupPath = @"Frameworks/SpotifyGlassAppGroups.dylib";
 NSString *const SGUpdaterSubstratePath = @"Frameworks/CydiaSubstrate.framework";
+
+BOOL SGUpdaterResource(NSURL *url, off_t size) {
+    uint32_t magic;
+    if (size < (off_t)sizeof magic) return YES;
+    FILE *input = fopen(url.fileSystemRepresentation, "rb");
+    if (!input) return NO;
+    BOOL read = fread(&magic, sizeof magic, 1, input) == 1;
+    fclose(input);
+    return read && magic != MH_MAGIC_64 && magic != MH_MAGIC && magic != FAT_CIGAM && magic != FAT_CIGAM_64;
+}
 
 typedef NS_ENUM(NSUInteger, ImageRole) {
     Installed, Base, Shared, Library, Extension, Widget
@@ -114,5 +125,9 @@ BOOL SGUpdaterLibrary(NSURL *url, BOOL *needsSubstrate) {
 }
 
 BOOL SGUpdaterExtension(NSURL *url, BOOL spotifyWidget) {
-    return image(url, spotifyWidget ? Widget : Extension, NO, NULL) && !chmod(url.fileSystemRepresentation, 0755);
+    return (spotifyWidget ? SGUpdaterLoadsGroups(url) : image(url, Extension, NO, NULL)) && !chmod(url.fileSystemRepresentation, 0755);
+}
+
+BOOL SGUpdaterLoadsGroups(NSURL *url) {
+    return image(url, Widget, NO, NULL);
 }

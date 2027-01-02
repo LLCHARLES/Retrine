@@ -15,6 +15,6 @@ BOOL SGLocalMusicObservationContract(Class stateClass, Class trackClass);
 BOOL SGLocalMusicPlaybackAvailable(void);
 NSString *SGLocalMusicVerifiedURI(NSString *name, NSArray *identity);
 BOOL SGLocalMusicCanPlaySongs(NSArray<SGLocalMusicSong *> *songs);
-// Main-thread commands. Queue operations deliberately accept exactly one song.
+// Main-thread commands.
 void SGLocalMusicPlay(NSArray<SGLocalMusicSong *> *songs, BOOL shuffle, void (^done)(NSError *));
-void SGLocalMusicQueue(SGLocalMusicSong *song, BOOL next, void (^done)(NSError *));
+void SGLocalMusicQueue(NSArray<SGLocalMusicSong *> *songs, BOOL next, void (^done)(NSError *));

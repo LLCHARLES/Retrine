@@ -4,8 +4,7 @@
 #import <stdatomic.h>
 #import "Shared/Sing/SGSingSeparator.h"
 
-// A model that hands back the parts of its input's spectrum in the bands it is given, one per stem, on either model's
-// layout: a voice model with one band, Instruments with three.
+// A model that hands back one band per stem: one tensor for Voice or Instruments, five for SingSix.
 @interface SGBandModel : MLModel
 @property (nonatomic, copy) NSArray<NSArray<NSNumber *> *> *bands;   // from and to, in Hz
 @property (nonatomic) double seconds;
@@ -22,7 +21,7 @@
 @end
 
 @implementation SGBandModel
-- (NSString *)output { return _bands.count > 1 ? @"stems_spectrum" : @"vocals_spectrum"; }
+- (NSString *)output { return _bands.count == 5 ? @"drums_spectrum" : _bands.count > 1 ? @"stems_spectrum" : @"vocals_spectrum"; }
 - (MLModelDescription *)modelDescription {
     SGBandDescription *description = [SGBandDescription new];
     description.output = self.output;
@@ -51,10 +50,23 @@
                     if (hz >= self.bands[s][0].doubleValue && hz < self.bands[s][1].doubleValue) memcpy((float *)to + (s * rows + r) * row, (const float *)from + r * row, row * sizeof(float));
                 }
             }
-            if (self.poison) *(float *)to = NAN;
+            if (self.poison) ((float *)to)[(stems - 1) * rows * row] = NAN;
         }];
     }];
-    return [[MLDictionaryFeatureProvider alloc] initWithDictionary:@{self.output: answer} error:error];
+    if (stems != 5) return [[MLDictionaryFeatureProvider alloc] initWithDictionary:@{self.output: answer} error:error];
+    if (![input.shape isEqual:@[@1, @2050, @173, @2]]) return nil;
+    NSArray *names = @[@"vocals_spectrum", @"drums_spectrum", @"bass_spectrum", @"guitar_spectrum", @"piano_spectrum"];
+    NSMutableDictionary *outputs = [NSMutableDictionary dictionary];
+    [answer getBytesWithHandler:^(const void *source, NSInteger size) {
+        for (int s = 0; s < stems; s++) {
+            MLMultiArray *part = [[MLMultiArray alloc] initWithShape:input.shape dataType:MLMultiArrayDataTypeFloat32 error:nil];
+            [part getMutableBytesWithHandler:^(void *to, NSInteger room, NSArray<NSNumber *> *strides) {
+                memcpy(to, (const uint8_t *)source + s * room, room);
+            }];
+            outputs[names[s]] = part;
+        }
+    }];
+    return [[MLDictionaryFeatureProvider alloc] initWithDictionary:outputs error:error];
 }
 @end
 

@@ -74,6 +74,31 @@ __attribute__((objc_runtime_name("CreatorPages_ReleasesPageImpl.ReleasesViewCont
 @interface ReleasesPage : UIViewController @end
 @implementation ReleasesPage @end
 
+__attribute__((objc_runtime_name("ListUXPlatform_FreeTierPlaylistImpl.FTPSearchViewController")))
+@interface PlaylistFindPage : UIViewController @end
+@implementation PlaylistFindPage @end
+
+static void checkFindViewport(UIView *host, BOOL redesign) {
+    PlaylistFindPage *page = [PlaylistFindPage new];
+    page.view.frame = CGRectMake(0, 0, 428, 926);
+    [host addSubview:page.view];
+    UICollectionView *list = [[UICollectionView alloc] initWithFrame:CGRectZero collectionViewLayout:[UICollectionViewFlowLayout new]];
+    list.accessibilityIdentifier = @"SPTFreeTierPlaylistSearchTableView";
+    list.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    list.contentInset = UIEdgeInsetsMake(0, 0, 8, 0);
+    [page.view addSubview:list];
+    // Spotify lays out against the expanded player again on scroll and the keyboard while editing.
+    for (NSNumber *bottom in @[@770, @770, @606, @770]) {
+        list.frame = CGRectMake(0, 96, 428, bottom.doubleValue - 96);
+        [page viewDidLayoutSubviews];
+        CGFloat edge = CGRectGetMaxY(list.frame);
+        HARNESS_CHECK(edge == (redesign ? 926 : bottom.doubleValue) && list.frame.origin.y == 96);
+        HARNESS_CHECK(edge - list.adjustedContentInset.bottom == bottom.doubleValue - 8);
+        if (redesign) HARNESS_CHECK(list.verticalScrollIndicatorInsets.bottom == list.contentInset.bottom);
+    }
+    [page.view removeFromSuperview];
+}
+
 __attribute__((objc_runtime_name("Campfire_ChatPageImpl.ChatPageViewController")))
 @interface ChatPage : UIViewController @end
 @implementation ChatPage @end
@@ -664,6 +689,7 @@ static SGModRow *thumbed(SGModRow *row) {
         HarnessWhen(@"Studio mounted", ^BOOL { return self.table.window.windowScene && self.table.tableHeaderView.window; }, ^{
             BOOL redesign = [args containsObject:@"redesign"];
             HARNESS_CHECK(SGRedesignedUI() == redesign && SGRedesignedUIStored() == redesign);
+            checkFindViewport(self.nav.view, redesign);
             [self checkStudio:CGSizeMake(1194, 834) regular:YES scrolledAway:NO];
             [self checkStudio:CGSizeMake(834, 1194) regular:YES scrolledAway:NO];
             [self checkStudio:CGSizeMake(390, 844) regular:NO scrolledAway:NO];
@@ -692,6 +718,14 @@ static SGModRow *thumbed(SGModRow *row) {
             puts("PASS Add songs row reuse and glass");
             exit(0);
         }
+    }
+    if ([args containsObject:@"solid-back"]) {
+        extern void HarnessCheckSolidBackButton(UIView *);
+        HarnessCheckSolidBackButton(self.nav.view);
+        // Or the next launch below iOS 26 takes this one for a hang and starts native (SGUIMode.m).
+        SGRestartPrepareExit();
+        puts("PASS solid back button over the artist's photo and reused");
+        exit(0);
     }
     if ([args containsObject:@"header-back"]) {
         extern void HarnessCheckBackButton(UIView *);

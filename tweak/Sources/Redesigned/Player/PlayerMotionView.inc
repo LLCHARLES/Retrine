@@ -62,6 +62,7 @@
     CAGradientLayer *_scrim;   // a still's only: black from the top fading out under the header's controls
     NSMutableData *_luminances;   // of the frames measured so far
     BOOL _lyricsUp;
+    BOOL _softCovered;   // the lyrics' blur is whole, so the foot's own can go where that one takes it in (lyricsBlurFoot)
     BOOL _dimTopOnly;   // the dim's colors are the band's only (dimColors)
     NSUInteger _blurTurn;   // counts the lyrics' turns, so a fade cut short leaves the filter to the turn after it
     CGFloat _aspect;
@@ -420,6 +421,10 @@ static CGImageRef headOf(CGImageRef cover) CF_RETURNS_RETAINED {
     if (blurred == _lyricsUp) return;
     if (self == sg_motion) SGRBackdropInkFollow(animated ? SGRCrossfade : 0);
     _lyricsUp = blurred;
+    if (!blurred && _softCovered) {
+        _softCovered = NO;
+        [self setNeedsLayout];
+    }
     if (_fullWidthCover) {
         void (^apply)(void) = ^{ self->_picture.alpha = blurred ? 0 : 1; };
         if (animated) SGRAnimate(SGRMotionFade, apply, nil);
@@ -450,11 +455,35 @@ static CGImageRef headOf(CGImageRef cover) CF_RETURNS_RETAINED {
     _dim.colors = dimColors(blurred, NO);
     _dimTopOnly = NO;
     [self updateDim];
+    if (!animated) {
+        // One still running would carry the blur on past the value set here, over a foot that has given up its own.
+        [layer removeAnimationForKey:@"lyricsBlur"];
+        [_soft removeAnimationForKey:@"opacity"];
+    }
+    float foot = [self lyricsBlurFoot] ? 0 : 1, footFrom = (_soft.presentationLayer ?: _soft).opacity;
+    if (_soft.opacity != foot) {
+        _soft.opacity = foot;
+        if (animated) {
+            // Most of it goes late and is back early, while the lyrics' blur is strong: on the implicit curve half of
+            // it is gone over a clip that is still nearly sharp.
+            CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
+            fade.fromValue = @(footFrom);
+            fade.toValue = @(foot);
+            fade.duration = SGRCrossfade;
+            fade.timingFunction = [CAMediaTimingFunction functionWithName:blurred ? kCAMediaTimingFunctionEaseIn : kCAMediaTimingFunctionEaseOut];
+            [_soft addAnimation:fade forKey:@"opacity"];
+        }
+    }
     if (layer.filters) {
         __weak SGRPlayerMotionView *weakSelf = self;
         [CATransaction setCompletionBlock:^{
             SGRPlayerMotionView *view = weakSelf;
-            if (!view || view->_blurTurn != turn || view->_lyricsUp) return;
+            if (!view || view->_blurTurn != turn) return;
+            if (view->_lyricsUp) {
+                view->_softCovered = YES;
+                [view setNeedsLayout];
+                return;
+            }
             view->_picture.layer.filters = nil;
             view->_picture.layer.shouldRasterize = NO;
         }];

@@ -459,6 +459,54 @@ void SGWGSetStateCallback(uintptr_t callback, uintptr_t gate) { if (!getenv("SGW
 
 static void drain(void) { dispatch_sync(gQueue, ^{}); }
 
+static void checkBindRecovery(void) {
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    unsigned before = rebinds;
+    presenterAvailable = YES;
+    [center postNotificationName:@"UIApplicationDidBecomeActiveNotification" object:nil];
+    EngineChanged(SGWGEngineUnavailable);
+    dispatch_sync(gQueue, ^{ CHECK(!SGWGReady() && !fireRecovery() && rebinds == before); });
+    [center postNotificationName:@"UIApplicationWillResignActiveNotification" object:nil];
+    EngineChanged(SGWGEngineBindExhausted);
+    dispatch_sync(gQueue, ^{ CHECK(!fireRecovery()); });
+    [center postNotificationName:@"UIApplicationDidBecomeActiveNotification" object:nil];
+    dispatch_sync(gQueue, ^{
+        CHECK(fireRecovery() && rebinds == before + 1);
+        CHECK(!SGWGHealthy() && !ProxyAdmitted());
+    });
+    EngineChanged(SGWGEngineUnavailable);
+    EngineChanged(SGWGEngineBindExhausted);
+    dispatch_sync(gQueue, ^{
+        PathUpdated(@"wifi", YES);
+        CHECK(!fireRecovery() && rebinds == before + 1);
+    });
+    [center postNotificationName:@"UIApplicationWillResignActiveNotification" object:nil];
+    dispatch_sync(gQueue, ^{ CHECK(!fireRecovery()); });
+    [center postNotificationName:@"UIApplicationDidBecomeActiveNotification" object:nil];
+    dispatch_sync(gQueue, ^{
+        CHECK(!fireRecovery());
+        PathUpdated(@"cell", YES);
+    });
+    drain();
+    CHECK(rebinds == before + 2);
+    EngineChanged(SGWGEngineUnavailable);
+    EngineChanged(SGWGEngineBindExhausted);
+    dispatch_sync(gQueue, ^{ CHECK(fireRecovery() && rebinds == before + 3 && !SGWGReady()); });
+    [center postNotificationName:@"UIApplicationWillEnterForegroundNotification" object:nil];
+    drain();
+    drain();
+    CHECK(rebinds == before + 4);
+    EngineChanged(SGWGEngineUnavailable);
+    EngineChanged(SGWGEngineBindExhausted);
+    dispatch_sync(gQueue, ^{ CHECK(fireRecovery() && rebinds == before + 5 && !SGWGHealthy()); });
+    EngineChanged(SGWGEngineAvailable);
+    dispatch_sync(gQueue, ^{ CHECK(SGWGReady() && !fireRecovery()); });
+    EngineChanged(SGWGEngineUnavailable);
+    EngineChanged(SGWGEngineBindExhausted);
+    dispatch_sync(gQueue, ^{ CHECK(fireRecovery() && rebinds == before + 6); });
+    presenterAvailable = NO;
+}
+
 static void imageBurst(void) {
     for (int i = 0; i < 100; ++i) {
         registeredRemove(NULL, 0);
@@ -564,10 +612,22 @@ static void checkLyricsRouting(void) {
         @"https://unknown-lyrics-files.example/song.ttml", @"https://user:pass@genius.com/",
         @"https://genius.com:444/", @"http://c.y.qq.com/", @"https://c.y.qq.com:444/"];
     Class direct = NSClassFromString(@"SGWGLyricsDirectProtocol");
+    id savedMirror = [defaults objectForKey:SGKeyLrcLibBaseURL];
     for (NSInteger mode = 0; mode <= 2; mode++) {
         [defaults setObject:@{@"lyricsRoute": @(mode)} forKey:@"spotifyglass.wireguard"];
         for (NSNumber *ready in @[@NO, @YES]) {
             gReady = ready.boolValue; gEngineReady = ready.boolValue;
+            for (NSString *base in @[@"http://192.168.0.9:8080/lrc", @"https://mirror.example", @"https://genius.com/lrc"]) {
+                [defaults setObject:base forKey:SGKeyLrcLibBaseURL];
+                NSMutableURLRequest *mirror = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:[base stringByAppendingString:@"/api/search"]]];
+                CHECK(![direct canInitWithRequest:mirror]);
+                SGLyricsMarkRequest(mirror);
+                BOOL allowed = mode == SGWGLyricsAllDirect;
+                CHECK([direct canInitWithRequest:mirror] == allowed);
+                CHECK([SGWGUnavailableProtocol canInitWithRequest:mirror] == (!ready.boolValue && !allowed));
+                CHECK([SGWGBlockedURLProtocol canInitWithRequest:mirror] == !allowed);
+            }
+            [defaults removeObjectForKey:SGKeyLrcLibBaseURL];
             for (NSString *url in [genius arrayByAddingObjectsFromArray:[other arrayByAddingObjectsFromArray:protected]]) {
                 NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:url]];
                 CHECK(![direct canInitWithRequest:request]);
@@ -588,6 +648,8 @@ static void checkLyricsRouting(void) {
     SGLyricsMarkRequest(changed);
     changed.URL = [NSURL URLWithString:@"https://api.deezer.com/search"];
     CHECK(![direct canInitWithRequest:changed]);
+    if (savedMirror) [defaults setObject:savedMirror forKey:SGKeyLrcLibBaseURL];
+    else [defaults removeObjectForKey:SGKeyLrcLibBaseURL];
     if (saved) [defaults setObject:saved forKey:@"spotifyglass.wireguard"];
     else [defaults removeObjectForKey:@"spotifyglass.wireguard"];
     puts("PASS lyrics modes, exact HTTPS hosts, lookalikes, Spotify isolation and unavailable guards");
@@ -1380,8 +1442,7 @@ int main(int argc, char **argv) {
             CHECK(SGWGReady() == admitted);
             if (admitted) {
                 dispatch_sync(gQueue, ^{ CHECK(fireRecovery() == 0); });
-                EngineChanged(SGWGEngineUnavailable);
-                dispatch_sync(gQueue, ^{ CHECK(!SGWGReady() && fireRecovery() == 1); });
+                checkBindRecovery();
                 EngineChanged(SGWGEngineAvailable);
                 dispatch_sync(gQueue, ^{ CHECK(SGWGReady() && fireRecovery() == 0); });
                 dispatch_sync(gQueue, ^{ RefuseListener(); });

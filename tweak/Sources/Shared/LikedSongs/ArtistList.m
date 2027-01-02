@@ -1,5 +1,6 @@
 #import "ArtistList.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/WireGuard/SGWGABI.h"
 #import <objc/runtime.h>
 
 static char queueKey;
@@ -57,6 +58,23 @@ static NSString *nameOf(id<SGArtistTrack> item) {
     return name;
 }
 
+static NSArray *albumRow(NSString *album, id<SGArtistTrack> track) {
+    Class cls = object_getClass(track);
+    NSURL *url = SGWGMethodMatches(class_getInstanceMethod(cls, @selector(albumURL)), "@", @[]) ? track.albumURL : nil;
+    NSString *identity = [url isKindOfClass:NSURL.class] ? url.absoluteString : nil;
+    NSUInteger disc = SGWGMethodMatches(class_getInstanceMethod(cls, @selector(discNumber)), @encode(NSUInteger), @[])
+        ? track.discNumber : 0;
+    NSUInteger number = SGWGMethodMatches(class_getInstanceMethod(cls, @selector(trackNumber)), @encode(NSUInteger), @[])
+        ? track.trackNumber : 0;
+    return @[album, track, identity ?: @"", @(disc), @(number)];
+}
+
+static NSComparisonResult comparePosition(NSNumber *left, NSNumber *right) {
+    if (!left.unsignedIntegerValue || !right.unsignedIntegerValue)
+        return [right compare:left];
+    return [left compare:right];
+}
+
 @implementation SGArtistList
 - (instancetype)init {
     if (!(self = [super init])) return nil;
@@ -98,12 +116,18 @@ static NSString *nameOf(id<SGArtistTrack> item) {
         if (needle.length && ![title containsString:needle] && ![album containsString:needle] &&
             ![artist containsString:needle]) continue;
         if (order == SGArtistRecent) [tracks addObject:track];
-        else [rows addObject:@[order == SGArtistAlbum ? album : order == SGArtistName ? artist : title, track]];
+        else if (order == SGArtistAlbum) [rows addObject:albumRow(album, track)];
+        else [rows addObject:@[order == SGArtistName ? artist : title, track]];
     }
     if (order == SGArtistRecent) return tracks;
     // Keep the feed order for equal keys, including unavailable fields.
     [rows sortWithOptions:NSSortStable usingComparator:^NSComparisonResult(NSArray *a, NSArray *b) {
-        return SGCompareSongNames(a[0], b[0]);
+        NSComparisonResult result = SGCompareSongNames(a[0], b[0]);
+        if (result != NSOrderedSame || order != SGArtistAlbum) return result;
+        result = [a[2] compare:b[2] options:NSLiteralSearch];
+        if (result != NSOrderedSame) return result;
+        result = comparePosition(a[3], b[3]);
+        return result != NSOrderedSame ? result : comparePosition(a[4], b[4]);
     }];
     for (NSArray *row in rows) [tracks addObject:row[1]];
     return tracks;

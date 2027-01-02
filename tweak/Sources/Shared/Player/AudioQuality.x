@@ -15,6 +15,14 @@ static const CGFloat kFontSize = 11, kFontMax = 15, kPadX = 7, kPadY = 2, kGlyph
 // semibold, the times' too: the two read alike. Over a light backdrop the redesign raises both again, and draws them
 // plain where plusL cannot see what is behind (SGAudioQualitySetRedesignedInk).
 static const CGFloat kRedesignPadY = 2.6, kRedesignCornerShare = 0.25, kRedesignFillLight = 17 / 255.0, kRedesignInkLight = 0.40;
+// Stage's Dolby Atmos in either look, measured on the Music app's player (3x): no fill, the double-D as tall as the
+// capitals (28 px) and on their baseline, Avenir geometric type (Medium "Dolby", Roman "Atmos") slightly tighter than
+// default tracking and word spacing so the lockup matches the brand wordmark. The shares are of the mark's height, the
+// gap's of the capitals', and the kerns' of the font's point size.
+static NSString *const kAtmosFontName = @"Avenir-Medium", *const kAtmosSecondaryFontName = @"Avenir-Roman";
+static const CGFloat kAtmosFontSize = 13, kAtmosFontMax = 18, kAtmosPadX = 2, kAtmosPadY = 1, kAtmosGapShare = 0.2;
+static const CGFloat kAtmosStubShare = 1 / 7.0, kAtmosSplitShare = 0.11;
+static const CGFloat kAtmosKernShare = -0.016, kAtmosWordSpaceKernShare = -0.10;
 // Kept clear between the badge and either time, and around the badge for a finger.
 static const CGFloat kTimeGap = 8, kTouchOutset = 4;
 static const NSTimeInterval kFade = 0.25;
@@ -157,6 +165,7 @@ static void hideBadge(UIView *badge);
 
 #import "Shared/AutoMix/SGTransitionActivity.h"
 #import "Shared/Sing/Sing.h"
+#import "Shared/Sing/SGStageReady.h"
 static SGAudioQualityTransitionStatus sg_status;
 
 void SGAudioQualitySettingChanged(void) {
@@ -444,6 +453,56 @@ static void checkDetails(void) {
 
 #pragma mark - the badge
 
+static CGFloat onPixels(CGFloat value, CGFloat scale) {
+    return round(value * scale) / scale;
+}
+
+// The double-D: two solid D's rounded toward each other, each a flat outer edge, a short stub and a half circle.
+typedef struct {
+    CGFloat height, half, split, width;
+} SGAtmosMark;
+
+static SGAtmosMark atmosMark(UIFont *font, CGFloat scale) {
+    SGAtmosMark mark;
+    mark.height = onPixels(font.capHeight, scale);
+    mark.half = onPixels(mark.height * (0.5 + kAtmosStubShare), scale);
+    mark.split = MAX(1 / scale, onPixels(mark.height * kAtmosSplitShare, scale));
+    mark.width = 2 * mark.half + mark.split;
+    return mark;
+}
+
+static void addAtmosMark(CGContextRef context, SGAtmosMark mark, CGPoint origin) {
+    CGFloat radius = mark.height / 2, stub = mark.half - radius;
+    CGFloat left = origin.x, right = left + mark.width, top = origin.y, bottom = top + mark.height;
+    CGContextMoveToPoint(context, left, top);
+    CGContextAddArc(context, left + stub, top + radius, radius, -M_PI_2, M_PI_2, 0);
+    CGContextAddLineToPoint(context, left, bottom);
+    CGContextClosePath(context);
+    CGContextMoveToPoint(context, right, top);
+    CGContextAddArc(context, right - stub, top + radius, radius, -M_PI_2, M_PI_2, 1);
+    CGContextAddLineToPoint(context, right, bottom);
+    CGContextClosePath(context);
+}
+
+static NSAttributedString *atmosAttributedText(NSString *text, UIFont *font, UIColor *ink) {
+    NSString *string = text ?: @"";
+    NSMutableDictionary *attributes = [NSMutableDictionary dictionaryWithObject:font forKey:NSFontAttributeName];
+    if (ink) attributes[NSForegroundColorAttributeName] = ink;
+    NSMutableAttributedString *attributed = [[NSMutableAttributedString alloc] initWithString:string attributes:attributes];
+    CGFloat kern = font.pointSize * kAtmosKernShare;
+    if (string.length > 1) [attributed addAttribute:NSKernAttributeName value:@(kern) range:NSMakeRange(0, string.length - 1)];
+    NSRange space = [string rangeOfString:@" "];
+    if (space.location != NSNotFound && NSMaxRange(space) < string.length) {
+        [attributed addAttribute:NSKernAttributeName value:@(kern + font.pointSize * kAtmosWordSpaceKernShare) range:space];
+        UIFont *secondary = [font.fontName isEqualToString:kAtmosFontName]
+            ? [UIFont fontWithName:kAtmosSecondaryFontName size:font.pointSize]
+            : [UIFont systemFontOfSize:font.pointSize weight:UIFontWeightRegular];
+        if (secondary) [attributed addAttribute:NSFontAttributeName value:secondary
+                                          range:NSMakeRange(NSMaxRange(space), string.length - NSMaxRange(space))];
+    }
+    return attributed;
+}
+
 @class SGAudioQualityBadge;
 
 // The badge's tap. The unit after the times (the controls) overlaps the bottom of their row and lies over it, so a
@@ -459,9 +518,12 @@ static void checkDetails(void) {
 @property (nonatomic, readonly) SGAudioTier tier;
 @property (nonatomic, readonly) SGAudioQualityTransitionStatus status;
 @property (nonatomic, copy, readonly) NSString *overrideText;
+// Drawn as the Music app's Dolby Atmos rather than as a tier's pill.
+@property (nonatomic, readonly) BOOL dolbyAtmos;
 @property (nonatomic, readonly) BOOL menuUp;
 // The redesign's words and glyph (AudioQuality.h), set before the tier.
 @property (nonatomic) BOOL redesigned;
+@property (nonatomic, weak) UIView *landscapeHost;
 // The redesign's ink, fill and whether plusL carries them, as it works them out from the backdrop behind the badge
 // (SGAudioQualitySetRedesignedInk); until then the standard ones.
 @property (nonatomic, strong) UIColor *inkColor, *fillColor;
@@ -472,7 +534,7 @@ static void checkDetails(void) {
 @property (nonatomic) BOOL shown;
 @property (nonatomic, strong) SGAudioQualityTap *tap;
 - (void)sg_open;
-- (CGFloat)widthForText:(NSString *)text;
+- (CGFloat)widthForText:(NSString *)text dolbyAtmos:(BOOL)dolbyAtmos;
 @end
 
 @implementation SGAudioQualityTap
@@ -526,13 +588,14 @@ static void checkDetails(void) {
     return YES;
 }
 
-- (void)showTier:(SGAudioTier)tier status:(SGAudioQualityTransitionStatus)status overrideText:(NSString *)overrideText {
+- (void)showTier:(SGAudioTier)tier status:(SGAudioQualityTransitionStatus)status overrideText:(NSString *)overrideText dolbyAtmos:(BOOL)dolbyAtmos {
     BOOL sameOverride = overrideText == _overrideText || [overrideText isEqualToString:_overrideText];
     BOOL wantsMenu = _redesigned && !status && sg_makeRedesignedMenu != NULL;
-    if (tier == _tier && status == _status && sameOverride && (self.showsMenuAsPrimaryAction == wantsMenu)) return;
+    if (tier == _tier && status == _status && sameOverride && dolbyAtmos == _dolbyAtmos && (self.showsMenuAsPrimaryAction == wantsMenu)) return;
     _tier = tier;
     _status = status;
     _overrideText = [overrideText copy];
+    _dolbyAtmos = dolbyAtmos;
     if (wantsMenu) {
         self.userInteractionEnabled = YES;
         if (!self.menu) self.menu = sg_makeRedesignedMenu();
@@ -542,7 +605,7 @@ static void checkDetails(void) {
         self.accessibilityTraits = UIAccessibilityTraitButton;
         self.accessibilityHint = SGL(@"player.audio_quality.menu.hint", @"Opens a menu to change it");
     } else {
-        self.userInteractionEnabled = NO;
+        self.userInteractionEnabled = _landscapeHost && !status;
         self.menu = nil;
         self.showsMenuAsPrimaryAction = NO;
         _tap.enabled = !status;
@@ -565,18 +628,39 @@ static void checkDetails(void) {
     return _redesigned ? SGAudioTierBadgeName(_tier) : SGAudioTierName(_tier);
 }
 
-- (CGFloat)widthForText:(NSString *)text {
-    UIFont *font = self.badgeFont;
-    UIImage *glyph = [self glyphIn:font];
+- (CGFloat)pixelScale {
+    return MAX(self.traitCollection.displayScale, 1);
+}
+
+- (CGFloat)widthForText:(NSString *)text dolbyAtmos:(BOOL)dolbyAtmos {
+    UIFont *font = [self fontForDolbyAtmos:dolbyAtmos];
+    if (dolbyAtmos) {
+        CGFloat textWidth = [atmosAttributedText(text, font, nil) size].width;
+        return ceil(2 * kAtmosPadX + atmosMark(font, self.pixelScale).width + font.capHeight * kAtmosGapShare + textWidth);
+    }
     CGFloat textWidth = [text ?: @"" sizeWithAttributes:@{NSFontAttributeName: font}].width;
+    UIImage *glyph = [self glyphIn:font];
     CGFloat glyphWidth = glyph ? glyph.size.width + kGlyphGap : 0;
     return ceil(2 * kPadX + glyphWidth + textWidth);
 }
 
+- (UIFont *)fontForDolbyAtmos:(BOOL)dolbyAtmos {
+    UIFont *font = dolbyAtmos
+        ? ([UIFont fontWithName:kAtmosFontName size:kAtmosFontSize] ?: [UIFont systemFontOfSize:kAtmosFontSize weight:UIFontWeightMedium])
+        : [UIFont systemFontOfSize:kFontSize weight:UIFontWeightSemibold];
+    return [[UIFontMetrics metricsForTextStyle:dolbyAtmos ? UIFontTextStyleCaption1 : UIFontTextStyleCaption2]
+        scaledFontForFont:font maximumPointSize:dolbyAtmos ? kAtmosFontMax : kFontMax compatibleWithTraitCollection:self.traitCollection];
+}
+
 - (UIFont *)badgeFont {
-    UIFontWeight weight = UIFontWeightSemibold;
-    return [[UIFontMetrics metricsForTextStyle:UIFontTextStyleCaption2] scaledFontForFont:[UIFont systemFontOfSize:kFontSize weight:weight]
-                                                                       maximumPointSize:kFontMax compatibleWithTraitCollection:self.traitCollection];
+    return [self fontForDolbyAtmos:_dolbyAtmos];
+}
+
+// From the badge's top. Dolby Atmos's is on a pixel, as the mark's flat edges stand on it.
+- (CGFloat)textBaseline {
+    UIFont *font = self.badgeFont;
+    CGFloat baseline = self.bounds.size.height / 2 - font.lineHeight / 2 + font.ascender;
+    return _dolbyAtmos ? onPixels(baseline, self.pixelScale) : baseline;
 }
 
 // The redesign's light added to the backdrop, unless Increase Contrast asks for the label colors' more opaque look.
@@ -615,14 +699,24 @@ static void checkDetails(void) {
 }
 
 - (CGSize)sizeThatFits:(CGSize)size {
-    UIFont *font = self.badgeFont;
-    UIImage *glyph = [self glyphIn:font];
-    CGFloat text = [self.text ?: @"" sizeWithAttributes:@{NSFontAttributeName: font}].width;
-    CGFloat glyphWidth = glyph ? glyph.size.width + kGlyphGap : 0;
-    if (!_redesigned) return CGSizeMake(ceil(2 * kPadX + glyphWidth + text), ceil(font.lineHeight + 2 * kPadY));
+    CGFloat line = self.badgeFont.lineHeight, width = [self widthForText:self.text dolbyAtmos:_dolbyAtmos];
+    if (!_redesigned && !_dolbyAtmos) return CGSizeMake(width, ceil(line + 2 * kPadY));
     // On the screen's pixels rather than whole points, which would add up to a point to the measured height.
-    CGFloat scale = MAX(self.traitCollection.displayScale, 1);
-    return CGSizeMake(ceil(2 * kPadX + glyphWidth + text), round((font.lineHeight + 2 * kRedesignPadY) * scale) / scale);
+    return CGSizeMake(width, onPixels(line + 2 * (_dolbyAtmos ? kAtmosPadY : kRedesignPadY), self.pixelScale));
+}
+
+// The brand's lockup, left to right in every language.
+- (void)drawDolbyAtmosIn:(CGContextRef)context ink:(UIColor *)ink {
+    UIFont *font = self.badgeFont;
+    NSAttributedString *attributed = atmosAttributedText(self.text, font, ink);
+    CGFloat scale = self.pixelScale, baseline = self.textBaseline;
+    SGAtmosMark mark = atmosMark(font, scale);
+    CGFloat lead = mark.width + font.capHeight * kAtmosGapShare;
+    CGFloat x = onPixels(CGRectGetMidX(self.bounds) - (lead + attributed.size.width) / 2, scale);
+    addAtmosMark(context, mark, CGPointMake(x, baseline - mark.height));
+    [ink setFill];
+    CGContextFillPath(context);
+    [attributed drawAtPoint:CGPointMake(x + lead, baseline - font.ascender)];
 }
 
 - (void)drawRect:(CGRect)rect {
@@ -632,19 +726,23 @@ static void checkDetails(void) {
     CGContextRef context = UIGraphicsGetCurrentContext();
     UIColor *ink = lit ? (_inkColor ?: [UIColor colorWithWhite:1 alpha:kRedesignInkLight])
                        : (_redesigned ? UIColor.whiteColor : [UIColor.secondaryLabelColor resolvedColorWithTraitCollection:traits]);
-    UIColor *fill = lit ? (_fillColor ?: [UIColor colorWithWhite:1 alpha:kRedesignFillLight])
-                        : (_redesigned ? [UIColor colorWithWhite:1 alpha:0.28] : [UIColor.quaternaryLabelColor resolvedColorWithTraitCollection:traits]);
     if (_redesigned && self.highlighted) ink = [ink colorWithAlphaComponent:CGColorGetAlpha(ink.CGColor) * 0.5];
+    UIColor *fill = (lit || _landscapeHost) ? (_fillColor ?: [UIColor colorWithWhite:1 alpha:kRedesignFillLight])
+                        : (_redesigned ? [UIColor colorWithWhite:1 alpha:0.28] : [UIColor.quaternaryLabelColor resolvedColorWithTraitCollection:traits]);
     [fill setFill];
-    if (_redesigned) {
+    if (_redesigned && (!_dolbyAtmos || _landscapeHost)) {
         // Circular corners: the Music app's edge follows a circle's, not UIBezierPath's continuous curve.
         CGFloat radius = bounds.size.height * kRedesignCornerShare;
         CGPathRef shape = CGPathCreateWithRoundedRect(bounds, radius, radius, NULL);
         CGContextAddPath(context, shape);
         CGContextFillPath(context);
         CGPathRelease(shape);
-    } else {
+    } else if (!_dolbyAtmos) {
         [[UIBezierPath bezierPathWithRoundedRect:bounds cornerRadius:bounds.size.height / 2] fill];
+    }
+    if (_dolbyAtmos) {
+        [self drawDolbyAtmosIn:context ink:ink];
+        return;
     }
     // The ink adds its light to the fill's, as the Music app's does over its own.
     CGBlendMode inkBlend = self.adds ? kCGBlendModePlusLighter : kCGBlendModeNormal;
@@ -668,6 +766,7 @@ static void checkDetails(void) {
 }
 
 - (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
+    if (_landscapeHost) return CGRectContainsPoint(self.bounds, point);
     if (_redesigned && self.showsMenuAsPrimaryAction) {
         return CGRectContainsPoint(UIEdgeInsetsInsetRect(self.bounds, UIEdgeInsetsMake(-1, -4, -23, -4)), point);
     }
@@ -694,7 +793,7 @@ static void checkDetails(void) {
     [super contextMenuInteraction:interaction willEndForConfiguration:configuration animator:animator];
     void (^closed)(void) = ^{
         self->_menuUp = NO;
-        [self.superview setNeedsLayout];
+        [self.landscapeHost ?: self.superview setNeedsLayout];
     };
     if (animator) [animator addCompletion:closed];
     else closed();
@@ -708,7 +807,7 @@ static void checkDetails(void) {
     }
     if (![previous.preferredContentSizeCategory isEqualToString:self.traitCollection.preferredContentSizeCategory]) {
         [self setNeedsDisplay];
-        [self.superview setNeedsLayout];
+        [self.landscapeHost ?: self.superview setNeedsLayout];
     }
 }
 
@@ -778,72 +877,81 @@ static CGFloat baselineFromTop(UILabel *label) {
     return (label.bounds.size.height - line) / 2 + line + font.descender;
 }
 
-static CGFloat onPixels(CGFloat value, CGFloat scale) {
-    return round(value * scale) / scale;
-}
-
-static void placeBadge(UIView *unit, BOOL redesigned, CGFloat timesDrop) {
+static void placeBadge(UIView *unit, BOOL redesigned, CGFloat timesDrop, UILabel *played, UILabel *left, CGFloat available) {
     if (!unit) return;
     ensureQualityActivityObserver();
     if (!sg_units) sg_units = [NSHashTable weakObjectsHashTable];
     [sg_units addObject:unit];
+    SGAudioQualityBadge *badge = objc_getAssociatedObject(unit, &kBadgeKey);
+    UIView *parent = played ? played.superview.superview : unit;
+    if (played && badge && badge.superview != parent) [parent addSubview:badge];
+    if (played && available <= 0) {
+        if (badge.shown) hideBadge(badge);
+        return;
+    }
     if (!sg_on && !sg_status) return;
     if (!qualityAppIsActive()) {
         sg_presentationDirty = YES;
         return;
     }
-    SGAudioQualityBadge *badge = objc_getAssociatedObject(unit, &kBadgeKey);
-    if (badge.menuUp) return;
+    if (badge.menuUp && !played) return;
     SGAudioTier tier = sg_status ? SGAudioTierNone : sg_shown.tier;
     BOOL hasText = sg_status || tier != SGAudioTierNone;
     if (!badge && !hasText) return;
-    UIView *take = SGFindIdentifier(unit, @"now-playing-time-take-label", &kTakeKey);
-    UIView *remaining = SGFindIdentifier(unit, @"now-playing-time-remaning-label", &kRemainingKey);
+    UIView *take = played ?: SGFindIdentifier(unit, @"now-playing-time-take-label", &kTakeKey);
+    UIView *remaining = left ?: SGFindIdentifier(unit, @"now-playing-time-remaning-label", &kRemainingKey);
     if (!badge) {
         badge = [SGAudioQualityBadge new];
         badge.redesigned = redesigned;
+        if (played) {
+            badge.landscapeHost = unit;
+            [badge addGestureRecognizer:badge.tap];
+        }
         badge.alpha = 0;
         objc_setAssociatedObject(unit, &kBadgeKey, badge, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         if (!sg_badges) sg_badges = [NSHashTable weakObjectsHashTable];
         [sg_badges addObject:badge];
         SGLog(@"audio quality: a badge in %@, times %@", NSStringFromClass(unit.nextResponder.class), take && remaining ? @"found" : @"not found");
     }
-    if (badge.superview != unit) [unit addSubview:badge];
-    else if (unit.subviews.lastObject != badge) [unit bringSubviewToFront:badge];
-    UIView *units = unit.superview;
-    if (badge.tap.view != units) {
-        [badge.tap.view removeGestureRecognizer:badge.tap];
-        [units addGestureRecognizer:badge.tap];
+    if (badge.superview != parent) [parent addSubview:badge];
+    if (!played) {
+        if (unit.subviews.lastObject != badge) [unit bringSubviewToFront:badge];
+        UIView *units = unit.superview;
+        if (badge.tap.view != units) {
+            [badge.tap.view removeGestureRecognizer:badge.tap];
+            [units addGestureRecognizer:badge.tap];
+        }
+        if (redesigned && sg_registerChip) sg_registerChip(unit, badge);
     }
-
-    if (redesigned && sg_registerChip) sg_registerChip(unit, badge);
 
     BOOL wasShown = badge.alpha > 0;
     // The redesign's iPad player keeps this time row when it turns (PlayerLyrics.x's control column or the single
     // one), so there its times and their room decide; the native look and a phone's landscape screens hide it.
-    BOOL rowTurns = redesigned && unit.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPad;
+    BOOL rowTurns = played || (redesigned && unit.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPad);
     BOOL shown = hasText && (rowTurns || !landscape(unit)) && timeShown(take, unit) && timeShown(remaining, unit);
     if (shown) {
-        CGRect a = untransformedIn(take, unit), b = untransformedIn(remaining, unit);
+        CGRect a = untransformedIn(take, parent), b = untransformedIn(remaining, parent);
         CGRect leading = CGRectGetMidX(a) <= CGRectGetMidX(b) ? a : b, trailing = CGRectGetMidX(a) <= CGRectGetMidX(b) ? b : a;
         // Under the middle of the bar, whose ends the two times line up with.
         CGFloat middle = (CGRectGetMinX(leading) + CGRectGetMaxX(trailing)) / 2;
-        CGFloat room = 2 * MIN(middle - CGRectGetMaxX(leading), CGRectGetMinX(trailing) - middle) - 2 * kTimeGap;
-        NSString *overrideText = SGAudioStageBadgeOverride(tier, !sg_status && SGFlag(SGKeyPlayerStageAtmos, NO) && SGStageSounds());
+        CGFloat room = played ? available : 2 * MIN(middle - CGRectGetMaxX(leading), CGRectGetMinX(trailing) - middle) - 2 * kTimeGap;
+        NSString *overrideText = SGAudioStageBadgeOverride(tier, !sg_status && SGFlag(SGKeyPlayerStageAtmos, NO) && SGStageReady());
+        BOOL dolbyAtmos = overrideText != nil;
         if (redesigned && !sg_status && sg_nextText) {
             NSString *next = sg_nextText();
             if (next.length) {
-                CGFloat normalWidth = [badge widthForText:overrideText ?: SGAudioTierBadgeName(tier)];
-                CGFloat nextWidth = [badge widthForText:next];
-                if (nextWidth <= room && (!sg_fitsBeside || sg_fitsBeside(unit, nextWidth, room) || !sg_fitsBeside(unit, normalWidth, room))) {
+                CGFloat normalWidth = [badge widthForText:overrideText ?: SGAudioTierBadgeName(tier) dolbyAtmos:dolbyAtmos];
+                CGFloat nextWidth = [badge widthForText:next dolbyAtmos:NO];
+                if (nextWidth <= room && (played || !sg_fitsBeside || sg_fitsBeside(unit, nextWidth, room) || !sg_fitsBeside(unit, normalWidth, room))) {
                     overrideText = next;
+                    dolbyAtmos = NO;
                 }
             }
         }
         BOOL sameOverride = overrideText == badge.overrideText || [overrideText isEqualToString:badge.overrideText];
-        BOOL retitled = sg_status != badge.status || tier != badge.tier || !sameOverride;
+        BOOL retitled = sg_status != badge.status || tier != badge.tier || !sameOverride || dolbyAtmos != badge.dolbyAtmos;
         void (^retitle)(void) = ^{
-            [badge showTier:tier status:sg_status overrideText:overrideText];
+            [badge showTier:tier status:sg_status overrideText:overrideText dolbyAtmos:dolbyAtmos];
             CGSize size = [badge sizeThatFits:CGSizeZero];
             badge.bounds = CGRectMake(0, 0, size.width, size.height);
         };
@@ -856,15 +964,13 @@ static void placeBadge(UIView *unit, BOOL redesigned, CGFloat timesDrop) {
         CGSize size = badge.bounds.size;
         shown = size.width <= room;
         CGPoint origin;
-        UILabel *takeLabel = redesigned ? (UILabel *)SGFindIdentifier(unit, @"now-playing-time-take-label-internal", &kTakeLabelKey) : nil;
+        UILabel *takeLabel = played ?: (redesigned ? (UILabel *)SGFindIdentifier(unit, @"now-playing-time-take-label-internal", &kTakeLabelKey) : nil);
         if ([takeLabel isKindOfClass:UILabel.class] && [takeLabel isDescendantOfView:take]) {
             // The redesign's: the text's baseline on the elapsed time's, where the redesign has lowered the times, on
             // the screen's pixels.
             CGFloat scale = unit.window.screen.scale ?: UIScreen.mainScreen.scale;
             CGFloat baseline = CGRectGetMinY(a) + [takeLabel convertPoint:CGPointZero toView:take].y + baselineFromTop(takeLabel) + timesDrop;
-            UIFont *font = badge.badgeFont;
-            CGFloat textBaseline = size.height / 2 - font.lineHeight / 2 + font.ascender;
-            origin = CGPointMake(onPixels(middle - size.width / 2, scale), onPixels(baseline - textBaseline, scale));
+            origin = CGPointMake(onPixels(middle - size.width / 2, scale), onPixels(baseline - badge.textBaseline, scale));
         } else {
             // Edges on whole points, so the text stays crisp.
             origin = CGPointMake(round(middle - size.width / 2), round(CGRectGetMidY(a) + timesDrop - size.height / 2));
@@ -875,7 +981,7 @@ static void placeBadge(UIView *unit, BOOL redesigned, CGFloat timesDrop) {
     if (!shown) checkDetails();
     CGFloat alpha = shown ? 1 : 0;
     if (badge.alpha == alpha) return;
-    if (!badge.window || UIAccessibilityIsReduceMotionEnabled()) {
+    if (played || !badge.window || UIAccessibilityIsReduceMotionEnabled()) {
         badge.alpha = alpha;
         return;
     }
@@ -884,11 +990,20 @@ static void placeBadge(UIView *unit, BOOL redesigned, CGFloat timesDrop) {
 }
 
 void SGAudioQualityPlaceBadge(UIView *unit) {
-    placeBadge(unit, NO, 0);
+    placeBadge(unit, NO, 0, nil, nil, 0);
 }
 
 void SGAudioQualityPlaceRedesignedBadge(UIView *unit, CGFloat timesDrop) {
-    placeBadge(unit, YES, timesDrop);
+    placeBadge(unit, YES, timesDrop, nil, nil, 0);
+}
+
+UIView *SGAudioQualityPlaceLandscapeBadge(UIView *host, UILabel *played, UILabel *left, BOOL suppressed, CGFloat *room) {
+    UIView *bar = played.superview;
+    CGFloat inset = MAX(played.intrinsicContentSize.width, left.intrinsicContentSize.width) + kTimeGap;
+    *room = bar.bounds.size.width - 2 * inset;
+    placeBadge(host, YES, 0, played, left, suppressed || bar.hidden || bar.alpha <= 0.01 ? 0 : *room);
+    SGAudioQualityBadge *badge = objc_getAssociatedObject(host, &kBadgeKey);
+    return badge.shown ? badge : nil;
 }
 
 void SGAudioQualitySetRedesignedInk(UIView *unit, UIColor *ink, UIColor *fill, BOOL plusL) {
@@ -910,7 +1025,7 @@ CGFloat SGAudioQualityStandardFill(void) {
 
 UIView *SGAudioQualityShownBadge(UIView *unit) {
     SGAudioQualityBadge *badge = objc_getAssociatedObject(unit, &kBadgeKey);
-    return badge.superview == unit && badgeShown(badge) ? badge : nil;
+    return (badge.superview == unit || badge.landscapeHost == unit) && badgeShown(badge) ? badge : nil;
 }
 
 SGAudioTier SGAudioQualityCurrentTier(void) {

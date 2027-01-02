@@ -42,7 +42,9 @@ checking the heart badge when Spotify's height hook is unavailable.
 
 `rows-check.sh` checks loading row pixels over tinted, black, and paper backgrounds in a window, then reuse as a track.
 On a 402x64 track row with 48pt artwork, the separator runs from 12pt after the artwork to 16pt short of the trailing edge, left to right
-76..386 and right to left, with the artwork on the right, 16..326.
+76..386 and right to left, with the artwork on the right, 16..326. It launches with Saved mark on Star and checks
+the star the Liked Songs rows get, where it must be missing, and that the title and artist stop before it,
+also once Encore's label has laid its pinned line out again.
 
 `veil` / `veil-off` check the scroll veil as on the album (`../album/README.md`, `../album/hero-veil-check.h`) instead
 of the scripted states: the list scrolls from its adjusted top inset and the header goes up with it. The playlist's

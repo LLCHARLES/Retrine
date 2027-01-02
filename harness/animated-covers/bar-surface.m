@@ -40,6 +40,7 @@ void SGRLookDressProgress(UIView *line, BOOL inSheet) {}
 UIFont *SGRLookFont(UIFont *font) { return font; }
 CGRect SGRTabBarGlassRow(UIView *host) { return CGRectNull; }
 BOOL SGRUIKitTabBarOn(void) { return NO; }
+BOOL SGRSideways(UIView *view) { return NO; }
 BOOL SGRUIKitTabBarMinimized(void) { return NO; }
 CGRect SGRUIKitAccessoryFrame(UIView *host) { return CGRectNull; }
 CGFloat (^SGPlayerBarDrop)(void);

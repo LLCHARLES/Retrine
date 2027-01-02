@@ -238,6 +238,7 @@ static BOOL mergeReply(SGLyricsWalk *walk, SGLyricsProvider *provider, SGLyricsR
         merged.provider = fresh.provider ?: provider.name;
         merged.creditLinks = fresh.creditLinks;
         merged.creditRequired = fresh.creditRequired;
+        merged.lyricists = fresh.lyricists;
         merged.fetchedAt = fresh.fetchedAt;
         merged.cachePolicy = fresh.cachePolicy;
     }
@@ -254,6 +255,7 @@ static BOOL mergeReply(SGLyricsWalk *walk, SGLyricsProvider *provider, SGLyricsR
             merged.cleanedBy = fresh.cleanedBy;
         }
         merged.pageProvider = fresh.provider ?: provider.name;
+        if (!merged.karaokeLines.count) merged.lyricists = fresh.lyricists;
     }
     return SGLyricsCurrentWalk(walk);
 }

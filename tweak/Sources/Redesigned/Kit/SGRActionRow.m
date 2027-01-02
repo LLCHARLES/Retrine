@@ -1620,15 +1620,16 @@ SGRMirrorButton *SGRPinnedDownload(UIView *page, const void *key, UIView *source
     return button;
 }
 
-void SGRPinnedShare(UIView *page, NSString *label, void (^action)(UIView *anchor)) {
+SGRMirrorButton *SGRPinnedShare(UIView *page, NSString *label, void (^action)(UIView *anchor)) {
     static char key;
     SGRMirrorButton *share = objc_getAssociatedObject(page, &key);
     if (!share) {
-        if (!action) return;
+        if (!action) return nil;
         share = [[SGRMirrorButton alloc] initWithFrame:CGRectZero];
         objc_setAssociatedObject(page, &key, share, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     __weak UIView *anchor = share;
     [share showSymbol:@"square.and.arrow.up" label:label action:!action ? nil : ^{ action(anchor); }];
     placeBesideMore(page, share, action != nil);
+    return share;
 }

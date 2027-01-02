@@ -262,6 +262,9 @@ static CGFloat backingSpaceBefore(NSUInteger index, NSIndexSet *active, NSArray<
             if (_openBreak < 0) [_dots removeFromSuperview];
         }
     }
+    // Every new style and sheet comes through here, just before the stack is placed.
+    _writersLit = [self writersLeadAt:now];
+    [self styleWriters];
 }
 
 - (void)showStyle:(SGRKaraokeStyle *)style tops:(NSArray<NSNumber *> *)tops rooms:(NSArray<NSNumber *> *)rooms gap:(CGFloat)gap {

@@ -20,6 +20,128 @@ void SGRProbeFluidFrame(CAMetalLayer *layer, id<CAMetalDrawable> drawable, id<MT
     frame = command;
 }
 
+static NSMutableArray<dispatch_block_t> *preparations;
+static void drainMain(void);
+
+typedef struct { double r, g, b; } Pixel;   // of 255
+enum { kBlack, kGray, kWhite, kRed, kCoverCount };
+
+static UIImage *flatCover(int kind) {
+    UIColor *color = @[UIColor.blackColor, [UIColor colorWithRed:112 / 255.0 green:112 / 255.0 blue:112 / 255.0 alpha:1],
+                       UIColor.whiteColor, [UIColor colorWithRed:0.6 green:0.35 blue:0.3 alpha:1]][(NSUInteger)kind];
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat new];
+    format.scale = 1;
+    return [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(32, 32) format:format]
+        imageWithActions:^(UIGraphicsImageRendererContext *context) {
+            [color setFill];
+            UIRectFill(CGRectMake(0, 0, 32, 32));
+        }];
+}
+
+// Smooth's picture of a flat cover, above its shade.
+static Pixel smoothPixel(SGRFluidGPULayer *gpu, id<CAMetalDrawable> drawable, int cover) {
+    [gpu setCover:flatCover(cover).CGImage animated:NO];
+    HARNESS_CHECK([gpu draw:drawable]);
+    [frame waitUntilCompleted];
+    HARNESS_CHECK(frame.status == MTLCommandBufferStatusCompleted);
+    uint8_t bgra[4];
+    [drawable.texture getBytes:bgra bytesPerRow:4 fromRegion:MTLRegionMake2D(179, 8, 1, 1) mipmapLevel:0];
+    return (Pixel){bgra[2], bgra[1], bgra[0]};
+}
+
+// Light's, from the middle of its large copy, whose blur leaves it part transparent.
+static Pixel lightPixel(SGRFluidLayer *layer, int cover) {
+    [layer setArtwork:flatCover(cover) animated:NO];
+    HARNESS_CHECK(preparations.count > 0);
+    preparations.lastObject();
+    drainMain();
+    CGImageRef image = (__bridge CGImageRef)[[[layer valueForKey:@"canvas"] sublayers].firstObject sublayers].firstObject.contents;
+    HARNESS_CHECK(image != NULL);
+    CGImageRef middle = CGImageCreateWithImageInRect(image, CGRectMake(CGImageGetWidth(image) / 2, CGImageGetHeight(image) / 2, 1, 1));
+    uint8_t rgba[4] = {0};
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef bitmap = CGBitmapContextCreate(rgba, 1, 1, 8, 4, space, kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+    CGColorSpaceRelease(space);
+    CGContextDrawImage(bitmap, CGRectMake(0, 0, 1, 1), middle);
+    CGContextRelease(bitmap);
+    CGImageRelease(middle);
+    HARNESS_CHECK(rgba[3] > 100);
+    return (Pixel){rgba[0] * 255.0 / rgba[3], rgba[1] * 255.0 / rgba[3], rgba[2] * 255.0 / rgba[3]};
+}
+
+// The Contrast setting in both renderers, on flat covers.
+static void checkContrast(SGRFluidGPULayer *gpu, id<CAMetalDrawable> drawable) {
+    static const int settings[3] = {50, 100, 150};
+    Pixel smooth[3][kCoverCount], light[3][kCoverCount];
+    SGRResetFluidSettings();
+    HARNESS_CHECK(SGRFluidValue(SGRFluidContrast) == 100 && gpu.contrastFactor == 1);
+    gpu.visibleRect = CGRectMake(0, 0, 358, 480);
+    [gpu setValue:@0 forKey:@"settle"];
+    for (int s = 0; s < 3; s++) {
+        SGRSetFluidValue(SGRFluidContrast, settings[s]);
+        HARNESS_CHECK(gpu.contrastFactor == settings[s] / 100.0f);
+        // One still copy over the whole picture, without grain.
+        gpu.grain = gpu.warp = 0;
+        for (int c = 0; c < kCoverCount; c++) smooth[s][c] = smoothPixel(gpu, drawable, c);
+    }
+    // Increase Contrast's cap, a linear luminance of 0.04 (56 of 255 encoded), holds over the strongest Contrast.
+    gpu.contrast = YES;
+    Pixel capped = smoothPixel(gpu, drawable, kWhite);
+    gpu.contrast = NO;
+    if (capped.g > 57) HARNESS_FAIL(@"Contrast 150 under Increase Contrast: %.0f of 255", capped.g);
+
+    preparations = [NSMutableArray array];
+    SGRSetFluidRenderer(SGRFluidRendererLight);
+    @autoreleasepool {
+        SGRFluidLayer *layer = [SGRFluidLayer layer];
+        layer.frame = CGRectMake(0, 0, 358, 480);
+        [layer layoutIfNeeded];
+        for (int s = 0; s < 3; s++) {
+            SGRSetFluidValue(SGRFluidContrast, settings[s]);
+            for (int c = 0; c < kCoverCount; c++) light[s][c] = lightPixel(layer, c);
+        }
+    }
+
+    for (int s = 0; s < 3; s++) for (int c = 0; c < kCoverCount; c++) {
+        Pixel a = smooth[s][c], b = light[s][c];
+        printf("contrast %d cover %d: Smooth %.1f,%.1f,%.1f Light %.1f,%.1f,%.1f\n", settings[s], c, a.r, a.g, a.b, b.r, b.g, b.b);
+    }
+    // A 112 gray stands at 74 in either renderer; about a quarter of full, half the contrast takes it to 69, half more to 79.
+    static const int gray[3] = {69, 74, 79};
+    Pixel (*drawn[2])[kCoverCount] = {smooth, light};
+    for (int r = 0; r < 2; r++) {
+        Pixel (*p)[kCoverCount] = drawn[r];
+        NSString *name = r ? @"Light" : @"Smooth";
+        for (int s = 0; s < 3; s++) {
+            if (fabs(p[s][kGray].g - gray[s]) > (r ? 2.5 : 1))
+                HARNESS_FAIL(@"%@ at Contrast %d: gray at %.1f, wanted %d", name, settings[s], p[s][kGray].g, gray[s]);
+            if (s && p[s][kWhite].g - p[s][kBlack].g < p[s - 1][kWhite].g - p[s - 1][kBlack].g + 10)
+                HARNESS_FAIL(@"%@ at Contrast %d: black %.1f and white %.1f are no further apart", name, settings[s], p[s][kBlack].g, p[s][kWhite].g);
+            // One factor for the three channels: green and blue keep their share of red.
+            double scale = p[s][kRed].r / p[1][kRed].r;
+            if (fabs(p[s][kRed].g - scale * p[1][kRed].g) > 3 || fabs(p[s][kRed].b - scale * p[1][kRed].b) > 3)
+                HARNESS_FAIL(@"%@ at Contrast %d changes the hue: %.1f,%.1f,%.1f", name, settings[s], p[s][kRed].r, p[s][kRed].g, p[s][kRed].b);
+        }
+        if (p[2][kBlack].g < 8) HARNESS_FAIL(@"%@ at Contrast 150 takes a black cover to %.1f", name, p[2][kBlack].g);
+    }
+    for (int s = 0; s < 3; s++) for (int c = 0; c < kRed; c++)
+        if (fabs(smooth[s][c].g - light[s][c].g) > 6)
+            HARNESS_FAIL(@"Contrast %d, cover %d: Smooth %.1f, Light %.1f", settings[s], c, smooth[s][c].g, light[s][c].g);
+
+    // A preset stored before the setting existed has no Contrast of its own.
+    for (NSNumber *preset in @[@(SGRFluidPresetSoft), @(SGRFluidPresetVivid)]) {
+        SGRApplyFluidPreset(preset.integerValue);
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:@"spotifyglass.redesign.fluid.contrast"];
+        HARNESS_CHECK(SGRFluidPresetIndex() == preset.integerValue);
+    }
+    SGRSetFluidValue(SGRFluidContrast, 120);
+    HARNESS_CHECK(SGRFluidPresetIndex() == -1);
+    SGRResetFluidSettings();
+    HARNESS_CHECK(SGRFluidPresetIndex() == SGRFluidPresetDefault && SGRFluidValue(SGRFluidContrast) == 100);
+    SGRSetFluidRenderer(SGRFluidRendererSmooth);
+    puts("PASS: Contrast spreads the backdrop alike in Smooth and Light, leaves 100 as it was and follows Reset and presets");
+}
+
 static void checkPreviewPixels(SGRFluidGPULayer *gpu) {
     gpu.held = YES;
     gpu.grain = 0;
@@ -71,6 +193,7 @@ static void checkPreviewPixels(SGRFluidGPULayer *gpu) {
                    NSStringFromCGRect(rect.CGRectValue).UTF8String, playing.floatValue, clear, cropClear);
         }
     }
+    checkContrast(gpu, drawable);
 }
 
 UIColor *SGRAccentColor(void) { return UIColor.greenColor; }
@@ -85,7 +208,6 @@ BOOL SGMusicSpectrumReading(uint64_t index, float levels[3]) { return NO; }
 static BOOL active = YES;
 BOOL SGRArtworkAppIsActive(void) { return active; }
 
-static NSMutableArray<dispatch_block_t> *preparations;
 static UIImage *scheduledCover;
 void SGRProbeScheduleFluid(UIImage *image, dispatch_block_t prepare) {
     scheduledCover = image;

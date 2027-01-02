@@ -3,6 +3,7 @@
 #import "Core/SGCore.h"
 #import "Settings/SGPageStyle.h"
 #import "Shared/Sing/Sing.h"
+#import "Shared/Sing/SGStageArt.h"
 #import "Redesigned/Kit/SGRAccent.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGROrientation.h"
@@ -159,6 +160,8 @@
 
 @implementation SGRStemFaderStrip
 
+static const CGFloat kPillMinWidth = 18, kPillGap = 4;
+
 static UIButton *makeMiniPillButton(NSString *title, NSString *a11yLabel, id target, SEL action) {
     UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
     [b setTitle:title forState:UIControlStateNormal];
@@ -241,11 +244,10 @@ static UIButton *makeMiniPillButton(NSString *title, NSString *a11yLabel, id tar
     _titleLabel.frame = CGRectMake(0, faderTop + faderH + gap, w, titleH);
 
     CGFloat btnY = CGRectGetMaxY(_titleLabel.frame) + btnGapY;
-    CGFloat btnGap = 4;
-    CGFloat btnW = MAX(18, floor((w - btnGap) / 2));
-    CGFloat startX = floor((w - (2 * btnW + btnGap)) / 2);
+    CGFloat btnW = MAX(kPillMinWidth, floor((w - kPillGap) / 2));
+    CGFloat startX = floor((w - (2 * btnW + kPillGap)) / 2);
     _muteButton.frame = CGRectMake(startX, btnY, btnW, btnH);
-    _soloButton.frame = CGRectMake(startX + btnW + btnGap, btnY, btnW, btnH);
+    _soloButton.frame = CGRectMake(startX + btnW + kPillGap, btnY, btnW, btnH);
 }
 
 @end
@@ -350,7 +352,8 @@ static UIButton *makeMiniPillButton(NSString *title, NSString *a11yLabel, id tar
     UIButton *_stageReset;
     UIView *_stageHost;
     SGStageView *_stageView;
-    UISegmentedControl *_partPicker;
+    SGRChipStripView *_partPicker;
+    NSArray<NSNumber *> *_stagePlaces;
     SGStagePlace _selectedPlace;
     UILabel *_azLabel, *_azValue, *_radLabel, *_radValue, *_sprLabel, *_sprValue, *_levelLabel, *_levelValue;
     UISlider *_azSlider, *_radSlider, *_sprSlider, *_levelSlider;
@@ -534,7 +537,7 @@ static UIButton *makeResetButton(id target, SEL action) {
     [_mixerContainer addSubview:_voiceOnlyBanner];
 
     _voiceOnlyLabel = [UILabel new];
-    _voiceOnlyLabel.text = SGL(@"player.mixer.voice_only_note", @"Switch to the Instruments or Combined model in Karaoke settings to mix Drums, Bass, Guitar, and Piano separately.");
+    _voiceOnlyLabel.text = SGL(@"player.mixer.voice_only_note", @"Choose Instruments or Combined in Karaoke settings to mix drums and bass. Choose SingSix for separate guitar and piano too.");
     _voiceOnlyLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightRegular];
     _voiceOnlyLabel.textColor = [UIColor colorWithWhite:1 alpha:0.78];
     _voiceOnlyLabel.numberOfLines = 0;
@@ -671,14 +674,11 @@ static UIButton *makeResetButton(id target, SEL action) {
         [weakSelf syncStageSliders];
     };
 
-    _partPicker = [[UISegmentedControl alloc] initWithItems:@[
-        SGL(@"settings.stage.voice", @"Voice"),
-        SGL(@"settings.karaoke.drums", @"Drums"),
-        SGL(@"settings.karaoke.bass", @"Bass"),
-        SGL(@"settings.karaoke.other", @"Other"),
-    ]];
-    _partPicker.selectedSegmentIndex = 0;
-    [_partPicker addTarget:self action:@selector(partPickerChanged) forControlEvents:UIControlEventValueChanged];
+    _partPicker = [SGRChipStripView new];
+    _partPicker.onSelect = ^(NSInteger index) {
+        typeof(self) panel = weakSelf;
+        if (panel) [panel selectStagePlace:(SGStagePlace)panel->_stagePlaces[index].integerValue];
+    };
     [_stageContent addSubview:_partPicker];
 
     _azLabel = [self makeSliderTitle:SGL(@"player.stage.azimuth", @"Azimuth")];
@@ -760,12 +760,14 @@ static UIButton *makeResetButton(id target, SEL action) {
 }
 
 - (NSArray<NSNumber *> *)activeStagePlaces {
-    BOOL apart = SGHidden(SGKeyStageBands) || SGStagePartsApart();
-    return apart ? @[@(SGStageVoice), @(SGStageDrums), @(SGStageBass), @(SGStageOther)] : @[@(SGStageVoice), @(SGStageBand)];
+    NSMutableArray *places = [NSMutableArray array];
+    BOOL bands = SGHidden(SGKeyStageBands);
+    for (int p = 0; p < SGStagePlaces; p++) if (SGStagePlaceActive(p, bands)) [places addObject:@(p)];
+    return places;
 }
 
 - (void)selectStagePlace:(SGStagePlace)place {
-    NSArray<NSNumber *> *places = [self activeStagePlaces];
+    NSArray<NSNumber *> *places = _stagePlaces;
     NSUInteger idx = [places indexOfObject:@(place)];
     if (idx == NSNotFound) {
         idx = 0;
@@ -773,16 +775,7 @@ static UIButton *makeResetButton(id target, SEL action) {
     }
     _selectedPlace = place;
     _stageView.selectedPlace = place;
-    if (_partPicker.selectedSegmentIndex != (NSInteger)idx) _partPicker.selectedSegmentIndex = (NSInteger)idx;
-    [self syncStageSliders];
-}
-
-- (void)partPickerChanged {
-    NSArray<NSNumber *> *places = [self activeStagePlaces];
-    NSInteger idx = _partPicker.selectedSegmentIndex;
-    if (idx < 0 || idx >= (NSInteger)places.count) return;
-    _selectedPlace = (SGStagePlace)places[idx].integerValue;
-    _stageView.selectedPlace = _selectedPlace;
+    _partPicker.selectedIndex = (NSInteger)idx;
     [self syncStageSliders];
 }
 
@@ -824,7 +817,7 @@ static UIButton *makeResetButton(id target, SEL action) {
         _levelSlider.value = level * 100;
     }
     long deg = lroundf(spot.degrees);
-    _azValue.text = deg == 0 ? @"0°" : [NSString stringWithFormat:@"%s%ld°", deg > 0 ? "+" : "−", labs(deg)];
+    _azValue.text = deg == 0 ? @"0°" : [NSString stringWithFormat:@"%@%ld°", deg > 0 ? @"+" : @"−", labs(deg)];
     _radValue.text = [NSString stringWithFormat:@"%.1f m", spot.meters];
     _sprValue.text = [NSString stringWithFormat:@"%.0f%%", spread * 100.0f];
     _levelSlider.accessibilityValue = _levelValue.text = [NSString stringWithFormat:@"%.0f%%", level * 100];
@@ -932,22 +925,18 @@ static UIButton *makeResetButton(id target, SEL action) {
     BOOL stageOn = SGStageOn();
     _stageSwitch.on = stageOn;
     _stageStatus.text = SGStageStatusText();
-    BOOL stageApart = SGHidden(SGKeyStageBands) || apart;
-    NSArray<NSString *> *partTitles = stageApart
-        ? @[SGL(@"settings.stage.voice", @"Voice"), SGL(@"settings.karaoke.drums", @"Drums"), SGL(@"settings.karaoke.bass", @"Bass"), SGL(@"settings.karaoke.other", @"Other")]
-        : @[SGL(@"settings.stage.voice", @"Voice"), SGL(@"settings.stage.band", @"Band")];
-    if (_partPicker.numberOfSegments != partTitles.count) {
-        [_partPicker removeAllSegments];
-        for (NSUInteger i = 0; i < partTitles.count; i++) {
-            [_partPicker insertSegmentWithTitle:partTitles[i] atIndex:i animated:NO];
-        }
+    NSArray *places = [self activeStagePlaces];
+    if (![places isEqualToArray:_stagePlaces]) {
+        _stagePlaces = places;
+        NSMutableArray *titles = [NSMutableArray array];
+        for (NSNumber *place in places) [titles addObject:SGStagePartTitle((SGStagePlace)place.integerValue)];
+        [_partPicker setTitles:titles];
         [self selectStagePlace:SGStageVoice];
     }
     _azSlider.enabled = _radSlider.enabled = _sprSlider.enabled = _levelSlider.enabled = stageOn;
-    _partPicker.enabled = stageOn;
     _savePreset.enabled = stageOn;
-    _seatChips.userInteractionEnabled = _venueChips.userInteractionEnabled = _presetChips.userInteractionEnabled = stageOn;
-    _seatChips.alpha = _venueChips.alpha = _presetChips.alpha = stageOn ? 1.0 : 0.45;
+    _partPicker.userInteractionEnabled = _seatChips.userInteractionEnabled = _venueChips.userInteractionEnabled = _presetChips.userInteractionEnabled = stageOn;
+    _partPicker.alpha = _seatChips.alpha = _venueChips.alpha = _presetChips.alpha = stageOn ? 1.0 : 0.45;
     [self syncPresets];
     _venueChips.selectedIndex = SGStageVenueNow();
     [self syncStageSliders];
@@ -993,12 +982,21 @@ static UIButton *makeResetButton(id target, SEL action) {
     CGFloat stripsH = MAX(compactMixer ? 96 : 120, availStripsH);
     NSMutableArray<SGRStemFaderStrip *> *visible = [NSMutableArray array];
     for (SGRStemFaderStrip *s in _strips) if (!s.hidden) [visible addObject:s];
+    CGFloat mixerContentW = w;
     if (visible.count) {
         CGFloat gap = visible.count <= 2 ? 20 : 6;
         CGFloat stripW = floor((innerW - gap * (visible.count - 1)) / visible.count);
+        if (_landscapeColumn) {
+            stripW = MAX(stripW, 2 * kPillMinWidth + kPillGap);
+            for (SGRStemFaderStrip *strip in visible) {
+                UILabel *label = strip.titleLabel;
+                stripW = MAX(stripW, ceil(label.intrinsicContentSize.width * label.minimumScaleFactor));
+            }
+        }
         if (visible.count == 2) stripW = MIN(stripW, 110);
         CGFloat totalW = stripW * visible.count + gap * (visible.count - 1);
-        CGFloat startX = pad + floor((innerW - totalW) / 2);
+        mixerContentW = MAX(w, totalW + 2 * pad);
+        CGFloat startX = floor((mixerContentW - totalW) / 2);
         for (NSUInteger i = 0; i < visible.count; i++) {
             visible[i].frame = CGRectMake(startX + i * (stripW + gap), stripsTop, stripW, stripsH);
         }
@@ -1012,8 +1010,8 @@ static UIButton *makeResetButton(id target, SEL action) {
         _voiceOnlyButton.frame = CGRectMake(12, 10 + bannerLblH + 4, bannerTextW, 26);
         mixerContentH = bannerY + bannerH + 4;
     }
-    _mixerContainer.frame = CGRectMake(0, 0, w, MAX(bodyH, mixerContentH));
-    _mixerScroll.contentSize = CGSizeMake(w, mixerContentH);
+    _mixerContainer.frame = CGRectMake(0, 0, mixerContentW, MAX(bodyH, mixerContentH));
+    _mixerScroll.contentSize = CGSizeMake(mixerContentW, mixerContentH);
 
     // Stage layout
     _stageScroll.frame = CGRectMake(0, bodyY, w, bodyH);
@@ -1032,7 +1030,7 @@ static UIButton *makeResetButton(id target, SEL action) {
     _stageView.frame = _stageHost.bounds;
     y += stageH + 8;
 
-    CGFloat pickerH = ceil([_partPicker sizeThatFits:CGSizeMake(innerW, CGFLOAT_MAX)].height);
+    CGFloat pickerH = 32;
     _partPicker.frame = CGRectMake(pad, y, innerW, pickerH);
     y += pickerH + 10;
 

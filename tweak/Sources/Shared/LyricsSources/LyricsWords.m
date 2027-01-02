@@ -62,7 +62,7 @@ void SGLyricsCancelWords(NSString *track) {
 static BOOL wanted(SGWordFill *fill) {
     return sg_fills[fill.track] == fill && SGLyricsKeptAnswer(fill.track) == fill.result &&
         [fill.generation isEqual:SGLyricsPinGeneration(fill.track)] && SGFlag(SGKeyLyricsFillWords, YES) &&
-        SGLyricsEnabled() && [fill.order isEqual:SGLyricsOrder()] && !SGLyricsRemotePathBlocked() && SGLyricsMayStartRequest();
+        SGLyricsEnabled() && (fill.clean || [fill.order isEqual:SGLyricsOrder()]) && !SGLyricsRemotePathBlocked() && SGLyricsMayStartRequest();
 }
 
 static void finishFill(SGWordFill *fill) {

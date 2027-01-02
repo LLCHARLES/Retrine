@@ -226,8 +226,8 @@ static BOOL WriteAndCheck(int fd, const uint8_t *data, size_t size, off_t offset
     return YES;
 }
 
-static BOOL WriteImages(int output, uint8_t *map, uint32_t size, SGZSign *signer, NSString *identifier,
-                        NSData *info, NSData *resources, NSDictionary *entitlements, NSProgress *progress) {
+static BOOL ProcessImages(int output, uint8_t *map, uint32_t size, SGZSign *signer, NSString *identifier,
+                          NSData *info, NSData *resources, NSDictionary *entitlements, NSProgress *progress) {
     struct fat_header *fat = (void *)map;
     BOOL universal = fat->magic == FAT_CIGAM;
     uint32_t count = universal ? CFSwapInt32BigToHost(fat->nfat_arch) : 1;
@@ -251,6 +251,13 @@ static BOOL WriteImages(int output, uint8_t *map, uint32_t size, SGZSign *signer
                 CFSwapInt32BigToHost(arch->cpusubtype) != (uint32_t)mh->cpusubtype) return NO;
             destination = Align(destination, 1ULL << shift);
         }
+        if (output < 0) {
+            struct segment_command_64 *link = NULL;
+            uint64_t textLength = 0;
+            struct linkedit_data_command *command = PrepareSlice(map + offset, length, entitlements != nil, &link, &textLength);
+            if (!command || !command->dataoff) return NO;
+            continue;
+        }
         uint32_t limit = 0;
         NSData *signature = SignSlice(signer, map + offset, length, identifier, info, resources, entitlements, &limit, progress);
         if (!signature || destination + limit + signature.length > UINT32_MAX ||
@@ -262,31 +269,47 @@ static BOOL WriteImages(int output, uint8_t *map, uint32_t size, SGZSign *signer
         }
         destination += limit + signature.length;
     }
-    return !universal || WriteAndCheck(output, map, header, 0, progress);
+    return output < 0 || !universal || WriteAndCheck(output, map, header, 0, progress);
+}
+
+static void *MapImage(NSURL *file, uint32_t *size) {
+    int input = open(file.fileSystemRepresentation, O_RDONLY | O_NOFOLLOW);
+    if (input < 0) return NULL;
+    struct stat st;
+    if (fstat(input, &st) || !S_ISREG(st.st_mode) || st.st_nlink != 1 ||
+        st.st_size < (off_t)sizeof(struct mach_header_64) || st.st_size > UINT32_MAX - signatureAlignment) {
+        close(input);
+        return NULL;
+    }
+    void *map = mmap(NULL, st.st_size, PROT_READ | PROT_WRITE, MAP_PRIVATE, input, 0);
+    close(input);
+    *size = (uint32_t)st.st_size;
+    return map == MAP_FAILED ? NULL : map;
+}
+
+BOOL SGZCanSignMachO(NSURL *file, BOOL executable, NSProgress *progress) {
+    uint32_t size;
+    void *map = MapImage(file, &size);
+    if (!map) return NO;
+    BOOL ok = ProcessImages(-1, map, size, nil, nil, nil, nil, executable ? @{} : nil, progress);
+    munmap(map, size);
+    return ok;
 }
 
 BOOL SGZSignMachO(SGZSign *signer, NSURL *file, NSString *identifier,
                   NSData *info, NSData *resources, NSDictionary *entitlements, NSProgress *progress) {
     if (progress.cancelled) return NO;
-    int input = open(file.fileSystemRepresentation, O_RDONLY | O_NOFOLLOW);
-    if (input < 0) return NO;
-    struct stat st;
-    if (fstat(input, &st) || !S_ISREG(st.st_mode) || st.st_nlink != 1 ||
-        st.st_size < (off_t)sizeof(struct mach_header_64) || st.st_size > UINT32_MAX - signatureAlignment) {
-        close(input);
-        return NO;
-    }
-    void *map = mmap(NULL, st.st_size, PROT_READ | PROT_WRITE, MAP_PRIVATE, input, 0);
-    close(input);
-    if (map == MAP_FAILED) return NO;
+    uint32_t size;
+    void *map = MapImage(file, &size);
+    if (!map) return NO;
     NSURL *temp = [file.URLByDeletingLastPathComponent URLByAppendingPathComponent:NSUUID.UUID.UUIDString];
     int output = open(temp.fileSystemRepresentation, O_RDWR | O_CREAT | O_EXCL, 0700);
     BOOL ok = NO;
     @try {
-        ok = output >= 0 && WriteImages(output, map, (uint32_t)st.st_size, signer, identifier, info, resources, entitlements, progress) &&
+        ok = output >= 0 && ProcessImages(output, map, size, signer, identifier, info, resources, entitlements, progress) &&
              !progress.cancelled && !fchmod(output, 0755);
     } @finally {
-        munmap(map, st.st_size);
+        munmap(map, size);
         if (output >= 0) {
             if (close(output) || !ok || progress.cancelled || rename(temp.fileSystemRepresentation, file.fileSystemRepresentation)) {
                 unlink(temp.fileSystemRepresentation);

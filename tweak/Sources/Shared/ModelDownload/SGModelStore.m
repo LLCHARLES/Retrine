@@ -317,6 +317,7 @@ static NSURL *noteIn(NSURL *folder) { return [folder URLByAppendingPathComponent
 }
 
 - (NSArray<NSURL *> *)urls {
+    if (![self supported]) return nil;
     [self look];
     return _missing.count ? nil : _urls;
 }
@@ -399,7 +400,8 @@ static NSURL *noteIn(NSURL *folder) { return [folder URLByAppendingPathComponent
 
 - (void)ask:(SGModelPiece *)piece resumeData:(NSData *)resume {
     piece.resumed = resume != nil;
-    NSURL *url = [NSURL URLWithString:[_repo stringByAppendingString:piece.name]];
+    NSString *base = _models[piece.model].remoteBase;
+    NSURL *url = [NSURL URLWithString:base ? [base stringByAppendingString:piece.file.path] : [_repo stringByAppendingString:piece.name]];
     NSURLSessionDownloadTask *task = resume ? [_running.session downloadTaskWithResumeData:resume] : [_running.session downloadTaskWithURL:url];
     task.taskDescription = [_runID stringByAppendingString:piece.name];
     piece.task = task;
@@ -629,6 +631,11 @@ static NSURL *noteIn(NSURL *folder) { return [folder URLByAppendingPathComponent
     [self announce];
 }
 
+- (BOOL)supported {
+    const SGModelFiles *model = &_models[self.chosen];
+    return !model->supported || model->supported();
+}
+
 - (void)carryOn {
     if (_running) return;
     NSDictionary *note = [NSDictionary dictionaryWithContentsOfURL:noteIn(_folder) error:nil];
@@ -637,7 +644,7 @@ static NSURL *noteIn(NSURL *folder) { return [folder URLByAppendingPathComponent
     BOOL cellular = [note[@"cellular"] isEqual:@YES];
     NSMutableArray *models = [NSMutableArray array];
     for (NSNumber *model in self.missing) if ([note[@"models"] containsObject:_models[model.integerValue].folder]) [models addObject:model];
-    if (!models.count) {
+    if (!models.count || ![self supported]) {
         [[self sessionOverCellular:cellular].session getAllTasksWithCompletionHandler:^(NSArray<NSURLSessionTask *> *tasks) {
             for (NSURLSessionTask *task in tasks) if ([task.taskDescription hasPrefix:run]) [task cancel];
         }];
@@ -650,7 +657,7 @@ static NSURL *noteIn(NSURL *folder) { return [folder URLByAppendingPathComponent
 }
 
 - (void)download {
-    if (_running || self.url) return;
+    if (_running || ![self supported] || self.url) return;
     NSURL *support = _folder.URLByDeletingLastPathComponent.URLByDeletingLastPathComponent;
     NSNumber *free = [support resourceValuesForKeys:@[NSURLVolumeAvailableCapacityForImportantUsageKey] error:nil][NSURLVolumeAvailableCapacityForImportantUsageKey];
     long long wanted = [self bytesToCome] + kSpareSpace;
@@ -664,6 +671,7 @@ static NSURL *noteIn(NSURL *folder) { return [folder URLByAppendingPathComponent
 }
 
 - (void)downloadOverCellular {
+    if (![self supported]) return;
     if (!_running) {
         _cellularModel = self.chosen;
         [self download];

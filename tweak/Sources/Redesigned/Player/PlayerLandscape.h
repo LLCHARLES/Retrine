@@ -23,6 +23,7 @@ BOOL SGRLandscapeCoverUsesClip(void);
 // it by as much as the finger moves, from where it was, as the volume row does.
 @interface SGRPlayerScrubber : UIControl
 @property (nonatomic, readonly) UILabel *played, *left;
+@property (nonatomic, weak) UIView *timeRowHost;
 // Both in seconds. While a finger is on the bar, and until the player has caught up with where it let go, the
 // position given is left aside.
 - (void)showPosition:(double)position duration:(double)duration;

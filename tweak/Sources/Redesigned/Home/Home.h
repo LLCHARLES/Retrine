@@ -63,6 +63,10 @@ static inline NSInteger SGRHomeStoredTopPicksStyle(void) {
 // The title row stays where it is as the feed scrolls under it, over the feed's hard top edge shaped to the row
 // (HomeHeader.x), rather than rising and fading away. Off until switched on; read at launch.
 #define SGRKeyHomeKeepTitle @"spotifyglass.redesign.home.keepTitle"
+#define SGRKeyHomeMyMixHero @"spotifyglass.redesign.home.myMixHero"
+static inline BOOL SGRHomeStoredMyMixHero(void) {
+    return SGHidden(SGRKeyHomeMyMixHero);
+}
 // The New Music Friday ring turns without end when set, as it did before it turned once as a greeting (HomeHeader.x). Off
 // until switched on; a change posts SGMotionChangedNotification and applies at once.
 #define SGRKeyHomeFridayRing @"spotifyglass.redesign.home.fridayRing"

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds and runs the page previews harness in an iOS simulator of its own, made for the run and deleted after it
+# Builds and runs the page previews harness in an iOS simulator
 # (Mac Catalyst keeps one text size, and the cards follow the reader's): the redesign's Playlists, Home, Search,
 # Albums and Artists pages as their builders make them, with the preview card (Redesigned/Kit/SGRPagePreview.m), the
 # Settings/ framework and the Kit's tokens and accent. Runs left to right, then right to left (`rtl`). Writes each
@@ -29,6 +29,7 @@ xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fo
     "$SRC/Redesigned/Album/AlbumPlaysText.m" \
     "$SRC/Redesigned/Kit/SGRDiscView.m" \
     "$SRC/Redesigned/Album/AlbumPlaysPlace.m" "$SRC/Redesigned/Artist/ArtistSettings.m" "$SRC/Redesigned/Artist/ArtistHiddenReleases.m" \
+    "$SRC/Redesigned/Artist/ArtistHiddenReleasesPage.m" \
     "$SRC/Shared/AnimatedArtwork/SGFanartKey.m" "$SRC/Core/SGKeychain.m" -framework Security \
     "$SRC/Redesigned/Artist/ArtistLogoEffect.m" "$SRC/Redesigned/Artist/ArtistPhotoShape.m" -framework Metal -framework CoreMotion \
     "$SRC/Shared/Player/SGLastTrack.m" "$SRC/Shared/AnimatedArtwork/MotionSources.m" \
@@ -62,14 +63,10 @@ cat > "$APP/Info.plist" <<'PLIST'
 PLIST
 codesign -f -s - "$APP" >/dev/null 2>&1
 
-# A simulator of the run's own, so no other run's state or settings meet this one; shut down and deleted however the
-# run ends.
 TYPE=$(xcrun simctl list devicetypes | sed -n 's/.*(\(com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro\))$/\1/p' | head -1)
 RUNTIME=$(xcrun simctl list runtimes available | sed -n 's/.* - \(com.apple.CoreSimulator.SimRuntime.iOS-[0-9-]*\)$/\1/p' | tail -1)
-UDID=$(xcrun simctl create "PagePreviewsHarness-$$" "$TYPE" "$RUNTIME")
-trap 'xcrun simctl shutdown "$UDID" >/dev/null 2>&1; xcrun simctl delete "$UDID" >/dev/null 2>&1' EXIT
-xcrun simctl boot "$UDID"
-xcrun simctl bootstatus "$UDID" >/dev/null
+UDID=$(python3 "$HERE/../sim-pool.py" create "PagePreviewsHarness-$$" "$TYPE" "$RUNTIME")
+trap 'python3 "$HERE/../sim-pool.py" release "$UDID"' EXIT
 xcrun simctl install "$UDID" "$APP"
 SIMCTL_CHILD_PAGE_PREVIEWS_PNG="$OUT/png" xcrun simctl launch --console-pty "$UDID" com.retrine.page-previews-harness \
     -AppleLanguages '(en)' -AppleLocale en_US | tee "$OUT/run.log"

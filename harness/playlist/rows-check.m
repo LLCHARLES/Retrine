@@ -284,6 +284,224 @@ static void checkPlaceholder(UIWindow *window) {
     HARNESS_CHECK(CGRectEqualToRect(next.layer.sublayers.lastObject.frame, CGRectMake(16, 63.5, 370, 0.5)));
 }
 
+@interface FreeTierPlaylistLikedRowsController : UIViewController
+@property(nonatomic, copy) NSString *formatListType;
+@end
+@implementation FreeTierPlaylistLikedRowsController
+- (id)headerController { return self; }
+- (id)defaultHeaderViewModel { return self; }
+@end
+
+extern NSString *playlistRowURI;
+extern BOOL fixtureLeadingStar;
+
+static UIImageView *savedMarkIn(UIView *row) {
+    UIImageView *found = nil;
+    for (UIView *view in row.subviews) {
+        if (![view isKindOfClass:UIImageView.class]) continue;
+        HARNESS_CHECK(!found);
+        found = (UIImageView *)view;
+    }
+    return found;
+}
+
+@interface SPTEncoreLabel : UIView @end
+#ifndef SGR_PLAYLIST_DETAIL
+@implementation SPTEncoreLabel
+- (void)layoutSubviews { [super layoutSubviews]; }
+@end
+#endif
+
+// Encore_TextKit's label (9.2.10) pins its UILabel's four edges, so each of its own passes puts the line back at full width.
+static UILabel *encoreLine(UIView *wrapper, CGFloat pointSize) {
+    UILabel *line = [UILabel new];
+    line.font = [UIFont systemFontOfSize:pointSize];
+    line.lineBreakMode = NSLineBreakByClipping;
+    line.translatesAutoresizingMaskIntoConstraints = NO;
+    [wrapper addSubview:line];
+    [NSLayoutConstraint activateConstraints:@[
+        [line.topAnchor constraintEqualToAnchor:wrapper.topAnchor], [line.leadingAnchor constraintEqualToAnchor:wrapper.leadingAnchor],
+        [line.bottomAnchor constraintEqualToAnchor:wrapper.bottomAnchor], [line.trailingAnchor constraintEqualToAnchor:wrapper.trailingAnchor]]];
+    return line;
+}
+
+// The row of a 390 wide phone (9.2.10): with Spotify's own saved control the glyph is at 314..330, before ⋯ at 350.
+static void checkLikedMark(UIWindow *window, BOOL rtl) {
+    CGRect (^at)(CGFloat, CGFloat, CGFloat, CGFloat) = ^(CGFloat x, CGFloat y, CGFloat w, CGFloat h) {
+        return CGRectMake(rtl ? 390 - x - w : x, y, w, h);
+    };
+    UIView *(^add)(UIView *, UIView *, NSString *, CGRect) = ^(UIView *host, UIView *view, NSString *identifier, CGRect frame) {
+        view.frame = frame;
+        view.accessibilityIdentifier = identifier;
+        view.semanticContentAttribute = host.semanticContentAttribute;
+        [host addSubview:view];
+        return view;
+    };
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    FreeTierPlaylistLikedRowsController *page = [FreeTierPlaylistLikedRowsController new];
+    page.formatListType = @"liked-songs";
+    page.view.frame = CGRectMake(0, 0, 390, 704);
+    [window addSubview:page.view];
+    UICollectionView *list = [[UICollectionView alloc] initWithFrame:page.view.bounds
+                                               collectionViewLayout:[UICollectionViewFlowLayout new]];
+    [page.view addSubview:list];
+    [list layoutIfNeeded];
+    PlaylistElementCell *cell = [[PlaylistElementCell alloc] initWithFrame:CGRectMake(0, 0, 390, 56)];
+    cell.fixtureIdentifier = @"track";
+    cell.accessibilityIdentifier = @"Playlist.ItemCell";
+    [list addSubview:cell];
+    UIView *row = [UIView new];
+    row.semanticContentAttribute = rtl ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
+    row.frame = cell.bounds;
+    row.traitOverrides.displayScale = 3;
+    row.accessibilityIdentifier = @"Encore.ListRow";
+    [cell.contentView addSubview:row];
+    add(row, [UIView new], @"Encore.ImageView", at(16, 4, 48, 48));
+    UIView *heading = add(row, [SPTEncoreLabel new], @"Track.Row.Content.Title", at(76, 10, 250, 20));
+    UIView *credit = add(row, [SPTEncoreLabel new], @"Track.Row.Content.Subtitle", at(76, 30, 250, 16));
+    UILabel *title = encoreLine(heading, 16), *artist = encoreLine(credit, 13);
+    title.text = artist.text = @"A name too long for the room between the artwork and the saved mark";
+    add(row, [UIView new], @"Components.UI.ContextMenuButton", at(350, 4, 32, 48));
+    UIView *control = add(row, [UIView new], @"Components.UI.CurationButton", at(306, 12, 32, 32));
+    control.hidden = YES;
+    playlistRowURI = @"spotify:track:5673WA8EEUSPx1ir26lhGW";
+
+    void (^expectLines)(NSString *, CGFloat) = ^(NSString *pass, CGFloat width) {
+        HARNESS_CHECK(!heading.layer.needsLayout && !credit.layer.needsLayout);
+        for (UILabel *line in @[title, artist]) {
+            CGRect box = [line convertRect:line.bounds toView:row], full = [line.superview frame];
+            CGRect expected = at(76, full.origin.y, width, full.size.height);
+            if (!CGRectEqualToRect(box, expected))
+                HARNESS_FAIL(@"%@, %@: the line is at %@, expected %@", rtl ? @"right to left" : @"left to right", pass,
+                             NSStringFromCGRect(box), NSStringFromCGRect(expected));
+        }
+    };
+    void (^expectSettled)(CGFloat) = ^(CGFloat width) {
+        expectLines(@"after the cell's pass", width);
+        [heading setNeedsLayout];
+        [credit setNeedsLayout];
+        [window layoutIfNeeded];
+        expectLines(@"after Encore's own pass", width);
+    };
+    __block UIImageView *star = nil;
+    void (^expectMark)(BOOL) = ^(BOOL shown) {
+        [cell setNeedsLayout];
+        [cell layoutIfNeeded];
+        HARNESS_CHECK(!cell.layer.needsLayout);
+        UIImageView *mark = savedMarkIn(row);
+        HARNESS_CHECK((mark && !mark.hidden) == shown);
+        expectSettled(shown ? 230 : 250);
+        if (!shown) return;
+        HARNESS_CHECK(!star || star == mark);
+        star = mark;
+        HARNESS_CHECK(CGRectEqualToRect(mark.frame, at(314, 20, 16, 16)));
+        HARNESS_CHECK([mark.image.description containsString:@"star.fill"] && [mark.tintColor isEqual:SGRAccent()]);
+        HARNESS_CHECK(!mark.userInteractionEnabled && !mark.isAccessibilityElement);
+    };
+    NSDictionary *arguments = [defaults volatileDomainForName:NSArgumentDomain];
+    void (^choose)(SGRSavedMark) = ^(SGRSavedMark mark) {
+        NSMutableDictionary *domain = [arguments mutableCopy];
+        domain[SGRKeySavedMark] = @(mark);
+        [defaults setVolatileDomain:domain forName:NSArgumentDomain];
+        SGPrefsChanged();
+    };
+    choose(SGRSavedMarkSpotify);
+    expectMark(NO);
+    HARNESS_CHECK(!savedMarkIn(row));
+    choose(SGRSavedMarkStar);
+    fixtureLeadingStar = YES;
+    void (^leading)(BOOL) = ^(BOOL shown) {
+        UIImageView *mark = savedMarkIn(row);
+        HARNESS_CHECK((mark != nil) == shown);
+        if (!shown) return;
+        HARNESS_CHECK(!mark.hidden && CGRectEqualToRect(mark.frame, at(3, 23, 10, 10)));
+        HARNESS_CHECK([mark.image.description containsString:@"star.fill"] && [mark.tintColor isEqual:SGRAccent()]);
+        HARNESS_CHECK([mark.accessibilityIdentifier isEqual:SGRPlainCheckIdentifier] && !mark.userInteractionEnabled && !mark.isAccessibilityElement);
+    };
+    void (^layoutLeading)(BOOL) = ^(BOOL shown) {
+        [cell setNeedsLayout];
+        [cell layoutIfNeeded];
+        leading(shown);
+        expectSettled(250);
+    };
+    layoutLeading(YES);
+    [defaults setBool:YES forKey:SGRKeyLikedHideChecks];
+    layoutLeading(NO);
+    [defaults removeObjectForKey:SGRKeyLikedHideChecks];
+    NSString *likedURI = playlistRowURI;
+    playlistRowURI = nil;
+    layoutLeading(NO);
+    playlistRowURI = likedURI;
+    page.formatListType = @"playlist";
+    UIView *wrapper = add(row, [UIView new], nil, at(306, 12, 32, 32));
+    UIButton *undo = (id)add(wrapper, [UIButton new], @"Components.UI.CurateUndoButton", wrapper.bounds);
+    wrapper.hidden = YES;
+    layoutLeading(NO);
+    wrapper.hidden = NO;
+    leading(YES);
+    HARNESS_CHECK(!undo.hidden && !undo.userInteractionEnabled);
+    wrapper.alpha = 0;
+    leading(NO);
+    wrapper.alpha = 1;
+    leading(YES);
+    UIView *rank = add(row, [UIView new], @"TrackRowElement.Leading", at(16, 4, 12, 48));
+    add(rank, [UILabel new], @"Encore.Label", CGRectMake(rtl ? -4 : -8, 16, 24, 16));
+    layoutLeading(NO);
+    HARNESS_CHECK(undo.userInteractionEnabled && !undo.layer.mask);
+    rank.hidden = YES;
+    layoutLeading(YES);
+    [cell prepareForReuse];
+    leading(NO);
+    HARNESS_CHECK(undo.userInteractionEnabled);
+    wrapper.hidden = YES;
+    wrapper.hidden = NO;
+    leading(NO);
+    [rank removeFromSuperview];
+    [wrapper removeFromSuperview];
+    fixtureLeadingStar = NO;
+    page.formatListType = @"liked-songs";
+    expectMark(YES);
+    expectMark(YES);
+
+    // Element sizes a song's text without a pass of the cell.
+    heading.frame = at(76, 10, 90, 20);
+    credit.frame = at(76, 30, 90, 16);
+    [window layoutIfNeeded];
+    expectLines(@"short text", 90);
+    heading.frame = at(76, 10, 250, 20);
+    credit.frame = at(76, 30, 250, 16);
+    [window layoutIfNeeded];
+    expectLines(@"long text again", 230);
+
+    [defaults setBool:YES forKey:SGRKeyLikedHideChecks];
+    expectMark(NO);
+    [defaults removeObjectForKey:SGRKeyLikedHideChecks];
+    expectMark(YES);
+
+    cell.accessibilityIdentifier = @"Playlist.NonTrack";
+    expectMark(NO);
+    cell.accessibilityIdentifier = @"Playlist.ItemCell";
+    NSString *track = playlistRowURI;
+    playlistRowURI = nil;
+    expectMark(NO);
+    playlistRowURI = track;
+    page.formatListType = @"playlist";
+    expectMark(NO);
+    page.formatListType = @"liked-songs";
+    control.hidden = NO;
+    expectMark(NO);
+    control.hidden = YES;
+    expectMark(YES);
+
+    [cell prepareForReuse];
+    HARNESS_CHECK(star.hidden);
+    expectMark(YES);
+    [defaults setVolatileDomain:arguments forName:NSArgumentDomain];
+    SGPrefsChanged();
+    playlistRowURI = nil;
+    [page.view removeFromSuperview];
+}
+
 @interface MarkerProbe : UIView
 @property(nonatomic) NSUInteger reads;
 @end
@@ -370,7 +588,10 @@ static void expect(NSString *what, CGRect line, CGFloat from, CGFloat to) {
 @interface RowsScene : UIResponder <UIWindowSceneDelegate> @end
 @implementation RowsScene
 - (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
-    checkPlaceholder([[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene]);
+    UIWindow *window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
+    checkPlaceholder(window);
+    checkLikedMark(window, NO);
+    checkLikedMark(window, YES);
     puts("[harness] PASS rows");
     exit(0);
 }

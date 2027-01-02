@@ -40,6 +40,10 @@ NSString *SGLaunchAnimationStyleSymbol(SGLaunchAnimationStyle style);
 BOOL SGLaunchAnimationShouldPlayForLaunch(SGLaunchAnimationStyle style, BOOL reduceMotion);
 BOOL SGLaunchAnimationTriggerColdLaunchIfNeeded(UIWindow *window);
 
+// Main thread. Return CGRectNull when unavailable; frame and radius are in window points.
+typedef CGRect (^SGLaunchArtworkTargetProvider)(UIWindow *window, CGFloat *radius, UIView **artwork);
+void SGLaunchSetArtworkTargetProvider(SGLaunchArtworkTargetProvider provider);
+
 // Presents an overlay on `window` and returns it, or nil if skipped (e.g. None or Reduce Motion on launch).
 // `artworkOverride` is optional; when nil, Last played and Vinyl read the cached thumbnail.
 UIView *SGLaunchAnimationPresentOnWindow(UIWindow *window,

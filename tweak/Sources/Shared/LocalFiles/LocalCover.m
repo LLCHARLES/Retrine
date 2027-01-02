@@ -12,6 +12,7 @@
 #import "Shared/Player/NowPlayingExtras.h"
 #import "Shared/Player/PlayerState.h"
 #import "LocalFiles.h"
+#import "LocalReleaseStore.h"
 
 static const NSTimeInterval kRetry = 1;
 static const CGFloat kSide = 1200;
@@ -104,7 +105,7 @@ static UIImage *fromMetadata(NSDictionary *metadata, SGLocalCoverCache *kept) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 if (generation != kept.generation ||
                     ![uri isEqualToString:SGURIString(SGPlayerState().track.URI)]) return;
-                if (!image || SGLocalFileCoverPath(SGLocalFileEditFor(uri))) return;
+                if (!image || SGLocalTrackCoverPath(uri)) return;
                 kept.paths[path] = image;
                 [NSNotificationCenter.defaultCenter postNotificationName:SGLocalFileFallbackCoverDidChangeNotification object:uri];
             });
@@ -149,7 +150,7 @@ UIImage *SGLocalFileFallbackCover(SPTPlayerTrack *track, BOOL *isMetadata) {
     SGLocalCoverCache *kept = cache();
     // A cover picked in Edit info comes through Spotify's own loader and wins.
     if (!SGLocalFileIs(uri) || ![uri isEqualToString:kept.uri] ||
-        SGLocalFileCoverPath(SGLocalFileEditFor(uri))) return nil;
+        SGLocalTrackCoverPath(uri)) return nil;
     NSDictionary *metadata = [track.metadata isKindOfClass:NSDictionary.class] ? track.metadata : nil;
     UIImage *image = fromMetadata(metadata, kept);
     if (image) {

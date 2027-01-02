@@ -3,7 +3,9 @@
 
 @interface SGLocalMusicSong : NSObject
 @property (nonatomic, readonly, copy) NSString *name, *metadataURI, *title, *artist, *performer, *album, *folder;
-@property (nonatomic, readonly) NSInteger disc, track;
+@property (nonatomic, readonly) NSInteger disc, track, seconds;
+@property (nonatomic, readonly, copy) NSArray<NSDictionary *> *credits, *tagPerformers;
+@property (nonatomic, readonly) BOOL explicitSong;
 @property (nonatomic, readonly, strong) SGLocalMusicArtworkReference *artwork;
 // Attached by the store before publication, from Spotify's observed file identity.
 @property (nonatomic, copy) NSString *playbackURI;
@@ -16,6 +18,8 @@
 @interface SGLocalMusicGroup : NSObject
 @property (nonatomic, readonly, copy) NSArray<NSString *> *key;
 @property (nonatomic, readonly, copy) NSString *name, *artist;
+@property (nonatomic, readonly, copy) NSString *tagName, *tagArtist, *releaseID, *releaseType, *releaseDate;
+@property (nonatomic, readonly, copy) NSArray<NSDictionary *> *legacyArtists;
 @property (nonatomic, readonly, copy) NSArray<SGLocalMusicSong *> *songs;
 @property (nonatomic, readonly, strong) SGLocalMusicArtworkReference *artwork;
 @end

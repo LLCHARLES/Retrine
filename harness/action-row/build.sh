@@ -33,9 +33,12 @@ xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fo
     -framework Foundation -framework Symbols -framework CoreText \
     -o "$APP/ActionRowHarness"
 
+trap 'rm -rf "$OUT/ipa"' 0
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 unzip -q -o "$IPA" 'Payload/Spotify.app/SPTStrings.bundle/*' -d "$OUT/ipa"
 mv "$OUT/ipa/Payload/Spotify.app/SPTStrings.bundle" "$APP/"
-rm -rf "$OUT/ipa"
 # The languages the harness runs in: the app's preferred localization is the one SGRSpotifyControlWords reads.
 for language in en ko ru; do
     mkdir -p "$APP/$language.lproj"

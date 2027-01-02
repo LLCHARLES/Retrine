@@ -69,6 +69,7 @@ NSNotificationName const SGRKaraokeLoadingDidChange = @"spotifyglass.karaoke.loa
     _sightArrangement = NSUIntegerMax;
     SGAddPlayerStateObserver(self);
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sheetChanged:) name:SGKaraokeLinesKeptNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(writersDidChange:) name:SGLyricsWritersDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(correctionsChanged:) name:SGRLineCorrectionsDidChangeNotification object:nil];
     _correctedRuns = [NSMapTable weakToStrongObjectsMapTable];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(awakeSettingChanged) name:SGRKeyLyricsKeepAwake object:nil];
@@ -101,6 +102,10 @@ NSNotificationName const SGRKaraokeLoadingDidChange = @"spotifyglass.karaoke.loa
         SGLyricsOpenCreditLinks(page->_creditLinks, page->_credit);
         return YES;
     };
+    _writers = [UILabel new];
+    _writers.hidden = YES;
+    _writers.numberOfLines = 0;
+    [_scroll addSubview:_writers];
     for (NSNotificationName name in @[UIContentSizeCategoryDidChangeNotification, UIAccessibilityDarkerSystemColorsStatusDidChangeNotification])
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(creditStyleChanged) name:name object:nil];
     _sing = [SGRSingButton new];
@@ -215,6 +220,9 @@ NSNotificationName const SGRKaraokeLoadingDidChange = @"spotifyglass.karaoke.loa
     _credit.font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleCaption1]
         scaledFontForFont:[UIFont systemFontOfSize:kCreditSize weight:UIFontWeightSemibold] maximumPointSize:17];
     _credit.textColor = SGRSecondary();
+    [self styleWriters];
+    [self placeCreditWithBudget:0];
+    [self updateScrollExtent];
 }
 
 - (void)creditStyleChanged {
@@ -471,6 +479,7 @@ NSNotificationName const SGRKaraokeLoadingDidChange = @"spotifyglass.karaoke.loa
     if (widthChanged) [self dropMeasuredLines];
     NSArray<SGKaraokeLine *> *linesBefore = _lines;
     _clockTime = 0;
+    _writersTrack = nil;   // a lookup that failed is asked again as the page comes back
     [self tick];
     BOOL trackReloaded = (_lines != linesBefore);
     if (detached) {
@@ -589,22 +598,30 @@ NSNotificationName const SGRKaraokeLoadingDidChange = @"spotifyglass.karaoke.loa
         _emptyActions.frame = CGRectMake(0, MAX(0, (height - size.height) / 2), width, size.height);
         _empty.contentSize = CGSizeMake(width, MAX(height, size.height));
     }
-    _sing.frame = CGRectMake(self.bounds.size.width - _margin - side, self.bounds.size.height - side - bottom, side, side);
+    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    CGFloat left = _margin, right = self.bounds.size.width - _margin;
+    CGFloat y = self.bounds.size.height - side - bottom;
+    BOOL singLeft = _landscapePlayerColumn && rtl;
+    _sing.frame = CGRectMake(singLeft ? left : right - side, y, side, side);
+    if (_sing && !_sing.hidden) {
+        if (singLeft) left += side + 8;
+        else right -= side + 8;
+    }
     if (_extrasBox && !_extrasBox.hidden) {
-        _extrasBox.frame = CGRectMake(_margin, self.bounds.size.height - side - bottom, side, side);
+        BOOL extrasRight = _landscapePlayerColumn && !rtl;
+        _extrasBox.frame = CGRectMake(extrasRight ? right - side : left, y, side, side);
+        if (extrasRight) right -= side + 8;
+        else left += side + 8;
         [self updateGlassFor:_extras inBox:_extrasBox];
     }
     if (_statusBox || hasRotate) {
-        CGFloat left = _margin + (_extrasBox && !_extrasBox.hidden ? side + 8 : 0);
-        CGFloat right = _sing && !_sing.hidden ? CGRectGetMinX(_sing.frame) - 8 : self.bounds.size.width - _margin;
         if (hasRotate) {
-            BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-            _rotateBox.frame = CGRectMake(rtl ? right - side : left, self.bounds.size.height - side - bottom, side, side);
+            _rotateBox.frame = CGRectMake(rtl ? right - side : left, y, side, side);
             [self updateGlassFor:_rotate inBox:_rotateBox];
             if (rtl) right -= side + 8;
             else left += side + 8;
         }
-        _statusBox.frame = CGRectMake(left, self.bounds.size.height - side - bottom, MAX(0, right - left), side);
+        _statusBox.frame = CGRectMake(left, y, MAX(0, right - left), side);
     }
     [self clearBottomRow];
     if (_lines && self.bounds.size.width != _builtWidth) {
@@ -707,6 +724,8 @@ static char kTranslationCoverContext;
     _lines = nil;
     _reconciled = _waiting = _coming = nil;
     _builtWidth = 0;
+    _writersTrack = nil;
+    [self setWriterNames:nil];
     [self creditTo:nil];
     [self dropMeasuredLines];
     [self offerExtras];
@@ -829,6 +848,7 @@ static char kTranslationCoverContext;
         if (line.meaningBubble) [elements addObject:line.meaningBubble];
         if (_study && key.integerValue == _study.index) [elements addObject:_study];
     }
+    if ([self writersInSight]) [elements addObject:_writers];
     if (cornerControlShown(_extrasBox)) [elements addObject:_extrasBox];
     if (cornerControlShown(_rotateBox)) [elements addObject:_rotateBox];
     if (_status.showsNote && _statusBox.alpha > 0) [elements addObject:_status];
@@ -867,6 +887,7 @@ static char kTranslationCoverContext;
         [_scroll.layer addAnimation:come forKey:@"come"];
     }
     _credit.hidden = !showing || !_credit.text.length;
+    _writers.hidden = !showing || !_writers.text.length;
     [self syncSiblings];
 }
 

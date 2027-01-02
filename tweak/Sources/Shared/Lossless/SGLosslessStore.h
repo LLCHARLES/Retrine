@@ -12,6 +12,8 @@ BOOL SGLosslessStoreObserve(dispatch_queue_t queue, dispatch_block_t changed);
 uint64_t SGLosslessStoreRevision(void);
 // A supported file and the generation whose format was checked. Unknown duration requires the URI index.
 NSString *_Nullable SGLosslessStoreFile(NSString *uri, NSString *title, double duration, NSArray *_Nullable *_Nullable generation);
+// From a worker other than the store's own queue.
+NSString *_Nullable SGLosslessAudioPath(NSString *uri, NSString *title, double duration);
 // YES if the index already held the mapping or the atomic write succeeded.
 BOOL SGLosslessStoreRemember(NSString *uri, NSString *path);
 NS_ASSUME_NONNULL_END

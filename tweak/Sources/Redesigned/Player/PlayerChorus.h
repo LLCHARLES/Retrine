@@ -25,6 +25,7 @@ extern const CGFloat SGRChorusSoftEdge;
 - (void)placeAt:(CGPoint)middle like:(UILabel *)time;
 @property (nonatomic) UIEdgeInsets reach;
 @property (nonatomic) BOOL fits, plain;
+- (void)fitBeside:(UIView *)badge room:(CGFloat)room;
 @end
 
 void SGRChorusPlaceBetween(UIView *unit, UILabel *taken, UILabel *remaining, UIView *badge, CGFloat drop);

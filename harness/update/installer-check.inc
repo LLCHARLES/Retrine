@@ -41,6 +41,7 @@ static NSString *const longIdentity = @"iPhone Distribution: Hong Yun Dang Tou C
 - (NSString *)name { return [_testKind isEqual:@"enterprise"] ? longIdentity : self == stored ? @"Wildcard Team" : self.canKeepWidgets ? @"Widget Team" : _expired ? @"Expired Team" : _testKind ? @"Store Team" : @"Test Team"; }
 - (BOOL)canKeepExtensions { return self == stored || self.canKeepWidgets; }
 - (BOOL)canKeepWidgets { return [_testKind isEqual:@"adhoc"]; }
+- (BOOL)needsWidgetCheck { return NO; }
 - (NSString *)pattern { return [_testKind isEqual:@"enterprise"] ? @"net.dusk122.*" : @"com.vojta.*"; }
 - (NSString *)kind { return _testKind ?: @"development"; }
 - (NSDate *)expiration { return [_testKind isEqual:@"enterprise"] ? [NSDate dateWithTimeIntervalSince1970:1810771200] : _expired ? NSDate.distantPast : NSDate.distantFuture; }
@@ -127,7 +128,8 @@ NSURL *SGUpdaterStage(NSString *version, NSURL *ipa, NSString *expectedSpotifyVe
         HARNESS_CHECK(progress.cancelled);
     }
     [progress setUserInfoObject:@(widgets) forKey:SGUpdaterSpotifyWidgetKey];
-    [progress setUserInfoObject:installCase == AcceptLoss ? @[@"Share.appex"] : @[] forKey:SGUpdaterOmittedPluginsKey];
+    [progress setUserInfoObject:installCase == AcceptLoss ? @[@"Share.appex"] :
+        installCase == DeclineLoss ? @[@"WidgetExtension.appex"] : @[] forKey:SGUpdaterOmittedPluginsKey];
     return [work URLByAppendingPathComponent:@"Payload/Test.app"];
 }
 

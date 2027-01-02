@@ -132,8 +132,27 @@ if [[ "$OUT" == *.app && ( -e "$OUT" || -L "$OUT" ) ]]; then
 fi
 PARENT="$(dirname "${OUT:-$ROOT/out/Spotify.app}")"
 mkdir -p "$PARENT"
+python3 -I - "$PARENT" <<'PY'
+import os, re, shutil, stat, sys, time
+
+cutoff = time.time() - 24 * 60 * 60
+with os.scandir(sys.argv[1]) as entries:
+    for entry in entries:
+        if not re.fullmatch(r"\.retrine-build\.[A-Za-z0-9]{6}", entry.name):
+            continue
+        try:
+            info = entry.stat(follow_symlinks=False)
+            if stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid() and info.st_mtime < cutoff:
+                shutil.rmtree(entry.path)
+        except FileNotFoundError:
+            # Another pipeline may have pruned the same directory.
+            pass
+PY
 WORK="$(mktemp -d "$PARENT/.retrine-build.XXXXXX")"
-trap 'rm -rf "$WORK"' EXIT
+trap 'rm -rf -- "$WORK"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 APP="$WORK/Spotify.app"
 APP_DIR="Payload/Spotify.app/"
 HOST_INFO_PLIST="$WORK/Info.plist"

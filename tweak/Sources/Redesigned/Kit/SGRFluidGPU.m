@@ -22,7 +22,7 @@
 //      breathing from the one to the other once in 2 pi * 3.5 s of its clock; going from held to flowing eased in and
 //      out (kSettleClock).
 //      Each pixel is mixed toward white by 0.1 and passed through a 32 x 32 x 32 color table (Retrine's own grade, SGRFluidGradeTable),
-//      then darkened toward the visible rect's foot (kShadeFrom, kShadeEase, kShadePeak).
+//      given the Contrast and Brightness settings, then darkened toward the visible rect's foot (kShadeFrom, kShadeEase, kShadePeak).
 // The grids are Retrine's own, made at random per layer, 6 x 6 points: the inner points well off the even grid,
 // the edge points sliding along their side, the corners in place, and the second grid the first with two to eight
 // inner points moved, so the breathing stirs a few places only. They never fold (makeMesh).
@@ -112,6 +112,8 @@ typedef struct {
     float grain;           // slider factor
     float zoom;
     float shadeFrom, shadeEase, shadePeak;   // the foot's shade (kShade*)
+    float contrast;        // the Contrast setting as a factor
+    float contrastPivot;   // SGRFluidContrastPivot
 } ShowUniforms;
 
 // Two grids' shifts off the even 6 x 6 grid, row by row from the visible rect's top left, in shares of its size.
@@ -209,7 +211,7 @@ static NSString *const kShader = @"#include <metal_stdlib>\n"
 "struct CopyU { float2 center; float2 scale; float halfSide; float angle; float scrim; float saturation; float contrast; float progress; };\n"
 "struct BlurU { float2 step; float center; int count; float2 pairs[32]; };\n"
 "struct ShowU { float4 visible; float playing; float breath; float warp; float white; float gain; float cap; float grain; float zoom;\n"
-"               float shadeFrom; float shadeEase; float shadePeak; };\n"
+"               float shadeFrom; float shadeEase; float shadePeak; float contrast; float contrastPivot; };\n"
 "struct CV { float4 position [[position]]; float2 uv; uint copy [[flat]]; };\n"
 "struct V { float4 position [[position]]; float2 uv; };\n"
 // The show pass's point also carries how far down the visible rect it is drawn (0 at its top, 1 at its foot).
@@ -301,7 +303,13 @@ static NSString *const kShader = @"#include <metal_stdlib>\n"
 "    float3 c = picture.sample(s, in.uv).rgb;\n"
 "    c = mix(c, float3(1.0), u.white);\n"
 "    c = table.sample(s, saturate(c)).rgb;\n"
-
+// backdropContrast (SGRFluid.m), on the same graded color and before the same gain and cap.
+"    float luma = dot(c, float3(0.2126, 0.7152, 0.0722));\n"
+"    if (u.contrast != 1.0 && luma > 0.0) {\n"
+"        float p = u.contrastPivot;\n"
+"        float to = luma < p ? p * pow(luma / p, u.contrast) : 1.0 - (1.0 - p) * pow(max(0.0, 1.0 - luma) / (1.0 - p), u.contrast);\n"
+"        c *= min(to / luma, 1.0 / max3(c.r, c.g, c.b));\n"
+"    }\n"
 "    if (u.gain != 1.0 || u.cap > 0.0) {\n"
 "        float3 lin = decodeSRGB(c) * u.gain;\n"
 "        float light = dot(lin, float3(0.2126, 0.7152, 0.0722));\n"
@@ -494,6 +502,7 @@ static id<MTLTexture> target(NSUInteger width, NSUInteger height) {
     _grain = 1;
     _saturation = 1;
     _gain = 1;
+    _contrastFactor = 1;
     _blur = 1;
     _progress = 1;
     makeMesh(&_mesh);
@@ -618,6 +627,13 @@ static id<MTLTexture> target(NSUInteger width, NSUInteger height) {
 - (void)setGain:(float)gain {
     if (gain == _gain) return;
     _gain = gain;
+    _dirty = YES;
+    [self update];
+}
+
+- (void)setContrastFactor:(float)factor {
+    if (factor == _contrastFactor) return;
+    _contrastFactor = factor;
     _dirty = YES;
     [self update];
 }
@@ -918,6 +934,8 @@ static float easeInOut(float x) {
         .shadeFrom = kShadeFrom,
         .shadeEase = kShadeEase,
         .shadePeak = kShadePeak,
+        .contrast = _contrastFactor,
+        .contrastPivot = SGRFluidContrastPivot,
     };
     if (![self encodeShow:show buffer:buffer target:output.texture crop:simd_make_float4(0, 0, 1, 1)]) return NO;
     _lastShow = show;

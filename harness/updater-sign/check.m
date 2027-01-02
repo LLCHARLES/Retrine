@@ -49,6 +49,7 @@ static int hashChunk(CC_SHA256_CTX *context, const void *bytes, CC_LONG length) 
 #define CC_SHA256_Update hashChunk
 #import "SGUpdaterSigner.m"
 #undef CC_SHA256_Update
+NSString *const SGUpdaterSharedPath = @"Frameworks/SpotifyShared.framework/SpotifyShared";
 
 static NSProgress *cancelImage;
 static NSUInteger imageBytes;
@@ -133,17 +134,26 @@ static NSData *certificateData(X509 *certificate) {
 
 int main(int argc, char **argv) {
     @autoreleasepool {
-        CHECK(argc == 3);
+        CHECK(argc == 5);
         NSURL *app = [NSURL fileURLWithPath:@(argv[1]) isDirectory:YES];
         NSURL *plain = [NSURL fileURLWithPath:@(argv[2]) isDirectory:YES];
+        NSURL *fixed = [NSURL fileURLWithPath:@(argv[3]) isDirectory:YES];
+        NSURL *restricted = [NSURL fileURLWithPath:@(argv[4]) isDirectory:YES];
         NSURL *ext = [app URLByAppendingPathComponent:@"PlugIns/WidgetExtension.appex"];
         NSString *identifier = @"app.example.music";
         Metadata(app, @"Spotify", identifier, @"APPL");
         Metadata(ext, @"WidgetExtension", @"app.example.music.WidgetExtension", @"XPC!");
+        for (NSString *name in @[@"IntentsExtension", @"NotificationServiceExtension", @"NotificationContentExtension",
+                                  @"LocalFilesShareExtension", @"OpenInRetrine"]) {
+            Metadata([app URLByAppendingPathComponent:[NSString stringWithFormat:@"PlugIns/%@.appex", name]],
+                name, [identifier stringByAppendingFormat:@".%@", name], @"XPC!");
+        }
         Metadata(plain, @"Spotify", identifier, @"APPL");
         Metadata([plain URLByAppendingPathComponent:@"PlugIns/OpenInRetrine.appex"], @"OpenInRetrine",
                  @"app.example.music.openinretrine", @"XPC!");
         Metadata([app URLByAppendingPathComponent:@"Frameworks/Library.framework"], @"Library", @"app.library", @"FMWK");
+        CHECK([NSFileManager.defaultManager copyItemAtURL:app toURL:fixed error:nil]);
+        CHECK([NSFileManager.defaultManager copyItemAtURL:app toURL:restricted error:nil]);
         EVP_PKEY *rootKey = EVP_RSA_gen(2048), *issuerKey = EVP_RSA_gen(2048);
         CHECK(rootKey && issuerKey);
         X509 *root = authority(rootKey, "Fixture Root", NULL, rootKey);
@@ -174,9 +184,16 @@ int main(int argc, char **argv) {
         NSData *store = Provision(rootKey, root, der, grants, YES);
         grants[@"application-identifier"] = @"TEST123456.app.other.*";
         NSData *other = Provision(rootKey, root, der, grants, NO);
+        grants[@"application-identifier"] = @"TEST123456.app.example.other";
+        NSData *wrongHost = Provision(rootKey, root, der, grants, NO);
+        grants[@"application-identifier"] = @"TEST123456.app.example.music";
+        grants[@"com.apple.security.application-groups"] = @[@"group.five", @"group.two", @"group.three",
+            @"group.four", @"group.one", @"group.*", @"bad", @5, @"group..invalid"];
+        NSData *explicitProfile = Provision(rootKey, root, der, grants, NO);
         grants[@"application-identifier"] = @"TEST123456.app.example.*";
-        grants[@"com.apple.security.application-groups"] = @[@"group.app.example.widget", @"group.unrelated"];
-        NSData *ambiguous = Provision(rootKey, root, der, grants, NO);
+        grants[@"keychain-access-groups"] = @[@"TEST123456.app.example.music"];
+        NSData *restrictedProfile = Provision(rootKey, root, der, grants, NO);
+        grants[@"keychain-access-groups"] = @[@"TEST123456.*"];
         [grants removeObjectForKey:@"com.apple.security.application-groups"];
         NSData *groupLess = Provision(rootKey, root, der, grants, NO);
         NSString *password = NSUUID.UUID.UUIDString;
@@ -205,7 +222,7 @@ int main(int argc, char **argv) {
         CHECK(!SGUpdaterSign(app, p12, password, profile, @"app.other.music", YES, progress));
         CHECK(!SGUpdaterSign(app, p12, password, other, identifier, YES, progress));
         CHECK(!SGUpdaterSign(app, p12, password, store, identifier, NO, progress));
-        CHECK(!SGUpdaterSign(app, p12, password, ambiguous, identifier, YES, progress));
+        CHECK(!SGUpdaterSign(app, p12, password, wrongHost, identifier, YES, progress));
         CHECK(!SGUpdaterSign(app, p12, password, groupLess, identifier, YES, progress));
         NSURL *existingSeal = [app URLByAppendingPathComponent:@"Frameworks/Library.framework/_CodeSignature/CodeResources"];
         CHECK([[NSString stringWithContentsOfURL:existingSeal encoding:NSUTF8StringEncoding error:nil] isEqual:@"stale\n"]);
@@ -236,6 +253,8 @@ int main(int argc, char **argv) {
         X509_free(certificate);
         EVP_PKEY_free(key);
         CHECK(SGUpdaterSign(app, p12, password, profile, identifier, YES, progress));
+        CHECK(SGUpdaterSign(fixed, p12, password, explicitProfile, identifier, YES, progress));
+        CHECK(SGUpdaterSign(restricted, p12, password, restrictedProfile, identifier, YES, progress));
         CHECK(SGUpdaterSign(plain, berP12(p12), password, groupLess, identifier, YES, progress));
         CHECK([profile isEqual:[NSData dataWithContentsOfURL:[ext URLByAppendingPathComponent:@"embedded.mobileprovision"]]]);
         CFRelease(anchor);

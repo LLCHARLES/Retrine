@@ -9,6 +9,8 @@
 #import <zlib.h>
 #import <time.h>
 #import "Shared/LyricsSources/LyricsSources.h"
+#import "Shared/LyricsSources/LyricsWriters.h"
+#import "Shared/SpotifyMetadata/SGSpotifyMetadata.h"
 #import "Core/SGPrefs.h"
 #import <Security/Security.h>
 #import <objc/runtime.h>
@@ -51,6 +53,19 @@ void SGLyricsPageLines(NSArray<SGKaraokeLine *> *lines, NSArray<NSNumber *> **st
     }
     *starts = at;
     *texts = said;
+}
+static void (^sg_creditReply)(id, NSInteger);
+static NSString *sg_creditPath;
+void SGSpotifyJSON(NSString *path, void (^done)(id json, NSInteger status)) {
+    CHECK(!sg_creditReply);
+    sg_creditPath = path;
+    sg_creditReply = done;
+}
+static void answerCredits(id json, NSInteger status) {
+    CHECK(sg_creditReply);
+    void (^reply)(id, NSInteger) = sg_creditReply;
+    sg_creditReply = nil;
+    reply(json, status);
 }
 static NSError *sg_replyFailure;
 void SGLyricsNoteReply(NSURLResponse *response, NSError *error) { if (error) sg_replyFailure = error; }
@@ -590,6 +605,16 @@ static void checkQQWordsAndArtists(void) {
         return @{@"status": @404};
     };
     CHECK(!sourceAnswer(SGKuGouAsk, query));
+    NSDictionary *other = @{@"id": @1, @"accesskey": @"k", @"song": @"Another", @"singer": @"IU"};
+    NSDictionary *missing = @{@"id": @2, @"accesskey": @"k", @"song": @"Fixture"};
+    NSDictionary *badTime = @{@"id": @3, @"accesskey": @"k", @"song": @"Fixture", @"singer": @"IU", @"duration": @"bad"};
+    NSDictionary *upload = @{@"product_from": @"ugc", @"singer": @""};
+    for (NSArray *row in @[@[@[missing], @NO], @[@[other, badTime], @NO], @[@[other, upload], @YES]]) {
+        query.requestContext = SGLyricsRequestContext.new;
+        sg_answer = ^id(NSURL *url, id body) { return @{@"candidates": row[0]}; };
+        CHECK(!sourceAnswer(SGKuGouAsk, query));
+        CHECK(query.requestContext.definiteMiss == [row[1] boolValue] && !query.requestContext.failed && !query.requestContext.emptyNameSearch);
+    }
 }
 
 static NSString *param(NSURL *url, NSString *name) {
@@ -663,7 +688,11 @@ static NSString *const kKRC = @"﻿[id:$00000000]\r\n[ar:Someone]\r\n"
     "[7000,100]<0,300,0>late\r\n";
 
 // Every line's words read back as its text, the spaces aside, and start in order inside it.
-static void checkKuGouSpelling(NSString *title, NSString *catalogTitle, NSArray *keywords, NSNumber *duration, BOOL fits) {
+static NSDictionary *kuGouRecording(id title, NSNumber *duration) {
+    return @{@"id": @"9", @"accesskey": @"k", @"song": title, @"singer": @"林俊杰", @"duration": duration};
+}
+
+static void checkKuGouSpelling(NSString *title, NSArray *keywords, NSArray *replies, BOOL fits, BOOL miss) {
     SGLyricsQuery *query = [SGLyricsQuery new];
     query.artist = @"JJ Lin"; query.title = title; query.seconds = 200;
     query.requestContext = [SGLyricsRequestContext new];
@@ -673,13 +702,13 @@ static void checkKuGouSpelling(NSString *title, NSString *catalogTitle, NSArray 
         if ([url.host isEqual:@"krcs.kugou.com"]) {
             NSString *key = param(url, @"keyword");
             [asked addObject:key];
-            if (![key isEqual:keywords.lastObject]) return @{@"candidates": @[]};
-            return @{@"candidates": @[@{@"id": @"9", @"accesskey": @"k", @"song": catalogTitle,
-                @"singer": @"林俊杰", @"duration": duration}]};
+            CHECK(asked.count <= replies.count);
+            return @{@"candidates": replies[asked.count - 1]};
         }
         return @{@"status": @200, @"content": packed(kKRC, @"krc1")};
     };
     CHECK(sourceAnswer(SGKuGouAsk, query).wordTimed == fits);
+    CHECK(!query.requestContext.failed && !query.requestContext.emptyNameSearch && query.requestContext.definiteMiss == miss);
     CHECK([asked isEqual:keywords]);
     sg_answer = saved;
 }
@@ -834,6 +863,26 @@ static void checkNewSources(void) {
             @{@"text":@"ted ", @"time":@1500, @"duration":@200, @"isBackground":@YES}]}]});
     CHECK([SGKaraokeLineText(background.karaokeLines.firstObject) isEqual:@"Go now"]);
     CHECK([SGKaraokeLineText(background.karaokeLines.firstObject.backing) isEqual:@"wanted"]);
+    SGLyricsResult *wrapped = SGLyricsPlusResult(@{@"type": @"Word", @"lyrics": @[
+        @{@"time": @1000, @"duration": @1100, @"text": @"(Lead)", @"syllabus": @[
+            @{@"text": @"(Lead)", @"time": @1000, @"duration": @400},
+            @{@"text": @"（", @"time": @1100, @"duration": @100, @"isBackground": @YES},
+            @{@"text": @"(Ba", @"time": @1200, @"duration": @100, @"isBackground": @YES},
+            @{@"text": @"ck) ", @"time": @1300, @"duration": @200, @"isBackground": @YES},
+            @{@"text": @"vocal", @"time": @1500, @"duration": @500, @"isBackground": @YES},
+            @{@"text": @"）", @"time": @2000, @"duration": @100, @"isBackground": @YES}]}]});
+    SGKaraokeLine *echoLine = wrapped.karaokeLines.firstObject.backing;
+    CHECK([SGKaraokeLineText(wrapped.karaokeLines.firstObject) isEqual:@"(Lead)"]);
+    CHECK([SGKaraokeLineText(echoLine) isEqual:@"(Back) vocal"] && echoLine.words.count == 3);
+    CHECK(!echoLine.words.firstObject.joined && echoLine.words.firstObject.start == 1200 &&
+        echoLine.words[1].joined && !echoLine.words.lastObject.joined && echoLine.words.lastObject.end == 2000);
+    for (NSArray *pair in @[@[@"((echo))", @"(echo)"], @[@"(（echo）)", @"（echo）"],
+                            @[@"(a) (b)", @"(a) (b)"], @[@"(echo)", @"(echo)"], @[@"((oops)", @"((oops)"]]) {
+        SGLyricsResult *only = SGLyricsPlusResult(@{@"type": @"Word", @"lyrics": @[
+            @{@"time": @1000, @"duration": @500, @"text": pair[0], @"syllabus": @[
+                @{@"text": pair[0], @"time": @1000, @"duration": @500, @"isBackground": @YES}]}]});
+        CHECK([SGKaraokeLineText(only.karaokeLines.firstObject) isEqual:pair[1]]);
+    }
     NSMutableDictionary *wordPlus = [plus mutableCopy];
     wordPlus[@"type"] = @"Word";
     CHECK(SGLyricsPlusResult(wordPlus).wordTimed);
@@ -885,6 +934,139 @@ static void checkNewSources(void) {
     CHECK(!SGBugsResult(@{@"lyrics": huge}, NO) && !SGGenieResult(huge));
     CHECK(!SGLyricsPlusResult(@{@"type": @"Line", @"lyrics": @[@{@"time": @0, @"duration": @1, @"text": huge}]}));
 
+    // The lyricists of the song travel beside the lines: explicit TTML lyricist metadata and meta
+    // pairs, LRC [lr:] tags, lyricist credit rows, and Spotify roles that name the lyricist. The
+    // composer, generic songwriters and generic Writers roles are left out.
+    NSString *writerTTML = @"<tt xmlns=\"http://www.w3.org/ns/ttml\" xml:lang=\"en\"><head><metadata>"
+        @"<iTunesMetadata xmlns=\"http://music.apple.com/lyric-ttml-internal\"><songwriters>"
+        @"<songwriter>Composer Only</songwriter></songwriters></iTunesMetadata>"
+        @"<sourceMetadata xmlns:amll=\"http://lrc.red/lyric-ttml-internal\"><amll:lyricists>"
+        @"<amll:lyricist>Chris Martin</amll:lyricist><lyricist>Brian Eno</lyricist></amll:lyricists></sourceMetadata>"
+        @"<amll:meta xmlns:amll=\"http://amll.example\" key=\"lyricist\" value=\"Jonny Buckland\"/>"
+        @"</metadata></head><body dur=\"30s\"><div><p begin=\"1s\" end=\"2s\">Hello</p></div></body></tt>";
+    NSArray<NSString *> *ttmlWriters = nil;
+    NSArray<SGKaraokeLine *> *ttmlLines = SGTTMLRead(writerTTML, NO, nil, &ttmlWriters);
+    CHECK(ttmlLines.count == 1 && [ttmlWriters isEqual:(@[@"Chris Martin", @"Brian Eno", @"Jonny Buckland"])]);
+    NSString *appleTTML = @"<tt xmlns=\"http://www.w3.org/ns/ttml\" xml:lang=\"zh-Hans\"><head><metadata>"
+        @"<iTunesMetadata xmlns:x=\"http://music.apple.com/lyric-ttml-internal\"><x:songwriters>"
+        @"<x:songwriter>李焯雄</x:songwriter></x:songwriters><lyricist>未知</lyricist></iTunesMetadata>"
+        @"</metadata></head><body dur=\"30s\"><div><p begin=\"1s\" end=\"2s\">Hello</p></div></body></tt>";
+    NSArray<NSString *> *appleWriters = nil;
+    NSArray<SGKaraokeLine *> *appleLines = SGTTMLRead(appleTTML, NO, nil, &appleWriters);
+    CHECK(appleLines.count == 1 && [appleWriters isEqual:@[@"李焯雄"]]);
+    CHECK(!SGTTMLRead([appleTTML stringByReplacingOccurrencesOfString:@"</x:songwriter>" withString:@""], NO, nil, &appleWriters)
+        && !appleWriters);
+    CHECK([SGLyricsWriterNames(@"N/A / none, The Unknown Project, 未知, -, 无, 無, not available, UNKNOWN")
+        isEqual:@[@"The Unknown Project"]]);
+    CHECK([SGLyricsWriterNames(@[@"Chris Martin / Brian Eno", @"Chris Martin", @"Brian Eno, Jonny Buckland"])
+        isEqual:(@[@"Chris Martin", @"Brian Eno", @"Jonny Buckland"])]);
+    CHECK([SGLyricsWriterNamesExact(@[@"AC/DC", @" AC/DC ", @"AC/DC"]) isEqual:@[@"AC/DC"]]);
+    CHECK([SGLyricsWritersJoined(@[@"Mara Quill"], @"en") isEqual:@"Mara Quill"]);
+    CHECK([SGLyricsWritersJoined(@[@"Mara Quill", @"Jonah Pike"], @"en")
+        isEqual:@"Mara Quill, Jonah Pike"]);
+    CHECK([SGLyricsWritersJoined(@[@"Mara Quill", @"Jonah Pike", @"Ada Stone"], @"en")
+        isEqual:@"Mara Quill, Jonah Pike, Ada Stone"]);
+    CHECK([SGLyricsWritersJoined(@[@"陶喆", @"娃娃"], @"zh-Hans") isEqual:@"陶喆、娃娃"]);
+    CHECK([SGLyricsWritersJoined(@[@"陶喆", @"娃娃"], @"en") isEqual:@"陶喆, 娃娃"]);
+    CHECK(!SGLyricsWritersJoined(@[], @"en"));
+    NSString *writerLRC = @"[au:Composer Only]\n[lr:Jonny Buckland]\n[00:01.00]Hello\n";
+    CHECK([SGLyricsWritersFromLRC(writerLRC) isEqual:@[@"Jonny Buckland"]]);
+    CHECK([SGLyricsWritersFromLRC(@"[ti:Song][ar:Artist][au:Composer Only][lr:Jonny Buckland]\n[00:01.00]Hello\n")
+        isEqual:@[@"Jonny Buckland"]]);
+    CHECK([SGLyricsLRCResult(writerLRC).lyricists isEqual:@[@"Jonny Buckland"]]);
+    CHECK([SGLrcLibRecordResult(@{@"syncedLyrics": @"[00:00]Title - Artist\n[00:01]Lyrics: Alice / Music: Bob\n[00:02]Sung"})
+        .lyricists isEqual:@[@"Alice"]]);
+    CHECK([SGLyricsWritersFromLRC(@"Song Title\nLyrics by: Alice\nI sing lyrics: Bob\nLyrics: Carol") isEqual:@[@"Alice"]]);
+    SGLyricsResult *trimmedCredits = SGLyricsPlainResult(@[@"Title - Artist", @"Lyrics by: Alice", @"Sung"]);
+    trimmedCredits = SGLyricsWithoutCredits(trimmedCredits, @"Title", @"Artist", NULL);
+    CHECK([trimmedCredits.lyricists isEqual:@[@"Alice"]] && [trimmedCredits.texts isEqual:@[@"Sung"]]);
+    NSArray<SGKaraokeLine *> *creditRows = SGKaraokeStaticLines(@[@"作曲 : Composer Only",
+        @"作词 : Chris Martin / Brian Eno", @"Hello"]);
+    CHECK([SGLyricsWritersFromLines(creditRows) isEqual:(@[@"Chris Martin", @"Brian Eno"])]);
+    CHECK([SGLyricsWritersFromLines(SGKaraokeStaticLines(@[@"作词: Chris Martin 作曲: Brian Eno", @"Hello"]))
+        isEqual:@[@"Chris Martin"]]);
+    CHECK([SGLyricsWritersFromLines(SGKaraokeStaticLines(@[@"作曲: Brian Eno 作词: Chris Martin", @"Hello"]))
+        isEqual:@[@"Chris Martin"]]);
+    CHECK([SGLyricsWritersFromLines(SGKaraokeStaticLines(@[@"词曲: Chris Martin", @"Hello"]))
+        isEqual:@[@"Chris Martin"]]);
+    CHECK([SGLyricsWritersFromLines(SGKaraokeStaticLines(@[@"Words & Music by: Chris Martin", @"Hello"]))
+        isEqual:@[@"Chris Martin"]]);
+    CHECK([SGLyricsWritersFromLines(SGKaraokeStaticLines(@[@"Music and Lyrics by: Chris Martin", @"Hello"]))
+        isEqual:@[@"Chris Martin"]]);
+    CHECK([SGLyricsWritersFromLines(SGKaraokeStaticLines(@[@"作词人：Chris Martin", @"Hello"]))
+        isEqual:@[@"Chris Martin"]]);
+    CHECK([SGLyricsWritersFromLines(SGKaraokeStaticLines(@[@"Written by: Composer Only",
+        @"Lyrics by: Brian Eno", @"Hello"])) isEqual:@[@"Brian Eno"]]);
+    NSDictionary *spotifyCredits = @{@"roleCredits": @[
+        @{@"roleTitle": @"Performers", @"artists": @[@{@"name": @"Singer"}]},
+        @{@"roleTitle": @"Writers", @"artists": @[@{@"name": @"Chris Martin"}]},
+        @{@"roleTitle": @"Producers", @"artists": @[@{@"name": @"Producer"}]},
+        @{@"roleTitle": @"Composers", @"artists": @[@{@"name": @"Composer Only"}]},
+        @{@"roleTitle": @"Lyricists", @"artists": @[@{@"name": @"Brian Eno"}, @{@"name": @"Jonny Buckland"}]},
+        @{@"roleTitle": @"Composer & Lyricist", @"artists": @[@{@"name": @"Paul Anka"}]}]};
+    CHECK([SGLyricsWritersFromSpotifyCredits(spotifyCredits)
+        isEqual:(@[@"Brian Eno", @"Jonny Buckland", @"Paul Anka"])]);
+    CHECK([SGLyricsWritersFromSpotifyCredits(@{@"roleCredits": @[
+        @{@"roleTitle": @"作曲者 · 作词者", @"artists": @[@{@"name": @"陶喆"}]},
+        @{@"roleTitle": @"作词者", @"artists": @[@{@"name": @"娃娃"}]}]})
+        isEqual:(@[@"陶喆", @"娃娃"])]);
+    CHECK([SGLyricsWritersFromSpotifyCredits(@{@"roleCredits": @[
+        @{@"roleTitle": @"Writers", @"artists": @[
+            @{@"name": @"陶喆", @"subroles": @[@"composer", @"arranger"]},
+            @{@"name": @"李焯雄", @"subroles": @[@"lyricist"]}]}]})
+        isEqual:@[@"李焯雄"]]);
+    CHECK([SGLyricsWritersFromSpotifyCredits(@{@"roleCredits": @[
+        @{@"roleTitle": @"Writers", @"artists": @[
+            @{@"name": @"陶喆", @"subroles": @[@"composer", @"lyricist"]},
+            @{@"name": @"娃娃", @"subroles": @[@"lyricist"]}]}]})
+        isEqual:(@[@"陶喆", @"娃娃"])]);
+    CHECK(!SGLyricsWritersFromSpotifyCredits(@{@"roleCredits": @[@{@"roleTitle": @"Performers", @"artists": @[@{@"name": @"Singer"}]}]}).count);
+    CHECK(!SGLyricsWritersFromSpotifyCredits(@{@"roleCredits": @[@{@"artists": @[@{@"name": @"No Role"}]}]}).count);
+    SGLyricsResult *plusWriters = SGLyricsPlusResult(@{@"type": @"Line", @"metadata": @{@"lyricists": @[@"AC/DC", @"N/A"]},
+        @"lyrics": @[@{@"time": @0, @"duration": @1, @"text": @"x"}]});
+    CHECK([plusWriters.lyricists isEqual:@[@"AC/DC"]]);
+
+    NSString *writerKey = SGKeyLyricsLyricists;
+    NSUserDefaults *writerDefaults = NSUserDefaults.standardUserDefaults;
+    id previousWriters = [writerDefaults objectForKey:writerKey];
+    [writerDefaults removeObjectForKey:writerKey];
+    NSString *spotifyTrack = @"0000000000000000000001";
+    SGLyricsNoteWriters(spotifyTrack, @[@"Sheet Writer"]);
+    for (NSNumber *status in @[@0, @401, @408, @429, @503]) {
+        SGLyricsRequestWriters(spotifyTrack);
+        answerCredits(nil, status.integerValue);
+    }
+    CHECK([SGLyricsWritersFor(spotifyTrack) isEqual:@[@"Sheet Writer"]]);
+    SGLyricsRequestWriters(spotifyTrack);
+    CHECK([sg_creditPath containsString:@"/experimental/"]);
+    answerCredits(nil, 403);
+    CHECK([sg_creditPath containsString:@"/track/"]);
+    for (NSUInteger i = 0; i < 512; i++)
+        SGLyricsNoteWriters([NSString stringWithFormat:@"sheet-%lu", (unsigned long)i], @[@"Local"]);
+    CHECK(!SGLyricsWritersFor(spotifyTrack));
+    SGLyricsRequestWriters(spotifyTrack);
+    CHECK(SGLyricsWritersFor(@"sheet-0"));
+    answerCredits(@{@"roleCredits": @[@{@"roleTitle": @"Lyricists",
+        @"artists": @[@{@"name": @"Spotify Writer"}, @{@"name": @"unknown"}]}]}, 200);
+    CHECK(!SGLyricsWritersFor(@"sheet-1") && SGLyricsWritersFor(@"sheet-0"));
+    NSArray *savedTracks = [[writerDefaults arrayForKey:writerKey] valueForKey:@"track"];
+    CHECK(savedTracks.count == 512 && [savedTracks containsObject:@"sheet-0"] && ![savedTracks containsObject:@"sheet-1"]);
+    SGLyricsNoteWriters(spotifyTrack, @[@"Sheet Writer"]);
+    SGLyricsNoteWriters(spotifyTrack, nil);
+    SGLyricsRequestWriters(spotifyTrack);
+    CHECK(!sg_creditReply && [SGLyricsWritersFor(spotifyTrack) isEqual:@[@"Spotify Writer"]]);
+    NSString *fallbackTrack = @"0000000000000000000002";
+    SGLyricsNoteWriters(fallbackTrack, @[@"Sheet Writer"]);
+    SGLyricsRequestWriters(fallbackTrack);
+    answerCredits(nil, 410);
+    answerCredits(nil, 503);
+    SGLyricsRequestWriters(fallbackTrack);
+    answerCredits(@{@"roleCredits": @[]}, 200);
+    answerCredits(nil, 404);
+    SGLyricsRequestWriters(fallbackTrack);
+    CHECK(!sg_creditReply && [SGLyricsWritersFor(fallbackTrack) isEqual:@[@"Sheet Writer"]]);
+    [writerDefaults setObject:previousWriters forKey:writerKey];
+
     SGLyricsQuery *query = [SGLyricsQuery new];
     query.title = @"Made up"; query.artist = @"Singer feat. Guest"; query.seconds = 200;
     __block NSUInteger plain = 0;
@@ -910,7 +1092,7 @@ static void checkNewSources(void) {
         CHECK([headers[@"User-Agent"] containsString:@"Macintosh"]);
         if ([url.host isEqualToString:@"www.genie.co.kr"]) return @"<tr class='list' songid='1'><a class='title ellipsis' title='Made up'>x</a></tr>"
             "<tr class='list' songid='2'><a class='title ellipsis' title='Other'>x</a><a class='artist ellipsis'>Singer</a></tr>"
-            "<TR class='list' songid='3'><A class='title ellipsis' title='Made&#32;up'>x</A ><a class='artist ellipsis'>\n<span>Singer</span></a></TR >";
+            "<TR class='list' songid='3'><A class='title ellipsis' title='&nbsp;Made&#32;up ' >x</A ><a class='artist ellipsis'>\n<span>Sing&#X65;r</span></a></TR >";
         CHECK([param(url, @"songid") isEqualToString:@"3"] && [headers[@"Referer"] isEqualToString:@"https://www.genie.co.kr/"]);
         return @"null({\"8700\":\"Made up\"})";
     };
@@ -1266,9 +1448,13 @@ static void checkCreditRoles(void) {
             CHECK(kept.location == 0 && kept.length == 1);
         }
     }
-    NSRange kept = SGLyricsSungRange(@[@"总监制、制作人员 / 作词作曲：林", @"制作人声制作 (Mixing Engineer): Lee",
-        @"Music & Lyrics by: Sam", @"I can hear you", @"Backing Vocals, Drums and Bass: Jo"], @"", @"");
+    NSArray *rows = @[@"总监制、制作人员 / 作词作曲：林", @"制作人声制作 (Mixing Engineer): Lee",
+        @"Music & Lyrics by: Sam", @"I sing lyrics: Bob", @"Backing Vocals, Drums and Bass: Jo", @"作词：Alice"];
+    NSRange kept;
+    SGLyricsResult *trimmed = SGLyricsWithoutCredits(SGLyricsPlainResult(rows), @"", @"", &kept);
     CHECK(kept.location == 3 && kept.length == 1);
+    CHECK([trimmed.lyricists isEqual:(@[@"林", @"Sam", @"Alice"])]);
+    CHECK([trimmed.texts isEqual:@[@"I sing lyrics: Bob"]]);
     kept = SGLyricsSungRange(@[@"Vocals: I can hear you", @"You can hear me"], @"", @"");
     CHECK(kept.location == 0 && kept.length == 2);
 }
@@ -1783,9 +1969,15 @@ int main(int argc, char **argv) {
         checkQQMixedCredit(@"JJ Lin", @[@{@"name": @"別人", @"id": @99}], @200, NO);
         checkQQMixedCredit(@"林俊杰", @[], @206.1, NO);
         checkQQMixedCredit(@"林俊杰", @[], @0, NO);
-        checkKuGouSpelling(@"擱淺", @"搁浅", @[@"JJ Lin - 擱淺", @"JJ Lin - 搁浅"], @208000, YES);
-        checkKuGouSpelling(@"愛の歌", @"愛の歌", @[@"JJ Lin - 愛の歌"], @200000, YES);
-        checkKuGouSpelling(@"搁浅", @"搁浅", @[@"JJ Lin - 搁浅"], @208001, NO);
+        NSArray *spellings = @[@"JJ Lin - 擱淺", @"JJ Lin - 搁浅"];
+        NSArray *matching = @[kuGouRecording(@"搁浅", @208000)];
+        NSArray *tooLong = @[kuGouRecording(@"搁浅", @208001)];
+        checkKuGouSpelling(@"擱淺", spellings, @[@[], matching], YES, NO);
+        checkKuGouSpelling(@"擱淺", spellings, @[@[@{}], matching], YES, NO);
+        checkKuGouSpelling(@"擱淺", spellings, @[tooLong, @[@{}]], NO, NO);
+        checkKuGouSpelling(@"愛の歌", @[@"JJ Lin - 愛の歌"], @[@[kuGouRecording(@"愛の歌", @200000)]], YES, NO);
+        checkKuGouSpelling(@"1989", @[@"JJ Lin - 1989"], @[@[@{}, kuGouRecording(@1989, @200000)]], YES, NO);
+        checkKuGouSpelling(@"搁浅", @[@"JJ Lin - 搁浅"], @[tooLong], NO, YES);
         // Thai, Lao, Khmer and Burmese, long lines with no space, and Thai among Latin and brackets.
         checkSplit(@"ฉันรักเธอมากกว่าสิ่งใดในโลกนี้และจะอยู่เคียงข้างเธอตลอดไป", YES);
         checkSplit(@"วันนี้อากาศดีมากเราไปเดินเล่นที่สวนสาธารณะด้วยกันไหมนะที่รัก", YES);

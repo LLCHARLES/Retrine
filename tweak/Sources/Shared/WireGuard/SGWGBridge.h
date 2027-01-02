@@ -26,6 +26,7 @@ enum SGWGEngineEvent {
     SGWGEngineUnavailable = 2,
     SGWGEngineDestinationFailed = 3,
     SGWGEnginePaused = 4,
+    SGWGEngineBindExhausted = 5,
 };
 
 #ifdef __cplusplus

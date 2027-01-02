@@ -1125,6 +1125,11 @@ static void addBars(UIWindow *window) {
         if ([actions[i] isEqual:@"look"]) return self.nav.presentedViewController.view.window && !self.nav.presentedViewController.transitionCoordinator;
         return !self.table.hasUncommittedUpdates;
     }, ^{
+        if ([actions[i] isEqual:@"lrclib"]) {
+            extern void SGCheckLrcLibUI(UINavigationController *, dispatch_block_t);
+            SGCheckLrcLibUI(self.nav, ^{ [self play:actions index:i + 1]; });
+            return;
+        }
         [self run:actions[i]];
         [self play:actions index:i + 1];
     });

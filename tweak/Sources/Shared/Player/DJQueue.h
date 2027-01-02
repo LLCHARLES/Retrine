@@ -29,5 +29,15 @@ void SGDJQueueFinishPick(NSUInteger attempt);
 @property(nonatomic,copy,readonly) NSArray<SPTPlayerTrack *> *tracks;
 @end
 SGDJPlayableSnapshot *SGDJQueuePlayableSnapshot(void);
+// Includes indeterminate projections, where a tap must not fall through to physical row indices.
+BOOL SGDJQueueHandlesSelection(void);
 BOOL SGDJQueueSelectOccurrence(SGDJPlayableSnapshot *snapshot, NSUInteger index);
+BOOL SGDJQueueSelectOccurrenceTracking(SGDJPlayableSnapshot *snapshot, NSUInteger index,
+                                       void (^landed)(SPTPlayerTrack *), id *physicalCommand);
+static const NSTimeInterval SGQueueLandingSeconds = 8;
 FOUNDATION_EXPORT NSNotificationName const SGDJQueueDidChangeNotification;
+FOUNDATION_EXPORT NSNotificationName const SGDJQueueDidSelectTrackNotification;
+FOUNDATION_EXPORT NSString *const SGDJQueueSelectedTrackKey;
+FOUNDATION_EXPORT NSString *const SGDJQueueSkippedTracksKey;
+FOUNDATION_EXPORT NSString *const SGDJQueuePhysicalSelectionKey;
+FOUNDATION_EXPORT NSString *const SGDJQueuePreviousTrackKey;

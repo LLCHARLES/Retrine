@@ -5,9 +5,14 @@
 #import "../harness-fail.h"
 
 NSNotificationName const SGRNowPlayingArtworkDidChangeNotification = @"FixtureArtwork";
+NSNotificationName const SGCurrentArtworkDidChange = @"FixtureCurrentArtwork";
 static NSString *owner;
 static UIImage *image;
 static NSMutableArray *pending;
+
+UIImage *SGCurrentArtwork(void) {
+    return [owner isEqual:SGURIString(SGPlayerState().track.URI)] ? image : nil;
+}
 
 UIImage *SGRNowPlayingArtwork(NSString **track, NSString **identity) {
     if (track) *track = owner;
@@ -21,13 +26,13 @@ static void deliver(NSString *uri) {
     [NSNotificationCenter.defaultCenter postNotificationName:SGRNowPlayingArtworkDidChangeNotification object:nil];
 }
 
-static void capture(id self, SEL cmd, UIImage *art, UIColor *surface, BOOL strong, void (^callback)(UIColor *)) {
-    [pending addObject:[callback copy]];
+static void capture(id self, SEL cmd, UIImage *art, UIColor *surface, BOOL strong, void (^callback)(UIColor *, NSInteger)) {
+    [pending addObject:[^(UIColor *tint) { callback(tint, tint ? 0 : -1); } copy]];
 }
 
 void CheckPlayingColour(void (^expect)(UIColor *), void (^scroll)(void)) {
     pending = [NSMutableArray array];
-    method_setImplementation(class_getClassMethod(SGRPalette.class, @selector(tintForImage:surface:strong:completion:)), (IMP)capture);
+    method_setImplementation(class_getClassMethod(SGRPalette.class, @selector(tintForImage:surface:strong:colors:)), (IMP)capture);
     expect(nil);
     SGRFixturePlayingTrack(@"a");
     expect(nil);

@@ -3221,9 +3221,15 @@ static void run(UIWindow *window) {
     CHECK(SGRSavedMarkChosen() == wantMark, @"launch Saved mark %ld, want %ld (%@)", (long)SGRSavedMarkChosen(), (long)wantMark, sg_mark);
     NSString *symbol = @{@"plain":@"checkmark", @"dot":@"circle.fill", @"heart":@"heart.fill",
                          @"star":@"star.fill", @"default":@"checkmark.circle.fill"}[sg_mark];
-    NSString *image = SGSavedBadge().image.description;
+    UIImageView *badge = SGSavedBadge();
+    NSString *image = badge.image.description;
     CHECK([image containsString:symbol] && (wantMark == SGRSavedMarkSpotify || ![image containsString:@"checkmark.circle"]),
           @"%@ saved badge: got %@, want %@", sg_mark, image, symbol);
+    CGFloat points = [@{@"plain":@16, @"dot":@10, @"heart":@18, @"star":@14.72, @"default":@16}[sg_mark] doubleValue];
+    UIImageSymbolWeight weight = wantMark == SGRSavedMarkPlainCheck ? UIImageSymbolWeightBold :
+                                 wantMark == SGRSavedMarkStar ? UIImageSymbolWeightSemibold : UIImageSymbolWeightMedium;
+    CHECK([badge.preferredSymbolConfiguration isEqual:[UIImageSymbolConfiguration configurationWithPointSize:points weight:weight]],
+          @"%@ badge matches the track row mark", sg_mark);
     checkFirstSave(window);
     checkDetentExpansion();
     checkSheetBacking(window);

@@ -209,7 +209,7 @@ static SGPlayerOutputWatcher sg_watchers[kMaxWatchers];
 static BOOL sg_reachable;                    // Spotify's AudioOutputUnitStart could be rebound or hooked
 static BOOL sg_observesDisposal;
 static _Atomic(SGPlayerOutputEffects) sg_outputEffects;
-static _Atomic(SGPlayerOutputProcessor) sg_outputReader;
+static _Atomic(SGPlayerOutputProcessor) sg_outputReader, sg_rawOutputReader;
 static uint64_t sg_muteGeneration;
 static _Atomic uint64_t sg_muteUntilNS;
 static _Atomic(void *) sg_muteSignal;
@@ -228,11 +228,12 @@ enum {
     kWorkMetering       = 1u << 10,
     kWorkTrim           = 1u << 11,
     kWorkMixStage       = 1u << 12,
+    kWorkRawReader      = 1u << 13,
 };
 enum {
     kWorkFeedGateMask = kWorkFeedPitch | kWorkStage | kWorkMixStage | kWorkSourceSelector | kWorkTrim,
     kWorkFeedMask     = kWorkFeedGateMask | kWorkSourceObserve | kWorkClock,
-    kWorkPostGateMask = kWorkPostPitch | kWorkEffects | kWorkReader,
+    kWorkPostGateMask = kWorkPostPitch | kWorkEffects | kWorkReader | kWorkRawReader,
     kWorkTiming       = kWorkClock | kWorkTrim,
     kWorkPostMask     = kWorkPostGateMask | kWorkTiming | kWorkHoldMute | kWorkDJMute | kWorkMetering,
 };
@@ -370,16 +371,24 @@ void SGPlayerSetOutputEffects(SGPlayerOutputEffects effects) {
     os_unfair_lock_unlock(&sg_outputProcLock);
 }
 
-void SGPlayerSetOutputReader(SGPlayerOutputProcessor reader) {
+static void setOutputReader(_Atomic(SGPlayerOutputProcessor) *slot, unsigned bit, SGPlayerOutputProcessor reader) {
     os_unfair_lock_lock(&sg_outputProcLock);
     if (reader) {
-        atomic_store_explicit(&sg_outputReader, reader, memory_order_release);
-        setWorkBit(kWorkReader, YES);
+        atomic_store_explicit(slot, reader, memory_order_release);
+        setWorkBit(bit, YES);
     } else {
-        setWorkBit(kWorkReader, NO);
-        atomic_store_explicit(&sg_outputReader, NULL, memory_order_release);
+        setWorkBit(bit, NO);
+        atomic_store_explicit(slot, NULL, memory_order_release);
     }
     os_unfair_lock_unlock(&sg_outputProcLock);
+}
+
+void SGPlayerSetRawOutputReader(SGPlayerOutputProcessor reader) {
+    setOutputReader(&sg_rawOutputReader, kWorkRawReader, reader);
+}
+
+void SGPlayerSetOutputReader(SGPlayerOutputProcessor reader) {
+    setOutputReader(&sg_outputReader, kWorkReader, reader);
 }
 
 void SGPlayerSetOutputProcessing(SGPlayerOutputEffects effects, SGPlayerOutputProcessor reader) {

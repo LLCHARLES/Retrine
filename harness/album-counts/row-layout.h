@@ -144,7 +144,7 @@ static void checkRowLayout(UIView *page, BOOL rtl) {
         full.text = @"Reproducciones de Spotify:\n5,729,067,795";
         CGFloat captionWidth = ceil([full sizeThatFits:CGSizeMake(CGFLOAT_MAX, CGFLOAT_MAX)].width);
         CGFloat leading = rtl ? CGRectGetWidth(cell.bounds) - CGRectGetMaxX(credits) : CGRectGetMinX(credits);
-        expect(!showsSpotifyCount(row) && credits.size.width == 390 - leading - 128 - 8 - captionWidth &&
+        expect(!showsSpotifyCount(row) && credits.size.width == 390 - leading - 112 - 8 - captionWidth &&
                credits.size.height <= ceil(6 * artist.font.lineHeight) &&
                credits.size.height >= [artist sizeThatFits:CGSizeMake(credits.size.width, CGFLOAT_MAX)].height &&
                title.bounds.size.width >= title.intrinsicContentSize.width &&
@@ -187,7 +187,7 @@ static void checkRowLayout(UIView *page, BOOL rtl) {
         title.text = @"I";
         SGRAlbumSetArtist(page, artist.text);
         // Leave 12pt beside the count: enough for the title alone, not its 12pt mark and 4pt gap.
-        CGFloat narrow = leading + 128 + captionWidth + 8 + 12;
+        CGFloat narrow = leading + 112 + captionWidth + 8 + 12;
         natural.size = CGSizeMake(narrow, 56);
         for (NSString *identifier in @[@"Components.UI.ExplicitIcon", @"Components.UI.19andOverIcon"]) {
             badge.accessibilityIdentifier = identifier;
@@ -373,10 +373,10 @@ static void checkRowLayout(UIView *page, BOOL rtl) {
     CGRect arrow = [download convertRect:download.bounds toView:row];
     CGRect song = [title convertRect:title.bounds toView:row];
     CGRect menuBox = [more convertRect:more.bounds toView:row];
-    CGFloat pitch = rtl ? 40 : -40;
-    expect(CGPointEqualToPoint(glyphCenter(), slotOne) && slotOne.x - CGRectGetMidX(menuBox) == pitch &&
+    CGFloat pitch = rtl ? 24 : -24;
+    expect(CGPointEqualToPoint(glyphCenter(), slotOne) && slotOne.x - CGRectGetMidX(menuBox) == (rtl ? 40 : -40) &&
            CGRectGetMidX(arrow) - slotOne.x == pitch && CGRectGetMidY(arrow) == slotOne.y,
-           @"download, saved glyph and menu share a uniform grid");
+           @"download and saved glyph form a compact pair before the menu");
     for (int pass = 0; pass < 2; pass++) {
         [cell setNeedsLayout];
         [cell layoutIfNeeded];
@@ -388,6 +388,12 @@ static void checkRowLayout(UIView *page, BOOL rtl) {
     expect(!saved.clipsToBounds && CGRectEqualToRect(saved.frame, savedFrame) && CGRectEqualToRect(more.frame, menuFrame) &&
            [stack hitTest:[row convertPoint:slotOne toView:stack] withEvent:nil] == saved &&
            [stack hitTest:more.center withEvent:nil] == more, @"both glyphs keep their original distinct tap targets");
+    CGPoint offlineHit = [row convertPoint:CGPointMake(CGRectGetMidX(arrow), CGRectGetMidY(arrow)) toView:stack];
+    for (CGFloat dx = -7; dx <= 7; dx += 7) {
+        UIView *hit = [stack hitTest:CGPointMake(offlineHit.x + dx, offlineHit.y) withEvent:nil];
+        expect(hit && ![hit isDescendantOfView:saved] && ![hit isDescendantOfView:more],
+               @"the passive download badge does not activate save or more");
+    }
     expect(showsSpotifyCount(row) && fitsCount() && count.numberOfLines == 2 &&
            !CGRectIntersectsRect(count.frame, stack.frame) &&
            (rtl ? CGRectGetMinX(count.frame) >= CGRectGetMaxX(arrow) + 8 : CGRectGetMaxX(count.frame) <= CGRectGetMinX(arrow) - 8),
@@ -408,6 +414,7 @@ static void checkRowLayout(UIView *page, BOOL rtl) {
     settleRow();
     expect(CGAffineTransformIsIdentity(download.transform) && circle.contentMode == UIViewContentModeScaleToFill,
            @"removing the download restores the live glyph");
+    expect([stack hitTest:offlineHit withEvent:nil] == saved, @"removing the download restores the full save target");
     [circle removeFromSuperview];
     [spinner removeFromSuperview];
     expect(showsSpotifyCount(row), @"reused row recovers when the download badge leaves");

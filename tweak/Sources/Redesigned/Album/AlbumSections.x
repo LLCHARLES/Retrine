@@ -757,16 +757,14 @@ static NSMutableSet<NSString *> *sg_loggedMessages;
     if (!SGRedesignedUI()) return;
     sg_footerLists = [NSHashTable weakObjectsHashTable];
     __block NSUInteger lastMask = footerFilterMask();
-    [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil
-                                                usingBlock:^(NSNotification *note) {
+    SGObservePrefs(^{
         dispatch_async(dispatch_get_main_queue(), ^{
-            SGPrefsChanged();
             NSUInteger mask = footerFilterMask();
             if (mask == lastMask) return;
             lastMask = mask;
             refreshFooterLists();
         });
-    }];
+    });
     Class collection = UICollectionView.class;
     Class cell = NSClassFromString(@"_TtC12Element_List18CollectionViewCell");
 #ifdef SG_ALBUM_NOTES_TEST_PROBE

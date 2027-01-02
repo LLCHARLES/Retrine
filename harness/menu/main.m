@@ -20,6 +20,7 @@
 #import "Redesigned/Theme/SGRTheme.h"
 SGRThemePalette *(*SGRThemeForView)(UIView *);
 #import "../harness-fail.h"
+#import "../harness-wait.h"
 #import "Shared/LyricsPiP/LyricsPiP.h"
 #import "Settings/SGPageStyle.h"
 #import "Shared/Player/KaraokePanel.h"
@@ -67,7 +68,8 @@ void SGSponsorBlockShowContribute(void) {}
 BOOL SGPlayerMenuAnimatedArtwork(void) { return sg_animated; }
 void SGPlayerMenuSetAnimatedArtwork(BOOL on) { sg_animated = on; NSLog(@"[harness] animated artwork %d", on); }
 // Shared/Sing: `karaoke` has Karaoke able to run, so the row is there.
-static BOOL sg_singOn, sg_parts;
+static BOOL sg_singOn;
+static SGSingModelKind sg_model = SGSingModelFull;
 static float sg_level = 0.15f;
 static NSString *sg_refused, *sg_status;
 static int sg_instrumentsShown;
@@ -84,9 +86,10 @@ SGSingState SGSingCurrentState(void) { return !sg_singOn ? SGSingStateOff : [sg_
 NSString *SGSingShortStatusText(void) { return !sg_singOn ? @"Off" : sg_status ?: @"On"; }
 float SGSingLevel(void) { return sg_level; }
 void SGSetSingLevel(float level) { sg_level = level; NSLog(@"[harness] vocals %.2f", level); }
-float SGSingInstrument(NSString *key) { return sg_parts && sg_instruments[key] ? sg_instruments[key].floatValue : 1; }
+BOOL SGStagePartsApart(void) { return sg_model == SGSingModelStems || sg_model == SGSingModelSix; }
+SGSingModelKind SGSingChosenModel(void) { return sg_model; }
+float SGSingInstrument(NSString *key) { return SGStagePartsApart() && sg_instruments[key] ? sg_instruments[key].floatValue : 1; }
 void SGSetSingInstrument(NSString *key, float level) { if (!sg_instruments) sg_instruments = [NSMutableDictionary dictionary]; sg_instruments[key] = @(level); }
-BOOL SGStagePartsApart(void) { return sg_parts; }
 void SGSingInstrumentsShown(BOOL shown) { sg_instrumentsShown += shown ? 1 : -1; }
 NSString *SGSingLevelText(double level) {
     if (level <= 0.001) return @"Gone";
@@ -330,6 +333,35 @@ static NSArray<UISlider *> *sliders(UIView *root) {
     return found;
 }
 
+static NSDictionary<NSString *, UISlider *> *visibleSliders(UIView *view) {
+    NSMutableDictionary *byName = [NSMutableDictionary dictionary];
+    for (UISlider *slider in sliders(view))
+        if (!slider.hidden && !slider.superview.hidden) byName[slider.accessibilityLabel] = slider;
+    return byName;
+}
+
+static void checkSixSliders(UIViewController *panel, UIView *view) {
+    UIScrollView *scroll = (UIScrollView *)panel.view;
+    [scroll layoutIfNeeded];
+    NSDictionary *shown = visibleSliders(view);
+    check(shown.count == 6 && sg_instrumentsShown == 1, @"SingSix shows all six sliders");
+    CGRect content = (CGRect){CGPointZero, scroll.contentSize};
+    CGRect preferred = (CGRect){CGPointZero, panel.preferredContentSize};
+    CGFloat bottom = 0;
+    for (NSString *name in @[@"Vocals", @"Drums", @"Bass", @"Guitar", @"Piano", @"Other"]) {
+        UISlider *slider = shown[name];
+        UIView *row = slider.superview;
+        CGRect box = [row convertRect:row.bounds toView:scroll];
+        [scroll scrollRectToVisible:box animated:NO];
+        CGRect viewport = UIEdgeInsetsInsetRect(scroll.bounds, scroll.adjustedContentInset);
+        check(slider.enabled && !CGRectIsEmpty(slider.frame) && CGRectContainsRect(row.bounds, slider.frame)
+              && CGRectGetMinY(box) >= bottom && CGRectContainsRect(content, box) && CGRectContainsRect(preferred, box)
+              && CGRectContainsRect(viewport, [slider convertRect:slider.bounds toView:scroll]),
+              [NSString stringWithFormat:@"%@ fits in the Karaoke popover", name]);
+        bottom = CGRectGetMaxY(box);
+    }
+}
+
 #pragma mark - the tint check
 
 // A color is the system tint's when it resolves, in the view's own traits, to the system blue.
@@ -536,7 +568,7 @@ static void tapRow(UIViewController *menu) {
         });
         return;
     }
-    if (argument(@"check-run")) after(9, ^{ exit(0); });
+    if (argument(@"check-run") && !argument(@"singpanel")) after(9, ^{ exit(0); });
 
     static SGHarnessFrameWatch *watch;
     __block _TtC24ContextMenu_InternalImpl25ContextMenuViewController *menu;
@@ -562,22 +594,20 @@ static void tapRow(UIViewController *menu) {
         CGSize size = self.window.bounds.size;
         player.header.view.frame = CGRectMake(size.width - 402, size.height * 0.62, 402, 48);
         if (argument(@"singpanel")) {
-            __block UIViewController *panel;
-            __block UIView *view;
-            __block UISwitch *toggle;
-            after(1, ^{
-                panel = SGKaraokePanelController();
-                SGPresentPopover(panel, player.header.more);
-            });
-            after(2.5, ^{
-                view = SGFirstView(panel.view, ^BOOL(UIView *v) { return [v isKindOfClass:SGKaraokePanel.class]; });
-                toggle = (UISwitch *)SGFirstView(view, ^BOOL(UIView *v) { return [v isKindOfClass:UISwitch.class]; });
+            UIViewController *panel = SGKaraokePanelController();
+            panel.view.traitOverrides.displayScale = 2;
+            HarnessWhen(@"player header", ^BOOL{
+                return player.header.more.window && scene.activationState == UISceneActivationStateForegroundActive;
+            }, ^{ SGPresentPopover(panel, player.header.more); });
+            HarnessWhen(@"Karaoke popover", ^BOOL{
+                return panel.view.window && !panel.isBeingPresented && !panel.transitionCoordinator;
+            }, ^{
+                UIView *view = SGFirstView(panel.view, ^BOOL(UIView *v) { return [v isKindOfClass:SGKaraokePanel.class]; });
+                UISwitch *toggle = (UISwitch *)SGFirstView(view, ^BOOL(UIView *v) { return [v isKindOfClass:UISwitch.class]; });
                 UILabel *status = [view valueForKey:@"_status"];
                 check(panel.view.window && panel.popoverPresentationController, @"the panel is up, a popover");
                 check(!toggle.on && [status.text isEqualToString:@"Off"], @"it starts with Karaoke off");
-                NSArray<UISlider *> *shown = sliders(view);
-                NSMutableDictionary<NSString *, UISlider *> *byName = [NSMutableDictionary dictionary];
-                for (UISlider *s in shown) if (!s.superview.hidden) byName[s.accessibilityLabel] = s;
+                NSDictionary *byName = visibleSliders(view);
                 check(byName.count == 1 && sg_instrumentsShown == 0, @"with a voice-only model it has the vocals alone");
                 UISlider *vocals = byName[@"Vocals"];
                 vocals.value = 1.04;
@@ -593,12 +623,13 @@ static void tapRow(UIViewController *menu) {
                 UIButton *value = [vocals.superview valueForKey:@"value"];
                 [value sendActionsForControlEvents:UIControlEventTouchUpInside];
                 check(sg_level == 1 && !value.enabled, @"tap on value resets vocals to As sung");
-                sg_parts = YES;
+                sg_model = SGSingModelStems;
                 singChanged();
-                [view layoutIfNeeded];
-                [byName removeAllObjects];
-                for (UISlider *s in sliders(view)) if (!s.superview.hidden) byName[s.accessibilityLabel] = s;
-                check(byName.count == 4 && sg_instrumentsShown == 1, @"parts-apart model shows four sliders and marks instruments shown");
+                [panel.view layoutIfNeeded];
+                check(visibleSliders(view).count == 4 && sg_instrumentsShown == 1, @"parts-apart model shows four sliders and marks instruments shown");
+                sg_model = SGSingModelSix;
+                singChanged();
+                checkSixSliders(panel, view);
                 sg_refused = @"Songs only";
                 [sg_observer playerStateDidChange:nil];
                 check([status.text isEqualToString:@"Songs only"] && !vocals.enabled && toggle.enabled, @"refused song dims sliders while keeping on-switch enabled");
@@ -607,16 +638,16 @@ static void tapRow(UIViewController *menu) {
                 sg_refused = nil;
                 [sg_observer playerStateDidChange:nil];
                 check(vocals.enabled && toggle.enabled, @"next song restores sliders and switch");
-                [player dismissViewControllerAnimated:YES completion:nil];
-            });
-            after(4.0, ^{
-                check(!view.window && sg_instrumentsShown == 0, @"closed, instruments are no longer marked shown");
-                NSLog(@"[harness] done");
+                [player dismissViewControllerAnimated:YES completion:^{
+                    check(!view.window && sg_instrumentsShown == 0, @"closed, instruments are no longer marked shown");
+                    NSLog(@"[harness] done");
+                    if (argument(@"check-run")) exit(0);
+                }];
             });
             return;
         }
         sg_singOn = argument(@"on");
-        sg_parts = argument(@"parts");
+        sg_model = argument(@"six") ? SGSingModelSix : argument(@"parts") ? SGSingModelStems : SGSingModelFull;
         sg_refused = argument(@"refused") ? @"Songs only" : nil;
         if (argument(@"sheet")) { after(1, present); return; }
         after(1.5, ^{ SGPresentPopover(argument(@"speed") ? SGPlayerSpeedPitchPanelController() : SGKaraokePanelController(), player.header.more); });
@@ -624,7 +655,7 @@ static void tapRow(UIViewController *menu) {
     }
     if (argument(@"animated") || argument(@"karaoke")) {
         BOOL karaoke = argument(@"karaoke");
-        sg_parts = YES;
+        sg_model = SGSingModelStems;
         NSString *name = karaoke ? @"Karaoke" : @"Animated artwork";
         void (^where)(NSString *) = ^(NSString *when) {
             UIView *block = findBlock(menu.view);

@@ -281,8 +281,8 @@ UIView *SGRGlassMutedInside(UIView *control, const void *key, CGSize size) {
     return glassInsideAt(control, key, size, SGRGlassFilmMuted, middleOf(control), -1);
 }
 
-UIView *SGRGlassInsideAt(UIView *control, const void *key, CGFloat side, CGPoint center) {
-    return glassInsideAt(control, key, CGSizeMake(side, side), SGRGlassFilmNone, center, -1);
+UIView *SGRGlassInsideAt(UIView *control, const void *key, CGFloat side, CGPoint center, BOOL muted) {
+    return glassInsideAt(control, key, CGSizeMake(side, side), muted ? SGRGlassFilmMuted : SGRGlassFilmNone, center, -1);
 }
 
 UIView *SGRGlassInside(UIView *control, const void *key, CGFloat side) {

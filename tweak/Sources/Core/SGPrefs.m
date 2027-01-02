@@ -19,7 +19,7 @@ NSSet<NSString *> *SGPrivatePreferenceKeys(void) {
     dispatch_once(&once, ^{
         keys = [NSSet setWithArray:@[SGKeyDriverToken, SGKeyDriverTokenRotated, SGKeyDriverTokenLegacyRotation,
                                     SGKeyVitrineDJMemory, SGKeyVitrineDJQueues, SGKeyVitrineDJTasteFiles, SGKeyVitrineDJCredits, @"spotifyglass.vitrineDJ.name",
-                                    SGKeyLyricsOutputDelays, @"spotifyglass.albumPlaces", @"spotifyglass.episodePause",
+                                    SGKeyLrcLibBaseURL, SGKeyLyricsOutputDelays, SGKeyLyricsLyricists, @"spotifyglass.albumPlaces", @"spotifyglass.episodePause",
                                     @"spotifyglass.sleepTimer.repeatHeld", @"spotifyglass.stats.others.asked",
                                     SGKeySponsorBlockUserIDServer, SGKeySponsorBlockDrafts, @"spotifyglass.sponsorblock.userID",
                                     @"spotifyglass.musixmatch.token", @"spotifyglass.motion.token",

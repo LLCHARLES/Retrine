@@ -1,6 +1,8 @@
 // The scroll veil over a page's hero (SGRHeroVeil.h).
 #import "Core/SGCore.h"
+#import "Core/SGPowerMode.h"
 #import "SGRHeroVeil.h"
+#import "SGRTokens.h"
 #import "Shared/AppBackground/SGBackgroundContrast.h"
 
 @interface CAFilter : NSObject
@@ -49,6 +51,67 @@ static void smoothRamp(CAGradientLayer *layer, UIColor *color, CGFloat from, CGF
     layer.locations = locations;
 }
 
+@implementation SGRHeroBlur {
+    __weak CALayer *_layer;
+    CGFloat _rise, _maskRise;
+    CGSize _maskSize;
+    BOOL _attached;
+    CAFilter *_blur;
+}
+
+- (instancetype)initWithLayer:(CALayer *)layer {
+    if (!(self = [super init])) return nil;
+    _layer = layer;
+    _blur = [NSClassFromString(@"CAFilter") filterWithType:@"variableBlur"];
+    if (!_blur) return nil;
+    [_blur setValue:@20 forKey:@"inputRadius"];
+    [_blur setValue:@YES forKey:@"inputNormalizeEdges"];
+    for (NSString *name in @[SGOptimizedModeDidChange, NSProcessInfoPowerStateDidChangeNotification,
+                             NSProcessInfoThermalStateDidChangeNotification, UIAccessibilityReduceTransparencyStatusDidChangeNotification])
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refresh:) name:name object:nil];
+    return self;
+}
+
+- (void)refresh:(NSNotification *)note {
+    if (!NSThread.isMainThread) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self refresh:note]; });
+        return;
+    }
+    [self layoutWithTitleRise:_rise];
+}
+
+- (void)layoutWithTitleRise:(CGFloat)rise {
+    CALayer *layer = _layer;
+    CGSize size = layer.bounds.size;
+    BOOL changed = rise != _maskRise || !CGSizeEqualToSize(size, _maskSize);
+    _rise = rise;
+    BOOL enabled = rise > 0 && size.width > 0 && size.height > 0 && !SGOptimizedModeActive() && !SGRReduceTransparency();
+    if (enabled == _attached && (!enabled || !changed)) return;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    if (enabled && changed) {
+        CGFloat title = MAX(0, size.height - rise);
+        CAGradientLayer *arc = [CAGradientLayer layer];
+        arc.frame = (CGRect){CGPointZero, size};
+        SGRHeroArcRamp(arc, size.width, size.height, title - SGRHeroScrimLead, title);
+        smoothRamp(arc, UIColor.blackColor, 0, 1, arc.locations.firstObject.doubleValue, 1);
+        UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat new];
+        format.scale = 1;
+        format.preferredRange = UIGraphicsImageRendererFormatRangeStandard;
+        UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:size format:format];
+        UIImage *mask = [renderer imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+            [arc renderInContext:ctx.CGContext];
+        }];
+        [_blur setValue:(__bridge id)mask.CGImage forKey:@"inputMaskImage"];
+        _maskSize = size;
+        _maskRise = rise;
+    }
+    layer.filters = enabled ? @[_blur] : nil;
+    _attached = enabled;
+    [CATransaction commit];
+}
+@end
+
 void SGRHeroDissolve(CAGradientLayer *mask, CGRect bounds, CGFloat fade) {
     mask.frame = bounds;
     CGFloat start = MAX(0, 1 - fade / MAX(1, bounds.size.height));
@@ -73,6 +136,10 @@ static CGFloat shareOverWhite(UIColor *color) {
     return 0;
 }
 
+void SGRHeroTopScrimShade(CAGradientLayer *layer, UIColor *color, CGFloat share) {
+    smoothRamp(layer, color, MIN(1, share / (1 - SGRHeroVeilRamp(kStatusTextY / kTopScrimHeight))), 0, 0, 1);
+}
+
 void SGRHeroTopScrimColor(CAGradientLayer *layer, UIColor *color) {
     CGFloat share = shareOverWhite(color);
     if (share == 0) {
@@ -80,7 +147,7 @@ void SGRHeroTopScrimColor(CAGradientLayer *layer, UIColor *color) {
         color = UIColor.blackColor;
         share = shareOverWhite(color);
     }
-    smoothRamp(layer, color, MIN(1, share / (1 - SGRHeroVeilRamp(kStatusTextY / kTopScrimHeight))), 0, 0, 1);
+    SGRHeroTopScrimShade(layer, color, share);
 }
 
 void SGRHeroPinTopScrim(CAGradientLayer *layer, UIView *hero) {
@@ -190,6 +257,10 @@ static NSNumber *radiusNumber(CGFloat radius) {
     _art = [art copy];
     [self artDidLayOut];
     [CATransaction commit];
+}
+
+- (CGFloat)dimAlpha {
+    return _alpha;
 }
 
 - (UIView *)sgr_surface {

@@ -8,6 +8,7 @@
 #import "Core/SGOptionalWork.h"
 #import "Lyrics.h"
 #import "LyricsStore.h"
+#import "Shared/LyricsTiming/SGLyricsTiming.h"
 #import "Shared/LocalFiles/LocalFiles.h"
 #import "Shared/LocalFiles/LocalLyrics.h"
 #import "Shared/LockScreenLyrics/LockScreenLyrics.h"
@@ -19,6 +20,7 @@
 #import "Shared/LyricsSources/LyricsModels.h"
 #import "Shared/LyricsSources/LyricsSourceState.h"
 #import "Shared/LyricsSources/LyricsWords.h"
+#import "Shared/LyricsSources/LyricsWriters.h"
 #import "Shared/Sing/Sing.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/LiveActivity/LiveActivity.h"
@@ -724,6 +726,7 @@ static void installLines(NSString *track, NSArray<SGKaraokeLine *> *lines, BOOL 
     SGKaraokeCancelStoreWrite(track);
     if (sg_lyrics.count >= kKeptTracks && !sg_lyrics[track]) trimSheets();
     sg_lyrics[track] = SGKaraokeInTimeOrder(lines);
+    if ([track isEqual:SGKaraokePlayingTrack()]) SGLyricsTimingPlaying(track);
     id authority = sg_sheetAuthorities[track];
     if ([authority isKindOfClass:SGLyricsResult.class] && [authority communityAt] && !SGLyricsHasTranslations(lines))
         [authority setCommunityAt:nil];
@@ -1010,7 +1013,7 @@ NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *track) {
             SGKaraokeReconcile(track, SGLyricsPlaybackInterest(track));
         }
     }
-    return lines;
+    return track && NSThread.isMainThread ? SGLyricsTimingDisplay(track, lines, hasChoice(track)) : lines;
 }
 
 static void releaseRetry(NSString *trackID, BOOL automatic) {
@@ -1623,6 +1626,7 @@ static void requestLyrics(NSString *trackID, BOOL tryOffline, SGLyricsInterest *
             if (sg_ownSources || pinned) {
                 SGKaraokeKeepSourceLines(trackID, @[], lyrics);
             } else {
+                SGLyricsNoteWriters(trackID, nil);
                 keep(trackID, @[], NO);
                 SGLyricsSetCredit(trackID, lyrics.provider);
             }
@@ -1636,6 +1640,7 @@ static void requestLyrics(NSString *trackID, BOOL tryOffline, SGLyricsInterest *
             if (sg_ownSources || pinned) {
                 if (!SGKaraokeKeepSourceLines(trackID, lyrics.karaokeLines, lyrics)) return;
             } else {
+                SGLyricsInstallSheetWriters(trackID, lyrics);
                 keep(trackID, lyrics.karaokeLines, NO);
                 SGLyricsSetCredit(trackID, lyrics.provider);
             }
@@ -2047,6 +2052,7 @@ static BOOL mayLoadAhead(void) {
     SGLyricsOwnersChanged();
 }
 - (void)assignCurrent:(NSString *)track {
+    SGLyricsTimingPlaying(track);
     if (SGLyricsInterestForTrack(self.current, track)) return;
     static const NSTimeInterval loadAheadDelaySeconds = 3;
     self.aheadAfter = NSProcessInfo.processInfo.systemUptime + loadAheadDelaySeconds;

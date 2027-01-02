@@ -940,13 +940,14 @@ int main(int argc, char *argv[]) {
         reuseRaceCheck();
 
         // Several stamps on a line, every fraction form, an offset, a line with no text skipped.
-        NSString *sheet = @"﻿[ti:Halo]\n[ar:Beyoncé]\n[offset:+500]\n[00:10.5][01:00:250]Remember\n[00:20.25]those walls\n[00:30]\n[1:05.123]I built\n";
+        NSString *sheet = @"﻿[ti:Halo]\n[ar:Beyoncé]\n[offset:+500]\nLyrics by: Alice\n[00:10.5][01:00:250]Remember\n[00:20.25]those walls\n[00:30]\n[1:05.123]I built\n";
         NSString *name = importLRC(lrc(@"halo.lrc", sheet), nil, &error);
         CHECK([name isEqualToString:@"halo.lrc"]);
         CHECK([SGLyricsOrder().firstObject isEqualToString:SGImportedLRCKey]);   // the first import goes on top
         CHECK(!SGImportedLRCFor(@"spotify:track:x", @"HALO", @"beyonce"));
         SGLyricsResult *found = SGImportedLRCFor(@"spotify:local:::x:120", @"HALO", @"beyonce");
         CHECK(found.synced && found.karaokeLines.count == 4);
+        CHECK([found.lyricists isEqual:@[@"Alice"]]);
         SGKaraokeLine *translated = [found.karaokeLines[2] copy];
         translated.translation = @"Translated verse";
         CHECK([SGImportedLRCFilename(@[translated]) isEqual:@"halo.lrc"]);
@@ -1001,6 +1002,16 @@ int main(int argc, char *argv[]) {
         NSString *songFile = importLRC(lrc(@"song.XmL", @"[00:01]My song"), @"spotify:track:z", &error);
         CHECK([songFile isEqual:@"song.lrc"] && [SGImportedLRCFor(@"z",nil,nil).texts.firstObject isEqual:@"My song"]);
         CHECK(deleteLRC(songFile) && !SGImportedLRCFor(@"z",nil,nil));
+        NSString *ttmlFile = importLRC(lrc(@"credits.ttml", @"<tt xmlns:a='urn:amll'><head><metadata>"
+            @"<a:lyricists><a:lyricist>AC/DC</a:lyricist></a:lyricists></metadata></head>"
+            @"<body><div><p begin='1s' end='2s'>Verse</p></div></body></tt>"), @"spotify:track:z", &error);
+        CHECK([SGImportedLRCFor(@"z", nil, nil).lyricists isEqual:@[@"AC/DC"]]);
+        CHECK(deleteLRC(ttmlFile));
+        NSString *rowFile = importLRC(lrc(@"rows.ttml", @"<tt><head><songwriter>Composer</songwriter></head>"
+            @"<body><p begin='0s' end='1s'>Lyrics by: Alice</p><p begin='1s' end='2s'>Verse</p></body></tt>"),
+            @"spotify:track:z", &error);
+        CHECK([SGImportedLRCFor(@"z", nil, nil).lyricists isEqual:@[@"Alice"]]);
+        CHECK(deleteLRC(rowFile));
         CHECK(!importLRC(lrc(@"wrong.mp3", @"plain"), nil, &error) && error.code == SGLyricsImportErrorType);
         NSString *limit = [@"Words" stringByPaddingToLength:1048576 withString:@" " startingAtIndex:0];
         CHECK([importLRC(lrc(@"limit.TXT",limit), nil, &error) isEqual:@"limit.txt"]);

@@ -3,7 +3,7 @@
 // preview of an artist's page (Kit/SGRPagePreview.h) that follows them.
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
-#import "Settings/SGPage.h"
+#import "ArtistHiddenReleasesPage.h"
 #import "Settings/SGPageStyle.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/AnimatedArtwork/SGFanart.h"
@@ -21,94 +21,6 @@
 #import "ArtistPhotoShape.h"
 #import "ArtistHiddenReleases.h"
 #import "Shared/SongStats/PopularSettings.inc"
-
-// The releases hidden from an artist's page (ArtistSections.x), by artist and title; swiped to show one again.
-@interface SGRHiddenReleasesPage : SGPage
-@end
-
-@implementation SGRHiddenReleasesPage {
-    NSArray<NSArray<NSString *> *> *_rows;   // artist URI (empty for Following), album URI, title, artist name
-}
-
-- (instancetype)init {
-    if (!(self = [super initWithStyle:UITableViewStyleInsetGrouped])) return nil;
-    self.title = SGL(@"settings.artist.hidden_releases.title", @"Hidden releases");
-    return self;
-}
-
-- (void)viewWillAppear:(BOOL)animated {
-    [super viewWillAppear:animated];
-    [self reload];
-}
-
-- (void)viewDidLayoutSubviews {
-    [super viewDidLayoutSubviews];
-    SGInsetForBars(self.tableView);
-}
-
-- (void)reload {
-    NSMutableArray<NSArray<NSString *> *> *rows = [NSMutableArray array];
-    [SGRArtistHiddenReleases() enumerateKeysAndObjectsUsingBlock:^(NSString *artist, NSDictionary<NSString *, NSArray<NSString *> *> *releases, BOOL *stop) {
-        [releases enumerateKeysAndObjectsUsingBlock:^(NSString *album, NSArray<NSString *> *names, BOOL *stop) {
-            [rows addObject:@[artist, album, names[0].length ? names[0] : album, names[1]]];
-        }];
-    }];
-    [SGRFollowingHiddenReleases() enumerateKeysAndObjectsUsingBlock:^(NSString *album, NSArray<NSString *> *names, BOOL *stop) {
-        NSString *source = SGL(@"settings.home.following", @"Following");
-        NSString *detail = names[1].length ? [NSString stringWithFormat:@"%@ · %@", source, names[1]] : source;
-        [rows addObject:@[@"", album, names[0].length ? names[0] : album, detail]];
-    }];
-    [rows sortUsingComparator:^NSComparisonResult(NSArray<NSString *> *a, NSArray<NSString *> *b) {
-        NSComparisonResult byArtist = [a[3] localizedCaseInsensitiveCompare:b[3]];
-        return byArtist != NSOrderedSame ? byArtist : [a[2] localizedCaseInsensitiveCompare:b[2]];
-    }];
-    _rows = rows;
-    [self.tableView reloadData];
-}
-
-- (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
-    return MAX((NSInteger)_rows.count, 1);
-}
-
-static NSString *hiddenReleasesFooter(void) {
-    return SGL(@"settings.artist.hidden_releases.footer", @"Touch and hold a release on an artist’s page or its Show all list to hide it there. Swipe one here to show it again.");
-}
-
-- (UIView *)tableView:(UITableView *)table viewForFooterInSection:(NSInteger)section {
-    return SGSectionFooter(table, hiddenReleasesFooter());
-}
-
-- (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {
-    return SGSectionFooterHeight(table, hiddenReleasesFooter());
-}
-
-- (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
-    UITableViewCell *cell = SGDequeueCell(table, @"release");
-    if (!_rows.count) {
-        SGFillCell(cell, SGL(@"settings.artist.hidden_releases.empty", @"No hidden releases"), nil, SGGrey(), nil);
-    } else {
-        NSArray<NSString *> *row = _rows[(NSUInteger)path.row];
-        SGFillCell(cell, row[2], row[3], nil, nil);
-    }
-    return cell;
-}
-
-- (BOOL)tableView:(UITableView *)table canEditRowAtIndexPath:(NSIndexPath *)path {
-    return _rows.count > 0;
-}
-
-- (NSString *)tableView:(UITableView *)table titleForDeleteConfirmationButtonForRowAtIndexPath:(NSIndexPath *)path {
-    return SGL(@"settings.artist.hidden_releases.show", @"Show");
-}
-
-- (void)tableView:(UITableView *)table commitEditingStyle:(UITableViewCellEditingStyle)style forRowAtIndexPath:(NSIndexPath *)path {
-    if (style != UITableViewCellEditingStyleDelete || !_rows.count) return;
-    NSArray<NSString *> *row = _rows[(NSUInteger)path.row];
-    if (row[0].length) SGRArtistSetReleaseHidden(row[0], row[1], nil, nil, NO);
-    else SGRFollowingSetReleaseHidden(row[1], nil, nil, NO);
-    [self reload];
-}
-@end
 
 // The mock artist's photo, Spotify's and Apple Music's, and the popular tracks under the header.
 static const NSUInteger kPhoto = 6, kApplePhoto = 2, kPopularTracks = 3, kAboutLines = 3;

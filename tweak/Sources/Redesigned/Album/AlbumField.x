@@ -221,11 +221,14 @@ static void clearCards(UIView *cell) {
 - (void)layoutSubviews {
     %orig;
     UIView *cell = (UIView *)self;
-    if (isPageCell(cell)) {
+    SGRAlbumPlace *place = placeOf(cell);
+    if (!place.page) return;
+    BOOL track = SGRIsTrackContent(((UICollectionViewCell *)cell).contentView.subviews.firstObject);
+    if (place.pageCell) {
         SGRClearCellPaint(cell);
-        if (!SGRIsTrackContent(((UICollectionViewCell *)cell).contentView.subviews.firstObject)) SGRLiftGrays(cell);
+        if (!track) SGRLiftGrays(cell);
     }
-    if (SGRAlbumPageOf(cell)) clearCards(cell);
+    if (!track) clearCards(cell);
 }
 %end
 

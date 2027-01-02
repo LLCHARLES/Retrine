@@ -192,8 +192,13 @@ static UIImageView *guideImage(UIView *view, UILayoutGuide *guide) {
         if (content.image) return;
         image = descriptor.occurrence == [self trackAt:path] && descriptor.sourceSize ? [_covers objectForKey:descriptor.sourceSize] : nil;
     } else {
+        SGRQueueArtwork *drawn = objc_getAssociatedObject(cell, &kCellArtwork);
         objc_setAssociatedObject(cell, &kCellArtwork, descriptor, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         image = [self coverOf:descriptor forCell:cell];
+        // The cache may have been emptied. Keep the original, not a crop made before a framing change.
+        if (!image && drawn.sourceSize && [drawn.sourceSize isEqual:descriptor.sourceSize] &&
+            (drawn.album == descriptor.album || [drawn.album isEqual:descriptor.album])) image = trackCell.originalCover;
+        trackCell.originalCover = image;
     }
     // Rows can share a source URL without sharing an album or its framing.
     if (image && _hasAlbumFrames)

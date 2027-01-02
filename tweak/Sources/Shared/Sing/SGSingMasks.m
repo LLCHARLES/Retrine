@@ -10,6 +10,8 @@ enum {
 };
 static const double kBandGrowth = 0.005;
 static const float kSteps = 8, kFloor = 1e-6f;
+// Five quantization errors can add in the residual. Keep 1/32 precision and enough range for masks beyond unity.
+static const float kWideSteps = 32;
 static const float kPrintStep = 0.375f, kPrintLeast = -90, kQuiet = -72;
 // Mean distance in dB over a probe and over a group respectively. Another recording or tempo must miss.
 static const float kFound = 0.4f, kSame = 0.9f, kEven = 0.5f;
@@ -32,10 +34,11 @@ struct SGSingMasks {
     unsigned nextLock;
     float *parts[kParts][2], *sum[kParts][2], *weight;
     struct { SGSingSong *song; int segment, first, count, start; } runs[kSGSingMostPlaces];
-    int runCount, frames, keptParts;
+    int runCount, frames, keptParts, takenStems;
     int positions[kMostKept];
     float *spectra, *power, loudest;
     uint8_t *prints, *masks;
+    size_t maskCapacity;
 };
 
 SGSingMasks *SGSingMasksCreate(void) {
@@ -45,7 +48,7 @@ SGSingMasks *SGSingMasksCreate(void) {
     m->inverse = vDSP_DFT_zrop_CreateSetup(m->forward, kFFT, vDSP_DFT_INVERSE);
     bool made = m->forward && m->inverse;
     for (int r = 0; r < kRanges; r++) made &= (m->sums[r] = calloc(kWindow + 1, sizeof(double))) != NULL;
-    for (int p = 0; p < kParts; p++) {
+    for (int p = 0; p < kSGSingInstrumentStems; p++) {
         for (int c = 0; c < 2; c++) {
             made &= (m->parts[p][c] = calloc(kWindow, sizeof(float))) != NULL;
             made &= (m->sum[p][c] = calloc(kWindow + 2 * kFFT, sizeof(float))) != NULL;
@@ -55,7 +58,8 @@ SGSingMasks *SGSingMasksCreate(void) {
     made &= (m->spectra = calloc((size_t)kMostKept * 2 * kFFT, sizeof(float))) != NULL;
     made &= (m->power = calloc((size_t)kMostKept * kBands * 2, sizeof(float))) != NULL;
     made &= (m->prints = calloc(kMostKept, kSGSingPrintBytes)) != NULL;
-    made &= (m->masks = calloc(kMostKept, (size_t)kParts * kBands * 2)) != NULL;
+    m->maskCapacity = kMostKept * kSGSingInstrumentStems * SGSingMaskStemBytes(kSGSingInstrumentStems);
+    made &= (m->masks = malloc(m->maskCapacity)) != NULL;
     for (int n = 0; n < kFFT; n++) m->shape[n] = sinf((float)M_PI * (n + 0.5f) / kFFT);
     int band = 0;
     while (band < kBands && m->edges[band] <= kHalf) {
@@ -298,11 +302,17 @@ static void apply(SGSingMasks *m, const float *const sides[2], int length, int64
             memcpy(inReal, m->outReal, sizeof inReal);
             memcpy(inImag, m->outImag, sizeof inImag);
             for (int p = 0; p < parts; p++) {
-                const uint8_t *part = bytes + (size_t)p * kBands * 2;
+                const uint8_t *part = bytes + p * SGSingMaskStemBytes(parts);
                 for (int b = 0; b < kBands; b++) {
-                    uint8_t byte = part[b * 2 + c];
-                    bandReal[b] = ((byte & 15) - 4) / kSteps;
-                    bandImag[b] = ((byte >> 4) - 8) / kSteps;
+                    if (parts == kSGSingWideMaskStems) {
+                        const int8_t *pair = (const int8_t *)part + (b * 2 + c) * 2;
+                        bandReal[b] = pair[0] / kWideSteps;
+                        bandImag[b] = pair[1] / kWideSteps;
+                    } else {
+                        uint8_t byte = part[b * 2 + c];
+                        bandReal[b] = ((byte & 15) - 4) / kSteps;
+                        bandImag[b] = ((byte >> 4) - 8) / kSteps;
+                    }
                 }
                 for (int b = 0; b < kBands; b++) {
                     for (int bin = MAX(1, m->edges[b]); bin < MIN(kHalf, m->edges[b + 1]); bin++) {
@@ -351,9 +361,13 @@ int SGSingMasksHeard(const SGSingMasks *m) {
     return kSGSingHeardNothing;
 }
 
+int SGSingMasksTakenStems(const SGSingMasks *m) {
+    return m->takenStems;
+}
+
 int SGSingMasksTake(SGSingMasks *m, const float *left, const float *right, int length, int64_t at, const SGSingPlace *places, int count) {
     const float *const sides[2] = {left, right};
-    for (int p = 0; p < kParts; p++) for (int c = 0; c < 2; c++) memset(m->parts[p][c], 0, kWindow * sizeof(float));
+    m->takenStems = 0;
     m->length = length;
     if (length < kProbe * kBlock) return 0;
     hear(m, left, right, length);
@@ -398,14 +412,25 @@ int SGSingMasksTake(SGSingMasks *m, const float *left, const float *right, int l
     int covered = coveredFrom(owners);
     if (!covered || !used) return 0;
     for (int s = covered; s < kSlots; s++) owners[s] = kNobody;
+    int initialized = 0;
     for (int u = 0; u < used; u++) {
         bool owns = false;
         for (int s = 0; s < covered && !owns; s++) owns = owners[s] == u;
         if (!owns) continue;
+        SGSingSong *song = places[uses[u].place].song;
+        // Across a track seam, only the parts both recordings supply can be soloed for this window.
+        for (int p = initialized; p < song.stems; p++) for (int c = 0; c < 2; c++) {
+            if (!m->parts[p][c]) m->parts[p][c] = malloc(kWindow * sizeof(float));
+            if (!m->sum[p][c]) m->sum[p][c] = malloc((kWindow + 2 * kFFT) * sizeof(float));
+            if (!m->parts[p][c] || !m->sum[p][c]) return 0;
+            memset(m->parts[p][c], 0, kWindow * sizeof(float));
+        }
+        initialized = MAX(initialized, song.stems);
+        m->takenStems = m->takenStems ? MIN(m->takenStems, song.stems) : song.stems;
         *lockOf(m, places[uses[u].place].serial, true) = uses[u].lock;
-        apply(m, sides, length, at, places[uses[u].place].song, &uses[u].lock, u, owners);
+        apply(m, sides, length, at, song, &uses[u].lock, u, owners);
     }
-    return MIN(length, covered * kSlot);
+    return m->takenStems ? MIN(length, covered * kSlot) : 0;
 }
 
 static void readSong(SGSingMasks *m, const float *const sides[2]) {
@@ -433,6 +458,13 @@ void SGSingMasksBegin(SGSingMasks *m, const float *left, const float *right, int
     for (int r = 0; r < m->runCount; r++) m->runs[r].song = nil;
     m->runCount = m->frames = 0;
     m->keptParts = parts;
+    size_t capacity = kMostKept * parts * SGSingMaskStemBytes(parts);
+    if (capacity > m->maskCapacity) {
+        uint8_t *masks = realloc(m->masks, capacity);
+        if (!masks) return;
+        m->masks = masks;
+        m->maskCapacity = capacity;
+    }
     hear(m, left, right, kWindow);
     for (int i = 0; i < count; i++) {
         int begins = MAX(from, (int)fmin(kWindow, (-places[i].seconds - 0.5) * kSGSingRate));
@@ -483,11 +515,15 @@ static uint8_t nibble(float value, int zero) {
     return isfinite(step) ? (uint8_t)fmaxf(0, fminf(step, 15)) : (uint8_t)zero;
 }
 
+static int8_t wideComponent(float value) {
+    return isfinite(value) ? (int8_t)fmaxf(INT8_MIN, fminf(roundf(value * kWideSteps), INT8_MAX)) : 0;
+}
+
 void SGSingMasksAdd(SGSingMasks *m, int part, const float *left, const float *right) {
     const float *const sides[2] = {left, right};
     float least = fmaxf(m->loudest * kFloor, 1e-9f);
     for (int f = 0; f < m->frames; f++) {
-        uint8_t *bytes = m->masks + (size_t)(f * m->keptParts + part) * kBands * 2;
+        uint8_t *bytes = m->masks + (f * m->keptParts + part) * SGSingMaskStemBytes(m->keptParts);
         for (int c = 0; c < 2; c++) {
             analyze(m, sides[c], kWindow, m->positions[f]);
             const float *real = m->spectra + (size_t)(f * 2 + c) * kFFT, *imag = real + kHalf;
@@ -502,7 +538,13 @@ void SGSingMasksAdd(SGSingMasks *m, int part, const float *left, const float *ri
                     if (b == kBands - 1) x += m->outImag[0] * imag[0];
                     x /= power, y /= power;
                 }
-                bytes[b * 2 + c] = (uint8_t)(nibble(x, 4) | nibble(y, 8) << 4);
+                if (m->keptParts == kSGSingWideMaskStems) {
+                    int8_t *pair = (int8_t *)bytes + (b * 2 + c) * 2;
+                    pair[0] = wideComponent(x);
+                    pair[1] = wideComponent(y);
+                } else {
+                    bytes[b * 2 + c] = (uint8_t)(nibble(x, 4) | nibble(y, 8) << 4);
+                }
             }
         }
     }
@@ -512,7 +554,7 @@ void SGSingMasksKeep(SGSingMasks *m) {
     for (int r = 0; r < m->runCount; r++) {
         typeof(m->runs[0]) *run = &m->runs[r];
         [run->song addFrames:run->count from:run->first to:run->segment prints:m->prints + (size_t)run->start * kSGSingPrintBytes
-                       masks:m->masks + (size_t)run->start * m->keptParts * kBands * 2];
+                       masks:m->masks + run->start * m->keptParts * SGSingMaskStemBytes(m->keptParts)];
         run->song = nil;
     }
     m->runCount = 0;

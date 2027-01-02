@@ -1,4 +1,11 @@
 #import <Foundation/Foundation.h>
+#import "Core/SGPrefs.h"
+
+FOUNDATION_EXPORT NSString *const SGLrcLibDefaultBase;
+NSString *SGLrcLibNormalizeBase(id value);
+NSString *SGLrcLibMirror(void);
+BOOL SGLrcLibMirrorURL(NSURL *url);
+BOOL SGLrcLibLocalRequest(NSURLRequest *request);
 
 // Exact DNS names only, no suffix/subdomain inheritance. HTTPS is enforced by
 // the routing caller. Remote-supplied URLs do not extend these allowlists.

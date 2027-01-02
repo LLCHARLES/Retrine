@@ -1,12 +1,13 @@
 // The native look's player: Spotify's full screen player with the artwork background and glass header
-// buttons (Player.x), the glass lyrics card (LyricsCard.x), the gestures' hookup (PlayerGestures.x), the parts of it to hide (PlayerDeclutter.x)
-// and its pull held off while the progress bar is scrubbed (PlayerScrub.x). The glass
+// buttons (Player.x), the glass lyrics card (LyricsCard.x), the gestures' hookup (PlayerGestures.x), the parts of it to hide (PlayerDeclutter.x),
+// its pull held off while the progress bar is scrubbed (PlayerScrub.x), and pull-above-Now-Playing queue history (QueueHistory.x). The glass
 // lyrics page is Native/Lyrics/LyricsPage.x's and shares SGKeyLyricsCard ("Glass lyrics").
 #import <UIKit/UIKit.h>
 
 #define SGKeyPlayer @"spotifyglass.player"
 #define SGKeyPlayerBackdrop @"spotifyglass.playerBackdrop"
 #define SGKeyLyricsCard @"spotifyglass.lyricsCard"
+#define SGKeyPlayerQueueHistory @"spotifyglass.player.queueHistory"
 
 // Whether the view belongs to one of the player's artwork cells, rather than an album header.
 BOOL SGInPlayerCover(UIView *view);

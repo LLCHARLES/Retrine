@@ -585,7 +585,7 @@ static void syncBarSoon(UIView *stockBar, dispatch_block_t then) {
 }
 
 - (void)refreshTint:(NSNotification *)note {
-    if ([note.name isEqual:SGRAccentDidChangeNotification] && !SGHidden(SGRKeyTabTintAccent)) return;
+    if (!SGRTabTintChanged(note)) return;
     SGRStyleTabBar(self);
     [self setNeedsLayout];
 }
@@ -1083,7 +1083,7 @@ static SGRSystemTabBar *makeBar(UIView *stockBar, CGRect frame) {
     SGRSystemTabBar *bar = [[SGRSystemTabBar alloc] initWithFrame:frame];
     SGRStyleTabBar(bar);
     bar.delegate = bar;
-    for (NSString *name in @[SGRKeyTabTint, SGRAccentDidChangeNotification, UIAccessibilityReduceTransparencyStatusDidChangeNotification,
+    for (NSString *name in @[SGRKeyTabTint, SGRAccentDidChangeNotification, SGRPlayingColourDidChangeNotification, UIAccessibilityReduceTransparencyStatusDidChangeNotification,
                              UIAccessibilityDarkerSystemColorsStatusDidChangeNotification, SGPageThemeDidChange])
         [NSNotificationCenter.defaultCenter addObserver:bar selector:@selector(refreshTint:) name:name object:nil];
     bar.stockBar = stockBar;
@@ -1893,13 +1893,15 @@ static CGFloat touchFraction(CGRect rowFrom, CGRect rowTo, CGFloat scaleFrom, CG
 // velocity), stepped a tenth of a millisecond at a time; its whole duration when it does not get there.
 static CFTimeInterval springTimeTo(CASpringAnimation *spring, CGFloat share) {
     const CFTimeInterval stepS = 1e-4;
+    const double stiffness = spring.stiffness, damping = spring.damping, mass = spring.mass;
+    const CFTimeInterval duration = spring.duration;
     double done = 0, speed = spring.initialVelocity;
-    for (CFTimeInterval t = 0; t < spring.duration; t += stepS) {
+    for (CFTimeInterval t = 0; t < duration; t += stepS) {
         if (done >= share) return t;
-        speed += (-spring.stiffness * (done - 1) - spring.damping * speed) / spring.mass * stepS;
+        speed += (-stiffness * (done - 1) - damping * speed) / mass * stepS;
         done += speed * stepS;
     }
-    return spring.duration;
+    return duration;
 }
 
 // The spring a view was last given (SGRMotionBar's, which UIKit makes a CASpringAnimation); nil for none.
@@ -2227,7 +2229,9 @@ static void playerTransition(NSNotification *note) {
     [UIView performWithoutAnimation:^{
         if (ended && !open) updatePlayerSlot();
         if (!ended) [sg_stockBar layoutIfNeeded];
-        if (SGRTabBarMinimized() && ((open && !SGBelowiOS26() && !SGRSideways(sg_stockBar.window)) || CGRectIsNull(sg_visual.slotInWindow) ||
+        // Without the morph, Spotify closes onto its own unshifted bar snapshot.
+        BOOL nativeClose = open && SGRReduceMotion() && !SGBelowiOS26() && !SGRSideways(sg_stockBar.window);
+        if (SGRTabBarMinimized() && (nativeClose || CGRectIsNull(sg_visual.slotInWindow) ||
             !CGRectEqualToRect(sg_visual.slotInWindow, currentInlineSlot(NULL)))) {
             SGRSetTabBarMinimized(NO, NO);
         } else if (!open) {

@@ -4,7 +4,7 @@
 #import "SGRAccentSwatches.h"
 
 @interface SGRSwatches : NSObject
-@property (nonatomic, copy) NSString *title, *key, *accentKey, *asideKey;
+@property (nonatomic, copy) NSString *title, *key, *accentKey, *artworkKey, *asideKey;
 @property (nonatomic, copy) NSArray<NSNumber *> *colors;
 @property (nonatomic, copy) NSArray<NSString *> *names;
 @property (nonatomic, copy) dispatch_block_t changed;
@@ -13,6 +13,7 @@
 @implementation SGRSwatches
 - (BOOL)accent { return [_key isEqual:SGRKeyAccent]; }
 - (NSInteger)stored {
+    if (_artworkKey && SGHidden(_artworkKey)) return SGRGlassColorArtwork;
     if (_accentKey && SGHidden(_accentKey)) return SGRGlassColorAccent;
     return SGInt(_key, self.accent ? SGRDefaultAccent : SGRGlassColorNone);
 }
@@ -26,6 +27,10 @@
     if (self.accent) SGSetInt(_key, rgb);
     else {
         NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
+        if (rgb == SGRGlassColorArtwork) {
+            [store setBool:YES forKey:_artworkKey];
+            rgb = SGRGlassColorNone;
+        } else [store removeObjectForKey:_artworkKey];
         // The original key is RGB-only. Older readers get a snapshot; this version follows the live accent.
         if (rgb == SGRGlassColorAccent) {
             [store setBool:YES forKey:_accentKey];
@@ -66,11 +71,14 @@
 @end
 
 // Drawn into an image, past the accent hooks on layer colors (see SGColorRGB).
-static UIImage *circle(UIColor *fill, BOOL custom, BOOL chosen) {
+static UIImage *circle(UIColor *fill, BOOL custom, BOOL chosen, BOOL artwork) {
     CGFloat side = 40, middle = side / 2, radius = 15;
     return [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(side, side)] imageWithActions:^(UIGraphicsImageRendererContext *context) {
         CGPoint center = CGPointMake(middle, middle);
-        if (!custom && fill) {
+        if (artwork) {
+            UIImage *cover = [[UIImage systemImageNamed:@"photo.circle.fill"] imageWithTintColor:SGPagePrimary() renderingMode:UIImageRenderingModeAlwaysOriginal];
+            [cover drawInRect:CGRectMake(4, 4, 32, 32)];
+        } else if (!custom && fill) {
             [fill setFill];
             [[UIBezierPath bezierPathWithArcCenter:center radius:radius startAngle:0 endAngle:2 * M_PI clockwise:YES] fill];
         } else if (!custom) {
@@ -100,7 +108,7 @@ static UIImage *circle(UIColor *fill, BOOL custom, BOOL chosen) {
         if (!chosen) return;
         UIBezierPath *ring = [UIBezierPath bezierPathWithArcCenter:center radius:18.5 startAngle:0 endAngle:2 * M_PI clockwise:YES];
         ring.lineWidth = 2;
-        [UIColor.whiteColor setStroke];
+        [artwork ? SGPagePrimary() : UIColor.whiteColor setStroke];
         [ring stroke];
     }];
 }
@@ -134,11 +142,16 @@ static UIImage *circle(UIColor *fill, BOOL custom, BOOL chosen) {
     _heading.layoutMargins = UIEdgeInsetsMake(0, 4, 0, 4);
     _heading.layoutMarginsRelativeArrangement = YES;
 
-    UIStackView *row = [UIStackView new];
-    // shortcut: seven equal columns, 44 pt wide from a 375 pt screen up; wrap them if more colors are added.
-    row.distribution = UIStackViewDistributionFillEqually;
+    UIStackView *all = [[UIStackView alloc] initWithArrangedSubviews:@[_heading]];
+    NSUInteger columns = swatches.artworkKey ? 4 : swatches.names.count;
+    UIStackView *row = nil;
     _circles = [NSMutableArray array];
     for (NSUInteger i = 0; i < swatches.names.count; i++) {
+        if (i % columns == 0) {
+            row = [UIStackView new];
+            row.distribution = UIStackViewDistributionFillEqually;
+            [all addArrangedSubview:row];
+        }
         UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
         button.tag = i;
         [button addTarget:self action:@selector(tapped:) forControlEvents:UIControlEventTouchUpInside];
@@ -147,7 +160,6 @@ static UIImage *circle(UIColor *fill, BOOL custom, BOOL chosen) {
         [_circles addObject:button];
     }
 
-    UIStackView *all = [[UIStackView alloc] initWithArrangedSubviews:@[_heading, row]];
     all.axis = UILayoutConstraintAxisVertical;
     all.spacing = 4;
     all.translatesAutoresizingMaskIntoConstraints = NO;
@@ -181,7 +193,8 @@ static UIImage *circle(UIColor *fill, BOOL custom, BOOL chosen) {
         NSInteger rgb = i == custom ? _swatches.stored : _swatches.colors[i].integerValue;
         if (rgb == SGRGlassColorAccent) rgb = SGRAccentRGB();
         if (rgb < 0 && _swatches.accent) rgb = SGSpotifyGreen;
-        [button setImage:circle(rgb < 0 ? nil : SGColorRGB(rgb), i == custom, i == chosen) forState:UIControlStateNormal];
+        BOOL artwork = i != custom && rgb == SGRGlassColorArtwork;
+        [button setImage:circle(rgb < 0 ? nil : SGColorRGB(rgb), i == custom, i == chosen, artwork) forState:UIControlStateNormal];
         button.selected = i == chosen;
         button.accessibilityValue = i == chosen ? hex : nil;
     }
@@ -247,14 +260,16 @@ SGModRow *SGRAccentRow(void) {
     return SGWithSymbol(row, @"paintpalette");
 }
 
-SGModRow *SGRGlassColorRow(NSString *title, NSString *key, NSString *accentKey, NSString *asideKey, dispatch_block_t changed) {
+SGModRow *SGRGlassColorRow(NSString *title, NSString *key, NSString *accentKey, NSString *artworkKey, NSString *asideKey, dispatch_block_t changed) {
     SGRSwatches *swatches = [SGRSwatches new];
     swatches.title = title;
     swatches.key = key;
     swatches.accentKey = accentKey;
+    swatches.artworkKey = artworkKey;
     swatches.asideKey = asideKey;
-    swatches.colors = @[@(SGRGlassColorNone), @(SGRGlassColorAccent), @0x0091FF, @(SGAppleMusicRed), @0xFF9F0A, @0xBF5AF2];
+    swatches.colors = @[@(SGRGlassColorNone), @(SGRGlassColorAccent), @(SGRGlassColorArtwork), @0x0091FF, @(SGAppleMusicRed), @0xFF9F0A, @0xBF5AF2];
     swatches.names = @[SGL(@"settings.appearance.glass_tint.none", @"None"), SGL(@"settings.appearance.accent_color.title", @"Accent color"),
+                       SGL(@"settings.player.behind.artwork", @"Artwork"),
                        SGL(@"settings.home.gradient.tint.blue", @"Blue"), SGL(@"settings.home.gradient.tint.red", @"Red"),
                        SGL(@"settings.appearance.accent.orange", @"Orange"), SGL(@"settings.home.gradient.tint.purple", @"Purple"),
                        SGL(@"settings.appearance.accent.choice.custom", @"Custom")];

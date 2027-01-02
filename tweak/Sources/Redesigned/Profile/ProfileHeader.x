@@ -18,7 +18,7 @@
             SGRBlankView(more);
             SGRBlankView(trailing);
         }
-        SGRGlassBackButton(SGRFindByIdentifier(header, @"Components.Header.UI.BackButton", &backKey));
+        SGRGlassBackButton(SGRFindByIdentifier(header, @"Components.Header.UI.BackButton", &backKey), NO);
         SGRGlassIdentifiedControls(header, @[@"Components.UI.ShareButton"]);
     });
 }

@@ -22,6 +22,13 @@
 #define SGMenuTrackColors @"trackColors"
 #define SGMenuTrackReleases @"trackReleases"
 #define SGMenuBlockSong @"blockSong"
+#define SGMenuLocalEdit @"localEdit"
+#define SGMenuLocalCredits @"localCredits"
+
+// Local-only actions have no slots in a saved Spotify menu layout.
+static inline NSArray<NSString *> *SGLocalMenuKeys(void) {
+    return @[SGMenuLocalEdit, SGMenuLocalCredits];
+}
 
 typedef NSDictionary<NSString *, NSArray<NSString *> *> SGRMenuLayout;
 BOOL SGIsMenuLayoutKey(NSString *key);

@@ -1,7 +1,6 @@
 #!/bin/sh
-# The Browse page's sections (main.m, Redesigned/Search/SearchSections.x), built and run in an iOS simulator of its own,
-# made for the run and deleted after it. SHOTS=<dir> keeps search-top.png and search-end.png. Exits nonzero on a failed
-# check.
+# The Browse page's sections (main.m, Redesigned/Search/SearchSections.x), built and run in an iOS simulator.
+# SHOTS=<dir> keeps search-top.png and search-end.png. Exits nonzero on a failed check.
 #     THEOS=$HOME/theos ./check.sh
 set -eu
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -44,10 +43,8 @@ PLIST
 
 TYPE=$(xcrun simctl list devicetypes | sed -n 's/.*(\(com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro\))$/\1/p' | head -1)
 RUNTIME=$(xcrun simctl list runtimes available | sed -n 's/.* - \(com.apple.CoreSimulator.SimRuntime.iOS-[0-9-]*\)$/\1/p' | tail -1)
-UDID=$(xcrun simctl create "SearchHarness-$$" "$TYPE" "$RUNTIME")
-trap 'xcrun simctl shutdown "$UDID" >/dev/null 2>&1; xcrun simctl delete "$UDID" >/dev/null 2>&1' EXIT
-xcrun simctl boot "$UDID"
-xcrun simctl bootstatus "$UDID" >/dev/null
+UDID=$(python3 "$HERE/../sim-pool.py" create "SearchHarness-$$" "$TYPE" "$RUNTIME")
+trap 'python3 "$HERE/../sim-pool.py" release "$UDID"' EXIT
 xcrun simctl install "$UDID" "$APP"
 xcrun simctl launch --console-pty "$UDID" com.vojta.searchharness > "$OUT/run.log" 2>&1 || true
 cat "$OUT/run.log"

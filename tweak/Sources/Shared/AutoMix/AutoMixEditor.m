@@ -38,23 +38,25 @@ void SGAutoMixShowEditor(void) {
     SGAutoMixPlan plan;
     if (!SGAutoMixPlanCurrent(state, NULL, &plan)) { unavailable(); return; }
     __block SGAutoMixPair draft = plan.pair;
+    // Untouched sliders show plain crossfade times, not the song-aware transition.
+    __block BOOL moved = NO;
     SGAutoMixSongMap *old = SGAutoMixMap(SGURIString(state.track.URI));
     SGAutoMixSongMap *fresh = SGAutoMixMap(SGURIString(SGTransitionNext(state).URI));
     double latestExit = state.duration - plan.seconds, latestEntry = SGAutoMixNextDuration(state) - plan.seconds;
     SGModRow *exit = SGSliderRow(SGL(@"settings.automix.exit", @"Start fading out"), nil,
         plan.seconds, latestExit, .1, ^double { return draft.exit; },
-        ^(double value) { draft.exit = old ? [old snap:value minimum:plan.seconds maximum:latestExit] : value; },
+        ^(double value) { moved = YES; draft.exit = old ? [old snap:value minimum:plan.seconds maximum:latestExit] : value; },
         ^NSString *(double value) { return timeText(value); });
     SGModRow *entry = SGSliderRow(SGL(@"settings.automix.entry", @"Start next song"), nil,
         0, latestEntry, .1, ^double { return draft.entry; },
-        ^(double value) { draft.entry = fresh ? [fresh snap:value minimum:0 maximum:latestEntry] : value; },
+        ^(double value) { moved = YES; draft.entry = fresh ? [fresh snap:value minimum:0 maximum:latestEntry] : value; },
         ^NSString *(double value) { return timeText(value); });
     SGModRow *play = SGActionRow(SGL(@"settings.automix.play", @"Play transition"), nil, ^{
         if (!SGAutoMixPlayTransition(key, draft)) unavailable();
     });
     __block __weak UIViewController *sheet;
     SGModRow *save = SGActionRow(SGL(@"common.save", @"Save"), nil, ^{
-        SGAutoMixPairSave(key, &draft);
+        if (moved) SGAutoMixPairSave(key, &draft);
         [sheet dismissViewControllerAnimated:YES completion:nil];
     });
     SGModRow *reset = SGActionRow(SGL(@"common.reset", @"Reset"), nil, ^{

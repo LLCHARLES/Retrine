@@ -388,6 +388,7 @@ static void checkTallStill(UIWindow *window) {
         HARNESS_CHECK(greenPixel[1] > 150 && greenPixel[0] < 50);
         place(NO);
         HARNESS_CHECK(CGRectGetMinY(name.frame) > 375);
+        HARNESS_CHECK(!hero.content.layer.filters.count);
         NSData *band = pixels(390, hero.bounds.size.height, 1, ^(CGContextRef c) { [hero.layer renderInContext:c]; });
         const uint8_t *px = band.bytes;
         for (NSInteger x = 10; x < 390; x += 370) {
@@ -976,6 +977,7 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
     HARNESS_CHECK(CGRectGetMaxY(pPlay.frame) < p.header.bounds.size.height);
     HARNESS_CHECK(fabs(p.header.bounds.size.height - tallFullH) <= 0.5 && fabs(p.firstRow.frame.origin.y - (tallFullH + 30)) <= 0.5);
     HARNESS_CHECK(CGRectGetMaxY([pHero sgr_coverArea]) == pName.frame.origin.y);
+    HARNESS_CHECK([[pHero.content.layer valueForKeyPath:@"filters.variableBlur.inputRadius"] doubleValue] == 20);
     AVPlayer *pPlayer = [portraitClip valueForKey:@"player"];
     AVPlayerItemVideoOutput *pOutput = [portraitClip valueForKey:@"output"];
     HARNESS_AWAIT([pOutput hasNewPixelBufferForItemTime:pPlayer.currentItem.currentTime]);
@@ -995,6 +997,7 @@ static void checkTallPage(UIWindow *window, BOOL unused) {
         HARNESS_CHECK(pName.frame.origin.y >= 227 && pPlay.frame.origin.y > CGRectGetMaxY(pName.frame));
         HARNESS_CHECK(CGRectGetMaxY(pPlay.frame) < p.header.bounds.size.height);
         HARNESS_CHECK(CGRectGetMaxY([pHero sgr_coverArea]) == 219);
+        HARNESS_CHECK(!pHero.content.layer.filters.count);
     };
     [pHero showMotion:landscape];
     checkBase();

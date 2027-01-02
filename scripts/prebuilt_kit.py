@@ -24,10 +24,12 @@ from macho_inspect import MachO
 
 
 ROOT = Path(__file__).resolve().parents[1]
+CUSTOM_ICONS = "icons/Custom"
 INPUTS = (
     "tweak/Sources/", "tweak/Makefile", "tweak/layout/", "extension/", "WireGuard/",
     "NativeDownloads/src/", "NativeDownloads/targets/", "NativeDownloads/tools/",
     "vendor/audio/", "vendor/clover-wgsl/", "vendor/zsign/", "icons/*.png", "scripts/build-extension.sh", "scripts/whats-new.sh",
+    "icons/Collections/", CUSTOM_ICONS, "icons/Custom.zip", "icons/omit.txt", "scripts/icon_pack.py",
     "scripts/build-appgroups.sh", "scripts/add-icons.sh", "scripts/prebuilt_kit.py",
     "version.txt", "CHANGELOG.md", "plist/RetrineLaunch.storyboardc/",
 )
@@ -48,14 +50,24 @@ def sha256(stream):
 
 
 def input_files(root, path, *, compiled=False):
-    if compiled and (path.name in (".DS_Store", "__pycache__") or path.relative_to(root).as_posix() in GENERATED):
-        return
-    mode = path.lstat().st_mode
+    relative = path.relative_to(root)
+    if compiled and relative.as_posix() == CUSTOM_ICONS:
+        # icon_pack follows the selected pack itself, never links inside it.
+        if not path.exists():
+            return
+        mode = path.stat().st_mode
+    else:
+        mode = path.lstat().st_mode
+        if compiled and relative.is_relative_to(CUSTOM_ICONS):
+            if not stat.S_ISDIR(mode) and not (stat.S_ISREG(mode) and path.suffix.lower() == ".png"):
+                return
+        elif compiled and (path.name in (".DS_Store", "__pycache__") or relative.as_posix() in GENERATED):
+            return
     if stat.S_ISDIR(mode):
         for child in path.iterdir():
             yield from input_files(root, child, compiled=compiled)
     elif stat.S_ISREG(mode):
-        yield os.fsencode(path.relative_to(root)), mode
+        yield os.fsencode(relative), mode
     else:
         raise ValueError(f"non-regular source input: {path}")
 

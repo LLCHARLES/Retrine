@@ -20,7 +20,8 @@
 // without another request, and a retry after a search that carried the artist drops the artist.
 //
 // The API answers {"status":200,"data":{"lyrics":"<ttml>…"}} for a sheet and 404 when the library has
-// nothing; the TTML is the same shape BiniLyrics and Unison serve, so SGTTMLLines reads it.
+// nothing; the TTML is the same shape BiniLyrics and Unison serve, so SGTTMLResult reads it,
+// with the metadata beside it carrying the lyricists the sheet credits.
 // Registered under the "amll" key.
 #import "Core/SGCore.h"
 #import "LyricsSources.h"
@@ -61,18 +62,19 @@ static NSDictionary<NSString *, NSString *> *amllHeaders(void) {
 }
 
 // Asks the library for a sheet by one of its own keys: "spotifyId", or the "id" a search returned.
+// The sheet's metadata rides along, so the result can carry the lyricists it credits.
 static void amllAsk(SGLyricsRequestContext *context, NSDictionary<NSString *, NSString *> *params, NSString *what,
-                    void (^done)(NSString *ttml)) {
+                    void (^done)(NSString *ttml, id metadata)) {
     NSURL *url = SGLyricsURL([kAMLLAPI stringByAppendingPathComponent:@"get"], params);
     SGLyricsGetJSONReplyIn(context, url, amllHeaders(), ^(id root, NSHTTPURLResponse *response) {
         NSDictionary *data = [root isKindOfClass:NSDictionary.class] ? root[@"data"] : nil;
         NSString *ttml = [data isKindOfClass:NSDictionary.class] ? data[@"lyrics"] : nil;
         if (![ttml isKindOfClass:NSString.class] || !ttml.length) {
             SGLog(@"amll: no sheet for %@ (answered %ld)", what, (long)response.statusCode);
-            done(nil);
+            done(nil, nil);
             return;
         }
-        done(ttml);
+        done(ttml, data[@"metadata"] ?: root[@"metadata"]);
     });
 }
 
@@ -95,8 +97,11 @@ static NSDictionary *amllEntry(NSArray *items, SGLyricsQuery *query) {
     return fitting.firstObject;
 }
 
-static SGLyricsResult *amllResult(NSString *ttml, NSString *track, NSInteger seconds) {
-    NSArray<SGKaraokeLine *> *lines = SGTTMLLines(ttml);
+static SGLyricsResult *amllResult(NSString *ttml, id metadata, NSString *track, NSInteger seconds) {
+    // SGTTMLResult reads the same lines SGTTMLLines did and hangs the metadata's lyricists on
+    // the result; the duration guard and the word-timed reading below stay this source's own.
+    SGLyricsResult *lyrics = SGTTMLResult(ttml, NO, metadata);
+    NSArray<SGKaraokeLine *> *lines = lyrics.karaokeLines;
     if (!lines.count) {
         SGLog(@"amll: %@ returned a sheet with no lines", track);
         return nil;
@@ -115,15 +120,8 @@ static SGLyricsResult *amllResult(NSString *ttml, NSString *track, NSInteger sec
             break;
         }
     }
-    SGLyricsResult *lyrics = [SGLyricsResult new];
     lyrics.synced = YES;
     lyrics.wordTimed = words;
-    lyrics.karaokeLines = lines;
-    NSArray<NSNumber *> *starts;
-    NSArray<NSString *> *texts;
-    SGLyricsPageLines(lines, &starts, &texts);
-    lyrics.starts = starts;
-    lyrics.texts = texts;
     SGLog(@"amll: %@ — %lu %@ line(s)", track, (unsigned long)lines.count, words ? @"word timed" : @"line timed");
     return lyrics;
 }
@@ -187,8 +185,8 @@ static void amllNameSearch(SGLyricsQuery *query, SGLyricsRequestContext *context
             return;
         }
         SGLog(@"amll: %@ found by name as \"%@\"", amllTrack(query), [entry[@"musicNames"] firstObject]);
-        amllAsk(context, @{@"id": [entry[@"id"] description]}, [NSString stringWithFormat:@"entry %@", entry[@"id"]], ^(NSString *sheet) {
-            done(sheet ? amllResult(sheet, amllTrack(query), query.seconds) : nil, NO, term, withArtist);
+        amllAsk(context, @{@"id": [entry[@"id"] description]}, [NSString stringWithFormat:@"entry %@", entry[@"id"]], ^(NSString *sheet, id metadata) {
+            done(sheet ? amllResult(sheet, metadata, amllTrack(query), query.seconds) : nil, NO, term, withArtist);
         });
     });
 }
@@ -280,8 +278,8 @@ SGLyricsAsk SGAMLLAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *res
         return;
     }
     if (!query.title.length) {
-        amllAsk(query.requestContext, @{@"spotifyId": track}, [NSString stringWithFormat:@"Spotify id %@", track], ^(NSString *ttml) {
-            SGLyricsResult *result = ttml ? amllResult(ttml, track, query.seconds) : nil;
+        amllAsk(query.requestContext, @{@"spotifyId": track}, [NSString stringWithFormat:@"Spotify id %@", track], ^(NSString *ttml, id metadata) {
+            SGLyricsResult *result = ttml ? amllResult(ttml, metadata, track, query.seconds) : nil;
             if (result || !query.requestContext.failed) amllFinish(query, done, result);
             else done(nil);
         });
@@ -326,8 +324,8 @@ SGLyricsAsk SGAMLLAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *res
             amllFinish(query, done, nil);
         }
     };
-    amllAsk(byID, @{@"spotifyId": track}, [NSString stringWithFormat:@"Spotify id %@", track], ^(NSString *ttml) {
-        SGLyricsResult *result = ttml ? amllResult(ttml, track, query.seconds) : nil;
+    amllAsk(byID, @{@"spotifyId": track}, [NSString stringWithFormat:@"Spotify id %@", track], ^(NSString *ttml, id metadata) {
+        SGLyricsResult *result = ttml ? amllResult(ttml, metadata, track, query.seconds) : nil;
         if (result) settle(result);
         else {
             // No sheet by id, a sheet for another recording, or no answer at all: the name

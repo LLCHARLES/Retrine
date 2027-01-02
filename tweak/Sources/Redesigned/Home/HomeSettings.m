@@ -92,6 +92,22 @@ static const NSUInteger kUnnamedShelves = 2, kCoversPerShelf = 2;
 // up into it; the tab bar over the foot.
 static void buildHome(SGRPagePreview *card, NSArray<NSString *> *shelves, NSDictionary<NSString *, NSString *> *names) {
     SGRPreviewTitle *title = SGRPreviewAddTitle(card, SGL(@"settings.home.title", @"Home"));
+    UILabel *mixTitle = SGRPreviewLabel(names[SGRKeyHomeMyMixHero], SGRPrimary());
+    UIImageView *play = SGRPreviewSymbol(@"play.circle.fill", SGRPrimary());
+    UIImageView *wave = SGRPreviewSymbol(@"waveform.path", SGRPrimary());
+    wave.contentMode = UIViewContentModeScaleToFill;
+    UIView *mix = [card addPartWithLayout:^CGFloat(UIView *part, CGFloat width, CGFloat unit) {
+        CGFloat x = SGRPagePreviewMargin, diameter = 28 * unit;
+        mixTitle.font = SGRPreviewFont(22, UIFontWeightHeavy, unit);
+        mixTitle.frame = CGRectMake(x, 0, width - 2 * x, ceil(mixTitle.font.lineHeight));
+        CGFloat y = CGRectGetMaxY(mixTitle.frame) + 5 * unit;
+        play.frame = CGRectMake(x, y, diameter, diameter);
+        CGFloat start = CGRectGetMaxX(play.frame) + 6 * unit;
+        wave.frame = CGRectMake(start, y + diameter / 3, width - start - x, diameter / 3);
+        return y + diameter;
+    }];
+    for (UIView *view in @[mixTitle, play, wave]) [mix addSubview:view];
+    mix.accessibilityLabel = mixTitle.text;
 
     NSMutableArray<UIView *> *customPills = [NSMutableArray array];
     for (NSUInteger i = 0; i < 3; i++) {
@@ -241,6 +257,7 @@ static void buildHome(SGRPagePreview *card, NSArray<NSString *> *shelves, NSDict
         state[SGRKeyHomeTopPicksColour] = @(SGEnabled(SGRKeyHomeTopPicksColour));
         state[SGRKeyHomeTopPicksHeading] = @(SGFlag(SGRKeyHomeTopPicksHeading, SGRLayoutWithFilters(SGRStoredLayout())));
         state[SGRKeyHomeKeepTitle] = @(SGRedesignAvailable() && SGHidden(SGRKeyHomeKeepTitle));
+        state[SGRKeyHomeMyMixHero] = @(SGRHomeStoredMyMixHero());
         state[SGRKeyHomeHideShortcuts] = @(SGHidden(SGRKeyHomeHideShortcuts));
         state[SGRKeyHomeHideCustomShortcuts] = @(SGHidden(SGRKeyHomeHideCustomShortcuts));
         NSArray *customList = [NSUserDefaults.standardUserDefaults arrayForKey:SGRKeyHomeCustomShortcuts];
@@ -275,6 +292,7 @@ static void buildHome(SGRPagePreview *card, NSArray<NSString *> *shelves, NSDict
         if (look) [titleNames addObject:names[SGRKeyHomeLook]];
         if (title.hardEdge) [titleNames addObject:names[SGRKeyHomeKeepTitle]];
         title.part.accessibilityLabel = SGRPreviewList(titleNames);
+        [preview setPart:mix shown:on(SGRKeyHomeMyMixHero)];
 
         [preview setPart:topPicks shown:topShown];
         BOOL colour = on(SGRKeyHomeTopPicksColour);
@@ -409,6 +427,8 @@ UIViewController *SGRHomeSettingsPage(void) {
     keepTitle.visible = ^BOOL { return SGRedesignAvailable(); };
     NSArray<SGModRow *> *onHome = @[
         editHome,
+        SGOptionRow(SGL(@"settings.home.my_mix.title", @"My Mix"),
+                    SGL(@"settings.home.my_mix.subtitle", @"Show a play button and a live waveform at the top of Home"), SGRKeyHomeMyMixHero),
         SGAppliesAtOnce(SGChoiceRow(SGL(@"radio.title", @"Radio"), SGL(@"radio.placement", @"Choose where to browse live stations by genre and mood."),
                     SGRKeyRadioPlacement, @[SGL(@"common.off", @"Off"), SGL(@"radio.tab", @"Dedicated tab"),
                                             SGL(@"radio.shelf", @"Home shelf")], SGRRadioDisabled)),

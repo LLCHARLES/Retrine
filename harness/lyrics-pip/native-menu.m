@@ -42,6 +42,9 @@ void SGSetEnabled(NSString *key, BOOL on) { [NSUserDefaults.standardUserDefaults
 void SGDSPApply(NSString *effect) {}
 BOOL SGDSPFollowingPreset(void) { return NO; }
 void SGDSPLeaveTrackPreset(void) {}
+void SGDSPFollowSong(NSString *identifier, NSDictionary *beforeStyle, NSDictionary *(^sound)(void)) {}
+NSDictionary *SGDSPCurrentSound(void) { return nil; }
+void SGDSPReloadTrackPresets(void) {}
 void SGDSPRestoreUnderlyingReverb(NSNumber *amount) {}
 
 static UIViewController *sheet(BOOL header) {

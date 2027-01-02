@@ -234,7 +234,7 @@
     SGRRollInk *ink = [SGRRollInk new];
     ink.glyph = [[UIImageView alloc] initWithImage:button.configuration.image];
     ink.glyph.contentMode = UIViewContentModeScaleAspectFit;
-    ink.glyph.tintColor = SGRTranslucentTabTheme() ? _bar.unselectedItemTintColor : SGRTabIdleInk();
+    ink.glyph.tintColor = button.configuration.baseForegroundColor;
     ink.glyph.frame = [button.imageView convertRect:button.imageView.bounds toView:_roll];
     ink.name = [UILabel new];
     ink.name.attributedText = button.configuration.attributedTitle;
@@ -362,9 +362,10 @@
         SGRTintTabPane(pane, NO);
     }
     _accent.superview.frame = self.bounds;
+    UIColor *idle = SGRTranslucentTabTheme() || SGHidden(SGRKeyTabTintArtwork) ? bar.unselectedItemTintColor : nil;
     for (UIView *group in _accent ? @[_white,_accent] : @[_white]) {
         UIColor *color = group == _accent && (SGCurrentVisualMode() || SGHidden(SGRKeyNavbarLensAccent)) ? bar.tintColor :
-                         SGRTranslucentTabTheme() ? bar.unselectedItemTintColor : SGRTabIdleInk();
+                         idle ?: SGRTabIdleInk();
         group.frame = self.bounds;
         while (group.subviews.count > count) [group.subviews.lastObject removeFromSuperview];
         for (NSUInteger i=0; i<count; i++) {

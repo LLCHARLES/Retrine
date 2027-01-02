@@ -1,5 +1,6 @@
 #import "../harness-wait.h"
 #import "Shared/ArtistProfile/SGArtistProfileStore.h"
+#import "Shared/ImageFraming/SGImageFraming.h"
 #import "Shared/SpotifyMetadata/SGScopedHeaders.h"
 #import "Shared/SpotifyMetadata/SGSpotifyMetadata.h"
 #import <objc/runtime.h>
@@ -150,6 +151,29 @@ static UIImageView *statsPortrait(UICollectionViewCell *cell) {
     for (UIView *view in cell.subviews)
         if ([view isKindOfClass:UIImageView.class]) return (UIImageView *)view;
     return nil;
+}
+
+void checkVideoAvatars(UIView *page, NSString *artist, void (^choose)(NSString *), dispatch_block_t checkHeader) {
+    UIImageView *face = avatarRow(page);
+    UIImage *stock = face.image;
+    UICollectionViewCell *cell = [[_TtC12Element_List18CollectionViewCell alloc] initWithFrame:CGRectMake(0, 0, 358, 112)];
+    [page addSubview:cell];
+    [ProfileStats configure:cell uri:[NSURL URLWithString:artist] blurred:NO];
+    HARNESS_AWAIT(face.subviews.count && statsPortrait(cell));
+    HARNESS_CHECK(SGImageFramingSave(SGImageFramingArtist, artist, (SGImageFraming){0.25,0.5,2}));
+    HARNESS_AWAIT(face.subviews.count && CGSizeEqualToSize(statsPortrait(cell).image.size, CGSizeMake(640,640)));
+    choose(@"Keep Spotify’s profile picture");
+    HARNESS_AWAIT(!face.subviews.count && !statsPortrait(cell));
+    HARNESS_CHECK([SGArtistProfile forArtist:artist].keepsOriginalAvatar && face.image == stock);
+    HARNESS_CHECK(![SGArtistProfile avatarForArtist:artist account:SGAccountScope.current]);
+    checkHeader();
+    HARNESS_CHECK(!face.subviews.count && !statsPortrait(cell) && SGImageFramingGet(SGImageFramingArtist, artist).scale == 2);
+    choose(@"Use video frame as profile picture");
+    HARNESS_AWAIT(face.subviews.count && statsPortrait(cell));
+    HARNESS_CHECK(![SGArtistProfile forArtist:artist].keepsOriginalAvatar && face.image == stock);
+    HARNESS_CHECK(CGSizeEqualToSize(statsPortrait(cell).image.size, CGSizeMake(640,640)));
+    [face removeFromSuperview];
+    [cell removeFromSuperview];
 }
 
 @interface StatsRows : NSObject <UICollectionViewDataSource>

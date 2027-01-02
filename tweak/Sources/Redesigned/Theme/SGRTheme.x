@@ -950,16 +950,16 @@ static void refreshPlayerOption(UIView *view) {
 }
 
 static BOOL lightPageStatus(UIViewController *owner) {
-    if (!SGRThemeEnabled()) return NO;
     UIView *host = owner.viewIfLoaded;
     UIView *page = SGFirstView(host, ^BOOL(UIView *v) { return SGBrowsingPage(v) != nil; });
     NSString *key = SGBrowsingPage(page);
-    if (SGRThemeForPage(key).style != UIUserInterfaceStyleLight) return NO;
-    if (![key isEqual:@"detail"]) return YES;
-    // The header's top scrim remains dark even when the lower dissolve is light.
-    return !SGFirstView(page, ^BOOL(UIView *view) {
+    BOOL light = SGRThemeForPage(key).style == UIUserInterfaceStyleLight;
+    if (![key isEqual:@"detail"]) return light;
+    // A header's picture decides under the status bar, in any theme and in none.
+    UIView *hero = SGFirstView(page, ^BOOL(UIView *view) {
         return SGRHeroCoversStatusBar(view);
     });
+    return hero ? SGRHeroTakesDarkStatus(hero) : light;
 }
 
 static char pageStatusKey;
@@ -1161,18 +1161,22 @@ static void badgeIdentifierWillChange(UIView *view, NSString *identifier) {
     }
 }
 
-%group SGRThemePaintHooks
-%hook _TtC19NowPlaying_ViewImpl37NowPlayingViewContainerViewController
-- (UIStatusBarStyle)preferredStatusBarStyle {
-    if (SGRThemeForPage(@"player").style == UIUserInterfaceStyleLight) return UIStatusBarStyleDarkContent;
-    return %orig;
-}
-%end
+// Installed with no theme as well: a bright artist photo takes dark content there too.
+%group SGRPageStatusHook
 %hook _TtC33Navigation_PageAPIIntegrationImpl35IdentifiedPageHostingViewController
 - (UIStatusBarStyle)preferredStatusBarStyle {
     BOOL light = lightPageStatus((UIViewController *)self);
     objc_setAssociatedObject(self, &pageStatusKey, @(light), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if (light) return UIStatusBarStyleDarkContent;
+    return %orig;
+}
+%end
+%end
+
+%group SGRThemePaintHooks
+%hook _TtC19NowPlaying_ViewImpl37NowPlayingViewContainerViewController
+- (UIStatusBarStyle)preferredStatusBarStyle {
+    if (SGRThemeForPage(@"player").style == UIUserInterfaceStyleLight) return UIStatusBarStyleDarkContent;
     return %orig;
 }
 %end
@@ -1521,7 +1525,6 @@ static void apply(void) {
     SGRThemeForView = base ? themeForView : NULL;
     SGRThemeStyle = base ? styleView : NULL;
     SGRBindThemeTrackTitle = base ? bindTrackTitle : NULL;
-    SGRThemeHeaderCoverageChanged = base ? headerCoverageChanged : NULL;
     SGRSetThemeAccent(base ? @(base.accentRGB) : nil);
     UIWindowScene *scene = themeScene();
     UIWindow *app = applicationWindow(scene);
@@ -1627,6 +1630,8 @@ static UIUserInterfaceStyle observeAppearance(BOOL automatic) {
     void (^start)(void) = ^{
         if (started) return;
         started = YES;
+        %init(SGRPageStatusHook);
+        SGRThemeHeaderCoverageChanged = headerCoverageChanged;
         __block BOOL customBackground = SGBackgroundEffectiveMode() != SGBackgroundDefault;
         [center addObserverForName:SGAppBackgroundChanged object:nil queue:nil usingBlock:^(NSNotification *note) {
             BOOL custom = SGBackgroundEffectiveMode() != SGBackgroundDefault;

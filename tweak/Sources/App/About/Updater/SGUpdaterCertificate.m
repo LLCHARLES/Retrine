@@ -67,9 +67,13 @@ static NSString *installKind(NSDictionary *profile, NSDictionary *entitlements) 
     return [debug boolValue] ? nil : @"store";
 }
 
-static BOOL widgetGroups(NSDictionary *entitlements) {
+NSArray *SGUpdaterAppGroups(NSDictionary *entitlements) {
     NSArray *groups = entitlements[@"com.apple.security.application-groups"];
-    return strings(groups) && groups.count == 1 && [groups.firstObject hasPrefix:@"group."] && SGUpdaterValidBundleID(groups.firstObject);
+    if (![groups isKindOfClass:NSArray.class]) return @[];
+    NSMutableOrderedSet *valid = [NSMutableOrderedSet orderedSet];
+    for (NSString *group in groups)
+        if (SGUpdaterValidBundleID(group) && [group hasPrefix:@"group."]) [valid addObject:group];
+    return valid.array;
 }
 
 NSDictionary *SGUpdaterValidateIdentity(NSData *p12, NSString *password, NSData *profile, SGUpdaterImportError *error,
@@ -127,10 +131,14 @@ NSDictionary *SGUpdaterValidateIdentity(NSData *p12, NSString *password, NSData 
     if (error) *error = SGUpdaterImportCertificate;
     if (!nonempty(name) || (use && !use(info, identity, chain))) return nil;
     if (error) *error = SGUpdaterImportNone;
-    BOOL extensions = ![kind isEqual:@"store"] && wildcard(pattern);
+    BOOL extensions = ![kind isEqual:@"store"];
+    BOOL widgets = extensions && SGUpdaterAppGroups(entitlements).count;
+    BOOL legacy = extensions && wildcard(pattern);
+    // Older releases compare both stored flags with their own validation.
     return @{@"name": name, @"pattern": pattern, @"kind": kind,
              @"expiration": [expires earlierDate:[NSDate dateWithTimeIntervalSinceReferenceDate:end]],
-             @"extensions": @(extensions), @"widgets": @(extensions && widgetGroups(entitlements))};
+             @"extensions": @(legacy), @"widgets": @(legacy && widgets && [entitlements[@"com.apple.security.application-groups"] count] == 1),
+             @"supportsWidgets": @(widgets)};
 }
 
 static NSMutableDictionary *query(NSString *account) {
@@ -144,12 +152,19 @@ static NSMutableDictionary *query(NSString *account) {
     return q;
 }
 
-@implementation SGUpdaterCertificate
+@interface SGUpdaterCertificate ()
+@property(atomic, strong) NSNumber *widgetSupport;
+@end
+
+@implementation SGUpdaterCertificate {
+    NSDictionary *_storedFlags;
+}
 
 - (instancetype)initWithIdentifier:(NSString *)account metadata:(NSDictionary *)metadata {
     if (!nonempty(account) || ![metadata isKindOfClass:NSDictionary.class] || !nonempty(metadata[@"name"]) ||
         !nonempty(metadata[@"pattern"]) || !nonempty(metadata[@"kind"]) ||
         ![metadata[@"extensions"] isKindOfClass:NSNumber.class] ||
+        (metadata[@"supportsWidgets"] && ![metadata[@"supportsWidgets"] isKindOfClass:NSNumber.class]) ||
         ![metadata[@"expiration"] isKindOfClass:NSDate.class] || ![metadata[@"widgets"] isKindOfClass:NSNumber.class]) return nil;
     if ((self = [super init])) {
         _identifier = account;
@@ -157,10 +172,19 @@ static NSMutableDictionary *query(NSString *account) {
         _pattern = metadata[@"pattern"];
         _kind = metadata[@"kind"];
         _expiration = metadata[@"expiration"];
-        _canKeepExtensions = [metadata[@"extensions"] boolValue];
-        _canKeepWidgets = [metadata[@"widgets"] boolValue];
+        _storedFlags = [metadata dictionaryWithValuesForKeys:@[@"extensions", @"widgets"]];
+        _canKeepExtensions = ![_kind isEqual:@"store"];
+        _widgetSupport = metadata[@"supportsWidgets"] ?: ([metadata[@"widgets"] boolValue] ? @YES : nil);
     }
     return self;
+}
+
+- (BOOL)needsWidgetCheck {
+    return _canKeepExtensions && !self.widgetSupport;
+}
+
+- (BOOL)canKeepWidgets {
+    return _canKeepExtensions && self.widgetSupport.boolValue;
 }
 
 - (BOOL)allowsBundleID:(NSString *)bundleID {
@@ -243,9 +267,13 @@ static NSMutableDictionary *query(NSString *account) {
         NSArray *values = plist(data);
         if (![values isKindOfClass:NSArray.class] || values.count != 3) return NO;
         NSDictionary *metadata = SGUpdaterValidateIdentity(values[0], values[1], values[2], NULL, nil);
-        return [_pattern isEqual:metadata[@"pattern"]] && [_kind isEqual:metadata[@"kind"]] &&
-            _canKeepExtensions == [metadata[@"extensions"] boolValue] &&
-            _canKeepWidgets == [metadata[@"widgets"] boolValue] && use(values[0], values[1], values[2]);
+        NSNumber *support = self.widgetSupport;
+        if (![_pattern isEqual:metadata[@"pattern"]] || ![_kind isEqual:metadata[@"kind"]] ||
+            ![_name isEqual:metadata[@"name"]] || ![_storedFlags[@"extensions"] isEqual:metadata[@"extensions"]] ||
+            ![_storedFlags[@"widgets"] isEqual:metadata[@"widgets"]] ||
+            (support && ![support isEqual:metadata[@"supportsWidgets"]])) return NO;
+        self.widgetSupport = metadata[@"supportsWidgets"];
+        return use(values[0], values[1], values[2]);
     }
 }
 

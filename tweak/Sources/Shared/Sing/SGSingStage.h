@@ -1,4 +1,4 @@
-// The stage's sound: the parts the voice model gives (the voice, the drums, the bass, everything else) put at places
+// The stage's sound: the parts the voice model gives and the residual put at places
 // around the listener, in a venue, turned as the head turns.
 //
 // Each part has a home, where it is left exactly as the song has it, whatever its home's angle is drawn at. Moved, its
@@ -17,6 +17,7 @@
 
 typedef enum {
     SGStageVoice, SGStageDrums, SGStageBass, SGStageOther,
+    SGStageGuitar, SGStagePiano,
     SGStageParts,
     SGStageBand = SGStageParts,   // all but the voice, from a model that gives no more: a place of its own, in Other's part
     SGStagePlaces,
@@ -56,6 +57,8 @@ void SGSingStageSetSpread(SGSingStage *stage, SGStagePlace place, float spread);
 void SGSingStageSetMixGain(SGSingStage *stage, SGStagePlace place, float gain);
 // Bits by part, with Band in Other's bit. A nonempty solo set replaces the mute decisions.
 void SGSingStageSetMixMasks(SGSingStage *stage, unsigned mute, unsigned solo);
+// Render thread: only parts carried by this slice can change its sound.
+void SGSingStageSetAvailable(SGSingStage *stage, unsigned parts);
 float SGSingStageMixLevel(SGSingStage *stage, SGStagePlace part);
 // What the whole stage is turned by, in radians to the listener's right (the head turned left).
 void SGSingStageSetHead(SGSingStage *stage, float radians);

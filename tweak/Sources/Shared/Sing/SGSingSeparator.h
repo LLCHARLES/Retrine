@@ -15,8 +15,10 @@
 // The Instruments model (SCNet, MIT) stands in the same place with an STFT of its own: n_fft 4096, hop 1024, no window,
 // scaled by 1/64, the two seconds followed by 888 frames of silence to make 88 frames of 2049 bins, and each window brought
 // to a standard deviation of 1. Its `spectrum` is [1, 4098, 88, 2] in the layout above, and its `stems_spectrum`
-// [1, 3 * 4098, 88, 2], the vocals', the drums' and the bass's one after the other. Which of the two a model is, is read
-// from the name of its output.
+// [1, 3 * 4098, 88, 2], the vocals', the drums' and the bass's one after the other.
+//
+// SingSix (BS-RoFormer SW) has the voice model's STFT with hop 512: 173 frames, five separate spectra of
+// [1, 2050, 173, 2], in order vocals, drums, bass, guitar and piano. The song less these five gives Other.
 //
 // With two models (Combined) each window goes through both: the voice model takes the vocals out, and Instruments is given
 // the window less those, sample for sample, and finds the drums and the bass in it. They line up because both are given
@@ -54,7 +56,8 @@ enum {
     kSGSingBins = kSGSingFFT / 2 + 1,
     kSGSingSTFTFrames = kSGSingWindowFrames / kSGSingHop + 1,
     kSGSingSpectrumFloats = kSGSingBins * 2 * kSGSingSTFTFrames * 2,
-    kSGSingMostStems = 3,          // the vocals, the drums and the bass; the rest of the song is what is left
+    kSGSingInstrumentStems = 3,
+    kSGSingMostStems = 5,
 };
 
 // The thermal state in a word, for the log.
@@ -83,7 +86,7 @@ typedef struct {
 - (BOOL)setFastModels:(NSArray<MLModel *> *)models named:(NSString *)name;
 // Of two models together: a window's time is both's, and the faster copies are in use, or failed, as a pair.
 - (SGSingSeparatorStats)stats;
-// The stems the model gives: 1, the vocals, or kSGSingMostStems.
+// The stems the model gives: 1, 3 or 5.
 - (int)stems;
 // One prediction of silence on `model`, which Core ML spends allocating and specializing, so the first real window
 // does not; its time in seconds, or a negative number and `error` when the model failed or answered in a shape the
@@ -96,6 +99,6 @@ typedef struct {
 // The vocals of kSGSingWindowFrames frames of stereo; NO and `error` when the model failed.
 - (BOOL)separateLeft:(const float *)left right:(const float *)right vocalsLeft:(float *)vocalsLeft
          vocalsRight:(float *)vocalsRight error:(NSError **)error;
-// Another stem of the window last separated: 1 the drums, 2 the bass.
+// Another stem of the window last separated: 1 drums, 2 bass, 3 guitar, 4 piano.
 - (void)readStem:(int)stem left:(float *)left right:(float *)right;
 @end

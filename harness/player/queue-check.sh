@@ -30,7 +30,7 @@ xcrun clang -target $(uname -m)-apple-ios17.0-macabi -fobjc-arc -g -O0 -isysroot
     -x objective-c "$HERE/../catalyst-start.c" \
     "$SRC/Redesigned/Player/PlayerQueue.m" "$HERE/queue-check.m" "$HERE/../scene.m" \
     "$SRC/Shared/ImageFraming/SGImageFraming.m" \
-    "$SRC/Shared/Player/SGQueueEdit.m" "$SRC/Shared/AdBlock/Protobuf.m" "$SRC/Shared/SpotifyMetadata/SGShowCover.m" \
+    "$SRC/Shared/Player/SGQueueEdit.m" "$SRC/Shared/Player/SGQueueHistory.m" "$SRC/Shared/AdBlock/Protobuf.m" "$SRC/Shared/SpotifyMetadata/SGShowCover.m" \
     "$SRC/Redesigned/Kit/SGRPlayingBarsView.m" \
     "$SRC/Core/SGVisualMode.m" "$SRC/Redesigned/Kit/SGRModeCover.m" \
     "$SRC/Redesigned/Kit/SGRMotionPolicy.m" \

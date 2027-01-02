@@ -320,10 +320,8 @@ static void applyTitle(UIView *title) {
     if (!SGRedesignedUI()) return;
     sg_showTitles = SGEnabled(SGRKeyPageTitleWhenScrolled);
     sg_titles = [NSHashTable weakObjectsHashTable];
-    [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil
-                                               usingBlock:^(NSNotification *notification) {
+    SGObservePrefs(^{
         dispatch_async(dispatch_get_main_queue(), ^{
-            SGPrefsChanged();
             BOOL shown = SGEnabled(SGRKeyPageTitleWhenScrolled);
             if (shown == sg_showTitles) return;
             sg_showTitles = shown;
@@ -335,7 +333,7 @@ static void applyTitle(UIView *title) {
                 [title setNeedsLayout];
             }
         });
-    }];
+    });
     %init;
     if (NSClassFromString(@"_UINavigationBarLargeTitleView")) {
         %init(LargeTitle);

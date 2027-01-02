@@ -71,7 +71,7 @@ static void scanBackButton(UIView *parent, BOOL visible, UIView **glyph, UIView 
     }
 }
 
-void SGRGlassBackButton(UIView *button) {
+void SGRGlassBackButton(UIView *button, BOOL overPhoto) {
     if (!button.window || CGRectIsEmpty(button.bounds)) return;
     button.backgroundColor = UIColor.clearColor;
     button.opaque = NO;
@@ -90,7 +90,8 @@ void SGRGlassBackButton(UIView *button) {
     }
     UIView *anchor = glyph ?: host;
     CGPoint middle = CGPointMake(CGRectGetMidX(anchor.bounds), CGRectGetMidY(anchor.bounds));
-    UIView *glass = SGRGlassInsideAt(host, &kCapsule, SGRGlassCircleSize, [anchor convertPoint:middle toView:host]);
+    UIView *glass = SGRGlassInsideAt(host, &kCapsule, SGRGlassCircleSize, [anchor convertPoint:middle toView:host],
+                                     overPhoto && SGRReduceTransparency());
     if (![button isKindOfClass:UIControl.class]) return;
     if (host != button) SGRGlassBacks(glass, (UIControl *)button);
     __weak UIControl *weakControl = (id)button;

@@ -8,6 +8,8 @@
 #import "../harness-fail.h"
 #import "Core/SGPrefs.h"
 #import <mach/mach_time.h>
+#import <objc/runtime.h>
+#include <errno.h>
 
 #define CHECK(c) do { if (!(c)) { fprintf(stderr, "FAILED recorder line %d: %s\n", __LINE__, #c); exit(1); } } while (0)
 
@@ -73,15 +75,21 @@ static void recording(BOOL enabled) {
     [NSNotificationCenter.defaultCenter postNotificationName:NSUserDefaultsDidChangeNotification object:nil];
 }
 
-static NSArray<SGPlay *> *recordedIn(SGPlayLog *log) {
+static NSError *writeError(SGPlayLog *log) {
     __block BOOL done = NO;
+    __block NSError *failure;
     [log finishPendingWritesWithCompletion:^(NSError *error) {
-        CHECK(!error); done = YES;
+        failure = error; done = YES;
     }];
     NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:60];
     while (!done && deadline.timeIntervalSinceNow > 0)
         [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.001]];
     CHECK(done);
+    return failure;
+}
+
+static NSArray<SGPlay *> *recordedIn(SGPlayLog *log) {
+    CHECK(!writeError(log));
     return log.plays;
 }
 
@@ -96,9 +104,7 @@ static void drainMain(void) {
     CHECK(applied);
 }
 
-static SGPlayLog *reopen(void) {
-    NSString *support = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES).firstObject;
-    SGPlayLog *log = [[SGPlayLog alloc] initWithPath:[support stringByAppendingPathComponent:@"Retrine/Listening.tsv"]];
+static SGPlayLog *loadedLog(SGPlayLog *log) {
     __block BOOL loaded = NO;
     [log loadWithCompletion:^{ loaded = YES; }];
     NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:60];
@@ -106,6 +112,128 @@ static SGPlayLog *reopen(void) {
         [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.001]];
     CHECK(loaded && !log.loadError);
     return log;
+}
+
+static NSURL *recorderRoot(void) {
+    NSURL *support = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
+    return [support URLByAppendingPathComponent:@"Retrine" isDirectory:YES];
+}
+
+static SGPlayLog *reopen(void) {
+    return loadedLog([[SGPlayLog alloc] initWithPath:[recorderRoot() URLByAppendingPathComponent:@"Listening.tsv"].path]);
+}
+
+static void denyChosenErase(SGPlayLog *log, NSString *chosen) {
+    Method method = class_getInstanceMethod(NSFileManager.class, @selector(removeItemAtPath:error:));
+    IMP original = method_getImplementation(method);
+    IMP deny = imp_implementationWithBlock(^BOOL(NSFileManager *files, NSString *path, NSError **error) {
+        if ([path isEqual:chosen]) {
+            if (error) *error = [NSError errorWithDomain:NSPOSIXErrorDomain code:EACCES userInfo:nil];
+            return NO;
+        }
+        BOOL (*remove)(id, SEL, NSString *, NSError **) = (void *)original;
+        return remove(files, @selector(removeItemAtPath:error:), path, error);
+    });
+    method_setImplementation(method, deny);
+    @try {
+        [log erase];
+        CHECK(writeError(log).code == EACCES && ![log drainForTermination]);
+        CHECK(log.loadError.code == EACCES && log.chosenLog.loadError.code == EACCES);
+    } @finally {
+        method_setImplementation(method, original);
+        imp_removeBlock(deny);
+    }
+}
+
+static void pausedRecovery(NSData *checkpoint) {
+    NSURL *root = [recorderRoot() URLByAppendingPathComponent:NSUUID.UUID.UUIDString isDirectory:YES];
+    NSFileManager *files = NSFileManager.defaultManager;
+    CHECK([files createDirectoryAtURL:root withIntermediateDirectories:YES attributes:nil error:nil]);
+    NSURL *paused = [root URLByAppendingPathComponent:@"ListeningPaused.plist"];
+    NSString *history = [root URLByAppendingPathComponent:@"Listening.tsv"].path;
+    NSString *chosen = [root URLByAppendingPathComponent:@"Chosen.tsv"].path;
+    SGPlayLog *(^openPair)(BOOL (^)(void)) = ^SGPlayLog *(BOOL (^enabled)(void)) {
+        return [[SGPlayLog alloc] initWithPath:history chosenPath:chosen pausedURL:paused recoverIf:enabled];
+    };
+    BOOL (^enabled)(void) = ^BOOL{ return YES; };
+    CHECK([checkpoint writeToURL:paused atomically:YES]);
+    SGPlayLog *log = loadedLog(openPair(enabled));
+    CHECK(log.plays.count == 1 && log.plays.firstObject.ms == 50000);
+    CHECK(log.chosenLog.plays.count == 1 && [log.chosenLog.plays.firstObject.uri isEqual:@"spotify:track:held"]);
+    CHECK(![files fileExistsAtPath:paused.path]);
+
+    // Simulate death between the two fsyncs, then between the second fsync and unlink.
+    SGPlay *next = [SGPlay new];
+    next.title = @"Next"; next.artist = @"Artist"; next.uri = @"spotify:track:next";
+    next.end = 1700000000; next.ms = 41000;
+    NSUUID *identifier = NSUUID.UUID;
+    [log keepPaused:next identifier:identifier chosen:YES];
+    CHECK(!writeError(log));
+    NSData *pending = [NSData dataWithContentsOfURL:paused];
+    NSString *obstruction = [chosen stringByAppendingString:@".journal"];
+    CHECK([files createDirectoryAtPath:obstruction withIntermediateDirectories:NO attributes:nil error:nil]);
+    [log record:next identifier:identifier chosen:YES];
+    CHECK(writeError(log) && log.plays.count == 2 && log.chosenLog.plays.count == 1);
+    CHECK([[NSData dataWithContentsOfURL:paused] isEqual:pending]);
+    CHECK([files removeItemAtPath:obstruction error:nil]);
+    log = loadedLog(openPair(enabled));
+    CHECK(log.plays.count == 2 && log.chosenLog.plays.count == 2 && log.chosenLog.plays.lastObject.ms == 41000);
+    CHECK([pending writeToURL:paused atomically:YES]);
+    log = loadedLog(openPair(enabled));
+    CHECK(log.plays.count == 2 && log.chosenLog.plays.count == 2 && ![files fileExistsAtPath:paused.path]);
+    puts("recorder: restart fills only missing journal rows, including after a canonical fold");
+
+    denyChosenErase(log, chosen);
+    CHECK(![files fileExistsAtPath:history] && [files fileExistsAtPath:chosen]);
+    [log erase];
+    CHECK(!writeError(log) && [log drainForTermination] && !log.loadError && !log.chosenLog.loadError);
+    log = loadedLog(openPair(enabled));
+    CHECK(!log.plays.count && !log.chosenLog.plays.count);
+    puts("recorder: a chosen-only deletion failure reaches both acknowledgements until paired erase succeeds");
+
+    NSMutableDictionary *mixed = [NSPropertyListSerialization propertyListWithData:checkpoint
+        options:NSPropertyListMutableContainers format:nil error:nil];
+    mixed[NSUUID.UUID.UUIDString] = @{@"title":@"Missing fields"};
+    NSData *mixedBytes = [NSPropertyListSerialization dataWithPropertyList:mixed format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
+    NSData *arrayBytes = [NSPropertyListSerialization dataWithPropertyList:@[] format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
+    for (NSData *bytes in @[[@"{broken" dataUsingEncoding:NSUTF8StringEncoding], arrayBytes, mixedBytes]) {
+        CHECK([bytes writeToURL:paused atomically:YES]);
+        log = loadedLog(openPair(enabled));
+        NSUInteger recovered = bytes == mixedBytes ? 1 : 0;
+        CHECK(!writeError(log) && ![files fileExistsAtPath:paused.path]);
+        CHECK(log.plays.count == recovered && log.chosenLog.plays.count == recovered);
+        if (recovered) CHECK([log.plays.firstObject.uri isEqual:@"spotify:track:held"]);
+        [log keepPaused:next identifier:NSUUID.UUID chosen:NO];
+        CHECK(!writeError(log));
+        log = loadedLog(openPair(enabled));
+        CHECK(log.plays.count == recovered + 1 && [log.plays.lastObject.uri isEqual:@"spotify:track:next"]);
+        CHECK(![files fileExistsAtPath:paused.path]);
+        [log erase];
+        CHECK(!writeError(log));
+    }
+    puts("recorder: corrupt checkpoints do not block valid entries or the next launch's pause");
+
+    CHECK([checkpoint writeToURL:paused atomically:YES]);
+    log = loadedLog(openPair(^BOOL{ return NO; }));
+    CHECK(!log.plays.count && !log.chosenLog.plays.count && ![files fileExistsAtPath:paused.path]);
+
+    dispatch_semaphore_t entered = dispatch_semaphore_create(0), resume = dispatch_semaphore_create(0);
+    CHECK([checkpoint writeToURL:paused atomically:YES]);
+    log = openPair(^BOOL{
+        dispatch_semaphore_signal(entered);
+        CHECK(!dispatch_semaphore_wait(resume, dispatch_time(DISPATCH_TIME_NOW, 60 * NSEC_PER_SEC)));
+        return YES;
+    });
+    CHECK(!dispatch_semaphore_wait(entered, dispatch_time(DISPATCH_TIME_NOW, 60 * NSEC_PER_SEC)));
+    [log erase];
+    [log keepPaused:next identifier:NSUUID.UUID chosen:NO];
+    dispatch_semaphore_signal(resume);
+    CHECK(!writeError(log) && !loadedLog(log).plays.count && !log.chosenLog.plays.count);
+    log = loadedLog(openPair(enabled));
+    CHECK(log.plays.count == 1 && [log.plays.firstObject.uri isEqual:next.uri] && !log.chosenLog.plays.count);
+    CHECK(![files fileExistsAtPath:paused.path]);
+    CHECK([files removeItemAtURL:root error:nil]);
+    puts("recorder: disabled recovery and erase discard old checkpoints without deleting a new pause");
 }
 
 int main(void) { @autoreleasepool {
@@ -451,5 +579,35 @@ int main(void) { @autoreleasepool {
     CHECK([plays[beforeReplay].uri isEqual:upgraded] && plays[beforeReplay].ms == 60000);
     CHECK([plays[beforeReplay + 1].uri isEqual:upgraded] && plays[beforeReplay + 1].ms == 35000);
     puts("recorder: quality replay keeps one interval in both orderings while genuine repeat counts separately");
+    SGListeningSetDJChoice(^BOOL(SPTPlayerTrack *track, NSString *uri) { return [uri isEqual:@"spotify:track:held"]; });
+    NSURL *pausedURL = [recorderRoot() URLByAppendingPathComponent:@"ListeningPaused.plist"];
+    NSFileManager *files = NSFileManager.defaultManager;
+    NSUInteger beforePause = recordedPlays().count;
+    RecorderState *held = (RecorderState *)state(@"spotify:track:held", @"Held", @"Artist");
+    setElapsed(9600);
+    [observer playerStateDidChange:(SPTPlayerState *)held];
+    setElapsed(9640);
+    held.isPaused = YES;
+    CHECK([files createDirectoryAtURL:pausedURL withIntermediateDirectories:NO attributes:nil error:nil]);
+    [observer playerStateDidChange:(SPTPlayerState *)held];
+    CHECK(writeError(SGListeningLog()));
+    CHECK([files removeItemAtURL:pausedURL error:nil]);
+    [observer playerStateDidReport:(SPTPlayerState *)held];
+    CHECK(recordedPlays().count == beforePause && [files fileExistsAtPath:pausedURL.path]);
+    held.isPaused = NO;
+    [observer playerStateDidChange:(SPTPlayerState *)held];
+    CHECK(recordedPlays().count == beforePause && ![files fileExistsAtPath:pausedURL.path]);
+    setElapsed(9650);
+    held.isPaused = YES;
+    [observer playerStateDidChange:(SPTPlayerState *)held];
+    CHECK(recordedPlays().count == beforePause);
+    NSData *checkpoint = [NSData dataWithContentsOfURL:pausedURL];
+    CHECK(checkpoint);
+    [observer playerStateDidChange:nil];
+    plays = recordedPlays();
+    CHECK(plays.count == beforePause + 1 && plays.lastObject.ms == 50000 && ![files fileExistsAtPath:pausedURL.path]);
+    CHECK(recordedIn(SGListeningChosenLog()).lastObject.ms == 50000);
+    puts("recorder: pause retries a failed save, resumes and finishes exactly once");
+    pausedRecovery(checkpoint);
     return 0;
 } }

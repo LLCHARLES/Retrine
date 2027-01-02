@@ -107,10 +107,11 @@ static void turn(double seconds) {
 static void keepOf(NSArray<NSURL *> *urls, int stems, NSString *name, double from, double to) {
     __block BOOL done = NO;
     SGSingCacheOpen(name, SGSingModelIdentity(urls), stems, nil, ^(SGSingSong *song) {
-        static uint8_t prints[kSGSingMostRecordFrames * kSGSingPrintBytes], masks[kSGSingMostRecordFrames * kSGSingMaskBands * 2 * kSGSingMostStems];
+        static uint8_t prints[kSGSingMostRecordFrames * kSGSingPrintBytes];
+        NSMutableData *masks = [NSMutableData dataWithLength:kSGSingMostRecordFrames * stems * SGSingMaskStemBytes(stems)];
         int segment = [song addSegmentAt:from], frames = (int)((to - from) * kSGSingRate / kSGSingMaskHop);
         for (int at = 0; at < frames; at += kSGSingMostRecordFrames)
-            [song addFrames:MIN(kSGSingMostRecordFrames, frames - at) from:at to:segment prints:prints masks:masks];
+            [song addFrames:MIN(kSGSingMostRecordFrames, frames - at) from:at to:segment prints:prints masks:masks.bytes];
         [song flush];
         done = YES;
     });

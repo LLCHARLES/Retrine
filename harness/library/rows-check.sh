@@ -1,6 +1,6 @@
 #!/bin/sh
-# The Library row hairline's check (rows-check.m), run as a plain executable in a simulator of its own, made for
-# the run and deleted after it. Exits nonzero on a failed check.
+# The Library row hairline's check (rows-check.m), run as a plain executable in a simulator.
+# Exits nonzero on a failed check.
 #     THEOS=$HOME/theos ./rows-check.sh
 set -eu
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -29,10 +29,8 @@ xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -fo
 
 TYPE=$(xcrun simctl list devicetypes | sed -n 's/.*(\(com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro\))$/\1/p' | head -1)
 RUNTIME=$(xcrun simctl list runtimes available | sed -n 's/.* - \(com.apple.CoreSimulator.SimRuntime.iOS-[0-9-]*\)$/\1/p' | tail -1)
-UDID=$(xcrun simctl create "LibraryRows-$$" "$TYPE" "$RUNTIME")
-trap 'xcrun simctl shutdown "$UDID" >/dev/null 2>&1; xcrun simctl delete "$UDID" >/dev/null 2>&1' EXIT
-xcrun simctl boot "$UDID"
-xcrun simctl bootstatus "$UDID" >/dev/null
+UDID=$(python3 "$HERE/../sim-pool.py" create "LibraryRows-$$" "$TYPE" "$RUNTIME")
+trap 'python3 "$HERE/../sim-pool.py" release "$UDID"' EXIT
 xcrun simctl spawn "$UDID" "$OUT/rows-check" > "$OUT/run.log" 2>&1 || true
 cat "$OUT/run.log"
 grep -q "PASS rows" "$OUT/run.log" || { echo "FAILED: library rows"; exit 1; }

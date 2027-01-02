@@ -259,9 +259,8 @@ static Audio chords(size_t frames) {
 
 #pragma mark - the STFT
 
-static void checkSTFT(void) {
-    SGSingSeparator *stft = [[SGSingSeparator alloc] initWithModel:nil];
-    float *spectrum = calloc(kSGSingSpectrumFloats, sizeof(float));
+static void checkRoundTrip(SGSingSeparator *stft, int frames) {
+    float *spectrum = calloc(2050 * frames * 2, sizeof(float));
     Audio in = makeAudio(kSGSingWindowFrames), out = makeAudio(kSGSingWindowFrames);
     int bin = 100;
     double frequency = bin * (double)kSGSingRate / kSGSingFFT;
@@ -271,8 +270,8 @@ static void checkSTFT(void) {
     }
     [stft analyzeLeft:in.left right:in.right into:spectrum];
     int frame = 100;
-    const float *left = spectrum + ((size_t)(2 * bin) * kSGSingSTFTFrames + frame) * 2;
-    const float *right = spectrum + ((size_t)(2 * bin + 1) * kSGSingSTFTFrames + frame) * 2;
+    const float *left = spectrum + ((size_t)(2 * bin) * frames + frame) * 2;
+    const float *right = spectrum + ((size_t)(2 * bin + 1) * frames + frame) * 2;
     double magnitude = hypot(left[0], left[1]), rightMagnitude = hypot(right[0], right[1]);
     // The periodic Hann window of 2048 sums to 1024, so a cosine of amplitude A peaks at A * 1024 / 2.
     CHECK(fabs(magnitude - 256) < 1 && fabs(rightMagnitude - 128) < 0.5, "a 0.5 cosine on bin %d peaks at %.2f (256 expected), 0.25 at %.2f in the right channel's slot",
@@ -283,11 +282,24 @@ static void checkSTFT(void) {
         in.right[i] = (float)(0.3 * sin(i * 0.01) + (drand48() - 0.5) * 0.1);
     }
     [stft analyzeLeft:in.left right:in.right into:spectrum];
+    if (frames == 173) {
+        double dc = 0;
+        for (int i = 0; i < 2048; ++i) {
+            int index = 88064 - 1024 + i;
+            dc += in.left[index < 88200 ? index : 2 * 88199 - index] * (1 - cos(2 * M_PI * i / 2048)) / 2;
+        }
+        CHECK(fabs(spectrum[172 * 2] - dc) < 1e-4, "SingSix last frame reflects the full signal");
+    }
     [stft synthesize:spectrum left:out.left right:out.right];
     float worst = 0;
     for (int i = 0; i < kSGSingWindowFrames; i++) worst = fmaxf(worst, fmaxf(fabsf(out.left[i] - in.left[i]), fabsf(out.right[i] - in.right[i])));
     CHECK(worst < 1e-5, "noise through the STFT and back, edges included, within %.2g", worst);
     free(spectrum);
+    free(in.left); free(in.right); free(out.left); free(out.right);
+}
+
+static void checkSTFT(void) {
+    checkRoundTrip([[SGSingSeparator alloc] initWithModel:nil], 201);
 }
 
 #pragma mark - the model
@@ -298,7 +310,7 @@ static double now(void) {
 
 // The offline pass the engine makes as it plays: windows a hop apart, their overlaps crossfaded.
 // Each stem of the separator's goes into `stems`; the time is the model's window with every stem read.
-static int separateOffline(SGSingSeparator *separator, Audio mix, Audio *stems, double *slowest, double *average) {
+static int separateOffline(SGSingSeparator *separator, Audio mix, Audio stems[static kSGSingMostStems], double *slowest, double *average) {
     for (int s = 0; s < separator.stems; s++) stems[s] = makeAudio(mix.frames);
     Audio window = makeAudio(kSGSingWindowFrames);
     int count = 0;
@@ -328,6 +340,8 @@ static int separateOffline(SGSingSeparator *separator, Audio mix, Audio *stems, 
         count++;
         previousEnd = start + kSGSingWindowFrames;
     }
+    free(window.left);
+    free(window.right);
     *average = total / count;
     return count;
 }
@@ -1952,7 +1966,7 @@ static void checkRate(void) {
 // a whole number of cycles in two seconds, so projecting the window onto it gives exactly that tone.
 enum { kTones = 4 };
 static const double kToneHz[kTones] = {440, 2000, 100, 5000};   // the vocals, the drums, the bass, the rest
-static const char *const kToneNames[kTones] = {"vocals", "drums", "bass", "other"};
+static const char *const kToneNames[SGStageParts] = {"vocals", "drums", "bass", "other", "guitar", "piano"};
 
 // The tone of `hz` in `count` samples at `rate`: its amplitude, and the tone itself into `into` unless NULL.
 static double toneIn(const float *samples, size_t count, double hz, double rate, float *into) {
@@ -1965,17 +1979,19 @@ static double toneIn(const float *samples, size_t count, double hz, double rate,
 
 @interface SGToneSeparator : SGWholeSeparator
 @property (nonatomic) bool vocalsOnly;   // as the voice models
+@property (nonatomic) bool six;
 @end
 
 @implementation SGToneSeparator {
     float _window[2][kSGSingWindowFrames];
 }
 - (int)stems {
-    return _vocalsOnly ? 1 : kSGSingMostStems;
+    return _six ? 5 : _vocalsOnly ? 1 : kSGSingInstrumentStems;
 }
 - (void)readStem:(int)stem left:(float *)left right:(float *)right {
-    toneIn(_window[0], kSGSingWindowFrames, kToneHz[stem], kSGSingRate, left);
-    toneIn(_window[1], kSGSingWindowFrames, kToneHz[stem], kSGSingRate, right);
+    double hz = stem == 4 ? 200 : stem == 3 ? 880 : kToneHz[stem];
+    toneIn(_window[0], kSGSingWindowFrames, hz, kSGSingRate, left);
+    toneIn(_window[1], kSGSingWindowFrames, hz, kSGSingRate, right);
 }
 - (BOOL)separateLeft:(const float *)left right:(const float *)right vocalsLeft:(float *)vocalsLeft vocalsRight:(float *)vocalsRight error:(NSError **)error {
     memcpy(_window[0], left, sizeof _window[0]);
@@ -2008,7 +2024,7 @@ static void checkInstrumentsAt(double rate) {
     malloc_logger = countAllocation;
     __block float vocalsLevel = 0, restLevel = 0;
     // The four parts' loudness as the Stage page reads it: before a window is in, with every level at 1, and with the levels moved.
-    static float early[4], whole[4], moved[4];
+    static float early[SGStageParts], whole[SGStageParts], moved[SGStageParts];
     __block BOOL readEarly = YES, readWhole = NO, readMoved = NO;
     __block bool swapped = false;
     Audio out = play(engine, song, &source, 1024, 24, ^(double played) {
@@ -2115,24 +2131,51 @@ static void checkStage(void) {
     checkStageAt(48000);
 }
 
+// The separator gives Other implicitly; Stage puts it before guitar and piano.
+static void writeParts(Audio song, Audio parts[static SGStageParts], int stems) {
+    if (stems == 5) {
+        parts[SGStagePiano] = parts[4];
+        parts[SGStageGuitar] = parts[3];
+    }
+    Audio other = parts[SGStageOther] = makeAudio(song.frames);
+    double worst = 0;
+    for (size_t i = 0; i < song.frames; i++) {
+        float l = song.left[i], r = song.right[i];
+        double sumL = 0, sumR = 0;
+        for (int p = 0; p <= stems; p++) {
+            if (p == SGStageOther) continue;
+            float x = parts[p].left[i], y = parts[p].right[i];
+            l -= x; r -= y;
+            sumL += x; sumR += y;
+        }
+        other.left[i] = l; other.right[i] = r;
+        if (!isfinite(l) || !isfinite(r)) worst = INFINITY;
+        worst = fmax(worst, fmax(fabs(sumL + l - song.left[i]), fabs(sumR + r - song.right[i])));
+    }
+    CHECK(worst < 1e-6, "%d stems plus residual reconstruct both channels (max error %.3g)", stems, worst);
+    for (int p = 0; p <= stems; p++) {
+        if (p == SGStageOther && stems == 3) continue;
+        writeWAV([NSString stringWithFormat:@"%s.wav", kToneNames[p]], parts[p]);
+    }
+}
+
 // The loudness the Stage page's lights read as a real song plays through the engine, against the same tenths of the stems
 // written offline. The other parts' stems, and the right one three tenths late, are the control: they must fit worse.
 static void checkPartsLoudness(SGSingSeparator *separator, Audio song, Audio *stems) {
     enum { kTenth = kSGSingRate / 10, kMost = 300 };
-    static float read[kMost][4], expected[kMost][4];
+    static float read[kMost][SGStageParts], expected[kMost][SGStageParts];
     static bool got[kMost];
     int tenths = (int)fmin(kMost, song.frames / kTenth);
+    int parts = separator.stems + 1;
     for (int t = 0; t < tenths; t++) {
-        double power[4] = {0};
+        double power[SGStageParts] = {0};
         for (size_t i = (size_t)t * kTenth; i < (size_t)(t + 1) * kTenth; i++) {
-            float l = song.left[i], r = song.right[i];
-            for (int s = 0; s < kSGSingMostStems; s++) {
+            for (int s = 0; s < parts; s++) {
                 float x = stems[s].left[i], y = stems[s].right[i];
-                power[s] += x * x + y * y, l -= x, r -= y;
+                power[s] += x * x + y * y;
             }
-            power[3] += l * l + r * r;
         }
-        for (int p = 0; p < 4; p++) expected[t][p] = (float)sqrt(power[p] / (2 * kTenth));
+        for (int p = 0; p < parts; p++) expected[t][p] = (float)sqrt(power[p] / (2 * kTenth));
     }
     SGSingEngine *engine = SGSingEngineCreate();
     SGSingEngineSetSeparator(engine, separator);
@@ -2143,18 +2186,18 @@ static void checkPartsLoudness(SGSingSeparator *separator, Audio song, Audio *st
         if (t < tenths && !got[t]) got[t] = SGSingEngineReadParts(engine, read[t]);
     });
     // From 6 s, once the windows land ahead of what plays; the last window may be cut short.
-    double off[4] = {0}, late[4] = {0}, other[4] = {0}, loud[4] = {0};
+    double off[SGStageParts] = {0}, late[SGStageParts] = {0}, other[SGStageParts] = {0}, loud[SGStageParts] = {0};
     int count = 0;
     for (int t = 60; t < tenths - 30; t++) {
         if (!got[t]) continue;
         count++;
-        for (int p = 0; p < 4; p++) {
+        for (int p = 0; p < parts; p++) {
             off[p] += pow(read[t][p] - expected[t][p], 2), late[p] += pow(read[t][p] - expected[t - 3][p], 2);
-            other[p] += pow(read[t][p] - expected[t][(p + 1) % 4], 2), loud[p] += pow(expected[t][p], 2);
+            other[p] += pow(read[t][p] - expected[t][(p + 1) % parts], 2), loud[p] += pow(expected[t][p], 2);
         }
     }
     CHECK(count > (tenths - 90) * 9 / 10, "the parts' loudness is known in %d of %d tenths", count, tenths - 90);
-    for (int p = 0; p < 4; p++) {
+    for (int p = 0; p < parts; p++) {
         double fit = sqrt(off[p] / loud[p]), shifted = sqrt(late[p] / loud[p]), wrong = sqrt(other[p] / loud[p]);
         CHECK(fit < 0.1 && shifted > 2 * fit && wrong > 2 * fit, "%s: the light's loudness is within %.1f%% of the stem's (%.0f%% against it three tenths late, %.0f%% against the next part's)",
               kToneNames[p], fit * 100, shifted * 100, wrong * 100);
@@ -2162,30 +2205,55 @@ static void checkPartsLoudness(SGSingSeparator *separator, Audio song, Audio *st
     SGSingEngineDestroy(engine);
 }
 
-// The Instruments model through the loader and the separator, a song in, its stems written to the out dir: the same
+static int checkModelShape(NSString *path) {
+    MLModel *model = [MLModel modelWithContentsOfURL:[NSURL fileURLWithPath:path] configuration:[MLModelConfiguration new] error:nil];
+    MLFeatureDescription *input = model.modelDescription.inputDescriptionsByName[@"spectrum"];
+    NSDictionary<NSString *, MLFeatureDescription *> *outputs = model.modelDescription.outputDescriptionsByName;
+    BOOL stacked = outputs[@"stems_spectrum"] != nil;
+    BOOL six = outputs.count == 5;
+    NSArray *shape = stacked ? @[@1, @4098, @88, @2] : @[@1, @2050, six ? @173 : @201, @2];
+    NSArray *outputShape = stacked ? @[@1, @12294, @88, @2] : shape;
+    NSArray *spectra = stacked ? @[@"stems_spectrum"] :
+        six ? @[@"vocals_spectrum", @"drums_spectrum", @"bass_spectrum", @"guitar_spectrum", @"piano_spectrum"] : @[@"vocals_spectrum"];
+    CHECK([input.multiArrayConstraint.shape isEqual:shape] && outputs.count == spectra.count,
+          "spectrum [%s] with %lu outputs", [shape componentsJoinedByString:@", "].UTF8String, (unsigned long)outputs.count);
+    for (NSString *name in spectra) {
+        CHECK([outputs[name].multiArrayConstraint.shape isEqual:outputShape], "%s is [%s]", name.UTF8String,
+              [outputShape componentsJoinedByString:@", "].UTF8String);
+    }
+    return stacked ? 3 : (int)spectra.count;
+}
+
+// Instruments or SingSix through the loader and the separator, a song in, its stems written to the out dir: the same
 // windows as the engine makes, the time of each, and what the stems leave of the song.
 static int runStems(NSString *path, NSString *songPath, bool neural) {
     SGSingLoaderSetForeground(YES);
     SGSingLoaderWant(@[[NSURL fileURLWithPath:path]], neural);
     waitFor(600, ^bool { return SGSingLoaderCurrentState() != SGSingLoaderLoading && SGSingLoaderFastState() != SGSingFastLoading; });
     SGSingSeparator *separator = SGSingLoaderSeparator();
-    CHECK(separator.stems == kSGSingMostStems && (!neural || SGSingLoaderFastState() == SGSingFastReady), "the Instruments model loads, %d stems", separator.stems);
-    if (!separator) return 1;
-    Audio stems[kSGSingMostStems];
+    int width = checkModelShape(path);
+    CHECK(width > 1 && separator.stems == width && (!neural || SGSingLoaderFastState() == SGSingFastReady),
+          "%s loads, %d stems", width == 5 ? "SingSix" : "Instruments", separator.stems);
+    if (width == 1 || separator.stems != width) return 1;
+    Audio stems[SGStageParts];
     double slowest, average;
     Audio song = readAudio(songPath);
     int count = separateOffline(separator, song, stems, &slowest, &average);
     SGSingSeparatorStats stats = [separator stats];
     CHECK(count > 0 && stats.fallbacks == 0 && stats.fast == neural, "%d windows on the %s copy, %.0f ms on average, %.0f ms at most", count,
           neural ? "Neural Engine" : "CPU", average * 1000, slowest * 1000);
-    for (int s = 0; s < kSGSingMostStems; s++) writeWAV([NSString stringWithFormat:@"%s.wav", kToneNames[s]], stems[s]);
+    writeParts(song, stems, width);
     checkPartsLoudness(separator, song, stems);
+    for (int p = 0; p <= width; p++) { free(stems[p].left); free(stems[p].right); }
     // Its channels cancelling out, which leaves no middle to level a window by.
     for (size_t i = 0; i < song.frames; i++) song.right[i] = -song.left[i];
     separateOffline(separator, song, stems, &slowest, &average);
-    float loudest[kSGSingMostStems];
-    for (int s = 0; s < kSGSingMostStems; s++) vDSP_rmsqv(stems[s].left, 1, &loudest[s], song.frames);
-    CHECK(isfinite(loudest[0] + loudest[1] + loudest[2]) && loudest[0] > 0, "out of phase, the stems are sound: %.3f, %.3f, %.3f", loudest[0], loudest[1], loudest[2]);
+    for (int s = 0; s < width; s++) {
+        float left, right;
+        vDSP_rmsqv(stems[s].left, 1, &left, song.frames);
+        vDSP_rmsqv(stems[s].right, 1, &right, song.frames);
+        CHECK(isfinite(left + right) && (s || left > 0), "out of phase, stem %d is sound: %.5g, %.5g", s, left, right);
+    }
     return sg_failures ? 1 : 0;
 }
 
@@ -2193,6 +2261,124 @@ static int runStems(NSString *path, NSString *songPath, bool neural) {
 
 #define HARNESS_PREDICT_FOR predictFor
 #import "bands.h"
+
+static SGBandModel *sixBands(void) {
+    return bandModel(@[@[@300, @650], @[@1500, @3000], @[@0, @300], @[@650, @1500], @[@3000, @4500]], 0);
+}
+
+static void checkBufferedSolos(SGSingEngine *engine, int rate) {
+    SGSingEngineChangeOutput(engine, rate);
+    SGToneSeparator *five = [[SGToneSeparator alloc] initWithModel:nil], *three = [[SGToneSeparator alloc] initWithModel:nil];
+    SGToneSeparator *voice = [[SGToneSeparator alloc] initWithModel:nil];
+    five.six = true;
+    voice.vocalsOnly = true;
+    NSArray<SGToneSeparator *> *sequence = @[five, three, five, three, voice, five, three, five];
+    Audio input = makeAudio(53 * rate);
+    for (size_t i = 0; i < input.frames; i++) {
+        double t = 2 * M_PI * i / rate;
+        input.left[i] = input.right[i] = .2 * sin(200 * t) + .08 * sin(440 * t) + .04 * sin(880 * t);
+    }
+    SGSingEngineSetOn(engine, true);
+    Source source = {input, 0};
+    __block int previous = -1;
+    atomic_store(&sg_renderAllocations, 0);
+    malloc_logger = countAllocation;
+    Audio out = play(engine, input, &source, 512, 48, ^(double played) {
+        int section = (int)(played / 6);
+        if (section == previous) return;
+        previous = section;
+        SGToneSeparator *model = sequence[section];
+        SGSingEngineSetMixRoute(engine, model.stems, section >= 3 && model != voice ? SGStagePiano : SGStageVoice);
+        SGSingStageSetMixMasks(SGSingEngineStage(engine), 0, section < 3 && model == five ? 1u << SGStagePiano : 0);
+        SGSingEngineSetSeparator(engine, model);
+    });
+    malloc_logger = NULL;
+    double least = INFINITY, bend = 0;
+    int block = rate / 50;
+    for (int at = 4 * rate; at + block <= 47 * rate; at += block)
+        least = fmin(least, toneIn(out.left + at, block, 200, rate, NULL));
+    for (int i = 4 * rate; i < 47 * rate; ++i)
+        bend = fmax(bend, fabs(out.left[i - 1] - 2 * out.left[i] + out.left[i + 1]));
+    CHECK(least > .12 && bend < .002 && !atomic_load(&sg_renderAllocations),
+          "%d Hz: continuous piano across Stage and mixer solos, 5-3-5-3-1-5-3-5 (min %.4f, bend %.5f)", rate, least, bend);
+    for (int at = 4; at < 48; at += 6) {
+        double vocal = toneIn(out.left + at * rate, rate, 440, rate, NULL);
+        bool audible = at == 10 || at == 28;
+        CHECK(fabs(vocal - (audible ? .08 : 0)) < .001, "%d Hz: retained solo follows audible parts at %ds (vocal %.5f)", rate, at, vocal);
+    }
+    free(input.left); free(input.right); free(out.left); free(out.right);
+}
+
+static void checkSingSix(void) {
+    SGBandModel *model = sixBands();
+    SGSingSeparator *separator = [[SGSingSeparator alloc] initWithModel:model];
+    HARNESS_CHECK(separator.stems == 5);
+    checkRoundTrip(separator, 173);
+    model.poison = YES;
+    NSError *error;
+    CHECK([SGSingSeparator warmUp:model error:&error] < 0 && error.code == SGSingModelNonfinite, "warm-up checks even the last spectrum");
+    model.poison = NO;
+    SGBandModel *fast = sixBands();
+    fast.fails = YES;
+    [separator setFastModels:@[fast] named:@"Neural Engine"];
+    const int rate = kSGSingRate;
+    const double hz[] = {440, 2000, 100, 880, 3700, 6100};
+    Audio song = makeAudio(49 * rate);
+    for (size_t i = 0; i < song.frames; i++) {
+        for (int t = 0; t < 6; ++t) song.left[i] += (float)(0.1 * sin(2 * M_PI * hz[t] * i / rate));
+        song.right[i] = song.left[i] / 2;
+    }
+    SGSingEngine *engine = SGSingEngineCreate();
+    SGSingEngineSetSeparator(engine, separator);
+    SGSingEngineSetLevel(engine, 1);
+    SGSingEngineSetOn(engine, true);
+    Source source = {song, 0};
+    atomic_store(&sg_renderAllocations, 0);
+    malloc_logger = countAllocation;
+    SGSingSeparator *three = [[SGSingSeparator alloc] initWithModel:stemBands(0.02)];
+    SGSingSeparator *voice = [[SGSingSeparator alloc] initWithModel:voiceBands(0.02)];
+    __block BOOL read = NO;
+    __block float guitar = 0, piano = 0;
+    Audio out = play(engine, song, &source, 512, 46, ^(double played) {
+        if (played >= 22) {
+            SGSingStageSetMixMasks(SGSingEngineStage(engine), 0, 0);
+            SGSingEngineSetSixStems(engine, 1, 1, 0, 1, 1);
+            SGSingEngineSetSeparator(engine, played < 29 ? three : played < 36 ? voice : separator);
+            return;
+        }
+        if (!read && played >= 13) {
+            float parts[SGStageParts];
+            if ((read = SGSingEngineReadParts(engine, parts))) guitar = parts[SGStageGuitar], piano = parts[SGStagePiano];
+        }
+        int mute = (int)(played / 2) - 3;
+        SGSingEngineSetLevel(engine, mute != 0);
+        SGSingEngineSetSixStems(engine, mute != 1, mute != 2, mute != 3, mute != 4, mute != 5);
+        if (mute >= 6) SGSingStageSetMixMasks(SGSingEngineStage(engine), 0, 1u << (mute == 6 ? SGStageGuitar : SGStagePiano));
+    });
+    malloc_logger = NULL;
+    CHECK(!atomic_load(&sg_renderAllocations) && separator.stats.fallbacks == 1, "one fallback, no render allocations");
+    CHECK(read && guitar == 0 && piano > 0.05f, "Stage lights follow the guitar gain independently of piano");
+    CHECK(!memcmp(out.left + 4 * rate, song.left + 4 * rate, rate * sizeof(float)) &&
+          !memcmp(out.right + 4 * rate, song.right + 4 * rate, rate * sizeof(float)), "SingSix unity preserves both channels to the bit");
+    for (int part = 0; part < 8; part++) {
+        double worst = 0;
+        for (int t = 0; t < 6; t++) {
+            double gain = toneIn(out.left + (size_t)((6.5 + 2 * part) * rate), rate, hz[t], rate, NULL) / 0.1;
+            bool heard = part < 6 ? t != part : t == part - 3;
+            worst = fmax(worst, fabs(gain - heard));
+        }
+        CHECK(worst < 0.01, "SingSix %s part %d changes only its own tone (max error %.4g)", part < 6 ? "mute" : "Stage solo", part, worst);
+    }
+    CHECK(toneIn(out.left + 27 * rate, rate, 880, rate, NULL) > .095 &&
+          toneIn(out.left + 43 * rate, rate, 880, rate, NULL) < .001, "five to three to voice to five restores the guitar lane after ring wrap");
+    SGSingEngineDestroy(engine);
+    free(song.left); free(song.right); free(out.left); free(out.right);
+    engine = SGSingEngineCreate();
+    checkBufferedSolos(engine, kSGSingRate);
+    checkBufferedSolos(engine, 48000);
+    SGSingEngineDestroy(engine);
+}
+
 // Combined's two models in one separator, then in the engine at `rate`: each part alone is its own tone, and the four add
 // up to the song.
 static void checkCombinedAt(double rate) {
@@ -2254,7 +2440,7 @@ static void checkCombined(void) {
                 stemOff = fmax(stemOff, fabsf(stem[c][i] - (first ? 0 : in[c][i])));
             }
         }
-        CHECK(ok && separator.stems == kSGSingMostStems && vocalsOff < 1e-5 && stemOff < 1e-5,
+        CHECK(ok && separator.stems == kSGSingInstrumentStems && vocalsOff < 1e-5 && stemOff < 1e-5,
               "noise the %s model takes whole comes back in place, sample for sample (%.2g and %.2g off)", first ? "first" : "second", vocalsOff, stemOff);
     }
 
@@ -2613,9 +2799,9 @@ static int runCombined(NSString *voicePath, NSString *stemsPath, NSString *stems
         SGSingLoaderWant(both ? @[voice, instruments] : @[instruments], neural);
         waitFor(900, ^bool { return SGSingLoaderSeparator().stems > 1 && SGSingLoaderFastState() != SGSingFastLoading && (!both || !neural || SGSingLoaderPartsFastState() == SGSingFastReady); });
         SGSingSeparator *separator = SGSingLoaderSeparator();
-        CHECK(separator.stems == kSGSingMostStems && (!neural || SGSingLoaderFastState() == SGSingFastReady), "%s loads", both ? "Combined" : "Instruments");
+        CHECK(separator.stems == kSGSingInstrumentStems && (!neural || SGSingLoaderFastState() == SGSingFastReady), "%s loads", both ? "Combined" : "Instruments");
         if (!separator) return 1;
-        Audio parts[kTones];
+        Audio parts[kSGSingMostStems];
         double slowest, average;
         int count = separateOffline(separator, song, parts, &slowest, &average);
         size_t covered = (size_t)(count - 1) * kSGSingEngineHop + kSGSingWindowFrames;
@@ -2703,11 +2889,47 @@ static int runPage(NSString *voicePath, NSString *stemsPath, NSString *folder, b
 
 #include "replay.inc"
 
+static void checkCachedPiano(void) {
+    cacheFolder();
+    const int rate = kSGSingRate;
+    Audio input = melody(24, rate, 11);
+    for (size_t i = 0; i < input.frames; i++) {
+        float piano = .2 * sin(2 * M_PI * 3700 * i / rate);
+        input.left[i] += piano;
+        input.right[i] += piano;
+    }
+    SGSingSong *saved = openSong(@"piano", 5);
+    discard(one(input, 0, 19, bandSeparator(5), (Part){saved}).audio);
+    SGSingEngine *engine = SGSingEngineCreate();
+    SGSingEngineSetSeparator(engine, bandSeparator(3));
+    SGSingEngineSetMixRoute(engine, 3, SGStageVoice);
+    SGSingEngineSetOn(engine, true);
+    Source source = {input, 0};
+    __block bool switched = false;
+    Audio out = play(engine, input, &source, 512, 14, ^(double played) {
+        if (played < 6 || switched) return;
+        switched = true;
+        SGSingEngineSetMixRoute(engine, 5, SGStageVoice);
+        SGSingStageSetMixMasks(SGSingEngineStage(engine), 0, 1u << SGStagePiano);
+        SGSingPlace place = {saved, played, 1};
+        SGSingEngineSetSongs(engine, &place, 1);
+        SGSingEngineSetSeparator(engine, nil);
+    });
+    double least = INFINITY;
+    for (int at = 5 * rate; at < 13 * rate; at += rate / 50)
+        least = fmin(least, toneIn(out.left + at, rate / 50, 3700, rate, NULL));
+    CHECK(SGSingEngineReadStats(engine).fromCache > 5 && least > .05, "retained piano solo across three-stem lead into cached SingSix (min %.4f)", least);
+    SGSingEngineDestroy(engine);
+    discard(input); discard(out);
+    SGSingCacheDelete();
+    SGSingCacheWait();
+}
+
 static const struct { const char *name; void (*run)(void); } sg_modelless[] = {
     {"store", checkStore}, {"store-parts", checkStoreParts}, {"kept-parts", checkKeptParts}, {"kept", checkKept}, {"kept-seek", checkKeptSeek}, {"kept-break", checkKeptBreak}, {"kept-next", checkKeptNext},
     {"kept-48", checkKept48}, {"kept-quiet", checkKeptQuiet}, {"kept-races", checkKeptRaces},
     {"silence", checkSilence}, {"failing", checkFailing}, {"buffers", checkNoBuffers},
-    {"stft", checkSTFT}, {"quiet", checkQuietStart}, {"warm", checkWarmUpErrors},
+    {"stft", checkSTFT}, {"singsix", checkSingSix}, {"cached-piano", checkCachedPiano}, {"quiet", checkQuietStart}, {"warm", checkWarmUpErrors},
     {"hold", checkHold}, {"cap", checkCap}, {"rate", checkRate}, {"starved", checkStarved}, {"boundary", checkBoundary},
     {"placing", checkSpatial}, {"front", checkFront}, {"instruments", checkInstruments}, {"stage", checkStage}, {"start", checkStarts}, {"break", checkBreak},
     {"behind", checkFallingBehind}, {"loading", checkFasterCopyLoading}, {"compile", checkWaitsForCompile}, {"faults", checkNeuralFaults},
@@ -2718,7 +2940,7 @@ enum { kModelless = sizeof sg_modelless / sizeof *sg_modelless };
 @interface SGZeroVocalSeparator : SGSingSeparator
 @end
 @implementation SGZeroVocalSeparator
-- (int)stems { return kSGSingMostStems; }
+- (int)stems { return kSGSingInstrumentStems; }
 - (BOOL)separateLeft:(const float *)left right:(const float *)right vocalsLeft:(float *)vocalsLeft vocalsRight:(float *)vocalsRight error:(NSError **)error {
     memset(vocalsLeft, 0, kSGSingWindowFrames * sizeof(float));
     memset(vocalsRight, 0, kSGSingWindowFrames * sizeof(float));
@@ -2793,7 +3015,7 @@ typedef struct {
 static void *concurrentGainWriter(void *arg) {
     ConcurrentGainCtx *ctx = arg;
     for (int i = 0; !atomic_load_explicit(&ctx->stop, memory_order_relaxed); i++) {
-        // Alternate correlated audible tuples across both gain groups (instrumentBits[kOther] and subBits[kSubPiano]).
+        // Alternate correlated audible tuples of Other and Piano.
         // Guitar stays 0 in both tuples; any torn snapshot yields (0,0) or (1,1).
         int phase = atomic_load_explicit(&ctx->phase, memory_order_acquire);
         if (phase == 0) {
@@ -3055,12 +3277,8 @@ int main(int argc, char **argv) {
 
         SGSingSeparator *separator = checkLoader(modelPath, neural);
         if (!separator) return 1;
-        MLModel *shapes = [MLModel modelWithContentsOfURL:[NSURL fileURLWithPath:modelPath] configuration:[MLModelConfiguration new] error:nil];
-        MLFeatureDescription *input = shapes.modelDescription.inputDescriptionsByName[@"spectrum"];
-        MLFeatureDescription *output = shapes.modelDescription.outputDescriptionsByName[@"vocals_spectrum"];
-        CHECK([input.multiArrayConstraint.shape isEqualToArray:(@[@1, @2050, @201, @2])] && [output.multiArrayConstraint.shape isEqualToArray:(@[@1, @2050, @201, @2])],
-              "its spectrum and vocals_spectrum are [1, 2050, 201, 2]");
-        shapes = nil;
+        int width = checkModelShape(modelPath);
+        CHECK(separator.stems == width, "the separator reads %d stems", width);
         describePlan(modelPath, neural);
 
         Audio voice = readAudio(@(argv[2]));
@@ -3078,8 +3296,9 @@ int main(int argc, char **argv) {
         checkCopies(separator, mix, neural);
         if (neural) checkNeuralMatches(separator, mix, modelPath);
         double slowest, average;
-        Audio vocals;
-        separateOffline(separator, mix, &vocals, &slowest, &average);
+        Audio parts[SGStageParts];
+        separateOffline(separator, mix, parts, &slowest, &average);
+        Audio vocals = parts[SGStageVoice];
         printf("  info  a two second window takes %.0f ms on average, %.0f ms at most (the copies were warmed with silence)\n", average * 1000, slowest * 1000);
         size_t to = frames - kSGSingWindowFrames / 2;
         double found = snr(padded, vocals, kSGSingRate, to), baseline = snr(padded, mix, kSGSingRate, to);
@@ -3092,11 +3311,15 @@ int main(int argc, char **argv) {
         printf("  info  the mix less them scores %.1f dB against the chords, the mix itself %.1f dB\n", snr(backing, accompaniment, kSGSingRate, to),
                snr(backing, mix, kSGSingRate, to));
         writeWAV(@"mix.wav", mix);
-        writeWAV(@"vocals.wav", vocals);
+        if (separator.stems == 5) writeParts(mix, parts, separator.stems);
+        else writeWAV(@"vocals.wav", vocals);
         writeWAV(@"accompaniment.wav", accompaniment);
 
         checkEngine(separator, mix, padded, vocals);
         if (neural) checkNeuralFallback(modelPath);
+        CHECK(SGSingLoaderCurrentState() == SGSingLoaderReady && !SGSingLoaderOutstanding(), "real model is Ready with no loads outstanding");
+        SGSingLoaderPurge(@"real model checks finished");
+        CHECK(SGSingLoaderCurrentState() == SGSingLoaderIdle && !SGSingLoaderSeparator(), "loader idle before model-free checks");
         sg_clock.enabled = true;
         for (int i = 0; i < kModelless; i++) sg_modelless[i].run();
         printf("%s\n", sg_failures ? "FAILED" : "all passed");

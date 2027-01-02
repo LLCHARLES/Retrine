@@ -19,7 +19,7 @@
 #import <CoreText/SFNTLayoutTypes.h>
 #import <UIKit/UIKit.h>
 #import "Core/SGViewTree.h"
-#import "Redesigned/Kit/SGRRefinements.h"
+#import "Redesigned/Kit/SGRLeadingStar.h"
 #import "Redesigned/Kit/SGRAccent.h"
 #import "Redesigned/Kit/SGRRestyle.h"
 #import "Redesigned/Kit/SGRTokens.h"
@@ -382,6 +382,9 @@ static void checkAddMapping(void) {
 
     const SGRSavedMark spotify = SGRSavedMarkSpotify, plain = SGRSavedMarkPlainCheck, dot = SGRSavedMarkDot;
     CHECK(SGRSavedMarkFrom(3, NO) == SGRSavedMarkHeart, @"stored mark 3 is Heart");
+    CHECK(SGRSavedMarkPositionFrom(-1) == SGRSavedMarkPositionTrailing && SGRSavedMarkPositionFrom(0) == SGRSavedMarkPositionTrailing &&
+          SGRSavedMarkPositionFrom(1) == SGRSavedMarkPositionLeading && SGRSavedMarkPositionFrom(2) == SGRSavedMarkPositionTrailing,
+          @"only position 1 selects the leading edge");
     const SGRPlayerAddStyle off = SGRPlayerAddStyleOff, star = SGRPlayerAddStyleStar, native = SGRPlayerAddStyleSpotify, heart = SGRPlayerAddStyleHeart;
     struct { BOOL saved, enabled, player; SGRPlayerAddStyle style; SGRSavedMark mark; SGRAddGlyph want; NSString *what; } cases[] = {
         {NO, YES, YES, star, spotify, SGRAddGlyphStarOutline, @"player, unsaved, star"},
@@ -431,8 +434,9 @@ static void checkAddMapping(void) {
     // keys in memory before the first call here to prove %ctor already snapshotted them at launch.
     NSDictionary<NSString *, NSNumber *> *chosen = @{@"both": @(star), @"plain": @(off), @"dot": @(off), @"off": @(off), @"heart": @(heart), @"native-rows": @(heart), @"spotify": @(native), @"saved-heart": @(native)};
     NSDictionary<NSString *, NSNumber *> *chosenMark = @{@"both": @(plain), @"plain": @(plain), @"dot": @(dot), @"off": @(plain), @"heart": @(dot), @"native-rows": @(spotify), @"spotify": @(plain), @"saved-heart": @(SGRSavedMarkHeart)};
-    SGRPlayerAddStyle want = chosen[sg_mode].integerValue;
-    SGRSavedMark wantMark = chosenMark[sg_mode].integerValue;
+    BOOL leading = [sg_mode isEqual:@"leading"];
+    SGRPlayerAddStyle want = leading ? star : chosen[sg_mode].integerValue;
+    SGRSavedMark wantMark = leading ? SGRSavedMarkStar : chosenMark[sg_mode].integerValue;
     SGRPlayerAddStyle mutatedStyle = want == star ? off : star;
     SGRSavedMark mutatedMark = wantMark == dot ? SGRSavedMarkHeart : dot;
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
@@ -440,11 +444,14 @@ static void checkAddMapping(void) {
     NSMutableDictionary *mutatedArgs = [launchArgs mutableCopy] ?: [NSMutableDictionary dictionary];
     mutatedArgs[SGRKeyPlayerAddStyle] = @(mutatedStyle);
     mutatedArgs[SGRKeySavedMark] = @(mutatedMark);
+    mutatedArgs[SGRKeySavedMarkPosition] = @(!leading);
     [defaults setVolatileDomain:mutatedArgs forName:NSArgumentDomain];
     CHECK(SGInt(SGRKeyPlayerAddStyle, -1) == mutatedStyle && SGInt(SGRKeySavedMark, -1) == mutatedMark,
           @"post-launch preference mutation did not take effect in defaults");
     CHECK(SGRPlayerAddStyleChosen() == want, @"the launch's add style: got %ld, want %ld", (long)SGRPlayerAddStyleChosen(), (long)want);
     CHECK(SGRSavedMarkChosen() == wantMark, @"the launch's saved mark: got %ld, want %ld", (long)SGRSavedMarkChosen(), (long)wantMark);
+    CHECK(SGRSavedMarkPositionChosen() == (leading ? SGRSavedMarkPositionLeading : SGRSavedMarkPositionTrailing) &&
+          SGRLeadingStarOn() == leading, @"star position did not keep its launch value");
     CHECK(SGRStarAddOn() == (want != off), @"the add button beside the title is %@ with style %ld", SGRStarAddOn() ? @"kept" : @"put away", (long)want);
     [defaults setVolatileDomain:launchArgs ?: @{} forName:NSArgumentDomain];
 }
@@ -708,6 +715,73 @@ static void checkCurationButton(UIWindow *window) {
     [button removeFromSuperview];
 }
 
+static void checkLeadingButtons(UIWindow *window) {
+    static char key;
+    UIView *cell = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 390, 56)];
+    [window addSubview:cell];
+    UIView *row = [[UIView alloc] initWithFrame:cell.bounds];
+    [cell addSubview:row];
+    UIView *animation;
+    UIButton *button = addButton(row, &animation);
+    button.isAccessibilityElement = YES;
+    CALayer *mask = [CALayer layer];
+    mask.frame = button.bounds;
+    mask.backgroundColor = UIColor.blackColor.CGColor;
+    button.layer.mask = mask;
+    SGRSetLeadingStar(cell, &key, row, NO);
+    CHECK(!glyphIn(row) && button.layer.mask == mask && button.userInteractionEnabled && button.isAccessibilityElement,
+          @"the unsaved button was suppressed");
+    button.selected = YES;
+    CHECK(!button.hidden && !button.userInteractionEnabled && !button.isAccessibilityElement &&
+          button.layer.mask && CGRectIsEmpty(button.layer.mask.bounds) && glyphIn(row), @"saved animation or replacement remained visible or tappable");
+    button.selected = NO;
+    CHECK(!glyphIn(row) && button.userInteractionEnabled && button.isAccessibilityElement && button.layer.mask == mask,
+          @"unlike failed to return the original button");
+    button.selected = YES;
+    UIView *search = [[UIView alloc] initWithFrame:cell.bounds];
+    search.accessibilityIdentifier = @"Components.TrackRowSearch.SaveButton";
+    [window addSubview:search];
+    [search addSubview:button];
+    CHECK(!glyphIn(row) && button.userInteractionEnabled && button.isAccessibilityElement && button.layer.mask == mask &&
+          glyphIn(button).alpha == 1 && animation.alpha == 0, @"search inherited suppression from a track");
+    UIControl *curation = [[UIControl alloc] initWithFrame:CGRectMake(306, 12, 32, 32)];
+    curation.isAccessibilityElement = NO;
+    curation.accessibilityIdentifier = @"Components.UI.CurationButton";
+    [row addSubview:curation];
+    SPTEncoreIconView *icon = [[SPTEncoreIconView alloc] initWithFrame:curation.bounds];
+    [curation addSubview:icon];
+    [icon renderIcon:&plusIcon];
+    CHECK(!glyphIn(row) && !curation.layer.mask && curation.userInteractionEnabled, @"unsaved curation button suppressed");
+    [icon renderIcon:mockCheckAltFill];
+    CHECK(glyphIn(row) && !icon.layer.contents && curation.layer.mask && CGRectIsEmpty(curation.layer.mask.bounds) &&
+          !curation.userInteractionEnabled && !curation.hidden, @"checkAltFill did not move to the leading edge");
+    [icon renderIcon:&plusIcon];
+    CHECK(!glyphIn(row) && !curation.layer.mask && curation.userInteractionEnabled && !curation.isAccessibilityElement,
+          @"curation plus failed to regain its original state");
+    [icon renderIcon:mockCheckAltFill];
+    SGRForgetLeadingStar(cell, &key);
+    CHECK(!glyphIn(row) && !curation.layer.mask && curation.userInteractionEnabled && glyphIn(icon).alpha == 1,
+          @"trailing saved glyph not restored on reuse");
+    _TtC20NowPlaying_ModesImpl23InformationElementsUnit *unit = [_TtC20NowPlaying_ModesImpl23InformationElementsUnit new];
+    [window addSubview:unit.view];
+    UIView *playerAnimation;
+    UIButton *player = addButton(unit.view, &playerAnimation);
+    expectShown(player, playerAnimation, YES, @"star.fill accent", @"player remains interactive");
+    CHECK(!player.layer.mask, @"player saved glyph suppressed");
+    UIView *sheet = [[UIView alloc] initWithFrame:cell.bounds];
+    sheet.accessibilityIdentifier = @"AddToPlaylistTableView";
+    [window addSubview:sheet];
+    UIView *sheetAnimation;
+    UIButton *sheetButton = addButton(sheet, &sheetAnimation);
+    sheetButton.selected = YES;
+    CHECK(sheetButton.userInteractionEnabled && !sheetButton.layer.mask && sheetAnimation.alpha == 0 &&
+          [glyphIn(sheetButton).image.description containsString:@"star.fill"], @"Saved in lost its own saved mark");
+    [sheet removeFromSuperview];
+    [unit.view removeFromSuperview];
+    [search removeFromSuperview];
+    [cell removeFromSuperview];
+}
+
 static void run(UIWindow *window) {
     window.traitOverrides.displayScale = 2;
     checkDigitRules();
@@ -746,8 +820,11 @@ static void run(UIWindow *window) {
     CHECK(!snapshots, @"detached branch enumerated weak tables");
     checkAddMapping();
     if ([sg_mode isEqualToString:@"both"]) checkRollingLabel(window);
-    checkAddButtons(window);
-    checkCurationButton(window);
+    if ([sg_mode isEqual:@"leading"]) checkLeadingButtons(window);
+    else {
+        checkAddButtons(window);
+        checkCurationButton(window);
+    }
     printf("[harness] player-refinements %s: %lu checks passed\n", sg_mode.UTF8String, (unsigned long)sg_checks);
     fflush(stdout);
     exit(0);
@@ -771,8 +848,8 @@ static void run(UIWindow *window) {
 int main(int argc, char *argv[]) {
     @autoreleasepool {
         sg_mode = [NSUserDefaults.standardUserDefaults stringForKey:@"harness.mode"];
-        if (![@[@"both", @"plain", @"dot", @"off", @"heart", @"spotify", @"saved-heart", @"native-rows"] containsObject:sg_mode ?: @""]) {
-            fprintf(stderr, "usage: -harness.mode both|plain|dot|off|heart|spotify|saved-heart|native-rows with the settings as launch arguments\n");
+        if (![@[@"both", @"plain", @"dot", @"off", @"heart", @"spotify", @"saved-heart", @"native-rows", @"leading"] containsObject:sg_mode ?: @""]) {
+            fprintf(stderr, "usage: -harness.mode both|plain|dot|off|heart|spotify|saved-heart|native-rows|leading with the settings as launch arguments\n");
             return 2;
         }
         return UIApplicationMain(argc, argv, nil, NSStringFromClass(PlayerRefinementsApp.class));

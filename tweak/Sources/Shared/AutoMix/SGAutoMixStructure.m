@@ -134,7 +134,13 @@ static void requestGrids(NSArray<NSString *> *uris) {
 #if SG_DRIVER
         if (error || status != 200) SGLog(@"automix probe: metadata HTTP %ld error %ld", (long)status, (long)error.code);
 #endif
-        if (error || status != 200) return;
+        if (error || status != 200) {
+            // The next report asks again, but not at once: offline, each of them would send another request.
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 15 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+                for (NSString *uri in uris) if (maps[uri] == pending[uri]) maps[uri].requested = NO;
+            });
+            return;
+        }
         NSDictionary *values = SGAutoMixMetadataValues(data);
         NSMutableDictionary *grids = [NSMutableDictionary dictionary];
         for (NSString *uri in uris) {

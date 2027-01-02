@@ -230,15 +230,47 @@ static void layoutHeader(UIStackView *row) {
     }
 }
 
+@protocol SGRExploreBrowseHandling <NSObject>
++ (void)layoutForController:(UIViewController *)controller list:(UICollectionView *)list headerRow:(UIView *)row;
++ (void)layoutUnavailableForController:(UIViewController *)controller;
++ (void)didAppearForController:(UIViewController *)controller;
++ (void)willDisappearForController:(UIViewController *)controller;
++ (void)preferencesDidChange;
+@end
+
+@protocol SGRExploreInsetIntercepting <NSObject>
++ (BOOL)interceptContentInset:(UIEdgeInsets *)inset forList:(UICollectionView *)list;
+@end
+
+static Class<SGRExploreInsetIntercepting> sg_insetInterceptor;
+
+static Class<SGRExploreBrowseHandling> exploreControllerClass(void) {
+    return (Class<SGRExploreBrowseHandling>)NSClassFromString(@"SGRExploreController");
+}
+
+%hook UICollectionView
+- (void)setContentInset:(UIEdgeInsets)inset {
+    Class<SGRExploreInsetIntercepting> interceptor = sg_insetInterceptor;
+    if (interceptor && [interceptor interceptContentInset:&inset forList:(UICollectionView *)self]) {
+        return;
+    }
+    %orig(inset);
+}
+%end
+
 %hook _TtC21Browse_BrowsePageImpl24BrowsePageViewController
 - (void)viewDidAppear:(BOOL)animated {
     %orig;
     SGRSearchBrowseDidAppear((UIViewController *)self);
+    Class<SGRExploreBrowseHandling> explore = exploreControllerClass();
+    if (explore) [explore didAppearForController:(UIViewController *)self];
 }
 
 - (void)viewWillDisappear:(BOOL)animated {
     %orig;
     SGRSearchBrowseWillDisappear((UIViewController *)self);
+    Class<SGRExploreBrowseHandling> explore = exploreControllerClass();
+    if (explore) [explore willDisappearForController:(UIViewController *)self];
 }
 
 - (void)viewDidLayoutSubviews {
@@ -251,7 +283,11 @@ static void layoutHeader(UIStackView *row) {
         SGRThemeStyle(view, nil, canvas);
         SGRThemeStyle(sg_list, nil, canvas);
     }
-    if (!ready) return;
+    if (!ready) {
+        Class<SGRExploreBrowseHandling> explore = exploreControllerClass();
+        if (explore) [explore layoutUnavailableForController:(UIViewController *)self];
+        return;
+    }
     layoutBrowseGlow(view);
     layoutHeader(sg_row);
     if (SGBelowiOS26()) {
@@ -265,6 +301,8 @@ static void layoutHeader(UIStackView *row) {
         }
     }
     SGRSearchCloseGap(sg_list);
+    Class<SGRExploreBrowseHandling> explore = exploreControllerClass();
+    if (explore) [explore layoutForController:(UIViewController *)self list:sg_list headerRow:sg_row];
     SGApplyPageWash(sg_list, sg_row);
 }
 
@@ -277,15 +315,21 @@ static void layoutHeader(UIStackView *row) {
 %ctor {
     if (!SGRedesignedUI()) return;
     SGRMigrateSearchKeyboard();
+    sg_insetInterceptor = (Class<SGRExploreInsetIntercepting>)NSClassFromString(@"SGRExploreExperienceView");
     sg_browseGlows = [NSHashTable weakObjectsHashTable];
-    [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil
-                                                usingBlock:^(NSNotification *note) {
+    SGObservePrefs(^{
         dispatch_async(dispatch_get_main_queue(), ^{
-            SGPrefsChanged();
             for (SGRSearchGlowView *glow in sg_browseGlows.allObjects) [glow refreshAppearance];
+            Class<SGRExploreBrowseHandling> explore = exploreControllerClass();
+            if (explore) [explore preferencesDidChange];
+            for (UICollectionViewCell *cell in sg_list.visibleCells) {
+                SGForEachView(cell.contentView, ^(UIView *v) {
+                    if ([v.superview.accessibilityIdentifier isEqualToString:@"Components.UI.CategoryCardBrowse"]) [v setNeedsLayout];
+                });
+            }
             [sg_row.superview.superview setNeedsLayout];
         });
-    }];
+    });
     %init;
     SGRequireClasses(@[
         @"_TtC21Browse_BrowsePageImpl24BrowsePageViewController",

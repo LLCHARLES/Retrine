@@ -5,6 +5,11 @@
 
 // NO before the dispatcher is set up, or for a nil URI.
 BOOL SGOpenSpotifyURI(NSURL *uri);
+static inline BOOL SGAddTracksToPlaylist(NSArray<NSString *> *tracks) {
+    NSURLComponents *components = [NSURLComponents componentsWithString:@"spotify:add-to-playlist"];
+    components.queryItems = @[[NSURLQueryItem queryItemWithName:@"entities" value:[tracks componentsJoinedByString:@","]]];
+    return SGOpenSpotifyURI(components.URL);
+}
 id SGLinkDispatcher(void);   // SPTLinkDispatcherImplementation, nil until it is set up
 // Whether the dispatcher has somewhere to send a URI, asked the way it asks itself before it opens
 // one: every handler in its URI subtype registry is asked -URISubtypeHandlerCanHandleURI:, then the

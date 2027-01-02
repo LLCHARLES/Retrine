@@ -8,5 +8,6 @@ trap 'rm -rf "$OUT"' EXIT
 SDK=$(xcrun --sdk macosx --show-sdk-path)
 xcrun clang -target $(uname -m)-apple-ios17.0-macabi -isysroot "$SDK" -fobjc-arc \
     -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" -I"$SRC" -I"$SRC/Shared/LocalFiles" \
-    "$HERE/hook-compat.m" "$OUT/hooks.m" -framework MediaPlayer -framework UIKit -framework Foundation -o "$OUT/check"
+    "$HERE/hook-compat.m" "$OUT/hooks.m" "$SRC/Shared/LocalFiles/LocalReleaseStore.m" \
+    -framework MediaPlayer -framework UIKit -framework Foundation -o "$OUT/check"
 "$OUT/check"

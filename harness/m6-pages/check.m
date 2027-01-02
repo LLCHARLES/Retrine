@@ -42,7 +42,9 @@ static void checkHomeRules(void) {
     HARNESS_CHECK(!SGRHomeSectionOrderValid(@[@"Recents", @"Recents"]));
     HARNESS_CHECK(!SGRHomeSectionOrderValid(@[@""]));
     HARNESS_CHECK(!SGRHomeSectionOrderValid(@[@"Bad\nShelf"]));
+    HARNESS_CHECK(!SGRHomeSectionOrderValid(@[[NSString stringWithFormat:@"Bad%CShelf", (unichar)0x85]]));
     HARNESS_CHECK(!SGRHomeSectionOrderValid(@"not-an-array"));
+    HARNESS_CHECK(SGRHomeSectionOrderValid(@[@"Family \U0001F468\u200D\U0001F469\u200D\U0001F467", @"\u200Fmix"]));
 
     NSArray<NSString *> *applied = SGRHomeApplySectionOrder(
         @[SGRHomeSectionIDShortcuts, @"Recents", @"Jump back in", @"New shelf"],

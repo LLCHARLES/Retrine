@@ -1005,13 +1005,17 @@ BOOL SGDriverHandles(NSString *command) {
 // the idle timer off for kAwakeFor, and the phone locks as usual once the commands stop.
 static const NSTimeInterval kAwakeFor = 600;
 
+#import "Core/SGScreenAwake.h"
+
 static void stayAwake(void) {
     static NSUInteger sg_awake;   // main queue only
+    static NSObject *holder;
     dispatch_async(dispatch_get_main_queue(), ^{
         NSUInteger mine = ++sg_awake;
-        UIApplication.sharedApplication.idleTimerDisabled = YES;
+        if (!holder) holder = [NSObject new];
+        SGHoldAwake(holder, YES);
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kAwakeFor * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            if (mine == sg_awake) UIApplication.sharedApplication.idleTimerDisabled = NO;
+            if (mine == sg_awake) SGHoldAwake(holder, NO);
         });
     });
 }

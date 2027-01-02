@@ -18,6 +18,7 @@ typedef NS_ENUM(NSInteger, SGUpdaterImportError) {
 @property(nonatomic, readonly) NSDate *expiration;
 @property(nonatomic, readonly) BOOL canKeepExtensions;
 @property(nonatomic, readonly) BOOL canKeepWidgets;
+@property(nonatomic, readonly) BOOL needsWidgetCheck;
 - (BOOL)allowsBundleID:(NSString *)bundleID;
 + (NSArray<SGUpdaterCertificate *> *)all;
 + (instancetype)importP12:(NSData *)p12 password:(NSString *)password profile:(NSData *)profile

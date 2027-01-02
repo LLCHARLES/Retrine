@@ -8,6 +8,7 @@ mkdir -p "$OUT/home"
 xcrun -sdk macosx clang -target $(uname -m)-apple-ios17.0-macabi -isysroot "$SDK" -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" \
     -fobjc-arc -g -Wall -Werror -Wno-deprecated-declarations -I"$SRC" "$HERE/pages-check.m" "$SRC/Shared/LocalFiles/LocalMusicIndex.m" "$SRC/Shared/LocalFiles/LocalFiles.m" \
     "$SRC/Shared/LocalFiles/LocalMusicCache.m" "$SRC/Shared/LocalFiles/LocalMusicPlaybackRules.m" "$SRC/Core/SGLocalize.m" \
+    "$SRC/Shared/LocalFiles/LocalReleaseStore.m" "$SRC/Shared/LocalFiles/LocalCreditSearch.m" "$SRC/Shared/AdBlock/Protobuf.m" \
     -framework UIKit -framework Foundation -framework CoreGraphics -framework ImageIO -framework AVFoundation -framework CoreMedia "$SRC/Core/SGDataRoot.m" -o "$OUT/pages"
 CFFIXED_USER_HOME="$OUT/home" "$OUT/pages"
 [ $# -gt 0 ] || exit 0
@@ -19,6 +20,8 @@ xcrun -sdk iphonesimulator clang -target $(uname -m)-apple-ios17.0-simulator -is
     "$HERE/sim/pages-main.m" "$SRC/Shared/LocalFiles/LocalMusicIndex.m" "$SRC/Shared/LocalFiles/LocalMusicStore.m" \
     "$SRC/Shared/LocalFiles/LocalMusicFiles.m" -framework UniformTypeIdentifiers \
     "$SRC/Shared/LocalFiles/LocalMusicPages.m" "$SRC/Shared/LocalFiles/LocalFiles.m" "$SRC/Shared/LocalFiles/LocalAudioImport.m" \
+    "$SRC/Shared/LocalFiles/LocalReleaseStore.m" "$SRC/Shared/LocalFiles/LocalReleaseEditor.m" "$SRC/Shared/LocalFiles/LocalSearch.m" \
+    "$SRC/Shared/LocalFiles/LocalCreditSearch.m" "$SRC/Shared/AdBlock/Protobuf.m" \
     "$SRC/Shared/LocalFiles/LocalMusicCache.m" "$SRC/Shared/LocalFiles/LocalMusicShelf.m" "$SRC/Shared/LocalFiles/LocalMusicPlaybackRules.m" \
     "$SRC/Settings/SGPage.m" "$SRC/Settings/SGRestartBar.m" "$SRC/Settings/SGPageStyle.m" "$SRC/Core/SGGlass.m" "$SRC/Core/SGBackdropLuma.m" "$SRC/Core/SGViewTree.m" \
     "$SRC/Core/SGLegacyGlass.m" "$SRC/Core/SGGlassTouch.m" \

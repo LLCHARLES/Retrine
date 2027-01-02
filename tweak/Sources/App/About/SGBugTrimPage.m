@@ -304,9 +304,11 @@ static void exportRecording(NSURL *sourceURL,
     CMTime start = CMTimeMakeWithSeconds(clamped.start, 600);
     CMTime length = CMTimeMakeWithSeconds(MAX(0.01, clamped.end - clamped.start), 600);
     CMTimeRange timeRange = CMTimeRangeMake(start, length);
+    // Passthrough can leave frames before a front cut in the shared file, hidden by an edit list.
+    BOOL fromStart = clamped.start == 0;
     exportWithPreset(asset,
-                     AVAssetExportPresetPassthrough,
-                     AVAssetExportPresetHighestQuality,
+                     fromStart ? AVAssetExportPresetPassthrough : AVAssetExportPresetHighestQuality,
+                     fromStart ? AVAssetExportPresetHighestQuality : nil,
                      sourceURL,
                      timeRange,
                      completion);

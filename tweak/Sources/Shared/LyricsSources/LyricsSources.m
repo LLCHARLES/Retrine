@@ -12,6 +12,7 @@
 #import "LyricsSourceState.h"
 #import "LyricsWalk.h"
 #import "LyricsWords.h"
+#import "LyricsWriters.h"
 #import "Shared/LyricsSources/LyricsCache.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/Lyrics/LyricsStore.h"
@@ -204,6 +205,7 @@ static void reloadTrack(NSString *trackID, BOOL unpin) {
     // A new waiter array retires the old walk while keeping everyone who still needs its answer.
     NSMutableArray *waiting = takePendingRecipients(trackID);
     SGKaraokeForgetLyrics(trackID);
+    SGLyricsNoteWriters(trackID, nil);
     [NSNotificationCenter.defaultCenter postNotificationName:unpin ? SGLyricsPinDidChangeNotification : SGLyricsDidReloadNotification object:trackID];
     if (waiting) {
         for (SGLyricsInterest *interest in waiting) interest.userInitiated = YES;
@@ -362,6 +364,7 @@ static NSMutableSet *knownTracks(void) {
 
 void SGLyricsSourcesChanged(NSArray *selection) {
     SGLyricsSourcesSetUp();
+    SGLyricsInvalidateMirrorOffers();
     NSMutableSet *tracks = knownTracks();
     NSString *playing = SGKaraokePlayingTrack();
     if (playing && SGKaraokeInstalledLines(playing)) [tracks addObject:playing];
@@ -464,12 +467,14 @@ static BOOL onlyUpNext(NSArray<SGLyricsInterest *> *owners) {
 static void keepWalkAnswer(NSString *track, id answer) {
     sg_kept[track] = answer;
     if ([answer isKindOfClass:SGLyricsResult.class]) {
+        SGLyricsResult *result = answer;
+        SGLyricsInstallSheetWriters(track, result);
         SGLyricsUseWords(track, answer);
         if (!onlyUpNext(sg_waiting[track] ?: sg_walks[track].waiting)) {
             SGLyricsFillWords(track, answer, sg_walks[track]);
             SGLyricsFillTranslation(track, answer, sg_walks[track]);
         }
-    }
+    } else SGLyricsNoteWriters(track, nil);
     NSString *oldest = SGLyricsCacheAdmit(&sg_keptOrder, track);
     if (!oldest) return;
     // Retirement can synchronously start another fetch. Detach only the old
@@ -1352,10 +1357,12 @@ static BOOL joinPair(SGLyricsWalk *walk) {
     NSString *provider = [NSString stringWithFormat:@"%@ + %@", SGLyricsProviderFor(kWordsKey).name, SGLyricsProviderFor(kTimesKey).name];
     timed = [[NSArray alloc] initWithArray:timed copyItems:YES];
     words = [[NSArray alloc] initWithArray:words copyItems:YES];
+    NSArray *lyricists = walk.answers[kTimesKey].lyricists;
     BOOL clean = SGLyricsQueryFor(trackID).clean;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         SGLyricsResult *result = [SGLyricsResult new];
         result.karaokeLines = SGLyricsJoinedLines(timed, words, clean);
+        result.lyricists = lyricists;
         result.provider = provider;
         result.lineSource = kTimesKey;
         result.wordTimed = YES;
@@ -2292,7 +2299,10 @@ void SGLyricsRestoreKept(NSString *trackID, id kept) {
         [(SGLyricsResult *)kept setOfflineCopy:NO];
     }
     if (kept) keepWalkAnswer(trackID, kept);
-    else SGLyricsCacheRemove(sg_kept, &sg_keptOrder, trackID);
+    else {
+        SGLyricsCacheRemove(sg_kept, &sg_keptOrder, trackID);
+        SGLyricsNoteWriters(trackID, nil);
+    }
     @synchronized (sg_missing) {
         if (kept == NSNull.null) sg_missing[trackID] = @{@"at":NSDate.date};
         else [sg_missing removeObjectForKey:trackID];

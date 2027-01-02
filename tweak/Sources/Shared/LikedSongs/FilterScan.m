@@ -53,7 +53,9 @@ void SGLikedForgetFilter(NSString *name) {
     SGAccountScope *account = SGAccountScope.current;
     dispatch_async(cacheQueue(), ^{
         NSURL *url = cacheURL(name, account);
-        if (url) [NSFileManager.defaultManager removeItemAtURL:url error:nil];
+        if (!url) return;
+        [NSFileManager.defaultManager removeItemAtURL:url error:nil];
+        [NSFileManager.defaultManager removeItemAtURL:[url URLByAppendingPathExtension:@"previous"] error:nil];
     });
 }
 
@@ -100,12 +102,13 @@ static NSIndexSet *matchingRows(NSArray *lines, NSUInteger count) {
 @implementation SGFilterScan {
     SGAccountScope *_account;
     NSURL *_url;
-    NSDictionary *_examined;
+    NSDictionary *_examined, *_previous;
     NSMutableDictionary *_songs;
     NSString *_service, *_recipient;
     NSUInteger _next;
     dispatch_block_t _stop;
     BOOL _cancelled, _rescan;
+    NSSet *_tracks;
 }
 - (instancetype)initWithName:(NSString *)name {
     if (!(self = [super init])) return nil;
@@ -129,12 +132,20 @@ static NSIndexSet *matchingRows(NSArray *lines, NSUInteger count) {
     dispatch_async(cacheQueue(), ^{
         NSURL *url = cacheURL(self->_name, self->_account);
         NSDictionary *examined = readCache(url);
+        NSMutableDictionary *previous = [readCache([url URLByAppendingPathExtension:@"previous"]) mutableCopy];
+        if (rescan) {
+            [previous addEntriesFromDictionary:examined];
+            examined = @{};
+        }
+        NSSet *current = previous.count ? [NSSet setWithArray:tracks] : nil;
         NSMutableArray *pending = [NSMutableArray array];
-        for (NSString *uri in tracks) if (rescan || !examined[uri]) [pending addObject:uri];
+        for (NSString *uri in tracks) if (!examined[uri]) [pending addObject:uri];
         dispatch_async(dispatch_get_main_queue(), ^{
             if (![self active]) return;
             self->_url = url;
             self->_examined = examined;
+            self->_previous = previous;
+            self->_tracks = current;
             self->_pending = pending;
             ready();
         });
@@ -143,24 +154,51 @@ static NSIndexSet *matchingRows(NSArray *lines, NSUInteger count) {
 - (NSArray<NSString *> *)matchesIn:(NSArray<NSString *> *)tracks {
     NSMutableArray *matched = [NSMutableArray array];
     if (_account == SGAccountScope.current)
-        for (NSString *uri in tracks) if ([_examined[uri] boolValue]) [matched addObject:uri];
+        for (NSString *uri in tracks) if ([(_examined[uri] ?: _previous[uri]) boolValue]) [matched addObject:uri];
     return matched;
 }
-- (void)store:(NSDictionary *)results {
+- (void)store:(NSMutableDictionary *)results through:(NSUInteger)next ready:(void (^)(NSString *))ready {
     NSURL *url = _url;
+    NSDictionary *previous = _previous;
+    NSSet *tracks = _tracks;
+    BOOL final = next == _pending.count;
+    BOOL first = _rescan && !_next;
     __weak typeof(self) weak = self;
     dispatch_async(cacheQueue(), ^{
         NSURL *folder = url.URLByDeletingLastPathComponent;
+        NSURL *backup = [url URLByAppendingPathExtension:@"previous"];
+        NSMutableDictionary *remaining = nil;
+        if (final && tracks) {
+            for (NSString *uri in results.allKeys) if (![tracks containsObject:uri]) [results removeObjectForKey:uri];
+            remaining = [NSMutableDictionary dictionary];
+            for (NSString *uri in previous)
+                if ([tracks containsObject:uri] && !results[uri]) remaining[uri] = previous[uri];
+        }
         NSError *error = nil;
+        // Keep the primary plist resumable by older builds. Save the fallback before replacing it.
         BOOL stored = folder && [NSFileManager.defaultManager createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:&error]
             && [folder setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:&error]
+            && (!first || (final && !remaining.count) || !previous.count || [previous writeToURL:backup error:&error])
             && [results writeToURL:url error:&error];
+        BOOL pruned = YES;
+        if (stored && remaining.count)
+            pruned = [remaining writeToURL:backup error:&error];
+        else if (stored && final && previous.count && [NSFileManager.defaultManager fileExistsAtPath:backup.path])
+            pruned = [NSFileManager.defaultManager removeItemAtURL:backup error:&error];
         dispatch_async(dispatch_get_main_queue(), ^{
             SGFilterScan *live = weak;
             if (![live active]) return;
-            if (!stored) { live.finished(error.localizedDescription ?: SGL(@"liked.filters.storage", @"Couldn’t save filter results.")); return; }
-            live->_examined = results;
-            [live nextBatch];
+            if (stored) {
+                live->_examined = results;
+                live->_next = next;
+                if (final) live->_previous = remaining;
+            }
+            if (!stored || !pruned) {
+                (ready ?: live.finished)(error.localizedDescription ?: SGL(@"liked.filters.storage", @"Couldn’t save filter results."));
+                return;
+            }
+            if (ready) ready(nil);
+            else [live nextBatch];
         });
     });
 }
@@ -186,7 +224,9 @@ static NSIndexSet *matchingRows(NSArray *lines, NSUInteger count) {
         for (NSString *uri in live.pending)
             if ([live->_songs[uri][0] length] && [live->_songs[uri][1] length]) [available addObject:uri];
         live->_pending = available;
-        ready(nil);
+        if (!available.count && live->_rescan && live->_previous.count)
+            [live store:[NSMutableDictionary dictionary] through:0 ready:ready];
+        else ready(nil);
     });
 }
 - (void)start:(NSString *)service {
@@ -194,8 +234,7 @@ static NSIndexSet *matchingRows(NSArray *lines, NSUInteger count) {
     _service = service;
     _recipient = SGLikedServiceName(service);
     if (!_url) { self.finished(SGL(@"liked.filters.storage", @"Couldn’t save filter results.")); return; }
-    if (_rescan) [self store:@{}];
-    else [self nextBatch];
+    [self nextBatch];
 }
 - (void)nextBatch {
     if (![self active]) return;
@@ -220,8 +259,7 @@ static NSIndexSet *matchingRows(NSArray *lines, NSUInteger count) {
         }
         NSMutableDictionary *results = [live->_examined mutableCopy];
         for (NSUInteger i = 0; i < batch.count; i++) results[batch[i]] = @([matched containsIndex:i]);
-        live->_next += batch.count;
-        [live store:results];
+        [live store:results through:live->_next + batch.count ready:nil];
     };
     NSString *request = prompt(_name, batch, _songs);
     if ([_service isEqual:@"apple"]) {

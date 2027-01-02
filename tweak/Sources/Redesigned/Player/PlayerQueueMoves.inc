@@ -157,7 +157,7 @@
     _collectingDrop = NO;
     [self applyHeldTracks];
     [self searchChanged];
-    if (!_signature) [self showTracks:_tracks past:_past current:_current dj:_displayedDJ];
+    if (!_signature) [self showTracks:_tracks past:_historyTracker.rawPast current:_current dj:_displayedDJ playlist:_playlistTracks];
     if (_badgeRefreshPending) [self refreshBadgeStyle];
     if (moved && before == _signature) {
         // showTracks replaces the signature when it reloads and places the reconciled rows.
@@ -218,6 +218,7 @@
             _movedRow = YES;
             _heldShow = nil;
             _tracks = queueTracks([_editor.entries valueForKey:@"track"], kMaxRows, NO);
+            _playlistTracks = playlistTracks(_editor.entries);
             _groups = [self musicGroups];
             _signature = [self signature];
         }
@@ -234,6 +235,7 @@
             _fromEditor = NO;
             _movedRow = YES;
             _tracks = queueTracks(next, kMaxRows, NO);
+            _playlistTracks = playlistTracks(_editor.entries);
             _groups = [self musicGroups];
             _signature = [self signature];
         }

@@ -109,7 +109,7 @@ static void recordContinue(id object, SEL selector, id<UITimingCurveProvider> ti
     transitionContext = context;
     BOOL presenting = context.to.isBeingPresented;
     overlayView = presenting ? context.to.view : context.from.view;
-    npbFrame = CGRectMake(0, 697, 390, 64); // Device trace: same top as the card, different width/height.
+    npbFrame = CGRectMake(0, 697, 390, 64); // Spotify uses the untransformed container even for an inline card.
     npbSnapshotView = context.missingMini ? nil : [[UIView alloc] initWithFrame:npbFrame];
     npbSnapshotView.alpha = 0;
     tabBarSnapshotView = [UIView new];
@@ -325,6 +325,7 @@ static UIColor *cardGlyphInk;
     for (UIView *view in self.window.rootViewController.view.subviews) [view removeFromSuperview];
     UIView *root = self.window.rootViewController.view;
     UIButton *card = [[UIButton alloc] initWithFrame:CGRectMake(8, 697, 374, 56)];
+    if (inlineCard) card.transform = CGAffineTransformMakeTranslation(0,64);
     [root addSubview:card];
     sg_card = card;
     if (SGRedesignAvailable()) {
@@ -366,7 +367,6 @@ static UIColor *cardGlyphInk;
             [card addSubview:glyph];
         }
     } else {
-        if (inlineCard) card.transform = CGAffineTransformMakeTranslation(0,64);
         static char key;
         sg_pane = SGGlassFor(card,&key);
         sg_pane.frame = card.bounds;
@@ -713,6 +713,7 @@ static UIColor *cardGlyphInk;
     });
 }
 - (void)landingFocus {
+    inlineCard = YES;
     cardGlyphInk = SGColorRGB(0x0068B7);
     [self fixtureInteractive:YES opening:NO];
     cardGlyphInk = nil;
@@ -735,11 +736,15 @@ static UIColor *cardGlyphInk;
         nearValue(CGRectGetMaxY([self drawn:controls.superview]), CGRectGetMaxY([self drawn:self.face]), @"controls ride the card's edge");
         [self drag:1 velocity:1];
         HarnessWhen(@"landing fully focused", ^BOOL {
-            return self.face.layer.bounds.size.height == 56 && controls.layer.filters.count == 0;
+            return [self drawn:self.face].size.height == 56 && controls.layer.filters.count == 0;
         }, ^{
+            HARNESS_CHECK(CGRectEqualToRect([self drawn:self.face], CGRectMake(8,761,374,56)));
+            HARNESS_CHECK(CGRectEqualToRect([self drawn:controls], CGRectMake(8,761,374,56)));
+            nearValue(CGRectGetMinY([self drawn:self.flyer]), 769, @"inline close thumbnail");
             HARNESS_CHECK(CGAffineTransformIsIdentity(controls.transform) && controls.superview.alpha == 1);
             [self.transition->animator stopAnimation:YES];
             HARNESS_CHECK(!self.cardShadow && !self.landingControls && !self.closingGlass);
+            inlineCard = NO;
             [self recede];
         });
     });
@@ -1516,6 +1521,7 @@ static UIColor *cardGlyphInk;
 // advances in lockstep with the overlay instead of lagging over the title/artist region.
 - (void)stalledWarmTapOpen {
     self.variant = 0;
+    inlineCard = YES;
     [self fixtureInteractive:NO opening:YES];
     __block CFTimeInterval completedAt = 0;
     __weak typeof(self) weakSelf = self;
@@ -1529,6 +1535,9 @@ static UIColor *cardGlyphInk;
     for (UIView *view in self.context.containerView.subviews)
         if (SGIsGlassSurface(view.subviews.firstObject)) landing = view;
     HARNESS_CHECK(landing && overlay.layer.mask && self.flyer && !CGRectIsNull(SGRPlayerCoverFrameIn(overlay)));
+    HARNESS_CHECK(CGRectEqualToRect(landing.frame, CGRectMake(8,761,374,56)));
+    HARNESS_CHECK(self.cardShadow.shadowPath && CGRectEqualToRect(CGPathGetBoundingBox(self.cardShadow.shadowPath), landing.frame));
+    nearValue(self.flyer.frame.origin.y, 769, @"inline tap thumbnail");
     SEL tick = self.observedTick;
     NSUInteger reads = sg_coverReads;
     ((void (*)(id,SEL,id))[self.observedTarget methodForSelector:tick])(self.observedTarget, tick, self.observedLink);
@@ -1547,7 +1556,7 @@ static UIColor *cardGlyphInk;
         HARNESS_CHECK([[overlay.layer.presentationLayer valueForKeyPath:@"filters.sgrMorphArrival.inputRadius"] doubleValue] < 2);
         HARNESS_CHECK([self drawn:self.flyingDisc].size.width > 85);
         CGFloat expectedW = 40 + (342 - 40) * t;
-        CGFloat expectedY = 705 + (115 - 705) * t;
+        CGFloat expectedY = 769 + (115 - 769) * t;
         CGRect art = [self drawn:self.flyer];
         HARNESS_CHECK(self.flyer.layer.animationKeys.count > 0);
         if (CGRectIsNull(art) || fabs(art.size.width - expectedW) > 25 || fabs(art.origin.y - expectedY) > 40)
@@ -1563,6 +1572,7 @@ static UIColor *cardGlyphInk;
                 HARNESS_FAIL(@"stalled warm tap open hung %.2fs after resume", settleDelay);
             HARNESS_CHECK(self.context.result && !overlay.layer.backgroundColor && !overlay.layer.animationKeys.count);
             HARNESS_CHECK(!landing.superview && !self.flyer && !sg_coverHeld && sg_cover.alpha == 1 && !sg_header.layer.mask);
+            inlineCard = NO;
             [self tapOpen:4];
         });
     });
@@ -1675,6 +1685,7 @@ static UIColor *cardGlyphInk;
     });
 }
 - (void)pullUp:(BOOL)cancel {
+    inlineCard = !SGRedesignAvailable() || cancel;
     self.pullFromBar = YES;
     [self fixtureInteractive:YES opening:YES];
     UIView *player = self.context.to.view;
@@ -1690,6 +1701,7 @@ static UIColor *cardGlyphInk;
         nearValue(shade.shadowRadius, 6, @"shadow softening");
         nearValue(shade.shadowOffset.height, 2, @"shadow offset");
         if (SGRedesignAvailable()) {
+            nearValue([self drawn:liveField].origin.y, cancel ? 380.5 : 348.5, @"half-open player top");
             nearValue([self drawn:self.flyer].size.width, 183.5611, @"independent sleeve growth");
             nearValue([self drawn:self.flyingDisc].size.width, 70, @"independent disc growth");
             HARNESS_CHECK(fabs(self.landingControls.transform.a - .975) < .001);

@@ -162,6 +162,8 @@ BOOL SGRKaraokeSamePresentedLines(NSArray<SGKaraokeLine *> *a, NSArray<SGKaraoke
 BOOL SGRKaraokeSameSourceLines(NSArray<SGKaraokeLine *> *a, NSArray<SGKaraokeLine *> *b);
 NSArray<NSNumber *> *SGRKaraokeLineTops(NSArray<SGKaraokeLine *> *lines, CGFloat width, SGRKaraokeStyle *style, CGFloat gap,
                                        BOOL progressive, NSArray<NSNumber *> **backingRooms);
+// The ink of a line's words, waiting or sung, for a text set as one under them. An accent style's gradient stays the words'.
+UIColor *SGRKaraokeLineInk(SGKaraokeLine *line, SGRKaraokeStyle *style, BOOL sung);
 #pragma GCC visibility pop
 
 // Laid against the right edge: a line written right to left, or a second voice's written left to right.

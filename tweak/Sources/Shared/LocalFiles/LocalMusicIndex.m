@@ -1,5 +1,6 @@
 #import "LocalMusicIndex.h"
 #import "LocalFiles.h"
+#import "LocalReleaseStore.h"
 
 static NSString *text(id value) {
     return [value isKindOfClass:NSString.class] ? [value stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] : @"";
@@ -7,6 +8,8 @@ static NSString *text(id value) {
 
 @interface SGLocalMusicSong ()
 @property (nonatomic, readwrite, strong) SGLocalMusicArtworkReference *artwork;
+@property (nonatomic, readwrite, copy) NSArray<NSDictionary *> *credits;
+@property (nonatomic, readwrite, copy) NSString *performer;
 @end
 @implementation SGLocalMusicSong
 - (instancetype)initWithName:(NSString *)name metadataURI:(NSString *)uri tags:(NSDictionary *)tags edit:(NSDictionary *)edit artwork:(SGLocalMusicArtworkReference *)artwork {
@@ -32,6 +35,14 @@ static NSString *text(id value) {
     if ([_folder isEqual:@"."]) _folder = @"";
     _disc = [values[@"disc"] integerValue];
     _track = [values[@"track"] integerValue];
+    _seconds = MAX(0, [values[@"seconds"] integerValue]);
+    NSDictionary *record = SGLocalTrack(uri);
+    _explicitSong = [record[@"explicit"] boolValue];
+    NSMutableArray *people = [NSMutableArray array];
+    if (!edit[@"artist"]) for (NSString *name in tags[@"performers"]) [people addObject:@{@"name":name}];
+    if (!people.count && _performer.length) [people addObject:@{@"name":_performer}];
+    _tagPerformers = [people copy];
+    _credits = record[@"artists"] ?: _tagPerformers;
     _artwork = artwork;
     return self;
 }
@@ -40,6 +51,8 @@ static NSString *text(id value) {
 @interface SGLocalMusicGroup ()
 @property (nonatomic, readwrite, copy) NSArray<NSString *> *key;
 @property (nonatomic, readwrite, copy) NSString *name, *artist;
+@property (nonatomic, readwrite, copy) NSString *tagName, *tagArtist, *releaseID, *releaseType, *releaseDate;
+@property (nonatomic, readwrite, copy) NSArray<NSDictionary *> *legacyArtists;
 @property (nonatomic, readwrite, copy) NSArray<SGLocalMusicSong *> *songs;
 @property (nonatomic, readwrite, strong) SGLocalMusicArtworkReference *artwork;
 @end
@@ -47,6 +60,7 @@ static NSString *text(id value) {
 @end
 
 static NSArray<SGLocalMusicGroup *> *groups(NSArray<SGLocalMusicSong *> *songs, NSString *kind) {
+    NSDictionary *legacy = [kind isEqual:@"album"] ? SGLocalLegacyReleaseDetails() : nil;
     NSMutableDictionary<NSArray *, NSMutableArray *> *buckets = [NSMutableDictionary dictionary];
     NSMutableDictionary<NSArray *, NSArray *> *labels = [NSMutableDictionary dictionary];
     for (SGLocalMusicSong *song in songs) {
@@ -61,15 +75,47 @@ static NSArray<SGLocalMusicGroup *> *groups(NSArray<SGLocalMusicSong *> *songs, 
         group.key = key;
         group.name = labels[key][0];
         group.artist = labels[key][1];
+        BOOL album = [kind isEqual:@"album"];
+        group.releaseID = album ? SGRLocalAlbumID(key) : nil;
+        NSDictionary *release = SGLocalRelease(group.releaseID);
+        NSMutableDictionary *ranks = [NSMutableDictionary dictionary];
+        for (NSString *file in release[@"order"]) ranks[file] = @(ranks.count);
         group.songs = [buckets[key] sortedArrayUsingComparator:^NSComparisonResult(SGLocalMusicSong *a, SGLocalMusicSong *b) {
-            if ([kind isEqual:@"album"]) {
+            if (album) {
+                if (ranks[a.name] || ranks[b.name]) {
+                    if (!ranks[a.name]) return NSOrderedDescending;
+                    if (!ranks[b.name]) return NSOrderedAscending;
+                    return [ranks[a.name] compare:ranks[b.name]];
+                }
                 if (a.disc != b.disc) return a.disc < b.disc ? NSOrderedAscending : NSOrderedDescending;
                 if (a.track != b.track) return a.track < b.track ? NSOrderedAscending : NSOrderedDescending;
             }
             NSComparisonResult order = [a.title localizedStandardCompare:b.title];
             return order == NSOrderedSame ? [a.name compare:b.name] : order;
         }];
-        for (SGLocalMusicSong *song in group.songs) if (song.artwork) { group.artwork = song.artwork; break; }
+        if (album) {
+            group.tagName = group.name;
+            group.tagArtist = group.artist;
+            NSDictionary *prior = group.releaseID ? legacy[group.releaseID] : nil;
+            group.releaseType = release[@"type"] ?: prior[@"type"] ?: (group.songs.count == 1 ? @"single" : @"album");
+            group.releaseDate = release[@"date"] ?: prior[@"date"];
+            group.name = SGLocalReleaseTitle(group, group.releaseType);
+            group.legacyArtists = SGLocalLegacyArtists(prior, group.tagArtist);
+            NSArray *people = release[@"artists"] ?: group.legacyArtists;
+            if (people.count) group.artist = [[people valueForKey:@"name"] componentsJoinedByString:@", "];
+            NSString *cover = SGLocalFileCoverPath(release);
+            if (cover) {
+                NSURL *url = [NSURL fileURLWithPath:cover];
+                NSArray *identity = SGLocalMusicFileIdentity(url);
+                if (identity) group.artwork = [[SGLocalMusicArtworkReference alloc] initWithURL:url identity:identity format:nil item:0 edited:YES];
+            }
+            for (SGLocalMusicSong *song in group.songs) {
+                song.credits = SGLocalSongArtists(SGLocalTrack(song.metadataURI)[@"artists"] ?: song.tagPerformers, group.tagArtist, people);
+                if (song.credits.count) song.performer = [[song.credits valueForKey:@"name"] componentsJoinedByString:@", "];
+                if (group.artwork && !song.artwork.edited) song.artwork = group.artwork;
+            }
+        }
+        if (!group.artwork) for (SGLocalMusicSong *song in group.songs) if (song.artwork) { group.artwork = song.artwork; break; }
         [result addObject:group];
     }
     return [result sortedArrayUsingComparator:^NSComparisonResult(SGLocalMusicGroup *a, SGLocalMusicGroup *b) {
@@ -84,7 +130,7 @@ static NSArray<SGLocalMusicGroup *> *groups(NSArray<SGLocalMusicSong *> *songs, 
     _songs = [songs copy];
     _albums = groups(songs, @"album");
     for (SGLocalMusicGroup *album in _albums) {
-        if (!album.name.length) continue;
+        if (!album.tagName.length) continue;
         SGLocalMusicArtworkReference *shared;
         for (SGLocalMusicSong *song in album.songs) if (song.artwork && !song.artwork.edited) { shared = song.artwork; break; }
         for (SGLocalMusicSong *song in album.songs) if (!song.artwork.edited) song.artwork = shared;
@@ -102,7 +148,7 @@ static NSArray<SGLocalMusicGroup *> *groups(NSArray<SGLocalMusicSong *> *songs, 
 - (NSArray<SGLocalMusicGroup *> *)albumsForArtist:(SGLocalMusicGroup *)artist {
     if (!artist) return @[];
     NSPredicate *match = [NSPredicate predicateWithBlock:^BOOL(SGLocalMusicGroup *album, NSDictionary *bindings) {
-        return [album.artist caseInsensitiveCompare:artist.name] == NSOrderedSame;
+        return [album.tagArtist caseInsensitiveCompare:artist.name] == NSOrderedSame;
     }];
     return [self.albums filteredArrayUsingPredicate:match];
 }

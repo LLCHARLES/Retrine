@@ -53,7 +53,7 @@ static NSMutableSet<NSString *> *loading;
 static NSCache<NSString *, UIImage *> *cache;
 static dispatch_block_t cancel;
 static NSArray<NSString *> *choices;
-static NSSet<NSString *> *custom;
+static NSDictionary<NSString *, NSNumber *> *overrides;
 static NSTimeInterval retrySeconds;
 static dispatch_block_t retry;
 static BOOL renewed;
@@ -74,7 +74,7 @@ static void load(NSString *uri) {
     [loading addObject:uri];
     NSUInteger version = generation;
     SGAccountScope *scope = account;
-    BOOL local = [custom containsObject:uri];
+    BOOL local = overrides[uri].boolValue;
     NSString *portrait = portraits[uri].anyObject;
     if (!local && !portrait) {
         [loading removeObject:uri];
@@ -129,7 +129,8 @@ static CGRect avatarFrame(UIView *host, BOOL stats) {
 static void refresh(UIView *host, SGArtistAvatar *binding, UIImage *loaded) {
     NSString *uri = selectedArtist(binding);
     CGRect frame = avatarFrame(host, binding.statsURI != nil);
-    BOOL eligible = uri.length && account == SGAccountScope.current && host.window && !CGRectIsEmpty(frame) &&
+    BOOL eligible = uri.length && ![overrides[uri] isEqual:@NO] && account == SGAccountScope.current &&
+        host.window && !CGRectIsEmpty(frame) &&
         CGRectGetWidth(frame) == CGRectGetHeight(frame);
     UIImage *image = nil;
     if (eligible && [binding.artist isEqual:uri]) image = binding.overlay.image;
@@ -277,11 +278,11 @@ static void reload(void) {
     [cache removeAllObjects];
     [loading removeAllObjects];
     refreshAll();
-    if (!scope) return;
+    if (!scope) { SGArtistImagesWanted(NO); return; }
     NSArray *framed = SGImageFramingArtists();
     dispatch_async(worker, ^{
-        NSArray *local = [SGArtistProfile artistsForAccount:scope] ?: @[];
-        NSMutableOrderedSet *all = [NSMutableOrderedSet orderedSetWithArray:local];
+        NSDictionary *local = [SGArtistProfile avatarOverridesForAccount:scope] ?: @{};
+        NSMutableOrderedSet *all = [NSMutableOrderedSet orderedSetWithArray:local.allKeys];
         [all addObjectsFromArray:framed];
         NSArray *uris = all.array;
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -289,8 +290,9 @@ static void reload(void) {
             NSMutableSet *removed = [NSMutableSet setWithArray:portraits.allKeys];
             [removed minusSet:[NSSet setWithArray:uris]];
             [portraits removeObjectsForKeys:removed.allObjects];
-            custom = [NSSet setWithArray:local];
+            overrides = local;
             choices = uris;
+            SGArtistImagesWanted(uris.count > 0);
             refreshAll();
             resolve(0, NO);
         });

@@ -7,6 +7,7 @@ SGBackgroundMode SGBackgroundEffectiveMode(void) { return backgroundMode; }
 NSNotificationName const SGAppBackgroundChanged = @"SGAppBackgroundChanged";
 
 extern BOOL fixtureReduceTransparency, fixtureContrast;
+extern BOOL fixtureLeadingStar;
 
 static void layoutSection(UICollectionViewCell *cell) {
     [cell setNeedsLayout];
@@ -497,6 +498,35 @@ static void verifySections(UIView *page, UIView *header, UILabel *barName) {
     UICollectionView *list = [[UICollectionView alloc] initWithFrame:CGRectMake(0, 180, 320, 112)
                                                 collectionViewLayout:[UICollectionViewFlowLayout new]];
     [page addSubview:list];
+    fixtureLeadingStar = YES;
+    HARNESS_CHECK(!SGRPlayingBarsEnabled());
+    for (NSString *rowID in @[@"Components.UI.RetrievalRowElementUI", @"Components.UI.RetrievalRowElementUI_Loaded"]) {
+        UICollectionViewCell *song = [[_TtC12Element_List18CollectionViewCell alloc] initWithFrame:CGRectMake(0, 0, 320, 64)];
+        [list addSubview:song];
+        UIView *content = box(song.contentView, UIView.class, song.bounds, rowID);
+        UIView *row = box(content, _TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow.class, content.bounds, @"Encore.ListRow");
+        UIView *rank = box(row, UIView.class, CGRectMake(16, 24, 15, 16), @"Rank.LeadingView");
+        label(rank, rank.bounds, @"2", 13, UIColor.whiteColor, @"Rank");
+        UIView *stack = box(row, UIView.class, CGRectMake(224, 8, 48, 48), @"Encore.StackView");
+        UIView *saved = box(stack, UIButton.class, stack.bounds, @"Components.UI.CurateUndoButton");
+        stack.hidden = YES;
+        layoutSection(song);
+        HARNESS_CHECK(!SGFirstView(row, ^BOOL(UIView *v) { return [v.accessibilityIdentifier isEqual:SGRPlainCheckIdentifier]; }));
+        stack.hidden = NO;
+        UIView *star = SGFirstView(row, ^BOOL(UIView *v) { return [v.accessibilityIdentifier isEqual:SGRPlainCheckIdentifier]; });
+        HARNESS_CHECK(star.superview == row && CGRectEqualToRect(star.frame, CGRectMake(3, 27, 10, 10)));
+        HARNESS_CHECK(!saved.userInteractionEnabled && CGRectGetMinX(rank.frame) == 16);
+        saved.hidden = YES;
+        HARNESS_CHECK(!star.superview && saved.userInteractionEnabled);
+        saved.hidden = NO;
+        HARNESS_CHECK(star.superview == row);
+        [song prepareForReuse];
+        stack.hidden = YES;
+        stack.hidden = NO;
+        HARNESS_CHECK(!star.superview && saved.userInteractionEnabled);
+        [song removeFromSuperview];
+    }
+    fixtureLeadingStar = NO;
     UICollectionViewCell *cell = [[_TtC12Element_List18CollectionViewCell alloc] initWithFrame:list.bounds];
     [list addSubview:cell];
     UIView *element = box(cell.contentView, UIView.class, cell.bounds, nil);

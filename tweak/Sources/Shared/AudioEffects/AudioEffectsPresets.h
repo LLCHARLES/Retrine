@@ -61,6 +61,8 @@ BOOL SGDSPSetTrackPreset(NSDictionary *track, id selection);
 BOOL SGDSPSetGenrePreset(NSString *genre, id selection);
 BOOL SGDSPFollowingPreset(void);
 void SGDSPLeaveTrackPreset(void);
+void SGDSPFollowSong(NSString *identifier, NSDictionary *beforeStyle, NSDictionary *(^sound)(void));
+NSDictionary *SGDSPCurrentSound(void);
 void SGDSPRestoreUnderlyingReverb(NSNumber *amount);
 void SGDSPReloadTrackPresets(void);
 

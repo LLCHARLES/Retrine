@@ -28,6 +28,10 @@ SGRSavedMark SGRSavedMarkFrom(NSInteger stored, BOOL plainCheckOn) {
     return plainCheckOn ? SGRSavedMarkPlainCheck : SGRSavedMarkSpotify;
 }
 
+SGRSavedMarkPosition SGRSavedMarkPositionFrom(NSInteger stored) {
+    return stored == SGRSavedMarkPositionLeading ? SGRSavedMarkPositionLeading : SGRSavedMarkPositionTrailing;
+}
+
 SGRPlayerAddStyle SGRPlayerAddStyleFrom(NSInteger stored, BOOL starAddOn) {
     if (stored == SGRPlayerAddStyleOff || stored == SGRPlayerAddStyleStar || stored == SGRPlayerAddStyleSpotify || stored == SGRPlayerAddStyleHeart) return stored;
     return starAddOn ? SGRPlayerAddStyleStar : SGRPlayerAddStyleOff;

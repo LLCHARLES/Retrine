@@ -86,6 +86,35 @@ void HarnessCheckBackButton(UIView *host) {
     [bar removeFromSuperview];
 }
 
+// Reduce Transparency without Legacy glass: opaque gray over the artist's photo, the pale film on any other page.
+void HarnessCheckSolidBackButton(UIView *host) {
+    extern BOOL harnessSolidGlass;
+    harnessSolidGlass = YES;
+    HARNESS_CHECK(SGBelowiOS26() && SGGlassPaneKind() == SGPaneSystem);
+    UIView *bar = [[_TtC28EncoreConsumerMobile_BaseKit19HeaderNavigationBar alloc] initWithFrame:CGRectMake(0, 0, 375, 100)];
+    bar.accessibilityIdentifier = @"PremiumDestinationPage.HeaderNavigationBar";
+    UIButton *button = [[UIButton alloc] initWithFrame:CGRectMake(0, 36, 64, 64)];
+    button.accessibilityIdentifier = @"Components.Header.UI.BackButton";
+    [bar addSubview:button];
+    UIView *other = [[UIView alloc] initWithFrame:host.bounds], *artist = [[UIView alloc] initWithFrame:host.bounds];
+    artist.accessibilityIdentifier = @"creator-page";
+    [host addSubview:other];
+    [host addSubview:artist];
+    for (UIView *page in @[other, artist, other]) {
+        [page addSubview:bar];
+        [bar setNeedsLayout];
+        [bar layoutIfNeeded];
+        UIView *circle = button.subviews.firstObject;
+        CGFloat white = 0, alpha = 0;
+        HARNESS_CHECK(SGRIsGlassShape(circle) && [circle.backgroundColor getWhite:&white alpha:&alpha]);
+        if (fabs(white - (page == artist ? 0.18 : 1)) > 0.01 || fabs(alpha - (page == artist ? 1 : 0.16)) > 0.01)
+            HARNESS_FAIL(@"Back on %@ is filled with white %.2f at %.2f", page == artist ? @"the artist's page" : @"another page", white, alpha);
+    }
+    [other removeFromSuperview];
+    [artist removeFromSuperview];
+    harnessSolidGlass = NO;
+}
+
 @interface _TtC13Search_ECMKitP33_4AAD529A9116A2BD7185A1FC1B0C084527MultilineSearchBarContainer : UIView @end
 @implementation _TtC13Search_ECMKitP33_4AAD529A9116A2BD7185A1FC1B0C084527MultilineSearchBarContainer @end
 

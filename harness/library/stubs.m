@@ -21,8 +21,15 @@ void SGRLookDressHeader(UIView *header) {}
 #import "../shared/placeholder-artwork.m"
 #import "../shared/no-music-spectrum.h"
 #import "Shared/AppBackground/SGAppBackgroundView.h"
-SGAppBackgroundView *SGBackgroundForRoot(UIView *root) { return nil; }
+SGAppBackgroundView *harnessCustomBackground;
+SGAppBackgroundView *SGBackgroundForRoot(UIView *root) { return harnessCustomBackground; }
 void SGRLayoutPageAmbient(UIView *owner, UIView *page, UIScrollView *list) {}
+
+NSURL *harnessLastOpenedURI;
+BOOL SGOpenSpotifyURI(NSURL *uri) {
+    harnessLastOpenedURI = uri;
+    return uri != nil;
+}
 
 // Shared/AlbumQueue/AlbumQueueMenu.x: a tapped album header ⋯ records its album for the menu; no menu here.
 void SGAlbumQueueMarkSource(UIView *view) {}

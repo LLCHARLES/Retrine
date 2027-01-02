@@ -203,6 +203,14 @@ typedef struct {
 static const CGFloat kShortcutSidePoints = 40;
 static const CGFloat kShelfSidePoints = 80;
 static const NSTimeInterval kExitDuration = 0.20;
+static const NSTimeInterval kCoverRise = 0.36;
+static const NSTimeInterval kCoverExit = 0.44;
+
+static SGLaunchArtworkTargetProvider sg_artworkTarget;
+
+void SGLaunchSetArtworkTargetProvider(SGLaunchArtworkTargetProvider provider) {
+    sg_artworkTarget = [provider copy];
+}
 
 static BOOL homeContainer(NSString *name) {
     return [name containsString:@"Home_EvoPageImpl"] || [name containsString:@"Home_CarouselKit"] ||
@@ -316,6 +324,7 @@ static __weak SGLaunchAnimationOverlayView *sg_activeOverlay;
     BOOL _waiting;
     BOOL _exiting;
     UIView *_handoff;
+    __weak UIView *_hiddenArtwork;
     BOOL _reduceMotion;
     BOOL _reduceTransparency;
     UIImage *_artwork;
@@ -355,7 +364,8 @@ static __weak SGLaunchAnimationOverlayView *sg_activeOverlay;
 
 - (void)didMoveToWindow {
     [super didMoveToWindow];
-    if (_waiting && !self.window && !self.finished) [self finishAndCleanup];
+    if ((_waiting || _resolvedStyle == SGLaunchAnimationStyleLastPlayed) && !self.window && !self.finished)
+        [self finishAndCleanup];
 }
 
 - (void)buildStyleHierarchy {
@@ -530,6 +540,7 @@ static __weak SGLaunchAnimationOverlayView *sg_activeOverlay;
     cardWrapper.layer.shadowOffset = CGSizeMake(0, 10);
 
     UIImageView *card = [[UIImageView alloc] initWithFrame:cardWrapper.bounds];
+    card.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     card.contentMode = UIViewContentModeScaleAspectFill;
     card.image = cover;
     card.clipsToBounds = YES;
@@ -856,16 +867,55 @@ static CAKeyframeAnimation *motion(SGLaunchTiming t, NSString *path, id from, id
     [CATransaction commit];
 }
 
+- (BOOL)flyToArtwork {
+    UIWindow *window = self.window;
+    if (!window || !sg_artworkTarget || self.finished || _exiting) return NO;
+    UIView *artwork = nil;
+    CGFloat radius = 0;
+    CGRect frame = sg_artworkTarget(window, &radius, &artwork);
+    if (CGRectIsNull(frame) || CGRectIsEmpty(frame) || !CGRectContainsRect(window.bounds, frame) ||
+        !isfinite(radius) || radius < 0 ||
+        (artwork && (artwork.window != window || !SGViewShown(artwork)))) return NO;
+
+    _exiting = YES;
+    _waiting = NO;
+    [_poll invalidate];
+    [_timeout invalidate];
+    _hiddenArtwork = artwork;
+    artwork.hidden = YES;
+    self.backgroundColor = UIColor.clearColor;
+    CALayer *hero = _heroView.layer;
+    CALayer *card = _heroView.subviews.firstObject.layer;
+    CGRect start = hero.presentationLayer ? hero.presentationLayer.frame : _heroView.frame;
+    [hero removeAnimationForKey:@"sg.launch"];
+    _heroView.frame = start;
+    [card addAnimation:transition(@"cornerRadius", @(card.cornerRadius), @(radius), 0, kCoverExit,
+                                  kCAMediaTimingFunctionEaseInEaseOut) forKey:@"sg.radius"];
+    card.cornerRadius = radius;
+    [hero addAnimation:transition(@"shadowOpacity", @(hero.shadowOpacity), @0, 0, kCoverExit,
+                                  kCAMediaTimingFunctionEaseInEaseOut) forKey:@"sg.shadow"];
+    hero.shadowOpacity = 0;
+    [UIView animateWithDuration:kCoverExit animations:^{
+        self->_heroView.frame = [self convertRect:frame fromView:window];
+        self->_backdropView.alpha = 0;
+    } completion:^(BOOL finished) { [self finishAndCleanup]; }];
+    return YES;
+}
+
 - (void)waitForHome:(NSTimeInterval)limit {
     self.userInteractionEnabled = YES;
     self.backgroundColor = UIColor.blackColor;
     for (UIView *child in self.subviews) child.userInteractionEnabled = NO;
-    [self addTarget:self action:@selector(dismiss) forControlEvents:UIControlEventTouchUpInside];
-    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(backgrounded:)
-        name:UIApplicationDidEnterBackgroundNotification object:nil];
+    BOOL seekArtwork = _resolvedStyle == SGLaunchAnimationStyleLastPlayed && sg_artworkTarget;
+    [self addTarget:self action:seekArtwork ? @selector(finishAndCleanup) : @selector(dismiss)
+       forControlEvents:UIControlEventTouchUpInside];
     __weak typeof(self) weakSelf = self;
+    dispatch_block_t finishWait = ^{
+        typeof(self) overlay = weakSelf;
+        if (!seekArtwork || ![overlay flyToArtwork]) [overlay dismiss];
+    };
     _timeout = [NSTimer timerWithTimeInterval:fmin(limit, SGLaunchAnimationWaitLimit) repeats:NO block:^(NSTimer *timer) {
-        [weakSelf dismiss];
+        finishWait();
     }];
     _poll = [NSTimer timerWithTimeInterval:0.12 repeats:YES block:^(NSTimer *timer) {
         typeof(self) overlay = weakSelf;
@@ -873,11 +923,11 @@ static CAKeyframeAnimation *motion(SGLaunchTiming t, NSString *path, id from, id
         if (overlay.window.subviews.lastObject != overlay) [overlay.window bringSubviewToFront:overlay];
         BOOL ready = launchDestinationReady(overlay.window, overlay);
         // Don't expose a partially mounted shelf on its first layout turn.
-        if (ready && overlay->_readyLastSample) [overlay dismiss];
+        if (ready && overlay->_readyLastSample) finishWait();
         overlay->_readyLastSample = ready;
     }];
     // Core Animation can retain a finished handoff animation until another layer update.
-    _poll.fireDate = [NSDate dateWithTimeIntervalSinceNow:kSGLaunchScreenDissolve];
+    _poll.fireDate = [NSDate dateWithTimeIntervalSinceNow:kSGLaunchScreenDissolve + (seekArtwork ? kCoverRise : 0)];
     [NSRunLoop.mainRunLoop addTimer:_timeout forMode:NSRunLoopCommonModes];
     [NSRunLoop.mainRunLoop addTimer:_poll forMode:NSRunLoopCommonModes];
 }
@@ -885,9 +935,15 @@ static CAKeyframeAnimation *motion(SGLaunchTiming t, NSString *path, id from, id
 - (void)startAnimationWithHandoff:(BOOL)coldLaunch limit:(NSTimeInterval)limit {
     CFTimeInterval delay = coldLaunch ? kSGLaunchScreenDissolve : 0;
     _waiting = coldLaunch && SGLaunchAnimationWaitForHome();
+    BOOL seekArtwork = !_reduceMotion && _resolvedStyle == SGLaunchAnimationStyleLastPlayed && sg_artworkTarget;
+    if (_waiting || seekArtwork) {
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(backgrounded:)
+            name:UIApplicationDidEnterBackgroundNotification object:nil];
+    }
+    if (seekArtwork && !coldLaunch && [self flyToArtwork]) return;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    if (!_waiting) {
+    if (!_waiting && !(seekArtwork && coldLaunch)) {
         [CATransaction setCompletionBlock:^{ [self finishAndCleanup]; }];
         self.layer.opacity = 0;
     }
@@ -934,7 +990,21 @@ static CAKeyframeAnimation *motion(SGLaunchTiming t, NSString *path, id from, id
                 transition(@"opacity", @1, @0, 0, t.rise, kCAMediaTimingFunctionEaseOut)]);
             break;
         case SGLaunchAnimationStyleLastPlayed:
-            t = (SGLaunchTiming){delay, 0.32, 0.36, 0.80, _waiting};
+            if (seekArtwork && coldLaunch && !_waiting) {
+                // Let the bar mount during the existing rise, without waiting for Home.
+                [CATransaction setCompletionBlock:^{
+                    if (self.finished || [self flyToArtwork]) return;
+                    [UIView animateWithDuration:kCoverExit animations:^{
+                        self.alpha = 0;
+                        self->_heroView.transform = CGAffineTransformMakeScale(1.18, 1.18);
+                    } completion:^(BOOL finished) { [self finishAndCleanup]; }];
+                }];
+                t = (SGLaunchTiming){delay, kCoverRise, kCoverRise, kCoverRise};
+                play(_heroView.layer, t, @[transition(scale, @0.90, @1, 0, kCoverRise, kCAMediaTimingFunctionEaseOut)]);
+                [CATransaction commit];
+                return;
+            }
+            t = (SGLaunchTiming){delay, 0.32, kCoverRise, kCoverRise + kCoverExit, _waiting};
             play(_heroView.layer, t, @[motion(t, scale, @0.90, @1.02, @1.18)]);
             break;
         case SGLaunchAnimationStyleVinyl: {
@@ -1014,6 +1084,8 @@ static CAKeyframeAnimation *motion(SGLaunchTiming t, NSString *path, id from, id
 - (void)finishAndCleanup {
     if (self.finished) return;
     self.finished = YES;
+    _hiddenArtwork.hidden = NO;
+    _hiddenArtwork = nil;
     self.userInteractionEnabled = NO;
     [self stopWaiting];
     [_handoff.layer removeAllAnimations];
@@ -1025,6 +1097,8 @@ static CAKeyframeAnimation *motion(SGLaunchTiming t, NSString *path, id from, id
     for (CALayer *layer in _waveLayers) [layer removeAllAnimations];
     [_sheenLayer removeAllAnimations];
     [_heroView.layer removeAllAnimations];
+    [_backdropView.layer removeAllAnimations];
+    if (_resolvedStyle == SGLaunchAnimationStyleLastPlayed) [_heroView.subviews.firstObject.layer removeAllAnimations];
     [_secondaryView.layer removeAllAnimations];
     for (UIView *drop in _dropletViews) [drop.layer removeAllAnimations];
     if (sg_activeOverlay == self) sg_activeOverlay = nil;

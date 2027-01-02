@@ -8,6 +8,7 @@
 #import "SGLosslessFileGeneration.h"
 #import "SGLosslessFormat.h"
 #import "Core/SGCore.h"
+#import "Shared/AutoMix/SGAutoMixEngine.h"
 #import "Shared/Player/SpeedPitch.h"
 #import <Accelerate/Accelerate.h>
 #import <stdatomic.h>
@@ -64,9 +65,16 @@ static float (*sg_ring)[kRing];
 static _Atomic uint64_t sg_ringStart, sg_ringEnd;
 // Where the render thread reads, so the writer never overwrites it.
 static _Atomic uint64_t sg_readAt;
+static _Atomic uint64_t sg_refillAt;
+static void *sg_refillSignal;
 
 static bool ringRead(uint64_t at, UInt32 frames, float *l, float *r) {
     atomic_store_explicit(&sg_readAt, at, memory_order_relaxed);
+    // A 2x pull can cross low water midway through a 1x park. No polling while paused or scheduled.
+    uint64_t refill = atomic_load(&sg_refillAt);
+    if (refill && at >= refill && SGAutoMixGatherPull() &&
+        atomic_compare_exchange_strong(&sg_refillAt, &refill, 0))
+        dispatch_source_merge_data((__bridge dispatch_source_t)sg_refillSignal, 1);
     // fill publishes the new start before the end on a skip. Reading end first
     // cannot combine the old start with the new end and admit the skipped gap.
     uint64_t end = atomic_load(&sg_ringEnd);
@@ -446,11 +454,17 @@ static void fill(Reader reader, uint64_t end, uint64_t token, uint64_t epoch, di
         }
         if (end + kChunk > reading + kRing - kChunk) parked = YES;
         uint64_t buffered = end > reading ? end - reading : 0;
-        // Half a ring remains for burst pulls, scheduling and decode; source invalidations signal wake via retire().
+        // Arm before sampling the cursor again so a crossing cannot race the wait.
         const uint64_t lowWater = kRing / 2;
         if (parked && buffered > lowWater) {
-            double seconds = (buffered - lowWater) / rate;
+            atomic_store(&sg_refillAt, end - lowWater);
+            if (atomic_load(&sg_readAt) >= end - lowWater) {
+                atomic_store(&sg_refillAt, 0);
+                continue;
+            }
+            double seconds = MAX(0.05, (buffered - lowWater) / rate);
             dispatch_semaphore_wait(wake, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)));
+            atomic_store(&sg_refillAt, 0);
             continue;
         }
         parked = NO;
@@ -478,6 +492,10 @@ static void stopPlaying(void) {
     quiesce();
     if (sg_writer) dispatch_group_wait(sg_writer, DISPATCH_TIME_FOREVER);
     sg_writer = nil;
+    if (sg_refillSignal) {
+        dispatch_source_cancel((__bridge_transfer dispatch_source_t)sg_refillSignal);
+        sg_refillSignal = NULL;
+    }
     free(sg_ring);
     sg_ring = NULL;
 }
@@ -594,6 +612,10 @@ static NSDictionary *anchor(uint64_t token, uint64_t epoch, NSString *path, doub
     dispatch_sync(control(), ^{
         if (sg_reservedEpoch != epoch || !SGLosslessCurrent(token, epoch)) return;
         dispatch_semaphore_t wake = sg_wake = dispatch_semaphore_create(0);
+        dispatch_source_t refill = dispatch_source_create(DISPATCH_SOURCE_TYPE_DATA_ADD, 0, 0, control());
+        dispatch_source_set_event_handler(refill, ^{ dispatch_semaphore_signal(wake); });
+        dispatch_resume(refill);
+        sg_refillSignal = (__bridge_retained void *)refill;
         dispatch_group_t group = sg_writer = dispatch_group_create();
         dispatch_group_enter(group);
         NSThread *writer = [[NSThread alloc] initWithBlock:^{

@@ -4,6 +4,18 @@
 static char chipsKey;
 static Class rowClass, nestedClass, pillClass, secondaryClass;
 static void (^glassLayout)(UIView *, dispatch_block_t);
+static void (^glassButton)(UIButton *);
+
+@interface SGFilterChipButton : UIButton
+@end
+
+@implementation SGFilterChipButton
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    // UIButton can insert its title or image at index zero during layout.
+    if (glassButton) glassButton(self);
+}
+@end
 
 @implementation SGFilterChips {
     __weak UIView *_list;
@@ -12,7 +24,10 @@ static void (^glassLayout)(UIView *, dispatch_block_t);
     BOOL _present;
 }
 
-+ (void)useGlassLayout:(void (^)(UIView *, dispatch_block_t))layout { glassLayout = [layout copy]; }
++ (void)useGlassLayout:(void (^)(UIView *, dispatch_block_t))layout styleButton:(void (^)(UIButton *))style {
+    glassLayout = [layout copy];
+    glassButton = [style copy];
+}
 
 + (BOOL)selected:(UIView *)pill {
     CGColorRef paint = pill.layer.backgroundColor;
@@ -29,7 +44,7 @@ static void (^glassLayout)(UIView *, dispatch_block_t);
     self.accessibilityIdentifier = @"Retrine.Liked.FilterChips";
     for (UIView *child in self.subviews) [child removeFromSuperview];
     for (NSUInteger i = 0; i < actions.count; i++) {
-        UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem primaryAction:actions[i]];
+        UIButton *button = [SGFilterChipButton buttonWithType:UIButtonTypeSystem primaryAction:actions[i]];
         if (i < menus.count) button.menu = menus[i];
         else {
             button.accessibilityLabel = actions[i].title;
@@ -93,14 +108,19 @@ static void (^glassLayout)(UIView *, dispatch_block_t);
     CGFloat gap = 8, height = last.bounds.size.height, x = gap;
     for (UIButton *button in self.subviews) {
         if (label) {
-            if (![button.titleLabel.font isEqual:label.font]) button.titleLabel.font = label.font;
+            if (!button.menu) {
+                [button setPreferredSymbolConfiguration:[UIImageSymbolConfiguration configurationWithFont:label.font]
+                                         forImageInState:UIControlStateNormal];
+            } else if (![button.titleLabel.font isEqual:label.font]) button.titleLabel.font = label.font;
             button.tintColor = label.textColor;
         }
-        button.backgroundColor = pill.backgroundColor ?: [UIColor.whiteColor colorWithAlphaComponent:0.14];
-        button.layer.cornerRadius = height / 2;
         CGFloat width = button.menu ? ceil(button.titleLabel.intrinsicContentSize.width) + 32 : height;
         CGRect frame = CGRectMake(x, 0, width, height);
         if (!CGRectEqualToRect(button.frame, frame)) button.frame = frame;
+        if (!glassButton) {
+            button.backgroundColor = pill.backgroundColor ?: [UIColor.whiteColor colorWithAlphaComponent:0.14];
+            button.layer.cornerRadius = height / 2;
+        }
         x += width + gap;
     }
     _base = CGRectGetMaxX(last.frame);

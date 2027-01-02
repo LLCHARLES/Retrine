@@ -23,20 +23,26 @@ static BOOL untestedChip(void) {
 
 @interface SGSingModelPicker : SGModelPicker
 @property (nonatomic, copy) NSString *instrumentsLine;
+@property (nonatomic, copy) NSArray<NSString *> *names;
 @end
 
 SGModRow *SGSingModelRow(NSString *instrumentsLine, dispatch_block_t changed) {
     NSString *title = SGL(@"settings.karaoke.model.row.title", @"Voice model");
     NSArray *titles = @[SGL(@"settings.karaoke.model.name.full", @"Best quality"), SGL(@"settings.karaoke.model.name.light", @"Light"),
-                        SGL(@"settings.karaoke.model.instruments", @"Instruments"), SGL(@"settings.karaoke.model.combined", @"Combined")];
+                        SGL(@"settings.karaoke.model.instruments", @"Instruments"), SGL(@"settings.karaoke.model.combined", @"Combined"),
+                        SGL(@"settings.karaoke.model.six", @"SingSix")];
+    NSArray *segments = @[SGL(@"settings.karaoke.model.short.full", @"Best"), SGL(@"settings.karaoke.model.short.light", @"Light"),
+                          SGL(@"settings.karaoke.model.short.stems", @"Stems"), SGL(@"settings.karaoke.model.short.combined", @"Duo"),
+                          titles[SGSingModelSix]];
     SGModRow *row = SGStatRow(title, nil);
     row.searchIdentifier = SGKeySingModel;
-    row.searchKeywords = [[titles arrayByAddingObjectsFromArray:@[SGL(@"settings.karaoke.model.action.remove", @"Remove voice model"),
+    row.searchKeywords = [[[titles arrayByAddingObjectsFromArray:segments] arrayByAddingObjectsFromArray:@[SGL(@"settings.karaoke.model.action.remove", @"Remove voice model"),
                                                                 SGL(@"settings.karaoke.model.others", @"Remove the other models")]] componentsJoinedByString:@" "];
     __block SGSingModelPicker *picker;
     row.cell = ^UITableViewCell *(UITableView *table) {
         if (!picker) {
-            picker = [[SGSingModelPicker alloc] initWithStore:SGSingModels() titles:titles name:title changed:changed];
+            picker = [[SGSingModelPicker alloc] initWithStore:SGSingModels() titles:segments name:title changed:changed];
+            picker.names = titles;
             picker.instrumentsLine = instrumentsLine;
         }
         [picker refresh];
@@ -52,6 +58,12 @@ SGModRow *SGSingModelRow(NSString *instrumentsLine, dispatch_block_t changed) {
 - (NSString *)missing { return SGSingOSSupported() ? nil : SGSingMissing(); }
 
 - (NSString *)summaryOf:(NSInteger)model {
+    return [NSString stringWithFormat:@"%@ · %@", _names[model], [self detailOf:model]];
+}
+
+- (NSString *)detailOf:(NSInteger)model {
+    if (model == SGSingModelSix)
+        return SGL(@"settings.karaoke.model.six_note", @"Separates vocals, drums, bass, guitar and piano. Other is what remains.");
     if (chip() && model == SGSingModelFull) {
         return [NSString stringWithFormat:untestedChip() ? SGL(@"settings.karaoke.model.chip.slow", @"The full model. Your %@ chip may not keep up with it")
             : SGL(@"settings.karaoke.model.chip.full", @"The full model, recommended for your %@ chip"), chip()];
@@ -68,8 +80,12 @@ SGModRow *SGSingModelRow(NSString *instrumentsLine, dispatch_block_t changed) {
 // (harness/sing/README.md); the light one scored under the full one on speech and was heard to be well under. A rank,
 // not a measure, so three steps. No speed: none of them is timed on an iPhone but Light, which was no faster than the full one.
 - (NSString *)meterTitle { return (SGL(@"settings.karaoke.model.removal", @"Voice removal")); }
-- (NSInteger)stepsOf:(NSInteger)model { return model == SGSingModelFull || model == SGSingModelCombined ? 3 : model == SGSingModelStems ? 2 : 1; }
+- (NSInteger)stepsOf:(NSInteger)model {
+    if (model == SGSingModelSix) return 0; // No comparable vocal-removal score.
+    return model == SGSingModelFull || model == SGSingModelCombined ? 3 : model == SGSingModelStems ? 2 : 1;
+}
 - (NSString *)wordOf:(NSInteger)model {
+    if (model == SGSingModelSix) return SGL(@"settings.karaoke.model.unrated", @"Not rated");
     return ([self stepsOf:model] == 3 ? SGL(@"settings.karaoke.model.cleanest", @"Cleanest") : model == SGSingModelStems ? SGL(@"settings.karaoke.model.clean", @"Clean") : SGL(@"settings.karaoke.model.least_clean", @"Least clean"));
 }
 
@@ -90,9 +106,9 @@ SGModRow *SGSingModelRow(NSString *instrumentsLine, dispatch_block_t changed) {
 - (NSString *)downloadMessageAfter:(NSString *)failure {
     NSString *message = [NSString stringWithFormat:SGL(@"settings.karaoke.model.download.message", @"%@%@%@ from Hugging Face. It waits for Wi-Fi unless you let it use cellular. It stays on this iPhone, and no audio leaves it."),
                          failure, self.update ? SGL(@"settings.karaoke.model.download.updatenote", @"The new voice model runs on the Neural Engine, faster and cooler, and Karaoke keeps the one it has until it is in. ") : @"",
-                         self.store.downloadText];
+                         self.store.chosen == SGSingModelSix ? [NSString stringWithFormat:@"%@ · %@", _names[SGSingModelSix], self.store.downloadText] : self.store.downloadText];
     if (!untestedChip()) return message;
-    return [message stringByAppendingFormat:[self stepsOf:self.store.chosen] < 3
+    return [message stringByAppendingFormat:(self.store.chosen == SGSingModelStems || self.store.chosen == SGSingModelLight)
         ? SGL(@"settings.karaoke.model.chip.warning_small", @"\n\nKaraoke is tested on the iPhone 15 Pro. Your %@ chip may not keep up, even with a small model.")
         : SGL(@"settings.karaoke.model.chip.warning_full", @"\n\nKaraoke is tested on the iPhone 15 Pro. Your %@ chip may not keep up; the light model has a better chance."), chip()];
 }

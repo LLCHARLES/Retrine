@@ -124,10 +124,12 @@ static const NSTimeInterval kBrowseHold = 3;   // after scrolling by hand, how l
 
 // Plain text has no song to follow back to: it stays where it was scrolled to, as a page of text does.
 - (void)scrollViewDidEndDragging:(UIScrollView *)scrollView willDecelerate:(BOOL)decelerate {
+    if (_plain && !decelerate) [self stir];
     if (_browsing && !decelerate && !_plain) [self performSelector:@selector(followSong) withObject:nil afterDelay:kBrowseHold];
 }
 
 - (void)scrollViewDidEndDecelerating:(UIScrollView *)scrollView {
+    if (_plain) [self stir];
     if (_browsing && !_plain) [self performSelector:@selector(followSong) withObject:nil afterDelay:kBrowseHold];
 }
 
@@ -163,6 +165,7 @@ static const NSTimeInterval kBrowseHold = 3;   // after scrolling by hand, how l
     _syncingSung = YES;
     if (_tops.count) [self arrangeAt:now glide:NO];
     _browsing = NO;
+    [self emphasizeWritersAt:now];
     _pinnedVerse = nil;
     _browseRevealed = nil;
     [self updateBrowseTime];

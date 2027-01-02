@@ -130,6 +130,14 @@ static NSMutableDictionary *infoAt(NSURL *root) {
     return [info isKindOfClass:NSMutableDictionary.class] ? info : nil;
 }
 
+NSString *SGUpdaterFrameworkExecutable(NSURL *framework) {
+    NSDictionary *info = infoAt(framework);
+    NSString *name = info[@"CFBundleExecutable"];
+    if (!matches(info[@"CFBundleIdentifier"], @"[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*") ||
+        !matches(name, @"[^/\\x00]+") || [name isEqual:@"."] || [name isEqual:@".."]) return nil;
+    return name;
+}
+
 static BOOL saveInfo(NSDictionary *info, NSURL *root) {
     NSData *data = [NSPropertyListSerialization dataWithPropertyList:info format:NSPropertyListBinaryFormat_v1_0
                                                              options:0 error:NULL];
@@ -237,31 +245,34 @@ static BOOL mergeActions(NSURL *app, NSURL *extensions) {
     return [[NSJSONSerialization dataWithJSONObject:merged options:0 error:NULL] writeToURL:file atomically:YES];
 }
 
-static BOOL restoreWidget(NSURL *installed, NSURL *plugins, NSDictionary *info, NSProgress *progress) {
-    NSURL *source = child(installed, @"PlugIns/WidgetExtension.appex");
-    NSURL *widget = child(plugins, @"WidgetExtension.appex");
-    if (!makeDirectory(widget) || !SGUpdaterClone(source, widget, progress)) return NO;
-    NSMutableDictionary *ext = infoAt(widget);
+static BOOL restoreExtension(NSURL *source, NSURL *target, NSString *host, NSDictionary *info,
+                             NSMutableSet *identifiers, BOOL widget, NSProgress *progress) {
+    struct stat st;
+    if (lstat(source.fileSystemRepresentation, &st) || !S_ISDIR(st.st_mode)) return NO;
+    NSMutableDictionary *ext = infoAt(source);
     NSString *identifier = ext[@"CFBundleIdentifier"];
+    NSString *name = ext[@"CFBundleExecutable"];
     NSDictionary *attributes = ext[@"NSExtension"];
-    NSString *host = infoAt(installed)[@"CFBundleIdentifier"];
-    if (![ext[@"CFBundleExecutable"] isEqual:@"WidgetExtension"] || ![ext[@"CFBundlePackageType"] isEqual:@"XPC!"] ||
-        ![attributes isKindOfClass:NSDictionary.class] || ![attributes[@"NSExtensionPointIdentifier"] isEqual:@"com.apple.widgetkit-extension"] ||
+    if (![ext[@"CFBundlePackageType"] isEqual:@"XPC!"] || ![attributes isKindOfClass:NSDictionary.class] ||
+        !matches(attributes[@"NSExtensionPointIdentifier"], @"[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+") ||
+        (widget && (![name isEqual:@"WidgetExtension"] || ![attributes[@"NSExtensionPointIdentifier"] isEqual:@"com.apple.widgetkit-extension"])) ||
+        !matches(name, @"[^/\\x00]+") || [name isEqual:@"."] || [name isEqual:@".."] ||
         ![identifier isKindOfClass:NSString.class] || ![host isKindOfClass:NSString.class] ||
-        ![identifier hasPrefix:[host stringByAppendingString:@"."]] ||
-        !SGUpdaterExtension(child(widget, @"WidgetExtension"), YES)) return NO;
-    ext[@"CFBundleIdentifier"] = [info[@"CFBundleIdentifier"] stringByAppendingString:[identifier substringFromIndex:host.length]];
+        ![identifier hasPrefix:[host stringByAppendingString:@"."]]) return NO;
+    NSString *updated = [info[@"CFBundleIdentifier"] stringByAppendingString:[identifier substringFromIndex:host.length]];
+    if (!matches(updated, @"[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+") || [identifiers containsObject:updated.lowercaseString] ||
+        !SGUpdaterClone(source, target, name, progress) || !SGUpdaterExtension(child(target, name), widget)) return NO;
+    ext[@"CFBundleIdentifier"] = updated;
     ext[@"CFBundleShortVersionString"] = info[@"CFBundleShortVersionString"];
     ext[@"CFBundleVersion"] = info[@"CFBundleVersion"];
-    return saveInfo(ext, widget);
+    if (!saveInfo(ext, target)) return NO;
+    [identifiers addObject:updated.lowercaseString];
+    return YES;
 }
 
-static BOOL installExtensions(NSURL *app, NSURL *extensions, NSDictionary *info, NSURL *widgetSource, NSProgress *progress) {
+static BOOL installExtensions(NSURL *app, NSURL *extensions, NSDictionary *info, NSMutableSet *identifiers) {
     NSURL *plugins = child(app, @"PlugIns");
     if (!makeDirectory(plugins)) return NO;
-    BOOL spotify = widgetSource && exists(child(widgetSource, @"PlugIns/WidgetExtension.appex"));
-    if (spotify && !restoreWidget(widgetSource, plugins, info, progress)) return NO;
-    [progress setUserInfoObject:@(spotify) forKey:SGUpdaterSpotifyWidgetKey];
     for (NSString *name in @[@"SpotifyGlassLiveActivity", @"OpenInRetrine", @"OpenInRetrineSafari"]) {
         NSString *folder = [name stringByAppendingString:@".appex"];
         NSURL *src = child(extensions, folder);
@@ -273,7 +284,9 @@ static BOOL installExtensions(NSURL *app, NSURL *extensions, NSDictionary *info,
                                                                          withString:info[@"CFBundleIdentifier"]];
         ext[@"CFBundleShortVersionString"] = info[@"CFBundleShortVersionString"];
         ext[@"CFBundleVersion"] = info[@"CFBundleVersion"];
-        if (!saveInfo(ext, src) || !move(src, child(plugins, folder))) return NO;
+        NSString *key = [ext[@"CFBundleIdentifier"] lowercaseString];
+        if ([identifiers containsObject:key] || !saveInfo(ext, src) || !move(src, child(plugins, folder))) return NO;
+        [identifiers addObject:key];
     }
     return mergeActions(app, extensions);
 }
@@ -290,7 +303,7 @@ static BOOL installLibraries(NSURL *app, NSURL *installed, NSURL *kit, NSURL *va
     }
     if (substrate) {
         NSURL *framework = child(app, SGUpdaterSubstratePath);
-        if (local && (!makeDirectory(framework) || !SGUpdaterClone(child(installed, SGUpdaterSubstratePath), framework, progress))) return NO;
+        if (local && (!makeDirectory(framework) || !SGUpdaterClone(child(installed, SGUpdaterSubstratePath), framework, nil, progress))) return NO;
         if (!exists(child(framework, @"CydiaSubstrate"))) return NO;
     }
     return YES;
@@ -329,7 +342,7 @@ NSURL *SGUpdaterStage(NSString *version, NSURL *localIPA, NSString *expectedSpot
     NSURL *installed = NSBundle.mainBundle.bundleURL;
     progress.localizedAdditionalDescription = local ? SGL(@"updater.stage.ipa", @"Invalid or unsupported decrypted Spotify IPA.") :
                                                      SGL(@"updater.stage.clone", @"Cannot clone this Retrine installation.");
-    if (!(local ? SGUpdaterExtractIPA(localIPA, app, NO, progress) : SGUpdaterClone(installed, app, progress))) return nil;
+    if (!(local ? SGUpdaterExtractIPA(localIPA, app, NO, progress) : SGUpdaterClone(installed, app, nil, progress))) return nil;
     NSMutableDictionary *info = spotify(app, local, YES);
     if (!info || progress.cancelled || (local && ![expectedSpotifyVersion isEqual:info[@"CFBundleShortVersionString"]])) return nil;
     NSDictionary *original = [info copy];
@@ -359,15 +372,27 @@ NSURL *SGUpdaterStage(NSString *version, NSURL *localIPA, NSString *expectedSpot
         if (exists(child(app, name)) && !move(child(child(kit, @"icons"), name), child(app, name))) return nil;
     }
     [progress setUserInfoObject:@NO forKey:SGUpdaterSpotifyWidgetKey];
-    if (keepExtensions && !installExtensions(app, child(kit, @"extension"), info,
-                                              keepWidgets && !local ? installed : nil, progress)) return nil;
+    NSMutableSet *identifiers = [NSMutableSet set];
+    if (keepExtensions && !installExtensions(app, child(kit, @"extension"), info, identifiers)) return nil;
     NSURL *plugins = child(installed, @"PlugIns");
     NSMutableArray *omitted = [NSMutableArray array];
     if (exists(plugins)) {
         NSArray *names = [NSFileManager.defaultManager contentsOfDirectoryAtPath:plugins.path error:NULL];
         if (!names) return nil;
         for (NSString *name in names) {
-            if ([name.pathExtension isEqual:@"appex"] && !exists(child(child(app, @"PlugIns"), name))) [omitted addObject:name];
+            if (progress.cancelled) return nil;
+            NSURL *target = child(child(app, @"PlugIns"), name);
+            if (![name.pathExtension isEqual:@"appex"] || exists(target)) continue;
+            BOOL widget = [name isEqual:@"WidgetExtension.appex"];
+            if (keepExtensions && !local && (!widget || keepWidgets)) {
+                if (!makeDirectory(target)) return nil;
+                if (restoreExtension(child(plugins, name), target, original[@"CFBundleIdentifier"], info, identifiers, widget, progress)) {
+                    if (widget) [progress setUserInfoObject:@YES forKey:SGUpdaterSpotifyWidgetKey];
+                    continue;
+                }
+                if (![NSFileManager.defaultManager removeItemAtURL:target error:NULL]) return nil;
+            }
+            [omitted addObject:name];
         }
     }
     [progress setUserInfoObject:omitted.copy forKey:SGUpdaterOmittedPluginsKey];

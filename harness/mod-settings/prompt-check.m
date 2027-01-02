@@ -4,6 +4,7 @@
 #import "Settings/SGModPage.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 #import "../harness-fail.h"
+#import "../harness-wait.h"
 
 static UIView *promptView(UIView *root, Class type) {
     if ([root isKindOfClass:type]) return root;
@@ -52,6 +53,74 @@ static NSIndexPath *promptPath(SGModPage *page, NSString *title) {
     }
     HARNESS_FAIL(@"prompt row was not rendered");
 }
+static void checkMirrorRow(SGModPage *page, NSString *expected, void (^opened)(UIAlertController *)) {
+    UITableView *table = page.tableView;
+    NSIndexPath *path = promptPath(page, @"LRCLIB server");
+    [table scrollToRowAtIndexPath:path atScrollPosition:UITableViewScrollPositionMiddle animated:NO];
+    [table layoutIfNeeded];
+    UITableViewCell *cell = [table cellForRowAtIndexPath:path];
+    HARNESS_CHECK(SGViewRedactsDiagnosticText(cell));
+    UILabel *value = (id)promptView(cell.accessoryView, UILabel.class);
+    UIListContentConfiguration *content = (id)cell.contentConfiguration;
+    HARNESS_CHECK([value.text isEqual:expected] || [content.secondaryText isEqual:expected]);
+    [table.delegate tableView:table didSelectRowAtIndexPath:path];
+    HarnessWhen(@"LRCLIB alert", ^BOOL {
+        UIViewController *shown = page.navigationController.presentedViewController;
+        return [shown isKindOfClass:UIAlertController.class] && shown.viewIfLoaded.window && !shown.transitionCoordinator;
+    }, ^{
+        UIAlertController *alert = (id)page.navigationController.presentedViewController;
+        HARNESS_CHECK(SGViewRedactsDiagnosticText(alert.view) && SGViewRedactsDiagnosticText(alert.textFields.firstObject));
+        opened(alert);
+    });
+}
+
+static void chooseServerAction(UIAlertController *alert, UIAlertAction *action, dispatch_block_t done) {
+    HARNESS_CHECK(action.enabled);
+    void (^handler)(UIAlertAction *) = [action valueForKey:@"handler"];
+    HARNESS_CHECK(handler);
+    handler(action);
+    [alert dismissViewControllerAnimated:NO completion:done];
+}
+
+void SGCheckLrcLibUI(UINavigationController *nav, dispatch_block_t done) {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    [defaults removeObjectForKey:SGKeyLrcLibBaseURL];
+    SGModPage *page = (id)SGLyricsSettingsPage();
+    [nav pushViewController:page animated:NO];
+    HarnessWhen(@"Lyrics page", ^BOOL { return page.viewIfLoaded.window && !nav.transitionCoordinator; }, ^{
+        checkMirrorRow(page, @"Default", ^(UIAlertController *alert) {
+            UITextField *field = alert.textFields.firstObject;
+            HARNESS_CHECK([field.placeholder isEqual:@"https://lrclib.net"] && field.keyboardType == UIKeyboardTypeURL);
+            UIAlertAction *save = alert.actions.firstObject;
+            HARNESS_CHECK([save.title isEqual:@"Save"] && !save.enabled);
+            field.text = @"HTTP://Box.LOCAL/";
+            [field sendActionsForControlEvents:UIControlEventEditingChanged];
+            HARNESS_CHECK(save.enabled);
+            field.text = @"http://public.example";
+            [field sendActionsForControlEvents:UIControlEventEditingChanged];
+            HARNESS_CHECK(!save.enabled && ![defaults objectForKey:SGKeyLrcLibBaseURL]);
+            field.text = @"HTTP://Box.LOCAL/";
+            [field sendActionsForControlEvents:UIControlEventEditingChanged];
+            chooseServerAction(alert, save, ^{
+                HARNESS_CHECK([[defaults objectForKey:SGKeyLrcLibBaseURL] isEqual:@"http://box.local"]);
+                checkMirrorRow(page, @"http://box.local", ^(UIAlertController *edited) {
+                    HARNESS_CHECK([edited.textFields.firstObject.text isEqual:@"http://box.local"]);
+                    UIAlertAction *reset = nil;
+                    for (UIAlertAction *action in edited.actions) if ([action.title isEqual:@"Reset to default"]) reset = action;
+                    chooseServerAction(edited, reset, ^{
+                        HARNESS_CHECK(![defaults objectForKey:SGKeyLrcLibBaseURL]);
+                        checkMirrorRow(page, @"Default", ^(UIAlertController *restored) {
+                            HARNESS_CHECK(!restored.textFields.firstObject.text.length);
+                            NSLog(@"[harness] LRCLIB validation, save and reset passed");
+                            done();
+                        });
+                    });
+                });
+            });
+        });
+    });
+}
+
 static void promptValue(SGModPage *page, SGModRow *row, NSString *expected) {
     NSIndexPath *path = promptPath(page, row.title);
     [page.tableView scrollToRowAtIndexPath:path atScrollPosition:UITableViewScrollPositionMiddle animated:NO];

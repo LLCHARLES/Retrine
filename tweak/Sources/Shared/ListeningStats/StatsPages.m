@@ -104,8 +104,8 @@ static NSArray *seriesColors(void) {
     CGFloat x = [touch locationInView:self].x;
     if (x >= 0 && x < self.bounds.size.width) [self showPointAtIndex:(NSUInteger)(x * self.labels.count / self.bounds.size.width)];
 }
-- (BOOL)beginTracking:(UITouch *)touch withEvent:(UIEvent *)event { [self pick:touch]; return YES; }
-- (BOOL)continueTracking:(UITouch *)touch withEvent:(UIEvent *)event { [self pick:touch]; return YES; }
+- (BOOL)beginTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event { [self pick:touch]; return YES; }
+- (BOOL)continueTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event { [self pick:touch]; return YES; }
 - (void)drawRect:(CGRect)rect {
     CGFloat slot = self.bounds.size.width / self.labels.count, height = self.bounds.size.height - 10;
     if (self.bars.count) {

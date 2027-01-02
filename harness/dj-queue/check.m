@@ -98,6 +98,7 @@ void SGPlayerEndDJMute(uint64_t token) { if (token == activeMute) activeMute = 0
 @property NSUInteger jumps, prompts, writes, pauses, reads, adds;
 @property(copy) dispatch_block_t onJump;
 @property BOOL rejectWrite;
+@property BOOL rejectJump;
 @property SPTPlayerTrack *jumpTarget;
 @property(copy) void (^fetch)(void (^)(id));
 @property id physicalQueue;
@@ -115,7 +116,7 @@ void SGPlayerEndDJMute(uint64_t token) { if (token == activeMute) activeMute = 0
     return @YES;
 }
 - (id)pause:(id)options { self.pauses++; return [super pause:options]; }
-- (id)skipToNextTrackWithOptions:(id)options track:(id)track { self.jumpTarget = track; self.jumps++; if (self.onJump) self.onJump(); return @YES; }
+- (id)skipToNextTrackWithOptions:(id)options track:(id)track { self.jumpTarget = track; self.jumps++; if (self.onJump) self.onJump(); return self.rejectJump ? nil : @YES; }
 - (id)skipToNextTrackWithOptions:(id)options { return [self skipToNextTrackWithOptions:options track:nil]; }
 @end
 @interface _TtC23NowPlaying_PlatformImpl28StatefulPlayerImplementation : NSObject
@@ -491,15 +492,35 @@ static void unconfirmedTap(void) {
     enter(); sWrapper = source;
     SPTPlayerTrack *target = source.state.future[1];
     HARNESS_CHECK(arrangeByDrag(reader.rows,1,0)); (void)rows();
+    UITableView *table = [UITableView new]; attach(table);
+    id vc = [_TtC14Queue_ViewImpl19QueueViewController new]; [vc setView:table]; [vc viewDidAppear:NO];
+    __block NSMutableArray *picks = [NSMutableArray array];
+    id token = [NSNotificationCenter.defaultCenter addObserverForName:SGDJQueueDidSelectTrackNotification
+        object:vc queue:nil usingBlock:^(NSNotification *note) { [picks addObject:note.userInfo]; }];
     [source.state setValue:@[source.state.future[0],source.state.future[2]] forKey:@"future"];
-    HARNESS_CHECK(advanceTo(target,YES) && [source.requested.UID isEqual:target.UID]);
+    [SGDJFixture show:@[@"b",@"a",@"c"] on:dataSource];
+    [vc tableView:table didSelectRowAtIndexPath:row(0)];
+    HARNESS_CHECK(sIntent && [source.requested.UID isEqual:target.UID] && !picks.count);
     SGDJPlaybackIntent *old = sIntent;
     expireIntent(old,old.deadline);
     queueAhead();
-    HARNESS_CHECK([rows() containsObject:@"b"] && source.jumps == 0);
-    HARNESS_CHECK(advanceTo(source.state.future[0],NO));
+    HARNESS_CHECK([rows() containsObject:@"b"] && source.jumps == 0 && !picks.count);
+    SPTPlayerTrack *a = source.state.future[0], *c = source.state.future[1];
+    [SGDJFixture show:@[@"b",@"a",@"c"] on:dataSource];
+    [vc tableView:table didSelectRowAtIndexPath:row(1)];
     expireIntent(old,old.deadline);
-    HARNESS_CHECK(source.jumps == 1);
+    HARNESS_CHECK(source.jumps == 1 && !picks.count);
+    reportCurrent(a,@[c]);
+    reportCurrent(a,@[c]);
+    HARNESS_CHECK(picks.count == 1 && picks.firstObject[SGDJQueueSelectedTrackKey] == a &&
+                  [[picks.firstObject[SGDJQueuePreviousTrackKey] UID] isEqual:@"cur"]);
+    [SGDJFixture show:@[@"c"] on:dataSource];
+    source.rejectJump = YES;
+    [vc tableView:table didSelectRowAtIndexPath:row(0)];
+    HARNESS_CHECK(source.jumpTarget == c && picks.count == 1);
+    reportCurrent(c,@[]);
+    HARNESS_CHECK(picks.count == 1);
+    [NSNotificationCenter.defaultCenter removeObserver:token];
 }
 
 static void editLifetime(void) {
@@ -1396,9 +1417,20 @@ static void nativeDJEdits(void) {
     queue = source.physicalQueue; (void)rows(); move(4,2);
     HARNESS_CHECK(([rows() isEqual:@[@"q2",@"q1",@"c",@"a",@"b"]]) && source.writes == 1);
     queue.nextTracks = @[]; (void)rows(); sWrapper = source;
+    __block NSUInteger picks = 0;
+    id token = [NSNotificationCenter.defaultCenter addObserverForName:SGDJQueueDidSelectTrackNotification
+        object:vc queue:nil usingBlock:^(NSNotification *note) {
+        ++picks;
+    }];
+    HARNESS_CHECK(SGDJQueueHandlesSelection());
+    [SGDJFixture show:@[@"c",@"unknown",@"a"] on:dataSource];
+    [vc tableView:table didSelectRowAtIndexPath:path(1)];
+    HARNESS_CHECK(!picks && !source.jumps && !vc.nativeTaps);
     [SGDJFixture show:@[@"c",@"b",@"a"] on:dataSource];
     [vc tableView:table didSelectRowAtIndexPath:path(1)];
     HARNESS_CHECK(source.jumps == 1 && [source.jumpTarget.UID isEqual:@"b"] && !vc.nativeTaps);
+    HARNESS_CHECK(!picks);
+    [NSNotificationCenter.defaultCenter removeObserver:token];
     DJPan *pan = [DJPan new]; [table addGestureRecognizer:pan];
     void (^swipe)(BOOL) = ^(BOOL right){
         pan.right = right; pan.phase = UIGestureRecognizerStateBegan; [vc onSwipePanGestureWithGesture:pan];

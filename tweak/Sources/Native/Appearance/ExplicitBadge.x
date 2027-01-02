@@ -106,7 +106,7 @@ static void installBadgeHooks(void) {
     enabled = SGFlag(SGKeyHideExplicit, NO);
     SGNowPlayingSetHideExplicit(enabled);
     if (enabled) installBadgeHooks();
-    [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
-        dispatch_async(dispatch_get_main_queue(), ^{ SGPrefsChanged(); SGRefreshExplicitBadges(); });
-    }];
+    SGObservePrefs(^{
+        dispatch_async(dispatch_get_main_queue(), ^{ SGRefreshExplicitBadges(); });
+    });
 }

@@ -5,15 +5,18 @@ SRC="$HERE/../../tweak/Sources"
 RUST="$HERE/../../vendor/clover-wgsl"
 OUT="$HERE/build"
 mkdir -p "$OUT"
-pushd "$RUST" >/dev/null
 SDKROOT=$(xcrun --sdk macosx --show-sdk-path)
 export SDKROOT
-cargo build --locked --target-dir build/target
-popd >/dev/null
-xcrun --sdk macosx clang -arch "$(uname -m)" -fobjc-arc -I"$HERE" -I"$SRC" -I"$RUST/include" \
+case "${CARGO_TARGET_DIR:-}" in
+    ""|/*) ;;
+    *) export CARGO_TARGET_DIR="$PWD/$CARGO_TARGET_DIR" ;;
+esac
+pushd "$RUST" >/dev/null
+python3 -B "$RUST/build.py" link xcrun --sdk macosx clang -arch "$(uname -m)" -fobjc-arc -I"$HERE" -I"$SRC" -I"$RUST/include" \
     -framework AppKit -framework Metal -framework CoreGraphics -framework CoreText -framework ImageIO \
     -lz "$HERE/draft.m" "$SRC/Core/SGFileHash.m" "$SRC/Shared/ShaderPort/Draft.m" "$SRC/Shared/ShaderPort/Zip.m" \
-    "$RUST/build/target/debug/libclover_wgsl.a" -o "$OUT/clover-draft"
+    -o "$OUT/clover-draft"
+popd >/dev/null
 python3 - "$OUT/draft.zip" <<'PY'
 import sys, zipfile
 with zipfile.ZipFile(sys.argv[1], 'w', compression=zipfile.ZIP_DEFLATED) as draft:

@@ -27,6 +27,9 @@ static BOOL sg_singSupported;
 BOOL SGSingOSSupported(void) { return sg_singSupported; }
 BOOL SGSingRuns(void) { return NO; }
 void SGRPlayerShowSingStagePanel(UIView *anchor) {}
+static UIView *soundSource;
+void SGRShowPlayerSound(UIView *source) { soundSource = source; }
+BOOL SGRPlayerSoundActive(void) { return NO; }
 
 static BOOL sg_contrast, sg_lyricsOpen, sg_musicIcons = YES;
 static BOOL sg_litDevice = YES, sg_quoteAvailable = YES, sg_deviceSymbols = YES;
@@ -492,7 +495,8 @@ static void checkSharedBy(UIWindow *window) {
     unit->$__lazy_storage_$_sharedByChip = (__bridge void *)chip;
     UIControl *queue = [UIControl new];
     queue.accessibilityIdentifier = @"QueueButtonNowPlaying";
-    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[connect, [UIView new], chip, [UIView new], queue]];
+    // Keep Shared By over the destination of Connect, not a blank spacer.
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[connect, [UIView new], [UIView new], chip, queue]];
     row.distribution = UIStackViewDistributionFillEqually;
     row.frame = host.bounds;
     [host addSubview:row];
@@ -505,7 +509,10 @@ static void checkSharedBy(UIWindow *window) {
     [row layoutIfNeeded];
     HARNESS_CHECK(chip.alpha == 0 && !chip.userInteractionEnabled && chip.accessibilityElementsHidden);
     [unit viewDidLayoutSubviews];
-    HARNESS_CHECK([host hitTest:CGPointMake(200, 22) withEvent:nil] == connect);
+    CGPoint connectPoint = [glyph convertPoint:CGPointMake(10, 10) toView:host];
+    HARNESS_CHECK(connectPoint.x == 245 && [host hitTest:connectPoint withEvent:nil] == connect);
+    UIView *sound = SGRFindByIdentifier(host, @"retrine.player.sound", NULL);
+    HARNESS_CHECK(sound && sound.center.x == 155 && [[host hitTest:sound.center withEvent:nil] isDescendantOfView:sound]);
     HARNESS_CHECK(!jam.hidden && jam.alpha == 1 && jam.window == window);
     CGPoint queuePoint = [queue convertPoint:CGPointMake(CGRectGetMidX(queue.bounds), CGRectGetMidY(queue.bounds)) toView:host];
     HARNESS_CHECK([host hitTest:queuePoint withEvent:nil] == queue);
@@ -1056,7 +1063,6 @@ static void runChecks(UIWindow *window) {
                                      NSStringFromCGPoint(madeDisc.center), NSStringFromCGPoint(madeMiddle)]);
     [fresh removeFromSuperview];
 
-    // M9: optional Mixer & Stage footer glyph (retrine.player.footer.showStage): default OFF keeps 3 slots; ON evenly spaces 4 slots in LTR and RTL.
     {
         sg_singSupported = YES;
         sg_showStage = NO;
@@ -1090,7 +1096,10 @@ static void runChecks(UIWindow *window) {
             return nil;
         };
         SGRGlyphButton *stageBtn = findStageBtn(host);
-        check(!stageBtn || stageBtn.hidden, @"footer showStage default OFF keeps 3-glyph layout");
+        SGRGlyphButton *sound = (id)SGRFindByIdentifier(host, @"retrine.player.sound", NULL);
+        check((!stageBtn || stageBtn.hidden) && sound && !sound.hidden, @"Sound is present without Mixer & Stage");
+        if (sound.onTap) sound.onTap();
+        check(soundSource && soundSource == sound, @"Sound opens its sheet from the footer glyph");
 
         sg_showStage = YES;
         host.semanticContentAttribute = UISemanticContentAttributeForceLeftToRight;
@@ -1099,17 +1108,18 @@ static void runChecks(UIWindow *window) {
         stageBtn = findStageBtn(host);
         CGFloat connX = [connectImg convertPoint:CGPointMake(10, 10) toView:host].x;
         CGFloat qX = [queueBtn convertPoint:CGPointMake(24, 16) toView:host].x;
-        check(stageBtn && !stageBtn.hidden && lyrBtn.center.x < stageBtn.center.x && stageBtn.center.x < connX && connX < qX,
-              @"footer showStage ON (LTR): 4 glyphs ordered left-to-right");
-        check(fabs(stageBtn.center.x - 400 * 0.387) < 2 && fabs(lyrBtn.center.x - 400 * 0.16) < 2 && fabs(qX - 400 * 0.84) < 2,
-              @"footer showStage ON (LTR): 4 glyphs evenly spaced");
+        check(stageBtn && !stageBtn.hidden && CGRectGetMaxX(lyrBtn.frame) < CGRectGetMinX(sound.frame) &&
+              CGRectGetMaxX(sound.frame) < CGRectGetMinX(stageBtn.frame) && stageBtn.center.x < connX && connX < qX,
+              @"footer showStage ON (LTR): 5 glyphs with separate touches");
+        check(fabs(stageBtn.center.x - 200) < 2 && fabs(lyrBtn.center.x - 400 * 0.16) < 2 && fabs(qX - 400 * 0.84) < 2,
+              @"footer showStage ON (LTR): 5 glyphs evenly spaced");
 
         host.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
         [unit viewDidLayoutSubviews];
         CGFloat connXRTL = [connectImg convertPoint:CGPointMake(10, 10) toView:host].x;
         CGFloat qXRTL = [queueBtn convertPoint:CGPointMake(24, 16) toView:host].x;
-        check(lyrBtn.center.x > stageBtn.center.x && stageBtn.center.x > connXRTL && connXRTL > qXRTL,
-              @"footer showStage ON (RTL): 4 glyphs mirrored right-to-left");
+        check(lyrBtn.center.x > sound.center.x && sound.center.x > stageBtn.center.x && stageBtn.center.x > connXRTL && connXRTL > qXRTL,
+              @"footer showStage ON (RTL): 5 glyphs mirrored right-to-left");
 
         [host removeFromSuperview];
         sg_showStage = NO;

@@ -129,7 +129,10 @@ UIView *SGRNowPlayingCardSource(UIView **glass) {
     *glass = sg_pane;
     return sg_card;
 }
-static BOOL inlineCard = YES, imageTab;
+static BOOL inlineCard, imageTab;
+BOOL SGRUIKitTabBarOn(void) { return NO; }
+BOOL SGRSideways(UIView *view) { return NO; }
+CGFloat (^SGPlayerBarDrop)(void) = ^CGFloat { return sg_card.transform.ty; };
 UIView *SGRInlineGlassSource(CGFloat *shift) {
     if (SGRedesignAvailable() || !inlineCard || !sg_pane.window) return nil;
     if (shift) *shift = sg_card.transform.ty;

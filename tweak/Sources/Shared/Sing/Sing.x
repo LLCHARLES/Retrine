@@ -75,6 +75,7 @@
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "SGStageLayout.h"
+#import "SGStageReady.h"
 #import "SGSingEngine.h"
 #import "SGSingCommands.h"
 #import "SGSingLoader.h"
@@ -373,7 +374,7 @@ static NSInteger runsOn(void) {
 
 static BOOL gpuStems(void) {
     return SGSingDevicePolicy() == SGSingForegroundGPU && runsOn() != 1 && !SGSingOn() &&
-           SGStageOn() && SGSingChosenModel() == SGSingModelStems && !sg_neuralFailed;
+           SGStageOn() && (SGSingChosenModel() == SGSingModelStems || SGSingChosenModel() == SGSingModelSix) && !sg_neuralFailed;
 }
 
 static BOOL heldForHeat(void) {
@@ -667,7 +668,12 @@ SGStageSeat SGStageSeatNow(void) {
 
 BOOL SGStagePartsApart(void) {
     SGSingModelKind model = SGSingChosenModel();
-    return model == SGSingModelStems || model == SGSingModelCombined;
+    return model == SGSingModelStems || model == SGSingModelCombined || model == SGSingModelSix;
+}
+
+static int selectedStems(void) {
+    if (SGSingChosenModel() == SGSingModelSix) return kSGSingMostStems;
+    return SGStagePartsApart() ? kSGSingInstrumentStems : 1;
 }
 
 // Whether the stage changes anything: something is off its home, a venue or a width is in play, or a head turns it.
@@ -675,9 +681,9 @@ static BOOL stageActs(void) {
     if (!SGStageOn()) return NO;
     if (sg_headTurns || SGStageNumber(SGKeyStageWidth) != 100 ||
         (SGStageVenueNow() && (SGStageNumber(SGKeyStageRoom) > 0 || SGStageNumber(SGKeyStageReverb) > 0))) return YES;
-    BOOL apart = stageSource() == SGStageBands || SGStagePartsApart();
+    BOOL bands = stageSource() == SGStageBands;
     for (int place = 0; place < SGStagePlaces; place++) {
-        if (place != SGStageVoice && (place == SGStageBand) == apart) continue;
+        if (!SGStagePlaceActive(place, bands)) continue;
         if (SGStageMuted(place) || SGStageSoloed(place) || SGStageGainOf(place) != 1) return YES;
         SGStageSpot spot = SGStageSpotOf(place), home = SGStageHome(place);
         if (spot.degrees != home.degrees || spot.meters != home.meters || SGStageSpreadOf(place) != 1) return YES;
@@ -702,7 +708,8 @@ static void applyStage(SGSingEngine *engine) {
     for (int part = 0; part < SGStageParts; part++) {
         SGStagePlace place = apart || part != SGStageOther ? (SGStagePlace)part : SGStageBand;
         // Until Combined has instruments, Other carries the entire backing, not any individual instrument.
-        BOOL given = place == SGStageVoice || place == SGStageBand || (apart && !(source == SGStageStems && sg_bandWhole));
+        BOOL given = SGStagePlaceActive(place, source == SGStageBands) &&
+                     (place == SGStageVoice || place == SGStageBand || !(source == SGStageStems && sg_bandWhole));
         SGSingStageSetPlace(stage, place, on && given ? SGStageSpotOf(place) : SGStageHome(place));
         SGSingStageSetSpread(stage, place, on && given ? SGStageSpreadOf(place) : 1);
         SGSingStageSetMixGain(stage, place, on && given ? SGStageGainOf(place) : 1);
@@ -720,7 +727,6 @@ static NSInteger sg_soloStem = -1;
 
 static BOOL stemAudible(SGSingStem stem) {
     if (stem < 0 || stem >= SGSingStemCount) return YES;
-    if (sg_soloStem >= 0) return sg_soloStem == stem;
     return (sg_stemMutedMask & (1u << stem)) == 0;
 }
 
@@ -746,6 +752,10 @@ static float instrumentNow(NSString *key) {
 static void applyInstruments(SGSingEngine *engine) {
     sg_bandWhole = bandWhole();
     if (!engine) return;
+    // A solo cannot be folded into the gains until render knows which stems this slice carries.
+    static const SGStagePlace parts[SGSingStemCount] = {SGStageVoice, SGStageDrums, SGStageBass, SGStageGuitar, SGStagePiano, SGStageOther};
+    SGStagePlace solo = SGSingOn() && SGStagePartsApart() && sg_soloStem >= 0 ? parts[sg_soloStem] : SGStageVoice;
+    SGSingEngineSetMixRoute(engine, selectedStems(), solo);
     SGSingEngineSetSixStems(engine, instrumentNow(SGKeySingDrums), instrumentNow(SGKeySingBass),
                             sg_bandWhole ? 1 : instrumentNow(SGKeySingGuitar),
                             sg_bandWhole ? 1 : instrumentNow(SGKeySingPiano),
@@ -811,7 +821,11 @@ void SGSaveStagePreset(NSInteger slot, NSString *name) {
 void SGApplyStagePreset(NSInteger slot) {
     NSDictionary *layout = stagePreset(slot);
     if (!layout) return;
-    for (NSString *key in SGStageLayoutRanges()) [NSUserDefaults.standardUserDefaults setObject:layout[key] forKey:key];
+    // A preset from before SingSix leaves the two new places at their defaults.
+    for (NSString *key in SGStageLayoutRanges()) {
+        if (layout[key]) [NSUserDefaults.standardUserDefaults setObject:layout[key] forKey:key];
+        else [NSUserDefaults.standardUserDefaults removeObjectForKey:key];
+    }
     SGSetInt(SGKeyStageSeat, SGStageSeatCustom);
     sg_activePreset = slot;
     refreshStage();
@@ -906,23 +920,23 @@ void SGApplyStageSeat(SGStageSeat seat) {
     } SeatPreset;
     static const SeatPreset kPresets[SGStageSeatCount] = {
         [SGStageSeatCenter] = {
-            .spots = { {0, 1.5f}, {0, 4.2f}, {-30, 2.8f}, {30, 2.8f}, {0, 3.8f} },
-            .spreads = { 1.0f, 1.0f, 0.9f, 1.1f, 1.05f },
+            .spots = { {0, 1.5f}, {0, 4.2f}, {-30, 2.8f}, {30, 2.8f}, {-60, 4.8f}, {60, 4.8f}, {0, 3.8f} },
+            .spreads = { 1.0f, 1.0f, 0.9f, 1.1f, 1.1f, 1.1f, 1.05f },
             .width = 105, .venue = SGStageVenueStudio, .room = 30, .reverb = 30,
         },
         [SGStageSeatFrontRow] = {
-            .spots = { {0, 1.1f}, {0, 3.0f}, {-42, 2.0f}, {42, 2.0f}, {0, 2.6f} },
-            .spreads = { 1.0f, 1.15f, 1.0f, 1.25f, 1.2f },
+            .spots = { {0, 1.1f}, {0, 3.0f}, {-42, 2.0f}, {42, 2.0f}, {-56, 4.5f}, {56, 4.5f}, {0, 2.6f} },
+            .spreads = { 1.0f, 1.15f, 1.0f, 1.25f, 1.25f, 1.25f, 1.2f },
             .width = 120, .venue = SGStageVenueClub, .room = 35, .reverb = 25,
         },
         [SGStageSeatBalcony] = {
-            .spots = { {0, 3.2f}, {0, 5.5f}, {-22, 4.4f}, {22, 4.4f}, {0, 5.0f} },
-            .spreads = { 0.9f, 0.85f, 0.85f, 0.95f, 0.9f },
+            .spots = { {0, 3.2f}, {0, 5.5f}, {-22, 4.4f}, {22, 4.4f}, {-50, 5.8f}, {50, 5.8f}, {0, 5.0f} },
+            .spreads = { 0.9f, 0.85f, 0.85f, 0.95f, 0.95f, 0.95f, 0.9f },
             .width = 95, .venue = SGStageVenueHall, .room = 45, .reverb = 55,
         },
         [SGStageSeatOnStage] = {
-            .spots = { {0, 1.2f}, {0, 2.2f}, {-68, 1.8f}, {68, 1.8f}, {0, 2.0f} },
-            .spreads = { 1.1f, 1.35f, 1.15f, 1.4f, 1.35f },
+            .spots = { {0, 1.2f}, {0, 2.2f}, {-68, 1.8f}, {68, 1.8f}, {-42, 3.7f}, {42, 3.7f}, {0, 2.0f} },
+            .spreads = { 1.1f, 1.35f, 1.15f, 1.4f, 1.4f, 1.4f, 1.35f },
             .width = 145, .venue = SGStageVenueStudio, .room = 25, .reverb = 20,
         },
     };
@@ -1299,7 +1313,7 @@ BOOL SGSingReadLevels(float *vocals, float *rest, int count) {
     if (!engine || SGSingCurrentState() != SGSingStateSinging) return NO;
     SGSingEngineReadLevels(engine, vocals, rest, count);
     // As heard: the vocals' gain up to 1, then the rest's down to nothing at 2.
-    float level = levelNow(), vocalsGain = fminf(level, 1), restGain = level <= 1 ? 1 : 2 - level;
+    float level = SGSingEngineHeardLevel(engine), vocalsGain = fminf(level, 1), restGain = level <= 1 ? 1 : 2 - level;
     for (int k = 0; k < count; k++) {
         vocals[k] *= vocalsGain;
         rest[k] *= restGain;
@@ -1308,7 +1322,8 @@ BOOL SGSingReadLevels(float *vocals, float *rest, int count) {
 }
 
 BOOL SGStageReadLoudness(float loudness[SGStageParts]) {
-    _Static_assert(SGStageVoice == 0 && SGStageDrums == 1 && SGStageBass == 2 && SGStageOther == 3 && SGStageParts == 4, "the engine's order");
+    _Static_assert(SGStageVoice == 0 && SGStageDrums == 1 && SGStageBass == 2 && SGStageOther == 3 &&
+                   SGStageGuitar == 4 && SGStagePiano == 5 && SGStageParts == 6, "the engine's order");
     SGSingEngine *engine = atomic_load(&sg_engine);
     if (!engine || SGStageCurrentState() != SGSingStateSinging) return NO;
     SGSingStage *stage = SGSingEngineStage(engine);
@@ -1316,7 +1331,7 @@ BOOL SGStageReadLoudness(float loudness[SGStageParts]) {
         SGSingStageBandLevels(stage, loudness);
     } else {
         if (!SGSingEngineReadParts(engine, loudness)) return NO;
-        float level = levelNow(), restGain = level <= 1 ? 1 : 2 - level;
+        float level = SGSingEngineHeardLevel(engine), restGain = level <= 1 ? 1 : 2 - level;
         for (int part = 0; part < SGStageParts; part++) loudness[part] *= part == SGStageVoice ? fminf(level, 1) : restGain;
     }
     for (int part = 0; part < SGStageParts; part++) loudness[part] *= SGSingStageMixLevel(stage, part);
@@ -1486,6 +1501,19 @@ SGSingState SGStageCurrentState(void) {
 BOOL SGStageSounds(void) {
     SPTPlayerState *player = SGPlayerState();
     return player.isPlaying && !player.isPaused && SGStageCurrentState() == SGSingStateSinging;
+}
+
+BOOL SGStageReady(void) {
+    if (!stageActs()) return NO;
+    switch (SGStageCurrentState()) {
+        case SGSingStatePreparing:
+        case SGSingStateWaiting:
+        case SGSingStateBuffering:
+        case SGSingStateSinging:
+            return YES;
+        default:
+            return NO;
+    }
 }
 
 // The drums and the bass are needed and what plays now was separated without them: their levels and places are heard once
@@ -2013,7 +2041,7 @@ NSInteger SGSingMasksLimitMB(void) {
 }
 
 static NSString *modelDisplayName(SGSingModelKind kind) {
-    NSArray<NSString *> *names = @[@"Full", @"Light", @"Instruments", @"Combined"];
+    NSArray<NSString *> *names = @[@"Full", @"Light", @"Instruments", @"Combined", @"SingSix"];
     return kind >= 0 && kind < (SGSingModelKind)names.count ? names[kind] : @"Full";
 }
 
@@ -2056,7 +2084,8 @@ static SGSingSong *songOf(NSString *track, BOOL full) {
     metadataForTrack(track, &title, &artist);
     SGSingCacheOpenWithMetadata(track, title, artist, alone ? SGSingModelIdentity(firstOf(urls)) : sg_songsModel,
                                 modelDisplayName(alone ? SGSingModelFull : SGSingChosenModel()),
-                                SGStagePartsApart() && !alone ? kSGSingMostStems : 1, alone ? sg_songsModel : nil,
+                                alone ? 1 : selectedStems(),
+                                alone ? sg_songsModel : nil,
                                 SGSingMasksUse(), SGSingMasksSave(), ^(SGSingSong *opened) {
         [opening removeObject:key];
         if (opening != sg_opening) return;
@@ -2271,14 +2300,15 @@ static void routeChanged(AVAudioSessionRouteChangeReason reason) {
 }
 
 static BOOL publishStatus(void) {
-    static BOOL sounded;
+    static BOOL sounded, wasReady;
     SGSingState state = stateNow();
     NSString *text = textOf(state);
-    BOOL sounds = SGStageSounds();
-    if (state != sg_shown || ![text isEqualToString:sg_shownText] || sounds != sounded) {
+    BOOL sounds = SGStageSounds(), ready = SGStageReady();
+    if (state != sg_shown || ![text isEqualToString:sg_shownText] || sounds != sounded || ready != wasReady) {
         sg_shown = state;
         sg_shownText = text;
         sounded = sounds;
+        wasReady = ready;
         announce();
         return YES;
     }
@@ -2675,7 +2705,7 @@ static void readHeat(void) {
             }
             SGSingLoaderPurge(@"iOS warned that memory is low");
             // Over a stop for falling behind, which would load the model again with the next track whatever the memory.
-            if (SGSingRuns() && (!sg_stopKind || sg_stopKind == SGSingStopBehind)) {
+            if (SGSingRuns() && !stageWithoutModel() && (!sg_stopKind || sg_stopKind == SGSingStopBehind)) {
                 sg_stopKind = SGSingStopMemory;
                 apply();
                 announce();

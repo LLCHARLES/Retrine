@@ -1378,7 +1378,8 @@ static NSArray<SGModSection *> *backgroundSections(SGModPage *(^host)(void), dis
     SGModRow *grain = fluidSlider(SGL(@"settings.player.fluid.grain", @"Grain"), SGRFluidGrain, @"%");
     NSArray<SGModRow *> *fluid = @[
         preset, renderer, fluidSlider(SGL(@"settings.player.fluid.speed", @"Speed"), SGRFluidSpeed, @"%"), fluidSlider(SGL(@"settings.player.fluid.warp", @"Warp"), SGRFluidWarp, @"%"), fluidSlider(SGL(@"settings.player.fluid.blur", @"Blur"), SGRFluidBlur, @""),
-        fluidSlider(SGL(@"settings.player.fluid.saturation", @"Saturation"), SGRFluidSaturation, @"%"), fluidSlider(SGL(@"settings.player.fluid.brightness", @"Brightness"), SGRFluidBrightness, @"%"), grain, reset,
+        fluidSlider(SGL(@"settings.player.fluid.saturation", @"Saturation"), SGRFluidSaturation, @"%"), fluidSlider(SGL(@"settings.player.fluid.brightness", @"Brightness"), SGRFluidBrightness, @"%"),
+        fluidSlider(SGL(@"settings.player.fluid.contrast", @"Contrast"), SGRFluidContrast, @"%"), grain, reset,
     ];
     BOOL (^showFluid)(void) = ^BOOL { return SGRPlayerBackground() == SGRPlayerBackgroundFluid ||
         (sheet && SGRPlayerBackground() == SGRPlayerBackgroundAnimated && noClipStored() == SGRNoClipFluid); };
@@ -1528,16 +1529,18 @@ static SGModRow *chorusButtonRow(void) {
 
 static NSArray<SGModRow *> *footerVisibilityRows(void) {
     SGModRow *lyrics = SGShownRow(SGL(@"settings.player.footer.lyrics", @"Lyrics"), nil, SGRKeyPlayerFooterHideLyrics);
+    SGModRow *sound = SGShownRow(SGL(@"player.sound.title", @"Sound"), nil, SGRKeyPlayerFooterHideSound);
     SGModRow *devices = SGShownRow(SGL(@"settings.player.footer.devices", @"Devices"), nil, SGRKeyPlayerFooterHideDevices);
     SGModRow *queue = SGShownRow(SGL(@"settings.player.footer.queue", @"Queue"), nil, SGRKeyPlayerFooterHideQueue);
     SGModRow *stage = SGSwitchRow(SGL(@"player.mixer.title", @"Mixer & Stage"), nil, SGRKeyPlayerFooterShowStage);
     stage.defaultOn = NO;
     stage.visible = ^BOOL { return SGSingOSSupported(); };
-    for (SGModRow *row in @[lyrics, devices, queue, stage]) {
+    NSArray *rows = @[lyrics, sound, devices, queue, stage];
+    for (SGModRow *row in rows) {
         row.appliesAtOnce = YES;
         row.changed = ^(BOOL on) { SGRPlayerLookChanged(); };
     }
-    return @[lyrics, devices, queue, stage];
+    return rows;
 }
 
 static SGModRow *marqueeScrollingRow(void) {

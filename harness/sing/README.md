@@ -20,8 +20,19 @@ with and without active separation. `build/sing memory <voice model> <instrument
 `build/sing spatial` includes `store`, `kept`, `kept-seek`, `kept-next`, `kept-48`, `kept-quiet`,
 `kept-races`, `silence`, `failing` and `buffers`. To compare in two processes using a local recording
 at least 40 seconds long, use `build/sing save <model> <recording> <new directory>` followed by
-`build/sing again <recording> <directory>`. `settings.sh` also runs `songs.m` for controller decisions.
+`build/sing again <recording> <directory>`. The second process reads the saved stem count from the cache
+manifest; with SingSix both passes use separate guitar and piano levels. `settings.sh` also runs `songs.m` for controller decisions.
 Replay skips running the selected model; the model files still need to be installed.
+
+SingSix (BS-RoFormer SW, ~159 MB) is the fifth choice. Its remote `SingSix/separator.mlmodelc` in
+`Retrine/retrine-models` installs as `separator-six.mlmodelc`, distinct from the retired voice model.
+At 44.1 kHz the 2048-point periodic Hann STFT has hop 512 and 173 frames: reflect the entire 88200-sample
+window, not just 88064 samples. The five `[1, 2050, 173, 2]` outputs are vocals, drums, bass, guitar and piano.
+Other is the residual. The model-free checks cover this round trip, six independent tone levels and Stage
+parts, alongside the Instruments/Combined crossover. `.sing` records store one, three or five masks per frame;
+Combined still supplies the first mask to its voice-only model. One- and three-mask records retain their
+version 1 packed nibbles. SingSix uses version 2 with signed 8-bit real and imaginary components at 1/32
+resolution so rounding and clipping across five masks do not overwhelm the residual.
 
 `check.sh` also runs `bash download/background/check.sh` to test background sessions across Mac launches
 against a loopback server. With a booted simulator run `bash download/background/check.sh <udid>`
@@ -125,8 +136,9 @@ examples of all of it, made from sounds of its own, as WAV files.
 and no model: what a user of Spatial voice finds once the stage has taken it over, when the engine is wanted, and when
 nothing on the stage changes the song (settings.m). Then the Stage page's drawing and the head with the engine running
 on a stand-in for the voice model (page.m): the page open keeps the parts told apart; a pause, a closed page and a
-locked phone stop the lights' timer and the drawing's listener; and Head tracking alone runs the model only while a
-head is heard. It takes about half a minute.
+locked phone stop the lights' timer and the drawing's listener; Head tracking alone runs the model only while a
+head is heard; and paused with Karaoke on, the stage says it is ready for the player's badge just while something on it
+is moved, in the frequency bands and with a model. It takes about half a minute.
 
 The voice is macOS's own speech, `say -o speech.aiff "..."` (any file ExtAudioFile reads will do), repeated a
 second apart over 30 seconds.
@@ -138,6 +150,8 @@ second apart over 30 seconds.
     ./build.sh && ./check.sh                                                (all model-free checks, including command, worker and stage checks)
     ./build.sh && build/sing start                                          (one of them: `build/sing names` lists them)
     ./build.sh && build/sing stems <separator-stems.mlmodelc> <song> <out dir> [ane|cpu]   (a song split into vocals.wav, drums.wav and bass.wav)
+    ./build.sh && build/sing <separator-six.mlmodelc> <voice> <out dir> [ane|cpu]         (the speech and loader checks with SingSix)
+    ./build.sh && build/sing stems <separator-six.mlmodelc> <song> <out dir> [ane|cpu]   (all five stems and other.wav, plus the six Stage lights)
     ./build.sh && build/sing both <separator-ane.mlmodelc> <separator-stems.mlmodelc> <folder of stems> [ane|cpu]   (Combined scored beside Instruments)
     ./build.sh && build/sing page <the same>   (Instruments in as the Karaoke page opens)
 

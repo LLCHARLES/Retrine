@@ -594,7 +594,8 @@ NSDictionary<NSString *, NSString *> *SGGeniusSearchQuery(NSString *title, NSStr
     return @{@"q": [NSString stringWithFormat:@"%@ %@", SGLyricsBareTitle(title), artist], @"per_page": @"10"};
 }
 
-NSNumber *SGGeniusSongIn(NSDictionary *response, NSString *title, NSString *artist) {
+NSNumber *SGGeniusSongIn(NSDictionary *response, NSString *title, NSString *artist, BOOL *unreadable) {
+    if (unreadable) *unreadable = NO;
     if (![response isKindOfClass:NSDictionary.class] || !title.length || !artist.length) return nil;
     // Genius files a song's words under the song; a track with none sung would get them anyway.
     NSSet<NSString *> *version = SGLyricsTitleVersion(title);
@@ -605,15 +606,22 @@ NSNumber *SGGeniusSongIn(NSDictionary *response, NSString *title, NSString *arti
         id hits = [section isKindOfClass:NSDictionary.class] ? section[@"hits"] : nil;
         for (NSDictionary *hit in [hits isKindOfClass:NSArray.class] ? hits : @[]) {
             NSDictionary *song = [hit isKindOfClass:NSDictionary.class] ? hit[@"result"] : nil;
-            if (![song isKindOfClass:NSDictionary.class] || ![song[@"id"] isKindOfClass:NSNumber.class]) continue;
-            if ([song[@"instrumental"] isEqual:@YES]) continue;
+            if ([SGLyricsField(song, @"instrumental") isEqual:@YES]) continue;
+            if (![SGLyricsField(song, @"id") isKindOfClass:NSNumber.class]) {
+                if (unreadable) *unreadable = YES;
+                continue;
+            }
             NSMutableArray<NSString *> *names = [NSMutableArray array];
             id primaries = song[@"primary_artists"];
             for (NSDictionary *primary in [primaries isKindOfClass:NSArray.class] ? primaries : @[]) {
                 NSString *name = [primary isKindOfClass:NSDictionary.class] ? stringIn(primary[@"name"]) : nil;
-                if (name) [names addObject:name];
+                if (name.length) [names addObject:name];
             }
             NSString *candidate = stringIn(song[@"title"]);
+            if (!candidate.length || !names.count) {
+                if (unreadable) *unreadable = YES;
+                continue;
+            }
             if (!SGLyricsSongRank(title, artist, candidate, names)) continue;
             if ([candidate isEqual:SGLyricsWithoutGuests(candidate)] || [candidate isEqual:title]) return song[@"id"];
             if (!fallback) fallback = song[@"id"];

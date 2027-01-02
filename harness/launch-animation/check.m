@@ -749,6 +749,137 @@ static void checkWaiting(UIWindow *window, LaunchFixture *launch, dispatch_block
     });
 }
 
+static void checkColdCover(UIWindow *window, UIImageView *art, BOOL wait, BOOL timeout, dispatch_block_t done) {
+    SGSetLaunchAnimationWaitForHome(wait);
+    [art removeFromSuperview];
+    NativeShelf *home = [[NativeShelf alloc] initWithFrame:window.bounds];
+    UIImageView *tile = [[UIImageView alloc] initWithFrame:CGRectMake(0, 0, 96, 96)];
+    [home addSubview:tile];
+    [window.rootViewController.view addSubview:home];
+    CFTimeInterval start = CACurrentMediaTime();
+    __block NSUInteger completions = 0;
+    NSTimeInterval limit = timeout ? 1.2 : SGLaunchAnimationWaitLimit;
+    UIControl *overlay = (id)SGLaunchAnimationPresentWithWaitLimit(window, SGLaunchAnimationStyleLastPlayed, NO, art.image, limit, ^{
+        HARNESS_CHECK(!art.hidden && ++completions == 1);
+    });
+    HARNESS_CHECK(overlay.userInteractionEnabled == wait);
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [window.rootViewController.view addSubview:art];
+        if (wait && !timeout) {
+            HarnessWhen(@"cover waiting for Home beyond initial rise", ^BOOL {
+                return CACurrentMediaTime() - start > 1.2;
+            }, ^{
+                HARNESS_CHECK(!art.hidden && overlay.userInteractionEnabled && !completions);
+                tile.image = art.image;
+            });
+        }
+    });
+    HarnessWhen(@"late miniplayer received cover", ^BOOL { return art.hidden; }, ^{
+        HARNESS_CHECK(overlay.superview && !completions);
+        if (timeout) {
+            HARNESS_CHECK(!tile.image && CACurrentMediaTime() - start >= limit);
+            CGRect target = [art convertRect:art.bounds toView:overlay];
+            HARNESS_CHECK(CGRectEqualToRect(overlay.subviews[1].frame, target));
+        } else if (wait) {
+            [overlay sendActionsForControlEvents:UIControlEventTouchUpInside];
+            HARNESS_CHECK(!art.hidden && !overlay.superview && completions == 1);
+        }
+        HarnessWhen(@"cold artwork restored", ^BOOL { return completions == 1 && !overlay.superview; }, ^{
+            [home removeFromSuperview];
+            done();
+        });
+    });
+}
+
+static void checkCoverFlight(UIWindow *window, dispatch_block_t done) {
+    UIImageView *art = [[UIImageView alloc] initWithImage:makeSolidImage(CGSizeMake(120, 120), UIColor.systemBlueColor)];
+    art.frame = CGRectMake(24, CGRectGetHeight(window.bounds) - 104, 42, 42);
+    art.layer.cornerRadius = 9;
+    [window.rootViewController.view addSubview:art];
+    CGRect destination = [art convertRect:art.bounds toView:window];
+    SGLaunchArtworkTargetProvider target = ^CGRect(UIWindow *host, CGFloat *radius, UIView **view) {
+        if (art.window != host) return CGRectNull;
+        *radius = art.layer.cornerRadius;
+        *view = art;
+        return [art convertRect:art.bounds toView:host];
+    };
+    for (NSValue *value in @[[NSValue valueWithCGRect:CGRectNull], [NSValue valueWithCGRect:CGRectZero]]) {
+        SGLaunchSetArtworkTargetProvider(^CGRect(UIWindow *host, CGFloat *radius, UIView **view) {
+            *view = art;
+            return value.CGRectValue;
+        });
+        UIView *fallback = SGLaunchAnimationPresentOnWindow(window, SGLaunchAnimationStyleLastPlayed, YES, art.image, nil);
+        CALayer *clock = fallback.layer;
+        clock.speed = 0;
+        clock.timeOffset = 100;
+        [CATransaction flush];
+        clock.timeOffset = 100.58;
+        [CATransaction flush];
+        HARNESS_CHECK(!art.hidden && fabs(clock.presentationLayer.opacity - 0.5) < 0.01);
+        HARNESS_CHECK(CGPointEqualToPoint(fallback.subviews.lastObject.layer.presentationLayer.position,
+                                          CGPointMake(CGRectGetMidX(fallback.bounds), CGRectGetMidY(fallback.bounds))));
+        SGLaunchAnimationDismissActive();
+    }
+    SGLaunchSetArtworkTargetProvider(target);
+    harnessMotion = reduceMotion;
+    HARNESS_CHECK(!SGLaunchAnimationPresentOnWindow(window, SGLaunchAnimationStyleLastPlayed, NO, art.image, nil));
+    UIView *calm = SGLaunchAnimationPresentOnWindow(window, SGLaunchAnimationStyleLastPlayed, YES, art.image, nil);
+    HARNESS_CHECK(calm.superview && !art.hidden && calm.layer.animationKeys.count);
+    HARNESS_CHECK(!calm.subviews.lastObject.layer.animationKeys.count);
+    SGLaunchAnimationDismissActive();
+    harnessMotion = allowMotion;
+
+    for (NSNumber *background in @[@NO, @YES]) {
+        __block NSUInteger calls = 0;
+        UIView *flight = SGLaunchAnimationPresentOnWindow(window, SGLaunchAnimationStyleLastPlayed, YES, art.image, ^{
+            HARNESS_CHECK(!art.hidden && ++calls == 1);
+        });
+        HARNESS_CHECK(art.hidden);
+        if (background.boolValue)
+            [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationDidEnterBackgroundNotification object:nil];
+        else SGLaunchAnimationDismissActive();
+        HARNESS_CHECK(!art.hidden && !flight.superview && calls == 1);
+    }
+
+    __block NSUInteger completions = 0;
+    UIView *overlay = SGLaunchAnimationPresentOnWindow(window, SGLaunchAnimationStyleLastPlayed, YES, art.image, ^{
+        HARNESS_CHECK(!art.hidden && ++completions == 1);
+    });
+    CALayer *clock = overlay.layer;
+    CALayer *hero = overlay.subviews.lastObject.layer;
+    CALayer *card = overlay.subviews.lastObject.subviews.firstObject.layer;
+    CALayer *backdrop = overlay.subviews.firstObject.layer;
+    clock.speed = 0;
+    clock.timeOffset = 100;
+    [CATransaction flush];
+    HARNESS_CHECK(art.hidden && hero.presentationLayer.bounds.size.width == 156);
+    clock.timeOffset = 100.22;
+    [CATransaction flush];
+    HARNESS_CHECK(hero.presentationLayer.bounds.size.width > 42 && hero.presentationLayer.bounds.size.width < 156);
+    HARNESS_CHECK(backdrop.presentationLayer.opacity > 0 && backdrop.presentationLayer.opacity < 1);
+    clock.timeOffset = 100.435;
+    [CATransaction flush];
+    CGRect landed = hero.presentationLayer.frame;
+    HARNESS_CHECK(fabs(landed.origin.x - destination.origin.x) < 1 && fabs(landed.origin.y - destination.origin.y) < 1);
+    HARNESS_CHECK(fabs(card.presentationLayer.bounds.size.width - 42) < 1 &&
+                  fabs(card.presentationLayer.bounds.size.height - 42) < 1);
+    HARNESS_CHECK(fabs(card.presentationLayer.cornerRadius - 9) < 0.1);
+    HARNESS_CHECK(art.hidden && backdrop.presentationLayer.opacity < 0.01 && clock.presentationLayer.opacity > 0.99);
+    clock.beginTime = [clock.superlayer convertTime:CACurrentMediaTime() fromLayer:nil];
+    clock.speed = 1;
+    HarnessWhen(@"preview cover handed off", ^BOOL { return completions == 1 && !overlay.superview; }, ^{
+        checkColdCover(window, art, NO, NO, ^{
+            checkColdCover(window, art, YES, NO, ^{
+                checkColdCover(window, art, YES, YES, ^{
+                    SGLaunchSetArtworkTargetProvider(nil);
+                    [art removeFromSuperview];
+                    done();
+                });
+            });
+        });
+    });
+}
+
 static void runChecks(UIWindow *window, LaunchFixture *late) {
     // Cold-launch observer was armed with Glass before UIApplicationMain.
     // Wait until cold-launch overlay finishes and cleans up, then verify no replay on reactivation.
@@ -774,11 +905,13 @@ static void runChecks(UIWindow *window, LaunchFixture *late) {
                 checkAllStylesPresentation(window, SGLaunchAnimationAllStyles(), 0, ^{
                     checkColdTimeline(window, SGLaunchAnimationStyleGlass, ^{
                         checkWaiting(window, launch, ^{
-                            checkSettingsUI(window, ^{
-                                resetPrefs();
-                                SGLaunchArtworkClearCache();
-                                puts("launch-animation: prefs, shuffle, cache, 8 styles, reduce-motion and settings passed");
-                                exit(0);
+                            checkCoverFlight(window, ^{
+                                checkSettingsUI(window, ^{
+                                    resetPrefs();
+                                    SGLaunchArtworkClearCache();
+                                    puts("launch-animation: prefs, shuffle, cache, 8 styles, reduce-motion and settings passed");
+                                    exit(0);
+                                });
                             });
                         });
                     });

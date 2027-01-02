@@ -410,8 +410,11 @@ static void pickerChecks(UIControl *footer) {
     puts("PASS artist picker guards, Files fallback, Photos types, staging, cleanup and account switch");
 }
 
-static void menuActions(UIView *header, UIView *more, BOOL checkPicker) {
+void checkVideoAvatars(UIView *page, NSString *artist, void (^choose)(NSString *), dispatch_block_t checkHeader);
+
+static void menuActions(UIView *header, UIView *more, dispatch_block_t checkHeader) {
     presenter = [SheetPresenter new];
+    NSUInteger count = checkHeader ? 6 : 5;
     UIControl *footer;
     __weak ProfileMenu *released;
     @autoreleasepool {
@@ -425,17 +428,24 @@ static void menuActions(UIView *header, UIView *more, BOOL checkPicker) {
         footer = (UIControl *)table.tableFooterView;
         HARNESS_CHECK([footer isKindOfClass:UIControl.class]);
         [footer sendActionsForControlEvents:UIControlEventTouchUpInside];
-        HARNESS_CHECK(!menu.presented && presenter.sheet.actions.count == 5);
+        HARNESS_CHECK(!menu.presented && presenter.sheet.actions.count == count);
         presenter.sheet = nil;
         [footer sendActionsForControlEvents:UIControlEventTouchUpInside];
-        HARNESS_CHECK(presenter.sheet.actions.count == 5);
+        HARNESS_CHECK(presenter.sheet.actions.count == count);
         presenter.sheet = nil;
         table.tableFooterView = nil;
     }
     HARNESS_CHECK(!released);
     [footer sendActionsForControlEvents:UIControlEventTouchUpInside];
-    HARNESS_CHECK(presenter.sheet.actions.count == 5);
-    if (checkPicker) pickerChecks(footer);
+    HARNESS_CHECK(presenter.sheet.actions.count == count);
+    if (checkHeader) {
+        checkVideoAvatars(header.superview, uri, ^(NSString *title) {
+            if (!presenter.sheet) [footer sendActionsForControlEvents:UIControlEventTouchUpInside];
+            HARNESS_CHECK([presenter.sheet.actions[3].title isEqual:title]);
+            selectSource(presenter.sheet, 3);
+            presenter.sheet = nil;
+        }, checkHeader);
+    } else pickerChecks(footer);
     presenter = nil;
     puts("PASS footer presentation from presented, dismissed and released menus");
 }
@@ -461,8 +471,10 @@ static void replaceHeader(ProfileHeader *header, SGArtistProfile *video) {
     [header removeFromSuperview];
     HARNESS_CHECK(hero->_picture.image == video.poster && hero->_localClip.profile == video);
     HARNESS_CHECK(hero.isAccessibilityElement && hero.accessibilityCustomActions.count == 1);
-    menuActions(next, more, NO);
-    checkPlayback(hero->_localClip, hero);
+    menuActions(next, more, ^{
+        HARNESS_CHECK(hero->_picture.image == video.poster && hero->_localClip.profile == video);
+        checkPlayback(hero->_localClip, hero);
+    });
     detachProfile(next);
     [hero removeFromSuperview];
     [next removeFromSuperview];
@@ -562,6 +574,64 @@ static BOOL gatedImport(NSURL *folder, NSURL *input, UTType *type, dispatch_bloc
     return result;
 }
 
+static void checkAvatarManifest(NSURL *folder, NSURL *image, NSURL *movie) {
+    NSURL *manifest = [folder URLByAppendingPathComponent:@"choices.plist"];
+    NSString *revision = NSUUID.UUID.UUIDString;
+    NSMutableDictionary *row = [@{@"kind":@"video", @"revision":revision,
+        @"still":[revision stringByAppendingString:@".still.jpg"], @"video":[revision stringByAppendingString:@".mp4"]} mutableCopy];
+    NSURL *video = [folder URLByAppendingPathComponent:row[@"video"]];
+    NSDictionary *legacy = @{@"version":@1, @"choices":@{uri:row}};
+    void (^writeFixture)(void) = ^{
+        for (NSString *key in @[@"still", @"video"]) {
+            NSURL *source = [key isEqual:@"video"] ? movie : image;
+            NSURL *target = [folder URLByAppendingPathComponent:row[key]];
+            HARNESS_CHECK([NSFileManager.defaultManager copyItemAtURL:source toURL:target error:nil]);
+            HARNESS_CHECK(!chmod(target.fileSystemRepresentation, 0600));
+        }
+        HARNESS_CHECK([legacy writeToURL:manifest atomically:YES] && !chmod(manifest.fileSystemRepresentation, 0600));
+    };
+    writeFixture();
+    SPTAuthSessionImplementation *auth = authenticate(@"fixture-A");
+    SGArtistProfile *profile = [SGArtistProfile forArtist:uri];
+    HARNESS_CHECK([profile.video isEqual:video] && !profile.keepsOriginalAvatar);
+    SGAccountScope *scope = SGAccountScope.current;
+    HARNESS_CHECK([SGArtistProfileEdit keepOriginalAvatar:YES forArtist:uri video:video account:scope]);
+    [auth logout];
+    auth = authenticate(@"fixture-B");
+    HARNESS_CHECK(SGAccountScope.current && ![SGArtistProfile forArtist:uri]);
+    HARNESS_CHECK(![SGArtistProfileEdit keepOriginalAvatar:NO forArtist:uri video:video account:scope]);
+    [auth logout];
+    auth = authenticate(@"fixture-A");
+    HARNESS_CHECK([SGArtistProfile forArtist:uri].keepsOriginalAvatar);
+    HARNESS_CHECK([SGArtistProfileEdit keepOriginalAvatar:NO forArtist:uri video:video account:SGAccountScope.current]);
+    HARNESS_CHECK([[NSDictionary dictionaryWithContentsOfURL:manifest] isEqual:legacy]);
+    [auth logout];
+    row[@"keepOriginalAvatar"] = @1;
+    HARNESS_CHECK([legacy writeToURL:manifest atomically:YES] && !chmod(manifest.fileSystemRepresentation, 0600));
+    auth = authenticate(@"fixture-A");
+    HARNESS_CHECK(SGAccountScope.current && !begin() && ![SGArtistProfile forArtist:uri]);
+    [auth logout];
+    row[@"keepOriginalAvatar"] = @YES;
+    HARNESS_CHECK([legacy writeToURL:manifest atomically:YES] && !chmod(manifest.fileSystemRepresentation, 0600));
+    auth = authenticate(@"fixture-A");
+    HARNESS_CHECK([SGArtistProfile forArtist:uri].keepsOriginalAvatar);
+    HARNESS_CHECK([begin() remove] && ![SGArtistProfile forArtist:uri]);
+    [auth logout];
+    row[@"revision"] = NSUUID.UUID.UUIDString;
+    row[@"still"] = [row[@"revision"] stringByAppendingString:@".still.jpg"];
+    row[@"video"] = [row[@"revision"] stringByAppendingString:@".mp4"];
+    writeFixture();
+    auth = authenticate(@"fixture-A");
+    HARNESS_CHECK([SGArtistProfile forArtist:uri].keepsOriginalAvatar);
+    HARNESS_CHECK([begin() importFile:image type:UTTypeJPEG]);
+    HARNESS_CHECK(![SGArtistProfileEdit keepOriginalAvatar:YES forArtist:uri video:video account:SGAccountScope.current]);
+    [auth logout];
+    auth = authenticate(@"fixture-A");
+    profile = [SGArtistProfile forArtist:uri];
+    HARNESS_CHECK(profile.poster && !profile.video && !profile.keepsOriginalAvatar);
+    [auth logout];
+}
+
 static void runChecks(UIWindow *window) {
     @autoreleasepool {
         HARNESS_CHECK(!SGAccountScope.current && !begin());
@@ -595,7 +665,7 @@ static void runChecks(UIWindow *window) {
         NSURL *folder = [[SGDataRoot(NSApplicationSupportDirectory) URLByAppendingPathComponent:@"ArtistProfiles"] URLByAppendingPathComponent:SGAccountScope.current.key];
         files(folder);
         SGArtistProfileBind(header, header, page.view, nil, nil, ^{});
-        menuActions(header, more, YES);
+        menuActions(header, more, nil);
         SGArtistProfileBind(header, nil, nil, nil, nil, nil);
         auth = authenticate(@"fixture-A");
         photo = [SGArtistProfile forArtist:uri];
@@ -681,6 +751,7 @@ static void runChecks(UIWindow *window) {
             uint64_t bytes;
             HARNESS_CHECK(SGArtistProfileUsage(SGAccountScope.current, &count, &bytes) && count == 1 && bytes);
             files(folder);
+            HARNESS_CHECK([SGArtistProfileEdit keepOriginalAvatar:YES forArtist:uri video:path account:SGAccountScope.current]);
             HARNESS_CHECK([NSFileManager.defaultManager createFileAtPath:orphan.path contents:NSData.data attributes:@{NSFilePosixPermissions:@0600}]);
             HARNESS_CHECK(SGArtistProfilesClear(SGAccountScope.current) == SGProfileClearComplete);
             HARNESS_CHECK(!access(lease.video.fileSystemRepresentation, F_OK) && access(orphan.fileSystemRepresentation, F_OK));
@@ -710,6 +781,7 @@ static void runChecks(UIWindow *window) {
         }));
         HARNESS_CHECK(![SGArtistProfile forArtist:uri]);
         [session logout];
+        checkAvatarManifest(folder, image, video);
         puts("PASS artist profiles: account hooks, identity, storage, still/video, leases, native fade and redesigned precedence");
     }
 }

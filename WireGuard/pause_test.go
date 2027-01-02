@@ -845,10 +845,17 @@ func TestResumeUsesUpWithBoundedRetriesAndNeverBindUpdateWhenDown(t *testing.T) 
 			t.Fatalf("failed resume event = %d, want engineUnavailable", got)
 		}
 
+		if got := <-events; got != engineBindExhausted {
+			t.Fatalf("parked resume event = %d, want engineBindExhausted", got)
+		}
+
 		// Subsequent Rebind while still devDown must retry Up(), not BindUpdate().
 		dev.failUp.Store(false)
 		if err := e.Rebind(); err != nil {
 			t.Fatal(err)
+		}
+		if got := <-events; got != engineUnavailable {
+			t.Fatalf("retry event = %d, want engineUnavailable", got)
 		}
 		e.mu.Lock()
 		done = e.repairDone

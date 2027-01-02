@@ -9,6 +9,7 @@
 #import "SongMenuSheet.h"
 #import "SongMenuAlbum.h"
 #import "TrackReleasesSheet.h"
+#import "Shared/LocalFiles/LocalReleaseEditor.h"
 
 @interface SGSongMenuModel (Presenter)
 + (void)record:(NSArray *)actions uri:(NSString *)uri album:(NSString *)album title:(NSString *)title artist:(NSString *)artist;
@@ -47,9 +48,27 @@ static BOOL needsDiscovery(UIViewController *sheet, UITableView *table) {
         (SGNativeUI() || !SGPlayerMenuIsPlayers(sheet));
 }
 
+static NSString *subjectURI(UIViewController *sheet, SGSongMenuModel *model) {
+    if (model.uri.length) return model.uri;
+    NSString *playing = SGSongMenuCanonicalURI(SGURIString(SGPlayerState().track.URI));
+    return [playing hasPrefix:@"spotify:local:"] && SGSongMenuTrack(playing) && SGPlayerMenuIsPlayers(sheet) ? playing : nil;
+}
+
 NSDictionary<NSString *, UIAction *> *SGSongMenuActions(UIViewController *sheet, NSString *uri) {
     NSMutableDictionary<NSString *, UIAction *> *actions = [NSMutableDictionary dictionary];
     __weak UIViewController *weakSheet = sheet;
+    if ([uri hasPrefix:@"spotify:local:"] && SGSongMenuTrack(uri)) {
+        NSArray *local = SGLocalSongMenuActions(^(BOOL credits) {
+            UIViewController *live = weakSheet;
+            UIViewController *presenter = live.presentingViewController;
+            if (!presenter || live.isBeingDismissed || ![uri isEqual:subjectURI(live, [SGSongMenuModel model:live])]) return;
+            BOOL replaced = SGPlayerMenuReplaced(live);
+            [presenter dismissViewControllerAnimated:!replaced completion:^{
+                SGLocalEditSong(replaced ? SGTopController() : presenter, uri, credits);
+            }];
+        });
+        for (UIAction *action in local) actions[action.identifier] = action;
+    }
     NSString *subject = SGTrackColorSubject(uri);
     if (subject && SGTrackColorMenuEnabled()) {
         actions[SGMenuTrackColors] = [UIAction actionWithTitle:SGTrackColorsTitle() image:[UIImage systemImageNamed:@"paintpalette"]
@@ -104,8 +123,9 @@ NSDictionary<NSString *, UIAction *> *SGSongMenuActions(UIViewController *sheet,
 }
 
 static void discoverRows(UIViewController *sheet, UITableView *table, SGSongMenuModel *model) {
-    NSString *key = sheetKey(model.uri);
-    if (key) SGSheetMenuUpdate(table, key, SGSongMenuActions(sheet, model.uri));
+    NSString *uri = subjectURI(sheet, model);
+    NSString *key = sheetKey(uri);
+    if (key) SGSheetMenuUpdate(table, key, SGSongMenuActions(sheet, uri));
 }
 
 static void update(UIViewController *sheet) {

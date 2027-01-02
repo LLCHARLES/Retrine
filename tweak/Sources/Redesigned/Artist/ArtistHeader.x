@@ -42,10 +42,12 @@ static char kBoundHeroKey;
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Player/Player.h"
+#import "Redesigned/Kit/SGRBarTitle.h"
 #import "Redesigned/Kit/SGRCoverRead.h"
 #import "Redesigned/Kit/SGRHeroVeil.h"
 #import "Redesigned/Theme/SGRTheme.h"
 #import "Shared/AppBackground/SGAppBackgroundStore.h"
+#import "Shared/AppBackground/SGBackgroundContrast.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/AnimatedArtwork/SGMotionCatalog.h"
 #import "Shared/Navigation/Links.h"
@@ -56,6 +58,7 @@ static char kBoundHeroKey;
 #import "ArtistLogoEffect.h"
 #import "ArtistPhotoShape.h"
 #import "ArtistShuffleHold.h"
+#import "ArtistStatusInk.h"
 
 static NSString *canonicalArtist(NSString *identifier) {
     if (identifier.length != 22) return nil;
@@ -289,31 +292,6 @@ static void teardownShift(UIView *header, UIView *container) {
 + (Class)layerClass { return CAReplicatorLayer.class; }
 @end
 
-@interface CAFilter : NSObject
-+ (instancetype)filterWithType:(NSString *)type;
-@end
-
-// Filter the live surface before its single dissolve; a separate material over the fade adds a second edge.
-static void blurReflection(CAReplicatorLayer *layer, CGFloat fold) {
-    CAFilter *blur = [NSClassFromString(@"CAFilter") filterWithType:@"variableBlur"];
-    if (!blur) return;
-    CGRect bounds = layer.bounds;
-    CAGradientLayer *arc = [CAGradientLayer layer];
-    arc.frame = bounds;
-    arc.colors = @[(id)UIColor.clearColor.CGColor, (id)UIColor.blackColor.CGColor];
-    SGRHeroArcRamp(arc, bounds.size.width, bounds.size.height, fold - SGRHeaderInfoTitleRise, fold);
-    UIGraphicsImageRendererFormat *format = UIGraphicsImageRendererFormat.defaultFormat;
-    format.scale = 1;
-    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithBounds:bounds format:format];
-    UIImage *mask = [renderer imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
-        [arc renderInContext:ctx.CGContext];
-    }];
-    [blur setValue:(__bridge id)mask.CGImage forKey:@"inputMaskImage"];
-    [blur setValue:@(SGRHeaderInfoTitleRise / 4) forKey:@"inputRadius"];
-    [blur setValue:@YES forKey:@"inputNormalizeEdges"];
-    layer.filters = @[blur];
-}
-
 // The rest-sized photo and motion share the stretching surface and its bottom mask.
 @interface SGRArtistHero : SGRStretchHero
 @property (nonatomic, readonly) UIImageView *picture;
@@ -357,6 +335,12 @@ static BOOL adaptivePhotoOn(void) {
     return on;
 }
 
+static NSInteger statusRGB(UIColor *color) {
+    CGFloat r = 0, g = 0, b = 0;
+    [color getRed:&r green:&g blue:&b alpha:NULL];
+    return (lround(MIN(1, MAX(0, r)) * 255) << 16) | (lround(MIN(1, MAX(0, g)) * 255) << 8) | lround(MIN(1, MAX(0, b)) * 255);
+}
+
 #endif
 
 @implementation SGRArtistHero
@@ -384,7 +368,14 @@ static BOOL adaptivePhotoOn(void) {
     UIImage *_backdropOf;
     CGRect _shapeFrame;
     CGFloat _shapeWhole, _titleTop;
-    BOOL _laidShaped;
+    SGRHeroBlur *_titleBlur;
+    // What the status bar's ink is read off: the picture asked for, as it is shown, and its sample, the last one's until
+    // the new one is in.
+    UIImage *_statusImage;
+    CGSize _statusBox;
+    SGImageFraming _statusFraming;
+    SGRArtistStatusPicture *_statusPicture;
+    CGFloat _statusShare;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -394,6 +385,7 @@ static BOOL adaptivePhotoOn(void) {
     self.clipsToBounds = YES;
 
     SGRArtistReflection *reflection = [SGRArtistReflection new];
+    _titleBlur = [[SGRHeroBlur alloc] initWithLayer:reflection.layer];
     reflection.layer.anchorPoint = CGPointZero;
     [self.content addSubview:reflection];
     _stage = [[UIView alloc] initWithFrame:self.restBounds];
@@ -422,6 +414,7 @@ static BOOL adaptivePhotoOn(void) {
         _veil.art = @[_picture.layer, _motion.layer];
     }
     _adaptive = adaptivePhotoOn();
+    SGRHeroTopScrimShade(self.scrim, UIColor.blackColor, 0);
     self.fieldColor = SGRNeutralField();
     // The color is read off the main thread, so it can land after the last layout pass of the page.
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sgr_fieldColorDidChange)
@@ -454,6 +447,8 @@ static BOOL adaptivePhotoOn(void) {
     _fieldColor = [color copy];
     _veil.color = color;
     _shape.fieldColor = color;
+    [self.scrim setNeedsLayout];
+    [self setNeedsLayout];
 }
 
 - (void)sgr_lookDidChange {
@@ -515,6 +510,7 @@ static BOOL adaptivePhotoOn(void) {
             [hero->_backdrop.layer addAnimation:fade forKey:@"contents"];
         }
         hero->_backdrop.image = backdrop;
+        [hero setNeedsLayout];
     });
 }
 
@@ -542,7 +538,10 @@ static BOOL adaptivePhotoOn(void) {
     CGRect across = SGRCoverAcross(self.superview);
     CGRect frame = CGRectMake(CGRectGetMinX(across), -pull - self.topOverhang + offset,
                               across.size.width, self.restHeight + pull);
-    if (!CGRectEqualToRect(self.frame, frame)) self.frame = frame;
+    if (!CGRectEqualToRect(self.frame, frame)) {
+        self.frame = frame;
+        [self.scrim setNeedsLayout];
+    }
     SGRFadeUnderPlayer(self, self.superview);
 }
 
@@ -561,13 +560,10 @@ static BOOL adaptivePhotoOn(void) {
     [CATransaction setDisableActions:YES];
     [_veil artWillLayOut];
     CAReplicatorLayer *reflection = (CAReplicatorLayer *)_stage.superview.layer;
-    if (!CGRectEqualToRect(reflection.frame, bounds) || !CGRectEqualToRect(_stage.frame, photo) || _laidShaped != shaped) {
-        _laidShaped = shaped;
-        _stage.frame = photo;
-        reflection.frame = bounds;
-        if (shaped) reflection.filters = nil;
-        else if (!CGRectIsEmpty(bounds)) blurReflection(reflection, photo.size.height);
-    }
+    _stage.frame = photo;
+    reflection.frame = bounds;
+    CGFloat rise = SGRHeaderInfoTitleRise + _reflectionHeight;
+    [_titleBlur layoutWithTitleRise:shaped || self.sideways ? 0 : rise];
     reflection.instanceCount = _reflectionHeight > 0 ? 2 : 1;
     // Overlap by a texel even at 1x so a fractional pull cannot expose the field at the fold.
     CATransform3D mirror = SGRHeroMirror(photo.size.height);
@@ -585,8 +581,8 @@ static BOOL adaptivePhotoOn(void) {
     CGFloat title = photo.size.height - SGRHeaderInfoTitleRise;
     if (shaped) title = self.topOverhang + _titleTop;
     mask.endPoint = CGPointMake(0.5, (custom || shaped) && title > 0 ? MIN(1, title / bounds.size.height) : 1);
-    SGRHeroTitleScrim(_titleShade, shade, SGRHeaderInfoTitleRise + _reflectionHeight, SGRHeroScrimLead,
-                      light ? palette.canvas : UIColor.blackColor,
+    SGRHeroTitleScrim(_titleShade, shade, rise, SGRHeroScrimLead,
+                      palette.canvas ?: _fieldColor,
                       self.sideways || custom || shaped ? 0 : light ? lightShade : _fitHeight ? fittedShade : SGRHeroTitleShade);
     if (shaped) {
         _backdrop.frame = photo;
@@ -600,6 +596,106 @@ static BOOL adaptivePhotoOn(void) {
     _motion.frame = media;
     [_veil artDidLayOut];
     [CATransaction commit];
+    [self sgr_readStatusPicture];
+    [self.scrim setNeedsLayout];
+}
+
+- (void)sgr_readStatusPicture {
+    BOOL shaped = _photoStyle != SGRArtistPhotoClassic;
+    UIImage *image = shaped ? _backdrop.image : _motion.visiblePoster ?: _picture.image;
+    CGSize box = (shaped ? _backdrop : _picture).bounds.size;
+    if (!image || box.width <= 0 || box.height <= 0) {
+        _statusImage = nil;
+        _statusPicture = nil;
+        return;
+    }
+    SGImageFraming framing = shaped ? SGImageFramingDefault : SGImageFramingGet(SGImageFramingArtist, SGArtistIdentity(_profileHeader));
+    if ([self sgr_statusReads:image box:box framing:framing]) return;
+    _statusImage = image;
+    _statusBox = box;
+    _statusFraming = framing;
+    __weak SGRArtistHero *weakSelf = self;
+    SGRArtistStatusPictureRead(image, box, framing, ^(SGRArtistStatusPicture *picture) {
+        SGRArtistHero *hero = weakSelf;
+        if (![hero sgr_statusReads:image box:box framing:framing]) return;
+        hero->_statusPicture = picture;
+        [hero.scrim setNeedsLayout];
+    });
+}
+
+- (BOOL)sgr_statusReads:(UIImage *)image box:(CGSize)box framing:(SGImageFraming)framing {
+    return _statusImage == image && CGSizeEqualToSize(_statusBox, box) && _statusFraming.x == framing.x &&
+        _statusFraming.y == framing.y && _statusFraming.scale == framing.scale;
+}
+
+- (void)sgr_placeScrim {
+    if (!self.window) return;
+    SGRHeroPinTopScrim(self.scrim, self);
+    SGRArtistStatusInk ink = [self sgr_statusInk];
+    if (ink.share != _statusShare || (ink.share > 0 && ink.dark != self.darkStatus)) {
+        _statusShare = ink.share;
+        CAGradientLayer *scrim = self.scrim;
+        CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"colors"];
+        fade.fromValue = ((CAGradientLayer *)scrim.presentationLayer ?: scrim).colors;
+        fade.duration = SGRCrossfade;
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        SGRHeroTopScrimShade(scrim, ink.dark ? UIColor.whiteColor : UIColor.blackColor, ink.share);
+        [CATransaction commit];
+        [scrim addAnimation:fade forKey:@"shade"];
+    }
+    self.darkStatus = ink.dark;
+}
+
+// The ink for what stands behind the status bar's text: the sampled picture where the scroll, a pull and the mirrored edge
+// put it, or the page itself until there is one, with the veil, the name's shade, the dissolve and the page's bar over it.
+- (SGRArtistStatusInk)sgr_statusInk {
+    SGRArtistStatusInk none = {NO, 0};
+    // Where the bar's text ends, from the top of the screen.
+    static const CGFloat textFoot = 40;
+    CGFloat inset = self.window.safeAreaInsets.top, foot = MIN(inset, textFoot);
+    CGFloat above = MAX(0, -[self convertPoint:CGPointZero toView:nil].y);
+    if (self.sideways || foot <= 0 || above >= self.bounds.size.height) return none;
+    // Across the page rather than the window, which a page sliding in is not yet level with.
+    CGRect bar = CGRectMake(-self.frame.origin.x, above, self.superview.bounds.size.width, foot);
+    CGRect shown = [self.content convertRect:bar fromView:self];
+    UIView *art = _photoStyle == SGRArtistPhotoClassic ? _picture : _backdrop;
+    CGRect media = art.frame;
+    CGFloat photoHeight = _stage.bounds.size.height;
+    CATransform3D mirror = ((CAReplicatorLayer *)_stage.superview.layer).instanceTransform;
+    CAGradientLayer *dissolve = (CAGradientLayer *)self.content.layer.mask, *barShade = SGRBarShade(SGRArtistPageOf(self));
+    BOOL custom = SGBackgroundEffectiveMode() != SGBackgroundDefault;
+    NSInteger field = statusRGB(_fieldColor);
+    // A theme lays the page's own canvas over the field (SGRTheme.x).
+    NSInteger behind = statusRGB(SGRThemeForPage(@"detail").canvas ?: custom ? UIColor.blackColor : _fieldColor);
+    NSInteger shade = statusRGB([UIColor colorWithCGColor:(__bridge CGColorRef)_titleShade.colors.lastObject ?: UIColor.blackColor.CGColor]);
+    CGFloat covered = barShade.superlayer && !barShade.hidden ? barShade.opacity : 0;
+    NSInteger cover = covered > 0 ? statusRGB([UIColor colorWithCGColor:(__bridge CGColorRef)barShade.colors.firstObject]) : 0;
+
+    enum { thirds = 3 };
+    SGRArtistStatusArea areas[thirds];
+    // Only a phone with a home button has text in the middle: a taller inset has the sensor housing there, an iPad nothing.
+    BOOL middle = inset <= textFoot && self.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPhone;
+    NSUInteger count = middle ? thirds : thirds - 1;
+    for (NSInteger row = 0; row < SGRArtistStatusRows; row++) {
+        CGFloat y = CGRectGetMinY(shown) + shown.size.height * (row + 0.5) / SGRArtistStatusRows;
+        CGFloat source = y > photoHeight ? (y - mirror.m42) / mirror.m22 : y;
+        CGFloat shaded = SGRArtistGradientAlpha(_titleShade, y), kept = dissolve ? SGRArtistGradientAlpha(dissolve, y) : 1;
+        for (NSUInteger sample = 0; sample < count * SGRArtistStatusColumns; sample++) {
+            NSUInteger area = sample / SGRArtistStatusColumns, column = sample % SGRArtistStatusColumns;
+            NSUInteger third = middle ? area : area * 2;
+            CGFloat along = (third + (column + 0.5) / SGRArtistStatusColumns) / thirds;
+            CGPoint place = CGPointMake((CGRectGetMinX(shown) + shown.size.width * along - CGRectGetMinX(media)) / media.size.width,
+                                        (source - CGRectGetMinY(media)) / media.size.height);
+            NSInteger rgb = behind;
+            if (place.x >= 0 && place.x < 1) {
+                rgb = SGMixRGB(_statusPicture ? [_statusPicture rgbAt:place] : behind, field, _veil.dimAlpha);
+                rgb = SGMixRGB(behind, SGMixRGB(rgb, shade, shaded), kept);
+            }
+            areas[area].rgb[row * SGRArtistStatusColumns + column] = SGMixRGB(rgb, cover, covered);
+        }
+    }
+    return SGRArtistStatusInkOver(areas, count, self.darkStatus);
 }
 
 - (void)followArtwork:(UIImageView *)source {
@@ -641,7 +737,6 @@ static BOOL adaptivePhotoOn(void) {
         [_picture.layer addAnimation:fade forKey:@"contents"];
     }
     _picture.image = image;
-    [self setNeedsLayout];
     [self sgr_updateArtworkColor];
 }
 
@@ -649,6 +744,7 @@ static BOOL adaptivePhotoOn(void) {
     UIImage *image = _motion.visiblePoster ?: _picture.image;
     SGRArtistSetArtwork(self, image);
     [self sgr_showBackdrop:image];
+    [self setNeedsLayout];
     if (_adaptive) [self sgr_readPhoto:image];
 }
 
@@ -1283,10 +1379,14 @@ static void applyContent(UIView *header, UIView *container, SGRHeaderInfo *info,
     [info showShuffle:nil play:play trailing:follow trailingFallback:nil playColor:fieldColor];
     artistBindHold(info, header, play, shuffle, more.accessibilityIdentifier);
 
-    SGRPinnedMore(page, &kMoreButtonKey, more);
-    SGRPinnedShare(page, SGL(@"settings.player.hide.share.title", @"Share"), !named || !more ? nil : ^(UIView *anchor) {
+    SGRMirrorButton *menu = SGRPinnedMore(page, &kMoreButtonKey, more);
+    SGRMirrorButton *share = SGRPinnedShare(page, SGL(@"settings.player.hide.share.title", @"Share"), !named || !more ? nil : ^(UIView *anchor) {
         shareArtist(weakPage, anchor);
     });
+    // The pale film that stands in for glass under Reduce Transparency would leave the white glyphs on a bright photo.
+    BOOL flat = SGRReduceTransparency() && !SGRThemeEnabled();
+    [menu setFlat:flat];
+    [share setFlat:flat];
 
     // The buttons arrive after the header has laid out, in a row that keeps its size and so lays nothing out
     // again (Native/Artist/Artist.x): the row's own pass is watched, a plain UIStackView.

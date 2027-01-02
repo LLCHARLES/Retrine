@@ -9,7 +9,7 @@
 // place: the way the first version of Pitch worked on the phone. A notify stays on a unit that was the music's
 // once and does nothing there, so one engine never runs on two render threads. Speed and pitch feeds the
 // unit's input, so its sound reaches the notify changed. After the engine, with the switch on or off, the notify
-// hands the music's buffer mixed to mono to one reader (SGAudioSetOutputReader), the player's Visualizer, which
+// hands the music's buffer mixed to mono to the lyrics tap and the player's Visualizer, which
 // only reads it.
 //
 // The engine is made the first time the output starts with the master switch on, at the output's rate,
@@ -83,26 +83,12 @@ static double loadDouble(atomic_uint_fast64_t *slot) {
 
 #pragma mark - the output's sound, read (AudioEffects.h)
 
-static _Atomic(SGAudioOutputReader) sg_reader;
+static _Atomic(SGAudioOutputReader) sg_reader, sg_lyricsTap;
 static os_unfair_lock sg_readerLock = OS_UNFAIR_LOCK_INIT;
 static float sg_mono[kScratchFrames];
 
-static void readOutput(AudioUnitRenderActionFlags *flags, UInt32 frames, AudioBufferList *data);
-
-void SGAudioSetOutputReader(SGAudioOutputReader reader) {
-    os_unfair_lock_lock(&sg_readerLock);
-    if (reader) {
-        atomic_store_explicit(&sg_reader, reader, memory_order_release);
-        SGPlayerSetOutputReader(readOutput);
-    } else {
-        SGPlayerSetOutputReader(NULL);
-        atomic_store_explicit(&sg_reader, NULL, memory_order_release);
-    }
-    os_unfair_lock_unlock(&sg_readerLock);
-}
-
-// The buffer, as the effects left it, mixed to mono for the reader: its first two channels, or its one.
 static void readOut(SGAudioOutputReader reader, AudioUnitRenderActionFlags flags, UInt32 frames, const AudioBufferList *data) {
+    if (!reader) return;
     uint64_t layout = atomic_load_explicit(&sg_layout, memory_order_relaxed);
     UInt32 formatFlags = (UInt32)layout, channels = (UInt32)(layout >> 32) & 0xffff, bytes = (UInt32)(layout >> 48);
     BOOL isFloat = (formatFlags & kAudioFormatFlagIsFloat) != 0, split = (formatFlags & kAudioFormatFlagIsNonInterleaved) != 0;
@@ -123,8 +109,29 @@ static void readOut(SGAudioOutputReader reader, AudioUnitRenderActionFlags flags
     }
 }
 
-// Shared/Player admits these callbacks, with its always-run per-output control
-// between the effects and the reader. Refusal bypasses effects, never attenuation.
+static void readOutput(AudioUnitRenderActionFlags *flags, UInt32 frames, AudioBufferList *data) {
+    readOut(atomic_load_explicit(&sg_reader, memory_order_acquire), *flags, frames, data);
+}
+
+static void readLyrics(AudioUnitRenderActionFlags *flags, UInt32 frames, AudioBufferList *data) {
+    if (*flags & kAudioUnitRenderAction_OutputIsSilence) return;
+    readOut(atomic_load_explicit(&sg_lyricsTap, memory_order_acquire), *flags, frames, data);
+}
+
+void SGAudioSetOutputReader(SGAudioOutputReader reader) {
+    os_unfair_lock_lock(&sg_readerLock);
+    atomic_store_explicit(&sg_reader, reader, memory_order_release);
+    SGPlayerSetOutputReader(reader ? readOutput : NULL);
+    os_unfair_lock_unlock(&sg_readerLock);
+}
+
+void SGAudioSetLyricsTap(SGAudioOutputReader reader) {
+    os_unfair_lock_lock(&sg_readerLock);
+    atomic_store_explicit(&sg_lyricsTap, reader, memory_order_release);
+    SGPlayerSetRawOutputReader(reader ? readLyrics : NULL);
+    os_unfair_lock_unlock(&sg_readerLock);
+}
+
 static uint64_t sg_processedAt;
 
 BOOL SGAudioMusicAlone(uint64_t hostTime, float *mono, uint32_t frames) {
@@ -148,11 +155,6 @@ static BOOL renderEffects(float *left, float *right, UInt32 frames, double rate,
         }
     }
     return NO;
-}
-
-static void readOutput(AudioUnitRenderActionFlags *flags, UInt32 frames, AudioBufferList *data) {
-    SGAudioOutputReader reader = atomic_load_explicit(&sg_reader, memory_order_acquire);
-    if (reader) readOut(reader, *flags, frames, data);
 }
 
 #pragma mark - Spotify's audio thread

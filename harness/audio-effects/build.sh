@@ -51,7 +51,7 @@ if [ "$1" = route ]; then
         "$SRC/Shared/Player/SpeedPitchMenu.x" > "$GEN/Reverb.inc"
     sed '/^%ctor/,$d' "$FX/TrackPresets.x" > "$GEN/TrackObserver.inc"
     xcrun clang -fobjc-arc -O0 -g -Wall -Werror -target $(uname -m)-apple-macos13.0 -I ../autoeq/shim -I "$SRC" -I "$FX" \
-        -I ../song-audio/stub -I "$GEN" "$SRC/Shared/Player/SpeedPitchSongs.m" \
+        -I ../song-audio/stub -I "$GEN" "$SRC/Shared/Player/SpeedPitchSongs.m" "$SRC/Shared/Player/SoundStyle.m" \
         route.m "$FX"/AudioEffectsPresets.m "$FX"/AutoEq.m "$FX"/AudioEffectsSettings.m "$FX"/AudioEffectsFiles.m "$SRC"/Core/SGPrefs.m \
         "$SRC"/Core/SGLocalize.m -framework Foundation -framework AudioToolbox "$SRC/Core/SGDataRoot.m" -o "$OUT"
     echo "built $OUT"

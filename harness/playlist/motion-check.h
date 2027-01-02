@@ -5,6 +5,7 @@
 #import "Redesigned/Kit/SGRDiscView.h"
 #import "Redesigned/Kit/SGRHeroVeil.h"
 #import "Redesigned/Kit/SGRMotionPolicy.h"
+#import "Core/SGPowerMode.h"
 #import "Redesigned/Kit/SGRPalette.h"
 #import "Redesigned/Kit/SGRRestyle.h"
 #import "Redesigned/Kit/SGRTokens.h"
@@ -107,6 +108,7 @@ static void checkStaticCard(SGRPlaylistHero *hero, UIView *container, CALayer *m
         container.userInteractionEnabled && !container.accessibilityElementsHidden);
     HARNESS_CHECK(hero.picture.hidden && hero.veil.art.count == 0 && hero.veil.surface == SGRHeaderArtworkIn(container));
     HARNESS_CHECK(hero.picture.superview.superview == hero && ![hero.picture isDescendantOfView:container]);
+    HARNESS_CHECK(!hero.picture.superview.layer.filters.count);
     SGRHeaderClip *clip = [hero valueForKey:@"clip"];
     HARNESS_CHECK(!clip || (clip.layer.opacity == 0 && !CGRectIsEmpty(clip.layer.bounds)));
 }
@@ -121,7 +123,8 @@ static void checkAnimatedCard(SGRPlaylistHero *hero, UIView *container) {
         CGRectEqualToRect(clip.layer.frame, hero.bounds));
     NSArray *layers = surface.layer.sublayers;
     HARNESS_CHECK([layers indexOfObject:hero.picture.layer] < [layers indexOfObject:clip.layer]);
-    HARNESS_CHECK(hero.veil.surface == surface && hero.veil.art.count == 2 &&
+    HARNESS_CHECK([[surface.layer valueForKeyPath:@"filters.variableBlur.inputRadius"] doubleValue] == 20);
+    HARNESS_CHECK(hero.veil.surface == hero && hero.veil.art.count == 2 &&
         hero.veil.art.firstObject == hero.picture.layer && hero.veil.art.lastObject == clip.layer);
     CALayer *scrim = [hero valueForKey:@"scrim"], *shade = [hero valueForKey:@"titleShade"];
     HARNESS_CHECK(!scrim.hidden && !shade.hidden && hero.layer.mask == [hero valueForKey:@"dissolve"]);
@@ -325,6 +328,13 @@ static void checkFrozen(SGRHeaderClip *clip) {
     HARNESS_CHECK(!clip.layer.sublayers.count && clip.layer.contents && clip.layer.opacity == 1);
 }
 
+static void checkSleeveVeil(SGRPlaylistHero *hero) {
+    [hero layoutIfNeeded];
+    UIView *sleeve = hero.picture.superview;
+    HARNESS_CHECK(hero.veil.surface == sleeve && veilDim(sleeve) && !veilDim(hero));
+    HARNESS_CHECK(!sleeve.layer.filters.count && !hero.layer.filters.count);
+}
+
 static void checkDiscTilt(SGRPlaylistHero *hero, UIView *container, BOOL card) {
     NSUserDefaults *prefs = NSUserDefaults.standardUserDefaults;
     id prior = [prefs objectForKey:SGRKeyPlaylistDisc], mode = [prefs objectForKey:SGRKeyMotionMode];
@@ -333,6 +343,7 @@ static void checkDiscTilt(SGRPlaylistHero *hero, UIView *container, BOOL card) {
     [hero layoutIfNeeded];
     SGRDiscView *disc = (id)veilFind(hero, @"SGRDiscView");
     HARNESS_CHECK(disc.tilt && !disc.hidden);
+    checkSleeveVeil(hero);
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     Method thermal = class_getInstanceMethod(NSProcessInfo.processInfo.class, @selector(thermalState));
     __block NSProcessInfoThermalState heat = NSProcessInfoThermalStateSerious;
@@ -374,6 +385,19 @@ static void checkMotion(UIViewController *owner, UIView *plane, UIView *layout, 
     HARNESS_CHECK(hero && hero.accessibilityCustomActions.count && ![hero valueForKey:@"clip"]);
     BOOL card = !SGRPageFullCover(SGRKeyPlaylistFullCover);
     checkDiscTilt(hero, container, card);
+    id priorDisc = [NSUserDefaults.standardUserDefaults objectForKey:SGRKeyPlaylistDisc];
+    if (!card) {
+        SGSetInt(SGRKeyPlaylistDisc, SGRPlaylistVinyl);
+        [hero bindContainer:container requestedCard:NO playlistURI:motionURI];
+        checkSleeveVeil(hero);
+        CGPoint rest = list.contentOffset;
+        list.contentOffset = CGPointMake(rest.x, rest.y + 190);
+        [hero.veil update];
+        UIView *sleeve = hero.picture.superview;
+        HARNESS_CHECK(veilRadius(sleeve) > 0 && veilAlpha(sleeve) > 0 && !hero.layer.filters.count);
+        list.contentOffset = rest;
+        [hero.veil update];
+    }
     CALayer *mask = nil;
     if (card) {
         mask = [CALayer layer];
@@ -411,6 +435,8 @@ static void checkMotion(UIViewController *owner, UIView *plane, UIView *layout, 
             HARNESS_CHECK(surface.zPosition < scrim.zPosition && scrim.zPosition < shade.zPosition &&
                 scrim.superlayer == hero.layer && shade.superlayer == hero.layer && hero.layer.mask == [hero valueForKey:@"dissolve"]);
             SGRHeroVeil *veil = [hero valueForKey:@"veil"];
+            HARNESS_CHECK(veil.surface == hero && veilDim(hero) && !veilDim(picture.superview));
+            HARNESS_CHECK([[surface valueForKeyPath:@"filters.variableBlur.inputRadius"] doubleValue] == 20);
             HARNESS_CHECK([veil.art containsObject:picture.layer] && [veil.art containsObject:clip.layer]);
             checkHit(owner.view, [info valueForKey:@"play"]);
             checkHit(owner.view, veilFind(info, @"SGRPlaylistDescription"));
@@ -455,15 +481,24 @@ static void checkMotion(UIViewController *owner, UIView *plane, UIView *layout, 
                                     Method method = class_getInstanceMethod(NSProcessInfo.processInfo.class, @selector(isLowPowerModeEnabled));
                                     IMP low = imp_implementationWithBlock(^BOOL(id info) { return YES; });
                                     IMP saved = method_setImplementation(method, low);
+                                    [center postNotificationName:SGOptimizedModeDidChange object:nil];
+                                    HARNESS_CHECK(!picture.superview.layer.filters.count);
                                     [center postNotificationName:NSProcessInfoPowerStateDidChangeNotification object:nil];
                                     checkFrozen(clip);
                                     method_setImplementation(method, saved);
                                     imp_removeBlock(low);
+                                    [center postNotificationName:SGOptimizedModeDidChange object:nil];
+                                    HARNESS_CHECK([[picture.superview.layer valueForKeyPath:@"filters.variableBlur.inputRadius"] doubleValue] == 20);
                                     SGSetEnabled(SGRKeyPlaylistMotion, NO);
                                     [layout setNeedsLayout];
                                     [layout layoutIfNeeded];
                                     HARNESS_CHECK(!clip.layer.superlayer && ![hero valueForKey:@"clip"] && picture.image == original);
                                     if (card) checkStaticCard(hero, container, mask);
+                                    else {
+                                        checkSleeveVeil(hero);
+                                        [NSUserDefaults.standardUserDefaults setObject:priorDisc forKey:SGRKeyPlaylistDisc];
+                                        SGPrefsChanged();
+                                    }
                                     SGSetEnabled(SGRKeyPlaylistMotion, YES);
                                     [layout setNeedsLayout];
                                     [layout layoutIfNeeded];

@@ -262,6 +262,7 @@ static NSArray<NSString *> *textsOf(NSArray<SGKaraokeLine *> *lines) {
             [children addObject:estimate];
         }
     }
+    if (lines.count) [children addObjectsFromArray:SGRLyricsTimingActions(track)];
     [children addObject:sync];
     return [UIMenu menuWithTitle:heading image:nil identifier:nil options:UIMenuOptionsDisplayInline children:children];
 }

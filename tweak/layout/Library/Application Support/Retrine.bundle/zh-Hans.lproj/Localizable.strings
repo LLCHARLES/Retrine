@@ -343,9 +343,24 @@
 "home.welcome.back" = "欢迎回来";
 "home.welcome.evening" = "晚上好";
 "home.welcome.morning" = "早上好";
+"library.category.albums" = "专辑";
+"library.category.artists" = "艺人";
+"library.category.clear_hint" = "轻点两下以清除筛选";
+"library.category.downloads" = "已下载";
+"library.category.playlists" = "歌单";
+"library.category.songs" = "歌曲";
 "library.filter.singles" = "单曲";
 "library.pin.move_earlier" = "向前移动";
 "library.pin.move_later" = "向后移动";
+"library.section.clear_filter" = "清除";
+"library.section.recently_added" = "最近添加";
+"library.toolbar.downloads.a11y" = "已下载";
+"library.toolbar.downloads.hint" = "打开已下载内容或筛选已下载项目";
+"library.toolbar.menu.profile" = "个人资料";
+"library.toolbar.menu.recents" = "最近";
+"library.toolbar.menu.search" = "搜索";
+"library.toolbar.more.a11y" = "更多";
+"library.toolbar.more.hint" = "排序、更改布局、搜索或打开个人资料";
 "menu.song_options" = "歌曲选项";
 "player.landscape.exit" = "退出全屏";
 "player.track.position" = "播放位置";
@@ -508,6 +523,8 @@
 "settings.lyrics.join_pair.title" = "Musixmatch 歌词配 NetEase 计时";
 "settings.lyrics.prefer_words.note" = "按顺序请求时，先尝试从每个来源获取逐字时间轴，再退而求其次使用整行歌词。";
 "settings.lyrics.sources.page" = "歌词来源";
+"settings.lyrics.lrclib.server" = "LRCLIB 服务器";
+"settings.lyrics.lrclib.message" = "优先在此服务器上搜索。若出现错误或找不到歌词，将改用 lrclib.net。请使用 HTTPS。仅局域网和 Tailscale 网络允许使用未加密的 HTTP。";
 "settings.lyrics.while_open" = "歌词打开时";
 "settings.lyricslook.adjust" = "调整样式";
 "settings.lyricstext.order.hint" = "选择最大显示项：歌词、发音或翻译";
@@ -765,6 +782,33 @@
 
 "dj.unavailable" = "下一组 DJ 歌单不可用";
 
+"explore.action.copy_link" = "复制链接";
+"explore.action.more" = "更多选项";
+"explore.action.open_in_spotify" = "在 Spotify 中打开";
+"explore.action.pause" = "暂停";
+"explore.action.play" = "播放";
+"explore.action.shuffle" = "随机播放";
+"explore.filter.hits" = "热门金曲";
+"explore.filter.new_this_week" = "本周新歌";
+"explore.kind.album" = "专辑";
+"explore.kind.artist" = "艺人";
+"explore.kind.ep" = "EP";
+"explore.kind.playlist" = "歌单";
+"explore.kind.single" = "单曲";
+"explore.kind.track" = "歌曲";
+"explore.release.days_ago" = "%ld 天前发行";
+"explore.release.months_ago" = "%ld 个月前发行";
+"explore.release.one_day" = "1 天前发行";
+"explore.release.one_week" = "1 周前发行";
+"explore.release.one_year" = "1 年前发行";
+"explore.release.today" = "今日发行";
+"explore.release.weeks_ago" = "%ld 周前发行";
+"explore.release.years_ago" = "%ld 年前发行";
+"explore.section.moods_genres" = "心情与流派";
+"explore.section.top_artists" = "热门艺人";
+"explore.section.top_artists.subtitle" = "音乐库中播放最多";
+"explore.section.whats_hot" = "热门精选";
+
 "menu.album" = "专辑菜单";
 
 "menu.album_discover_hint" = "打开专辑的 ⋯ 菜单后，其 Spotify 选项会列在这里。";
@@ -896,6 +940,24 @@
 "player.menu.add.save" = "保存到你的音乐库";
 "player.menu.add.saved" = "更改保存位置";
 
+"player.section.next" = "下一段";
+"player.section.title" = "段落";
+"player.sound.effects" = "速度与音效";
+"player.sound.fixed" = "音高保持不变";
+"player.sound.follow" = "音高随速度变化";
+"player.sound.linked" = "音高也会随之变化";
+"player.sound.nightcore" = "Nightcore";
+"player.sound.no_song" = "播放歌曲后即可使用此设置";
+"player.sound.pitch_hint" = "以半音为单位调整，速度不变";
+"player.sound.record" = "如同黑胶唱片：速度越慢音调越低，越快音调越高";
+"player.sound.room" = "仿佛在房间里播放歌曲";
+"player.sound.slowed" = "慢速";
+"player.sound.slowed_reverb" = "慢速 + 混响";
+"player.sound.song" = "仅用于这首歌";
+"player.sound.song_hint" = "为《%@》单独设置速度、音高、音效和均衡器";
+"player.sound.style" = "风格";
+"player.sound.style_hint" = "一键应用常用调整";
+"player.sound.title" = "声音";
 "player.speed_pitch.animated_artwork" = "动态封面";
 "player.speed_pitch.collapsed" = "已折叠";
 "player.speed_pitch.expanded" = "已展开";
@@ -1031,6 +1093,8 @@
 "settings.album.recommendations" = "专辑推荐";
 "settings.album.recommendations.subtitle" = "用专辑和迷你专辑替代 Spotify 的推荐内容。";
 "album.recommendations.heading" = "你可能喜欢";
+"settings.album.hide_playing_saved_mark.subtitle" = "仅隐藏当前播放歌曲的已保存标记";
+"settings.album.hide_playing_saved_mark.title" = "隐藏正在播放歌曲的已保存标记";
 "settings.album.hide_track_artists.title" = "重复的曲目艺人";
 "settings.album.neutral_playing_track.subtitle" = "突出显示正在播放的歌曲所在行，不使用强调色和播放指示条";
 "settings.album.neutral_playing_track.title" = "中性显示正在播放的歌曲";
@@ -1195,6 +1259,9 @@
 "settings.appearance.saved_mark.spotify" = "Spotify 的";
 "settings.appearance.saved_mark.subtitle" = "在已保存歌曲上显示 Spotify 的带圈勾号，或用强调色显示勾号、圆点或心形";
 "settings.appearance.saved_mark.title" = "已保存标记";
+"settings.appearance.saved_mark.position" = "星标位置";
+"settings.appearance.saved_mark.trailing" = "行尾";
+"settings.appearance.saved_mark.leading" = "行首";
 "settings.appearance.scroll_veil.subtitle" = "滚动时，专辑、歌单和艺人图片会模糊变暗并融入页面颜色，标题则被顶部栏遮住";
 "settings.appearance.scroll_veil.title" = "滚动时模糊封面";
 "settings.appearance.scrolled_title.subtitle" = "在歌单、专辑、艺人和个人资料页，于“返回”和“更多”之间显示小标题";
@@ -1280,6 +1347,7 @@
 "settings.artist.hidden_releases.hide.selected" = "隐藏所选项";
 "settings.artist.hidden_releases.note" = "在艺人页面长按一项发行作品，即可将其从该艺人页面和“显示全部”列表中隐藏。不会改动 Spotify 本身。";
 "settings.artist.hidden_releases.search" = "专辑、歌曲、艺人、年份或类型";
+"settings.artist.hidden_releases.search.placeholder" = "搜索已隐藏的发行作品";
 "settings.artist.hidden_releases.selected_one" = "已选择 1 个作品";
 "settings.artist.hidden_releases.show" = "显示";
 "settings.artist.hidden_releases.title" = "隐藏的发行作品";
@@ -1362,6 +1430,8 @@
 "settings.artist.profile.edit" = "更改艺人照片或视频";
 "settings.artist.profile.error" = "无法更新艺人资料图片。请检查文件和可用存储空间。";
 "settings.artist.profile.hint" = "仅对此设备上的当前账号生效。视频将静音循环播放，最长 30 秒。";
+"settings.artist.profile.original" = "保留 Spotify 原头像";
+"settings.artist.profile.video" = "使用视频画面作为头像";
 "settings.artist.releases.featured.subtitle" = "在艺人页面和「首页 › 正在关注」的最新发行中显示艺人客串参与的作品。";
 "settings.artist.releases.featured.title" = "包含客串作品";
 "settings.artist.releases.header" = "发行作品";
@@ -2226,6 +2296,8 @@
 "settings.home.library.sort_artists_recent.title" = "艺人按最近更新排序";
 "settings.home.library.sort_playlists_recent.title" = "歌单按最近更新排序";
 "settings.home.look.title" = "首页外观";
+"settings.home.my_mix.subtitle" = "在首页顶部显示播放按钮和实时波形";
+"settings.home.my_mix.title" = "我的混音";
 "settings.home.on_home.header" = "在首页";
 "settings.home.pill.devices" = "设备";
 "settings.home.playing_color.subtitle" = "在首页标题背后使用当前歌曲的封面颜色";
@@ -2470,6 +2542,8 @@
 "settings.labs.title" = "实验室";
 "settings.labs.widget.header" = "主屏幕小组件";
 
+"settings.library.category_card.subtitle" = "在音乐库上方显示分组玻璃分类卡片和“最近添加”标题";
+"settings.library.category_card.title" = "分类卡片";
 "settings.library.compact.note" = "文件夹保留其筛选标签。只要菜单无法访问 Spotify 的控件，这些标签就会保留。";
 "settings.library.compact.subtitle" = "隐藏标题下方的筛选标签。旁边的菜单可通过 Spotify 自带控件排序、切换列表与网格视图、清除筛选。";
 "settings.library.compact.title" = "紧凑音乐库";
@@ -2504,6 +2578,7 @@
 "playlist.liked.release" = "%lu 张发行作品";
 "playlist.liked.releases" = "%lu 张发行作品";
 "settings.library.preview.a11y" = "“你的音乐库”预览";
+"settings.library.preview.category_card" = "分类卡片";
 "settings.library.preview.chips" = "筛选标签";
 "settings.library.preview.menu" = "排序与视图菜单";
 "settings.library.preview.sort_row" = "排序方式和视图";
@@ -2633,6 +2708,15 @@
 "settings.localmusic.go_artist" = "前往艺人";
 "settings.localmusic.documents" = "文稿";
 "settings.localmusic.library" = "本地音乐库";
+"local.release.credits" = "制作名单与 SongDNA";
+"local.release.description" = "简介";
+"local.release.performed" = "表演者";
+"local.release.written" = "词曲作者";
+"local.release.produced" = "制作人";
+"local.release.samples" = "采样";
+"local.release.covers" = "翻唱";
+"local.release.edit_song" = "编辑歌曲";
+"local.release.unverified" = "尚未验证";
 "settings.localmusic.loading" = "正在加载本地文件…";
 "settings.localmusic.play" = "播放";
 "settings.localmusic.play_next" = "下一首播放";
@@ -2740,6 +2824,7 @@
 "settings.lyrics.card.share.label" = "分享歌词卡片";
 "settings.lyrics.card.title" = "歌词卡片";
 "settings.lyrics.credit.from" = "歌词来自 %@";
+"settings.lyrics.written_by" = "作词：%@";
 "settings.lyrics.delay.format" = "%ld 毫秒";
 "settings.lyrics.delay.title" = "通用延迟";
 "settings.lyrics.display.header" = "显示";
@@ -2889,6 +2974,19 @@
 "settings.lyrics.timing.footer" = "让歌词晚一些显示，适用于播放比歌词慢的蓝牙耳机。使用设有自定义延迟的输出设备播放时，会以它代替通用延迟。";
 "settings.lyrics.timing.footer.redesigned" = "每当该输出播放时，自定义延迟会替代通用延迟。歌词菜单中的同步会为歌曲和耳机添加偏移。";
 "settings.lyrics.timing.header" = "时间轴";
+"lyrics.ai.title" = "AI 歌词同步";
+"lyrics.ai.download" = "从 Hugging Face 下载模型（%@）吗？音频仅在此设备上处理。";
+"lyrics.ai.requires" = "需要 iOS 17 或更高版本。";
+"lyrics.ai.remove_model" = "移除同步模型";
+"lyrics.ai.auto" = "自动同步没有时间轴的歌词";
+"lyrics.ai.note" = "使用已下载的模型。在线播放时，请以正常速度播放整首歌曲。";
+"lyrics.ai.clear" = "清除 AI 同步缓存";
+"lyrics.ai.start" = "使用 AI 同步歌词";
+"lyrics.ai.cancel" = "取消 AI 同步";
+"lyrics.ai.remove" = "移除 AI 同步";
+"lyrics.ai.downloading" = "正在下载模型…";
+"lyrics.ai.capture" = "正在采集音频… 请以正常速度播放整首歌曲。";
+"lyrics.ai.stage" = "正在同步 · 第 %ld 步，共 5 步";
 "settings.lyrics.title" = "歌词";
 "settings.lyrics.translation_ai.automatic.header" = "自动翻译";
 "settings.lyrics.translation_ai.options" = "选项与存储";
@@ -4354,6 +4452,7 @@
 "settings.player.expand_sticky_header.title" = "轻点展开固定页头";
 "settings.player.fluid.blur" = "模糊";
 "settings.player.fluid.brightness" = "亮度";
+"settings.player.fluid.contrast" = "对比度";
 "settings.player.fluid.footer" = "平滑样式会让封面以流体效果流动，并带入下一首歌曲的封面，会稍微多耗电。亮度超过 100% 时，白色文字可能更难看清。歌曲暂停时背景会保持静止。动态和可视化效果在显示流体背景的位置会使用这些设置。";
 "settings.player.fluid.grain" = "颗粒";
 "settings.player.fluid.renderer.light" = "轻量";
@@ -4482,6 +4581,8 @@
 "settings.player.queue.menu" = "接下来播放";
 "settings.player.queue.now" = "正在播放";
 "settings.player.queue.playing_next" = "接下来播放";
+"settings.player.queue.playlist_failed" = "无法打开添加到歌单";
+"settings.player.queue.recently_played" = "最近播放";
 "settings.player.queue.sleep" = "睡眠定时器";
 "settings.player.queue.sleep.album" = "专辑或歌单结束时";
 "settings.player.queue.sleep.deadline" = "%@ 停止播放";
@@ -4717,6 +4818,8 @@
 "settings.search.wireguard.keywords" = "歌词 请求 Genius 直连 被屏蔽来源 隧道 代理 VPN";
 
 "settings.search_tab.cards.header" = "分类卡片";
+"settings.search_tab.explore_cards.subtitle" = "堆叠专辑轮播、热门精选筛选栏、热门艺人和图形化心情与流派磁贴";
+"settings.search_tab.explore_cards.title" = "探索卡片";
 "settings.search_tab.glass_cards.subtitle" = "每张卡片都以液态玻璃效果呈现，颜色各异。关闭后，卡片为 Spotify 自带样式。";
 "settings.search_tab.glass_cards.title" = "有色玻璃";
 "settings.search_tab.header.header" = "页头";
@@ -5568,7 +5671,15 @@
 "settings.karaoke.breaks.subtitle" = "更省电、发热更少，但歌词中没有的演唱在此处会被听到";
 "settings.karaoke.breaks.title" = "在长间奏中休息";
 "settings.karaoke.drums" = "鼓";
-"settings.karaoke.levels.footer" = "Karaoke 开启时各部分的音量：0% 将其去除，100% 保持录音原样。“其他”是除人声、鼓和贝斯以外的所有声音。";
+"settings.karaoke.levels.footer" = "0% 静音，100% 保持原音量。SingSix 可单独分离吉他和钢琴。“乐器”和“组合”模型则根据“其他”中的频段近似区分这两种乐器。";
+"settings.karaoke.model.short.full" = "最佳";
+"settings.karaoke.model.short.light" = "轻量";
+"settings.karaoke.model.short.stems" = "乐器";
+"settings.karaoke.model.short.combined" = "组合";
+"settings.karaoke.model.six" = "SingSix";
+"settings.karaoke.model.six_note" = "单独分离人声、鼓、贝斯、吉他和钢琴，其余声音归入“其他”。";
+"settings.karaoke.model.unrated" = "暂无评分";
+"settings.mod.licenses.six" = "BS-RoFormer SW 作者：enerjazzer。训练代码作者：ZFTurbo。模型权重的许可证未知。";
 "settings.karaoke.lyrics.footer" = "这些选项跟随歌曲的歌词，因此需要带时间的歌词。前两项还需要歌词标明歌手或和声。同一时刻演唱的两个人无法区分。";
 "settings.karaoke.lyrics.header" = "跟随歌词";
 "settings.karaoke.model.clean" = "干净";
@@ -5604,7 +5715,7 @@
 "settings.stage.battery" = "戴耳机效果最佳。会消耗更多电量，并可能使 iPhone 发热。";
 "settings.stage.club" = "俱乐部";
 "settings.stage.drag" = "把某个部分拖到你想听到它的位置。";
-"settings.stage.drag_band" = "把某个部分拖到你想听到它的位置。下方的“乐器”模型还能区分鼓和贝斯。";
+"settings.stage.drag_band" = "拖动各部分即可调整位置。在下方选择 SingSix 可分别摆放六个部分。";
 "settings.stage.echo" = "回声";
 "settings.stage.enable" = "打开舞台，把歌曲的各个部分摆放在你周围。";
 "settings.stage.farther" = "更远";
@@ -6233,6 +6344,7 @@
 "settings.library.layout.subtitle" = "在列表、紧凑、网格或小网格之间选择";
 "settings.library.layout.title" = "布局";
 "settings.library.preview.pinned_row" = "置顶封面行";
+"settings.library.preview.recently_added" = "最近添加";
 "settings.library.preview.search_bar" = "常驻搜索栏";
 "settings.library.search.placeholder" = "在音乐库中搜索";
 "settings.library.search_stays.subtitle" = "在音乐库标题下方固定玻璃质感搜索栏";
@@ -6372,7 +6484,7 @@
 "player.mixer.tab.mixer" = "混音器";
 "player.mixer.title" = "混音器与舞台";
 "player.mixer.vocals" = "人声";
-"player.mixer.voice_only_note" = "在卡拉 OK 设置中切换为乐器或组合模型，即可分别调节鼓、贝斯、吉他和钢琴。";
+"player.mixer.voice_only_note" = "在卡拉 OK 设置中选择“乐器”或“组合”，即可分别调节鼓和贝斯。选择 SingSix 还能单独调节吉他和钢琴。";
 "player.stage.azimuth" = "方位角";
 "player.stage.radius" = "距离";
 "player.stage.spread" = "声场宽度";

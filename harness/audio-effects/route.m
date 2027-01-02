@@ -12,6 +12,7 @@
 #import "AudioEffectsPresets.h"
 #import "Shared/Player/SpeedPitchSongs.h"
 #import "Shared/Player/SpeedPitch.h"
+#import "Shared/Player/SoundStyle.h"
 #import "Reverb.inc"
 @class UIMenuElement;
 #import "TrackObserver.inc"
@@ -34,14 +35,23 @@ static NSString *cachedGenre;
 NSString *SGDJCachedGenre(NSString *uri) { return cachedGenre; }
 NSString *SGURIString(id uri) { return uri; }
 SPTPlayerState *SGPlayerState(void) { return (id)report; }
-void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {}
-double SGPlayerSpeed(void) { return 1; }
-float SGPlayerPitch(void) { return 0; }
-BOOL SGPlayerPitchFollowsSpeed(void) { return YES; }
-BOOL SGTrySetPlayerSpeed(double value) { return YES; }
-BOOL SGTrySetPlayerPitch(float value) { return YES; }
-BOOL SGAcceptManualPlayerPitch(float value) { return YES; }
-BOOL SGSetPlayerPitchFollowsSpeed(BOOL value) { return YES; }
+static id<SGPlayerStateObserver> songOwner;
+static double speed = 1;
+static float pitch;
+static BOOL follows = YES;
+void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) { songOwner = observer; }
+double SGPlayerSpeed(void) { return speed; }
+float SGPlayerPitch(void) { return pitch; }
+BOOL SGPlayerSpeedAllowed(void) { return YES; }
+BOOL SGPlayerPitchFollowsSpeed(void) { return follows; }
+BOOL SGTrySetPlayerSpeed(double value) { speed = value; return YES; }
+BOOL SGTrySetPlayerPitch(float value) { pitch = value; return YES; }
+BOOL SGAcceptManualPlayerPitch(float value) { return SGTrySetPlayerPitch(value); }
+BOOL SGSetPlayerPitchFollowsSpeed(BOOL value) {
+    follows = value;
+    SGSpeedPitchSongValuesChanged(@"follows");
+    return YES;
+}
 
 static int failures;
 static NSString *suite;
@@ -701,6 +711,189 @@ static void keptReverb(void) {
     }
 }
 
+static void unifiedSound(void) {
+    clearDefaults();
+    SGDSPTrackChanged(nil, nil, nil, nil, nil);
+    report = [RouteReport new];
+    report.track = [RouteTrack new];
+    report.track.URI = trackA;
+    SGDSPTrackObserver *observer = [SGDSPTrackObserver new];
+    follows = NO;
+    pitch = -3;
+    SGSpeedPitchSongsStart();
+    [observer playerStateDidChange:SGPlayerState()];
+    SGPlayerSongSetSoundKept(YES);
+    SGApplySoundStyle(SGSoundStyleNightcore);
+    check(speed == 1.25 && follows && !pitch && !SGPlayerReverb(), @"Nightcore links faster speed without room");
+    SGApplySoundStyle(SGSoundStyleSlowed);
+    check(fabs(speed - 0.85) < 0.00001 && follows && !SGPlayerReverb(), @"Slowed lowers linked speed");
+    SGApplySoundStyle(SGSoundStyleNormal);
+    check(speed == 1 && !pitch && !SGPlayerReverb(), @"Normal returns to neutral");
+    SGApplySoundStyle(SGSoundStyleSlowedReverb);
+    SGDSPSetSwitch(SGKeyDSPEqualizer, YES);
+    SGDSPSetGains(SGKeyDSPEqualizerGains, @[@5]);
+    SGDSPSetSwitch(SGKeyDSPBass, YES);
+    SGPlayerEditPitch(2);
+    report.track.URI = trackB;
+    [songOwner playerStateDidReport:SGPlayerState()];
+    [observer playerStateDidChange:SGPlayerState()];
+    check(speed == 1 && !follows && pitch == -3 && !SGDSPSwitch(SGKeyDSP) && !SGDSPSwitch(SGKeyDSPEqualizer) &&
+          !SGDSPGains(SGKeyDSPEqualizerGains).firstObject.doubleValue, @"skip restores the dry baseline including master");
+    report.track.URI = trackA;
+    [songOwner playerStateDidReport:SGPlayerState()];
+    [observer playerStateDidChange:SGPlayerState()];
+    check(SGPlayerSongSoundKept() && SGCurrentSoundStyle() == SGSoundStyleSlowedReverb && follows && pitch == 2 &&
+          SGPlayerReverb() == 40 && SGDSPSwitch(SGKeyDSPBass) && SGDSPSwitch(SGKeyDSPEqualizer) &&
+          SGDSPGains(SGKeyDSPEqualizerGains).firstObject.doubleValue == 5, @"return restores song sound, effects and EQ");
+    SGPlayerSongSetSoundKept(NO);
+    check(!SGPlayerSongKept() && speed == 1 && pitch == -3 && !follows && !SGDSPSwitch(SGKeyDSP) &&
+          !SGDSPSwitch(SGKeyDSPBass) && !SGPlayerReverb(), @"turning off Sound restores baseline immediately");
+}
+
+static void styleOrder(BOOL mapped, SGSoundStyle style) {
+    pitch = 0;
+    float room = style == SGSoundStyleSlowedReverb ? 40 : 0;
+    if (mapped) {
+        SGDSPSetSwitch(SGKeyDSP, YES);
+        check(SGDSPSetTrackPreset(SGDSPPlayingTrack(), @{@"factory": @"concert_hall"}) && SGPlayerReverb() == 40,
+              @"Concert hall covers a dry global baseline");
+    }
+    for (NSNumber *styleFirst in @[@YES, @NO]) {
+        if (styleFirst.boolValue) SGApplySoundStyle(style);
+        SGPlayerSongSetSoundKept(YES);
+        if (!styleFirst.boolValue) SGApplySoundStyle(style);
+        check(SGPlayerSongSoundKept() && follows && SGPlayerReverb() == room && fabs(speed - 0.85) < 0.00001,
+              @"the slowed style sounds the same in either edit order");
+        report.track.URI = trackB;
+        [songOwner playerStateDidReport:SGPlayerState()];
+        playB();
+        check(speed == 1 && !pitch && !follows && !SGPlayerReverb() && !SGDSPSwitch(SGKeyDSPReverb) &&
+              !SGDSPSwitch(SGKeyDSPStereoWide) && SGDSPSwitch(SGKeyDSP) == mapped,
+              @"skipping restores the dry global settings in either edit order");
+        report.track.URI = trackA;
+        [songOwner playerStateDidReport:SGPlayerState()];
+        playA();
+        check(follows && SGPlayerReverb() == room && fabs(speed - 0.85) < 0.00001, @"song retains the style on return");
+        SGPlayerSongSetSoundKept(NO);
+        check(speed == 1 && !pitch && !follows && SGPlayerReverb() == (mapped ? 40 : 0) &&
+              SGDSPSwitch(SGKeyDSPReverb) == mapped && SGDSPSwitch(SGKeyDSPStereoWide) == mapped && SGDSPSwitch(SGKeyDSP) == mapped,
+              @"unkeep returns to the original track preset or dry global settings in either edit order");
+    }
+    if (mapped) check(SGDSPSetTrackPreset(SGDSPPlayingTrack(), nil) && !SGPlayerReverb() && !SGDSPSwitch(SGKeyDSPStereoWide),
+                      @"removing Concert hall after unkeep reveals the dry global mix");
+}
+
+static NSString *const kGlobalCurve = @"GraphicEQ: 100 -3", *const kSongCurve = @"GraphicEQ: 100 5";
+
+static void songOnSpeaker(NSString *curve) {
+    route(kSpeaker, @"Speaker");
+    check(SGPlayerSongSoundKept() && speed == 1.25 && pitch == 2 && SGPlayerReverb() == 25 &&
+          SGDSPSwitch(SGKeyDSPEqualizer) && SGDSPGains(SGKeyDSPEqualizerGains).firstObject.doubleValue == 4 &&
+          SGDSPSwitch(SGKeyDSPBass) && SGDSPNumber(SGKeyDSPBassGain) == 9 && !SGAutoEqCorrectionInUse() &&
+          !SGDSPString(SGKeyDSPGraphicEqHeadphone).length && SGDSPSwitch(SGKeyDSPGraphicEq) == (curve != nil) &&
+          (!curve || [SGDSPString(SGKeyDSPGraphicEqNodes) isEqual:curve]),
+          @"speaker keeps the song edits without the headphones' correction");
+}
+
+static void keepSongEdits(void) {
+    SGPlayerSongSetSoundKept(YES);
+    SGApplySoundStyle(SGSoundStyleNightcore);
+    SGPlayerEditPitch(2);
+    SGPlayerSetReverb(25);
+    SGDSPSetSwitch(SGKeyDSPEqualizer, YES);
+    SGDSPSetGains(SGKeyDSPEqualizerGains, @[@4]);
+    SGDSPSetSwitch(SGKeyDSPBass, YES);
+    SGDSPSetNumber(SGKeyDSPBassGain, 9);
+}
+
+static void songOnHeadphones(void) {
+    route(kAirPods, @"AirPods");
+    SGAutoEqRememberOutput(YES);
+    SGDSPSetSwitch(SGKeyDSP, NO);
+    SGPlayerSongSetSoundKept(YES);
+    SGApplySoundStyle(SGSoundStyleNightcore);
+    check(SGPlayerSongSoundKept() && speed == 1.25 && !SGPlayerReverb() && !SGDSPSwitch(SGKeyDSP),
+          @"kept Nightcore starts without a room or DSP master");
+    check(SGAutoEqApplyText(@"AirPods", kLine) && SGDSPSwitch(SGKeyDSP) && SGDSPSwitch(SGKeyDSPGraphicEq) &&
+          [playing() isEqual:@"AirPods"], @"manual headphone pick is immediately audible over kept Nightcore");
+    route(kSpeaker, @"Speaker");
+    check(SGPlayerSongSoundKept() && speed == 1.25 && !SGDSPSwitch(SGKeyDSPGraphicEq) &&
+          !SGDSPString(SGKeyDSPGraphicEqHeadphone).length, @"Nightcore follows the song but the headphone correction does not");
+    route(kAirPods, @"AirPods");
+    check(SGDSPSwitch(SGKeyDSP) && [playing() isEqual:@"AirPods"], @"the correction is audible when the headphones return");
+    SGPlayerSongSetSoundKept(NO);
+    keepSongEdits();
+    songOnSpeaker(nil);
+    route(kAirPods, @"AirPods");
+    check([playing() isEqual:@"AirPods"] && [SGDSPString(SGKeyDSPGraphicEqNodes) isEqual:kLine] &&
+          speed == 1.25 && SGDSPNumber(SGKeyDSPBassGain) == 9, @"returning headphones reapply their correction over the song");
+    SGAutoEqTakeOff();
+    songOnSpeaker(nil);
+    route(kAirPods, @"AirPods");
+    check(!SGAutoEqCorrectionInUse(), @"turning off the remembered correction while Sound is active sticks");
+    check(SGAutoEqApplyText(@"AirPods", kLine) && SGAutoEqApplyText(@"New pick", kSonyLine),
+          @"a kept song permits selecting and replacing the remembered correction");
+    songOnSpeaker(nil);
+    route(kAirPods, @"AirPods");
+    check([playing() isEqual:@"New pick"] && [SGDSPString(SGKeyDSPGraphicEqNodes) isEqual:kSonyLine],
+          @"the replacement correction returns with the headphones only");
+    [(SGSpeedPitchSongs *)songOwner flush];
+    [NSUserDefaults.standardUserDefaults synchronize];
+    relaunchPhase(@"song-on-speaker");
+}
+
+static void customSongOnHeadphones(void) {
+    route(kAirPods, @"AirPods");
+    userValues();
+    SGDSPSetString(SGKeyDSPGraphicEqNodes, kGlobalCurve);
+    SGDSPSetSwitch(SGKeyDSPGraphicEq, YES);
+    keepSongEdits();
+    SGDSPSetString(SGKeyDSPGraphicEqNodes, kSongCurve);
+    SGDSPSetSwitch(SGKeyDSPGraphicEq, NO);
+    check(SGAutoEqApplyText(@"Global", kLine), @"an unremembered output accepts a global pick over a kept song");
+    route(kSpeaker, @"Speaker");
+    check([playing() isEqual:@"Global"], @"global correction stays on the speaker");
+    SGAutoEqTakeOff();
+    check(!SGDSPSwitch(SGKeyDSPGraphicEq) && [SGDSPString(SGKeyDSPGraphicEqNodes) isEqual:kSongCurve],
+          @"None reveals the song's disabled custom curve");
+    SGDSPSetSwitch(SGKeyDSPGraphicEq, YES);
+    route(kAirPods, @"AirPods");
+    check(SGAutoEqApplyText(@"Promoted", kSonyLine) && [playing() isEqual:@"Promoted"],
+          @"an unremembered correction wins over an enabled song curve");
+    SGAutoEqRememberOutput(YES);
+    SGAutoEqTakeOff();
+    check([playing() isEqual:@""] && [SGDSPString(SGKeyDSPGraphicEqNodes) isEqual:kSongCurve],
+          @"None after promotion uncovers the song curve, not the old pick");
+    check(SGAutoEqApplyText(@"Local", kLine), @"new correction is local to the remembered output");
+    songOnSpeaker(kSongCurve);
+    route(kAirPods, @"AirPods");
+    check([playing() isEqual:@"Local"], @"returning headphones reapply the local correction");
+    SGAutoEqForgetOutput(kAirPods);
+    route(kSpeaker, @"Speaker");
+    check([playing() isEqual:@"Local"] && !SGAutoEqOutputRemembered(kAirPods),
+          @"forgetting the active output leaves its correction global");
+    SGAutoEqTakeOff();
+    songOnSpeaker(kSongCurve);
+    SGPlayerSongSetSoundKept(NO);
+    check([playing() isEqual:@""] && [SGDSPString(SGKeyDSPGraphicEqNodes) isEqual:kGlobalCurve],
+          @"disabling Sound reveals the distinct global custom curve");
+    route(kAirPods, @"AirPods");
+    check(SGAutoEqApplyText(@"Before keep", kLine), @"global correction before capture");
+    SGDSPSetSwitch(SGKeyDSPGraphicEq, NO);
+    keepSongEdits();
+    check([playing() isEqual:@""] && [SGDSPString(SGKeyDSPGraphicEqNodes) isEqual:kGlobalCurve],
+          @"a disabled headphone pick is not captured as a song curve");
+    SGDSPSetString(SGKeyDSPGraphicEqNodes, kSongCurve);
+    check(SGAutoEqApplyText(@"Promoted", kSonyLine), @"pick on unremembered headphones with Sound active");
+    SGAutoEqRememberOutput(YES);
+    songOnSpeaker(kSongCurve);
+    route(kAirPods, @"AirPods");
+    check([playing() isEqual:@"Promoted"], @"promotion moves the pick to the headphones only");
+    [(SGSpeedPitchSongs *)songOwner flush];
+    [NSUserDefaults.standardUserDefaults synchronize];
+    relaunchPhase(@"custom-song-on-speaker");
+}
+
 static void lateGenre(void) {
     clearDefaults();
     userValues();
@@ -824,6 +1017,19 @@ int main(int argc, char **argv) {
     method_setImplementation(class_getClassMethod(NSUserDefaults.class, @selector(standardUserDefaults)),
                              imp_implementationWithBlock(^NSUserDefaults *(id cls) { return defaults; }));
     if (argc > 1 && [@(argv[1]) hasPrefix:@"track-"]) return trackRestart(@(argv[1]));
+    if (argc > 1 && (!strcmp(argv[1], "song-on-speaker") || !strcmp(argv[1], "custom-song-on-speaker") ||
+                     !strcmp(argv[1], "custom-song-on-headphones"))) {
+        BOOL headphones = !strcmp(argv[1], "custom-song-on-headphones");
+        if (headphones) clearDefaults();
+        report = [RouteReport new];
+        report.track = [RouteTrack new];
+        report.track.URI = trackA;
+        SGSpeedPitchSongsStart();
+        playA();
+        if (headphones) customSongOnHeadphones();
+        else songOnSpeaker(!strcmp(argv[1], "custom-song-on-speaker") ? kSongCurve : nil);
+        return failures;
+    }
     if (argc > 1 && !strcmp(argv[1], "correction-relaunch")) {
         SGAutoEqOutputChanged(kAirPods, @"AirPods");
         check(!SGDSPSwitch(SGKeyDSPGraphicEq) && [SGDSPString(SGKeyDSPGraphicEqNodes) isEqual:kLine],
@@ -999,6 +1205,12 @@ int main(int argc, char **argv) {
         relaunchPhase(@"track-recover");
         relaunchPhase(@"track-edit");
         relaunchPhase(@"track-retain");
+        unifiedSound();
+        styleOrder(NO, SGSoundStyleSlowedReverb);
+        styleOrder(YES, SGSoundStyleSlowedReverb);
+        styleOrder(YES, SGSoundStyleSlowed);
+        songOnHeadphones();
+        relaunchPhase(@"custom-song-on-headphones");
         clearDefaults();
         [defaults removePersistentDomainForName:suite];
         printf("%d failed\n", failures);

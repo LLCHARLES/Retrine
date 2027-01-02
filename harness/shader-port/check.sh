@@ -9,10 +9,9 @@ SDK="$(xcrun --sdk macosx --show-sdk-path)"
 export SDKROOT="$SDK"
 xcrun --sdk macosx clang -std=c11 -Wall -Werror -I"$SRC" "$HERE/bar-beats.c" -o "$OUT/bar-beats"
 "$OUT/bar-beats"
-cargo build --locked --manifest-path "$RUST/Cargo.toml" --target-dir "$RUST/build/target"
-xcrun --sdk macosx clang -arch "$(uname -m)" -O1 -fobjc-arc -I"$HERE" -I"$SRC" -I"$RUST/include" \
+python3 -B "$RUST/build.py" link xcrun --sdk macosx clang -arch "$(uname -m)" -O1 -fobjc-arc -I"$HERE" -I"$SRC" -I"$RUST/include" \
     -framework AppKit -framework Metal -framework CoreGraphics -framework CoreText -framework ImageIO -framework Accelerate \
-    "$HERE/check.m" "$SRC/Core/SGFileHash.m" "$SRC/Redesigned/Player/SGRSpectrum.m" "$RUST/build/target/debug/libclover_wgsl.a" -o "$OUT/clover-render"
+    "$HERE/check.m" "$SRC/Core/SGFileHash.m" "$SRC/Redesigned/Player/SGRSpectrum.m" -o "$OUT/clover-render"
 "$OUT/clover-render" "${1:-$HERE/fixtures/lyrics}" "$RUST/tests/smoke.wgsl"
 
 PORT="$SRC/Shared/ShaderPort"

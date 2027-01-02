@@ -12,7 +12,7 @@
 static long long sg_limit = 500LL * 1000 * 1000;
 static NSURL *sg_folder;
 enum {
-    kVersion = 1,
+    kVersion = 1, kWideVersion = 2,
     kMostSegments = 64,
     kMostFrames = 2 * 3600 * (long long)kSGSingRate / kSGSingMaskHop,
     kDecoded = 4,
@@ -110,13 +110,17 @@ static NSTimeInterval accessTimeOf(NSURL *file) {
     return date ? date.timeIntervalSince1970 : 0;
 }
 
+static BOOL validStems(int stems) {
+    return stems == 1 || stems == kSGSingInstrumentStems || stems == kSGSingMostStems;
+}
+
 static int readHeaderStems(NSURL *file) {
     int fd = open(file.fileSystemRepresentation, O_RDONLY);
     if (fd < 0) return 1;
     FileHeader header;
     ssize_t got = read(fd, &header, sizeof header);
     close(fd);
-    if (got == (ssize_t)sizeof header && memcmp(header.magic, "SGSC", 4) == 0 && header.stems >= 1) return header.stems;
+    if (got == (ssize_t)sizeof header && memcmp(header.magic, "SGSC", 4) == 0 && validStems(header.stems)) return header.stems;
     return 1;
 }
 
@@ -178,7 +182,7 @@ static void reconcileManifest(void) {
                 entry[@"bytes"] = @(bytes);
                 dirty = YES;
             }
-            if (![entry[@"stems"] isKindOfClass:NSNumber.class] || [entry[@"stems"] intValue] < 1) {
+            if (![entry[@"stems"] isKindOfClass:NSNumber.class] || !validStems([entry[@"stems"] intValue])) {
                 entry[@"stems"] = @(readHeaderStems(file));
                 dirty = YES;
             }
@@ -388,7 +392,7 @@ static BOOL append(NSURL *file, FileHeader header, NSData *records, BOOL truncat
     for (int i = 0; i < kDecoded; i++) free(_decoded[i]);
 }
 
-- (size_t)frameBytes { return (size_t)_stems * kSGSingMaskBands * 2; }
+- (size_t)frameBytes { return _stems * SGSingMaskStemBytes(_stems); }
 - (int)segmentCount { return _fuller ? kMostSegments + _fuller : _own; }
 - (BOOL)takes:(int)segment { return segment < kMostSegments; }
 - (BOOL)full { return _own == kMostSegments; }
@@ -503,13 +507,14 @@ static BOOL grow(Segment *segment, int frames) {
     int64_t place = _places[record].longLongValue;
     int first = (int)(place >> 9), count = (int)(place & 0xff) + 1;
     // The vocals are the first of a frame's parts, so a fuller frame's bytes begin with them.
-    size_t frameBytes = place & 0x100 ? (size_t)kSGSingMostStems * kSGSingMaskBands * 2 : self.frameBytes;
+    size_t combinedBytes = kSGSingInstrumentStems * SGSingMaskStemBytes(kSGSingInstrumentStems);
+    size_t frameBytes = place & 0x100 ? combinedBytes : self.frameBytes;
     int slot = 0;
     while (slot < kDecoded && _decodedRecord[slot] != record) slot++;
     if (slot == kDecoded) {
         slot = _nextDecoded++ % kDecoded;
         _decodedRecord[slot] = -1;
-        if (!_decoded[slot] && !(_decoded[slot] = malloc(kSGSingMostRecordFrames * (_fuller ? (size_t)kSGSingMostStems * kSGSingMaskBands * 2 : self.frameBytes)))) return NULL;
+        if (!_decoded[slot] && !(_decoded[slot] = malloc(kSGSingMostRecordFrames * (_fuller ? combinedBytes : self.frameBytes)))) return NULL;
         uLongf length = count * frameBytes;
         NSData *packed = _packed[record];
         if (uncompress(_decoded[slot], &length, packed.bytes, packed.length) != Z_OK || length != count * frameBytes) return NULL;
@@ -580,7 +585,8 @@ static BOOL grow(Segment *segment, int frames) {
 @end
 
 static FileHeader headerOf(NSString *track, NSString *model, int stems) {
-    FileHeader header = {{'S', 'G', 'S', 'C'}, kVersion, (uint16_t)stems, kSGSingMaskBands, kSGSingMaskHop, {0}};
+    FileHeader header = {{'S', 'G', 'S', 'C'}, stems == kSGSingWideMaskStems ? kWideVersion : kVersion,
+                         (uint16_t)stems, kSGSingMaskBands, kSGSingMaskHop, {0}};
     NSData *text = [[NSString stringWithFormat:@"%@|%@", model, track] dataUsingEncoding:NSUTF8StringEncoding];
     CC_SHA256(text.bytes, (CC_LONG)text.length, header.key);
     return header;
@@ -598,6 +604,10 @@ void SGSingCacheOpen(NSString *track, NSString *model, int stems, NSString *full
 
 void SGSingCacheOpenWithMetadata(NSString *track, NSString *title, NSString *artist, NSString *model, NSString *modelName,
                                  int stems, NSString *fuller, BOOL allowRead, BOOL allowWrite, void (^done)(SGSingSong *)) {
+    if (!validStems(stems)) {
+        dispatch_async(dispatch_get_main_queue(), ^{ done(nil); });
+        return;
+    }
     FileHeader header = headerOf(track, model, stems);
     unsigned deletes = atomic_load(&sg_deletes);
     if (!allowRead && !allowWrite) {
@@ -606,8 +616,9 @@ void SGSingCacheOpenWithMetadata(NSString *track, NSString *title, NSString *art
         dispatch_async(dispatch_get_main_queue(), ^{ done(ephemeral); });
         return;
     }
-    FileHeader fullerHeader = allowRead && fuller ? headerOf(track, fuller, kSGSingMostStems) : (FileHeader){0};
-    NSString *name = nameOf(header), *fullerName = allowRead && fuller ? nameOf(fullerHeader) : nil;
+    BOOL useCombined = stems == 1 && allowRead && fuller;
+    FileHeader fullerHeader = useCombined ? headerOf(track, fuller, kSGSingInstrumentStems) : (FileHeader){0};
+    NSString *name = nameOf(header), *fullerName = useCombined ? nameOf(fullerHeader) : nil;
     dispatch_async(queue(), dispatch_block_create_with_qos_class(DISPATCH_BLOCK_ENFORCE_QOS_CLASS, QOS_CLASS_USER_INITIATED, 0, ^{
         uint64_t entryGen = [sg_entryGen[name] unsignedLongLongValue];
         os_unfair_lock_lock(&sg_openLock);

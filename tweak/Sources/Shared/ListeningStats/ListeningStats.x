@@ -5,7 +5,8 @@
 // announces, so that boundary is taken from the reports. A seek keeps the playbackId and splits nothing.
 //
 // A play in progress is also written down when the app terminates or the mod restarts it (SGWillRestartNotification).
-// ponytail: a play cut off by Spotify being killed is lost; position polling would catch it.
+// iOS can kill a paused app without notice. A counted pause is checkpointed until resumed or recorded.
+// ponytail: a play cut off by Spotify being killed while playing is lost; position polling would catch it.
 #import "Core/SGCore.h"
 #import "Core/SGDataRoot.h"
 #import "Shared/Player/PlayerState.h"
@@ -23,27 +24,30 @@ static NSTimeInterval continuousSeconds(void) {
 }
 
 static SGPlayLog *sg_log;
+static atomic_bool sg_recoveryCancelled;
 static BOOL (^sg_djChoice)(SPTPlayerTrack *, NSString *);
 
 void SGListeningSetDJChoice(BOOL (^chosen)(SPTPlayerTrack *, NSString *)) {
     sg_djChoice = [chosen copy];
 }
 
+static NSURL *pausedFile(void) {
+    return [SGDataRoot(NSApplicationSupportDirectory) URLByAppendingPathComponent:@"ListeningPaused.plist"];
+}
+
 SGPlayLog *SGListeningLog(void) {
     if (!sg_log) {
-        NSURL *file = [SGDataRoot(NSApplicationSupportDirectory) URLByAppendingPathComponent:@"Listening.tsv"];
-        if (file) sg_log = [[SGPlayLog alloc] initWithPath:file.path];
+        NSURL *root = SGDataRoot(NSApplicationSupportDirectory);
+        if (root) sg_log = [[SGPlayLog alloc] initWithPath:[root URLByAppendingPathComponent:@"Listening.tsv"].path
+                                               chosenPath:[root URLByAppendingPathComponent:@"Chosen.tsv"].path
+                                                pausedURL:pausedFile()
+                                                recoverIf:^BOOL{ return SGEnabled(SGKeyListeningStats) && !sg_recoveryCancelled; }];
     }
     return sg_log;
 }
 
 SGPlayLog *SGListeningChosenLog(void) {
-    static SGPlayLog *log;
-    if (!log) {
-        NSURL *file = [SGDataRoot(NSApplicationSupportDirectory) URLByAppendingPathComponent:@"Chosen.tsv"];
-        if (file) log = [[SGPlayLog alloc] initWithPath:file.path];
-    }
-    return log;
+    return SGListeningLog().chosenLog;
 }
 
 NSString *SGListeningStatsSummary(void) {
@@ -81,6 +85,8 @@ static NSString *playbackIDOf(SPTPlayerState *state) {
     BOOL _recordingEnabled;
     BOOL _chosen;
     BOOL _here;
+    NSUUID *_checkpointID;
+    BOOL _paused;
 }
 
 static SGPlayRecorder *sg_recorder;
@@ -105,23 +111,20 @@ static BOOL isMusic(NSString *uri) {
     if (_duration <= 0) _duration = state.duration;
 }
 
+- (BOOL)countPlay {
+    if (!_play.title.length || !_play.artist.length || !SGPlayCounts(_clock.listenedSeconds, _duration)) return NO;
+    _play.end = (int64_t)_clock.endedAt;
+    _play.ms = (int64_t)(_clock.listenedSeconds * 1000);
+    return YES;
+}
+
 - (void)finishAt:(NSTimeInterval)now {
-    BOOL counts = _play.title.length && _play.artist.length && SGPlayCounts(_clock.listenedSeconds, _duration);
+    BOOL counts = [self countPlay];
     if (_here && _play && (!counts || now > _clock.endedAt + 1) && SGHidden(SGKeyOtherPlays))
         SGOtherDeviceLeft((int64_t)now);
-    if (counts) {
-        _play.end = (int64_t)_clock.endedAt;
-        _play.ms = (int64_t)(_clock.listenedSeconds * 1000);
-        [SGListeningLog() record:_play];
-        if (_chosen) {
-            SGPlay *choice = [SGPlay new];
-            choice.uri = _play.uri;
-            choice.title = choice.artist = choice.album = @"";
-            choice.end = _play.end;
-            choice.ms = _play.ms;
-            [SGListeningChosenLog() record:choice];
-        }
-    }
+    if (counts) [SGListeningLog() record:_play identifier:_checkpointID chosen:_chosen];
+    _checkpointID = nil;
+    _paused = NO;
     _play = nil;
     _clock = nil;
     _finishedPlaybackID = _playbackID;
@@ -199,6 +202,14 @@ static BOOL isMusic(NSString *uri) {
         _clock.secondsPerPlay = speed > 0 ? _duration / speed : _duration;
     }
     [_clock setPlaying:audible elapsed:elapsed at:now];
+    if (audible && _paused) {
+        [SGListeningLog() resumePaused:_checkpointID];
+        _paused = NO;
+    } else if (state.isPaused && [self countPlay]) {
+        if (!_checkpointID) _checkpointID = NSUUID.UUID;
+        _paused = YES;
+        [SGListeningLog() keepPaused:_play identifier:_checkpointID chosen:_chosen];
+    }
 }
 
 - (void)playerStateDidChange:(SPTPlayerState *)state {
@@ -212,6 +223,8 @@ static BOOL isMusic(NSString *uri) {
 
 - (void)historyErased {
     if (![SGURIString(_state.track.URI) isEqualToString:_play.uri]) _playbackID = nil;
+    _checkpointID = nil;
+    _paused = NO;
     _play = nil;
     _clock = nil;
     _recordingEnabled = SGEnabled(SGKeyListeningStats);
@@ -235,8 +248,6 @@ static BOOL isMusic(NSString *uri) {
     [self finishAt:now];
     if (![SGListeningLog() drainForTermination])
         NSLog(@"[spotifyglass] history: final recorder write not confirmed before termination");
-    if (sg_djChoice && ![SGListeningChosenLog() drainForTermination])
-        NSLog(@"[spotifyglass] history: final chosen song write not confirmed before termination");
 }
 
 @end
@@ -255,7 +266,16 @@ void SGListeningReplayed(int64_t at) {
     // Accessed only on main, including when the enabled value did not change.
     static uint_fast64_t appliedRevision;
     SGPlayRecorder *recorder = sg_recorder = [SGPlayRecorder new];
-    if (!SGEnabled(SGKeyListeningStats)) SGOtherDeviceRecording(NO, (int64_t)NSDate.date.timeIntervalSince1970);
+    if (!SGEnabled(SGKeyListeningStats)) {
+        sg_recoveryCancelled = YES;
+        SGOtherDeviceRecording(NO, (int64_t)NSDate.date.timeIntervalSince1970);
+    }
+    // Keep history lazy when there is nothing to recover. Opening it by any route runs recovery first.
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSURL *file = pausedFile();
+        if (file && [NSFileManager.defaultManager fileExistsAtPath:file.path])
+            dispatch_async(dispatch_get_main_queue(), ^{ SGListeningLog(); });
+    });
     SGAddPlayerStateObserver(recorder);
     [NSNotificationCenter.defaultCenter addObserver:recorder selector:@selector(playbackLocationChanged:)
         name:SGPlayerPlaybackLocationDidChangeNotification object:nil];
@@ -263,7 +283,6 @@ void SGListeningReplayed(int64_t at) {
         usingBlock:^(NSNotification *note) {
             if (note.object != sg_log) return;
             SGOtherDeviceErase((int64_t)NSDate.date.timeIntervalSince1970);
-            [SGListeningChosenLog() erase];
             // A queued consent transition from before erase cannot restart the clock in the past.
             appliedRevision = atomic_fetch_add_explicit(&notificationRevision, 1, memory_order_relaxed) + 1;
             [recorder historyErased];
@@ -276,6 +295,7 @@ void SGListeningReplayed(int64_t at) {
             uint_fast64_t revision = atomic_fetch_add_explicit(&notificationRevision, 1, memory_order_relaxed) + 1;
             SGPrefsChanged();
             BOOL enabled = SGEnabled(SGKeyListeningStats);
+            if (!enabled) sg_recoveryCancelled = YES;
             NSTimeInterval elapsed = continuousSeconds();
             NSTimeInterval now = NSDate.date.timeIntervalSince1970;
             dispatch_block_t apply = ^{
