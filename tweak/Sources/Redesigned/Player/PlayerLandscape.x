@@ -821,10 +821,14 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
         // is the same over lyrics and over controls.
         CGFloat wide = upright ? height : width;
         CGFloat room = round(wide * kColumnLeft) - kButton / 2 - round(wide * 0.076);
-        side = MAX(0, MIN(tall * 0.82, room)) * scale;
+        // Own layer: the slot keeps the unscaled card, so the scrubber at its foot and the
+        // transport row above it stand still when the cover shrinks (paused, or a smaller cover
+        // size setting); only the cover itself insets, centred in the slot.
+        CGFloat fullSide = MAX(0, MIN(tall * 0.82, room));
+        side = fullSide * scale;
         CGFloat leading = round(wide * 0.076);
-        slot = CGRectMake(_right ? wide - leading - side : leading, round(tall * 0.084), side, side);
-        _cover.frame = slot;
+        slot = CGRectMake(_right ? wide - leading - fullSide : leading, round(tall * 0.084), fullSide, fullSide);
+        _cover.frame = CGRectInset(slot, (fullSide - side) / 2, (fullSide - side) / 2);
     } else if (_inset && _cover.hasClip && !_cinema && !decorate) {
         // Own layer: m1's clip place, under the centred artwork style only -- a square full height from
         // the leading edge, zoomed 1.08 about its middle, not stretched across the column's width.
@@ -1034,6 +1038,10 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     if ([self noArtwork]) return round(kLinesHeadRow * MIN(self.view.bounds.size.height, kTallest));
     CGFloat half = [self headHeight] / 2;
     if (_cinema) return floor([self footerTop] - kButton - kCardGap - kHeadUnder - half);
+    // Own layer: over the still-cover card the title's top stands level with the card's top
+    // (0.084 of the height, where the card is placed), not at the safe area's edge.
+    if (_inset && !_cover.hasClip && !_sides.two && !_cinema)
+        return round(self.view.bounds.size.height * 0.084) + half;
     return floor(self.view.safeAreaInsets.top + kHeadOver + half);
 }
 
